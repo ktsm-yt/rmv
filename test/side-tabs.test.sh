@@ -44,6 +44,7 @@ elif k == "pane run":
     if "HOLD" not in a[3]: P[a[2]]["agent"] = "claude"
     out = {"result": {}}
 elif k == "tab close":
+    if os.path.exists(hs + ".closefail"): print("close failed", file=sys.stderr); sys.exit(1)
     for pid in [x for x, p in P.items() if p["tab"] == a[2]]: del P[pid]
     out = {"result": {}}
 elif k == "pane send-text":
@@ -148,8 +149,13 @@ check "POST /side/open: 本筋からもう 1 本" "$(post /side/open "{\"name\":
 side $MAIN 'd["branches"][0]["state"]' > /dev/null
 python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"]["wS:p6"]["status"]="blocked"; json.dump(s,open(sys.argv[1],"w"))' "$HS"
 N0="$(wc -l < "$HLOG")"
-check "POST /side/close: 許可待ちの枝" "$(post /side/close "{\"parent\":\"$P\",\"n\":1}")" 200
-check "close: 許可待ちには /exit も Enter も打たず tab を閉じる" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'send-text|send-keys') $(tail -n +$((N0 + 1)) "$HLOG" | grep -c 'tab close wS:t6')" "0 1"
+# × の途中で tab を閉じられなかった: 502 で stopping のまま残り、閉じられるようになった後の GET /side で片付く
+touch "$HS.closefail"
+check "POST /side/close: tab を閉じられない時は 502" "$(post /side/close "{\"parent\":\"$P\",\"n\":1}")" 502
+check "GET /side: 閉じられない間は stopping のまま残る" "$(side $MAIN '[b["state"] for b in d["branches"]]')" "['stopping']"
+rm "$HS.closefail"
+check "GET /side: 次の照らし合わせで片付く" "$(side $MAIN 'len(d["branches"])')" 0
+check "close: 許可待ちには /exit も Enter も打たず tab を閉じる (3 回目で閉じた)" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'send-text|send-keys') $(tail -n +$((N0 + 1)) "$HLOG" | grep -c 'tab close wS:t6')" "0 3"
 # live の枝の × : /exit を打ってから tab を閉じる
 check "POST /side/close: live の枝" "$(post /side/close '{"parent":"'"$Q"'","n":1}')" 200
 check "close: /exit を打ち tab を閉じる" "$(grep -c 'pane send-text wT:p5 /exit' "$HLOG") $(grep -c 'tab close wT:t5' "$HLOG")" "1 1"
@@ -206,6 +212,16 @@ with sync_playwright() as p:
     width(159); pg.wait_for_timeout(200)
     check("余白 159px: カードは下の赤ペン欄 (今と同じ)", pg.evaluate("document.querySelectorAll('#pins .pin').length") == 1)
     if shots: pg.screenshot(path=f"{shots}/w159.png")
+    # ズームを掛けた後の余白 (レイアウトの幅 offsetWidth) で 360px を見る。1.5 倍で 359/360 の境目を探して確かめる
+    pg.evaluate("setPageZoom(1.5)"); pg.wait_for_timeout(250)
+    seen = {}
+    for vw in range(2250, 2450):  # 1.5 倍では余白のレイアウト幅が viewport 1px で約 0.67px ずつ増える
+        pg.set_viewport_size({"width": vw, "height": 800}); pg.wait_for_timeout(60)
+        ow = pg.evaluate("document.getElementById('side').offsetWidth")
+        if ow in (359, 360) and ow not in seen: seen[ow] = pg.evaluate(ON)
+        if len(seen) == 2: break
+    check("ズーム 1.5 倍: 余白 359px で出ず 360px で出る", seen == {359: False, 360: True}, seen)
+    pg.evaluate("setPageZoom(1)"); pg.wait_for_timeout(250)
     width(560)
     check("RM の札にカードの枚数", pg.evaluate(TABS) == "RM1|＋", pg.evaluate(TABS))
     pg.locator('#margin .pin button[data-x]').click(); pg.wait_for_timeout(200)
@@ -226,10 +242,10 @@ with sync_playwright() as p:
     check("サイドを見ている間に赤ペン → RM のタブ", pg.evaluate("document.querySelector('#stabs .cur')?.textContent") == "RM1", pg.evaluate("document.querySelector('#stabs .cur')?.textContent"))
     check("枝は side.json に残る", len(json.load(open(f"{state}/side.json"))[P]) == 1)
     # 返事の前から送れる。赤ペン 1 枚・送信欄に書きかけがある状態で、サイドの欄に本物のキーで打って ⌘+Enter → 枝にだけ送り、本筋には何も送らない
-    RECTS = "JSON.stringify(['chat', 'proj'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }))"
+    RECTS = "JSON.stringify(['chat', 'proj', 'cmedia'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }))"
     rects = pg.evaluate(RECTS)
     pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
-    check("サイドに切り替えても送信欄・プロジェクト列の位置は同じ", pg.evaluate(RECTS) == rects, (rects, pg.evaluate(RECTS)))
+    check("サイドに切り替えても送信欄・プロジェクト列・右下のギャラリーの位置は同じ", pg.evaluate(RECTS) == rects, (rects, pg.evaluate(RECTS)))
     pg.locator("#ctext").fill("書きかけ")
     pg.locator("#spanel textarea").click(); pg.keyboard.type("1 herdr の tab って何?"); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(800)
     log = open(hlog).read()
