@@ -880,17 +880,19 @@ async function skills(cwd: string | null): Promise<Response> {
 
 // ---- サイド: 本筋の会話を枝分けした会話 (画面の余白の上のタブ『サイド』『サイド 2』…) ----
 // 記録 state/side.json = { "<親の session_id>": [枝, …] }。枝は herdr の裏の tab に起こした Claude (peer-herdr.ts の sideStart)。
-// 状態: starting (起こした、Claude を待っている) / live / stopping (× の途中) / failed (起動に失敗) / gone (勝手に止まった)。failed と gone は × で記録だけ消す。
+// 状態: starting (起こした、Claude を待っている) / live / stopping (× の途中) / failed (起動に失敗) / gone (勝手に止まった)。
+// 枝の tab は pane・tab・端末 (terminal_id) の 3 つで見分ける。lost = その pane がもう rmv の作った tab でない (無い・番号が使い回された)。
+// × は、rmv の作った tab が残っていれば閉じる (/exit を打つのは live の枝が入力待ちの時だけ。failed・gone には何も送らない)。lost は何も送らず閉じず記録だけ消す。
 // 枝の返事は普通の記録 (state/history) に入る。一覧・追従・/sessions・/ext には出さず (side 印)、許可待ちの行には出る。
-// 枝の sid は起動時には分からないので、枝の pane から来た最初の記録の sid を書く。分かった sid は state/side-sids.txt にも足し、× の後もその記録を一覧に出さない
-// ponytail: side-sids.txt は消さずに増える。上限 = 枝 1 本 37 バイト
+// 枝の sid は起動時には分からないので、枝の pane から来た最初の記録の sid を書く。枝の pane から来た sid (/clear の後の sid も) は state/side-sids.txt にも足し、× の後もその記録を一覧に出さない
+// ponytail: side-sids.txt は消さずに増える。上限 = 枝の会話 1 つ 37 バイト
 const SIDE = `${STATE}/side.json`, SIDE_SIDS = `${STATE}/side-sids.txt`;
 // 全部の会話で合わせた枝の上限。記録に残っている枝 (止まった・失敗した枝も × で消すまで) を数える。画面はこの値を GET /side の limit で読む。
 // 3 本の根拠: 枝 1 本は本体 約 230〜330 MB (子を足して 360〜580 MB)、余白 360px でも札を番号だけにすれば 3 本入る (2026-11-29 実測)
 const SIDE_LIMIT = 3;
 const SIDE_BOOT_MS = 30_000; // 起こしてから Claude が立ち上がるまで待つ長さ
 const SIDE_CMD = CONFIG.sideCommand ?? "claude --resume {session} --fork-session"; // {session} = 親の session_id (UUID の形を確かめてから入れる)
-type Branch = { n: number; pane: string; socket: string | null; tab: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string };
+type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true };
 type Side = Record<string, Branch[]>;
 const readSide = async (): Promise<Side> => { const s = await Bun.file(SIDE).json().catch(() => null); return s && typeof s === "object" && !Array.isArray(s) ? s : {}; };
 async function writeSide(s: Side) {
@@ -916,37 +918,44 @@ async function branchRecords(b: Branch): Promise<{ sid: string; t: number }[]> {
   }
   return out.sort((x, y) => x.t - y.t);
 }
+// 呼ぶのは、その pane が rmv の作った tab (端末が同じ) と確かめた後だけ (branchNow)。使い回された pane の会話を枝にしない
 async function learnSid(b: Branch, s: Side) {
-  if (b.sid || !b.pane) return;
-  const sid = (await branchRecords(b))[0]?.sid;
   // 親の sid は枝にしない (side-sids.txt は消さないので、入ると本筋が一覧から消えたままになる)
-  if (sid && EXT_SID.test(sid) && !Object.hasOwn(s, sid)) { b.sid = sid; await appendFile(SIDE_SIDS, sid + "\n").catch(() => {}); }
+  const sids = [...new Set((await branchRecords(b)).map((r) => r.sid))].filter((x) => EXT_SID.test(x) && !Object.hasOwn(s, x));
+  if (!sids.length) return;
+  b.sid ??= sids[0];
+  const known = new Set((await Bun.file(SIDE_SIDS).text().catch(() => "")).split("\n"));
+  const add = sids.filter((x) => !known.has(x));
+  if (add.length) await appendFile(SIDE_SIDS, add.map((x) => x + "\n").join("")).catch(() => {});
 }
-// その pane に今も同じ枝が居るか。gone = 居ない (理由付き)
-async function branchNow(b: Branch): Promise<"claude" | "shell" | "unknown" | { gone: string }> {
-  const p = await sidePane(b.pane, b.tab, b.socket);
-  if (p.s === "gone") return { gone: p.why };
-  if (p.s === "claude" && b.sid && (await branchRecords(b)).some((r) => r.sid !== b.sid)) return { gone: "pane で別の会話が開かれた" };
+// その pane に今も同じ枝が居るか。gone = 居ない (理由付き)。mine = pane は rmv の作った tab のまま (× で閉じてよい)
+async function branchNow(b: Branch, s: Side): Promise<"claude" | "shell" | "unknown" | { gone: string; mine: boolean }> {
+  if (!b.pane) return { gone: "tab を作る前に止まった", mine: false };
+  const p = await sidePane(b.pane, b.tab, b.term ?? null, b.socket);
+  if (p.s === "gone") return { gone: p.why, mine: false };
+  if (p.s === "unknown") return p.s;
+  await learnSid(b, s);
+  if (p.s === "claude" && b.sid && (await branchRecords(b)).some((r) => r.sid !== b.sid)) return { gone: "pane で別の会話が開かれた", mine: true };
   return p.s;
 }
+const markGone = (b: Branch, now: { gone: string; mine: boolean }) => Object.assign(b, { state: "gone", why: now.gone }, now.mine ? {} : { lost: true });
 // herdr と照らして状態を直す (起動時・GET /side のたび)。stopping は残りを片付けて消す
 async function reconcileSide(s: Side) {
   for (const parent of Object.keys(s)) {
     const keep: Branch[] = [];
     for (const b of s[parent]) {
       if (b.state === "failed" || b.state === "gone") { keep.push(b); continue; }
-      await learnSid(b, s);
-      const now = await branchNow(b);
+      const now = await branchNow(b, s);
       if (b.state === "stopping") {
-        if (typeof now === "object") continue; // pane はもう無い: 片付け済み
-        try { await sideStop(b.pane, b.tab, b.socket, now === "claude"); continue; } catch { keep.push(b); continue; }
+        if (typeof now === "object" && !now.mine) continue; // rmv の作った tab はもう無い: 片付け済み
+        try { await sideStop(b.pane, b.tab, b.term ?? null, b.socket, now === "claude"); continue; } catch { keep.push(b); continue; }
       }
-      if (typeof now === "object") Object.assign(b, { state: "gone", why: now.gone });
+      if (typeof now === "object") markGone(b, now);
       else if (now === "claude") b.state = "live";
       else if (now === "shell" && b.state === "live") Object.assign(b, { state: "gone", why: "Claude が終わった" });
       else if (now === "shell" && Date.now() - Date.parse(b.made) > SIDE_BOOT_MS) {
         Object.assign(b, { state: "failed", why: `${SIDE_BOOT_MS / 1000} 秒で Claude が立ち上がらなかった` });
-        await sideStop(b.pane, b.tab, b.socket, false).catch(() => {});
+        await sideStop(b.pane, b.tab, b.term ?? null, b.socket, false).catch(() => {});
       }
       keep.push(b);
     }
@@ -957,7 +966,7 @@ async function reconcileSide(s: Side) {
 async function sideMarks(): Promise<(r: Record<string, unknown> | null) => boolean> {
   const s = await readSide();
   const sids = new Set((await Bun.file(SIDE_SIDS).text().catch(() => "")).split("\n").filter(Boolean));
-  const live = Object.values(s).flat().filter((b) => b.pane && b.state !== "failed");
+  const live = Object.values(s).flat().filter((b) => b.pane && b.state !== "failed" && !b.lost);
   return (r) => !!r && ((typeof r.session_id === "string" && sids.has(r.session_id)) || live.some((b) => herdrPaneOf(r) === b.pane && sameSock(r, b)));
 }
 // 本筋の行 (name) → 親 = その行の今の session_id と、その pane。サイドの行・herdr の外の行は null
@@ -1007,8 +1016,10 @@ async function sideOpen(req: Request): Promise<Response> {
     while (mine.some((b) => b.n === n)) n++;
     const b: Branch = { n, pane: "", socket: p.sock, tab: "", sid: null, state: "starting", made: new Date().toISOString() };
     mine.push(b);
-    await writeSide(s); // 起こす前に記録する (起動の途中で rmv が落ちても、次の照らし合わせで見つかる)
-    try { Object.assign(b, await sideStart(p.pane, p.sock, SIDE_CMD.replaceAll("{session}", p.sid), `rmv-side-${n}`)); } // herdr の tab 名は札と別 (札の文字は index.html の SIDE_LABEL だけが持つ)
+    await writeSide(s); // 起こす前に番号を取っておく
+    // tab を作ったらすぐ pane・tab・端末を書く (Claude を打つ途中で rmv が落ちても、起き直した照らし合わせと × がその tab を見つけて閉じられる)
+    // herdr の tab 名は札と別 (札の文字は index.html の SIDE_LABEL だけが持つ)
+    try { await sideStart(p.pane, p.sock, SIDE_CMD.replaceAll("{session}", p.sid), `rmv-side-${n}`, async (t) => { Object.assign(b, t); await writeSide(s); }); }
     catch (e) { Object.assign(b, { state: "failed", why: e instanceof Error ? e.message : String(e) }); }
     return Response.json({ n, state: b.state, why: b.why ?? null });
   });
@@ -1028,16 +1039,15 @@ async function sideSend(req: Request): Promise<Response> {
     const b = findBranch(s, body);
     if (b instanceof Response) return b;
     if (b.state !== "starting" && b.state !== "live") return new Response(b.why ?? "止まった枝", { status: 409 });
-    await learnSid(b, s);
-    const now = await branchNow(b);
-    if (typeof now === "object") { Object.assign(b, { state: "gone", why: now.gone }); return new Response(now.gone, { status: 409 }); }
+    const now = await branchNow(b, s);
+    if (typeof now === "object") { markGone(b, now); return new Response(now.gone, { status: 409 }); }
     if (now !== "claude") return new Response(now === "shell" ? "起動中: Claude がまだ立ち上がっていない" : "herdr に聞けない", { status: 409 });
     b.state = "live";
     const r = await submit({ pane: b.pane, sock: b.socket, handle: null }, text);
     return r.code === 0 ? Response.json({ ok: true }) : new Response(failure({ pane: b.pane, sock: b.socket, handle: null }, r), { status: 502 });
   });
 }
-// POST /side/close {parent, n}: その枝を止める (タブの ×)。failed・gone は pane に触らず記録だけ消す。pane に別の会話が居れば何もせず理由を返す
+// POST /side/close {parent, n}: その枝を止める (タブの ×)。rmv の作った tab が残っていれば閉じる。pane がもう rmv の作った tab でなければ何も送らず閉じず記録だけ消す
 async function sideClose(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
@@ -1045,14 +1055,14 @@ async function sideClose(req: Request): Promise<Response> {
     const b = findBranch(s, body);
     if (b instanceof Response) return b;
     const drop = () => { s[body.parent as string] = s[body.parent as string].filter((x) => x !== b); return Response.json({ ok: true }); };
-    if (b.state === "failed" || b.state === "gone" || !b.pane) return drop();
-    await learnSid(b, s);
-    const now = await branchNow(b);
-    if (typeof now === "object") return drop(); // pane はもう無い
+    if (b.lost) return drop();
+    const exit = b.state !== "failed" && b.state !== "gone"; // /exit を打ってよいのは動いているはずの枝だけ (failed・gone には何も送らない)
+    const now = await branchNow(b, s);
+    if (typeof now === "object" && !now.mine) return drop();
     if (now === "unknown") return new Response("herdr に聞けない", { status: 502 });
     b.state = "stopping";
     await writeSide(s);
-    try { await sideStop(b.pane, b.tab, b.socket, now === "claude"); return drop(); }
+    try { await sideStop(b.pane, b.tab, b.term ?? null, b.socket, exit && now === "claude"); return drop(); }
     catch (e) { return new Response(e instanceof Error ? e.message : String(e), { status: 502 }); }
   });
 }

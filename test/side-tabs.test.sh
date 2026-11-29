@@ -18,7 +18,7 @@ check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, 
 P=11111111-1111-4111-8111-111111111111 # 本筋の会話
 Q=22222222-2222-4222-8222-222222222222 # 2 本目の本筋 (別の workspace)
 
-# 偽の herdr: 状態は $HS (panes: pane_id → {tab, ws, agent})。pane run の cmd に FAIL があれば失敗、HOLD があれば Claude にならない (shell のまま)
+# 偽の herdr: 状態は $HS (panes: pane_id → {tab, ws, agent, term})。pane run の cmd に FAIL があれば失敗、HOLD があれば Claude にならない (shell のまま)、SLOW があれば 2 秒かかる
 export HS="$TMP/herdr.json" HLOG="$TMP/herdr.log"
 echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"},"wT:p1":{"tab":"wT:t1","ws":"wT","agent":"claude"}}}' > "$HS"
 cat > "$TMP/herdr" <<'STUB'
@@ -33,14 +33,16 @@ if k == "status server":
     out = None if down else {"running": True}; code = 1 if down else 0
 elif k == "pane get":
     p = P.get(a[2])
-    if p: out = {"result": {"pane": {"pane_id": a[2], "tab_id": p["tab"], "workspace_id": p["ws"], "cwd": "/tmp", "agent": p["agent"], "agent_status": p.get("status", "idle")}}}
+    if p: out = {"result": {"pane": {"pane_id": a[2], "tab_id": p["tab"], "workspace_id": p["ws"], "cwd": "/tmp", "agent": p["agent"], "agent_status": p.get("status", "idle"), "terminal_id": p.get("term")}}}
     else: print('{"error":{"code":"pane_not_found"}}'); sys.exit(1)
 elif k == "tab create":
     ws = a[a.index("--workspace") + 1]; n = s["next"]; s["next"] += 1
-    P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None}
-    out = {"result": {"tab": {"tab_id": f"{ws}:t{n}"}, "root_pane": {"pane_id": f"{ws}:p{n}"}}}
+    P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None, "term": f"term{n}"}
+    out = {"result": {"tab": {"tab_id": f"{ws}:t{n}"}, "root_pane": {"pane_id": f"{ws}:p{n}", "terminal_id": f"term{n}"}}}
 elif k == "pane run":
     if "FAIL" in a[3]: print("run failed", file=sys.stderr); sys.exit(1)
+    if "SLOW" in a[3]:
+        import time; time.sleep(2); s = json.load(open(hs)); P = s["panes"]
     if "HOLD" not in a[3]: P[a[2]]["agent"] = "claude"
     out = {"result": {}}
 elif k == "tab close":
@@ -135,15 +137,15 @@ check "既定の sideCommand は claude --resume <親> --fork-session" "$(grep -
 N0="$(wc -l < "$HLOG")"
 check "POST /side/close: failed の枝は記録だけ消す" "$(post /side/close "{\"parent\":\"$P\",\"n\":2}")" 200
 check "close: failed の × は herdr に触らない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'tab close|send-text')" 0
-# 1 本目の pane で別の会話が開かれた (claude --resume など) → gone。× は pane に触らず記録だけ消す
+# 1 本目の pane で別の会話が開かれた (枝の中で /clear・/resume など。端末は rmv が作った tab のまま) → gone。× は何も送らず、その tab を閉じる
 sleep 1.1
 rec 20261129-100200-another "c0000000-0000-4000-8000-000000000001" wS:p2 wS:t2
 check "GET /side: pane に別の会話 → gone と理由" "$(side $MAIN '[(b["state"], b["why"]) for b in d["branches"]]')" "[('gone', 'pane で別の会話が開かれた')]"
 check "POST /side/send: gone の枝には送らない" "$(post /side/send "{\"parent\":\"$P\",\"n\":1,\"text\":\"x\"}")" 409
 N0="$(wc -l < "$HLOG")"
 check "POST /side/close: gone の枝" "$(post /side/close "{\"parent\":\"$P\",\"n\":1}")" 200
-check "close: gone の × は pane に触らない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'tab close|send-text|send-keys')" 0
-check "/history: × の後も枝の返事は一覧に出ない (side-sids)" "$(lst | grep -c 100100-side)" 0
+check "close: gone の × は何も送らず、rmv が作った tab を閉じる" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'send-text|send-keys') $(tail -n +$((N0 + 1)) "$HLOG" | grep -c 'tab close wS:t2')" "0 1"
+check "/history: × の後も枝の返事は一覧に出ない (/clear の後の sid も。side-sids)" "$(lst | grep -c -E '100100-side|100200-another')" 0
 # 許可待ちの枝の × : /exit も Enter も打たずに tab を閉じる (Enter が許可のダイアログの『はい』を押さないように)
 check "POST /side/open: 本筋からもう 1 本" "$(post /side/open "{\"name\":\"$MAIN\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body")" "200 1"
 side $MAIN 'd["branches"][0]["state"]' > /dev/null
@@ -160,6 +162,31 @@ check "close: 許可待ちには /exit も Enter も打たず tab を閉じる (
 check "POST /side/close: live の枝" "$(post /side/close '{"parent":"'"$Q"'","n":1}')" 200
 check "close: /exit を打ち tab を閉じる" "$(grep -c 'pane send-text wT:p5 /exit' "$HLOG") $(grep -c 'tab close wT:t5' "$HLOG")" "1 1"
 check "GET /side: 全部消えた" "$(side $MAIN 'len(d["all"])')" 0
+# herdr を起こし直して番号が使い回された: 枝の記録と同じ pane・tab 番号に別の端末 (user が新しく開いた会話)。枝として扱わない
+U=99999999-9999-4999-8999-999999999999
+post /side/open "{\"name\":\"$MAIN\"}" > /dev/null; side $MAIN 'd["branches"][0]["state"]' > /dev/null
+read -r BP BT < <(python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))[sys.argv[2]][0]; print(b["pane"], b["tab"])' "$STATE/side.json" "$P")
+python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"][sys.argv[2]]["term"]="term-user"; json.dump(s,open(sys.argv[1],"w"))' "$HS" "$BP"
+sleep 1.1
+rec 20261129-100300-user "$U" "$BP" "$BT"
+check "GET /side: 端末が替わった pane → gone" "$(side $MAIN '[(b["state"], b["sid"]) for b in d["branches"]]')" "[('gone', None)]"
+check "端末が替わった pane の会話を枝の sid にしない (一覧に出る)" "$(grep -c "$U" "$STATE/side-sids.txt") $(lst | grep -c 100300-user)" "0 1"
+N0="$(wc -l < "$HLOG")"
+check "POST /side/send: 端末が替わった pane には送らない" "$(post /side/send "{\"parent\":\"$P\",\"n\":1,\"text\":\"x\"}")" 409
+check "POST /side/close: 端末が替わった pane の枝" "$(post /side/close "{\"parent\":\"$P\",\"n\":1}")" 200
+check "close: 端末が替わった pane には何も送らず閉じない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'send-text|send-keys|tab close') $(python3 -c 'import json,sys; print(sys.argv[2] in json.load(open(sys.argv[1]))["panes"])' "$HS" "$BP")" "0 True"
+# 起動の途中 (tab を作った後、記録を書き戻す前) で rmv が落ちた: 起き直した後もその tab が記録にあり、× で閉じられる
+echo '{"sideCommand":"fakeclaude SLOW {session}"}' > "$STATE/config.json"
+kill $SPID; wait $SPID 2>/dev/null; start
+post /side/open "{\"name\":\"$MAIN\"}" > /dev/null &
+sleep 1; kill -9 $SPID; wait $SPID 2>/dev/null; sleep 1.5
+echo '{}' > "$STATE/config.json"
+start
+read -r BP BT < <(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["next"] - 1)' "$HS" | sed 's/.*/wS:p& wS:t&/')
+check "起き直した後: 落ちる前に作った tab が記録にある" "$(side $MAIN '[(b["state"] in ("starting", "live"), b.get("why")) for b in d["branches"]]')" "[(True, None)]"
+N0="$(wc -l < "$HLOG")"
+check "POST /side/close: 落ちる前に作った枝" "$(post /side/close "{\"parent\":\"$P\",\"n\":1}")" 200
+check "close: 落ちる前に作った tab を閉じる" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c "tab close $BT")" 1
 # 本筋でない行 (枝の行) を親にして ＋ はできない
 check "POST /side/open: 枝の行からは開かない" "$(post /side/open '{"name":"20261129-100100-side.md"}')" 409
 # herdr が動いていない
@@ -289,14 +316,15 @@ with sync_playwright() as p:
     # 起動し直した後: 番号順に戻り、RM が開いている
     pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function(f"{TABS}.includes('サイド 3')", timeout=5000)
     check("読み込み直すとタブが番号順に戻り、RM が開いている", pg.evaluate(TABS) == "RM|サイド×|サイド 3×|＋" and pg.evaluate("document.querySelector('#stabs .cur').dataset.n") == "0", pg.evaluate(TABS))
-    # 勝手に止まった枝 (Claude が終わった): サイドを開いている間の読み直しで『止まった』と出て、× は pane に何も送らず記録だけ消す
+    # 勝手に止まった枝 (Claude が終わった): サイドを開いている間の読み直しで『止まった』と出て、× は何も送らず、rmv が作った tab を閉じる
     pg.locator("#stabs button[data-n='3']").click(); pg.wait_for_timeout(300)
     st = json.load(open(hs)); st["panes"]["wS:p4"]["agent"] = None; json.dump(st, open(hs, "w"))
     pg.wait_for_function("document.getElementById('spanel').innerText.includes('止まった')", timeout=6000)
     check("勝手に止まった枝は『止まった』と出る", True)
     n0 = len(open(hlog).read().splitlines())
     pg.locator("#stabs button[data-n='3'] .x").click(); pg.wait_for_function(f"!{TABS}.includes('サイド 3')", timeout=5000)
-    check("止まった枝の × は pane に何も送らず記録だけ消す", not [l for l in open(hlog).read().splitlines()[n0:] if any(k in l for k in ("send-text", "send-keys", "tab close"))] and len(json.load(open(f"{state}/side.json"))[P]) == 1)
+    acts = open(hlog).read().splitlines()[n0:]
+    check("止まった枝の × は何も送らず、rmv が作った tab を閉じる", not [l for l in acts if "send-text" in l or "send-keys" in l] and "tab close wS:t4" in acts and len(json.load(open(f"{state}/side.json"))[P]) == 1, acts)
     pg.close()
     m = b.new_page(viewport={"width": 1700, "height": 800}, user_agent="Mozilla/5.0 (Linux; Android 14) Mobile")
     m.goto(base); m.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000); m.wait_for_timeout(2500)
