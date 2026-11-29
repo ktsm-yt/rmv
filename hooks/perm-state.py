@@ -88,7 +88,7 @@ def main():
 
 
 LIST_KEYS = ("mainBots", "workerLabels", "permNotifyLabels")
-STR_KEYS = ("noticeBot", "editorApp", "newCommand", "ttsProvider", "ttsKeychainService", "ttsModel", "ttsVoice", "ttsStyle", "voicevoxUrl")
+STR_KEYS = ("noticeBot", "editorApp", "newCommand", "sideCommand", "ttsProvider", "ttsKeychainService", "ttsModel", "ttsVoice", "ttsStyle", "voicevoxUrl")
 
 
 def config_ok(c):
