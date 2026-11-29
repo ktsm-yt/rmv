@@ -948,6 +948,7 @@ async function reconcileSide(s: Side) {
       const now = await branchNow(b, s);
       if (b.state === "stopping") {
         if (typeof now === "object" && !now.mine) continue; // rmv の作った tab はもう無い: 片付け済み
+        if (now === "unknown") { keep.push(b); continue; } // 端末を確かめられない間は番号だけで閉じない
         try { await sideStop(b.pane, b.tab, b.term ?? null, b.socket, now === "claude"); continue; } catch { keep.push(b); continue; }
       }
       if (typeof now === "object") markGone(b, now);
