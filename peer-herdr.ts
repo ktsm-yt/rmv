@@ -274,9 +274,12 @@ export async function sidePane(pane: string, tab: string, sock: string | null): 
     return { s: p?.agent === "claude" ? "claude" : "shell" };
   } catch { return { s: "unknown" }; }
 }
-// 枝を止める: Claude が居れば /exit を打ち、居なくなるのを 5 秒まで待ってから tab を閉じる。閉じられなければ理由を投げる (記録は stopping のまま残り、次に片付ける)
+// 枝を止める: Claude が入力待ちなら /exit を打ち、居なくなるのを 5 秒まで待ってから tab を閉じる。閉じられなければ理由を投げる (記録は stopping のまま残り、次に片付ける)
 export async function sideStop(pane: string, tab: string, sock: string | null, exit: boolean): Promise<void> {
-  if (exit) {
+  // /exit を打つのは入力待ち (herdr の idle) の時だけ。許可待ち・質問のダイアログ (blocked) に Enter を送ると、選ばれている『はい』で許可してしまう。作業中・読めない時も打たずに tab を閉じる
+  const g = exit ? await herdrRun(["pane", "get", pane], sock).catch(() => null) : null;
+  const blocked = (() => { try { return JSON.parse(g?.out || "{}")?.result?.pane?.agent_status !== "idle"; } catch { return true; } })();
+  if (exit && !blocked) {
     await herdrSend(pane, "/exit", sock);
     await herdrSend(pane, "\r", sock);
     for (const until = Date.now() + 5000; Date.now() < until; await Bun.sleep(200)) if ((await sidePane(pane, tab, sock)).s !== "claude") break;

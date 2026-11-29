@@ -886,7 +886,7 @@ async function skills(cwd: string | null): Promise<Response> {
 // ponytail: side-sids.txt は消さずに増える。上限 = 枝 1 本 37 バイト
 const SIDE = `${STATE}/side.json`, SIDE_SIDS = `${STATE}/side-sids.txt`;
 // 全部の会話で合わせた枝の上限。記録に残っている枝 (止まった・失敗した枝も × で消すまで) を数える。画面はこの値を GET /side の limit で読む。
-// 3 本の根拠: 枝 1 本は本体 約 230〜330 MB (子を足して 360〜580 MB)、余白 360px でも札を番号だけにすれば 3 本入る (2026-11-29 Planner の実測)
+// 3 本の根拠: 枝 1 本は本体 約 230〜330 MB (子を足して 360〜580 MB)、余白 360px でも札を番号だけにすれば 3 本入る (2026-11-29 実測)
 const SIDE_LIMIT = 3;
 const SIDE_BOOT_MS = 30_000; // 起こしてから Claude が立ち上がるまで待つ長さ
 const SIDE_CMD = CONFIG.sideCommand ?? "claude --resume {session} --fork-session"; // {session} = 親の session_id (UUID の形を確かめてから入れる)
@@ -916,10 +916,11 @@ async function branchRecords(b: Branch): Promise<{ sid: string; t: number }[]> {
   }
   return out.sort((x, y) => x.t - y.t);
 }
-async function learnSid(b: Branch) {
+async function learnSid(b: Branch, s: Side) {
   if (b.sid || !b.pane) return;
   const sid = (await branchRecords(b))[0]?.sid;
-  if (sid && EXT_SID.test(sid)) { b.sid = sid; await appendFile(SIDE_SIDS, sid + "\n").catch(() => {}); }
+  // 親の sid は枝にしない (side-sids.txt は消さないので、入ると本筋が一覧から消えたままになる)
+  if (sid && EXT_SID.test(sid) && !Object.hasOwn(s, sid)) { b.sid = sid; await appendFile(SIDE_SIDS, sid + "\n").catch(() => {}); }
 }
 // その pane に今も同じ枝が居るか。gone = 居ない (理由付き)
 async function branchNow(b: Branch): Promise<"claude" | "shell" | "unknown" | { gone: string }> {
@@ -934,7 +935,7 @@ async function reconcileSide(s: Side) {
     const keep: Branch[] = [];
     for (const b of s[parent]) {
       if (b.state === "failed" || b.state === "gone") { keep.push(b); continue; }
-      await learnSid(b);
+      await learnSid(b, s);
       const now = await branchNow(b);
       if (b.state === "stopping") {
         if (typeof now === "object") continue; // pane はもう無い: 片付け済み
@@ -983,7 +984,8 @@ async function sideGet(name: string | null): Promise<Response> {
     const mine = p ? s[p.sid] ?? [] : [];
     const branches = await Promise.all(mine.map(async (b) => {
       const rows = b.sid ? p!.items.filter((x) => x.sid === b.sid && !x.name.startsWith("asking-")).slice(0, 10).reverse() : [];
-      const msgs = await Promise.all(rows.map(async (x) => ({ name: x.name, ts: x.ts, prompt: x.prompt, body: splitTopic(await Bun.file(`${HIST}/${x.name}`).text().catch(() => "")).body })));
+      // sideCommand に書いた起動の指示文は吹き出しにしない (枝の最初の依頼として記録に残る)
+      const msgs = await Promise.all(rows.map(async (x) => ({ name: x.name, ts: x.ts, prompt: x.prompt && SIDE_CMD.includes(x.prompt) ? null : x.prompt, body: splitTopic(await Bun.file(`${HIST}/${x.name}`).text().catch(() => "")).body })));
       return { n: b.n, state: b.state, why: b.why ?? null, sid: b.sid, msgs };
     }));
     const all = Object.entries(s).flatMap(([parent, bs]) => bs.map((b) => ({ parent, parentName: p?.names.get(parent) ?? parent.slice(0, 8), n: b.n, state: b.state })));
@@ -1026,7 +1028,7 @@ async function sideSend(req: Request): Promise<Response> {
     const b = findBranch(s, body);
     if (b instanceof Response) return b;
     if (b.state !== "starting" && b.state !== "live") return new Response(b.why ?? "止まった枝", { status: 409 });
-    await learnSid(b);
+    await learnSid(b, s);
     const now = await branchNow(b);
     if (typeof now === "object") { Object.assign(b, { state: "gone", why: now.gone }); return new Response(now.gone, { status: 409 }); }
     if (now !== "claude") return new Response(now === "shell" ? "起動中: Claude がまだ立ち上がっていない" : "herdr に聞けない", { status: 409 });
@@ -1044,7 +1046,7 @@ async function sideClose(req: Request): Promise<Response> {
     if (b instanceof Response) return b;
     const drop = () => { s[body.parent as string] = s[body.parent as string].filter((x) => x !== b); return Response.json({ ok: true }); };
     if (b.state === "failed" || b.state === "gone" || !b.pane) return drop();
-    await learnSid(b);
+    await learnSid(b, s);
     const now = await branchNow(b);
     if (typeof now === "object") return drop(); // pane はもう無い
     if (now === "unknown") return new Response("herdr に聞けない", { status: 502 });

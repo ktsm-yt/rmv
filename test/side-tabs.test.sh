@@ -33,7 +33,7 @@ if k == "status server":
     out = None if down else {"running": True}; code = 1 if down else 0
 elif k == "pane get":
     p = P.get(a[2])
-    if p: out = {"result": {"pane": {"pane_id": a[2], "tab_id": p["tab"], "workspace_id": p["ws"], "cwd": "/tmp", "agent": p["agent"]}}}
+    if p: out = {"result": {"pane": {"pane_id": a[2], "tab_id": p["tab"], "workspace_id": p["ws"], "cwd": "/tmp", "agent": p["agent"], "agent_status": p.get("status", "idle")}}}
     else: print('{"error":{"code":"pane_not_found"}}'); sys.exit(1)
 elif k == "tab create":
     ws = a[a.index("--workspace") + 1]; n = s["next"]; s["next"] += 1
@@ -142,6 +142,13 @@ N0="$(wc -l < "$HLOG")"
 check "POST /side/close: gone の枝" "$(post /side/close "{\"parent\":\"$P\",\"n\":1}")" 200
 check "close: gone の × は pane に触らない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'tab close|send-text|send-keys')" 0
 check "/history: × の後も枝の返事は一覧に出ない (side-sids)" "$(lst | grep -c 100100-side)" 0
+# 許可待ちの枝の × : /exit も Enter も打たずに tab を閉じる (Enter が許可のダイアログの『はい』を押さないように)
+check "POST /side/open: 本筋からもう 1 本" "$(post /side/open "{\"name\":\"$MAIN\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body")" "200 1"
+side $MAIN 'd["branches"][0]["state"]' > /dev/null
+python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"]["wS:p6"]["status"]="blocked"; json.dump(s,open(sys.argv[1],"w"))' "$HS"
+N0="$(wc -l < "$HLOG")"
+check "POST /side/close: 許可待ちの枝" "$(post /side/close "{\"parent\":\"$P\",\"n\":1}")" 200
+check "close: 許可待ちには /exit も Enter も打たず tab を閉じる" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'send-text|send-keys') $(tail -n +$((N0 + 1)) "$HLOG" | grep -c 'tab close wS:t6')" "0 1"
 # live の枝の × : /exit を打ってから tab を閉じる
 check "POST /side/close: live の枝" "$(post /side/close '{"parent":"'"$Q"'","n":1}')" 200
 check "close: /exit を打ち tab を閉じる" "$(grep -c 'pane send-text wT:p5 /exit' "$HLOG") $(grep -c 'tab close wT:t5' "$HLOG")" "1 1"
@@ -174,9 +181,9 @@ def check(label, cond, got=""):
 TABS = "[...document.querySelectorAll('#stabs button')].map(b => b.textContent).join('|')"
 ON = "document.getElementById('side').classList.contains('on')"
 SW = "document.getElementById('side').getBoundingClientRect().width"
-def reply(name, sid, pane, body):  # 枝の返事の記録 (hook の代わり)
+def reply(name, sid, pane, body, prompt):  # 枝の返事の記録 (hook の代わり)
     ts = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-    json.dump({"cwd": "/tmp/proj", "session_id": sid, "ts": ts, "herdr_pane": pane, "herdr_tab": pane.replace(":p", ":t"), "prompt": "枝への問い"}, open(f"{state}/history/{name}.json", "w"))
+    json.dump({"cwd": "/tmp/proj", "session_id": sid, "ts": ts, "herdr_pane": pane, "herdr_tab": pane.replace(":p", ":t"), "prompt": prompt}, open(f"{state}/history/{name}.json", "w"))
     open(f"{state}/history/{name}.md", "w").write(body)
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -211,20 +218,31 @@ with sync_playwright() as p:
     check("欄の見出しは『サイド 本筋の今から枝分け』", pg.evaluate("document.querySelector('#spanel .sh').textContent") == "サイド本筋の今から枝分け", pg.evaluate("document.querySelector('#spanel .sh').textContent"))
     check("欄の見出しにボタンは無い", pg.evaluate("document.querySelectorAll('#spanel .sh button').length") == 0)
     check("サイドを見ている間は余白のカードを隠す", pg.evaluate("getComputedStyle(document.getElementById('margin')).visibility") == "hidden")
-    # 返事の前から送れる (⌘+Enter)
-    pg.locator("#spanel textarea").fill("herdr の tab って何?"); pg.locator("#spanel textarea").press("Meta+Enter"); pg.wait_for_timeout(600)
-    check("サイドの欄から枝の pane に送る", "pane send-text wS:p2 herdr の tab って何?" in open(hlog).read())
-    check("送った文は自分の吹き出しで出る", pg.evaluate("document.querySelector('#spanel .q.wait')?.textContent") == "herdr の tab って何?")
-    B = "b0000000-0000-4000-8000-0000000000aa"
-    reply("20261129-110100-side", B, "wS:p2", "tab は同じ作業場所の中の別の画面。")
-    pg.wait_for_function("document.querySelector('#spanel .sm').innerText.includes('別の画面')", timeout=6000)
-    check("枝の返事がサイドの欄に出る", True)
-    check("枝の返事は本文 (本筋) に出ない", "別の画面" not in pg.evaluate("document.getElementById('reply').innerText"))
-    if shots: pg.screenshot(path=f"{shots}/side1.png")
-    # 赤ペンを付けると RM に切り替わる
+    # 赤ペンを付けると RM に切り替わる (枝は残す)
     pg.locator('#reply [data-anchor="5"]').click(); pg.wait_for_timeout(300)
     check("サイドを見ている間に赤ペン → RM のタブ", pg.evaluate("document.querySelector('#stabs .cur')?.textContent") == "RM1", pg.evaluate("document.querySelector('#stabs .cur')?.textContent"))
     check("枝は side.json に残る", len(json.load(open(f"{state}/side.json"))[P]) == 1)
+    # 返事の前から送れる。赤ペン 1 枚・送信欄に書きかけがある状態で、サイドの欄に本物のキーで打って ⌘+Enter → 枝にだけ送り、本筋には何も送らない
+    pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
+    pg.locator("#ctext").fill("書きかけ")
+    pg.locator("#spanel textarea").click(); pg.keyboard.type("1 herdr の tab って何?"); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(800)
+    log = open(hlog).read()
+    check("サイドの欄から枝の pane に送る", "pane send-text wS:p2 1 herdr の tab って何?" in log)
+    check("サイドの欄の数字キー・⌘+Enter は本筋に何も送らない", "send-text wS:p1" not in log and "send-keys wS:p1" not in log)
+    check("送った文は自分の吹き出しで出る", pg.evaluate("document.querySelector('#spanel .q.wait')?.textContent") == "1 herdr の tab って何?")
+    B = "b0000000-0000-4000-8000-0000000000aa"
+    reply("20261129-110100-side", B, "wS:p2", "tab は同じ作業場所の中の別の画面。", "1 herdr の tab って何?")
+    pg.wait_for_function("document.querySelector('#spanel .sm').innerText.includes('別の画面')", timeout=6000)
+    check("枝の返事がサイドの欄に出る", True)
+    check("枝の返事は本文 (本筋) に出ない", "別の画面" not in pg.evaluate("document.getElementById('reply').innerText"))
+    check("返事が来たら送った文の吹き出しは記録の 1 つだけ", pg.evaluate("document.querySelectorAll('#spanel .q').length") == 1 and pg.evaluate("document.querySelectorAll('#spanel .q.wait').length") == 0)
+    # 枝の許可待ちは右の欄の許可待ちの行に出る
+    json.dump({"id": "pm9", "tool": "Bash", "detail": "touch x", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "herdr_pane": "wS:p2"}, open(f"{state}/perm/herdr__wS-p2.json", "w"))
+    pg.wait_for_function("document.body.innerText.includes('touch x')", timeout=6000)
+    check("枝の許可待ちが画面に出る", True)
+    os.remove(f"{state}/perm/herdr__wS-p2.json")
+    if shots: pg.screenshot(path=f"{shots}/side1.png")
+    pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(200)
     pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
     check("サイドのタブを押し直すと同じ枝", "別の画面" in pg.evaluate("document.querySelector('#spanel .sm').innerText"))
     # ＋ で 2 本目・3 本目 → 上限

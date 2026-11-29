@@ -1619,7 +1619,7 @@ const SIDE_LABEL = { rm: "RM", side: (n) => (n === 1 ? "サイド" : `サイド 
 const sideClose = (parent, n) => sidePost("/side/close", { parent, n }); // タブの × : 押したらすぐ、その枝だけを止める (確かめを足すならここ 1 か所)
 const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel");
-let sideData = null, sideTab = 0, sideFor = null, sideErr = ""; // sideTab 0 = RM。sideFor = 最後に読んだ時の表示中の行
+let sideData = null, sideTab = 0, sideFor = null, sideErr = "", sideFit = {}; // sideTab 0 = RM。sideFor = 最後に読んだ時の表示中の行
 const sidePending = new Map(); // "<親>:<番号>" → 送ったが、まだ返事の記録に出ていない文 (欄に自分の吹き出しとして出しておく)
 async function sideLoad() {
   const name = curName();
@@ -1644,8 +1644,9 @@ function renderSide() {
     + bs.map((b) => `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}" title="${esc(b.why ?? "")}">${esc(short && b.n !== tab ? SIDE_LABEL.short(b.n) : SIDE_LABEL.side(b.n))}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`).join("")
     + (sideData?.herdr ? `<button class="add" title="本筋の今から枝分けする"${full || booting ? " disabled" : ""}>＋</button>` : "");
   const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中の札を消さない)
-  set(stabs, tabs(false));
-  if (stabs.scrollWidth > stabs.clientWidth) set(stabs, tabs(true));
+  const whole = tabs(false), fitKey = whole + stabs.clientWidth;
+  if (sideFit.key !== fitKey) { set(stabs, whole); sideFit = { key: fitKey, short: stabs.scrollWidth > stabs.clientWidth }; }
+  set(stabs, sideFit.short ? tabs(true) : whole);
   const why = sideErr || (!sideData?.herdr ? "" : full ? `枝は全部で ${sideData.limit} 本まで。どれかを × で止めると ＋ が使える` : booting ? "起動中の枝がある。立ち上がると ＋ が使える" : "");
   snote.hidden = !why;
   set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${full ? "<br>" + all.map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.n))}<button data-p="${esc(x.parent)}" data-n="${x.n}" title="この枝を止める">×</button></span>`).join("<br>") : ""}`);
@@ -1653,8 +1654,8 @@ function renderSide() {
   spanel.hidden = !b;
   if (!b) return;
   set(spanel.querySelector(".sh"), `<b>${esc(SIDE_LABEL.side(b.n))}</b><span>本筋の今から枝分け</span>`);
-  const key = `${sideData.parent}:${b.n}`, said = new Set(b.msgs.map((m) => (m.prompt ?? "").trim()));
-  const wait = (sidePending.get(key) ?? []).filter((t) => !said.has(t.trim()));
+  const key = `${sideData.parent}:${b.n}`, said = b.msgs.map((m) => (m.prompt ?? "").trim()).filter(Boolean);
+  const wait = (sidePending.get(key) ?? []).filter((t) => !said.some((p) => t.trim().startsWith(p))); // 記録の依頼文は hook が頭から切り詰める
   sidePending.set(key, wait);
   const sm = spanel.querySelector(".sm"), was = sm.dataset.h;
   set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a">${marked.parse(m.body ?? "")}</div>`).join("")
@@ -1691,9 +1692,9 @@ async function sideSend() {
   renderSide();
 }
 spanel.querySelector(".si button").addEventListener("click", sideSend);
-spanel.querySelector("textarea").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); sideSend(); } });
+spanel.querySelector("textarea").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); ev.stopPropagation(); sideSend(); } }); // 外へ流さない: document の ⌘+Enter は赤ペン欄の送信 (本筋へ送る) を押す
 addEventListener("resize", renderSide);
-setInterval(() => { if (sideTab || curName() !== sideFor) sideLoad(); }, 2000); // サイドを開いている間と、表示中の行が替わった時だけ読み直す
+setInterval(() => { if (sideTab || curName() !== sideFor || sideData?.branches.some((b) => b.state === "starting" || b.state === "stopping")) sideLoad(); }, 2000); // サイドを開いている間・表示中の行が替わった時・起動中の枝がある間だけ読み直す
 function layoutMargin() {
   if (composingPin) { if (document.activeElement?.closest?.(".pin")) return; composingPin = false; } // 変換中の欄ごと返事が描き直されると compositionend が届かない (段の下の欄は #reply の中)。欄に焦点が無ければ変換は終わっている
   const d = drafts.get(curName()), desktop = document.documentElement.classList.contains("wide") && !document.documentElement.classList.contains("narrow");
