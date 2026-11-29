@@ -201,8 +201,10 @@ with sync_playwright() as p:
     if shots: pg.screenshot(path=f"{shots}/w359.png")
     width(160); pg.locator('#reply [data-anchor="3"]').click(); pg.wait_for_timeout(300)
     check("余白 160px: カードは段の横 (今と同じ)", pg.evaluate("document.querySelectorAll('#margin .pin').length") == 1)
+    if shots: pg.screenshot(path=f"{shots}/w160.png")
     width(159); pg.wait_for_timeout(200)
     check("余白 159px: カードは下の赤ペン欄 (今と同じ)", pg.evaluate("document.querySelectorAll('#pins .pin').length") == 1)
+    if shots: pg.screenshot(path=f"{shots}/w159.png")
     width(560)
     check("RM の札にカードの枚数", pg.evaluate(TABS) == "RM1|＋", pg.evaluate(TABS))
     pg.locator('#margin .pin button[data-x]').click(); pg.wait_for_timeout(200)
@@ -223,12 +225,17 @@ with sync_playwright() as p:
     check("サイドを見ている間に赤ペン → RM のタブ", pg.evaluate("document.querySelector('#stabs .cur')?.textContent") == "RM1", pg.evaluate("document.querySelector('#stabs .cur')?.textContent"))
     check("枝は side.json に残る", len(json.load(open(f"{state}/side.json"))[P]) == 1)
     # 返事の前から送れる。赤ペン 1 枚・送信欄に書きかけがある状態で、サイドの欄に本物のキーで打って ⌘+Enter → 枝にだけ送り、本筋には何も送らない
+    RECTS = "JSON.stringify(['chat', 'proj'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }))"
+    rects = pg.evaluate(RECTS)
     pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
+    check("サイドに切り替えても送信欄・プロジェクト列の位置は同じ", pg.evaluate(RECTS) == rects, (rects, pg.evaluate(RECTS)))
     pg.locator("#ctext").fill("書きかけ")
     pg.locator("#spanel textarea").click(); pg.keyboard.type("1 herdr の tab って何?"); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(800)
     log = open(hlog).read()
     check("サイドの欄から枝の pane に送る", "pane send-text wS:p2 1 herdr の tab って何?" in log)
     check("サイドの欄の数字キー・⌘+Enter は本筋に何も送らない", "send-text wS:p1" not in log and "send-keys wS:p1" not in log)
+    pg.locator("#csend").click(); pg.wait_for_timeout(800)
+    check("サイドを開いたまま、送信欄から本筋へ送れる", "send-text wS:p1 書きかけ" in open(hlog).read())
     check("送った文は自分の吹き出しで出る", pg.evaluate("document.querySelector('#spanel .q.wait')?.textContent") == "1 herdr の tab って何?")
     B = "b0000000-0000-4000-8000-0000000000aa"
     reply("20261129-110100-side", B, "wS:p2", "tab は同じ作業場所の中の別の画面。", "1 herdr の tab って何?")
@@ -265,6 +272,14 @@ with sync_playwright() as p:
     # 起動し直した後: 番号順に戻り、RM が開いている
     pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function(f"{TABS}.includes('サイド 3')", timeout=5000)
     check("読み込み直すとタブが番号順に戻り、RM が開いている", pg.evaluate(TABS) == "RM|サイド×|サイド 3×|＋" and pg.evaluate("document.querySelector('#stabs .cur').dataset.n") == "0", pg.evaluate(TABS))
+    # 勝手に止まった枝 (Claude が終わった): サイドを開いている間の読み直しで『止まった』と出て、× は pane に何も送らず記録だけ消す
+    pg.locator("#stabs button[data-n='3']").click(); pg.wait_for_timeout(300)
+    st = json.load(open(hs)); st["panes"]["wS:p4"]["agent"] = None; json.dump(st, open(hs, "w"))
+    pg.wait_for_function("document.getElementById('spanel').innerText.includes('止まった')", timeout=6000)
+    check("勝手に止まった枝は『止まった』と出る", True)
+    n0 = len(open(hlog).read().splitlines())
+    pg.locator("#stabs button[data-n='3'] .x").click(); pg.wait_for_function(f"!{TABS}.includes('サイド 3')", timeout=5000)
+    check("止まった枝の × は pane に何も送らず記録だけ消す", not [l for l in open(hlog).read().splitlines()[n0:] if any(k in l for k in ("send-text", "send-keys", "tab close"))] and len(json.load(open(f"{state}/side.json"))[P]) == 1)
     pg.close()
     m = b.new_page(viewport={"width": 1700, "height": 800}, user_agent="Mozilla/5.0 (Linux; Android 14) Mobile")
     m.goto(base); m.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000); m.wait_for_timeout(2500)
