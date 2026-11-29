@@ -76,7 +76,7 @@ rec 20261129-100001-other "$Q" wT:p1 wT:t1
 MAIN=20261129-100000-main.md
 
 start() {
-  RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 bun run "$SERVER" >> "$TMP/server.log" 2>&1 &
+  RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_EXT_ORIGINS=chrome-extension://sidetest RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 bun run "$SERVER" >> "$TMP/server.log" 2>&1 &
   SPID=$!
   for _ in $(seq 50); do curl -s -o /dev/null "$BASE/history" && break; sleep 0.1; done
 }
@@ -100,6 +100,7 @@ rec 20261129-100100-side "$B1" wS:p2 wS:t2
 check "/history: 枝の返事は印が付く (本筋・ワーカーに出ない)" "$(lst | grep -c 100100-side)" 0
 check "/history: 本筋の返事は印なし" "$(lst | grep -c 100000-main)" 1
 check "/sessions: 枝は出ない" "$(curl -s "$BASE/sessions" | grep -c "$B1")" 0
+check "/ext/deliver: 枝の会話には外部ツールから打たない" "$(curl -s -w ' %{http_code}' -X POST -H 'origin: chrome-extension://sidetest' -H 'content-type: application/json' --data "{\"sid\":\"$B1\",\"ticket\":\"20261129-100100-000001\"}" "$BASE/ext/deliver" | grep -o 'サイドの枝.* 409') $(grep -c 'send-text wS:p2 /rmp' "$HLOG")" "サイドの枝なので外部ツールからは打たない 409 0"
 check "GET /side: 枝の sid が分かり、返事が msgs に入る" "$(side $MAIN '(d["branches"][0]["sid"], d["branches"][0]["msgs"][-1]["body"].strip())')" "('$B1', '返事 20261129-100100-side')"
 # 許可待ちは枝の行にも出る
 python3 -c 'import json,sys,datetime; json.dump({"id":"pm1","tool":"Bash","detail":"ls","ts":datetime.datetime.now().astimezone().isoformat(timespec="seconds"),"herdr_pane":"wS:p2"},open(sys.argv[1],"w"))' "$STATE/perm/herdr__wS-p2.json"
