@@ -87,14 +87,14 @@ export function labelOf(meta: { herdr_label?: unknown } | null | undefined): str
 // 読めない (JSON でない・型の違う項目がある) 時は前に読めた控え (config.last-good.json) を使い、ログに 1 行。無いのは読めないでなく全部既定 (何も書かない)。
 // hooks/perm-state.py も同じ順 (config.json → 控え → 既定) で読む。項目と型を片方だけ直さない
 export type PeerConf = { name: string; tokenEnv: string; send: string[] };
-export type Config = { mainBots?: string[]; noticeBot?: string; workerLabels?: string[]; permNotifyLabels?: string[]; keys?: Record<string, unknown>; editorApp?: string; newCommand?: string;
+export type Config = { mainBots?: string[]; noticeBot?: string; workerLabels?: string[]; permNotifyLabels?: string[]; keys?: Record<string, unknown>; editorApp?: string; newCommand?: string; sideCommand?: string;
   ttsProvider?: string; ttsKeychainService?: string; ttsModel?: string; ttsVoice?: string; ttsStyle?: string; voicevoxUrl?: string; voicevoxSpeaker?: number; peers?: unknown[] };
 const strs = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === "string");
 const CONFIG_TYPES: Record<string, (v: unknown) => boolean> = {
   mainBots: strs, workerLabels: strs, permNotifyLabels: strs, peers: Array.isArray,
   keys: (v) => !!v && typeof v === "object" && !Array.isArray(v),
   voicevoxSpeaker: (v) => typeof v === "number",
-  ...Object.fromEntries(["noticeBot", "editorApp", "newCommand", "ttsProvider", "ttsKeychainService", "ttsModel", "ttsVoice", "ttsStyle", "voicevoxUrl"].map((k) => [k, (v: unknown) => typeof v === "string"])),
+  ...Object.fromEntries(["noticeBot", "editorApp", "newCommand", "sideCommand", "ttsProvider", "ttsKeychainService", "ttsModel", "ttsVoice", "ttsStyle", "voicevoxUrl"].map((k) => [k, (v: unknown) => typeof v === "string"])),
 };
 // 読めた中身を返す。読めない時は理由 (文字列)
 function parseConfig(text: string): Config | string {

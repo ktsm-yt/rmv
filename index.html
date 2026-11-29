@@ -348,6 +348,37 @@
   #sent { color: var(--green); }
   .pin > span:empty { display: none; }
   html:where(.wide):not(.narrow) main { position: relative; scrollbar-gutter: stable; }
+  /* サイド (本筋の会話を枝分けした会話): 余白の上のタブ『RM | サイド | サイド 2 | ＋』と、開いたサイドの欄。広い幅で、ズームを掛けた後の余白が SIDE_MIN 以上の時だけ (.on は script が付ける)。
+     #side は高さ 0 の sticky (本文の並びを押し下げない)。左右は #margin と同じ所 (main の内側の左 56px + 本文 + 20px 〜 右 16px) */
+  #side { display: none; }
+  html:where(.wide):not(.narrow) #side { display: block; position: sticky; top: 0; height: 0; margin: 0 -40px 0 calc(var(--measure) + 20px); z-index: 6; }
+  #side:not(.on) > * { display: none !important; }
+  #sbox { display: flex; flex-direction: column; gap: 4px; height: calc(var(--vvh, 100dvh) / var(--z, 1) - 48px); pointer-events: none; } /* 画面の高さいっぱいの箱。空いた所はカードのクリックを通す */
+  #sbox > * { pointer-events: auto; }
+  #sbox > [hidden] { display: none; }
+  #stabs { display: flex; gap: 4px; align-items: center; padding: 4px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.3; white-space: nowrap; overflow: hidden; }
+  #stabs button { flex: none; font: inherit; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 14px; cursor: pointer; }
+  #stabs button.cur { color: var(--fg); background: var(--panel); border-color: var(--line); font-weight: 600; }
+  #stabs .x { margin-left: 8px; }
+  #stabs .x:hover { color: var(--red); }
+  #stabs .add { padding: 4px 10px; }
+  #stabs .add:disabled { opacity: .35; cursor: default; }
+  #stabs small { margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1.6 sans-serif; }
+  #stabs .st, #spanel .why, #snote .why { color: var(--yellow); }
+  #stabs .st { margin-left: 4px; font-size: 11px; }
+  #snote { padding: 6px 10px; font-size: 12px; line-height: 1.6; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #snote button { font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; padding: 0 4px; }
+  #snote button:hover { color: var(--red); }
+  #spanel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; font-size: 14px; line-height: 1.6; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #spanel .sh b { margin-right: 8px; }
+  #spanel .sh span { color: var(--muted); font-size: 12px; }
+  #spanel .sm { flex: 1; overflow-y: auto; overflow-wrap: anywhere; }
+  #spanel .q { margin: 8px 0 8px auto; width: fit-content; max-width: 85%; padding: 4px 12px; border-radius: 12px; background: var(--card); white-space: pre-wrap; }
+  #spanel .q.wait { opacity: .6; }
+  #spanel .si { display: flex; gap: 8px; align-items: flex-end; }
+  #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  #spanel .si button { font: inherit; color: #fff; background: var(--red); border: 1px solid var(--red); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  body.side-open #margin { visibility: hidden; } /* サイドを見ている間、余白のカードは隠すだけ (位置の計算は RM のまま。赤ペンを付けると RM に戻る) */
   html:where(.wide):not(.narrow) #margin { position: absolute; top: 0; left: calc(56px + var(--measure) + 20px); right: 16px; pointer-events: none; }
   html:where(.wide):not(.narrow) #margin .pin { position: absolute; left: 0; right: 0; pointer-events: auto; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px; padding: 2px 6px; font-size: 13px; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
   html:where(.wide):not(.narrow) #margin .pin b { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
@@ -681,6 +712,7 @@ if (isMobileUA && window.visualViewport) {
 </aside>
 <div id="newpop" hidden></div>
 <main>
+  <div id="side"><div id="sbox"><nav id="stabs"></nav><div id="snote" hidden></div><section id="spanel" hidden><div class="sh"></div><div class="sm"></div><div class="sw why"></div><div class="si"><textarea placeholder="サイドへ送る (⌘+Enter)。本筋には入らない"></textarea><button>送信</button></div></section></div></div>
   <div id="bar">
     <span id="filter"></span><span id="stamp"></span><span id="sent"></span>
     <button id="prev">◀<span class="lbl"> 前</span></button><span id="pos"></span><button id="next"><span class="lbl">次 </span>▶</button><button id="speak" title="返事を読み上げる (r)。読み上げ中は押すと一時停止 / 再開 (Shift+R)、長押しか r で止める">🔊</button><select id="rate" title="読み上げの速さ"><option value="1">1x</option><option value="1.5">1.5x</option><option value="2" selected>2x</option><option value="2.5">2.5x</option><option value="3">3x</option></select>
@@ -964,7 +996,7 @@ async function show(md, entry) {
 // 履歴: list[0] が最新。following = 最新を見ている間は新着で自動的に差し替える。
 // all = /history の全件 (プロジェクト列のため常に絞らずに取る)、list = そのうち選択中プロジェクト (?repo=) かつセッション (?s=) の分。
 // ← → と追従は list の中だけで動く。
-let all = [], list = [], idx = 0, following = true, shownName = null, showRequest = 0;
+let sideRows = [], all = [], list = [], idx = 0, following = true, shownName = null, showRequest = 0;
 let botPerms = [];
 // Bot の完了・判断待ちの知らせ (name が botitem-)。all に混ぜず、行を押した時だけ本文に出す。開いている分は一覧から消えても持っておく (読んでいる途中で本文が消えない)
 let botNotes = [], noteMore = false, noteBack = { sess: "", name: null, follow: true, why: "", at: "" }; // noteBack = もう一度押した時に戻る表示 (name は前の返事を見ていた時と、書きかけの赤ペンがある時だけ)。at = 開いた時に本文に出ていた返事の session
@@ -1580,6 +1612,88 @@ const movePin = (node, parent, before) => {
 };
 const marginAnchor = (entry) => document.querySelector(`#reply [data-pin="${CSS.escape(entry.k)}"]`);
 const scheduleMargin = () => { if (!marginFrame) marginFrame = requestAnimationFrame(() => { marginFrame = 0; layoutMargin(); }); };
+// ---- サイド: 本筋の会話を枝分けした会話を、余白の上のタブで読み書きする (server.ts の /side・/side/open・/side/send・/side/close) ----
+// 枝の記録・上限・照らし合わせはサーバーが持つ。画面は GET /side を読んでタブと欄を描くだけ (上限の数も limit で読む)
+const SIDE_MIN = 360; // 余白 (ズームを掛けた後) がこの幅以上の時だけタブを出す
+const SIDE_LABEL = { rm: "RM", side: (n) => (n === 1 ? "サイド" : `サイド ${n}`), short: (n) => String(n) }; // 札の文字。short = 入りきらない時の開いていないサイドの札
+const sideClose = (parent, n) => sidePost("/side/close", { parent, n }); // タブの × : 押したらすぐ、その枝だけを止める (確かめを足すならここ 1 か所)
+const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel");
+let sideData = null, sideTab = 0, sideFor = null, sideErr = ""; // sideTab 0 = RM。sideFor = 最後に読んだ時の表示中の行
+const sidePending = new Map(); // "<親>:<番号>" → 送ったが、まだ返事の記録に出ていない文 (欄に自分の吹き出しとして出しておく)
+async function sideLoad() {
+  const name = curName();
+  let d = null;
+  try { const r = await fetch(`/side?name=${encodeURIComponent(name)}`, { cache: "no-store" }); d = r.ok ? await r.json() : null; } catch {}
+  sideFor = name;
+  if (d?.parent !== sideData?.parent) { sideTab = 0; sideErr = ""; } // 別の本筋の会話に移った: タブの列はその会話の枝に入れ替わり、RM から
+  sideData = d;
+  if (sideTab && !d?.branches.some((b) => b.n === sideTab)) sideTab = 0;
+  renderSide();
+}
+function renderSide() {
+  const html = document.documentElement, z = parseFloat(html.style.zoom) || 1;
+  const on = html.classList.contains("wide") && !html.classList.contains("narrow") && !isMobileUA && sideEl.getBoundingClientRect().width / z >= SIDE_MIN;
+  sideEl.classList.toggle("on", on);
+  const tab = on ? sideTab : 0;
+  document.body.classList.toggle("side-open", tab > 0);
+  if (!on) return;
+  const pins = drafts.get(curName())?.pins.size, bs = sideData?.branches ?? [], all = sideData?.all ?? [];
+  const full = !!sideData && all.length >= sideData.limit, booting = bs.some((b) => b.state === "starting");
+  const tabs = (short) => `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button>`
+    + bs.map((b) => `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}" title="${esc(b.why ?? "")}">${esc(short && b.n !== tab ? SIDE_LABEL.short(b.n) : SIDE_LABEL.side(b.n))}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`).join("")
+    + (sideData?.herdr ? `<button class="add" title="本筋の今から枝分けする"${full || booting ? " disabled" : ""}>＋</button>` : "");
+  const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中の札を消さない)
+  set(stabs, tabs(false));
+  if (stabs.scrollWidth > stabs.clientWidth) set(stabs, tabs(true));
+  const why = sideErr || (!sideData?.herdr ? "" : full ? `枝は全部で ${sideData.limit} 本まで。どれかを × で止めると ＋ が使える` : booting ? "起動中の枝がある。立ち上がると ＋ が使える" : "");
+  snote.hidden = !why;
+  set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${full ? "<br>" + all.map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.n))}<button data-p="${esc(x.parent)}" data-n="${x.n}" title="この枝を止める">×</button></span>`).join("<br>") : ""}`);
+  const b = bs.find((x) => x.n === tab);
+  spanel.hidden = !b;
+  if (!b) return;
+  set(spanel.querySelector(".sh"), `<b>${esc(SIDE_LABEL.side(b.n))}</b><span>本筋の今から枝分け</span>`);
+  const key = `${sideData.parent}:${b.n}`, said = new Set(b.msgs.map((m) => (m.prompt ?? "").trim()));
+  const wait = (sidePending.get(key) ?? []).filter((t) => !said.has(t.trim()));
+  sidePending.set(key, wait);
+  const sm = spanel.querySelector(".sm"), was = sm.dataset.h;
+  set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a">${marked.parse(m.body ?? "")}</div>`).join("")
+    + wait.map((t) => `<div class="q wait">${esc(t)}</div>`).join("")
+    + (b.state === "starting" ? '<p class="why">起動中…</p>' : b.state === "failed" ? `<p class="why">起動に失敗した: ${esc(b.why ?? "")}</p>` : b.state === "gone" ? `<p class="why">止まった: ${esc(b.why ?? "")}</p>` : ""));
+  if (sm.dataset.h !== was) sm.scrollTop = sm.scrollHeight;
+}
+stabs.addEventListener("click", async (ev) => {
+  const x = ev.target.closest(".x");
+  if (x) { const n = +x.dataset.x; if (sideTab === n) sideTab = 0; const r = await sideClose(sideData.parent, n); sideErr = r.ok ? "" : await r.text(); return sideLoad(); }
+  const add = ev.target.closest(".add");
+  if (add) {
+    add.disabled = true;
+    const r = await sidePost("/side/open", { name: curName() });
+    if (r.ok) { sideTab = (await r.json()).n; sideErr = ""; } else sideErr = await r.text();
+    return sideLoad();
+  }
+  const t = ev.target.closest("button[data-n]");
+  if (t) { sideTab = +t.dataset.n; renderSide(); if (sideTab) sideLoad(); }
+});
+snote.addEventListener("click", async (ev) => {
+  const x = ev.target.closest("button[data-p]");
+  if (!x) return;
+  const r = await sideClose(x.dataset.p, +x.dataset.n);
+  sideErr = r.ok ? "" : await r.text();
+  sideLoad();
+});
+async function sideSend() {
+  const ta = spanel.querySelector("textarea"), text = ta.value, n = sideTab, parent = sideData?.parent;
+  if (!text.trim() || !n || !parent) return;
+  const r = await sidePost("/side/send", { parent, n, text });
+  const why = spanel.querySelector(".sw");
+  if (r.ok) { sidePending.get(`${parent}:${n}`)?.push(text) ?? sidePending.set(`${parent}:${n}`, [text]); ta.value = ""; why.textContent = ""; } else why.textContent = await r.text(); // 送れなかった文は欄に残す
+  renderSide();
+}
+spanel.querySelector(".si button").addEventListener("click", sideSend);
+spanel.querySelector("textarea").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); sideSend(); } });
+addEventListener("resize", renderSide);
+setInterval(() => { if (sideTab || curName() !== sideFor) sideLoad(); }, 2000); // サイドを開いている間と、表示中の行が替わった時だけ読み直す
 function layoutMargin() {
   if (composingPin) { if (document.activeElement?.closest?.(".pin")) return; composingPin = false; } // 変換中の欄ごと返事が描き直されると compositionend が届かない (段の下の欄は #reply の中)。欄に焦点が無ければ変換は終わっている
   const d = drafts.get(curName()), desktop = document.documentElement.classList.contains("wide") && !document.documentElement.classList.contains("narrow");
@@ -1618,6 +1732,7 @@ function layoutMargin() {
   const height = placed.length ? `${tops[tops.length - 1] + h(placed[placed.length - 1].node) + 32}px` : "0px";
   if (margin.style.height !== height) margin.style.height = height;
   margin.hidden = !placed.length;
+  renderSide(); // RM の札の枚数・幅の境目
 }
 
 let penFold = false; // スマホ: 赤ペン欄を畳んでいる
@@ -1710,6 +1825,7 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   if (d.pins.has(k)) d.pins.delete(k);
   else {
     d.pins.set(k, { anchor: t.dataset.anchor, quote: cut(textOf(t), 30), comment: "" });
+    sideTab = 0; // サイドを見ている間に赤ペンを付けたら RM のタブへ (枝は残す)
     penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) は赤ペン欄を開く。スマホ 1 列は段の下に欄を出し、下は普段の帯のまま
     if (penFold) { document.body.classList.add("chat-closed"); document.body.classList.remove("to-open"); } // 送信欄を開いていたら畳んで帯に戻す
   }
@@ -1945,7 +2061,7 @@ function renderChat() {
     ? `<i class="${stOf(e).st}"></i><span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`
     : (isMobileUA ? mobRow : row)(e);
   // 許可待ちはプロジェクトの絞り込みと 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
-  const perms = [...new Map(all.filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
+  const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
   // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。3 件を超えた分は『ほか』を押すと出す (スマホの返事を隠さない)
   const notes = shownNotes().sort((x, y) => (x.notice.kind !== "ask") - (y.notice.kind !== "ask") || tsOf(y) - tsOf(x));
   document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen)); // 右の列を畳んでいても気づけるように
@@ -2569,7 +2685,8 @@ async function poll() {
     botPerms = rows.filter((e) => e.name.startsWith("botperm-"));
     const notes = rows.filter((e) => e.name.startsWith("botitem-"));
     botNotes = [...notes, ...botNotes.filter((e) => e.session === SESS && !notes.some((n) => n.session === SESS))];
-    all = rows.filter((e) => !e.name.startsWith("botperm-") && !e.name.startsWith("botitem-"));
+    sideRows = rows.filter((e) => e.side); // サイドの枝の行: 一覧・追従には出さず、許可待ちの行にだけ出す
+    all = rows.filter((e) => !e.side && !e.name.startsWith("botperm-") && !e.name.startsWith("botitem-"));
     // 選んでいた repo が履歴から消えたら (repo の決め方が変わった・古い URL 等) すべてに戻す。空の画面で止めない
     if (REPO && !codexPaneSession(SESS) && !codexPaneSession(chatPin()) && !all.some((e) => e.repo.toLowerCase() === REPO.toLowerCase())) { REPO = ""; SESS = ""; setParam("repo", ""); setParam("s", ""); renderFilter(); }
     renderChips();
@@ -2595,7 +2712,7 @@ async function poll() {
   } catch (e) { console.error(e); }
 }
 
-poll();
+poll().then(sideLoad);
 setInterval(poll, 2000);
 </script>
 </body>

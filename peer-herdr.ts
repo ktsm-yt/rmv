@@ -1,6 +1,6 @@
 import { CONFIG, HIST, PROMPT, type Term, paneKey, sessionKey } from "./core.ts";
 import { readdir } from "node:fs/promises";
-import { HERDR_PANE, herdrRun } from "./terminal.ts";
+import { HERDR_PANE, herdrRun, herdrSend } from "./terminal.ts";
 
 const WORKER_LABELS = new Set(CONFIG.workerLabels ?? []); // ワーカーに回す pane 名 (state/config.json の workerLabels)。既定は無し
 // sub (ワーカー) なら一覧に出す名前 (herdr の pane 名 / "worker")、メインなら null。sub の返事はメインに出さず「🤖 ワーカー」側に出す (2026-10-16 user)。
@@ -245,4 +245,42 @@ export async function movedPane(meta: { session_id?: unknown; herdr_pane?: unkno
   const hits = [...newest].filter(([k, v]) => k !== from && v.r.session_id === sid).sort((a, b) => b[1].t - a[1].t);
   const now = newest.get(from)?.r.session_id;
   return { to: hits[0]?.[1].r ?? null, left: typeof now === "string" && !!now && now !== sid };
+}
+
+// サイド (本筋の会話を枝分けした会話) を herdr の裏の tab に起こす・止める。どこに何本あるか (state/side.json) は server.ts が持ち、ここは herdr を叩くだけ。
+// 起こす: 親の pane の workspace に `tab create --no-focus` で tab を作り (今見ている画面は変えない。2026-11-29 隔離した herdr で focused が t1 のままを確かめた)、
+// その root pane の shell に cmd を打つ。cwd は親の pane の shell の cwd (claude を起動した所 = --resume が親の会話を探す所)。失敗したら作った tab を閉じて理由を投げる
+export async function sideStart(parentPane: string, sock: string | null, cmd: string, label: string): Promise<{ pane: string; tab: string }> {
+  const st = await herdrRun(["status", "server", "--json"], sock);
+  if (st.code !== 0 || JSON.parse(st.out || "{}")?.running !== true) throw new Error("herdr server が動いていない");
+  const g = await herdrRun(["pane", "get", parentPane], sock);
+  const pp = g.code === 0 ? JSON.parse(g.out)?.result?.pane : null;
+  if (typeof pp?.workspace_id !== "string") throw new Error(`本筋の pane ${parentPane} が herdr に無い`);
+  const t = await herdrRun(["tab", "create", "--workspace", pp.workspace_id, ...(typeof pp.cwd === "string" && pp.cwd ? ["--cwd", pp.cwd] : []), "--label", label, "--no-focus"], sock);
+  const res = t.code === 0 ? JSON.parse(t.out)?.result : null;
+  const pane = res?.root_pane?.pane_id, tab = res?.tab?.tab_id;
+  if (typeof pane !== "string" || !HERDR_PANE.test(pane) || typeof tab !== "string") throw new Error(`herdr の tab 作成に失敗: ${t.err?.trim() || t.code}`);
+  const r = await herdrRun(["pane", "run", pane, cmd], sock);
+  if (r.code !== 0) { await herdrRun(["tab", "close", tab], sock); throw new Error(`枝の起動に失敗: ${r.err?.trim() || r.code}`); }
+  return { pane, tab };
+}
+// 枝の pane の今: gone = pane が無い・別の tab に替わった (理由付き)、claude = Claude が居る、shell = pane はあるが Claude が居ない、unknown = herdr に聞けない
+export async function sidePane(pane: string, tab: string, sock: string | null): Promise<{ s: "claude" | "shell" | "unknown" } | { s: "gone"; why: string }> {
+  try {
+    const r = await herdrRun(["pane", "get", pane], sock);
+    if (r.code !== 0) return /pane_not_found/.test(r.out + r.err) ? { s: "gone", why: "pane が無い" } : { s: "unknown" };
+    const p = JSON.parse(r.out)?.result?.pane;
+    if (p?.tab_id !== tab) return { s: "gone", why: "pane が別の tab に替わった" };
+    return { s: p?.agent === "claude" ? "claude" : "shell" };
+  } catch { return { s: "unknown" }; }
+}
+// 枝を止める: Claude が居れば /exit を打ち、居なくなるのを 5 秒まで待ってから tab を閉じる。閉じられなければ理由を投げる (記録は stopping のまま残り、次に片付ける)
+export async function sideStop(pane: string, tab: string, sock: string | null, exit: boolean): Promise<void> {
+  if (exit) {
+    await herdrSend(pane, "/exit", sock);
+    await herdrSend(pane, "\r", sock);
+    for (const until = Date.now() + 5000; Date.now() < until; await Bun.sleep(200)) if ((await sidePane(pane, tab, sock)).s !== "claude") break;
+  }
+  const c = await herdrRun(["tab", "close", tab], sock);
+  if (c.code !== 0 && !/not_found/.test(c.out + c.err)) throw new Error(`herdr の tab を閉じられない: ${c.err?.trim() || c.out.trim() || c.code}`);
 }

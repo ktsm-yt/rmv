@@ -1,0 +1,261 @@
+#!/usr/bin/env bash
+# サイド (本筋の会話を枝分けした会話) の server 側: GET /side・POST /side/open・/side/send・/side/close。
+# 偽の herdr (状態を JSON に持つ) で、上限・番号・二重の ＋・(親, 番号) の突き合わせ・Origin・止まった枝の × で pane に触らない・起動し直した後の照らし合わせ・
+# 枝の行が一覧 (/history の本筋・ワーカー)・/sessions に出ず、許可待ちの行には出ることを見る。RMV_SERVER で旧実装に当てる negative control 用
+set -u
+A="$(cd "$(dirname "$0")/.." && pwd)"
+SERVER="${RMV_SERVER:-$A/server.ts}"
+export CLAUDE_CODE_ENTRYPOINT=cli
+unset ORCA_TERMINAL_HANDLE HERDR_SESSION HERDR_SOCKET_PATH
+TMP="$(mktemp -d)"
+export RMV_SESSIONS_DIR="$TMP/no-sessions"
+STATE="$TMP/state"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
+echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
+PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+BASE="http://127.0.0.1:$PORT"
+FAIL=0
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, got $2)"; FAIL=$((FAIL + 1)); fi; }
+P=11111111-1111-4111-8111-111111111111 # 本筋の会話
+Q=22222222-2222-4222-8222-222222222222 # 2 本目の本筋 (別の workspace)
+
+# 偽の herdr: 状態は $HS (panes: pane_id → {tab, ws, agent})。pane run の cmd に FAIL があれば失敗、HOLD があれば Claude にならない (shell のまま)
+export HS="$TMP/herdr.json" HLOG="$TMP/herdr.log"
+echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"},"wT:p1":{"tab":"wT:t1","ws":"wT","agent":"claude"}}}' > "$HS"
+cat > "$TMP/herdr" <<'STUB'
+#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]; hs = os.environ["HS"]; s = json.load(open(hs))
+open(os.environ["HLOG"], "a").write(" ".join(a) + "\n")
+P = s["panes"]; out = None; code = 0
+k = " ".join(a[:2])
+if k == "status server":
+    down = os.environ.get("STUB_DOWN") == "1" or os.path.exists(hs + ".down")
+    out = None if down else {"running": True}; code = 1 if down else 0
+elif k == "pane get":
+    p = P.get(a[2])
+    if p: out = {"result": {"pane": {"pane_id": a[2], "tab_id": p["tab"], "workspace_id": p["ws"], "cwd": "/tmp", "agent": p["agent"]}}}
+    else: print('{"error":{"code":"pane_not_found"}}'); sys.exit(1)
+elif k == "tab create":
+    ws = a[a.index("--workspace") + 1]; n = s["next"]; s["next"] += 1
+    P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None}
+    out = {"result": {"tab": {"tab_id": f"{ws}:t{n}"}, "root_pane": {"pane_id": f"{ws}:p{n}"}}}
+elif k == "pane run":
+    if "FAIL" in a[3]: print("run failed", file=sys.stderr); sys.exit(1)
+    if "HOLD" not in a[3]: P[a[2]]["agent"] = "claude"
+    out = {"result": {}}
+elif k == "tab close":
+    for pid in [x for x, p in P.items() if p["tab"] == a[2]]: del P[pid]
+    out = {"result": {}}
+elif k == "pane send-text":
+    if a[3] == "/exit" and a[2] in P: P[a[2]]["agent"] = None
+    out = {"result": {}}
+elif k == "agent list": out = {"result": {"agents": [{"pane_id": x, "agent": "claude", "agent_status": "idle", "terminal_title": "", "tab_id": p["tab"]} for x, p in P.items() if p["agent"] == "claude"]}}
+elif k == "tab list": out = {"result": {"tabs": [{"workspace_id": p["ws"], "tab_id": p["tab"], "number": int(p["tab"].split(":t")[1])} for p in P.values()]}}
+elif k == "pane list": out = {"result": {"panes": [{"pane_id": x, "label": None} for x in P]}}
+else: out = {"result": {}}
+json.dump(s, open(hs, "w"))
+if out is not None: print(json.dumps(out))
+sys.exit(code)
+STUB
+chmod +x "$TMP/herdr"
+# 記録を 1 件書く (hook の代わり): rec <名前> <session_id> <pane> <tab> [prompt にするか]
+rec() {
+  python3 - "$STATE" "$@" <<'PY'
+import json, sys, datetime
+st, name, sid, pane, tab = sys.argv[1:6]
+ts = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+m = {"cwd": "/tmp/proj", "session_id": sid, "ts": ts, "terminal": None, "herdr_pane": pane, "herdr_tab": tab, "prompt": "依頼 " + name}
+if len(sys.argv) > 6:
+    json.dump(m, open(f"{st}/prompt/herdr__{pane.replace(':','-')}.json", "w"))
+else:
+    json.dump(m, open(f"{st}/history/{name}.json", "w")); open(f"{st}/history/{name}.md", "w").write(f"返事 {name}\n")
+PY
+}
+rec 20261129-100000-main "$P" wS:p1 wS:t1
+rec 20261129-100001-other "$Q" wT:p1 wT:t1
+MAIN=20261129-100000-main.md
+
+start() {
+  RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 bun run "$SERVER" >> "$TMP/server.log" 2>&1 &
+  SPID=$!
+  for _ in $(seq 50); do curl -s -o /dev/null "$BASE/history" && break; sleep 0.1; done
+}
+post() { curl -s -o "$TMP/body" -w '%{http_code}' -X POST -H "origin: $BASE" -H 'content-type: application/json' --data "$2" "$BASE$1"; }
+side() { curl -s "$BASE/side?name=$1" | python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$2"; }
+start
+
+check "GET /side: herdr が動いている・上限 3・枝 0" "$(side $MAIN '(d["herdr"], d["limit"], len(d["branches"]), d["parent"])')" "(True, 3, 0, '$P')"
+check "POST /side/open: Origin が違えば 403" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'origin: http://evil' --data "{\"name\":\"$MAIN\"}" "$BASE/side/open")" 403
+check "POST /side/open: 1 本目" "$(post /side/open "{\"name\":\"$MAIN\"}")" 200
+check "open: 番号 1・起動中" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["n"], d["state"])' "$TMP/body")" "1 starting"
+check "open: 親の pane の workspace に --no-focus で tab を作り、{session} に親の id を入れて打つ" "$(grep -c "tab create --workspace wS --cwd /tmp --label rmv-side-1 --no-focus" "$HLOG") $(grep -c "pane run wS:p2 fakeclaude --resume $P --fork-session" "$HLOG")" "1 1"
+check "GET /side: 照らして live になる" "$(side $MAIN 'd["branches"][0]["state"]')" live
+# 枝が最初の依頼を受けた (返事の前): asking の行も一覧に出ない
+rec x "$(echo b0000000-0000-4000-8000-000000000001)" wS:p2 wS:t2 prompt
+B1=b0000000-0000-4000-8000-000000000001
+lst() { curl -s "$BASE/history" | python3 -c 'import json,sys; print(" ".join(sorted(e["name"] for e in json.load(sys.stdin) if not e.get("side"))))'; }
+check "/history: 返事の前の枝 (asking の行) は印が付く" "$(lst | grep -c 'asking-herdr__wS-p2')" 0
+sleep 1.1
+rec 20261129-100100-side "$B1" wS:p2 wS:t2
+check "/history: 枝の返事は印が付く (本筋・ワーカーに出ない)" "$(lst | grep -c 100100-side)" 0
+check "/history: 本筋の返事は印なし" "$(lst | grep -c 100000-main)" 1
+check "/sessions: 枝は出ない" "$(curl -s "$BASE/sessions" | grep -c "$B1")" 0
+check "GET /side: 枝の sid が分かり、返事が msgs に入る" "$(side $MAIN '(d["branches"][0]["sid"], d["branches"][0]["msgs"][-1]["body"].strip())')" "('$B1', '返事 20261129-100100-side')"
+# 許可待ちは枝の行にも出る
+python3 -c 'import json,sys,datetime; json.dump({"id":"pm1","tool":"Bash","detail":"ls","ts":datetime.datetime.now().astimezone().isoformat(timespec="seconds"),"herdr_pane":"wS:p2"},open(sys.argv[1],"w"))' "$STATE/perm/herdr__wS-p2.json"
+check "/history: 枝の許可待ちは行に残る (画面が許可の帯に出す)" "$(curl -s "$BASE/history" | python3 -c 'import json,sys; print([bool(e.get("perm")) for e in json.load(sys.stdin) if e.get("side") and e.get("sid")=="'"$B1"'"][0])')" True
+rm "$STATE/perm/herdr__wS-p2.json"
+check "POST /side/send: 枝へ送る" "$(post /side/send "{\"parent\":\"$P\",\"n\":1,\"text\":\"枝への問い\"}")" 200
+check "send: 枝の pane に打つ" "$(grep -c 'pane send-text wS:p2 枝への問い' "$HLOG")" 1
+check "POST /side/send: 無い番号は 409" "$(post /side/send "{\"parent\":\"$P\",\"n\":9,\"text\":\"x\"}")" 409
+check "POST /side/send: 別の親の番号では送らない" "$(post /side/send "{\"parent\":\"$Q\",\"n\":1,\"text\":\"x\"}")" 409
+check "POST /side/send: Origin が違えば 403" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'origin: http://evil' --data "{\"parent\":\"$P\",\"n\":1,\"text\":\"x\"}" "$BASE/side/send")" 403
+# 2 本目は起動中 (HOLD: Claude が立ち上がらない) にして、二重の ＋ を断る
+echo '{"sideCommand":"fakeclaude HOLD {session}"}' > "$STATE/config.json"
+kill $SPID; wait $SPID 2>/dev/null; start
+check "起動し直した後も 1 本目は live" "$(side $MAIN '[b["state"] for b in d["branches"]]')" "['live']"
+check "POST /side/open: 2 本目 (番号 2)" "$(post /side/open "{\"name\":\"$MAIN\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body")" "200 2"
+check "open: 2 本目の herdr の tab 名は rmv-side-2" "$(grep -c -- '--label rmv-side-2 --no-focus' "$HLOG")" 1
+check "POST /side/open: 起動中の枝があれば断る" "$(post /side/open "{\"name\":\"$MAIN\"}")" 409
+check "POST /side/send: 起動中 (Claude がまだ) は送らない" "$(post /side/send "{\"parent\":\"$P\",\"n\":2,\"text\":\"x\"}")" 409
+check "POST /side/close: 起動中の枝も止める" "$(post /side/close "{\"parent\":\"$P\",\"n\":2}")" 200
+check "close: tab を閉じる" "$(grep -c 'tab close wS:t3' "$HLOG")" 1
+echo '{"sideCommand":"fakeclaude FAIL {session}"}' > "$STATE/config.json"
+kill $SPID; wait $SPID 2>/dev/null; start
+check "POST /side/open: 起動に失敗したら failed と理由" "$(post /side/open "{\"name\":\"$MAIN\"}"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["state"], "run failed" in d["why"])' "$TMP/body")" "200 2 failed True"
+check "失敗した tab は閉じる" "$(grep -c 'tab close wS:t4' "$HLOG")" 1
+echo '{}' > "$STATE/config.json"
+kill $SPID; wait $SPID 2>/dev/null; start
+check "POST /side/open: 別の会話から 1 本 (合わせて 3 本)" "$(post /side/open '{"name":"20261129-100001-other.md"}')" 200
+check "POST /side/open: 上限 3 本 (止まった枝も数える)" "$(post /side/open "{\"name\":\"$MAIN\"}")" 409
+check "GET /side: all に全部の会話の枝 3 本" "$(side $MAIN 'len(d["all"])')" 3
+check "既定の sideCommand は claude --resume <親> --fork-session" "$(grep -c "pane run wT:p5 claude --resume $Q --fork-session" "$HLOG")" 1
+N0="$(wc -l < "$HLOG")"
+check "POST /side/close: failed の枝は記録だけ消す" "$(post /side/close "{\"parent\":\"$P\",\"n\":2}")" 200
+check "close: failed の × は herdr に触らない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'tab close|send-text')" 0
+# 1 本目の pane で別の会話が開かれた (claude --resume など) → gone。× は pane に触らず記録だけ消す
+sleep 1.1
+rec 20261129-100200-another "c0000000-0000-4000-8000-000000000001" wS:p2 wS:t2
+check "GET /side: pane に別の会話 → gone と理由" "$(side $MAIN '[(b["state"], b["why"]) for b in d["branches"]]')" "[('gone', 'pane で別の会話が開かれた')]"
+check "POST /side/send: gone の枝には送らない" "$(post /side/send "{\"parent\":\"$P\",\"n\":1,\"text\":\"x\"}")" 409
+N0="$(wc -l < "$HLOG")"
+check "POST /side/close: gone の枝" "$(post /side/close "{\"parent\":\"$P\",\"n\":1}")" 200
+check "close: gone の × は pane に触らない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'tab close|send-text|send-keys')" 0
+check "/history: × の後も枝の返事は一覧に出ない (side-sids)" "$(lst | grep -c 100100-side)" 0
+# live の枝の × : /exit を打ってから tab を閉じる
+check "POST /side/close: live の枝" "$(post /side/close '{"parent":"'"$Q"'","n":1}')" 200
+check "close: /exit を打ち tab を閉じる" "$(grep -c 'pane send-text wT:p5 /exit' "$HLOG") $(grep -c 'tab close wT:t5' "$HLOG")" "1 1"
+check "GET /side: 全部消えた" "$(side $MAIN 'len(d["all"])')" 0
+# 本筋でない行 (枝の行) を親にして ＋ はできない
+check "POST /side/open: 枝の行からは開かない" "$(post /side/open '{"name":"20261129-100100-side.md"}')" 409
+# herdr が動いていない
+kill $SPID; wait $SPID 2>/dev/null
+STUB_DOWN=1 start
+check "GET /side: herdr が動いていなければ herdr=false" "$(side $MAIN 'd["herdr"]')" False
+kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+
+# ---- 画面: 余白の上のタブ (playwright の Chromium)。新しい state で起動し直す ----
+STATE="$TMP/state2"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
+echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
+echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"}}}' > "$HS"
+: > "$HLOG"
+rec 20261129-110000-main "$P" wS:p1 wS:t1
+{ for i in $(seq 1 30); do printf '%s\\. 段落 %s の本文。\n\n' "$i" "$i"; done; } > "$STATE/history/20261129-110000-main.md"
+start
+uv run --with playwright python - "$BASE" "$STATE" "$HS" "$HLOG" "$P" "${SHOTS:-}" <<'PYEOF'
+import json, os, sys, datetime
+from playwright.sync_api import sync_playwright
+base, state, hs, hlog, P, shots = sys.argv[1:7]
+fail = 0
+def check(label, cond, got=""):
+    global fail
+    print(("ok   " if cond else "FAIL ") + label + ("" if cond else f" (got {got})"))
+    fail += 0 if cond else 1
+TABS = "[...document.querySelectorAll('#stabs button')].map(b => b.textContent).join('|')"
+ON = "document.getElementById('side').classList.contains('on')"
+SW = "document.getElementById('side').getBoundingClientRect().width"
+def reply(name, sid, pane, body):  # 枝の返事の記録 (hook の代わり)
+    ts = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    json.dump({"cwd": "/tmp/proj", "session_id": sid, "ts": ts, "herdr_pane": pane, "herdr_tab": pane.replace(":p", ":t"), "prompt": "枝への問い"}, open(f"{state}/history/{name}.json", "w"))
+    open(f"{state}/history/{name}.md", "w").write(body)
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_page(viewport={"width": 1700, "height": 800}, color_scheme="dark")
+    pg.goto(base)
+    pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000)
+    pg.wait_for_function(ON, timeout=5000)
+    delta = 1700 - pg.evaluate(SW)
+    def width(w):
+        pg.set_viewport_size({"width": int(w + delta), "height": 800}); pg.wait_for_timeout(250)
+        return round(pg.evaluate(SW), 1)
+    check("余白 360px: タブの列が出る (RM | ＋)", width(360) == 360 and pg.evaluate(ON) and pg.evaluate(TABS) == "RM|＋", (pg.evaluate(SW), pg.evaluate(TABS)))
+    if shots: pg.screenshot(path=f"{shots}/w360.png")
+    check("余白 359px: タブもサイドも出ない", width(359) == 359 and not pg.evaluate(ON) and not pg.locator("#stabs").is_visible(), pg.evaluate(SW))
+    if shots: pg.screenshot(path=f"{shots}/w359.png")
+    width(160); pg.locator('#reply [data-anchor="3"]').click(); pg.wait_for_timeout(300)
+    check("余白 160px: カードは段の横 (今と同じ)", pg.evaluate("document.querySelectorAll('#margin .pin').length") == 1)
+    width(159); pg.wait_for_timeout(200)
+    check("余白 159px: カードは下の赤ペン欄 (今と同じ)", pg.evaluate("document.querySelectorAll('#pins .pin').length") == 1)
+    width(560)
+    check("RM の札にカードの枚数", pg.evaluate(TABS) == "RM1|＋", pg.evaluate(TABS))
+    pg.locator('#margin .pin button[data-x]').click(); pg.wait_for_timeout(200)
+    # herdr が止まっている: RM だけ
+    open(hs + ".down", "w").close(); pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_timeout(500)
+    check("herdr が止まっている時は『RM』だけ", pg.evaluate(TABS) == "RM", pg.evaluate(TABS))
+    if shots: pg.screenshot(path=f"{shots}/herdr-down.png")
+    os.remove(hs + ".down"); pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function(f"{TABS} === 'RM|＋'", timeout=5000)
+    # ＋ で 1 本目
+    pg.locator("#stabs .add").click()
+    pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('サイド')", timeout=5000)
+    check("＋: 『サイド』が増えて開く (絵文字なし)", pg.evaluate(TABS) == "RM|サイド×|＋", pg.evaluate(TABS))
+    check("欄の見出しは『サイド 本筋の今から枝分け』", pg.evaluate("document.querySelector('#spanel .sh').textContent") == "サイド本筋の今から枝分け", pg.evaluate("document.querySelector('#spanel .sh').textContent"))
+    check("欄の見出しにボタンは無い", pg.evaluate("document.querySelectorAll('#spanel .sh button').length") == 0)
+    check("サイドを見ている間は余白のカードを隠す", pg.evaluate("getComputedStyle(document.getElementById('margin')).visibility") == "hidden")
+    # 返事の前から送れる (⌘+Enter)
+    pg.locator("#spanel textarea").fill("herdr の tab って何?"); pg.locator("#spanel textarea").press("Meta+Enter"); pg.wait_for_timeout(600)
+    check("サイドの欄から枝の pane に送る", "pane send-text wS:p2 herdr の tab って何?" in open(hlog).read())
+    check("送った文は自分の吹き出しで出る", pg.evaluate("document.querySelector('#spanel .q.wait')?.textContent") == "herdr の tab って何?")
+    B = "b0000000-0000-4000-8000-0000000000aa"
+    reply("20261129-110100-side", B, "wS:p2", "tab は同じ作業場所の中の別の画面。")
+    pg.wait_for_function("document.querySelector('#spanel .sm').innerText.includes('別の画面')", timeout=6000)
+    check("枝の返事がサイドの欄に出る", True)
+    check("枝の返事は本文 (本筋) に出ない", "別の画面" not in pg.evaluate("document.getElementById('reply').innerText"))
+    if shots: pg.screenshot(path=f"{shots}/side1.png")
+    # 赤ペンを付けると RM に切り替わる
+    pg.locator('#reply [data-anchor="5"]').click(); pg.wait_for_timeout(300)
+    check("サイドを見ている間に赤ペン → RM のタブ", pg.evaluate("document.querySelector('#stabs .cur')?.textContent") == "RM1", pg.evaluate("document.querySelector('#stabs .cur')?.textContent"))
+    check("枝は side.json に残る", len(json.load(open(f"{state}/side.json"))[P]) == 1)
+    pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
+    check("サイドのタブを押し直すと同じ枝", "別の画面" in pg.evaluate("document.querySelector('#spanel .sm').innerText"))
+    # ＋ で 2 本目・3 本目 → 上限
+    for n in (2, 3):
+        pg.locator("#stabs .add").click(); pg.wait_for_function(f"document.querySelector('#stabs .cur')?.dataset.n === '{n}'", timeout=5000)
+    check("2 本目は『サイド 2』", "サイド 2×" in pg.evaluate(TABS), pg.evaluate(TABS))
+    check("上限 3 本: ＋ が押せない", pg.evaluate("document.querySelector('#stabs .add').disabled"))
+    check("上限 3 本: 理由と枝の一覧 (× 付き) が出る", pg.evaluate("document.querySelectorAll('#snote button[data-p]').length") == 3 and "3 本まで" in pg.evaluate("document.getElementById('snote').innerText"))
+    if shots: pg.screenshot(path=f"{shots}/side3.png")
+    width(360); pg.wait_for_timeout(300)
+    check("余白 360px で 3 本: 開いていないサイドの札が番号だけ", pg.evaluate(TABS) == "RM1|1×|2×|サイド 3×|＋", pg.evaluate(TABS))
+    check("余白 360px で 3 本: 全部の札と ＋ が見える", pg.evaluate("(() => { const s = document.getElementById('stabs'); return s.scrollWidth <= s.clientWidth; })()"))
+    if shots: pg.screenshot(path=f"{shots}/side3-360.png")
+    width(560)
+    # × で 2 本目を止める (確かめなし)
+    pg.locator("#stabs button[data-n='2'] .x").click()
+    pg.wait_for_function(f"!{TABS}.includes('サイド 2')", timeout=5000)
+    check("× : 確かめずにその枝だけ止まる (tab を閉じる)", "tab close wS:t3" in open(hlog).read() and pg.evaluate(TABS) == "RM1|サイド×|サイド 3×|＋", pg.evaluate(TABS))
+    check("× の後は ＋ がまた使える", not pg.evaluate("document.querySelector('#stabs .add').disabled"))
+    # 起動し直した後: 番号順に戻り、RM が開いている
+    pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function(f"{TABS}.includes('サイド 3')", timeout=5000)
+    check("読み込み直すとタブが番号順に戻り、RM が開いている", pg.evaluate(TABS) == "RM|サイド×|サイド 3×|＋" and pg.evaluate("document.querySelector('#stabs .cur').dataset.n") == "0", pg.evaluate(TABS))
+    pg.close()
+    m = b.new_page(viewport={"width": 1700, "height": 800}, user_agent="Mozilla/5.0 (Linux; Android 14) Mobile")
+    m.goto(base); m.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000); m.wait_for_timeout(2500)
+    check("スマホ: タブもサイドも出ない", not m.evaluate(ON) and not m.locator("#stabs").is_visible())
+    b.close()
+print("FAIL" if fail else "ALL OK")
+sys.exit(1 if fail else 0)
+PYEOF
+[ $? = 0 ] || FAIL=$((FAIL + 1))
+kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+[ "$FAIL" = 0 ] && rm -rf "$TMP" || { echo "log: $TMP/server.log"; tail -20 "$TMP/server.log"; }
+[ "$FAIL" = 0 ]
