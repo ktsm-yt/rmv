@@ -1037,7 +1037,7 @@ const scope = () => {
     const replies = all.filter((e) => e.codex && !e.codexPane && e.sid === pane.sid);
     if (replies.length) return replies.map((e) => ({ ...e, livePane: pane.name }));
   }
-  return inSess(entries).filter((e) => SESS || !e.codexPane);
+  return inSess(entries).filter((e) => SESS || (!e.codexPane && !e.mainbotSlot));
 };
 let urlNow = location.href; // 最新の URL。スマホの戻るで着いた古い印 (下の backSync) にも置き直す
 const setParam = (k, v) => { const u = new URL(location.href); if (v) u.searchParams.set(k, v); else u.searchParams.delete(k); history.replaceState(history.state, "", u); urlNow = u.href; };
@@ -2049,7 +2049,7 @@ function renderChat() {
     const { st, bg } = e.live ? stOf(e) : { st: "dead" };
     const sub = (e.perm ? `${e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + (e.head || "")) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
     const ask = openAsk.has(e.session) && (e.asking?.prompt ?? e.prompt);
-    return `${dot(e, st)}<b>${esc(chipLabels.get(e.session) ?? (e.repo || "?"))}</b><time class="${st}">${esc(hhmm(new Date(e.ts)))}</time><span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
+    return `${dot(e, st)}<b>${esc(chipLabels.get(e.session) ?? (e.repo || "?"))}</b>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
   };
   const entries = [...chipEntries.values()].filter((e) => e.live || !canOf(e).alive || showDead || e.session === pin);
   // Bot の行は終了扱いにならないので、枠は端末の行が先に取り、Bot は余った分だけ (窓口役でない Bot の会話が増えても稼働中の端末の chip を押し出さない)
@@ -2511,6 +2511,7 @@ function renderProjects() {
   // latest = 行に出す (モードの entry) / mainLatest = 未読の判定用 (本体の返事だけ、subagent の新着では赤くしない)
   const latest = new Map(), mainLatest = new Map(), alive = new Set();
   for (const e of all) {
+    if (e.mainbotSlot) continue; // 窓口役の仮の行は列を作らない (押しても『最新』から外していて空の画面になる)
     const k = e.repo.toLowerCase();
     if (!e.agent && !mainLatest.has(k)) mainLatest.set(k, e);
     if (!inMode(e)) continue;

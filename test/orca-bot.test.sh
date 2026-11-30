@@ -341,4 +341,28 @@ with sync_playwright() as p:
     assert sum(p.name.endswith("-codex.md") for p in kept) == 3
     assert {p.with_suffix(".json") for p in kept} == set(hist.glob("*.json"))
     print("ok   prune: Bot 100 件、その他 200 件（Codex を含む）。すべての .md に .json がある")
+
+    # Bot ごとの新しい 5 件: 別の空の state で。Stop 1 回が Bot A (bot_id) の返事を 1 件書くので、A は 119 件置いて 120 件にする
+    state2 = tmp / "state2"
+    hist2 = state2 / "history"
+    hist2.mkdir(parents=True)
+    other_id = "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"
+    seeds = [("a", 119, {"orca_bot": {"id": bot_id, "name": "Manager"}}, "20010101"),
+             ("b", 7, None, "20000102"), ("c", 7, {"peer": {"name": "Front", "chat": "x"}}, "20000103"), ("n", 4, {}, "20000101")]
+    for prefix, count, meta, day in seeds:
+        for index in range(count):
+            path = hist2 / f"{day}T{index:09d}-seed-{prefix}-bot.md"
+            path.touch()
+            # B は id の大文字・小文字を混ぜる (同じ Bot に数える)
+            value = {"orca_bot": {"id": other_id.upper() if index % 2 else other_id, "name": "Other"}} if meta is None else meta
+            write_json(path.with_suffix(".json"), value)
+    stop(extra_env={**structured, "RMV_STATE_DIR": str(state2)})
+    left = lambda prefix: sorted(p.name for p in hist2.glob(f"*-seed-{prefix}-bot.md"))
+    assert len(left("a")) == 99 and len(list(hist2.glob("*-bot.md"))) == 100 + 5 + 5, len(list(hist2.glob("*-bot.md")))
+    assert left("b") == [f"20000102T{i:09d}-seed-b-bot.md" for i in range(2, 7)], left("b")
+    assert not (hist2 / "20000102T000000000-seed-b-bot.json").exists() and not (hist2 / "20000102T000000001-seed-b-bot.json").exists()
+    assert left("c") == [f"20000103T{i:09d}-seed-c-bot.md" for i in range(2, 7)], left("c")
+    assert left("n") == [], left("n")
+    assert {p.with_suffix(".json") for p in hist2.glob("*.md")} == set(hist2.glob("*.json"))
+    print("ok   prune: 100 件の外でも Bot ごと (汎用の口の相手ごと) に新しい 5 件を残す。見分けの無い記録は残さない")
 PY

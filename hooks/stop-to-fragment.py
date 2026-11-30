@@ -27,6 +27,7 @@ STATE = os.environ.get("RMV_STATE_DIR") or os.path.join(os.path.dirname(os.path.
 HIST = os.path.join(STATE, "history")
 KEEP = 200  # 静かなプロジェクトも左のプロジェクト列から落ちないだけ残す
 KEEP_BOTS = 100
+KEEP_PER_BOT = 5  # 100 件の外でも Bot ごと (汎用の口の相手ごと) に新しい分を残す。返事の多い Bot がほかの Bot の記録を全部押し出さないため
 BOT_SUFFIX = "-bot.md"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE | re.ASCII)
 AGENT_MAX = 4000  # subagent の報告は長いので切る
@@ -89,12 +90,36 @@ def prune():
     names = sorted(n for n in os.listdir(HIST) if n.endswith(".md"))  # 先頭の ts が固定幅なので辞書順 = 時刻順
     bots = [n for n in names if n.endswith(BOT_SUFFIX)]
     others = [n for n in names if not n.endswith(BOT_SUFFIX)]
-    for n in others[:-KEEP] + bots[:-KEEP_BOTS]:
+    count, drop = {}, []
+    for i, n in enumerate(reversed(bots)):  # 新しい順。100 件の中の分も Bot ごとの 5 件に数える
+        who = bot_key(n)
+        if who is not None:
+            count[who] = count.get(who, 0) + 1
+        if i >= KEEP_BOTS and (who is None or count[who] > KEEP_PER_BOT):
+            drop.append(n)
+    for n in others[:-KEEP] + drop:
         for p in (n, n[:-3] + ".json"):
             try:
                 os.remove(os.path.join(HIST, p))
             except FileNotFoundError:
                 pass
+
+
+def bot_key(name):
+    """記録の Bot の見分け: orca:<小文字の id> か peer:<名前>。読めない・どちらも無い記録は None (100 件の枠だけで扱う)"""
+    try:
+        with open(os.path.join(HIST, name[:-3] + ".json"), encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(meta, dict):
+        return None
+    bot, peer = meta.get("orca_bot"), meta.get("peer")
+    if isinstance(bot, dict) and isinstance(bot.get("id"), str):
+        return "orca:" + bot["id"].lower()
+    if isinstance(peer, dict) and isinstance(peer.get("name"), str):
+        return "peer:" + peer["name"]
+    return None
 
 
 def orca_bot(transcript_path):
