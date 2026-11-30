@@ -54,7 +54,7 @@ async function itemDetail(number: number, status: string) {
 // 頼んだ会話 = item を作った会話 (item.chat.id) 宛ての最初の依頼の連絡 (usher の端末 term_… 発の handoff / question) の本文にある『頼んだ会話: <session id>』の行。
 // 確定 (sid か印なし) は起動中ずっと覚える (最初の連絡は後から変わらない)。読めない・上限ちょうど (最初まで届いていない恐れ) は未確定で覚えず、次の取り直しで引き直す
 // 未確定は印なしと同じく、どの会話にも出す (判断待ちを見落とす方には倒さない)
-// 同じ規則を usher 側の道具 (macro-harness の scripts/orca_requester.py。0 番キー) も持つ。片方だけ直さない
+// 同じ規則を usher 側の道具 (macro-harness の scripts/orca_requester.py) も持つ。片方だけ直さない
 const REQ_LIMIT = 1000;
 const requesters = new Map<string, Promise<string | null>>(); // item 135・136 のように 1 つの会話に item が 2 つあっても、1 回の取り直しで 1 回だけ引く
 const unsure = new Set<string>(); // 未確定の会話。次の取り直しの始めに忘れる
