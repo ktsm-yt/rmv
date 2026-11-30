@@ -241,13 +241,25 @@ with sync_playwright() as p:
     if shots: pg.screenshot(path=f"{shots}/w159.png")
     # ズームを掛けた後の余白 (レイアウトの幅 offsetWidth) で 360px を見る。1.5 倍で 359/360 の境目を探して確かめる
     pg.evaluate("setPageZoom(1.5)"); pg.wait_for_timeout(250)
-    seen = {}
+    # 外れた時に原因を分ける記録 (CI でたまに {359: False, 360: False}、2026-12-01): #side の class が変わった通知 [時刻, 幅, 小数の幅, offsetWidth, on, html の class] と resize イベント [時刻, 'resize', 幅]
+    pg.evaluate("""(() => { const el = document.getElementById('side'), html = document.documentElement; window.__sideLog = [];
+      new MutationObserver(() => __sideLog.push([performance.now(), innerWidth, el.getBoundingClientRect().width / (parseFloat(html.style.zoom) || 1), el.offsetWidth, el.classList.contains('on'), html.className])).observe(el, { attributes: true, attributeFilter: ['class'] });
+      addEventListener('resize', () => __sideLog.push([performance.now(), 'resize', innerWidth])); })()""")
+    seen = {}; rows = {}
     for vw in range(2250, 2450):  # 1.5 倍では余白のレイアウト幅が viewport 1px で約 0.67px ずつ増える
-        pg.set_viewport_size({"width": vw, "height": 800}); pg.wait_for_timeout(60)
+        pg.evaluate("__sideLog.length = 0")
+        pg.set_viewport_size({"width": vw, "height": 800}); t0 = pg.evaluate("performance.now()"); pg.wait_for_timeout(60)
         ow = pg.evaluate("document.getElementById('side').offsetWidth")
-        if ow in (359, 360) and ow not in seen: seen[ow] = pg.evaluate(ON)
+        if ow in (359, 360) and ow not in seen:
+            seen[ow] = pg.evaluate(ON)
+            # 時刻は t0 (viewport を変えた直後) からの ms。t0 より前に届いた通知は負のまま残す
+            rows[ow] = {"vw": vw, "ow": ow, "on60": seen[ow], **pg.evaluate("""t0 => ({ rectz: document.getElementById('side').getBoundingClientRect().width / (parseFloat(document.documentElement.style.zoom) || 1), dpr: devicePixelRatio,
+              log: __sideLog.map(([t, ...r]) => [Math.round((t - t0) * 10) / 10, ...r]) })""", t0)}
         if len(seen) == 2: break
-    check("ズーム 1.5 倍: 余白 359px で出ず 360px で出る", seen == {359: False, 360: True}, seen)
+    ok = seen == {359: False, 360: True}
+    if not ok and len(seen) == 2: pg.wait_for_timeout(500); rows[360]["on560"] = pg.evaluate(ON)  # 待てば出るか (再計算の遅れ) / 待っても出ないか (丸めの食い違い)
+    elif not ok: rows["missing"] = [k for k in (359, 360) if k not in seen]; rows["on560"] = "取っていない"
+    check("ズーム 1.5 倍: 余白 359px で出ず 360px で出る", ok, json.dumps(rows, ensure_ascii=False))
     pg.evaluate("setPageZoom(1)"); pg.wait_for_timeout(250)
     width(560)
     check("RM の札にカードの枚数", pg.evaluate(TABS) == "RM1|＋", pg.evaluate(TABS))
