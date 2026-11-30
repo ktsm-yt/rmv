@@ -30,7 +30,8 @@ if [ "\$1 \$2" = "pane list" ]; then cat "$TMP/hpanes" 2>/dev/null || exit 1; ex
 exit 1
 EOF
 chmod +x "$TMP/orca" "$TMP/herdr"
-echo '{"result":{"worktrees":[{"path":"/x/zeta"},{"path":"/x/rmv"},{"path":"/x/lone1"},{"path":"/x/alpha"},{"path":"/x/rmv/.worktrees/feat"},{"path":"/x/lone2"}]}}' > "$TMP/wt.json"
+echo '{"result":{"worktrees":[{"path":"/x/zeta"},{"path":"/x/rmv"},{"path":"/x/lone1"},{"path":"/x/alpha"},{"path":"/x/rmv/.worktrees/feat"},{"path":"/x/alpha"},{"path":"/x/lone2"}]}}' > "$TMP/wt.json"
+# /x/alpha は 2 回: Orca に同じフォルダの登録が 2 つある時 (改名の後の旧名の登録)。旧版は x/alpha を 2 行出す
 # workspace の並び (number) と list の出現順・pane の出現順はわざとずらす。rmv は worktree の中にだけ pane がある。zeta は 2 番と 3 番の両方にある
 echo '{"result":{"workspaces":[{"workspace_id":"wR","number":3,"label":"x"},{"workspace_id":"wA","number":1,"label":"y"},{"workspace_id":"wZ","number":2,"label":"z"}]}}' > "$TMP/hws"
 echo '{"result":{"panes":[{"pane_id":"wR:p1","workspace_id":"wR","cwd":"/x/rmv/.worktrees/feat"},{"pane_id":"wR:p2","workspace_id":"wR","cwd":"/x/zeta"},{"pane_id":"wA:p1","workspace_id":"wA","cwd":"/x/alpha"},{"pane_id":"wZ:p1","workspace_id":"wZ","cwd":"/x/zeta/sub"}]}}' > "$TMP/hpanes"

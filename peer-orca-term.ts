@@ -14,7 +14,8 @@ export async function worktreePaths(): Promise<string[] | null> {
     const p = Bun.spawn([ORCA, "worktree", "list", "--json"], { stdout: "pipe", stderr: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     const list = code === 0 ? JSON.parse(out)?.result?.worktrees : null;
-    if (Array.isArray(list)) paths = list.map((w) => w?.path).filter((x): x is string => typeof x === "string" && x.startsWith("/"));
+    // 同じ path は 1 つに: Orca は同じフォルダを指す登録が 2 つあると (改名前の名前の別名を足したまま隠した等) 同じ path を 2 回返す (2026-11-30 Usher → Ferment で ＋ 新規に Dev/Ferment が 2 行出た)
+    if (Array.isArray(list)) paths = [...new Set(list.map((w) => w?.path).filter((x): x is string => typeof x === "string" && x.startsWith("/")))];
   } catch {}
   if (!paths) paths = await herdrCwds();
   wtCache = { at: Date.now(), paths };
