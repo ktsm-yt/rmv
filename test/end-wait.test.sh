@@ -35,6 +35,15 @@ ROWS = [
     ("block", 27, "x8", "括弧は作業待ちだが決めることの段がある\n\n**決めること** (user がすべき意思決定)\nⅰ 色を選ぶ", "終了: NG (Manager の作業 稼働中、完了報告待ち)"),
     ("prose", 28, "x9", "本文の途中で **決めること** と書いただけの返事", "終了: NG (Manager の作業 稼働中、完了報告待ち)"),
     ("quote", 26, "x7", "本文に『終了: NG (Manager の作業 稼働中、完了報告待ち)』と書いた返事", "終了: NG (決めること待ち)"),
+    # 括弧の頭の型 (返事待ち = 人の番 / 結果待ち = 待つだけ、直後は『: 』か閉じ括弧)。頭の語は括弧の後ろの文の語に勝つ。決めることの段には勝たない
+    ("t_ask", 29, "y1", "型: 返事待ち", "終了: NG (返事待ち: 決めること 1 つ)"),
+    ("t_work", 30, "y2", "型: 結果待ち", "終了: NG (結果待ち: Manager の作業 2 件)"),
+    ("t_ask_only", 31, "y3", "型: 返事待ちだけ", "終了: NG (返事待ち)"),
+    ("t_work_only", 32, "y4", "型: 結果待ちだけ", "終了: NG (結果待ち)"),
+    ("t_work_ask", 33, "y5", "型: 結果待ちの後ろに黄の語", "終了: NG (結果待ち: 決めることは Manager の作業 2 件の後、返事待ちは無い)"),
+    ("t_work_block", 34, "y6", "型: 結果待ちだが決めることの段がある\n\n**決めること**\nⅰ 色を選ぶ", "終了: NG (結果待ち: Manager の作業 2 件)"),
+    ("t_loose", 35, "y7", "頭の語の直後が『: 』でも閉じ括弧でもない", "終了: NG (結果待ちと決めること 1 つ)"),
+    ("legacy", 36, "y8", "頭の語の無い締め (直す前の実例)", "終了: NG (Manager の作業 待ち、item 211 の開始は段 1 の後)"),
 ]
 for key, ago, repo, head, fin in ROWS:
     t = dt.datetime.fromtimestamp(now - ago * 60).astimezone(); name = f"{t.strftime('%Y%m%dT%H%M%S000')}-{key}.md"
@@ -105,6 +114,9 @@ with sync_playwright() as p:
     check("締め: 残タスク・どちらの語も無い・人が答える番・括弧なしは ng (迷う物は返事が要る側)", [end(k) for k in ("todo", "login", "answer", "bare")] == ["ng"] * 4, [end(k) for k in ("todo", "login", "answer", "bare")])
     check("締め: 括弧が作業待ちでも『決めること』の段があれば ng / 行の途中の語は段と数えない", [end("block"), end("prose")] == ["ng", "work"], [end("block"), end("prose")])
     check("締め: 本文の引用でなく最後の行を見る / OK は ok", [end("quote"), end("ok")] == ["ng", "ok"], [end("quote"), end("ok")])
+    typed = ("t_ask", "t_work", "t_ask_only", "t_work_only", "t_work_ask", "t_work_block")
+    check("締め: 括弧の頭が返事待ちなら ng、結果待ちなら work (後ろの文に黄の語があっても頭の語が勝つ) / 結果待ちでも決めることの段があれば ng", [end(k) for k in typed] == ["ng", "work", "ng", "work", "work", "ng"], [end(k) for k in typed])
+    check("締め: 頭の語の無い締め・直後が『: 』でも閉じ括弧でもない締めは語の一覧で読む (ng のまま)", [end("legacy"), end("t_loose")] == ["ng", "ng"], [end("legacy"), end("t_loose")])
     # --- PC: 右の列の一覧の印 ---
     pg = page(b)
     q = lambda k, tail="": json.dumps('#tstat .trow[data-s="term_' + k + '"]' + tail) # 行 (tail = " i" でその印) を指すセレクタ

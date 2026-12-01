@@ -40,10 +40,15 @@ export const paneKey = (pane: string) => pane.replace(/:/g, "-").replace(/[^A-Za
 // NG は括弧の中の語で分ける。work (作業待ち) = 裏や外の作業が終わるのを待つだけで、人の番ではない。そう言い切れる語 (END_WORK) があり、人の番の語 (END_ASK) が無い時だけ。
 // 括弧が作業待ちでも、締めの手前に『**決めること**』『**残タスク**』の段 (行頭の見出し) があれば人の番 (直近の作業待ち 132 件のうち 10 件がこの形だった)。
 // どちらにも当たらない NG は ng (返事が要る) のまま: 決めることを静かな印で出す方が、作業待ちを目立つ印で出すより困る (2026-11-26 user: 決めること待ちとただの作業待ちが同じに見える)
-const END_ASK = /決めること|残タスク|判断待ち|返事待ち|回答待ち|OK 待ち|確認待ち/, END_ASK_HEAD = /^ {0,3}\*\*(決めること|残タスク)\*\*/m, END_WORK = /稼働中|完了報告待ち|結果待ち|実装中|作業中|確認中|直し中|実行中/;
+// 括弧の頭が決まった 2 語 (直後が『: 』か閉じ括弧) なら、括弧の中はその語だけで決める: 返事待ち = ng / 結果待ち = work (後ろの文の語は見ない)。結果待ちでも決めることの段があれば ng のまま。
+// 頭の語の無い締め (古い会話・締めの型を検めない AI) は上の語の一覧で読む (2026-12-01 user: 語を足すより型を決めて検める。Low-Load の出力スタイルと締めの検めが同じ 2 語を使う)
+const END_ASK = /決めること|残タスク|判断待ち|返事待ち|回答待ち|OK 待ち|確認待ち/, END_ASK_HEAD = /^ {0,3}\*\*(決めること|残タスク)\*\*/m, END_WORK = /稼働中|完了報告待ち|結果待ち|実装中|作業中|確認中|直し中|実行中/, END_TYPED = /^\s*\((返事待ち|結果待ち)(?:: |\))/;
 export function endOf(body: string): "ok" | "ng" | "work" | null {
   const m = [...body.slice(-300).matchAll(/終了[:：]\s*(OK|NG)([^\n]*)/g)].pop();
-  return m ? (m[1] === "OK" ? "ok" : !END_ASK.test(m[2]) && END_WORK.test(m[2]) && !END_ASK_HEAD.test(body.slice(-1500)) ? "work" : "ng") : null;
+  if (!m) return null;
+  if (m[1] === "OK") return "ok";
+  const typed = END_TYPED.exec(m[2])?.[1], work = typed ? typed === "結果待ち" : !END_ASK.test(m[2]) && END_WORK.test(m[2]);
+  return work && !END_ASK_HEAD.test(body.slice(-1500)) ? "work" : "ng";
 }
 // 返事の末尾の「話題: …」(Low-Load 出力スタイル) を本文から分ける。保存した返事は生のまま。
 // 見るのはコードブロックの外の、空行を除いた末尾 TOPIC_TAIL 行。当たりが 2 つあれば後ろの 1 行だけ分ける (前の行は例文かもしれない)
