@@ -475,21 +475,22 @@
   html.mob:not(.split) #cbar > .cpick[data-cmd=effort] { order: -2; }
   html.mob:not(.split) :is(#cbar > #csend, #dock > #ptoggle) { flex: none; width: 56px; padding: 0; }
   /* 案表 (1 列目が A〜E の表) は行ごとのカード。8 列の表は幅 659px で、推奨 (Tier) と理由が横スクロールの先にあった。
+     1 案 = 2 行に詰める: 1 行目 記号・題・理由 (小さめの薄い字。題の横に入らなければ次の行で折り返す)・右上に Tier の印 / 2 行目 見出しつきの値 (畳まず全部、入らなければ折り返す)。
+     カードの中の余白とカードの間の空きも詰めた (1 案 3 行で、3 案の表が画面の 4 割ほどを使っていた。2026-12-01 user「スマホの表 S評価とかのやつも場所取りすぎ」、3 案から T-B を選んだ)。
      DOM は表のまま (ピンの処理を変えない)。役割の class と data-th は decorate の cardify が付ける。他の表は横スクロールのまま */
   html.mob #reply table.cards, html.mob #reply table.cards tbody { display: block; }
   html.mob #reply table.cards thead { display: none; }
-  html.mob #reply table.cards tr { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; margin: 8px 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  html.mob #reply table.cards tr::before, html.mob #reply table.cards tr::after { content: ""; flex-basis: 100%; } /* 行の切れ目: 1 行目 (記号・題・印) | 2 行目 (見出しつきの値) | 3 行目 (理由) */
-  html.mob #reply table.cards tr::before { order: 2; }
-  html.mob #reply table.cards tr::after { order: 4; }
+  html.mob #reply table.cards tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 4px 0; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  html.mob #reply table.cards tr:has(> td.cb) { padding-right: 46px; } /* 右上の Tier の印の場所を空ける */
+  html.mob #reply table.cards tr::before { content: ""; flex-basis: 100%; order: 3; } /* 行の切れ目: 1 行目 (記号・題・理由・印) | 2 行目 (見出しつきの値) */
   html.mob #reply table.cards td { display: block; min-width: 0; border: 0; padding: 0; white-space: normal; box-shadow: none; }
-  html.mob #reply table.cards td.ck { order: 0; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--link); color: var(--bg); font-size: 13px; font-weight: 700; }
+  html.mob #reply table.cards td.ck { order: 0; flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--link); color: var(--bg); font-size: 12px; font-weight: 700; }
   html.mob #reply table.cards td.ck::before { content: none; } /* ピンの印は枠の色で見せる (丸の中に『表 A』は入らない) */
-  html.mob #reply table.cards td.ct { order: 1; flex: 1 1 0; font-size: 15px; font-weight: 700; }
-  html.mob #reply table.cards td.cb { order: 1; flex: none; min-width: 28px; text-align: center; font-size: 12px; font-weight: 700; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; }
-  html.mob #reply table.cards td.cm { order: 3; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  html.mob #reply table.cards td.ct { order: 1; flex: 0 1 auto; font-size: 14px; font-weight: 700; }
+  html.mob #reply table.cards td.cr { order: 1; flex: 1 1 auto; font-size: 12px; color: var(--muted); } /* 題の横に入らない時は、理由ごと次の行に回して折り返す (細い列に何行も押し込まない) */
+  html.mob #reply table.cards td.cb { position: absolute; top: 8px; right: 10px; min-width: 28px; text-align: center; font-size: 12px; line-height: 16px; font-weight: 700; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; } /* Tier の印は右上 (理由が次の行に回っても 1 行目の右端) */
+  html.mob #reply table.cards td.cm { order: 4; font-size: 11px; color: var(--muted); white-space: nowrap; }
   html.mob #reply table.cards td.cm::before { content: attr(data-th) " "; }
-  html.mob #reply table.cards td.cr { order: 5; flex: 1 1 100%; font-size: 13px; }
   html.mob #reply table.cards tr.pinned { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
   html.mob #reply table.cards tr.pinned > td.ck { background: var(--red); color: #fff; }
   /* 罫線図・コード: 幅を超えたら fitPre が --pf で字を小さくする */
