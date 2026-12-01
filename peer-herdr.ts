@@ -3,19 +3,14 @@ import { readdir } from "node:fs/promises";
 import { HERDR_PANE, herdrRun, herdrSend } from "./terminal.ts";
 
 const WORKER_LABELS = new Set(CONFIG.workerLabels ?? []); // ワーカーに回す pane 名 (state/config.json の workerLabels)。既定は無し
-// sub (ワーカー) なら一覧に出す名前 (herdr の pane 名 / "worker")、メインなら null。sub の返事はメインに出さず「Agent」側に出す (2026-10-16 user)。
-// sub = herdr の pane 名が設定の workerLabels にある (例: foyer runner が立てた pane) か、その workspace の最初の tab 以外に居る (2026-10-17 user「tab 1 のメイン会話以外はワーカー tab に」。
-// 10-15 は user の画面が w1:t2 / w5:t2 にもあったので tab では落とさなかったが、今は最初の tab = メインで統一。Crewforce は tab 1 を閉じて t2 だけなので「t1」でなく「最初の tab」)。
-// tab は hook が記録した herdr_tab、無い古い記録は今の herdr agent list の tab。どちらも無ければ pane 名だけで決める。最初の tab は herdr tab list (取れない時は ":t1")。
-// Orca の作業役 (worker-start が作った端末) は herdr の tab を持たないので、ここでなく historyItems の最後で Orca の起動記録 (loadWorkers) を見て "worker" にする。
+// sub (ワーカー) なら一覧に出す名前 (herdr の pane 名)、メインなら null。sub の返事はメインに出さず「Agent」側に出す (2026-10-16 user)。
+// sub = herdr の pane 名が設定の workerLabels にある (例: foyer runner が立てた pane) 時だけ。herdr の tab の位置では決めない: どの tab に居ても印の無い会話はメイン
+// (2026-12-01 user が 10-17 の「tab 1 のメイン会話以外はワーカー tab に」を置き換えた。サイドのタブが workspace の一番若い tab になり、ほかの tab の会話が全部 Agent 側に回った)。
+// ほかの印は別の所で見る: Orca の作業役は historyItems の最後で Orca の起動記録 (loadWorkers)、subagent は meta.agent、サイドの会話は sideMarks、窓口役でない Bot は orca_bot。
 // 記録自体は残す (foyer runner が history を読んで返事にする)。許可待ちの状態行は従来どおりメインにも出る (index.html の perms は全モードから拾う)。
-export function subType(meta: { herdr_label?: unknown; herdr_tab?: unknown } | null | undefined, liveTab: string | null, firstTabs: Map<string, string> | null): string | null {
+export function subType(meta: { herdr_label?: unknown } | null | undefined): string | null {
   const label = typeof meta?.herdr_label === "string" && meta.herdr_label ? meta.herdr_label : null;
-  if (label && WORKER_LABELS.has(label)) return label;
-  const tab = typeof meta?.herdr_tab === "string" && meta.herdr_tab ? meta.herdr_tab : liveTab;
-  if (tab === null) return null;
-  const ws = tab.split(":")[0];
-  return tab === (firstTabs?.get(ws) ?? `${ws}:t1`) ? null : label ?? "worker";
+  return label && WORKER_LABELS.has(label) ? label : null;
 }
 // herdr 配下の pane (hook が記録した herdr_pane)。Orca 無し (terminal 無し) の herdr だけの環境でも pane は持つ
 export function herdrPaneOf(meta: { herdr_pane?: unknown }): string | null {
@@ -174,29 +169,6 @@ export function herdrAgents(sock: string | null, maxAge: number): Promise<Map<st
   })();
   herdrCache.set(sock ?? "", { at: Date.now(), agents });
   return agents;
-}
-
-// workspace ごとの最初の tab (herdr tab list の number 最小)。メイン判定用。取れない時は null (":t1" に倒す)
-const tabsCache = new Map<string, { at: number; tabs: Promise<Map<string, string> | null> }>();
-export function herdrFirstTabs(sock: string | null, maxAge: number): Promise<Map<string, string> | null> {
-  const hit = tabsCache.get(sock ?? "");
-  if (hit && Date.now() - hit.at < maxAge) return hit.tabs;
-  const tabs = (async () => {
-    try {
-      const r = await herdrRun(["tab", "list"], sock);
-      const list = r.code === 0 ? JSON.parse(r.out)?.result?.tabs : null;
-      if (!Array.isArray(list)) return null;
-      const first = new Map<string, { n: number; id: string }>();
-      for (const t of list) {
-        if (typeof t?.tab_id !== "string" || typeof t?.workspace_id !== "string" || typeof t?.number !== "number") continue;
-        const cur = first.get(t.workspace_id);
-        if (!cur || t.number < cur.n) first.set(t.workspace_id, { n: t.number, id: t.tab_id });
-      }
-      return new Map([...first].map(([ws, v]) => [ws, v.id]));
-    } catch { return null; }
-  })();
-  tabsCache.set(sock ?? "", { at: Date.now(), tabs });
-  return tabs;
 }
 
 export type HerdrPane = { agent?: unknown; pane_id?: unknown; terminal_id?: unknown; label?: unknown; cwd?: unknown; agent_status?: unknown };
