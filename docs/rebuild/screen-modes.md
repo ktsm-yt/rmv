@@ -1,0 +1,233 @@
+# 画面の型 (html / body の状態 class)
+
+基点: 444395d (2026-12-01 の main)。行番号はこの時点。
+
+index.html が `<html>` と `<body>` に付け外しする状態の class と、その組み合わせで画面がどう変わるか。作り替えはせず、今のコードがしている事を書く。
+
+## 一覧を出すコマンド (照合の要)
+
+repo の頂上で流す。**この出力 = 下の表 1 の class (19 個)**。
+
+```sh
+rg -oP '(document\.(documentElement|body)\.classList|(?<![\w.$])[hb])\.(add|remove|toggle)\("[\w-]+"' index.html \
+  | rg -oP '(?<=\(")[\w-]+' | sort -u
+```
+
+- 拾う書き方: `document.documentElement.classList.X("…")` / `document.body.classList.X("…")` / 別名 `h.X("…")` `b.X("…")`。書き込み (add / remove / toggle) の箇所は 43 (同じコマンドを `-n` で流し `sort -u` を外すと出る)
+- 別名で書き込む物は 2 つだけ: `h` = `document.documentElement.classList` (651、applyWidth の中。wide / xs / split) と `b` = `document.body.classList` (2696、popstate の受け手の中。proj-closed / chat-closed / to-open)
+- 読むだけの別名: `html` (1662、renderSide) / `b` (2681、backDepth)。別名に見えて違う物: `at` (761、要素 #dock か #cbar) / `closed` (2483・2610、toggle の戻り値の真偽) / `left` (2614、同じく真偽)
+- class 名が変数の toggle、`className =` の代入、`setAttribute("class")` で html / body に書く所は無い (`className` の代入は `#ddot`・`#cctx` など別の要素だけ)
+
+CSS 側の照合 (注釈を除いたセレクタに出る `html.x` / `body.x`、`:not()` `:where()` `:is()` の中も拾う)。出力は 17 個:
+
+```sh
+perl -0777 -ne 'print $1 =~ s{/\*.*?\*/}{}gsr if m{<style>(.*?)</style>}s' index.html \
+  | rg -oP '\b(html|body)(\.[\w-]+|:(?:not|where|is|has)\((?:[^()]|\([^()]*\))*\))+' \
+  | rg -o '\.[\w-]+' | tr -d . | sort -u
+```
+
+- JS 側だけ: `embedded` (CSS も JS も読まない) / `hid` (CSS は `html` を書かず `.hid #cchips …` と書く、127)
+- CSS 側だけ: 無し
+
+## 1. class の一覧
+
+『PC』『スマホ』は UA で分ける (mobile UA = `/Android|iPhone|iPad|Mobile/`、628)。幅は `pageWidth()` = innerWidth ÷ rmv 自前の拡大率 (637)。
+
+| class | 要素 | 意味 | どこで付け外しするか (index.html:行 関数・場所) | 何が決める |
+|---|---|---|---|---|
+| mob | html | スマホの並び・大きさ | 631 head の script (起動時 1 回) | UA |
+| embedded | html | iframe の中 (拡張のサイドパネル) | 634 head の script (起動時 1 回) | `window !== window.top`。CSS と判定には使わない (sendDbg が className ごと送るだけ) |
+| proj-left | html | プロジェクトの列を左に置く | 638 起動時 / 2614 ⇆ (#pside) の click | 保存した設定 `rmx.side` = left (スマホは起動時に付けない) + 操作 ⇆ |
+| narrow | html | 狭い幅の並び (列を返事の上に重ねて開く) | 641 applyProjDefault | 幅: スマホ または pageWidth < 700。applyWidth が起動時と判定が変わった時に呼ぶ (661) |
+| wide | html | 3 列 (返事・送信欄・列を横に並べる) | 652 applyWidth (別名 h) | 幅: PC かつ pageWidth >= 900 |
+| xs | html | 余白・字を詰める | 653 applyWidth (別名 h) | 幅: スマホ または pageWidth < 600 |
+| split | html | スマホの 2 列 (左に返事、右に送信欄) | 655 applyWidth (別名 h) | 幅: スマホ かつ pageWidth >= 720 (`MOB_SPLIT_MIN`、649)。変わった時に chat-closed・to-open も替え、`rmx-split` を出す (656-659) |
+| zoomed | html | ページがピンチで拡大されたまま | 705 fit (visualViewport の resize と起動時) | スマホ かつ `visualViewport.scale > 1.02` |
+| kbd | html | キーボードが出ている | 709 fit (同上) | スマホ かつ 見えている高さ < この幅で見た最大 − 120 かつ 焦点が textarea / input。焦点の出入りだけでは測り直さない |
+| hid | html | タブが隠れている (待ちの明滅を止める) | 2149 onVis (visibilitychange と起動時) | `document.hidden` |
+| proj-closed | body | プロジェクトの列を畳む (細帯) | 643 applyProjDefault / 2602 列の行の click (narrow の時 add) / 2610 ☰ (#ptoggle) toggle / 2617 スマホで列の外の click add / 2657 ＋ (#newbtn) スマホで add / 2703 popstate (戻る) add | 幅 (narrow は畳む) + 保存した設定 `rmx.projR` (open 以外は畳む。☰ は narrow でない時だけ保存) + 操作 |
+| proj-peek | body | 畳んだ列をマウスで重ねて開く | 679 add (pointerover が #phead) / 680・682 remove (列の外・ページの外) / 2603・2609・2666 remove (列の行・☰・＋ の行の click) | マウスの位置 (タッチは対象外) |
+| chat-closed | body | 送信欄を畳む | 684 起動時 / 656 applyWidth (split が変わった時 = split でない) / 1835 openPin (スマホ 1 列で add) / 2480 #chead の click (スマホで閉じていたら remove) / 2483 #chead の ▼ toggle / 2488 #dto の click remove / 2706 popstate add | 起動時: スマホは split でない時、PC は保存した設定 `rmx.chat.open` = "0"。保存は PC の操作だけ (2485) |
+| to-open | body | スマホで送り先の一覧 (#cchips) を開く | 657 applyWidth remove / 1835 openPin remove / 2480 #chead add / 2481 #chead toggle (split でない時) / 2484 remove / 2488 #dto add / 2706 popstate remove | 操作だけ (保存なし)。付ける経路はスマホだけ |
+| side-open | body | サイドのタブを見ている (余白の赤ペンカードを隠す) | 1666 renderSide | `sideTab > 0` かつ サイドが出せる (wide・narrow でない・PC・#side の幅 >= 360) |
+| rp-margin | body | 赤ペンのピンが全部余白に置けた (赤ペン欄を 1 行に縮める) | 1752 layoutMargin | ピンがあり、余白に置けなかったピン (fallback) が 0 |
+| pen | body | スマホで赤ペン欄を開いている | 1773 renderTray (スマホの枝だけ) | ピンがあり `penFold` でない |
+| dsend | body | スマホ 1 列で下の帯に『送信』を出している | 1776 renderTray (スマホの枝だけ) | ピンがあり `penFold` で split でない |
+| new-open | body | ＋ の一覧 (#newpop) を開いている | 2653 openNew add / 2624 closeNew remove | 操作 ＋ |
+
+依頼で名前が挙がった候補 (mob・narrow・split・kbd・wide・proj-left・pen・chat-closed・proj-closed・proj-peek・rp-margin・new-open・to-open・xs・zoomed・side-open・dsend・embedded・hid) は 19 個とも html / body に付く。表から外した物は無い。
+
+### class を読む所 (JS)
+
+- isNarrow (629) / applyWidth (651) / placeNav (755・761・764) / renderSide (1663) / layoutMargin (1727・1734) / renderTray (1772・1775) / openPin (1834) / 返事の字の大きさを替える 2 本指のピンチ (1279-1280 の touchstart。zoomed の間は受けない) / noteRows (2158、split) / `rmx-split` の受け手 (2361) / #chead の click (2480-2483) / backDepth・popstate (2681-2706) / sendDbg (670、html の className をまるごと送る)
+- body の class の変化を MutationObserver で見る所が 2 つ (スマホだけ): placeNav (777) / backSync (2692)
+
+### html / body 以外に付く状態 class (近所だけ)
+
+| 要素.class | 行 | 意味 |
+|---|---|---|
+| #side.on | 1664 renderSide | サイドのタブの列を出す (side-open の前提) |
+| #ptoggle.unread | 2582 | 畳んだ列の ☰ に未読の印 |
+| #ctoggle.unread | 2110 | 送信欄の ◀ に知らせの印。`html:not(.mob) body.chat-closed` の時だけ枠が出る (119) |
+| #mmzoom.drag / #zbar.solo | 1387・1417 / 1353 | 図の拡大の中の状態 |
+
+### class でなく画面を決めている物
+
+- `penFold` (1766): スマホの赤ペン欄を畳んでいるか。pen / dsend / chat-closed の元。書く所 1772・1834・2355・2356・2359・2361・2704
+- `sideTab`: side-open の元
+- hidden 属性: #tray (ピンが無い時、1770) / #margin (1728・1762) / #newpop / 帯の #dpen・#dsend (1774・1776)
+- CSS 変数・style: `--vvh` (見えている高さ、710) / `--z` と `style.zoom` (rmv 自前の拡大率、688-689)
+- 拡大率で割らない生の @media: 359px / 360px (帯の詰め、537-538) / 400px (間隔、459・513) / 900px (2 列の画像の一覧、619)。PC 用の @media の幅判定は無い (幅は全部 class)
+- DOM の置き場所: スマホは起動時に #dock を作り ☰ ＋ と赤ペン欄 #tray を #chat の中へ移す (769-778)。placeNav が #chead と ◀ ▶ を split / chat-closed / pen に応じて移す (754-768)
+
+## 2. 一緒に成り立つ組み合わせ
+
+### 2-1. 幅の型 (html の幅の class はこの 6 通りだけ)
+
+| 幅の型 | 条件 | html に付く幅の class |
+|---|---|---|
+| PC-細 | PC、pageWidth < 600 | narrow xs |
+| PC-狭 | PC、600〜699 | narrow |
+| PC-中 | PC、700〜899 | (無し。`:where(html:not(.wide))` の規則だけが効く) |
+| PC-広 | PC、>= 900 | wide |
+| SP-1 列 | スマホ、< 720 | mob narrow xs |
+| SP-2 列 | スマホ、>= 720 | mob narrow xs split |
+
+### 2-2. 前提・排他
+
+| 関係 | 中身 | 根拠 |
+|---|---|---|
+| 前提 | mob ⇒ narrow かつ xs | 640・653 |
+| 前提 | xs ⇒ narrow | 600 < 700 |
+| 排他 | wide と mob / narrow / xs | 652 (900 > 700) |
+| 前提 | split・kbd・zoomed・pen・dsend ⇒ mob | 651 / 695 の if の中 / 1771 の if の中 |
+| 前提 | to-open ⇒ mob | 付ける 2480・2481・2488 はスマホの経路。#dto はスマホだけ作る (772) |
+| 起動時の排他 | proj-left と mob | 638。⇆ (#pside) の click は mob を見ないが、スマホは #phead が `display: none` (501) で押せない |
+| 排他 | pen と dsend | 1773・1775-1776 (`penFold` の真偽で分かれる) |
+| 前提 | dsend ⇒ split でない | 1775 |
+| 前提 | side-open ⇒ wide | 1663 |
+| 前提 | rp-margin ⇒ wide、または mob で split でなく pen でない (段の下に置いたピンは fallback に入らない) | 1731・1734・1739-1748 を読んで導いた。CSS が効くのは wide の時だけ (396-401) |
+| 操作では作れない | split と chat-closed | split の時 656 で外し、#ctoggle は `display: none` (604)。1835・2706 は split でない時だけ |
+| 操作では作れない | split と to-open | 657 で外す。#dto は `pointer-events: none` (603)、2481 は split で toggle しない |
+| 起動時・幅の変化時 | narrow ⇒ proj-closed | 643 |
+| 効く組 | proj-peek は proj-closed と一緒の時だけ効く | 57-58 |
+| 効く組 | new-open は proj-closed と一緒なら列を広げたまま (PC)、スマホは幕を出す | 36-41・503 |
+| 独立 | hid / embedded | 他を見ない |
+
+## 3. 型ごとに何がどこに出るか
+
+絞り方: 幅の型 6 つを軸にし、そのほかの class は『足すと何が変わるか』の差分で書く。CSS が組で規則を持つ所 (proj-left × wide × proj-closed × chat-closed、mob × split × pen × kbd) だけ組で書く。19 個の掛け合わせは作らない。
+
+### 3-1. 幅の型ごとの基本
+
+| 幅の型 | プロジェクトの列 (#proj) | 返事 (main) | 送信欄 (#chat) | 赤ペン | ◀ ▶ | サイド (#side) |
+|---|---|---|---|---|---|---|
+| PC-広 | 右端の列 200px。畳むと 32px の細帯 (既定は畳む) | 左 | 返事の右の列 300px | ピンのカードは返事の右の余白 (#margin)。置けない分は返事の下端の赤ペン欄 (#tray、sticky) の一覧 | 返事の上の行 (#bar) | 出る (#side の幅が 360 以上の時) |
+| PC-中 | 右端の列 200px (2 行に通し)。畳むと 32px | 2 行目 | 返事の上の帯 (1 行目)。▲ ▼ で開閉 | 赤ペン欄 (#tray) が返事の下端に出る。余白には出さない | #bar | 出ない |
+| PC-狭 | 常に 32px の細帯。開くと返事の上に重ねる (280px) | 2 行目 | 上の帯。帯の行 (#chead) 全体が押せる。📎 (#cattach) を出す | PC-中 と同じ + 赤ペン欄に 📎 (#fattach) | #bar | 出ない |
+| PC-細 | PC-狭 と同じ | PC-狭 + 余白・字を詰める (402-418) | PC-狭 と同じ | PC-狭 と同じ | #bar | 出ない |
+| SP-1 列 | 出さない (☰ ＋ は下の帯へ)。☰ で返事の上に重ね、後ろに幕 | 全幅 | 画面の下端。既定は畳んだ 1 本の帯 #dock (◀ ▶ / 赤N / 送信 / 送り先 / ☰、＋ は列を開いた時だけ)。開くと 送り先の行・定型キー・入力欄・最下段 | 段を押すと段の本文の末尾にひとこと欄 (penFold)。帯の『赤N』で下の欄を赤ペン欄に替える (pen) | 帯の左端 (pen の時は赤ペン欄の最下段) | 出ない |
+| SP-2 列 | SP-1 列 と同じ (☰ ＋ は右の列の上の行) | 左 | 右の列 (224〜320px) で出したまま。上から 待ちの数・＋・☰ / 許可待ち / 送り先の一覧 / 送り先の行 / 定型キー / 入力欄 / 最下段 | ピンを付けると右の列ごと赤ペン欄 (pen)。▼ (#pfold) で畳むと右の列は送信欄に戻り、上の行に『赤N』(帯の送信は出さない) | #bar | 出ない |
+
+### 3-2. 足すと変わること
+
+| class | 効く型 | 変わること |
+|---|---|---|
+| proj-left | PC | PC-広: 列 → 返事 → 送信欄 の順 (191-194)。PC-中・狭・細: 列が左、送信欄の帯は 2 列目 (186-190)。重ねて開く向きも左 (185) |
+| proj-closed | 全部 | PC-広・中: 列が 32px の細帯 (52-54・179・181)。PC-狭・細: 開いている間だけ重ねた列 (62)。スマホ: 列を出さない (501) |
+| proj-peek | PC (proj-closed と一緒) | 畳んだ列を 240px で重ねて開く (57-58) |
+| new-open | 全部 | PC で proj-closed と一緒: 列を 240px で広げたまま (40-41)。スマホ: 幕を出す (503)、＋ の一覧は帯の上 (593) / 2 列は上 (620) |
+| chat-closed | 全部 | PC-広: 送信欄が 32px の ◀ だけ (180・181)。PC-中・狭・細: ▼ だけの帯 (狭・細は送り先名も、176)。SP-1 列: 下の帯 #dock (505-508) |
+| to-open | SP-1 列 | 送り先の一覧 (#cchips) を出す、▾ が ▴ (505・555) |
+| kbd | スマホ | SP-1 列: 定型キーと送り先の一覧を隠し、入力欄 112px 以上 (576-577)。SP-2 列: 帯と一覧を隠し、入力欄を伸ばす、画像の一覧を隠す (602・613・619) |
+| zoomed | スマホ | ブラウザのピンチを通す (494) |
+| pen | スマホ | SP-1 列: 下の欄を赤ペン欄だけにし (許可待ち・知らせは残す)、高さは 62% まで (509-510・518)。SP-2 列: 右の列を赤ペン欄に (599) |
+| dsend | SP-1 列 | 帯の送り先を縮めて『送信』を入れる (461) |
+| rp-margin | PC-広 | 赤ペン欄を ひとこと + ボタンの 1 行に縮める (396-401) |
+| side-open | PC-広 | 余白の赤ペンカードを隠す (388) |
+| hid | 全部 | 待ちの明滅を止める (127) |
+| embedded | 無し | 何も変わらない |
+
+## 4. 試験が見ている組み合わせ
+
+画面を開く試験は test/ の 46 本のうち 25 本 (`rg -l 'new_page|new_context|newPage' test/`)。下はその 25 本から拾った。
+
+3 つに分ける: (a) 試験が class を直接触る・読む / (b) 試験が型を作って、その型でだけ成り立つ事を確かめる / (c) その幅で走るだけ。『見ている』は (a) と (b)。幅の型は試験の viewport と UA から上の規則で導いた (class を実際に読んだのは (a) だけ)。
+
+### 4-1. (a) class を直接触る・読む
+
+`rg -no "(documentElement|body)\.classList\.(add|remove|toggle|contains)\(['\"][\w-]+" test/` で 19 か所。
+
+| 試験 | 行 | 触る class |
+|---|---|---|
+| narrow-hover | 58・84 / 101 | proj-closed を add (PC-広・iframe) / narrow を読む (950px × 150%) |
+| new-close | 34 / 41 | proj-closed を add / new-open を読む |
+| new-order | 58 | proj-closed を add |
+| chat-esc | 31 | chat-closed を remove |
+| mobile-dock | 219 / 439・447・453・515・521・537 / 472 / 525 / 537 / 656 | zoomed / pen / kbd (got に記録するだけで判定に使わない) / chat-closed を remove / chat-closed・proj-closed (戻るの状態) / mob (PC で付かない) |
+
+### 4-2. (b) 型を作って確かめる
+
+| 型・組み合わせ | 試験 | 確かめる事 |
+|---|---|---|
+| PC-広 + proj-closed + proj-peek | narrow-hover | ☰ に乗ると右端に重ねて開く、帯を横切っても開かない |
+| PC-広 + embedded (iframe 900px) + proj-closed + proj-peek | narrow-hover | 同上 (embedded の class は見ない) |
+| PC-細 (400px) + proj-closed + proj-peek | narrow-hover | 同上 |
+| PC-狭 (950px × 150%) | narrow-hover | 3 列にしない、narrow になる、戻すと 3 列 |
+| PC-広 + proj-left + proj-closed | narrow-hover | 列・返事・送信欄の順、読み直しで残る |
+| PC-広 + 列を開く (`rmx.projR` = open) | orca-bot | 列のタブの行 |
+| PC-広 + proj-closed + new-open | new-close / new-order | 押すと閉じる / 一覧の並び |
+| PC-広 + chat-closed | orca-notice (1280) | ◀ に知らせの枠 |
+| PC-広 + side-open | side-tabs | 余白のカードを隠す |
+| PC-広 + 余白のカード / 余白に置けない時 | margin-zoom (拡大率 0.9・1.2) / topic-band (1600) / pin-attach (1440) / side-tabs (余白 159px は赤ペン欄へ) | カードの位置 / 赤ペン欄に落ちる (rp-margin の class と赤ペン欄の縮みは見ない) |
+| PC-中・狭・細 の話題の行 | topic-band (820・640・360) | 帯と下の行の出し分け |
+| PC-細 + hid | bg-blink (420) | 隠れた間は明滅を止める |
+| SP-1 列 + chat-closed / 開く / to-open | mobile-dock | 下の帯、送信欄、送り先の一覧 |
+| SP-1 列 + penFold (段の下) + dsend / pen | mobile-dock / pin-attach (360) | 段の下の欄、帯の送信、赤N で赤ペン欄 |
+| SP-1 列 + kbd / zoomed | mobile-dock (360×480 / ピンチ) | 定型キーを隠す / ピンチを通す |
+| SP-1 列 + 列を開く / new-open / 戻る | mobile-dock | 重ねた列、＋ の一覧、戻るで 1 つずつ閉じる |
+| SP-1 列 + 保存した `rmx.side` = left | mobile-dock (343) | 列は出ず下の帯 |
+| SP-2 列 (720・820・1000) + kbd / pen / new-open | mobile-dock | 2 列の並び / 入力中 (820×420) / 赤ペン中 (820×505) / ＋ の一覧 |
+| SP-2 列 + pen を ▼ で畳む (penFold) | mobile-dock (820) | 『赤N』が出て、帯の送信は出ない |
+| SP-1 列 ⇄ SP-2 列 の行き来 | mobile-dock (360 ⇄ 820) | 赤ペン欄の移動、帯へ戻る |
+| SP-2 列 + chat-closed (試験だけで作る組) | orca-notice (820) | 隠れた ▼ を JS で押して作り、枠が付かない事を見る |
+| SP-2 列 (1700px + Android UA) | side-tabs | タブもサイドも出ない |
+| PC の UA で mob が付かない | mobile-dock (360・1280) | スマホ用の印が付かない |
+
+(c) その幅で走るだけ: PC-広 は bot-chips・codex-chat・herdr-codex-panes・mainbot-slot・para-pins・choice-chips・end-wait・path-links・topic-line・orca-worker・generic-peer (後ろ 4 つは viewport の指定なし = playwright の既定 1280×720)。PC-中 は viewer-scroll (700×400)。SP-1 列 は choice-chips (360)・orca-bot (384)・bot-perm (iPhone 13)・end-wait (400)。
+
+### 4-3. 見ていない組み合わせ (上の判定で見つからなかった物)
+
+- PC-中 + 列を開く (200px で返事を押す) / PC-中 + chat-closed (▼ だけの帯)
+- PC-狭・細 + ☰ で開いた重ねた列 (proj-closed を外す方。ホバーの proj-peek は見ている) / PC-狭・細 + chat-closed (送り先名の出る帯)
+- proj-left + PC-中・狭・細 (186-190 の `:not(.wide)` と `.narrow` の規則)
+- proj-left + PC-広 + chat-closed、proj-closed + chat-closed (32px が 2 本、181・193-194)
+- PC-広 + chat-closed の並び (列の幅)。orca-notice は枠の色だけ
+- proj-peek + PC-中・狭
+- hid + スマホ
+- rp-margin で赤ペン欄が 1 行に縮む事 (396-401)。test/ に rp-margin・#free の判定が無い
+- rp-margin が SP-1 列 で付く事 (効く CSS は無いので見た目は変わらない)
+- ⇆ (#pside) を押すのは narrow-hover の PC-広 だけ。☰ (#ptoggle) を押すのは PC-広 (mobile-dock 1280) とスマホだけ
+- kbd + zoomed、kbd + pen (SP-1 列)
+- 生の @media の境目 (359 / 360・400) は試験の幅 (320・344・360・554) が両側に入るだけで、境目を狙った判定は無い
+
+## 5. 気づき (直した方がよい所。作り替えはしない)
+
+- embedded は付けるだけで CSS も判定も読まない (sendDbg が className ごと送るのみ)。634 の上の注釈 (帯のホバーで開かない) は今の proj-peek の作りで全部の幅に入っており、class は名残
+- hid だけ CSS が `html.hid` でなく `.hid` と書く。他の状態 class と同じ形のセレクタ照合から漏れる
+- rp-margin は名前に反し、SP-1 列で段の下にピンを置いた時にも付く。効く CSS が wide の中だけなので見た目は変わらないが、意味が 2 つある
+- `html:where(.wide):not(.narrow)` (357-401) と renderSide の `!narrow && !isMobileUA` (1663) は、wide が既に PC かつ 900 以上なので条件としては重複。ただし CSS の `:not(.narrow)` は詳細度を class 1 つ分上げているので、消すと他の規則との勝ち負けが変わり得る
+- 59 行の注釈『:where で詳細度を @media 版と同じに保つ』の @media 版はもう無い
+- 画面の型を決める所が散っている: head の script (applyWidth・applyProjDefault・fit)、renderTray、layoutMargin、renderSide、いくつもの click の受け手、popstate。さらに `penFold`・`sideTab`・hidden 属性・生の @media も型を決める
+- 『chat-closed を足して to-open を外す』組が 656-657・1835・2483-2484・2706 に 4 回ある
+- pen と dsend は `penFold`・ピンの有無・split から決まる 1 つの状態を 2 つの class に分けて持つ
+- 幅の境目が class で 4 つ (600 / 700 / 720 / 900)、ほかに拡大率で割らない生の @media が 359・360・400・900。生の @media は rmv 自前の拡大率を見ない
+- split + chat-closed は利用者の操作では作れないが、orca-notice が隠れた ▼ を JS で押して作る
+- to-open は split の時に付かないので、`html.mob.split body:not(.to-open) #cchips` (609) は常に当たる
+- ⇆ (#pside、2614) は mob を見ない。スマホで押せないのは #phead が隠れているからで、付けない決まりは起動時 (638) にしかない
+- mobile-dock の 472 は kbd を読むが判定に使わない
+
+## 付記: 文書とコードの食い違い
+
+- docs/dev-notes.md の スマホ の項は `MOB_SPLIT_MIN` を 600 と書くが、コードは 720 (649)
+- docs/config.md『スマホなど別の端末から開く』は 2 列になる幅を 600px 以上と書くが、コードは 720

@@ -6,7 +6,7 @@ import { extname, normalize } from "node:path";
 import { homedir } from "node:os";
 import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, failure } from "./terminal.ts";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, endOf, herdrSessionName, isLocalRequest, labelOf, loadPerm, metaOf, readAsking, readBg, sessionKey, splitTopic } from "./core.ts";
-import { checkHerdrPane, herdrAgents, herdrFirstTabs, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneView, sidePane, sideStart, sideStop, subType } from "./peer-herdr.ts";
+import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneView, sidePane, sideStart, sideStop, subType } from "./peer-herdr.ts";
 import { ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
 import { type ConfirmedCodexPane, cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, confirmedCodexPanes, currentCodexPane, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
 import { peerReply, peerSend } from "./peer-generic.ts";
@@ -39,7 +39,6 @@ async function activeTerminalPerm(p: Perm | null): Promise<Perm | null> {
 async function historyItems() {
   const [terms, claude, agents, isSide] = await Promise.all([liveTerminals(LIVE_TTL), claudeTerminals(LIVE_TTL), herdrAgents(null, LIVE_TTL), sideMarks()]);
   let named = false; // 名前付き session の list が 1 つでも取れたか (x-rmv-live 用)
-  const firstTabsOf = (sock: string | null) => herdrFirstTabs(sock, LIVE_TTL);
   const agentsOf = async (sock: string | null) => {
     if (!sock) return agents;
     const a = await herdrAgents(sock, LIVE_TTL);
@@ -83,7 +82,7 @@ async function historyItems() {
       const bot = gen ? gen.name : typeof meta.orca_bot?.name === "string" ? meta.orca_bot.name : null;
       const botChat = bot && !gen && typeof meta.orca_bot.chat === "string" ? meta.orca_bot.chat : null; // 知らせ (noticeRows) がどの会話の返事かを見る。/history には出さない
       const mainBot = bot && (MAIN_BOTS.has(bot.toLowerCase()) || (!gen && MAIN_BOTS.has(String(meta.orca_bot.id).toLowerCase())));
-      const sub = bot ? (mainBot ? null : bot) : subType(meta, shown.tab, await firstTabsOf(herdrSockOf(meta)));
+      const sub = bot ? (mainBot ? null : bot) : subType(meta);
       const botId = bot && !gen && typeof meta.orca_bot.id === "string" ? meta.orca_bot.id.toLowerCase() : null; // 窓口役の仮の行 (mainBotSlots) を消すかを id で見る。/history には出さない
       return { name, gen: !!gen, codex, bot, botChat, botId, prompt: typeof meta.prompt === "string" ? meta.prompt : null, ts: meta.ts ?? null, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(meta), repo: bot ?? (root.split("/").filter(Boolean).pop() ?? ""), head: said.body.replace(/\s+/g, " ").trim().slice(0, 40), end: endOf(body), topic: said.topic.slice(0, 200) || (typeof meta.session_title === "string" ? meta.session_title : ""), askFrom: null as string | null, next: null as string | null, sid: typeof meta.session_id === "string" && meta.session_id ? meta.session_id : null, side: isSide(meta), terminal: !!bot || Boolean(meta.terminal) || pane !== null, live: bot || codex || gone ? false : shown.herdr ? shown.alive : (pane !== null && !meta.terminal ? true : terms ? Boolean(meta.terminal) && handles.has(meta.terminal) : claude ? Boolean(meta.terminal) && claude.has(meta.terminal) : true) && shown.alive, session, perm: perm ? { id: perm.id, tool: perm.tool, detail: perm.detail, ts: perm.ts } : null, agent: meta.agent ?? null, sub, title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof meta.session_id === "string" ? meta.session_id : null) };
     }),
@@ -144,7 +143,7 @@ async function historyItems() {
     // 窓口役でない Bot の返事待ちは、返事の行と同じく Agent 側へ (bot・repo・sub = Bot の名前、live なし)。窓口役は今どおりメイン
     const pb = typeof p?.orca_bot?.name === "string" ? p.orca_bot : null;
     const hide: string | null = pb && !MAIN_BOTS.has(pb.name.toLowerCase()) && !MAIN_BOTS.has(String(pb.id).toLowerCase()) ? pb.name : null;
-    items.push({ name: `asking-${session}.md`, side: isSide(p), bot: hide, botChat: null, prompt: null, ts: a.ts, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(p), repo: hide ?? root.split("/").filter(Boolean).pop() ?? "", head: "", terminal: isTerm || pane !== null, live: hide ? false : live, session, perm: perm ? { id: perm.id, tool: perm.tool, detail: perm.detail, ts: perm.ts } : null, agent: null, sub: hide ?? subType(p, shown.tab, await firstTabsOf(herdrSockOf(p))), title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof p?.session_id === "string" ? p.session_id : null) });
+    items.push({ name: `asking-${session}.md`, side: isSide(p), bot: hide, botChat: null, prompt: null, ts: a.ts, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(p), repo: hide ?? root.split("/").filter(Boolean).pop() ?? "", head: "", terminal: isTerm || pane !== null, live: hide ? false : live, session, perm: perm ? { id: perm.id, tool: perm.tool, detail: perm.detail, ts: perm.ts } : null, agent: null, sub: hide ?? subType(p), title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof p?.session_id === "string" ? p.session_id : null) });
   }
   items.sort((x, y) => (Date.parse(y.ts ?? "") || 0) - (Date.parse(x.ts ?? "") || 0)); // 仮の entry も時刻順。先頭固定だと端末が閉じた後も残る state/prompt の待機中が「最新」に居座り、追従が止まる (2026-10-13 実害: 19:57 の Crewforce が 2 時間先頭に残った)
   // 依頼文の無い返事 (自動の通知で始まった返事) に、同じ会話の 1 つ前の依頼がある返事の name を付ける。鍵は session (端末・pane) でなく session_id:
@@ -238,7 +237,7 @@ async function history(repo: string | null, withNotices: boolean): Promise<Respo
 
 // GET /sessions: 外部ツール (別アプリから送り先の Claude を選ぶ等) 向けの、今動いているセッションの一覧。読み取り専用。
 // /history と同じ items から、稼働中 (live) の本体の返事を session ごとに最新 1 件だけ返す。本体 = /history の出口で agent が null のもの:
-// subagent の返事 (agent) も、Agent の pane (sub: foyer runner の pane・workspace の最初の tab 以外) も出さない。/history で「Agent」側に出る pane を外部ツールの送り先に見せない
+// subagent の返事 (agent) も、Agent の pane (sub: 設定 workerLabels の pane 名。herdr の tab の位置では外さない) も出さない。/history で「Agent」側に出る pane を外部ツールの送り先に見せない
 // 出さない: prompt (依頼文の全文) と root / sub。CORS (ACAO) は付けない。Host の照合は fetch の入口でそのまま効く。
 // sid = その返事の session_id。仮 entry (asking-…) は依頼時に hook が記録した session_id、無ければ null。
 // deliverable = 端末があって稼働中、かつ許可・質問の答え待ちでない (state/perm も herdr の "blocked" も、pid ごとの記録の status "waiting" も無い)。
@@ -252,7 +251,7 @@ async function sessions(): Promise<Response> {
   for (const e of items) { // items は新しい順
     if (!e.live || e.agent !== null || e.side || seen.has(e.session)) continue; // サイドの枝は外部ツールの送り先に見せない
     seen.add(e.session);
-    if (e.sub !== null) continue; // ワーカーかどうかは pane の今の最新の返事で決める (古い返事が tab 1 の頃の記録でも本体に戻さない)
+    if (e.sub !== null) continue; // ワーカーかどうかは pane の今の最新の返事で決める (古い返事が pane 名の付く前の記録でも本体に戻さない)
     const sid = e.sid ?? askSid.get(e.session) ?? null;
     out.push({ sid, session: e.session, name: e.name, cwd: e.cwd, label: e.label, head: e.head, title: e.title, status: e.status, ts: e.ts, live: e.live, deliverable: e.terminal && e.live && !e.perm && e.status !== "blocked" && !(sid && waiting.has(sid)) });
   }
@@ -613,7 +612,7 @@ async function extDeliver(req: Request, opt: { extendCodexTimeout?: () => void }
   // 知らない sid は 404 (/send で記録が無い時の 404 と同じ)。409 (今は打てない) と分けて、外部ツールが「その会話は rmv の記録に無い」と見分けられるようにする
   if (!e) return new Response("unknown session", { status: 404 });
   if (e.side) return new Response("session not live: サイドの枝なので外部ツールからは打たない", { status: 409 });
-  // Agent の pane (foyer runner の pane・workspace の最初の tab 以外) には打たない。/sessions にも出さない分で、外部ツールが選べるのは本体の会話だけ
+  // Agent の pane (設定 workerLabels の pane 名。tab の位置では外さない) には打たない。/sessions にも出さない分で、外部ツールが選べるのは本体の会話だけ
   if (e.sub !== null) return new Response("session not live: Agent の pane なので外部ツールからは打たない", { status: 409 });
   const now = curSid.get(e.session) ?? askSid.get(e.session);
   if (now && now !== sid) return new Response("stale: この端末では別の会話が開かれている", { status: 409 });

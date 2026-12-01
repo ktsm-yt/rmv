@@ -182,7 +182,7 @@ def is_interactive():
 
 def pane_info(pane, sock):
     """herdr の pane の名前と tab ({label, tab})。名前は foyer runner が立てた sub なら "foyer"、tab は "wF:t1" の形。herdr 配下でない・取れない時はどちらも None。
-    server が /history で sub (名前 foyer か tab 1 以外) の返事をメインから外す印。記録自体は残す (foyer runner がこの記録を読んで返事にする)"""
+    server が /history で sub (名前が設定 workerLabels にある pane) の返事をメインから外す印。tab は記録に残すだけで、メインかどうかは決めない。記録自体は残す (foyer runner がこの記録を読んで返事にする)"""
     if not pane:
         return {"label": None, "tab": None}
     try:
