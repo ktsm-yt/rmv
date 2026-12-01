@@ -1,0 +1,511 @@
+"use strict";
+// チャット欄: ピン無しで自由文を送る。サーバーが履歴の name から Claude の端末か Codex の会話を決める。
+// focus:false = 端末タブへ切り替えず viewer に留まる。送信済みの履歴は持たない (2026-09-29 user: 再入力の用途が薄い)。
+const chat = document.getElementById("chat"), ctext = document.getElementById("ctext"), csend = document.getElementById("csend");
+let chipLabels = new Map(), chatBusy = false;
+const chatDrafts = new Map(); // Codex の会話ごと。null は従来どおり共通の Claude 下書き。
+let draftSession = null, chatStatusSession = null;
+const codexPaneReady = (pane) => !!pane.sid || pane.status === "idle" || pane.status === "done";
+const chatDraftKey = (entry) => entry.codexPane && entry.sid ? `${entry.session}:${entry.sid}` : entry.codex ? entry.session : null;
+const codexPaneStatus = new Map([["working", "作業中"], ["idle", "待機中"], ["blocked", "入力待ち"], ["done", "完了"]]);
+// 送り先の固定: プロジェクト列の選択 (repo 小文字、"すべて" は "") → session key を localStorage "rmx.chat.pin" に。無ければ追従 (表示中の返事の端末)。
+// 固定中に送る entry = /history 一覧 (all、新しい順) でそのセッションの最新。表示中の返事が切り替わっても変わらない。
+const cchips = document.getElementById("cchips");
+let chatPins = {}, cchipsHtml = null, chipEntries = new Map();
+try { chatPins = JSON.parse(localStorage.getItem("rmx.chat.pin")) || {}; } catch {}
+// 固定先の端末が終了していたら (entry が全部 live=false) 固定を無視して追従に戻す。終了した端末へは送れないので、
+// 固定を残すと /clear や端末の開き直しの後も昨日の端末を指したまま送信が失敗する (2026-10-06 実機: Crewforce が前日 18:39 の端末に固定)
+const chatPin = () => {
+  const p = chatPins[REPO.toLowerCase()] ?? "";
+  return p && all.some((e) => e.session === p) && !all.some((e) => e.session === p && (e.live || e.codex || (e.bot && inMode(e)))) ? "" : p;
+};
+// 右下: 送り先セッションで使った mermaid 図 + 画像・PDF (server の /media)。返事が変わった時だけ取り直す。押すと図・画像は全画面、PDF は別タブ
+const cmedia = document.getElementById("cmedia");
+let mediaFor, mmSeq = 0;
+// 図は返事の本文にしか無いので、同じセッションの本体の返事 (新しい順、直近 30 件) から ```mermaid を拾って描く (同じ図は 1 枚)
+// ponytail: 送り先が変わるたびに最大 30 本 fetch + 描画。重くなったら server 側で抜き出して memo する
+async function sessionDiagrams(to) {
+  const es = all.filter((e) => e.session === to.session && !e.agent).slice(0, 30);
+  const texts = await Promise.all(es.map((e) => fetch(`/history/${encodeURIComponent(e.name)}`).then((r) => r.text()).catch(() => "")));
+  const byCode = new Map(); // 図の code → 出た時刻 (es は新しい順なので最初に見た = 最新)
+  texts.forEach((t, i) => { for (const m of t.matchAll(/^```mermaid[^\n]*\n([\s\S]*?)^```/gm)) if (!byCode.has(m[1])) byCode.set(m[1], Date.parse(es[i].ts) || 0); });
+  const items = [];
+  for (const [code, t] of [...byCode].slice(0, 20)) {
+    const id = `mmg${++mmSeq}`;
+    try { items.push({ svg: (await mermaid.render(id, code)).svg, t }); } catch { document.getElementById("d" + id)?.remove(); } // 壊れた図は飛ばす
+  }
+  return items;
+}
+async function loadMedia(to) {
+  const name = to?.name ?? null;
+  if (name === mediaFor) return;
+  mediaFor = name;
+  let list = [], svgs = [];
+  try {
+    if (name) [list, svgs] = await Promise.all([
+      !canOf(to).media ? [] : fetch("/media?name=" + encodeURIComponent(name)).then((r) => r.json()),
+      sessionDiagrams(to),
+    ]);
+  } catch {}
+  if (mediaFor !== name) return; // 取っている間に送り先が変わった
+  // 図と画像・PDF を、セッションで出た順 (新しい順) に混ぜる。時刻が同じ・無い (0) 時は図が先 (sort は安定)
+  const cards = [...svgs.map(({ svg, t }) => ({ t, html: `<button class="mt mm" title="mermaid 図">${svg}</button>` })), ...list.map(({ p, t }) => {
+    const u = "/file?p=" + encodeURIComponent(p), n = esc(p.split("/").pop());
+    return { t, html: /\.pdf$/i.test(p) ? `<a class="mt pdf" href="${u}" target="_blank" title="${esc(p)}"><b>PDF</b><span>${n}</span></a>`
+      : `<button class="mt" title="${esc(p)}"><img src="${u}" alt="${n}" loading="lazy"></button>` };
+  })];
+  cmedia.innerHTML = cards.sort((a, b) => b.t - a.t).map((c) => c.html).join("");
+}
+cmedia.addEventListener("click", (ev) => {
+  const t = ev.target.closest("button.mt")?.querySelector(":scope > img, :scope > svg");
+  if (!t) return;
+  zoomSet = [...cmedia.querySelectorAll("button.mt > :is(img, svg)")]; // PDF は送りに入れない
+  zoomGallery(zoomSet.indexOf(t));
+});
+const chatTo = () => {
+  if (noteSession(SESS)) return botNotes.find((e) => e.session === SESS) ?? null; // 知らせを開いている間は、固定した送り先にも送らない (問いへの答えのつもりの『A』が別の会話へ届くのを防ぐ)
+  const p = chatPin();
+  if (p) return all.find((e) => e.session === p) ?? null;
+  if (codexPaneSession(SESS)) return all.find((e) => e.session === SESS) ?? null;
+  const next = list[idx];
+  return cur && (shownName === cur.name || (shownName === next?.name && next.session === cur.session && next.sid === cur.sid)) ? cur : null;
+};
+function renderChat() {
+  const to = chatTo(), pane = to?.codexPane ? to : null;
+  const pin = chatPin();
+  if (to) {
+    const key = chatDraftKey(to);
+    if (key !== draftSession) {
+      if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession);
+      draftSession = key;
+      ctext.value = chatDrafts.get(key) ?? "";
+    }
+  }
+  if (chatStatusSession !== (to?.session ?? null)) {
+    chatStatusSession = to?.session ?? null;
+    document.getElementById("cmsg").textContent = "";
+    renderSug();
+  }
+  if (!to?.notice) { loadMedia(pane ? null : to); loadNow(pane ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
+  const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : to ? (to.codex ? "Codex · " : "") + (chipLabels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
+  document.getElementById("cto").textContent = (isMobileUA ? "" : "→ ") + (lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)"); // スマホは名前に幅を回す (左の ▲▼ と点が送り先の印)
+  const why = pane ? (codexPaneReady(pane) ? "" : "Codexが入力できる状態になるまで待ってください")
+    : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "固定先のセッションの返事が一覧に無い (送れない)" : "表示中の返事が無い (送れない)")
+    : !canOf(to).send ? (pin ? "固定先は Orca / herdr 外の端末 (送れない)" : "この返事は Orca / herdr 外の端末 (送れない)") : "";
+  document.getElementById("cwhy").textContent = why;
+  ctext.placeholder = (to?.bot ? "Bot へ送る" : pane && !pane.sid ? "Codexへ1行送る" : to?.codex ? "Codexへ文字を送る" : "端末へ送る") + (isMobileUA ? "" : " (⌘+Enter)");
+  ctext.disabled = pane ? chatBusy : !!why || chatBusy;
+  csend.disabled = !!why || chatBusy;
+  if (to?.notice) { document.getElementById("cwhy").textContent = noteBack.why; ctext.placeholder = "知らせを表示中 (ここからは返せません)"; } // 案内の行を足しも消しもしない (下の知らせの行が動くため)
+  const terminalControlsDisabled = csend.disabled || (!!to && !canOf(to).keys);
+  document.getElementById("cattach").disabled = terminalControlsDisabled;
+  document.querySelectorAll("#cact .q, #cact .cpick").forEach((b) => { b.disabled = terminalControlsDisabled; });
+  if (to && !canOf(to).model) document.querySelectorAll("#copt .q, #cact .cpick").forEach((b) => { b.disabled = true; });
+  cimgs.hidden = !to || !canOf(to).images || !pending.length;
+  csend.textContent = chatBusy ? "送信中…" : "送信";
+  // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
+  // 時刻の左に下の一覧と同じ丸、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。2026-10-25 user
+  const dot = (e, st) => isMainBot(e) ? '<i class="mbot">🤖</i>' : `<i class="${st}"></i>`;
+  const row = (e) => { const st = e.live ? stOf(e).st : "dead"; return `${dot(e, st)}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + (e.head || ""))}</span>`; };
+  // スマホ: 送り先の一覧は 1 回だけ出す。下の状態行に出していた物は一覧の行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
+  const mobRow = (e) => {
+    const { st, bg } = e.live ? stOf(e) : { st: "dead" };
+    const sub = (e.perm ? `${e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + (e.head || "")) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
+    const ask = openAsk.has(e.session) && (e.asking?.prompt ?? e.prompt);
+    return `${dot(e, st)}<b>${esc(chipLabels.get(e.session) ?? (e.repo || "?"))}</b>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
+  };
+  const entries = [...chipEntries.values()].filter((e) => e.live || !canOf(e).alive || showDead || e.session === pin);
+  // Bot の行は終了扱いにならないので、枠は端末の行が先に取り、Bot は余った分だけ (窓口役でない Bot の会話が増えても稼働中の端末の chip を押し出さない)
+  // 窓口役の Bot は枠の外で『追従』のすぐ下に Bot ごとに 1 行 (端末の会話が 5 つ以上あっても押し出されない)
+  const bots = mainBots(entries);
+  const cap = isMobileUA ? 12 : 5, plain = entries.filter((e) => !e.codexPane && !e.bot).slice(0, cap);
+  const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && e.bot && !isMainBot(e)).slice(0, cap - plain.length)]);
+  const shown = [...entries.filter((e) => keep.has(e)), ...entries.filter((e) => e.codexPane)];
+  const chipContent = (e) => e.codexPane
+    ? `<i class="${stOf(e).st}"></i><span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`
+    : (isMobileUA ? mobRow : row)(e);
+  // 許可待ちはプロジェクトの絞り込みと 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
+  const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
+  // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。3 件を超えた分は『ほか』を押すと出す (スマホの返事を隠さない)
+  const notes = shownNotes().sort((x, y) => (x.notice.kind !== "ask") - (y.notice.kind !== "ask") || tsOf(y) - tsOf(x));
+  document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen)); // 右の列を畳んでいても気づけるように
+  const alerts = [...perms, ...botPerms, ...noteRows(notes)];
+  renderTstat(isMobileUA ? alerts : [...alerts, ...shown.filter((e) => e.live && !perms.some((p) => p.session === e.session))]);
+  if (isMobileUA) { // 下の帯: 送り先の名前と状態の点、返事を待っているセッションの数 (閉じていても分かるように)
+    const sts = [...new Map([...perms, ...chipEntries.values()].filter((e) => e.live).map((e) => [e.session, stOf(e).st])).values()];
+    const wait = botPerms.length + shownNotes().filter((e) => !e.notice.seen).length + sts.filter((x) => x === "ng" || x === "wait" || x === "perm").length, run = sts.filter((x) => x === "busy" || x === "bg" || x === "hold").length;
+    document.getElementById("dname").textContent = lbl ? (pin ? "📌 " : "") + lbl : "送り先なし"; // 幅が無いので矢印は付けない (点が送り先の印)
+    document.getElementById("ddot").className = to?.live ? stOf(to).st : "";
+    document.getElementById("dwait").innerHTML = (wait ? `<b>待ち </b>${wait}` : "") + (run ? `<span>${wait ? " / " : ""}動作中 ${run}</span>` : "");
+  }
+  let html = chipBtn("", !pin, "追従", "表示中の会話へ送る") + bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `送り先を ${e.bot} の一番新しい会話に固定`, true, null, " mbot")).join("") + shown.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `送り先をここに固定: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
+  if (pin && !chipLabels.has(pin)) html += chipBtn(pin, true, "固定中 (返事なし)", pin);
+  if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
+  cchipsHtml = html;
+  cchips.innerHTML = html;
+  syncSpin(cchips);
+}
+// 端末ごとの待ち状態: title 先頭 ◑◐◓◒ = 作業中 / ✳ = 入力待ち (Claude Code が tab 題名に付ける)。行を押すと chip と同じ (pickChip)
+const tstat = document.getElementById("tstat");
+let tstatHtml = null, tstatList = [];
+const openAsk = new Set(); // 依頼文を開いている端末 (再描画しても開いたまま)
+// 端末の状態 1 語: perm 許可待ち / busy 作業中 / wait 入力待ち / idle 静か / bg 裏で待ち / hold 作業待ち (裏で走っている物なし) / ok 閉じてよい / ng 返事が要る。下の一覧と上の chip の時刻色で共用 (2026-10-25 user: 上でも稼働中を見分けたい)
+function stOf(e) {
+  const c = String(e.title ?? "").trim()[0] ?? "", wait = c === "✳", perm = e.perm;
+  // 題名の記号は作業中でも付かない時がある (2026-09-29 実機) ので、記号が無ければ最終出力の新しさで見る
+  // herdr の agent_status があればそれを正にする (working = 作業中 / idle・done = 入力待ち / blocked は許可待ちで別扱い)。無ければ題名と最終出力で見る
+  // 裏で待ち (bg: shell / monitor / subagent が走っていて終わると起きる) は、作業中でなければ入力待ち・静かより優先して出す (2026-10-15 user: monitor で待つ画面が『静か』に見えた)
+  const bg = Array.isArray(e.bg) && e.bg.length ? e.bg : null;
+  const st0 = e.codexPane ? (e.status === "working" ? "busy" : e.status === "blocked" ? "wait" : "idle")
+    : perm ? "perm" : e.status ? (e.status === "working" || e.status === "blocked" ? "busy" : "wait") : wait ? "wait" : (c && "◑◐◓◒".includes(c)) || (e.lastOutputAt && Date.now() - e.lastOutputAt < 15000) ? "busy" : "idle";
+  // 入力待ち・静かは、最後の返事の締め (終了: OK / NG) で『閉じてよい』『返事が要る』に分ける (2026-10-23 user: usher に集めたら repo の色で見分けられず、どれを閉じてよいかが見えない)
+  // 返事が要る (終了: NG、決めること待ち等) は裏で待ちより先に見る: 決めること待ちのまま裏で見張りを回している会話が、ただの作業待ちと同じ印になっていた (2026-11-26 user)
+  // 作業待ち (終了: NG の括弧が作業待ちだけ = end "work") は、裏で走っている物があれば裏で待ち、無ければ hold (起こす物が無いまま待っている)
+  const quiet = st0 === "wait" || st0 === "idle";
+  const st = !quiet ? st0 : e.end === "ng" ? "ng" : bg ? "bg" : e.end === "work" ? "hold" : e.end || st0;
+  return { st, wait, perm, bg };
+}
+// 書き直しで回転が 0 コマ目に戻らないよう、全部の印を同じ時計 (ページを開いた時刻) に合わせる。印ごとにずれると描き直しが印の数だけ増える
+const syncSpin = (el) => el.getAnimations({ subtree: true }).forEach((a) => { a.startTime = 0; });
+const onVis = () => { document.documentElement.classList.toggle("hid", document.hidden); if (!document.hidden) { syncSpin(cchips); syncSpin(tstat); } }; // 隠れている間は裏で待ちの明滅を止め、戻ったら時計をそろえ直す
+document.addEventListener("visibilitychange", onVis); onVis(); // 裏のタブで開いた時も最初から止める
+const ago = (t) => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return m > 60 ? `${Math.floor(m / 60)} 時間` : `${m} 分`; }; // 最後の出力からの経過
+const askText = (e) => e.asking.waiting ? "待機中" : "依頼: " + e.asking.prompt.replace(/\s+/g, " ").slice(0, 60); // 返事待ちの依頼の 1 行 (起動直後で依頼が無ければ『待機中』)
+const bgSum = (bg) => [...bg.reduce((m, t) => m.set(t.type, (m.get(t.type) ?? 0) + 1), new Map()).entries()].map(([k, n]) => `${k} ${n}`).join(" "); // 裏で走っている物を種類ごとに数える ("shell 1 subagent 1")
+// 知らせの行。3 件を超えた分は『ほか』に畳む。『ほか』は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので 4 行目、スマホの 1 列は下の帯に付くので最後
+// スマホの 1 列は全部を 1 行に畳み、押すと開く (3 件と『ほか』で返事の下 1/3 を取っていた、2026-11-27 user)
+const NOTE_MAX = 3;
+const noteRows = (notes) => {
+  const one = isMobileUA && !document.documentElement.classList.contains("split"), max = one ? 0 : NOTE_MAX;
+  if (notes.length <= max) return notes;
+  const rest = noteMore ? notes.slice(max) : [], more = { name: "botitem-more", rest: notes.length - max, all: !max };
+  return [...notes.slice(0, max), ...(one ? [...rest, more] : [more, ...rest])];
+};
+const NOTE = { ask: ["ng", "判断待ち"], done: ["ok", "完了"], canceled: ["idle", "取り下げ"] };
+const noteRow = (e) => {
+  if (e.name === "botitem-more") return `<div class="trow note more" data-more="1"><span>${noteMore ? (e.all ? "▲ 畳む" : "▲ 減らす") : e.all ? `▼ Bot の知らせ ${e.rest} 件` : `▼ ほか ${e.rest} 件`}</span></div>`;
+  const [dot, word] = NOTE[e.notice.kind], on = e.session === SESS;
+  const bold = (tag, t) => `<${tag} data-t="${esc(t)}"><b>${esc(t)}</b></${tag}>`;
+  return `<div class="trow note${e.notice.seen ? "" : " new"}${on ? " on" : ""}" data-note="${esc(e.session)}" title="${esc(e.bot)} の返事を開く${on ? " / もう一度押すと戻る" : ""}"><i class="${dot}"></i>${bold("span", `${e.bot} ${word}: ${e.head}`)}${bold("time", ago(tsOf(e)))}</div>`;
+};
+async function openNote(session) {
+  const e = session === SESS ? null : botNotes.find((n) => n.session === session); // null = もう一度押した
+  if (e === undefined) return;
+  if (e && !noteSession(SESS)) noteBack = { sess: SESS, name: idx > 0 || hasDraft(shownName) ? shownName : null, follow: following, why: document.getElementById("cwhy").textContent, at: list[idx]?.session ?? "" };
+  SESS = e ? session : noteBack.sess;
+  setParam("s", SESS);
+  const seen = !e || e.notice.seen;
+  if (e) e.notice.seen = true;
+  try {
+    await reselect(e ? null : noteBack.name);
+    if (!e && hasDraft(noteBack.name)) following = noteBack.follow; // 書きかけを送り終えたら、前と同じく新着を追う
+  } finally {
+    // 本文が出てから開いた印を送る (本文を読み込めなかった完了が、読まれずに消えない)
+    if (!seen) {
+      const r = cur?.name === e.name && await fetch("/notice/seen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: e.name }) }).catch(() => null);
+      if (!r?.ok) { e.notice.seen = false; renderChat(); }
+    }
+  }
+}
+function onNote(ev) {
+  if (ev.target.closest("[data-more]")) { noteMore = !noteMore; renderChat(); return true; }
+  const n = ev.target.closest("[data-note]");
+  if (n) openNote(n.dataset.note);
+  return !!n;
+}
+function renderTstat(list) {
+  tstatList = list;
+  const html = list.map((e) => {
+    if (e.name.startsWith("botitem-")) return noteRow(e);
+    if (e.name.startsWith("botperm-") && e.perm) return `<div class="trow perm bot-perm" title="Orca の ${esc(e.bot)} の会話を開いて許可する"><i class="perm"></i><span>${esc(e.bot)} が許可待ち: ${esc(e.perm.tool)} ${esc(e.perm.detail)}</span></div>`;
+    const { st, wait, perm, bg } = stOf(e);
+    const stTitle = { perm: "許可待ち", wait: "入力待ち", busy: "作業中", idle: "静か", bg: "裏で待ち", hold: "作業待ち (裏で走っている物なし)", ok: "閉じてよい", ng: "返事が要る" }[st];
+    const bgText = bg ? ` · ${st === "ng" ? "裏も稼働" : "裏で待ち"}: ` + bgSum(bg) : ""; // 返事が要る行は『待ち』と書かない (人の番なのに待つだけに読める)
+    const ask = e.asking?.prompt ?? e.prompt; // 返事待ちの依頼、無ければ最新の返事を引き出した依頼
+    if (perm) return `<div class="trow perm" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="許可待ち"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button data-approve="${esc(e.session)}" data-id="${esc(perm.id)}" title="許可する (y)">許可<sup>y</sup></button></div>`;
+    return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane ? agentTag(e) : "") + (e.head || ""))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
+  }).join("");
+  if (html === tstatHtml) return; // chip と同じ: 同じ内容なら書き直さない
+  tstatHtml = html;
+  tstat.innerHTML = html;
+  syncSpin(tstat);
+}
+tstat.addEventListener("click", async (ev) => {
+  if (onNote(ev)) return;
+  const b = ev.target.closest("[data-approve]");
+  if (!b) {
+    const r = ev.target.closest("[data-s]");
+    if (!r) return;
+    const s = r.dataset.s;
+    openAsk.has(s) ? openAsk.delete(s) : openAsk.add(s);
+    tstatHtml = null; renderTstat(tstatList);
+    pickChip(s);
+    return;
+  }
+  // 許可ボタンは行の click (pickChip) に伝えない。id は render 時点のもの: 端末で先に答えていれば server が 409 で断る
+  b.disabled = true;
+  const say = document.getElementById("cmsg");
+  try {
+    const r = await fetch("/approve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: b.dataset.approve, id: b.dataset.id }) });
+    if (!r.ok) throw new Error((await r.text()) || String(r.status));
+    say.textContent = "";
+  } catch (e) {
+    say.textContent = e.message ?? String(e);
+    b.disabled = false;
+  }
+});
+cchips.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-s]");
+  if (!b) return;
+  if (isMobileUA && b.dataset.s) openAsk.has(b.dataset.s) ? openAsk.delete(b.dataset.s) : openAsk.add(b.dataset.s); // スマホ: 行を押すと依頼文の全文も開く (状態行と同じ)
+  pickChip(b.dataset.s);
+});
+async function pickChip(s) {
+  if (s) chatPins[REPO.toLowerCase()] = s; else delete chatPins[REPO.toLowerCase()];
+  try { localStorage.setItem("rmx.chat.pin", JSON.stringify(chatPins)); } catch {}
+  // 送り先と表示は同じセッション集合なので、表示もそこへ切り替える (追従 = 最新に戻す)。上の chip を押したのと同じ (2026-09-29 user)
+  SESS = s;
+  setParam("s", SESS);
+  await reselect();
+}
+async function sendText(text, clear) {
+  const to = chatTo(), say = document.getElementById("cmsg");
+  if (!to || (!canOf(to).send || (!clear && !canOf(to).keys)) || chatBusy) return;
+  if (to.codexPane && !codexPaneReady(to)) return;
+  const attachments = clear && canOf(to).images ? [...pending] : [];
+  if (!text.trim() && !attachments.length) return;
+  const key = chatDraftKey(to);
+  const sameTarget = () => {
+    const next = chatTo();
+    return next?.session === to.session && next.sid === to.sid;
+  };
+  chatBusy = true;
+  say.textContent = "";
+  renderChat();
+  try {
+    const body = { name: to.name, liveThread: to.codexPane && to.sid ? to.sid : undefined, text, images: attachments.map((p) => p.path), focus: false, reset: !clear };
+    const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) {
+      const reason = (await r.text()) || String(r.status);
+      if (sameTarget()) say.textContent = reason;
+      return;
+    }
+    if (clear && (draftSession === key ? ctext.value : chatDrafts.get(key)) === text) {
+      chatDrafts.delete(key);
+      if (draftSession === key) ctext.value = "";
+    }
+    if (attachments.length) {
+      for (const p of attachments) {
+        const at = pending.indexOf(p);
+        if (at >= 0) { URL.revokeObjectURL(p.url); pending.splice(at, 1); }
+      }
+      renderImgs();
+    }
+    if (to.codex && sameTarget()) {
+      const accepted = document.createElement("span");
+      accepted.className = "queue-accepted";
+      accepted.textContent = to.codexPane && !to.sid ? "端末へ送信" : "キューに登録";
+      say.replaceChildren(accepted);
+    }
+  } catch (e) {
+    if (sameTarget()) say.textContent = to.codexPane && !to.sid ? "送信結果を確認できません。端末を確認してください" : to.codex ? "通信が切れ、登録できたか分かりません。Codexのキューを確認してください" : e.message ?? String(e);
+  } finally {
+    chatBusy = false;
+    renderChat();
+    if (sameTarget()) ctext.focus();
+  }
+}
+csend.onclick = () => sendText(ctext.value, true);
+// 画像の貼り付け (⌘V): server が state/paste/ に保存し、欄の上に縮小表示で並べる。
+// 送信時に server が 1 枚ずつクリップボード経由で端末に貼る (Claude Code の欄に [Image #N] で入る)
+const cimgs = document.getElementById("cimgs");
+const pending = []; // Claude の共有下書きに付ける [{ path, url }]
+function renderImgs() {
+  const to = chatTo();
+  cimgs.hidden = !to || !canOf(to).images || !pending.length;
+  cimgs.innerHTML = pending.map((p, i) => `<span class="cimg">${thumb(p)}<button data-i="${i}" title="外す">×</button></span>`).join("");
+}
+cimgs.addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-i]");
+  if (!b) return;
+  URL.revokeObjectURL(pending[+b.dataset.i].url);
+  pending.splice(+b.dataset.i, 1);
+  renderImgs();
+});
+// 貼り付け (⌘V) も 📎 で選んだ写真も同じ経路: server に預けて pending に積む
+// list = 積む先の配列、render = 描き直し、say = 失敗を出す要素 (チャット欄と赤ペンで共用)
+// 動画・PDF も同じ経路で預ける。server はそれらをクリップボードでなくパスで端末に送る (Claude Code はパスから PDF を読む)
+function isMedia(f) { return /^(image|video)\//.test(f.type) || f.type === "application/pdf"; }
+function thumb(p) { return p.pdf ? `<span class="cpdf" title="${esc(p.pdf)}">📄 ${esc(p.pdf)}</span>` : p.video ? `<video src="${p.url}" muted></video>` : `<img src="${p.url}" alt="">`; }
+// extra (赤ペンだけ): pin = 付けるピンのキー / alive = 預け終わった時にまだ積んでよいか (偽なら捨てて gone を出す) / max = 積める枚数
+async function addImages(fs, list, render, say, extra = {}) {
+  for (const f of fs) {
+    try {
+      const r = await fetch("/paste", { method: "POST", headers: { "content-type": f.type }, body: f });
+      if (!r.ok) throw new Error((await r.text()) || String(r.status));
+      const path = (await r.json()).path;
+      if (extra.alive && !extra.alive()) { say.textContent = extra.gone; continue; }
+      if (extra.max && list.length >= extra.max) { say.textContent = `写真は ${extra.max} 枚までです`; continue; }
+      list.push({ path, url: URL.createObjectURL(f), video: f.type.startsWith("video/"), pdf: f.type === "application/pdf" ? f.name || "PDF" : "", ...(extra.pin != null ? { pin: extra.pin } : {}) });
+      say.textContent = "";
+    } catch (e) { say.textContent = `画像を貼れませんでした: ${e.message ?? e}`; }
+  }
+  render();
+}
+ctext.addEventListener("paste", (ev) => {
+  const fs = [...(ev.clipboardData?.files ?? [])].filter(isMedia);
+  if (!fs.length) return; // 文字の貼り付けは既定動作のまま
+  ev.preventDefault();
+  addChatImages(fs);
+});
+const cfile = document.getElementById("cfile"), cattach = document.getElementById("cattach");
+function addChatImages(fs) {
+  const to = chatTo();
+  if (!to?.terminal || !canOf(to).images || chatBusy || !fs.length) return;
+  addImages(fs, pending, renderImgs, document.getElementById("cmsg"));
+}
+cattach.onclick = () => { if (!cattach.disabled) cfile.click(); };
+cfile.onchange = () => { addChatImages([...cfile.files].filter(isMedia)); cfile.value = ""; }; // 同じ写真をもう一度選べるように空に戻す
+// Finder からのドラッグも同じ経路 (2026-10-10: 落とした写真が拾われず添付できなかった)。
+// ファイルを運んでいる時だけページ全体で既定動作を止める: 止めないと欄で drop が起きず、欄の外に落とすと画面がそのファイルに置き換わる
+const draggedFiles = (ev) => ev.dataTransfer?.types.includes("Files");
+addEventListener("dragover", (ev) => { if (draggedFiles(ev)) ev.preventDefault(); });
+addEventListener("drop", (ev) => { if (draggedFiles(ev)) ev.preventDefault(); });
+const droppedImages = (ev) => [...(ev.dataTransfer?.files ?? [])].filter(isMedia);
+ctext.addEventListener("drop", (ev) => addChatImages(droppedImages(ev)));
+document.getElementById("pfold").onclick = () => { penFold = true; document.activeElement?.blur(); refresh(); };
+if (isMobileUA) document.getElementById("dpen").onclick = () => { penFold = false; refresh(); };
+if (isMobileUA) document.getElementById("dsend").onclick = async () => { // 帯の送信 = 赤ペン欄の送信と同じ処理。送れずに下書きが残ったら (失敗・送信中の編集) 赤ペン欄を開いて理由を見せる
+  await document.getElementById("send").onclick();
+  if (drafts.get(curName())?.pins.size && document.getElementById("akmsg").textContent) { penFold = false; refresh(); }
+};
+document.addEventListener("rmx-split", () => { penFold = !document.documentElement.classList.contains("split"); refresh(); }); // Fold を開くと右の列の赤ペン欄、閉じると段の下の欄に移す (書きかけと焦点はそのまま)
+const ffile = document.getElementById("ffile");
+// 赤ペンの写真: t = { n: 返事の名前, d: 下書き, k?: ピンのキー, p?: ピンの実体 } (押した・貼った時の値)。ピンと全体で合わせて 10 枚まで (server の images の上限と同じ)
+const NOTE_IMGS_MAX = 10;
+function attachNote(t, fs) {
+  const say = document.getElementById("akmsg");
+  if (!fs.length) return;
+  if (t.d.imgs.length + fs.length > NOTE_IMGS_MAX) { say.textContent = `写真は ${NOTE_IMGS_MAX} 枚までです`; return; }
+  const alive = () => drafts.get(t.n) === t.d && (t.k == null || t.d.pins.get(t.k) === t.p);
+  addImages(fs, t.d.imgs, refresh, say, { pin: t.k, alive, max: NOTE_IMGS_MAX, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" });
+}
+let fileTo = null; // 📎 を押した時の積む先 (選んでいる間に返事を切り替えても、押した時の下書きに入る)
+document.getElementById("fattach").onclick = () => { fileTo = { n: curName(), d: draftOf(curName()) }; ffile.click(); };
+ffile.onchange = () => { attachNote(fileTo ?? { n: curName(), d: draftOf(curName()) }, [...ffile.files].filter(isMedia)); fileTo = null; ffile.value = ""; };
+document.getElementById("free").addEventListener("drop", (ev) => attachNote({ n: curName(), d: draftOf(curName()) }, droppedImages(ev)));
+document.getElementById("cact").addEventListener("click", (ev) => { const b = ev.target.closest(".q"); if (b) sendText(b.dataset.t, false); });
+// モデル / エフォートのプルダウン。選ぶと server の /switch が、打つ直前に端末の今の会話・許可待ち・入力欄の書きかけを確かめてから `/model X` / `/effort Y` を打つ。
+// 打たなかった時は理由を出してプルダウンを今の値に戻す (v0.13.0 で外した理由 = 書きかけの途中に連結される、を server 側で塞いだので戻した)
+// 表示 = 送り先セッションの今の値 (server の /now: transcript の最後の /model・/effort と assistant 行、model は無ければ settings.json)。送り先が変わった時と新しい返事が来た時に取り直す
+// ponytail: 端末で直接 /model を打った分は次の返事まで古い表示。上限 = 返事ごとの 1 回の取得で足りる間
+// モデルの候補は既定 4 つ。state/keys.json の "models": ["sonnet[1m]", ...] がその並びで置き換える (renderKeys が読む)
+const MODELS_DEFAULT = ["sonnet", "opus", "haiku", "fable"];
+const PICKS = { model: MODELS_DEFAULT, effort: ["low", "medium", "high", "xhigh", "max"] };
+const nowVal = { model: null, effort: null }; // 表示する今の値。候補に無ければ候補の先頭に足す
+// スマホ: 最下段を 1 行に収めるため、モデルは頭 3 文字、エフォートは頭文字で出す (送る値は元のまま、2026-11-13 user「fab, opu, son / h m xh」。[1m] の印は「ほぼ無用」で出さない)
+const EFFORT_ABBR = { low: "l", medium: "m", high: "h", xhigh: "xh", max: "max" };
+const pickAbbr = (c, x) => c === "effort" ? EFFORT_ABBR[x] ?? x : x.slice(0, 3);
+function fillPick(sel) {
+  const c = sel.dataset.cmd, v = nowVal[c], l = PICKS[c];
+  sel.replaceChildren(sel.firstElementChild, ...(v && !l.includes(v) ? [v, ...l] : l).map((x) => new Option(isMobileUA ? pickAbbr(c, x) : x, x)));
+  sel.value = v ?? ""; // 代入は change を出さないので打ち込みは走らない
+}
+async function switchTo(sel) {
+  const to = chatTo(), say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
+  sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
+  if (!v || !to?.terminal || !canOf(to).model || chatBusy) return fillPick(sel);
+  chatBusy = true;
+  say.textContent = "";
+  renderChat();
+  try {
+    const r = await fetch("/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: to.name, cmd: c, value: v }) });
+    if (!r.ok) throw new Error((await r.text()) || String(r.status));
+    nowVal[c] = v;
+  } catch (e) { say.textContent = `${c} を切り替えなかった: ${String(e.message ?? e).replace(/ \(.*\)$/, "")}`; } // 末尾の括弧 (/rmp の合図向けの説明) は落とす
+  chatBusy = false;
+  renderChat();
+  fillPick(sel);
+}
+document.querySelectorAll("#cact .cpick").forEach((sel) => { fillPick(sel); sel.onchange = () => switchTo(sel); });
+// context 使用量: 「268k / 1M」、30% 以上で黄・50% 以上で赤、割合は title。null なら出さない
+const cctx = document.getElementById("cctx");
+const kfmt = (n) => n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : Math.round(n / 1e3) + "k";
+function showCtx(c) {
+  const ok = c && c.used >= 0 && c.limit > 0, pct = ok ? c.used / c.limit * 100 : 0;
+  cctx.textContent = ok ? `${kfmt(c.used)} / ${kfmt(c.limit)}` : "";
+  cctx.title = ok ? `${pct.toFixed(1)}% 使用` : "";
+  cctx.className = pct >= 50 ? "crit" : pct >= 30 ? "warn" : "";
+}
+let nowFor;
+async function loadNow(to) {
+  const name = to?.name ?? null;
+  if (name === nowFor) return;
+  nowFor = name;
+  let r = {};
+  try { if (name && canOf(to).model) r = await (await fetch("/now?name=" + encodeURIComponent(name))).json(); } catch {}
+  if (nowFor !== name) return; // 取っている間に送り先が変わった
+  nowVal.model = r.model || null; nowVal.effort = r.effort || null;
+  showCtx(r.ctx);
+  document.querySelectorAll("#cact .cpick").forEach(fillPick);
+}
+// 6〜0 は好きなコマンドを置く枠。既定は KEYS_DEFAULT で、state/keys.json の同じ番号が上書きする ("" で消す。1〜5 も上書きできる)
+const KEYS_DEFAULT = { 6: "/compact", 7: "/exit" };
+function renderKeys(m) {
+  const ms = Array.isArray(m.models) ? m.models.filter((v) => typeof v === "string" && v.trim()) : [];
+  PICKS.model = ms.length ? ms : MODELS_DEFAULT; fillPick(document.querySelector('#cact .cpick[data-cmd=model]'));
+  const all = { ...KEYS_DEFAULT, ...m }, ok = (k) => typeof all[k] === "string" && all[k];
+  const label = (b, k) => { b.dataset.k = k; b.dataset.t = all[k]; b.title = `${all[k]} を送る (${k})`; b.replaceChildren(all[k], Object.assign(document.createElement("sup"), { textContent: k })); };
+  document.querySelectorAll("#cact > .q").forEach((b) => ok(b.dataset.k) && label(b, b.dataset.k));
+  const to = chatTo();
+  document.getElementById("copt").replaceChildren(...["6", "7", "8", "9", "0"].filter(ok).map((k) => { const b = Object.assign(document.createElement("button"), { className: "q", disabled: csend.disabled || (!!to && !canOf(to).model) }); label(b, k); return b; }));
+}
+renderKeys({});
+fetch("/keys").then((r) => r.json()).then(renderKeys).catch(() => {});
+// "/" 補完: 入力が ^/(\S*)$ の間だけ候補 (server /skills) を出す。取得は送り先 (cwd) が変わった時か 60 秒経過で 1 回。
+const sug = document.getElementById("sug");
+let skillList = [], skillCwd = null, skillAt = 0, sugItems = [], sugI = 0;
+async function loadSkills() {
+  const to = chatTo();
+  if (!to?.terminal || !canOf(to).commands) return;
+  const cwd = to.cwd ?? "";
+  if (skillCwd === cwd && Date.now() - skillAt < 60000) return;
+  skillCwd = cwd; skillAt = Date.now();
+  try { skillList = await (await fetch("/skills" + (cwd ? "?cwd=" + encodeURIComponent(cwd) : ""))).json(); } catch { skillList = []; }
+  renderSug();
+}
+function renderSug() {
+  const m = ctext.value.match(/^\/(\S*)$/);
+  const to = chatTo();
+  if (!m || !to?.terminal || !canOf(to).commands) { sugItems = []; sug.hidden = true; return; }
+  const q = m[1].toLowerCase();
+  let hit = skillList.filter((s) => s.name.toLowerCase().startsWith(q));
+  if (!hit.length) hit = skillList.filter((s) => s.name.toLowerCase().includes(q));
+  sugItems = hit.slice(0, 12);
+  sugI = Math.min(sugI, Math.max(sugItems.length - 1, 0));
+  sug.hidden = !sugItems.length;
+  sug.innerHTML = sugItems.map((s, i) => `<div data-i="${i}"${i === sugI ? ' class="on"' : ""}><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></div>`).join("");
+}
+const pickSug = (i) => { ctext.value = `/${sugItems[i].name} `; sugItems = []; sug.hidden = true; ctext.focus(); };
+ctext.addEventListener("input", () => { sugI = 0; loadSkills(); renderSug(); });
+ctext.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && !ev.isComposing && sug.hidden) { ev.preventDefault(); return ctext.blur(); } // Esc = 欄を抜ける (打った文字は消さない。変換中は変換の取り消し、候補が出ている時は候補を閉じるのが先)
+  if (sug.hidden || ev.metaKey || ev.ctrlKey) return;
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); sugI = (sugI + (ev.key === "ArrowDown" ? 1 : sugItems.length - 1)) % sugItems.length; renderSug(); }
+  else if (ev.key === "Tab" || ev.key === "Enter") { ev.preventDefault(); pickSug(sugI); }
+  else if (ev.key === "Escape") { ev.preventDefault(); sugItems = []; sug.hidden = true; }
+});
+sug.addEventListener("mousedown", (ev) => { const d = ev.target.closest("[data-i]"); if (d) { ev.preventDefault(); pickSug(+d.dataset.i); } });
+// 開閉は PC だけ localStorage "rmx.chat.open" に覚える (スマホは毎回畳んで始める)。狭い幅はバー全体 (#chead) が押せる
+document.getElementById("chead").onclick = (ev) => {
+  if (isMobileUA && document.body.classList.contains("chat-closed")) { document.body.classList.remove("chat-closed"); document.body.classList.add("to-open"); return; } // スマホ 1 列の帯: どこを押しても送り先の一覧まで開く
+  if (isMobileUA && !ev.target.closest("#ctoggle")) return void (document.documentElement.classList.contains("split") || document.body.classList.toggle("to-open")); // スマホ: 行 = 送り先の一覧の開閉、畳むのは右端の ▼ (2 列の時は一覧も送信欄も出したまま)
+  if (!isNarrow() && !ev.target.closest("#ctoggle")) return;
+  const closed = document.body.classList.toggle("chat-closed");
+  document.body.classList.remove("to-open");
+  if (!isMobileUA) try { localStorage.setItem("rmx.chat.open", closed ? "0" : "1"); } catch {}
+};
+// スマホ: 下の帯の送り先を押すと送信欄が開く。送信を押しても入力欄の焦点を外さない (外れるとキーボードが引っ込み、定型キーが戻って並びが動く)
+document.getElementById("dto")?.addEventListener("click", () => { document.body.classList.remove("chat-closed"); document.body.classList.add("to-open"); }); // 送り先の一覧まで 1 回で開く (2026-11-13 user)
+if (isMobileUA) csend.addEventListener("mousedown", (ev) => ev.preventDefault());
+

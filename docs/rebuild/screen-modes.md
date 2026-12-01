@@ -1,6 +1,7 @@
 # 画面の型 (html / body の状態 class)
 
-基点: 444395d (2026-12-01 の main)。行番号はこの時点。
+基点: 444395d (2026-12-01 の main)。行番号はこの時点の index.html の行。
+item 209 の段 1 で CSS は `ui/*.css`、本体の script は `ui/*.js` に移した (字は変えていない)。下の表の行番号は移す前の index.html の行のまま (型を 1 か所に寄せる時にまとめて直す)。
 
 index.html が `<html>` と `<body>` に付け外しする状態の class と、その組み合わせで画面がどう変わるか。作り替えはせず、今のコードがしている事を書く。
 
@@ -9,7 +10,7 @@ index.html が `<html>` と `<body>` に付け外しする状態の class と、
 repo の頂上で流す。**この出力 = 下の表 1 の class (19 個)**。
 
 ```sh
-rg -oP '(document\.(documentElement|body)\.classList|(?<![\w.$])[hb])\.(add|remove|toggle)\("[\w-]+"' index.html \
+cat index.html ui/*.js | rg -oP '(document\.(documentElement|body)\.classList|(?<![\w.$])[hb])\.(add|remove|toggle)\("[\w-]+"' \
   | rg -oP '(?<=\(")[\w-]+' | sort -u
 ```
 
@@ -21,7 +22,7 @@ rg -oP '(document\.(documentElement|body)\.classList|(?<![\w.$])[hb])\.(add|remo
 CSS 側の照合 (注釈を除いたセレクタに出る `html.x` / `body.x`、`:not()` `:where()` `:is()` の中も拾う)。出力は 17 個:
 
 ```sh
-perl -0777 -ne 'print $1 =~ s{/\*.*?\*/}{}gsr if m{<style>(.*?)</style>}s' index.html \
+cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
   | rg -oP '\b(html|body)(\.[\w-]+|:(?:not|where|is|has)\((?:[^()]|\([^()]*\))*\))+' \
   | rg -o '\.[\w-]+' | tr -d . | sort -u
 ```

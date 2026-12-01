@@ -1,0 +1,526 @@
+"use strict";
+// 赤ペン: 段 (N.) / 項目 (ⅰ〜) / 表の行をクリックでピン留めし、ひとことを添えて返事を出した Orca 端末へ送る。
+// 下書きは表示中の返事ごとに drafts (name → 下書き) に持つ。← → で行き来しても消えない。
+// ponytail: 下書きはメモリだけ (リロードで消える)。上限 = 1 タブで書いてすぐ送る用途。
+const drafts = new Map();
+const sendingNotes = new Set();
+let pageVer = null; // 読み込んだ index.html の版 (/history の x-rmv-page)
+let cur = null; // 表示中の履歴 entry。latest.html だけ映している間は null (送信不可・コピーのみ)
+const curName = () => cur?.name ?? "";
+const canSendNotes = () => {
+  if (!cur?.codex) return !!cur?.terminal;
+  if (cur.codexPane || cur.name !== shownName || cur.name !== list[idx]?.name || cur.livePane !== list[idx]?.livePane) return false;
+  return !cur.livePane || all.some((e) => e.codexPane && e.name === cur.livePane && e.sid === cur.sid);
+};
+const draftOf = (n) => { if (!drafts.has(n)) drafts.set(n, { pins: new Map(), free: "", imgs: [] }); return drafts.get(n); };
+// 空のひとことでも写真が付いていれば外さない (Esc 1 回で写真だけの一言を失わせない)
+const keepPin = (d, k) => !!d.pins.get(k)?.comment.trim() || d.imgs.some((i) => i.pin === k);
+// 新しいピンから 1 つ外す (Esc とスマホの戻る)。ひとことか写真のあるピンに当たったら止める (打った文字は消さない)
+const dropPin = () => { const d = drafts.get(curName()), last = d && [...d.pins.keys()].pop(); if (last != null && !keepPin(d, last)) { d.pins.delete(last); refresh(); } };
+const hasDraft = (n) => { const d = drafts.get(n ?? ""); return !!d && (d.pins.size > 0 || !!d.free.trim() || d.imgs.length > 0); };
+const cut = (s, n) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + "…" : t; };
+const textOf = (el) => {
+  const c = el.cloneNode(true);
+  c.querySelectorAll(".pin").forEach((x) => x.remove()); // 段の下のひとこと欄 (スマホ 1 列) は引用に入れない
+  if (c.classList.contains("para")) return [...c.children].map((line) => line.textContent).join(" ");
+  return el.tagName === "TR" ? [...c.cells].map((td) => td.textContent.trim()).join(" | ") : (c.querySelector(".body") ?? c).textContent;
+};
+const hhmm = (d) => d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+// スマホ: 案表を行ごとのカードにする。DOM は表のまま、列ごとの役割の class と見出しの文字 (data-th) を足して CSS で並べる。
+// 列名は決め打ちしない (人によって違う): 1 列目 = 記号 / 2 列目 = 題 / 3 列目以降で値が全部 SS・S・A〜D の列 = 右上の印 / それ以外の最後の列 = 理由 / 残りは見出しつきで 2 行目
+const GRADE = /^(SS|[SABCD])[+-]?$/;
+function cardify(t) {
+  const heads = [...(t.tHead?.rows[0]?.cells ?? [])].map((c) => c.textContent.trim()), rows = [...t.tBodies[0].rows], n = heads.length;
+  let badge = -1;
+  for (let j = n - 1; j >= 2 && badge < 0; j--) if (rows.every((r) => GRADE.test(r.cells[j]?.textContent.trim() ?? ""))) badge = j;
+  const reason = [n - 1, n - 2].find((j) => j >= 2 && j !== badge) ?? -1;
+  t.classList.add("cards");
+  rows.forEach((r) => {
+    [...r.cells].forEach((c, j) => { c.className = j === 0 ? "ck" : j === 1 ? "ct" : j === badge ? "cb" : j === reason ? "cr" : "cm"; c.dataset.th = heads[j] ?? ""; });
+  });
+}
+// スマホ: 幅を超える罫線図・コードは、収まるまで字を小さくする (下限 9px)。下限でも収まらない物は元の大きさで横スクロールのまま (長い 1 行のコードを 9px にしても読めない)
+// 幅が変わった時 (Fold の開閉) とフォントが届いた時にも測り直す
+function fitPre() {
+  if (!isMobileUA) return;
+  for (const p of document.querySelectorAll("#reply pre:not(.mermaid)")) {
+    p.style.removeProperty("--pf");
+    if (p.scrollWidth <= p.clientWidth) continue;
+    const cs = getComputedStyle(p), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    let f = Math.floor(parseFloat(cs.fontSize) * (p.clientWidth - pad) / (p.scrollWidth - pad) * 10) / 10;
+    for (; f >= 9; f = Math.round((f - 0.3) * 10) / 10) { p.style.setProperty("--pf", f + "px"); if (p.scrollWidth <= p.clientWidth) break; }
+    if (f < 9) p.style.removeProperty("--pf");
+  }
+}
+addEventListener("resize", fitPre);
+document.fonts?.ready.then(fitPre);
+document.fonts?.addEventListener("loadingdone", fitPre);
+
+// 描画後の DOM に錨を付ける: data-anchor = 表示名 (2 / 2-ⅱ / 表 A)、data-pin = 返事内の通し番号 (本文は不変なので番号で同定できる)
+function decorate(el, paras) {
+  el.querySelectorAll(".blk").forEach((b) => {
+    const a = b.classList.contains("nonum") ? b.dataset.label : b.querySelector(".num").textContent;
+    if (a) b.dataset.anchor = a; // 見出しの無い番号なし段 (返事冒頭など) は従来どおり対象外
+  });
+  // 空行で区切った普通の段落も印の対象にする (表の下の "d61: …" の段落が直前の番号段落ごとにしか選べなかった)。
+  // 錨のある段は 2 つ目以降のかたまりだけ (最初のかたまりは段の印と同じ)、名前は行頭の "d61:" の語、無ければ 2-段落N。
+  // 錨の無い段 (返事の冒頭、Codex の返事) は全部包み、名前は返事全体の通し番号の 段落 N。ⅰ の項目・表・コードは包まない
+  let n = 0;
+  if (paras) el.querySelectorAll(".blk").forEach((b) => {
+    const a = b.dataset.anchor;
+    let paragraph, k = 1;
+    for (const line of b.querySelectorAll(":scope > .body > .ln:not(.item):not(.head)")) {
+      const prev = line.previousElementSibling;
+      if (paragraph && prev === paragraph) { paragraph.append(line); continue; }
+      paragraph = null;
+      if (a && !prev?.classList.contains("gap")) continue; // 空行を挟まない続きの行は前の段・項目のうち
+      const key = line.textContent.match(/^([\w-]{1,16})[:：](?!\/)/)?.[1], no = ++k;
+      paragraph = document.createElement("div");
+      paragraph.className = "para";
+      paragraph.dataset.anchor = a ? `${a}-${key ?? `段落${no}`}` : `段落 ${++n}`;
+      line.before(paragraph);
+      paragraph.append(line);
+    }
+  });
+  el.querySelectorAll(".ln.item").forEach((it) => {
+    const n = it.closest(".blk")?.dataset.anchor;
+    const r = it.dataset.item;
+    it.dataset.anchor = n ? `${n}-${r}` : r;
+  });
+  const isPickRow = (tr) => /^[A-E]$/.test(tr.cells[0]?.textContent.trim() ?? "");
+  const pickTbls = [...el.querySelectorAll("table")].filter((t) => [...t.querySelectorAll("tbody tr")].some(isPickRow)); // Low-Load の案表
+  pickTbls.forEach((t, i) => { t.dataset.ptbl = String(i); });
+  el.querySelectorAll("table tbody tr").forEach((tr) => {
+    const first = tr.cells[0]?.textContent.trim() ?? "";
+    tr.dataset.anchor = `表 ${cut(first, 12)}`;
+  });
+  if (isMobileUA) pickTbls.forEach(cardify);
+  el.querySelectorAll("[data-anchor]").forEach((x, i) => { x.dataset.pin = String(i); x.classList.add("pinable"); });
+}
+
+// 図のノード (flowchart / state のノード、sequence の登場人物と矢印の文言) に錨を付ける。
+// data-pin = "図:<ラベル>#<返事内で同じラベルが何回目か>": 同じ返事を描き直しても同じキーになる (登場人物は上下 2 回出るので #0 / #1)
+function decorateDiagrams(el) {
+  const seen = new Map();
+  el.querySelectorAll("pre.mermaid").forEach((pre) => {
+    const svg = pre.querySelector("svg");
+    if (!svg) return; // 描画に失敗した図
+    if (!pre.querySelector(".mmzoom")) pre.insertAdjacentHTML("beforeend", '<button class="mmzoom" title="全画面で見る">⤢</button>');
+    svg.querySelectorAll("g.node, text.actor, text.messageText").forEach((n) => {
+      const label = n.textContent.replace(/\s+/g, " ").trim();
+      if (!label) return; // 開始・終了の丸
+      const x = n.matches("text.actor") && n.parentNode.querySelector("rect.actor") ? n.parentNode : n; // 登場人物は箱ごと
+      const i = seen.get(label) ?? 0;
+      seen.set(label, i + 1);
+      x.dataset.anchor = `図: ${cut(label, 20)}`;
+      x.dataset.pin = `図:${label}#${i}`;
+      x.classList.add("pinable");
+    });
+  });
+}
+
+function applyMarks() {
+  const d = drafts.get(curName());
+  document.querySelectorAll("#reply [data-pin]").forEach((x) => {
+    const on = !!d?.pins.has(x.dataset.pin);
+    x.classList.toggle("pinned", on);
+    if (x.classList.contains("blk") || x instanceof SVGElement) return; // 段は丸番号、図のノードは赤枠 (CSS) だけ
+    const opts = x.querySelectorAll(".choice"), pick = on ? d.pins.get(x.dataset.pin).pick : "";
+    opts.forEach((c) => { const sel = !!pick && pick === c.dataset.c; c.classList.toggle("on", sel); c.setAttribute("aria-pressed", String(sel)); });
+    const add = x.querySelector(".addc");
+    if (add) { add.classList.toggle("show", on); add.setAttribute("aria-pressed", String(on && d.pins.get(x.dataset.pin).open)); add.style.gridRow = pick ? String([...opts].findIndex((c) => c.dataset.c === pick) + 1) : ""; } // grid-row = スマホの一覧で選んだ行の右端に重ねる (PC の並びでは効かない)
+    if (opts.length) return; // 札の行は名前札を出さない (行頭に札が入ると選択肢の札が横にずれる)。印は左の赤線と札の色
+    const host = x.tagName === "TR" ? x.cells[0] : x.classList.contains("para") ? x.firstElementChild : x; // 段落の札は 1 行目の頭に (段落の上に札だけの行を足すと本文が下にずれる)
+    if (on) host.dataset.badge = x.dataset.anchor; else delete host.dataset.badge;
+  });
+}
+
+function stackNotes(items, gap) {
+  let floor = 0;
+  return items.map(({ top, h }) => {
+    const placed = top == null ? floor : Math.max(top, floor);
+    floor = placed + h + gap;
+    return placed;
+  });
+}
+
+const pinNodes = new WeakMap();
+let marginFrame = 0, composingPin = false;
+const margin = document.getElementById("margin"), pinsEl = document.getElementById("pins"), mainEl = document.querySelector("main");
+const marginResize = new ResizeObserver(() => scheduleMargin());
+const pinNode = (p, k) => {
+  let node = pinNodes.get(p);
+  if (node) return node;
+  node = document.createElement("div"); node.className = "pin";
+  node.dataset.k = k;
+  const b = document.createElement("b"), q = document.createElement("span"), field = document.createElement("textarea"), a = document.createElement("button"), x = document.createElement("button");
+  b.textContent = p.anchor; b.title = b.textContent;
+  q.className = "q"; q.textContent = `「${p.quote}」`;
+  field.rows = 1; field.placeholder = "ひとこと"; field.value = p.comment;
+  x.dataset.x = k; x.title = "外す"; x.textContent = "×";
+  a.className = "pa"; a.dataset.pa = k; a.title = "写真・動画・PDF を添付 (欄に貼り付け・ドロップでも)"; a.textContent = "📎";
+  node.append(b, q, field, a, x); pinNodes.set(p, node);
+  return node;
+};
+const movePin = (node, parent, before) => {
+  if (node.parentElement === parent) return;
+  const active = node.contains(document.activeElement) && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null;
+  const start = active?.selectionStart, end = active?.selectionEnd, direction = active?.selectionDirection;
+  parent.insertBefore(node, before ?? null);
+  if (active) { active.focus({ preventScroll: true }); active.setSelectionRange(start, end, direction); }
+};
+const marginAnchor = (entry) => document.querySelector(`#reply [data-pin="${CSS.escape(entry.k)}"]`);
+const scheduleMargin = () => { if (!marginFrame) marginFrame = requestAnimationFrame(() => { marginFrame = 0; layoutMargin(); }); };
+// ---- サイド: 本筋の会話を枝分けした会話を、余白の上のタブで読み書きする (server.ts の /side・/side/open・/side/send・/side/close) ----
+// 枝の記録・上限・照らし合わせはサーバーが持つ。画面は GET /side を読んでタブと欄を描くだけ (上限の数も limit で読む)
+const SIDE_MIN = 360; // 余白 (ズームを掛けた後) がこの幅以上の時だけタブを出す
+const SIDE_LABEL = { rm: "RM", side: (n) => (n === 1 ? "サイド" : `サイド ${n}`), short: (n) => String(n) }; // 札の文字。short = 入りきらない時の開いていないサイドの札
+const sideClose = (parent, n) => sidePost("/side/close", { parent, n }); // タブの × : 押したらすぐ、その枝だけを止める (確かめを足すならここ 1 か所)
+const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel");
+let sideData = null, sideTab = 0, sideFor = null, sideErr = "", sideFit = {}; // sideTab 0 = RM。sideFor = 最後に読んだ時の表示中の行
+const sidePending = new Map(); // "<親>:<番号>" → 送ったが、まだ返事の記録に出ていない文 (欄に自分の吹き出しとして出しておく)
+async function sideLoad() {
+  const name = curName();
+  let d = null;
+  try { const r = await fetch(`/side?name=${encodeURIComponent(name)}`, { cache: "no-store" }); d = r.ok ? await r.json() : null; } catch {}
+  sideFor = name;
+  if (d?.parent !== sideData?.parent) { sideTab = 0; sideErr = ""; } // 別の本筋の会話に移った: タブの列はその会話の枝に入れ替わり、RM から
+  sideData = d;
+  if (sideTab && !d?.branches.some((b) => b.n === sideTab)) sideTab = 0;
+  renderSide();
+}
+function renderSide() {
+  const html = document.documentElement, z = parseFloat(html.style.zoom) || 1;
+  const on = html.classList.contains("wide") && !html.classList.contains("narrow") && !isMobileUA && sideEl.getBoundingClientRect().width / z >= SIDE_MIN;
+  sideEl.classList.toggle("on", on);
+  const tab = on ? sideTab : 0;
+  document.body.classList.toggle("side-open", tab > 0);
+  if (!on) return;
+  const pins = drafts.get(curName())?.pins.size, bs = sideData?.branches ?? [], all = sideData?.all ?? [];
+  const full = !!sideData && all.length >= sideData.limit, booting = bs.some((b) => b.state === "starting");
+  const tabs = (short) => `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button>`
+    + bs.map((b) => `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}" title="${esc(b.why ?? "")}">${esc(short && b.n !== tab ? SIDE_LABEL.short(b.n) : SIDE_LABEL.side(b.n))}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`).join("")
+    + (sideData?.herdr ? `<button class="add" title="本筋の今から枝分けする"${full || booting ? " disabled" : ""}>＋</button>` : "");
+  const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中の札を消さない)
+  const whole = tabs(false), fitKey = whole + stabs.clientWidth;
+  if (sideFit.key !== fitKey) { set(stabs, whole); sideFit = { key: fitKey, short: stabs.scrollWidth > stabs.clientWidth }; }
+  set(stabs, sideFit.short ? tabs(true) : whole);
+  const why = sideErr || (!sideData?.herdr ? "" : full ? `枝は全部で ${sideData.limit} 本まで。どれかを × で止めると ＋ が使える` : booting ? "起動中の枝がある。立ち上がると ＋ が使える" : "");
+  snote.hidden = !why;
+  set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${full ? "<br>" + all.map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.n))}<button data-p="${esc(x.parent)}" data-n="${x.n}" title="この枝を止める">×</button></span>`).join("<br>") : ""}`);
+  const b = bs.find((x) => x.n === tab);
+  spanel.hidden = !b;
+  if (!b) return;
+  set(spanel.querySelector(".sh"), `<b>${esc(SIDE_LABEL.side(b.n))}</b><span>本筋の今から枝分け</span>`);
+  const key = `${sideData.parent}:${b.n}`, said = b.msgs.map((m) => (m.prompt ?? "").trim()).filter(Boolean);
+  const wait = (sidePending.get(key) ?? []).filter((t) => !said.some((p) => t.trim().startsWith(p))); // 記録の依頼文は hook が頭から切り詰める
+  sidePending.set(key, wait);
+  const sm = spanel.querySelector(".sm"), was = sm.dataset.h;
+  set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a">${marked.parse(m.body ?? "")}</div>`).join("")
+    + wait.map((t) => `<div class="q wait">${esc(t)}</div>`).join("")
+    + (b.state === "starting" ? '<p class="why">起動中…</p>' : b.state === "failed" ? `<p class="why">起動に失敗した: ${esc(b.why ?? "")}</p>` : b.state === "gone" ? `<p class="why">止まった: ${esc(b.why ?? "")}</p>` : ""));
+  if (sm.dataset.h !== was) sm.scrollTop = sm.scrollHeight;
+}
+stabs.addEventListener("click", async (ev) => {
+  const x = ev.target.closest(".x");
+  if (x) { const n = +x.dataset.x; if (sideTab === n) sideTab = 0; const r = await sideClose(sideData.parent, n); sideErr = r.ok ? "" : await r.text(); return sideLoad(); }
+  const add = ev.target.closest(".add");
+  if (add) {
+    add.disabled = true;
+    const r = await sidePost("/side/open", { name: curName() });
+    if (r.ok) { sideTab = (await r.json()).n; sideErr = ""; } else sideErr = await r.text();
+    return sideLoad();
+  }
+  const t = ev.target.closest("button[data-n]");
+  if (t) { sideTab = +t.dataset.n; renderSide(); if (sideTab) sideLoad(); }
+});
+snote.addEventListener("click", async (ev) => {
+  const x = ev.target.closest("button[data-p]");
+  if (!x) return;
+  const r = await sideClose(x.dataset.p, +x.dataset.n);
+  sideErr = r.ok ? "" : await r.text();
+  sideLoad();
+});
+async function sideSend() {
+  const ta = spanel.querySelector("textarea"), text = ta.value, n = sideTab, parent = sideData?.parent;
+  if (!text.trim() || !n || !parent) return;
+  const r = await sidePost("/side/send", { parent, n, text });
+  const why = spanel.querySelector(".sw");
+  if (r.ok) { sidePending.get(`${parent}:${n}`)?.push(text) ?? sidePending.set(`${parent}:${n}`, [text]); ta.value = ""; why.textContent = ""; } else why.textContent = await r.text(); // 送れなかった文は欄に残す
+  renderSide();
+}
+spanel.querySelector(".si button").addEventListener("click", sideSend);
+spanel.querySelector("textarea").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); ev.stopPropagation(); sideSend(); } }); // 外へ流さない: document の ⌘+Enter は赤ペン欄の送信 (本筋へ送る) を押す
+addEventListener("resize", renderSide);
+setInterval(() => { if (sideTab || curName() !== sideFor || sideData?.branches.some((b) => b.state === "starting" || b.state === "stopping")) sideLoad(); }, 2000); // サイドを開いている間・表示中の行が替わった時・起動中の枝がある間だけ読み直す
+function layoutMargin() {
+  if (composingPin) { if (document.activeElement?.closest?.(".pin")) return; composingPin = false; } // 変換中の欄ごと返事が描き直されると compositionend が届かない (段の下の欄は #reply の中)。欄に焦点が無ければ変換は終わっている
+  const d = drafts.get(curName()), desktop = document.documentElement.classList.contains("wide") && !document.documentElement.classList.contains("narrow");
+  if (margin.hidden === desktop) margin.hidden = !desktop;
+  // 測る値 (getBoundingClientRect) は html の zoom を掛けた見た目の px、書く style.top / height と scrollTop は掛ける前の px。z で割って揃える (2026-11-15 user「X軸がずれる」: zoom 0.9 でカードが行より上、1.2 で下に出ていた)
+  const z = parseFloat(document.documentElement.style.zoom) || 1, h = (node) => node.getBoundingClientRect().height / z;
+  const available = desktop && margin.getBoundingClientRect().width / z >= 160;
+  const entries = d ? [...d.pins].filter(([, p]) => p.open).map(([k, p]) => ({ k, p })) : []; // 札だけで選んだピン (open でない) は欄を出さない
+  const mainRect = mainEl.getBoundingClientRect(), placed = [], fallback = [];
+  const inline = isMobileUA && penFold && !document.documentElement.classList.contains("split"); // スマホ 1 列で赤ペン欄を開いていない間は、段の本文の末尾に置く
+  entries.forEach((entry) => {
+    entry.node = pinNode(entry.p, entry.k);
+    const into = inline && marginAnchor(entry);
+    entry.node.querySelector("textarea").placeholder = into ? `${entry.p.anchor} へのひとこと` : "ひとこと";
+    if (into) { // 段 (.blk) の本文の末尾。段の外 (冒頭など) は返事の直下の塊の後ろ
+      const host = into.closest(".blk")?.querySelector(":scope > .body") ?? into.closest(".blk");
+      if (host) movePin(entry.node, host); else { const top = into.closest("#reply > *") ?? into; movePin(entry.node, top.parentElement, top.nextSibling); }
+      return;
+    }
+    const anchor = available && marginAnchor(entry);
+    if (anchor && anchor.getBoundingClientRect().height > 0) {
+      entry.anchor = anchor; entry.top = (anchor.getBoundingClientRect().top - mainRect.top) / z + mainEl.scrollTop;
+      placed.push(entry);
+    } else fallback.push(entry);
+  });
+  const live = new Set(entries.map((entry) => entry.node));
+  [...margin.children, ...pinsEl.children, ...document.querySelectorAll("#reply .pin")].forEach((node) => { if (!live.has(node)) { marginResize.unobserve(node); node.remove(); } });
+  document.body.classList.toggle("rp-margin", !!d?.pins.size && !fallback.length); // 欄を出さないピンだけの時も、下の欄は 1 行に畳む
+  // ponytail: 既存カードを並べ替えず、新規カードだけ文書順の位置へ差し込む。
+  placed.sort((a, b) => a.anchor === b.anchor ? 0 : (a.anchor.compareDocumentPosition(b.anchor) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).forEach((entry) => { movePin(entry.node, margin, [...margin.children].find((n) => (+n.style.top || 0) > entry.top)); marginResize.observe(entry.node); });
+  fallback.forEach((entry) => {
+    movePin(entry.node, pinsEl); marginResize.observe(entry.node);
+  });
+  const tops = stackNotes(placed.map((entry) => ({ top: entry.top, h: h(entry.node) })), 4);
+  tops.forEach((top, i) => { const v = `${top}px`; if (placed[i].node.style.top !== v) placed[i].node.style.top = v; });
+  const height = placed.length ? `${tops[tops.length - 1] + h(placed[placed.length - 1].node) + 32}px` : "0px";
+  if (margin.style.height !== height) margin.style.height = height;
+  margin.hidden = !placed.length;
+  renderSide(); // RM の札の枚数・幅の境目
+}
+
+let penFold = false; // スマホ: 赤ペン欄を畳んでいる
+function renderTray() {
+  const d = drafts.get(curName());
+  const tray = document.getElementById("tray");
+  tray.hidden = !d || !d.pins.size;
+  if (isMobileUA) { // 畳んでいる間 (penFold) は帯に『赤ペン N』を出す。赤ペンが空になったら畳みも解く
+    if (tray.hidden) penFold = !document.documentElement.classList.contains("split"); // ピンが無くなったら初めの形に戻す: 1 列は畳んだ形 (段の下に書く)、2 列は赤ペン欄を開く形
+    document.body.classList.toggle("pen", !tray.hidden && !penFold);
+    const dpen = document.getElementById("dpen"); dpen.hidden = !penFold || tray.hidden; dpen.querySelector("b").textContent = d ? d.pins.size : "";
+    const one = dpen.hidden || document.documentElement.classList.contains("split"); // 帯の送信は 1 列の畳んだ間だけ (赤ペン欄を開くと欄の送信 1 つ、2 列は今までどおり)
+    document.getElementById("dsend").hidden = one; document.body.classList.toggle("dsend", !one);
+    placeNav();
+    backSync(); // ピンの数だけ戻るの印を積む
+  } // スマホ: 赤ペン中は下の欄を赤ペン欄に入れ替える (送信欄と 2 段に積まない)
+  scheduleMargin();
+  const free = document.getElementById("free");
+  if (free.value !== (d?.free ?? "")) free.value = d?.free ?? "";
+  if (d) { // 外れたピンの写真も外す (その場で詰める: 積んでいる途中の addImages が同じ配列を持っている)
+    for (let i = d.imgs.length - 1; i >= 0; i--) if (d.imgs[i].pin != null && !d.pins.has(d.imgs[i].pin)) { URL.revokeObjectURL(d.imgs[i].url); d.imgs.splice(i, 1); }
+    d.pins.forEach((p, k) => { const n = d.imgs.filter((i) => i.pin === k).length, a = pinNode(p, k).querySelector(".pa"); a.textContent = n ? `📎${n}` : "📎"; a.classList.toggle("on", n > 0); });
+  }
+  const fimgs = document.getElementById("fimgs");
+  fimgs.hidden = !(d?.imgs.length);
+  fimgs.innerHTML = d?.imgs.map((p, i) => `<span class="cimg">${thumb(p)}${p.pin != null ? `<i class="pk">${esc(d.pins.get(p.pin)?.anchor ?? "")}</i>` : ""}<button data-i="${i}" title="外す">×</button></span>`).join("") ?? "";
+  const send = document.getElementById("send");
+  send.disabled = sendingNotes.has(curName()) || !canSendNotes();
+  if (isMobileUA) document.getElementById("dsend").disabled = send.disabled;
+  send.title = cur?.bot ? "Bot の会話へ手紙で送る" : cur?.codex ? "Codex の会話のキューに積む (文字だけ)" : cur?.terminal ? "返事を出した端末へ打ち込む" : "この返事は Orca / herdr の外で出たので送れません。コピーして貼ってください";
+}
+const refresh = () => { applyMarks(); renderTray(); };
+
+function message(d) {
+  const head = cur?.ts ? `【赤ペン】(${hhmm(new Date(cur.ts))} の返事へ)` : "【赤ペン】";
+  // ピンの写真はそのピンの行の直下に 1 行 1 枚のパスで置く (クリップボードの [Image #N] ではどのピンの写真か届かない)
+  const pins = [...d.pins].flatMap(([k, p]) => [`${p.anchor}「${p.quote}」${p.comment.trim() ? `→ ${p.comment.trim()}` : ""}`, ...d.imgs.filter((i) => i.pin === k).map((i) => `  📎 ${i.path}`)]);
+  return [head, ...pins, d.free.trim()].filter(Boolean).join("\n");
+}
+
+async function copyWithFeedback(button, text, label = "⧉", done = "✓", failed = "×") {
+  let feedback = done;
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+    else {
+      // HTTP では Clipboard API が無いので、クリック中にブラウザのコピーを実行する。
+      const active = document.activeElement;
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.readOnly = true;
+      field.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+      document.body.append(field);
+      try {
+        field.select();
+        if (!document.execCommand("copy")) feedback = failed;
+      } finally {
+        field.remove();
+        active?.focus({ preventScroll: true });
+      }
+    }
+  } catch {
+    feedback = failed;
+  }
+  button.textContent = feedback;
+  setTimeout(() => (button.textContent = label), 1200);
+}
+
+const openPin = (d, k, t, open = true) => {
+  d.pins.set(k, { anchor: t.dataset.anchor, quote: cut(textOf(t), 30), comment: "", pick: "", open }); // pick = 選んだ札の字 (← → で行き来しても札の印とひとことの頭を描き直せる)。open = ひとことの欄を出す
+  sideTab = 0; // サイドを見ている間に赤ペンを付けたら RM のタブへ (枝は残す)
+  penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) は赤ペン欄を開く。スマホ 1 列は段の下に欄を出し、下は普段の帯のまま
+  if (penFold) { document.body.classList.add("chat-closed"); document.body.classList.remove("to-open"); } // 送信欄を開いていたら畳んで帯に戻す
+};
+// 札を押す: 未ピンならピンにし、ひとことの頭に札の字を入れる。別の札 = 頭の札の字だけ入れ替え (足した字は残す)、同じ札 = 頭の札の字だけ消す。
+// 頭が手で直されていたら字は消さず、新しい札の字 + 空白を頭に足す。字も写真も残らない時だけピンを外す (keepPin)。
+// 札で作ったピンはひとことの欄を出さず、focus もしない (2026-12-01 user「選択だけでキーボードが出てきてしまうから良くない」)。欄は『＋ ひとこと』で開く
+function pickChoice(btn) {
+  const t = btn.closest("[data-pin]"), k = t.dataset.pin, d = draftOf(curName()), c = btn.dataset.c;
+  if (!d.pins.has(k)) openPin(d, k, t, false);
+  const p = d.pins.get(k), old = p.pick ?? "", rest = old && p.comment.startsWith(old) ? p.comment.slice(old.length) : null;
+  if (old === c) { p.pick = ""; if (rest != null) p.comment = rest.trimStart(); }
+  else { p.pick = c; p.comment = rest != null ? c + rest : p.comment.trim() ? `${c} ${p.comment}` : c; }
+  if (!p.pick && !keepPin(d, k)) d.pins.delete(k);
+  else pinNode(p, k).querySelector("textarea").value = p.comment;
+  refresh();
+}
+// 『＋ ひとこと』: 欄を開いて書ける所に焦点を置く。開いている時にもう一度押すと、札の字のほかに字も写真も無ければ欄だけ畳む (選んだ札は残す)。
+// 足した字か写真がある時は畳まず欄へ焦点を戻す (見えない字を送らない)
+function toggleNote(btn) {
+  const k = btn.closest("[data-pin]").dataset.pin, d = draftOf(curName()), p = d.pins.get(k);
+  if (!p) return;
+  if (p.open && p.pick && p.comment.trim() === p.pick && !d.imgs.some((i) => i.pin === k)) { p.open = false; return refresh(); }
+  p.open = true; refresh();
+  requestAnimationFrame(() => { const f = pinNode(p, k).querySelector("textarea"); if (!f.isConnected) return; f.focus(); f.setSelectionRange(f.value.length, f.value.length); });
+}
+document.getElementById("reply").addEventListener("click", (ev) => {
+  const im = ev.target.closest(".media img");
+  if (im) { zoomSet = [...document.querySelectorAll("#reply .media img")]; return zoomGallery(zoomSet.indexOf(im)); } // 画像は mermaid と同じ全画面 (ホイール拡大・ドラッグ・Esc・← →)
+  const cb = ev.target.closest(".cpbtn");
+  if (cb) return copyWithFeedback(cb, cb.previousElementSibling.textContent.replace(/\n$/, ""));
+  // パスのリンク: 普通のクリックで既定アプリ (open 型) / ⌥クリックで Finder に表示 (open 型も /file 型も)。⌥クリックの既定動作 (Chromium はリンク先をダウンロードする) は止める
+  const pa = ev.target.closest("a");
+  const pp = pa?.dataset.open ?? (ev.altKey && pa?.getAttribute("href")?.startsWith("/file?p=") ? new URL(pa.href).searchParams.get("p") : null);
+  if (pp) {
+    ev.preventDefault();
+    fetch("/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ p: pp, reveal: ev.altKey }) })
+      .then(async (res) => { if (!res.ok) pa.title = await res.text(); }, (e) => { pa.title = String(e); }); // 失敗は title に出す
+    return;
+  }
+  const add = ev.target.closest(".addc");
+  if (add) return toggleNote(add); // 行の赤ペン (下の押すたびに付け外し) より先に受ける
+  const btn = ev.target.closest(".choice");
+  if (btn) return pickChoice(btn);
+  if (ev.target.closest(".choices")) return; // 札と札の間の隙間: 何もしない (行の赤ペンにすると欄が開いてキーボードが出る)
+  if (ev.target.closest("a, input, textarea, iframe, .media, .pin")) return; // 画像・動画・音声の操作と段の下のひとこと欄ではピンを付けない
+  const d = draftOf(curName());
+  const mm = ev.target.closest("pre.mermaid");
+  if (mm?.querySelector("svg") && (ev.target.closest(".mmzoom") || !ev.target.closest("svg [data-pin]"))) return openZoom(mm.querySelector("svg")); // 図の空き地 / ⤢
+  if (String(getSelection())) return; // 文字を選択している最中はピンにしない
+  const t = ev.target.closest("[data-pin]");
+  if (!t) return;
+  const k = t.dataset.pin;
+  if (d.pins.has(k)) d.pins.delete(k);
+  else openPin(d, k, t);
+  refresh();
+  const p = d.pins.get(k);
+  if (p) requestAnimationFrame(() => { if (drafts.get(curName())?.pins.get(k) === p) pinNode(p, k).querySelector("textarea")?.focus(); });
+});
+const pinInput = (ev) => {
+  const k = ev.target.closest("[data-k]")?.dataset.k;
+  const p = k != null && drafts.get(curName())?.pins.get(k);
+  if (p) { p.comment = ev.target.value; scheduleMargin(); }
+};
+// Esc (ひとこと欄): 空ならそのピンを外す / 書きかけなら欄を抜けるだけ (打った文字は消さない)。Enter だけでは改行しない (1 行欄だった頃と同じ)、Shift+Enter で改行
+const pinKeydown = (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.target.tagName === "TEXTAREA") return ev.preventDefault();
+  if (ev.key !== "Escape" || ev.target.tagName !== "TEXTAREA") return;
+  ev.preventDefault();
+  const d = draftOf(curName()), k = ev.target.closest("[data-k]").dataset.k;
+  if (keepPin(d, k)) return ev.target.blur();
+  d.pins.delete(k);
+  refresh();
+};
+const pinClick = (ev) => {
+  const pa = ev.target.closest("[data-pa]");
+  if (pa) { const n = curName(), d = draftOf(n), k = pa.dataset.pa; fileTo = { n, d, k, p: d.pins.get(k) }; return ffile.click(); } // 押した時の下書きとピンに固定する
+  const x = ev.target.closest("[data-x]");
+  if (!x) return;
+  const d = draftOf(curName());
+  d.pins.delete(x.dataset.x);
+  refresh();
+};
+// ピンのひとこと欄に貼った・落とした写真はそのピンに付ける (文字の貼り付けは既定動作のまま)
+const pinFiles = (ev, files) => {
+  const fs = files.filter(isMedia), k = ev.target.closest("[data-k]")?.dataset.k, n = curName(), d = drafts.get(n), p = k != null && d?.pins.get(k);
+  if (!fs.length || !p) return;
+  ev.preventDefault();
+  attachNote({ n, d, k, p }, fs);
+};
+[pinsEl, margin, document.getElementById("reply")].forEach((el) => { // #reply = スマホ 1 列の段の下のひとこと欄
+  el.addEventListener("input", pinInput); el.addEventListener("keydown", pinKeydown); el.addEventListener("click", pinClick);
+  el.addEventListener("paste", (ev) => pinFiles(ev, [...(ev.clipboardData?.files ?? [])]));
+  el.addEventListener("drop", (ev) => pinFiles(ev, droppedImages(ev)));
+  el.addEventListener("compositionstart", () => { composingPin = true; });
+  el.addEventListener("compositionend", () => { composingPin = false; scheduleMargin(); });
+});
+marginResize.observe(mainEl);
+new ResizeObserver(fitTopic).observe(document.getElementById("stamp")); // 窓の幅・Fold の開閉・拡大・送信済の表示・件数の桁
+["bar", "topic", "chips", "ask", "reply"].forEach((id) => marginResize.observe(document.getElementById(id)));
+document.getElementById("ask").addEventListener("toggle", scheduleMargin);
+document.addEventListener("rmx-wide", scheduleMargin);
+document.fonts?.ready.then(scheduleMargin);
+document.fonts?.addEventListener("loadingdone", scheduleMargin);
+document.getElementById("reply").addEventListener("load", scheduleMargin, true);
+document.getElementById("reply").addEventListener("loadedmetadata", scheduleMargin, true);
+document.getElementById("free").addEventListener("input", (ev) => { draftOf(curName()).free = ev.target.value; });
+document.getElementById("fimgs").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-i]");
+  if (!b) return;
+  const imgs = draftOf(curName()).imgs;
+  URL.revokeObjectURL(imgs[+b.dataset.i].url);
+  imgs.splice(+b.dataset.i, 1);
+  refresh();
+});
+document.getElementById("free").addEventListener("paste", (ev) => {
+  const fs = [...(ev.clipboardData?.files ?? [])].filter(isMedia);
+  if (!fs.length) return; // 文字の貼り付けは既定動作のまま
+  ev.preventDefault();
+  attachNote({ n: curName(), d: draftOf(curName()) }, fs); // 積む先は貼った時点の下書き (返事を切り替えても混ざらない)
+});
+document.getElementById("copy").onclick = async () => {
+  const say = document.getElementById("akmsg");
+  try { await navigator.clipboard.writeText(message(draftOf(curName()))); say.textContent = "コピーしました"; }
+  catch (e) { say.textContent = `コピーできませんでした: ${e.message ?? e}`; }
+};
+const noteDraftState = (d) => JSON.stringify([[...d.pins], d.free, d.imgs]);
+document.getElementById("send").onclick = async () => {
+  const say = document.getElementById("akmsg");
+  const n = curName(), codex = cur?.codex, d = drafts.get(n);
+  if (!canSendNotes() || !d || sendingNotes.has(n)) return;
+  if (!canOf(cur).images && d.imgs.length) { say.textContent = "Codex には画像を送れません。画像を外してから送ってください"; return; }
+  const before = noteDraftState(d);
+  const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(d), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // ピンの写真は本文のパスの行で送る
+  sendingNotes.add(n);
+  renderTray();
+  say.textContent = "送信中…";
+  try {
+    const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body });
+    if (!r.ok) {
+      const reason = await r.text();
+      if (curName() === n) say.textContent = `送れませんでした: ${r.status} ${reason}`;
+      return;
+    }
+    const unchanged = drafts.get(n) === d && noteDraftState(d) === before;
+    if (unchanged) {
+      d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
+      drafts.delete(n);
+    }
+    if (curName() === n) {
+      say.textContent = unchanged ? "" : "送信中に編集した下書きを残しました";
+      document.getElementById("sent").textContent = `${codex ? "キューに登録" : "送信済"} ${hhmm(new Date())}`;
+    }
+  } catch (e) {
+    if (curName() === n) say.textContent = codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : `送れませんでした: ${e.message ?? e}`;
+  } finally {
+    sendingNotes.delete(n);
+    if (curName() === n) refresh();
+  }
+};
+
