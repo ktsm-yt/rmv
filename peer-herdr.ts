@@ -3,7 +3,7 @@ import { readdir } from "node:fs/promises";
 import { HERDR_PANE, herdrRun, herdrSend } from "./terminal.ts";
 
 const WORKER_LABELS = new Set(CONFIG.workerLabels ?? []); // ワーカーに回す pane 名 (state/config.json の workerLabels)。既定は無し
-// sub (ワーカー) なら一覧に出す名前 (herdr の pane 名 / "worker")、メインなら null。sub の返事はメインに出さず「🤖 ワーカー」側に出す (2026-10-16 user)。
+// sub (ワーカー) なら一覧に出す名前 (herdr の pane 名 / "worker")、メインなら null。sub の返事はメインに出さず「Agent」側に出す (2026-10-16 user)。
 // sub = herdr の pane 名が設定の workerLabels にある (例: foyer runner が立てた pane) か、その workspace の最初の tab 以外に居る (2026-10-17 user「tab 1 のメイン会話以外はワーカー tab に」。
 // 10-15 は user の画面が w1:t2 / w5:t2 にもあったので tab では落とさなかったが、今は最初の tab = メインで統一。Crewforce は tab 1 を閉じて t2 だけなので「t1」でなく「最初の tab」)。
 // tab は hook が記録した herdr_tab、無い古い記録は今の herdr agent list の tab。どちらも無ければ pane 名だけで決める。最初の tab は herdr tab list (取れない時は ":t1")。
