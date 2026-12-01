@@ -7,6 +7,7 @@ A="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="${RMV_SERVER:-$A/server.ts}"
 TMP="$(mktemp -d)"
 STATE="$TMP/state"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
+echo '{"workerLabels":["runner"]}' > "$STATE/config.json" # pane 名 runner を Agent の pane にする (wS:p3)
 N=0
 FAIL=0
 check() { N=$((N + 1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, got $2)"; FAIL=$((FAIL + 1)); fi; }
@@ -28,12 +29,12 @@ if [ "\$1 \$2" = "terminal list" ]; then x=""; if [ -f "$TMP/once" ]; then x=",\
 printf '%s|' "\$@" >> "$TMP/calls"; echo >> "$TMP/calls"
 echo '{"ok":true}'
 STUB
-# herdr: wS:p1 と wS:p2 (どちらも最初の tab wS:t1) と wS:p3 (2 つ目の tab wS:t2 = Agent の pane) に Claude が居る。wS:p2 の agent_status は $TMP/p2status (既定 idle)。send-text / send-keys は 1 回 1 行で hcalls に記録
+# herdr: wS:p1 (最初の tab wS:t1) と wS:p2・wS:p3 (2 つ目の tab wS:t2) に Claude が居る。wS:p2 は印が無いのでメイン (tab の位置では外さない)、wS:p3 は pane 名 runner (workerLabels) の Agent の pane。wS:p2 の agent_status は $TMP/p2status (既定 idle)。send-text / send-keys は 1 回 1 行で hcalls に記録
 echo idle > "$TMP/p2status"
 cat > "$TMP/herdr" <<STUB
 #!/usr/bin/env bash
 case "\$1 \$2" in
-  "agent list") echo "{\"result\":{\"agents\":[{\"pane_id\":\"wS:p1\",\"agent\":\"claude\",\"agent_status\":\"idle\",\"terminal_title\":\"t\",\"tab_id\":\"wS:t1\"},{\"pane_id\":\"wS:p2\",\"agent\":\"claude\",\"agent_status\":\"\$(cat "$TMP/p2status")\",\"terminal_title\":\"t\",\"tab_id\":\"wS:t1\"},{\"pane_id\":\"wS:p3\",\"agent\":\"claude\",\"agent_status\":\"idle\",\"terminal_title\":\"t\",\"tab_id\":\"wS:t2\"}]}}"; exit 0 ;;
+  "agent list") echo "{\"result\":{\"agents\":[{\"pane_id\":\"wS:p1\",\"agent\":\"claude\",\"agent_status\":\"idle\",\"terminal_title\":\"t\",\"tab_id\":\"wS:t1\"},{\"pane_id\":\"wS:p2\",\"agent\":\"claude\",\"agent_status\":\"\$(cat "$TMP/p2status")\",\"terminal_title\":\"t\",\"tab_id\":\"wS:t2\"},{\"pane_id\":\"wS:p3\",\"agent\":\"claude\",\"agent_status\":\"idle\",\"terminal_title\":\"t\",\"tab_id\":\"wS:t2\"}]}}"; exit 0 ;;
   "tab list") echo '{"result":{"tabs":[{"workspace_id":"wS","tab_id":"wS:t1","number":1},{"workspace_id":"wS","tab_id":"wS:t2","number":2}]}}'; exit 0 ;;
   "pane list") echo '{"result":{"panes":[]}}'; exit 0 ;;
   "pane get") echo '{"result":{"pane":{"pane_id":"x","agent":"claude"}}}'; exit 0 ;;
@@ -67,8 +68,8 @@ SA=aaaaaaaa-0000-4000-8000-00000000000a  # term_a の前の会話
 SA2=aaaaaaaa-0000-4000-8000-00000000000b # term_a の今の会話
 SB=bbbbbbbb-0000-4000-8000-00000000000a  # herdr wS:p1 の前の会話 (返事あり)
 SB2=bbbbbbbb-0000-4000-8000-00000000000b # herdr wS:p1 で開き直した今の会話 (まだ返事が無い、起動時の記録だけ)
-SC=cccccccc-0000-4000-8000-00000000000c  # herdr wS:p2 の会話
-SW=99999999-0000-4000-8000-000000000009  # herdr wS:p3 (Agent の pane) の会話
+SC=cccccccc-0000-4000-8000-00000000000c  # herdr wS:p2 (2 つ目の tab、印なし = メイン) の会話
+SW=99999999-0000-4000-8000-000000000009  # herdr wS:p3 (pane 名 runner = Agent の pane) の会話
 SD=dddddddd-0000-4000-8000-00000000000d  # 閉じた Orca 端末 term_dead の会話 (同じフォルダ /x/a に term_a の Claude が居る)
 SN=ffffffff-0000-4000-8000-00000000000f  # /clear・/resume の後の新しい会話 (まだ依頼も返事も無いので state には居ない)
 T=20261023-120000-123456
@@ -79,13 +80,14 @@ pidf() { printf '{"pid":%s,"sessionId":"%s","kind":"interactive","status":"idle"
 pidsok() { pidf 101 "$SA2"; pidf 102 "$SB2"; pidf 103 "$SD"; pidf 104 "$SC"; pidf 105 "$SW"; rm -f "$TMP/sessions/9"*.json; }
 pidsok
 
-# put <分前> <session_id> <terminal> <herdr_pane> <cwd> → history に返事 1 件
+# put <分前> <session_id> <terminal> <herdr_pane> <cwd> [herdr_label] → history に返事 1 件
 put() { python3 - "$STATE/history" "$@" <<'PY'
 import json, sys, datetime
 d, ago, sid, term, pane, cwd = sys.argv[1:7]
+label = sys.argv[7] if len(sys.argv) > 7 else None
 t = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=int(ago))
 n = t.strftime("%Y%m%dT%H%M%S%f")[:18] + "-" + sid[:8]
-json.dump({"cwd": cwd, "ts": t.isoformat(), "session_id": sid, "terminal": term, "herdr_pane": pane or None}, open(f"{d}/{n}.json", "w"))
+json.dump({"cwd": cwd, "ts": t.isoformat(), "session_id": sid, "terminal": term, "herdr_pane": pane or None, "herdr_label": label}, open(f"{d}/{n}.json", "w"))
 open(f"{d}/{n}.md", "w").write("返事 " + sid[:8])
 PY
 }
@@ -94,7 +96,7 @@ put 10 "$SA2" term_a "" /x/a
 put 20 "$SB" term_h wS:p1 /x/h
 put 15 "$SC" term_h wS:p2 /x/h
 put 25 "$SD" term_dead "" /x/a
-put 12 "$SW" term_h wS:p3 /x/h
+put 12 "$SW" term_h wS:p3 /x/h runner
 # wS:p1 で開き直した会話の起動時の記録 (hooks/session-wait.py の形)。返事より新しい
 python3 -c 'import json,sys,datetime; json.dump({"prompt":"","waiting":True,"ts":datetime.datetime.now(datetime.timezone.utc).isoformat(),"session_id":sys.argv[2],"terminal":"term_h","herdr_pane":"wS:p1","cwd":"/x/h"},open(sys.argv[1],"w"))' "$STATE/prompt/term_h__wS-p1.json" "$SB2"
 
@@ -253,8 +255,8 @@ reset
 check "background: 映している job が別 → 409 stale、何も打たない" "$(ok1 "$(sb "$SA2" "$T")") $(grep -c '^stale' "$TMP/body") $(typed)" "409 1 0"
 pidsok
 
-# --- Agent の pane (workspace の最初の tab 以外。/history では「Agent」側に出る): 一覧に出さず、打たない ---
-check "/sessions: Agent の pane の会話は出ない (同じ herdr の最初の tab の wS:p2 は出る)" "$(srow "$SW") $(srow "$SC")" "[] [(True, True)]"
+# --- Agent の pane (pane 名が workerLabels。/history では「Agent」側に出る): 一覧に出さず、打たない ---
+check "/sessions: Agent の pane の会話は出ない (同じ 2 つ目の tab の印の無い wS:p2 は出る)" "$(srow "$SW") $(srow "$SC")" "[] [(True, True)]"
 check "/history: 対照、Agent の pane の会話は agent 付きで出ている" "$(curl -s "http://127.0.0.1:$P1/history" | python3 -c 'import json,sys; print([bool(x["agent"]) for x in json.load(sys.stdin) if x.get("sid")==sys.argv[1]])' "$SW")" "[True]"
 reset
 check "Agent の pane の会話 → 409、何も打たない" "$(ok1 "$(sb "$SW" "$T")") $(typed)" "409 0"
