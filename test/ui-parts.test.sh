@@ -3,6 +3,7 @@
 # 本物の state・herdr・Orca・走っている Claude は見ない (repo を一時 dir に写し、state も一時 dir。orca / herdr / ps は差し替え)。
 #   (1) index.html が名指す /ui/ の部品と、一時の写しに置いた見本の部品が 200・no-store・正しい content-type
 #   (2) 部品でない物 (.. を含む path・state/・hooks/・*.ts・ほかの形の名前・無い名前) は 404。断られたかを見るため、写しには実物を置く
+#   (2b) ui/ の中の symlink (先は ui/ の外) と、大文字小文字だけ違う名前 (Mac は区別しないので ui/Upper.js に当たる) も 404
 #   (3) 部品 1 枚の更新時刻だけを進めると /history の x-rmv-page が変わる (開きっぱなしの画面が読み直す印)
 #   (4) 最初の描画: #proj が現れた時点で html の幅の class が付いている。index.html が defer / module で読む部品の応答は止めたまま
 # 実行: bash test/ui-parts.test.sh   (bun / curl / uv / playwright の chromium が要る)
@@ -42,6 +43,12 @@ done
 # (2) 返さない物
 for p in /ui/../server.ts /ui/%2e%2e/server.ts /ui/..%2fserver.ts /ui/server.ts /ui/core.ts /ui/../state/x /ui/../hooks/x /ui/ /ui/nope.js /ui/../index.html /ui/Upper.js /ui/page.html; do
   check "$p 404" "$(curl -s --path-as-is -o /dev/null -w '%{http_code}' "$BASE$p")" 404
+done
+
+# (2b) 名前の形は合うが、ui/ の一覧に同じ字の普通のファイルとして無い物 (rmv-1c7)
+ln -s ../server.ts "$R/ui/link.js"; ln -s /etc/hosts "$R/ui/hosts.css"
+for p in /ui/link.js /ui/hosts.css /ui/upper.js; do
+  check "$p 404" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE$p")" 404
 done
 
 # (3) 部品 1 枚だけを index.html より新しくすると版が変わる

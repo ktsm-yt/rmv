@@ -70,7 +70,7 @@
 | R-051 | 窓口役の Bot の仮の行は『最新』・← →・プロジェクト列に混ぜない | docs/dev-notes.md:20 | 画面 | mainbot-slot.test.sh | なし |
 | R-052 | 本文を下へスクロールして読んでいる途中・入力中・赤ペンの書きかけがある間は、新着で表示中の返事を差し替えない。一番上に戻ったら追従を再開する | index.html:2715 (`typing` / `busy`) / index.html:2748 `poll` (`keep`) / test/viewer-scroll.test.sh:3 (fa1d783 → 5ea9b0d → e84e97b。対照は 5ea9b0d~1) | 画面 | viewer-scroll.test.sh | 同じ訴えを 3 回受け、経路ごとに直した (出どころの commit) |
 | R-053 | 読んでいる途中・入力中でも、表示中と同じセッションの新着には切り替える | index.html:2746 `poll` (`sameSess`) | 画面 | viewer-scroll.test.sh | なし |
-| R-054 | 配っている index.html が新しくなったら画面を読み直す。赤ペンの下書き中は読み直さない | index.html:2720 `poll` (`x-rmv-page`) | 画面 | なし | なし |
+| R-054 | 配っている index.html か ui/ の部品が新しくなったら画面を読み直す。赤ペンの下書き中は読み直さない | ui/nav.js:220 `poll` (`x-rmv-page`) | 画面 | なし | なし |
 | R-055 | 選択中の chip が見えるよう、chip の帯だけを横に動かす (本文を縦に動かさない) | index.html:2521 `renderChips` | 画面 | なし | なし |
 | R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。『追従』は最新に戻す | index.html:2245 `pickChip` / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh | なし |
 | R-057 | 送り先の固定は repo ごとに覚える (`rmx.chat.pin`)。固定先の端末の行が全部 live でなければ固定を無視して追従に戻す。Codex の行と、今のモードの Bot の行の固定は残す | index.html:1996 `chatPin` | 画面 | akapen.test.sh | 試験は index.html に処理があるかの文字列検査 |

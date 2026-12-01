@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Claude Code Stop hook: 最後の assistant text を rmv/state/ に書く。
   latest.html  返事の markdown 生 (変換はブラウザ側 index.html)
-  latest.json  {cwd, session_id, ts, name, terminal, herdr_pane, herdr_socket}: どのセッションの返事か。
+  latest.json  {cwd, session_id, ts, name, terminal, herdr_pane, herdr_socket, herdr_label, herdr_tab} (本体の返事は session_title・prompt も): どのセッションの返事か。
                terminal = Orca 端末の ORCA_TERMINAL_HANDLE (赤ペンの送り先、Orca 外なら null。herdr だけなら herdr_pane が送り先。bg session は terminal_handle が映している端末に直す)
                herdr_pane = herdr 配下 (HERDR_ENV=1) の HERDR_PANE_ID。ある時、赤ペンは Orca でなくこの pane へ直接届く (terminal は herdr 全体で共有され pane を区別できない)
                herdr_socket = その pane の HERDR_SOCKET_PATH (名前付き session は session ごとに別。herdr CLI をこの socket に向けて pane を操作する。pane 無しなら null)
-  history/<ts>-<session_id 先頭 8>.md (+ 同名 .json に同じメタ)。直近 KEEP 件だけ残す
+  history/<ts>-<session_id 先頭 8>.md (+ 同名 .json に同じメタ)。Bot 以外は直近 KEEP 件、Bot の返事は直近 KEEP_BOTS 件と Bot ごとに新しい KEEP_PER_BOT 件を残す
+Orca の端末も herdr の pane も無い返事は記録しない。例外は Orca の Bot の返事 (~/.orca/bots の bot.json で引ける) で、history にだけ <名前>-bot.md で書く (latest.* は触らない)
 SubagentStop でも同じ script を配線する: meta に agent {type, id} を足し、history にだけ書く
   (latest.* は本体の返事を subagent の報告で上書きしないため触らない)。本文は先頭 AGENT_MAX 字まで。
 本体の返事には、prompt-state.py (UserPromptSubmit) が置いた依頼文 state/prompt/<key>.json (key は session_key: herdr の pane ごと) を meta.prompt として載せ、そのファイルを消す。

@@ -70,7 +70,7 @@
 | 27 | `/keys` | 指定なし | 数字キーの上書き (config.json の `keys` があればそれだけ、無ければ state/keys.json、どちらも無ければ `{}`) | 画面 | なし | あり | server.ts:1151 |
 | 28 | `/file` | 指定なし | `?p=<絶対パス>` のファイルを返す。html・htm・svg は `content-security-policy: sandbox allow-scripts` | 画面 (返事の中のリンク)・rmp の受信箱 (`127.0.0.1:4310/file?p=` の URL をファイルとして扱う) | 置き場 (`FILE_ROOTS`) と拡張子 (`FILE_EXT`)、`..` 不可 | あり | server.ts:1152, file() server.ts:274 |
 | 29 | `/history/<name>` | 指定なし (Codex の pane の行だけ GET) | 1 件の本文。`<name>` の形で分かれる: `codex-pane-…` / 知らせ (`botitem-…`) / 窓口役の仮の行 (`mainbot-…`) / `asking-<session>.md` (依頼文) / 普通の .md | 画面 | `name` は `NAME` (`^[\w.-]+\.md$`) | あり | server.ts:1153-1166 |
-| 30 | `/ui/<名前>` | 指定なし | 画面の部品。ui/ 直下で名前が `^[a-z0-9-]+\.(css\|js\|mjs)$` に合うファイルだけ返す (`no-store`、.css は `text/css`、.js・.mjs は `text/javascript`)。ほかの名前・無いファイル・ui/ の外は 404 | 画面 | 名前の形 (`/` と `..` を含められない) | あり (test/ui-parts.test.sh) | server.ts:1105-1109, UI_PART server.ts:1081, pageVersion() server.ts:1084 |
+| 30 | `/ui/<名前>` | 指定なし | 画面の部品。ui/ 直下で名前が `^[a-z0-9-]+\.(css\|js\|mjs)$` に合い、ui/ の一覧に同じ字の普通のファイルとして在る物だけ返す (`no-store`、.css は `text/css`、.js・.mjs は `text/javascript`)。ほかの名前・無いファイル・ui/ の外・ui/ の中の symlink (先を辿らない)・大文字小文字だけ違う名前は 404 | 画面 | 名前の形 (`/` と `..` を含められない) と ui/ の一覧との完全一致 | あり (test/ui-parts.test.sh) | server.ts:1105-1112, UI_PART server.ts:1081, pageVersion() server.ts:1084 |
 
 `/history` の 1 行の項目。動いている rmv の応答 (1 回の見本、311 行、Codex の行と知らせの行は 0 件) に出た物: `name codex bot prompt ts cwd label repo head end topic askFrom next sid side terminal live session perm agent title status lastOutputAt bg asking can peer delivery`。コードで足される物: Codex の pane の行の `codexPane` `replyTurn` (server.ts:221)、窓口役の仮の行の `mainbotSlot` (peer-orca-bot.ts:301)、知らせの行の `notice: {kind, number, seen, session}` (`x-rmv-notices` 付きの時だけ、peer-orca-bot.ts:145)。行の名前の形は 6 種 (返事の .md・`asking-…`・`codex-pane-…`・`botperm-<session>.md` (Bot の許可待ち、server.ts:209)・`mainbot-…`・`botitem-…`)。dev-notes は『`codex` `codexPane` `bot` `terminal` の欄は消さない (古い画面や他の道具が読む)』と書いている。
 
@@ -131,7 +131,7 @@ README.md と docs/config.md に書いてある物だけ。
 
 | 種類 | 約束 | 書いてある所 |
 |---|---|---|
-| 起動 | `bun run server.ts` で手で起動。`bash launchd/install.sh` で常駐 (ログイン時に起動)。常駐中は直下の `.ts` か `launchd/harness-rmv` が手元の main で新しくなると、処理中の送信を待って (最長 60 秒) 起動し直す | README『セットアップ』 |
+| 起動 | `bun run server.ts` で手で起動。`bash launchd/install.sh` で常駐 (ログイン時に起動)。常駐中は `.ts` (フォルダの下も。`test/`・`state/`・`node_modules/`・`.` で始まるフォルダを除く) か `launchd/harness-rmv` が手元の main で新しくなると、処理中の送信を待って (最長 60 秒) 起動し直す | README『セットアップ』 |
 | port | 既定 4310、`RMV_PORT` で変える。`127.0.0.1` だけで待ち受け、認証なし | config.md『ポート』、README『注意』 |
 | 設定 1 枚 | state/config.json の項目: `mainBots` `noticeBot` `workerLabels` `permNotifyLabels` `keys` `editorApp` `newCommand` `sideCommand` `ttsProvider` `ttsKeychainService` `ttsModel` `ttsVoice` `ttsStyle` `voicevoxUrl` `voicevoxSpeaker` `peers`。読む順 環境変数 → config.json → 既定。読めない時は config.last-good.json | config.md『設定 1 枚』 |
 | 環境変数 | `RMV_ORIGINS` `RMV_EXT_ORIGINS` `RMV_PORT` `RMV_MAIN_BOTS` `RMV_NOTICE_BOT` `RMV_EDITOR_APP` `RMV_NEW_CMD` `RMV_HERDR_BIN` `RMV_CC_SETTINGS` `RMV_CODEX_BIN` `RMV_CODEX_PANE_BACKENDS` `RMV_CODEX_PANE_REPLIES` `RMV_TTS_*` `RMV_VOICEVOX_*` `GEMINI_API_KEY`、合言葉の `RMV_PEER_TOKEN_*` | README・config.md |
@@ -171,7 +171,7 @@ rmv が読みに行く外の物 (参考、1 行): orca と herdr の CLI、`ps`�
 - rmp のサイドパネルは `?s=<session>` と `?repo=<フォルダ名>` で画面を開く。画面の URL の引数 (`s` `repo` `mode`、index.html の `params.get`) は文書に無い。
 - `x-rmv-live` は README に、`x-rmv-page` `x-rmv-fixed` `x-rmv-notices` はコードにだけある。409 の頭の語は README にある。
 - hooks は自分の置き場から state/ を決め、他の hook は `stop-to-fragment.py` をファイル名で読む。hooks/ の名前・置き場を変えると、利用者の hook 設定も書き直しになる。
-- 起動し直しの見張りは直下の `*.ts` と `launchd/harness-rmv` だけを見る (server.ts:1192。dev-notes にも『どれも repo 直下に置く』)。作り替えでコードをフォルダに分けると、常駐中の自動の起動し直しが黙って効かなくなる。
+- 起動し直しの見張りはフォルダの下の `*.ts` も見る (`test/`・`state/`・`node_modules/`・`.` で始まるフォルダを除く) (server.ts:1208-1210、rmv-jyk で直した。直す前は直下の `*.ts` と `launchd/harness-rmv` だけで、コードをフォルダに分けると常駐中の自動の起動し直しが黙って効かなくなっていた)。
 - 文書に無い差し替え用の環境変数 (`RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_ORCA_BIN` など) で server.ts を起こす script が rmv の外にもある。名前を変えると外れる。
 - `latest.json` は書く物はあるが、rmv の中にも、探した範囲の外にも読む物が無い。
 - `/skills` と `/dbg` には試験が無い。
