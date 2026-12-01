@@ -335,6 +335,11 @@
   .choice:hover { border-color: color-mix(in srgb, var(--red) 55%, var(--line)); }
   .choice.on { border-color: var(--red); background: color-mix(in srgb, var(--red) 24%, var(--panel)); color: var(--fg); }
   .choice.rec::after { content: "推奨"; flex: none; font-size: 11px; line-height: 1.5; padding: 0 6px; border: 1px dashed var(--yellow); border-radius: 4px; color: var(--yellow); }
+  /* 札で選んだ行の『＋ ひとこと』: 押した時だけひとことの欄を開く。札と見分けるため角の丸い四角・点線・薄い字。選ぶ前から場所を取る (visibility) ので、出ても札も下の行も動かない。字は CSS で出す (引用・読み上げの字に混ぜない) */
+  .choices .addc { font: inherit; font-size: 13px; line-height: 1.4; color: var(--muted); background: none; border: 1.5px dashed var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+  .choices .addc::before { content: "＋ ひとこと"; }
+  .choices .addc:not(.show) { visibility: hidden; }
+  .choices .addc:hover, .choices .addc[aria-pressed="true"] { color: var(--fg); border-color: var(--red); }
   .choice .rs, .choices .sep { display: none; } /* 元の行の『 (推奨)』と『 / 』: 見せないが textContent には残す (引用・読み上げの字を今と同じにする) */
   #tray { position: sticky; bottom: 0; max-width: var(--measure); margin-top: 16px; display: grid; gap: 8px; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 10px; padding: 10px 14px; box-shadow: 0 -6px 18px rgb(0 0 0 / .12); }
   #tray[hidden] { display: none; }
@@ -584,7 +589,16 @@
   html.mob #tray textarea { font-size: 16px; }
   html.mob #tray button { border-radius: 10px; }
   /* 1 列: 段の番号を押すと、ピンのひとこと欄 (赤ペン欄と同じ部品) を段の本文の末尾に『ひとこと + 📎 + 送信』の 1 行で出す。下は普段の帯のまま、帯の『赤N』で赤ペン欄を開く (下の欄と キーボードで刺した段が隠れた、2026-11-27 user「ピン刺した時画面占有が強くて」) */
-  html.mob .choice { min-height: 44px; padding: 0 14px; font-size: 15px; } /* 指で押せる高さ */
+  /* スマホは札を一覧の形にする: 1 行 1 選択肢・行の幅いっぱいが押せる所・左に丸印 (選んだら塗る)・行の間は細い線。選んだ行は左の赤線と薄い赤の地、入口はその行の右端に重ねる (JS が grid-row を選んだ行に合わせる。右の余白は全部の行で入口の幅だけ空け、選んでも折り返しが変わらない)。入口は選ぶまで場所を取らない (長い選択肢の下に空きを作らない) (2026-12-01 user が 3 案から一覧の形を選んだ) */
+  html.mob .choices { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; margin: 4px 0 2px; }
+  html.mob .choice { grid-column: 1 / -1; position: relative; display: flex; min-height: 40px; padding: 8px 7.5em 8px 36px; font-size: 15px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+  html.mob .choice:has(+ .addc) { border-bottom: 0; }
+  html.mob .choice:hover { border-color: var(--line); }
+  html.mob .choice::before { content: ""; position: absolute; left: 12px; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; box-sizing: border-box; border: 1.8px solid var(--muted); border-radius: 50%; }
+  html.mob .choice.on { background: color-mix(in srgb, var(--red) 18%, transparent); box-shadow: inset 3px 0 var(--red); }
+  html.mob .choice.on::before { border-color: var(--red); background: radial-gradient(circle, var(--red) 0 3.2px, transparent 3.8px); }
+  html.mob .choices .addc { grid-column: 2; align-self: stretch; min-height: 40px; margin: 0; padding: 0 12px; font-size: 13px; border: 0; border-radius: 0; z-index: 1; }
+  html.mob .choices .addc:not(.show) { display: none; }
   html.mob:not(.split) #reply .pin { display: flex; gap: 6px; align-items: flex-end; margin: 10px 0 4px; scroll-margin-bottom: 14px; padding: 6px; background: var(--panel); border: 1.5px solid var(--red); border-radius: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
   html.mob:not(.split) #reply .pin > :is(b, .q, [data-x]) { display: none; }
   html.mob:not(.split) #reply .pin textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 40vh; font: inherit; font-size: 16px; padding: 10px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; resize: none; field-sizing: content; overflow-x: hidden; }
@@ -895,7 +909,7 @@ function splitChoices(t) {
   }
   return choices.length < 2 ? null : { head: t.slice(0, t.length - s.length + i + 2), choices };
 }
-const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span class="choices">${ch.choices.map((c) => `<button type="button" class="choice${c.rec ? " rec" : ""}" data-c="${esc(c.text)}">${esc(c.text)}${c.rec ? '<span class="rs"> (推奨)</span>' : ""}</button>${c.sep ? `<span class="sep">${esc(c.sep)}</span>` : ""}`).join("")}</span>`;
+const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span class="choices">${ch.choices.map((c, i) => `<button type="button" class="choice${c.rec ? " rec" : ""}" data-c="${esc(c.text)}" style="grid-row:${i + 1}">${esc(c.text)}${c.rec ? '<span class="rs"> (推奨)</span>' : ""}</button>${c.sep ? `<span class="sep">${esc(c.sep)}</span>` : ""}`).join("")}<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span>`;
 function renderLowLoad(md) {
   const lines = md.replace(/\r\n?/g, "\n").split("\n");
   const blocks = [];
@@ -1598,6 +1612,8 @@ function applyMarks() {
     if (x.classList.contains("blk") || x instanceof SVGElement) return; // 段は丸番号、図のノードは赤枠 (CSS) だけ
     const opts = x.querySelectorAll(".choice"), pick = on ? d.pins.get(x.dataset.pin).pick : "";
     opts.forEach((c) => { const sel = !!pick && pick === c.dataset.c; c.classList.toggle("on", sel); c.setAttribute("aria-pressed", String(sel)); });
+    const add = x.querySelector(".addc");
+    if (add) { add.classList.toggle("show", on); add.setAttribute("aria-pressed", String(on && d.pins.get(x.dataset.pin).open)); add.style.gridRow = pick ? String([...opts].findIndex((c) => c.dataset.c === pick) + 1) : ""; } // grid-row = スマホの一覧で選んだ行の右端に重ねる (PC の並びでは効かない)
     if (opts.length) return; // 札の行は名前札を出さない (行頭に札が入ると選択肢の札が横にずれる)。印は左の赤線と札の色
     const host = x.tagName === "TR" ? x.cells[0] : x.classList.contains("para") ? x.firstElementChild : x; // 段落の札は 1 行目の頭に (段落の上に札だけの行を足すと本文が下にずれる)
     if (on) host.dataset.badge = x.dataset.anchor; else delete host.dataset.badge;
@@ -1730,7 +1746,7 @@ function layoutMargin() {
   // 測る値 (getBoundingClientRect) は html の zoom を掛けた見た目の px、書く style.top / height と scrollTop は掛ける前の px。z で割って揃える (2026-11-15 user「X軸がずれる」: zoom 0.9 でカードが行より上、1.2 で下に出ていた)
   const z = parseFloat(document.documentElement.style.zoom) || 1, h = (node) => node.getBoundingClientRect().height / z;
   const available = desktop && margin.getBoundingClientRect().width / z >= 160;
-  const entries = d ? [...d.pins].map(([k, p]) => ({ k, p })) : [];
+  const entries = d ? [...d.pins].filter(([, p]) => p.open).map(([k, p]) => ({ k, p })) : []; // 札だけで選んだピン (open でない) は欄を出さない
   const mainRect = mainEl.getBoundingClientRect(), placed = [], fallback = [];
   const inline = isMobileUA && penFold && !document.documentElement.classList.contains("split"); // スマホ 1 列で赤ペン欄を開いていない間は、段の本文の末尾に置く
   entries.forEach((entry) => {
@@ -1750,7 +1766,7 @@ function layoutMargin() {
   });
   const live = new Set(entries.map((entry) => entry.node));
   [...margin.children, ...pinsEl.children, ...document.querySelectorAll("#reply .pin")].forEach((node) => { if (!live.has(node)) { marginResize.unobserve(node); node.remove(); } });
-  document.body.classList.toggle("rp-margin", !!entries.length && !fallback.length);
+  document.body.classList.toggle("rp-margin", !!d?.pins.size && !fallback.length); // 欄を出さないピンだけの時も、下の欄は 1 行に畳む
   // ponytail: 既存カードを並べ替えず、新規カードだけ文書順の位置へ差し込む。
   placed.sort((a, b) => a.anchor === b.anchor ? 0 : (a.anchor.compareDocumentPosition(b.anchor) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).forEach((entry) => { movePin(entry.node, margin, [...margin.children].find((n) => (+n.style.top || 0) > entry.top)); marginResize.observe(entry.node); });
   fallback.forEach((entry) => {
@@ -1829,23 +1845,33 @@ async function copyWithFeedback(button, text, label = "⧉", done = "✓", faile
   setTimeout(() => (button.textContent = label), 1200);
 }
 
-const openPin = (d, k, t) => {
-  d.pins.set(k, { anchor: t.dataset.anchor, quote: cut(textOf(t), 30), comment: "", pick: "" }); // pick = 選んだ札の字 (← → で行き来しても札の印とひとことの頭を描き直せる)
+const openPin = (d, k, t, open = true) => {
+  d.pins.set(k, { anchor: t.dataset.anchor, quote: cut(textOf(t), 30), comment: "", pick: "", open }); // pick = 選んだ札の字 (← → で行き来しても札の印とひとことの頭を描き直せる)。open = ひとことの欄を出す
   sideTab = 0; // サイドを見ている間に赤ペンを付けたら RM のタブへ (枝は残す)
   penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) は赤ペン欄を開く。スマホ 1 列は段の下に欄を出し、下は普段の帯のまま
   if (penFold) { document.body.classList.add("chat-closed"); document.body.classList.remove("to-open"); } // 送信欄を開いていたら畳んで帯に戻す
 };
 // 札を押す: 未ピンならピンにし、ひとことの頭に札の字を入れる。別の札 = 頭の札の字だけ入れ替え (足した字は残す)、同じ札 = 頭の札の字だけ消す。
-// 頭が手で直されていたら字は消さず、新しい札の字 + 空白を頭に足す。字も写真も残らない時だけピンを外す (keepPin)。欄に focus しない (スマホでキーボードが札を隠す)
+// 頭が手で直されていたら字は消さず、新しい札の字 + 空白を頭に足す。字も写真も残らない時だけピンを外す (keepPin)。
+// 札で作ったピンはひとことの欄を出さず、focus もしない (2026-12-01 user「選択だけでキーボードが出てきてしまうから良くない」)。欄は『＋ ひとこと』で開く
 function pickChoice(btn) {
   const t = btn.closest("[data-pin]"), k = t.dataset.pin, d = draftOf(curName()), c = btn.dataset.c;
-  if (!d.pins.has(k)) openPin(d, k, t);
+  if (!d.pins.has(k)) openPin(d, k, t, false);
   const p = d.pins.get(k), old = p.pick ?? "", rest = old && p.comment.startsWith(old) ? p.comment.slice(old.length) : null;
   if (old === c) { p.pick = ""; if (rest != null) p.comment = rest.trimStart(); }
   else { p.pick = c; p.comment = rest != null ? c + rest : p.comment.trim() ? `${c} ${p.comment}` : c; }
   if (!p.pick && !keepPin(d, k)) d.pins.delete(k);
   else pinNode(p, k).querySelector("textarea").value = p.comment;
   refresh();
+}
+// 『＋ ひとこと』: 欄を開いて書ける所に焦点を置く。開いている時にもう一度押すと、札の字のほかに字も写真も無ければ欄だけ畳む (選んだ札は残す)。
+// 足した字か写真がある時は畳まず欄へ焦点を戻す (見えない字を送らない)
+function toggleNote(btn) {
+  const k = btn.closest("[data-pin]").dataset.pin, d = draftOf(curName()), p = d.pins.get(k);
+  if (!p) return;
+  if (p.open && p.pick && p.comment.trim() === p.pick && !d.imgs.some((i) => i.pin === k)) { p.open = false; return refresh(); }
+  p.open = true; refresh();
+  requestAnimationFrame(() => { const f = pinNode(p, k).querySelector("textarea"); if (!f.isConnected) return; f.focus(); f.setSelectionRange(f.value.length, f.value.length); });
 }
 document.getElementById("reply").addEventListener("click", (ev) => {
   const im = ev.target.closest(".media img");
@@ -1861,8 +1887,11 @@ document.getElementById("reply").addEventListener("click", (ev) => {
       .then(async (res) => { if (!res.ok) pa.title = await res.text(); }, (e) => { pa.title = String(e); }); // 失敗は title に出す
     return;
   }
+  const add = ev.target.closest(".addc");
+  if (add) return toggleNote(add); // 行の赤ペン (下の押すたびに付け外し) より先に受ける
   const btn = ev.target.closest(".choice");
   if (btn) return pickChoice(btn);
+  if (ev.target.closest(".choices")) return; // 札と札の間の隙間: 何もしない (行の赤ペンにすると欄が開いてキーボードが出る)
   if (ev.target.closest("a, input, textarea, iframe, .media, .pin")) return; // 画像・動画・音声の操作と段の下のひとこと欄ではピンを付けない
   const d = draftOf(curName());
   const mm = ev.target.closest("pre.mermaid");
