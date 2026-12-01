@@ -55,6 +55,12 @@ test("起動時の保存した設定", () => {
   expect(boot(360, true, { chatOpen: "1" })["chat-closed"]).toBe(true); // スマホは毎回畳んで始める
 });
 
+test("localStorage が読めない時 (loadKey が undefined。保存なしの null とは別) は、広い幅で列を開く (今の動き。起動時と、狭い幅から広い幅へ戻った時)", () => {
+  const unreadable = (c: C, w: number, force = false) => step(step(c, { type: "width", w }, false), { type: "narrow", w, force, projR: undefined }, false)["proj-closed"];
+  const fresh = step(Object.fromEntries(ALL.map((k) => [k, false])), { type: "boot", embedded: false, side: undefined }, false);
+  expect([unreadable(fresh, 1280, true), unreadable(fresh, 650, true), unreadable(boot(650, false), 1280)]).toEqual([false, true, false]);
+});
+
 test("狭いかが変わった時だけ列の開閉を決め直す (同じ側の resize では開いた列を畳まない)", () => {
   const opened = step(boot(1280, false), { type: "ptoggle" }, false);
   expect(opened["proj-closed"]).toBe(false);

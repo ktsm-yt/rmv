@@ -31,9 +31,9 @@ function screenStep(c, ev, mobile) {
       if (split !== c.split) set({ split, "chat-closed": !split, "to-open": false }); // Fold の開閉: 2 列では送信欄を出したまま、1 列に戻ったら下の帯に畳む
       return n;
     }
-    case "narrow": { // 列の開閉の既定。狭い幅 (< 700px) とスマホは畳む、広い幅は保存した選択 (projR、既定は畳む)。起動時 (force) と狭いかが変わった時だけ
+    case "narrow": { // 列の開閉の既定。狭い幅 (< 700px) とスマホは畳む、広い幅は保存した選択 (projR、保存なしは畳む、localStorage が読めない時は開く)。起動時 (force) と狭いかが変わった時だけ
       const narrow = mobile || ev.w < 700;
-      return ev.force || narrow !== c.narrow ? set({ narrow, "proj-closed": narrow || ev.projR !== "open" }) : n;
+      return ev.force || narrow !== c.narrow ? set({ narrow, "proj-closed": narrow || (ev.projR !== undefined && ev.projR !== "open") }) : n;
     }
     case "chat-init": // チャット欄の開閉。スマホは毎回畳んで始める (返事を先に見せる、2026-11-11 user。畳む先は下の帯、2 列の時は出したまま)。PC は覚えた開閉 (既定は開)
       return set({ "chat-closed": mobile ? !c.split : ev.chatOpen === "0" });
@@ -72,7 +72,7 @@ function screenStep(c, ev, mobile) {
   throw new Error(`rmvScreen: 知らない出来事 ${ev.type}`);
 }
 
-const loadKey = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const loadKey = (k) => { try { return localStorage.getItem(k); } catch { return undefined; } }; // 読めない時は undefined (保存なしの null と分ける。列の開閉で使う)
 const saveKey = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 // 画面に当てる口: 出来事を渡すと、変わった class だけを同期で付け外しし、覚える設定を保存して、次の class を返す
 function rmvScreen(ev) {
