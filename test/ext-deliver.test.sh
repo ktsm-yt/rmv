@@ -28,7 +28,7 @@ if [ "\$1 \$2" = "terminal list" ]; then x=""; if [ -f "$TMP/once" ]; then x=",\
 printf '%s|' "\$@" >> "$TMP/calls"; echo >> "$TMP/calls"
 echo '{"ok":true}'
 STUB
-# herdr: wS:p1 と wS:p2 (どちらも最初の tab wS:t1) と wS:p3 (2 つ目の tab wS:t2 = ワーカーの pane) に Claude が居る。wS:p2 の agent_status は $TMP/p2status (既定 idle)。send-text / send-keys は 1 回 1 行で hcalls に記録
+# herdr: wS:p1 と wS:p2 (どちらも最初の tab wS:t1) と wS:p3 (2 つ目の tab wS:t2 = Agent の pane) に Claude が居る。wS:p2 の agent_status は $TMP/p2status (既定 idle)。send-text / send-keys は 1 回 1 行で hcalls に記録
 echo idle > "$TMP/p2status"
 cat > "$TMP/herdr" <<STUB
 #!/usr/bin/env bash
@@ -43,7 +43,7 @@ printf '%s|' "\$@" >> "$TMP/hcalls"; echo >> "$TMP/hcalls"
 echo '{"result":{"type":"ok"}}'
 STUB
 # ps: 対話 Claude は term_a で直に 1 つ、herdr の pane wS:p1 / wS:p2 に 1 つずつ (pane の Claude は端末の生死に数えない)。
-# wS:p3 (ワーカーの pane) にも 1 つ (105)。pid の一覧は $TMP/pids (103 = term_dead、末尾の試験で足し引きする)。$TMP/psfail がある間は ps 自体が失敗する。
+# wS:p3 (Agent の pane) にも 1 つ (105)。pid の一覧は $TMP/pids (103 = term_dead、末尾の試験で足し引きする)。$TMP/psfail がある間は ps 自体が失敗する。
 # $TMP/psslow がある間は pid ごとの環境変数の読み取りが 1 秒かかる (呼んだ側が先に切る、の再現用)
 LIVE='101 claude\n102 claude\n104 claude\n105 claude\n'
 printf "$LIVE" > "$TMP/pids"
@@ -68,7 +68,7 @@ SA2=aaaaaaaa-0000-4000-8000-00000000000b # term_a の今の会話
 SB=bbbbbbbb-0000-4000-8000-00000000000a  # herdr wS:p1 の前の会話 (返事あり)
 SB2=bbbbbbbb-0000-4000-8000-00000000000b # herdr wS:p1 で開き直した今の会話 (まだ返事が無い、起動時の記録だけ)
 SC=cccccccc-0000-4000-8000-00000000000c  # herdr wS:p2 の会話
-SW=99999999-0000-4000-8000-000000000009  # herdr wS:p3 (ワーカーの pane) の会話
+SW=99999999-0000-4000-8000-000000000009  # herdr wS:p3 (Agent の pane) の会話
 SD=dddddddd-0000-4000-8000-00000000000d  # 閉じた Orca 端末 term_dead の会話 (同じフォルダ /x/a に term_a の Claude が居る)
 SN=ffffffff-0000-4000-8000-00000000000f  # /clear・/resume の後の新しい会話 (まだ依頼も返事も無いので state には居ない)
 T=20261023-120000-123456
@@ -253,11 +253,11 @@ reset
 check "background: 映している job が別 → 409 stale、何も打たない" "$(ok1 "$(sb "$SA2" "$T")") $(grep -c '^stale' "$TMP/body") $(typed)" "409 1 0"
 pidsok
 
-# --- ワーカーの pane (workspace の最初の tab 以外。/history では「🤖 ワーカー」側に出る): 一覧に出さず、打たない ---
-check "/sessions: ワーカーの pane の会話は出ない (同じ herdr の最初の tab の wS:p2 は出る)" "$(srow "$SW") $(srow "$SC")" "[] [(True, True)]"
-check "/history: 対照、ワーカーの pane の会話は agent 付きで出ている" "$(curl -s "http://127.0.0.1:$P1/history" | python3 -c 'import json,sys; print([bool(x["agent"]) for x in json.load(sys.stdin) if x.get("sid")==sys.argv[1]])' "$SW")" "[True]"
+# --- Agent の pane (workspace の最初の tab 以外。/history では「Agent」側に出る): 一覧に出さず、打たない ---
+check "/sessions: Agent の pane の会話は出ない (同じ herdr の最初の tab の wS:p2 は出る)" "$(srow "$SW") $(srow "$SC")" "[] [(True, True)]"
+check "/history: 対照、Agent の pane の会話は agent 付きで出ている" "$(curl -s "http://127.0.0.1:$P1/history" | python3 -c 'import json,sys; print([bool(x["agent"]) for x in json.load(sys.stdin) if x.get("sid")==sys.argv[1]])' "$SW")" "[True]"
 reset
-check "ワーカーの pane の会話 → 409、何も打たない" "$(ok1 "$(sb "$SW" "$T")") $(typed)" "409 0"
+check "Agent の pane の会話 → 409、何も打たない" "$(ok1 "$(sb "$SW" "$T")") $(typed)" "409 0"
 
 # --- 呼んだ側が先に切った (外部ツールの待ち時間切れ): その後で打たない。打つと、手で貼った分と合わせて合図が 2 回届く ---
 reset; touch "$TMP/psslow"

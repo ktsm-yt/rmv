@@ -85,7 +85,7 @@ print('{{"ok":true,"result":{{}}}}')
     s = Srv(st)
     try:
         first = s.rows(); g = s.side(first)  # 最初の 1 回で決まる (一瞬でもメインに出さない)
-        for k, w in (("term_closed", "worker"), ("structworker_a", "worker"), ("ask:term_ask", "worker")): check(f"作業役 {k} はワーカー側", g.get(k), w)
+        for k, w in (("term_closed", "worker"), ("structworker_a", "worker"), ("ask:term_ask", "worker")): check(f"作業役 {k} は Agent 側", g.get(k), w)
         own = [(e["agent"] or {}).get("type") for e in first if e["session"] == "term_own"]
         check("作業役の本体の返事は worker、その subagent は今のまま", sorted(map(str, own)), ["Explore", "worker"])
         for k in ("term_user", "ask:term_userask", "term_ext", "term_taken", "term_disp", "term_moved", "term_herdr__wS-p1"): check(f"{k} はメイン", g.get(k, "missing"), None)
@@ -94,7 +94,7 @@ print('{{"ok":true,"result":{{}}}}')
         sess = {e["session"] for e in json.load(urlopen(s.url + "/sessions"))}
         check("/sessions に作業役を出さず、user の端末は出す", ("term_own" in sess, "term_ask" in sess, "term_user" in sess), (False, False, True))
         got = {h: s.deliver(h) for h in ("term_own", "term_user")}
-        check("/ext/deliver: 作業役はワーカーとして 409、user の端末はその 409 にならない", (got["term_own"][0], "ワーカー" in got["term_own"][1], "ワーカー" in got["term_user"][1]), (409, True, False)); print("     ", got)
+        check("/ext/deliver: 作業役は Agent として 409、user の端末はその 409 にならない", (got["term_own"][0], "Agent の pane" in got["term_own"][1], "Agent の pane" in got["term_user"][1]), (409, True, False)); print("     ", got)
         check("worker-list を ORCA_* 無し・cwd / で呼ぶ", {(tuple(x[1]), x[2]) for x in s.calls()}, {((), "/")})
         r = subprocess.run(["uv", "run", "--with", "playwright", "python", "-", s.url], text=True, input='''
 from playwright.sync_api import sync_playwright, expect
@@ -112,22 +112,22 @@ with sync_playwright() as p:
     for h in ("term_own", "term_ask", "term_user"): expect(page.locator(f'#chips [data-s="{h}"]')).to_have_count(0)
     b.close()
 ''')
-        check("画面: メインの状態欄に作業役の許可待ちが出る。作業役の行はメインに無くワーカー側にある", r.returncode, 0)
+        check("画面: メインの状態欄に作業役の許可待ちが出る。作業役の行はメインに無く Agent 側にある", r.returncode, 0)
         (tmp/"rows").write_text(json.dumps([row("term_own", "user_owned")] + rows[1:]))
         check("人が引き取った端末はメインに戻る", until(lambda: [x for x in [(e["agent"] or {}).get("type") for e in s.rows() if e["session"] == "term_own"] if x != "Explore"], [None]), [None])
         (tmp/"rows").write_text(json.dumps([])); s.refreshed()
-        check("Orca の一覧から消えても過去の返事はワーカー側", s.side().get("term_closed"), "worker")
+        check("Orca の一覧から消えても過去の返事は Agent 側", s.side().get("term_closed"), "worker")
     finally: s.stop()
     (tmp/"rows").write_text(json.dumps(rows)); mode.write_text("delay"); st4 = mk("d"); saved = st4/"orca-workers.json"; saved.mkdir(); reply(st4, "term_own"); s = Srv(st4)
     try:
         with ThreadPoolExecutor(2) as ex:
             f1 = ex.submit(s.side); time.sleep(.2); f2 = ex.submit(s.side)
-            check("並行する 2 本の /history がどちらも最初からワーカー側、worker-list は 1 回", (f1.result().get("term_own"), f2.result().get("term_own"), len(s.calls())), ("worker", "worker", 1))
+            check("並行する 2 本の /history がどちらも最初から Agent 側、worker-list は 1 回", (f1.result().get("term_own"), f2.result().get("term_own"), len(s.calls())), ("worker", "worker", 1))
         saved.rmdir()
         check("書けなかった記録は、一覧が変わらなくても次の取り直しで書く", until(lambda: (s.rows(), saved.is_file() and "term_own" in saved.read_text())[1], True), True)
     finally: s.stop()
     mode.write_text("exit"); s = Srv(st)
-    try: check("起動し直し + Orca が落ちている: 過去の作業役はワーカー側、user の端末はメイン", (s.side().get("term_closed"), s.side().get("term_user", "missing")), ("worker", None))
+    try: check("起動し直し + Orca が落ちている: 過去の作業役は Agent 側、user の端末はメイン", (s.side().get("term_closed"), s.side().get("term_user", "missing")), ("worker", None))
     finally: s.stop()
     (tmp/"rows").write_text(json.dumps(rows))
     for m in ("exit", "junk", "slow"):
@@ -139,7 +139,7 @@ with sync_playwright() as p:
             check(f"({m}) 初回 3 秒未満・2 回目 1 秒未満", (t1 < 3, t2 < 1), (True, True)); print(f"     {m}: {t1:.2f}s / {t2:.2f}s")
             mode.write_text("ok")
             if m != "slow":
-                check(f"({m}) Orca が戻ればワーカー側", until(lambda: s.side().get("term_own"), "worker"), "worker")
+                check(f"({m}) Orca が戻れば Agent 側", until(lambda: s.side().get("term_own"), "worker"), "worker")
                 check(f"({m}) 壊れた記録の要素は捨てて書き直す", until(lambda: "term_own" in (b := (st2/"orca-workers.json").read_text()) and "null" not in b, True), True)
         finally: s.stop()
     mode.write_text("ok"); st3 = mk("c"); reply(st3, "term_herdr", pane="wS:p1"); s = Srv(st3)

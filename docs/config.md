@@ -22,7 +22,7 @@ rmv は起動の時に 1 回読むので、書き換えたら rmv を起動し�
 |---|---|---|---|
 | `mainBots` | 『メイン』に出す Bot (窓口役) の名前か ID の配列 | `RMV_MAIN_BOTS` (カンマ区切り) | 全部の Bot が『Bot』タブ |
 | `noticeBot` | 判断待ちと完了を出す Bot の名前 | `RMV_NOTICE_BOT` | 出さない |
-| `workerLabels` | 『🤖 ワーカー』に回す herdr の pane 名の配列 | なし | pane 名では回さない |
+| `workerLabels` | 『Agent』に回す herdr の pane 名の配列 | なし | pane 名では回さない |
 | `permNotifyLabels` | 許可待ちを外へ知らせる herdr の pane 名の配列 (`state/perm-notify` を置いた時) | なし | herdr の pane の許可待ちを全部知らせる |
 | `keys` | 数字キーの割り当て (下の『キーの割り当て』と同じ形) | なし | `state/keys.json` |
 | `editorApp` | スクリプトを開くアプリ | `RMV_EDITOR_APP` | `Visual Studio Code` |
@@ -244,7 +244,7 @@ Codexの返事を一覧に出せます。段落に付けた赤ペンも、右の
 
 Claude Code で動く Orca Bot の返事は、既定では全部『Bot』タブに出ます。窓口役の Bot を『メイン』に出すには、`state/config.json` の `mainBots` (または `state/env` の `RMV_MAIN_BOTS` にカンマ区切り) に Bot の名前または ID を書き、rmv を起動し直します。名前は大文字小文字を区別しません。送り先を Bot の返事にすると、数字キー 1〜5 と赤ペンは Orca の同じ会話に届きます。窓口役の Bot は、上の並びの『最新』の隣と送り先の一覧の『追従』の下に、紫の札 (🤖) で Bot ごとに 1 個だけ出ます。プロジェクトで絞っていても出ます。押すと一番新しい会話を開きます。返事の記録が無い窓口役の Bot (`~/.orca/bots` に `bot.json` がある Bot) も札は出て、押して送ると Orca のその Bot の一番新しい会話に届きます (記録がある時は今どおり一番新しい返事の会話)。
 
-Orca の Claude の作業役 (`orca orchestration worker-start` が新しく作った端末の Claude の会話) も『🤖 ワーカー』に出ます (端末のある作業役の許可待ちは、今までどおりメインにも出ます)。Codex の返事は端末を記録しないので、作業役でも今までどおりメインに出ます。
+Orca の Claude の作業役 (`orca orchestration worker-start` が新しく作った端末の Claude の会話) も『Agent』に出ます (端末のある作業役の許可待ちは、今までどおりメインにも出ます)。Codex の返事は端末を記録しないので、作業役でも今までどおりメインに出ます。
 
 ## Bot の判断待ちと完了を出す
 

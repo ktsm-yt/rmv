@@ -229,7 +229,7 @@ with sync_playwright() as p:
     expect(page.locator("#cact .cpick:disabled")).to_have_count(2)
     page.add_init_script("localStorage.setItem('rmx.projR', 'open')")  # PC はプロジェクト列が既定で閉じている
     page.goto(sys.argv[1], wait_until="domcontentloaded")
-    expect(page.locator(".ptabs .prow")).to_have_text(["メイン", "Bot", "🤖 ワーカー"])
+    expect(page.locator(".ptabs .prow")).to_have_text(["メイン", "Bot", "Agent"])
     page.locator('.ptabs [data-m="bots"]').click()
     expect(page).to_have_url(re.compile(r"[?&]mode=bots"))
     expect(page.locator("#stamp")).to_contain_text("🤖 Reviewer:")

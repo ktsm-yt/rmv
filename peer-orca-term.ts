@@ -42,7 +42,7 @@ export async function focusTerminal(handle: string): Promise<void> {
     console.error(`orca terminal switch spawn failed: ${e}`);
   }
 }
-// Orca の `orchestration worker-start` が新しく作った端末の handle (作業役)。この端末の会話はワーカー側に出す。
+// Orca の `orchestration worker-start` が新しく作った端末の handle (作業役)。この端末の会話は Agent 側に出す。
 // resource.ownershipState: owned / released = worker-start が作った端末 (開いている / 閉じた後)。external (人が開いた端末に仕事を渡した)・user_owned (人が引き取った)・resource 無し (dispatch だけ) はメインに残す。
 // state/orca-workers.json に貯める: Orca が落ちている間・rmv の起動し直し・100 行を超えた分・`orchestration reset` の後も、過去の返事がメインに戻らない
 // ponytail: 貯めた handle は消さない (1 件約 50 字、1 日 10 件で年 180KB)。重くなったら state/history と state/prompt に無い handle を落とす
