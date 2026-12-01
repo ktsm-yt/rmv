@@ -469,31 +469,24 @@
   html.mob:not(.split) #cbar > .cpick[data-cmd=model] { order: -3; }
   html.mob:not(.split) #cbar > .cpick[data-cmd=effort] { order: -2; }
   html.mob:not(.split) :is(#cbar > #csend, #dock > #ptoggle) { flex: none; width: 56px; padding: 0; }
-  /* 案表 (1 列目が A〜E の表) は一覧の形: 1 案 = 2 行 (記号・題・右端に Tier の印 / 理由)。8 列の表は幅 659px で、推奨 (Tier) と理由が横スクロールの先にあった。
-     見出しつきの値の列 (手軽さ・効果など) は畳み、表の下の『▸ … を見る』で表ごとに開く。案の間は細い線、選んだ案は左の赤い線と薄い赤の地 (選択肢の一覧 .choice と同じ値)。
-     DOM は表のまま (ピンの処理を変えない)。役割の class・data-th と開閉の 1 行は decorate の cardify が付ける。他の表は横スクロールのまま (2026-12-01 user「スマホの表 S評価とかのやつも場所取りすぎ」、3 案から一覧の形を選んだ) */
+  /* 案表 (1 列目が A〜E の表) は行ごとのカード。8 列の表は幅 659px で、推奨 (Tier) と理由が横スクロールの先にあった。
+     DOM は表のまま (ピンの処理を変えない)。役割の class と data-th は decorate の cardify が付ける。他の表は横スクロールのまま */
   html.mob #reply table.cards, html.mob #reply table.cards tbody { display: block; }
   html.mob #reply table.cards thead { display: none; }
-  html.mob #reply table.cards tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 7px 12px 7px 40px; border-bottom: 1px solid var(--line); }
-  html.mob #reply table.cards.open tr::before { content: ""; flex-basis: 100%; order: 2; } /* 開いた時だけ: 題の行と値の行の切れ目 */
+  html.mob #reply table.cards tr { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; margin: 8px 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  html.mob #reply table.cards tr::before, html.mob #reply table.cards tr::after { content: ""; flex-basis: 100%; } /* 行の切れ目: 1 行目 (記号・題・印) | 2 行目 (見出しつきの値) | 3 行目 (理由) */
+  html.mob #reply table.cards tr::before { order: 2; }
+  html.mob #reply table.cards tr::after { order: 4; }
   html.mob #reply table.cards td { display: block; min-width: 0; border: 0; padding: 0; white-space: normal; box-shadow: none; }
-  html.mob #reply table.cards td.ck { position: absolute; left: 12px; top: 7px; width: 24px; font-size: 14px; line-height: 22px; font-weight: 700; color: var(--link); }
-  html.mob #reply table.cards td.ck::before { content: none; } /* ピンの印は左の赤い線と記号の色で見せる (『表 A』の札は出さない) */
-  html.mob #reply table.cards td.ct { order: 1; flex: 1 1 0; font-size: 15px; line-height: 22px; font-weight: 700; }
-  html.mob #reply table.cards td.cb { order: 1; flex: none; min-width: 28px; text-align: center; font-size: 12px; font-weight: 700; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; }
+  html.mob #reply table.cards td.ck { order: 0; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--link); color: var(--bg); font-size: 13px; font-weight: 700; }
+  html.mob #reply table.cards td.ck::before { content: none; } /* ピンの印は枠の色で見せる (丸の中に『表 A』は入らない) */
+  html.mob #reply table.cards td.ct { order: 1; flex: 1 1 0; font-size: 15px; font-weight: 700; }
+  html.mob #reply table.cards td.cb { order: 1; flex: none; min-width: 28px; text-align: center; font-size: 12px; font-weight: 700; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; }
   html.mob #reply table.cards td.cm { order: 3; font-size: 12px; color: var(--muted); white-space: nowrap; }
-  html.mob #reply table.cards:not(.open) td.cm { display: none; }
   html.mob #reply table.cards td.cm::before { content: attr(data-th) " "; }
-  html.mob #reply table.cards td.cr { order: 5; flex: 1 1 100%; font-size: 12px; color: var(--muted); }
-  html.mob #reply table.cards tr.pinned { background: color-mix(in srgb, var(--red) 18%, transparent); box-shadow: inset 3px 0 var(--red); }
-  html.mob #reply table.cards tr.pinned > td.ck { color: var(--red); }
-  /* 『▸ 手軽さ・効果 … を見る』: 押せる高さは 44px。字は CSS で出す (引用・読み上げの字に混ぜない)。列が多くて入らない時は見出しの所を『…』で切り、『を見る』は残す */
-  html.mob #reply .cfold { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; font: inherit; font-size: 12px; color: var(--muted); text-align: left; background: none; border: 0; cursor: pointer; }
-  html.mob #reply .cfold::before { content: "▸ " attr(data-l); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  html.mob #reply .cfold::after { content: " を見る"; flex: none; white-space: pre; }
-  html.mob #reply .cfold[aria-expanded="true"]::before { content: "▾ " attr(data-l); }
-  html.mob #reply .cfold[aria-expanded="true"]::after { content: " を畳む"; }
-  html.mob #reply .blk.pinable:has(.cfold:hover) { background: none; } /* 押した後に残る hover で段が薄い赤になり、段を選んだように見えた */
+  html.mob #reply table.cards td.cr { order: 5; flex: 1 1 100%; font-size: 13px; }
+  html.mob #reply table.cards tr.pinned { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
+  html.mob #reply table.cards tr.pinned > td.ck { background: var(--red); color: #fff; }
   /* 罫線図・コード: 幅を超えたら fitPre が --pf で字を小さくする */
   html.mob #reply pre, html.mob #reply pre code { font-size: var(--pf, 14px); }
   /* ピンチ = 返事の字の大きさ (--rf)。ページの拡大は止める (拡大すると下の帯が画面の途中に浮き、横に動かして読む手間も出た、2026-11-15 user)。全画面の図・画像 (#mmzoom) は touch-action: none で自前のピンチのまま */
@@ -1515,15 +1508,6 @@ function cardify(t) {
   rows.forEach((r) => {
     [...r.cells].forEach((c, j) => { c.className = j === 0 ? "ck" : j === 1 ? "ct" : j === badge ? "cb" : j === reason ? "cr" : "cm"; c.dataset.th = heads[j] ?? ""; });
   });
-  // 値の列 (cm) は畳み、表の下に開閉の 1 行を置く。字は実際の見出しから作る。畳む列が無い表には出さない。data-anchor を付けない (ピンにならない・ピンの番号を変えない)
-  const fold = heads.filter((h, j) => j >= 2 && j !== badge && j !== reason && h).join("・");
-  if (heads.some((h, j) => j >= 2 && j !== badge && j !== reason)) t.insertAdjacentHTML("afterend", `<button type="button" class="cfold" aria-expanded="false" aria-label="${esc(fold || "値")} を見る" data-l="${esc(fold || "値")}"></button>`);
-}
-// 『▸ … を見る』: その表だけ値の列を開く / 畳む (表ごとに別々)。押した 1 行は同じ位置に残す: 上の表が伸び縮みした分だけ main を送る。赤ペンには入れない
-function toggleFold(b) {
-  const z = parseFloat(document.documentElement.style.zoom) || 1, y = b.getBoundingClientRect().top, open = b.previousElementSibling.classList.toggle("open");
-  b.setAttribute("aria-expanded", String(open));
-  mainEl.scrollTop += (b.getBoundingClientRect().top - y) / z;
 }
 // スマホ: 幅を超える罫線図・コードは、収まるまで字を小さくする (下限 9px)。下限でも収まらない物は元の大きさで横スクロールのまま (長い 1 行のコードを 9px にしても読めない)
 // 幅が変わった時 (Fold の開閉) とフォントが届いた時にも測り直す
@@ -1867,8 +1851,6 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   if (im) { zoomSet = [...document.querySelectorAll("#reply .media img")]; return zoomGallery(zoomSet.indexOf(im)); } // 画像は mermaid と同じ全画面 (ホイール拡大・ドラッグ・Esc・← →)
   const cb = ev.target.closest(".cpbtn");
   if (cb) return copyWithFeedback(cb, cb.previousElementSibling.textContent.replace(/\n$/, ""));
-  const fold = ev.target.closest(".cfold");
-  if (fold) return toggleFold(fold); // 案表の『▸ … を見る』: 段の赤ペン (下の [data-pin]) より先に受ける
   // パスのリンク: 普通のクリックで既定アプリ (open 型) / ⌥クリックで Finder に表示 (open 型も /file 型も)。⌥クリックの既定動作 (Chromium はリンク先をダウンロードする) は止める
   const pa = ev.target.closest("a");
   const pp = pa?.dataset.open ?? (ev.altKey && pa?.getAttribute("href")?.startsWith("/file?p=") ? new URL(pa.href).searchParams.get("p") : null);
