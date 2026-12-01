@@ -51,7 +51,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | proj-closed | body | プロジェクトの列を畳む (細帯) | `narrow` (34) ← applyWidth / `plist-row` (53) ← 列の行の click (nav.js:113、narrow の時 add) / `ptoggle` (54) ← ☰ (nav.js:118) toggle / `outside` (56) ← スマホで列の外の click (nav.js:120) add / `newbtn` (57) ← ＋ (nav.js:160) スマホで add / `back-proj` (61) ← popstate (nav.js:206) add | 幅 (narrow は畳む) + 保存した設定 `rmx.projR` (open 以外は畳む。☰ は narrow でない時だけ保存) + 操作 |
 | proj-peek | body | 畳んだ列をマウスで重ねて開く | `pointer` (40) ← pointerover (mode.js:129、#phead で add・列の外で remove) / `pointer-leave` (43) ← ページの外 (mode.js:131) / `plist-row`・`ptoggle`・`new-pick` (53・54・60) ← 列の行・☰・＋ の行の click (nav.js:113・118・169) remove | マウスの位置 (タッチは対象外) |
 | chat-closed | body | 送信欄を畳む | `chat-init` (38) ← rmvBoot (mode.js:132) / `width` (28、split が変わった時 = split でない) / `pin-open` (70) ← openPin (redpen.js:365、スマホ 1 列で add) / `chead` (47) ← #chead の click (chat.js:500、スマホで閉じていたら remove・▼ で toggle) / `dto` (52) ← #dto の click (chat.js:502) remove / `pick` (53) ← 送り先の一覧の行の click (chat.js、スマホ 1 列で別の会話を選んだ時に add) / `back-chat` (62) ← popstate (nav.js:209) add | 起動時: スマホは split でない時、PC は保存した設定 `rmx.chat.open` = "0"。保存は PC の操作だけ (mode.js:88) |
-| to-open | body | スマホで送り先の一覧 (#cchips) を開く | `width` (28) remove / `pin-open` (70) remove / `chead` (47) 行 = toggle (1 列・2 列とも)、閉じた帯から開く時と ▼ は remove / `dto` (52) remove / `pick` (53) remove (1 列・2 列とも、別の会話を選んだ時) / `back-chat` (62) remove | 操作だけ (保存なし)。付ける経路はスマホの `chead` の行だけ (送信欄を開いた直後は畳んでいる、rmv-6pe・9vp) |
+| to-open | body | スマホで送り先の一覧 (#cchips) を開く | `width` (28) remove / `pin-open` (70) remove / `chead` (47) add・toggle (split でない時)・remove / `dto` (52) add / `pick` (53) remove (1 列で別の会話を選んだ時) / `back-chat` (62) remove | 操作だけ (保存なし)。付ける経路はスマホだけ |
 | side-open | body | サイドのタブを見ている (余白の赤ペンカードを隠す) | `side` (63) ← renderSide (redpen.js:195)。出せるか (`sideOn`、#side.on の元) も同じ case が決める | `sideTab > 0` かつ サイドが出せる (wide・narrow でない・PC・#side の幅 >= 360 = `SIDE_MIN`、mode.js:19) |
 | rp-margin | body | 赤ペンのピンが全部余白に置けた (赤ペン欄を 1 行に縮める) | `margin` (67) ← layoutMargin (redpen.js:283) | ピンがあり、余白に置けなかったピン (fallback) が 0 |
 | pen | body | スマホで赤ペン欄を開いている | `tray` (68) ← renderTray (redpen.js:304、スマホの枝だけ) | ピンがあり `penFold` でない |
@@ -112,6 +112,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | 前提 | side-open ⇒ wide | 1663 |
 | 前提 | rp-margin ⇒ wide、または mob で split でなく pen でない (段の下に置いたピンは fallback に入らない) | 1731・1734・1739-1748 を読んで導いた。CSS が効くのは wide の時だけ (396-401) |
 | 操作では作れない | split と chat-closed | split の時 656 で外し、#ctoggle は `display: none` (604)。1835・2706 は split でない時だけ |
+| 操作では作れない | split と to-open | 657 で外す。#dto は `pointer-events: none` (603)、2481 は split で toggle しない |
 | 起動時・幅の変化時 | narrow ⇒ proj-closed | 643 |
 | 効く組 | proj-peek は proj-closed と一緒の時だけ効く | 57-58 |
 | 効く組 | new-open は proj-closed と一緒なら列を広げたまま (PC)、スマホは幕を出す | 36-41・503 |
@@ -130,7 +131,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | PC-狭 | 常に 32px の細帯。開くと返事の上に重ねる (280px) | 2 行目 | 上の帯。帯の行 (#chead) 全体が押せる。📎 (#cattach) を出す | PC-中 と同じ + 赤ペン欄に 📎 (#fattach) | #bar | 出ない |
 | PC-細 | PC-狭 と同じ | PC-狭 + 余白・字を詰める (402-418) | PC-狭 と同じ | PC-狭 と同じ | #bar | 出ない |
 | SP-1 列 | 出さない (☰ ＋ は下の帯へ)。☰ で返事の上に重ね、後ろに幕 | 全幅 | 画面の下端。既定は畳んだ 1 本の帯 #dock (◀ ▶ / 赤N / 送信 / 送り先 / ☰、＋ は列を開いた時だけ)。開くと 送り先の行・定型キー・入力欄・最下段 | 段を押すと段の本文の末尾にひとこと欄 (penFold)。帯の『赤N』で下の欄を赤ペン欄に替える (pen) | 帯の左端 (pen の時は赤ペン欄の最下段) | 出ない |
-| SP-2 列 | SP-1 列 と同じ (☰ ＋ は右の列の上の行) | 左 | 右の列 (224〜320px) で出したまま。上から 待ちの数・＋・☰ / 許可待ち / 送り先の一覧 (送り先の行を押した時だけ。畳んだ間は場所を空ける) / 送り先の行 / 定型キー / 入力欄 / 最下段 | ピンを付けると右の列ごと赤ペン欄 (pen)。▼ (#pfold) で畳むと右の列は送信欄に戻り、上の行に『赤N』(帯の送信は出さない) | #bar | 出ない |
+| SP-2 列 | SP-1 列 と同じ (☰ ＋ は右の列の上の行) | 左 | 右の列 (224〜320px) で出したまま。上から 待ちの数・＋・☰ / 許可待ち / 送り先の一覧 / 送り先の行 / 定型キー / 入力欄 / 最下段 | ピンを付けると右の列ごと赤ペン欄 (pen)。▼ (#pfold) で畳むと右の列は送信欄に戻り、上の行に『赤N』(帯の送信は出さない) | #bar | 出ない |
 
 ### 3-2. 足すと変わること
 
@@ -141,7 +142,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | proj-peek | PC (proj-closed と一緒) | 畳んだ列を 240px で重ねて開く (57-58) |
 | new-open | 全部 | PC で proj-closed と一緒: 列を 240px で広げたまま (40-41)。スマホ: 幕を出す (503)、＋ の一覧は帯の上 (593) / 2 列は上 (620) |
 | chat-closed | 全部 | PC-広: 送信欄が 32px の ◀ だけ (180・181)。PC-中・狭・細: ▼ だけの帯 (狭・細は送り先名も、176)。SP-1 列: 下の帯 #dock (505-508) |
-| to-open | スマホ (1 列・2 列) | 送り先の一覧 (#cchips) を出す、▾ が ▴ (mobile.css:88・137-138)。SP-2 列は畳んだ間も一覧の場所を空けたまま送り先の行を下に寄せ、開閉で定型キー・入力欄を動かさない (mobile.css の `html.mob.split body.to-open #cchips`) |
+| to-open | SP-1 列 | 送り先の一覧 (#cchips) を出す、▾ が ▴ (505・555)。高さは 3 件と 4 件目の頭まで (170px、38vh が小さければ 38vh)、残りは一覧の中でスクロールし、バーは細く薄い (mobile.css の `html.mob:not(.split) #cchips`)。固定先が下に隠れていれば、開いた時に一覧の中だけを送って見せる (chat.js `showPin`) |
 | kbd | スマホ | SP-1 列: 定型キーと送り先の一覧を隠し、入力欄 112px 以上 (576-577)。SP-2 列: 帯と一覧を隠し、入力欄を伸ばす、画像の一覧を隠す (602・613・619) |
 | zoomed | スマホ | ブラウザのピンチを通す (494) |
 | pen | スマホ | SP-1 列: 下の欄を赤ペン欄だけにし (許可待ち・知らせは残す)、高さは 62% まで (509-510・518)。SP-2 列: 右の列を赤ペン欄に (599) |
@@ -226,6 +227,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 - pen と dsend は `penFold`・ピンの有無・split から決まる 1 つの状態を 2 つの class に分けて持つ
 - 幅の境目が class で 4 つ (600 / 700 / 720 / 900)、ほかに拡大率で割らない生の @media が 359・360・400・900。生の @media は rmv 自前の拡大率を見ない
 - split + chat-closed は利用者の操作では作れないが、orca-notice が隠れた ▼ を JS で押して作る
+- to-open は split の時に付かないので、`html.mob.split body:not(.to-open) #cchips` (609) は常に当たる
 - ⇆ (#pside、2614) は mob を見ない。スマホで押せないのは #phead が隠れているからで、付けない決まりは起動時 (638) にしかない
 - mobile-dock の 472 は kbd を読むが判定に使わない
 

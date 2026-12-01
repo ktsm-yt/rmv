@@ -118,7 +118,7 @@
 | R-087 | スマホで押せる物 (button・select・chip) は 44px 角以上。ただし 1 列の定型キーは 1 行に並べて高さ 32px・幅は字に合わせ、入らなければ 2 行目へ折り返す | index.html:436 (`#cact .q`) / index.html:419 / test/mobile-dock.test.sh:129 | 画面 | mobile-dock.test.sh | なし |
 | R-088 | 起動時に ☰ ＋ ◀ ▶ と赤ペン欄 (`#tray`) を `#chat` の中の `#dock` へ移し、`#chat` を画面の下端の欄にする。ふだんは 1 本の帯 (`chat-closed`) | index.html:752 / index.html:773 (`dock`) / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
 | R-089 | スマホのチャット欄は毎回畳んで始める (返事を先に見せる。2 列の時は出したまま)。PC は細い幅でも覚えた開閉 | index.html:683 (`chat-closed` の初期値) | 画面 | mobile-dock.test.sh | なし |
-| R-090 | 帯の送り先を 1 回押すと、送信欄と送り先の一覧まで開く | index.html:2488 (`#dto` の click) | 画面 | mobile-dock.test.sh | なし |
+| R-090 | 帯の送り先を 1 回押すと、送信欄と送り先の一覧まで開く。1 列の一覧は 3 件と 4 件目の頭まで見せ、残りは一覧の中でスクロールする。固定先が隠れていれば見える所まで送る | index.html:2488 (`#dto` の click) | 画面 | mobile-dock.test.sh | なし |
 | R-091 | 1 列の送り先は 1 つの部品 (`#chead`) を、閉じた帯と開いた送信欄の最下段で同じ幅・同じ位置に置く (開閉で指を動かさない)。送信欄の 1 行目 (送り先・文脈量・▼) は最下段に置く | index.html:442 (`#chead`) / index.html:455 (`#cbar > #chead`) / index.html:756 `placeNav` | 画面 | mobile-dock.test.sh | なし |
 | R-092 | ◀ ▶ は、2 列の時は上の行、赤ペン中は赤ペン欄の最下段、それ以外は下の帯。1 列ではどちらも左端 | index.html:754 `placeNav` | 画面 | mobile-dock.test.sh | なし |
 | R-093 | 送信欄を開くと ◀ ▶ の位置にモデル・エフォートが入り、📎 は帯で空いている 3 つ目の位置。入れ替えは ◀→モデル・▶→エフォート・☰→送信 の 3 組だけで、ずれは 2px 以内 | index.html:468 (`#cbar > #cattach`、`.cpick`) / test/mobile-dock.test.sh:368 | 画面 | mobile-dock.test.sh | なし |

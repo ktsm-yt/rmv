@@ -270,7 +270,7 @@ cchips.addEventListener("click", (ev) => {
   if (!b) return;
   const s = b.dataset.s, same = s === chatPin(); // pickChip の前に見る (後だと必ず同じになる)
   if (isMobileUA && s && same) openAsk.has(s) ? openAsk.delete(s) : openAsk.add(s); // スマホ: 今の固定先の行をもう一度押すと依頼文の全文を開閉する
-  rmvScreen({ type: "pick", same }); // スマホで別の会話を選んだら、1 列は送信欄を閉じて返事を見せ、2 列は一覧を畳む (rmv-nw4)
+  rmvScreen({ type: "pick", same }); // スマホ 1 列で別の会話を選んだら、送信欄を閉じて返事を見せる (rmv-nw4)。2 列は何もしない
   pickChip(s);
 });
 async function pickChip(s) {
@@ -510,8 +510,10 @@ ctext.addEventListener("keydown", (ev) => {
 });
 sug.addEventListener("mousedown", (ev) => { const d = ev.target.closest("[data-i]"); if (d) { ev.preventDefault(); pickSug(+d.dataset.i); } });
 // 開閉は PC だけ localStorage "rmx.chat.open" に覚える (スマホは毎回畳んで始める)。狭い幅はバー全体 (#chead) が押せる
-document.getElementById("chead").onclick = (ev) => { rmvScreen({ type: "chead", toggle: !!ev.target.closest("#ctoggle") }); }; // 何が開閉するかは ui/mode.js
+// 一覧を開いた時、固定先の行が見える所まで一覧の中だけを送る (スマホ 1 列は 3 件ほどの高さなので、4 件目より下の固定先が隠れる)。scrollIntoView はページごと動くので使わない
+const showPin = (n) => { const on = n["to-open"] && cchips.querySelector(".chip.on"); if (!on) return; const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, Math.min(r.bottom - c.bottom, r.top - c.top)); }; // 全文を開いた高い行は頭を見せる
+document.getElementById("chead").onclick = (ev) => { showPin(rmvScreen({ type: "chead", toggle: !!ev.target.closest("#ctoggle") })); }; // 何が開閉するかは ui/mode.js
 // スマホ: 下の帯の送り先を押すと送信欄が開く。送信を押しても入力欄の焦点を外さない (外れるとキーボードが引っ込み、定型キーが戻って並びが動く)
-document.getElementById("dto")?.addEventListener("click", () => { rmvScreen({ type: "dto" }); }); // 送り先の一覧まで 1 回で開く (2026-11-13 user)
+document.getElementById("dto")?.addEventListener("click", () => { showPin(rmvScreen({ type: "dto" })); }); // 送り先の一覧まで 1 回で開く (2026-11-13 user)
 if (isMobileUA) csend.addEventListener("mousedown", (ev) => ev.preventDefault());
 

@@ -143,6 +143,8 @@
   html.mob #ctoggle::before { content: "▼"; }
   /* 送り先の一覧 (下の状態行と 2 回並べない): 1 行目 = 名前と時刻、2 行目 = 今の状態か最新の返事の冒頭 */
   html.mob #cchips { gap: 6px; max-height: 38vh; overflow-y: auto; padding: 0; }
+  /* 1 列は 3 件と 4 件目の頭だけ見せ、残りは一覧の中でスクロールする (行 44px + 間 6px。4 件目が切れて続きがあると分かる、rmv-6pe)。バーは細く薄く (2026-12-01 user「スライダーはなるべく細くして目立たないように」)。行の高さは中身どおり (auto のままだと溢れた時に 44px へ縮み、依頼文の全文が上の行に重なる。#tstat と同じ) */
+  html.mob:not(.split) #cchips { max-height: min(38vh, 170px); grid-auto-rows: max-content; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent; }
   html.mob #cchips .chip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 8px; padding: 4px 10px; border-radius: 10px; border-left: 4px solid var(--rc, var(--line)); font-size: 13px; line-height: 1.4; }
   html.mob #cchips .chip i { margin: 0; }
   html.mob #cchips .chip b { overflow: hidden; text-overflow: ellipsis; }
@@ -198,12 +200,10 @@
   html.mob.split #dock #dto { padding: 0 4px; background: none; border: 0; pointer-events: none; }
   html.mob.split #ddot, html.mob.split #dname, html.mob.split #ctoggle { display: none; }
   html.mob.split #dwait { margin-left: 0; }
-  html.mob.split #dwait::after { content: none; } /* 送り先の ▾ / ▴ は 2 列でも出す (行を押すと一覧が開く、rmv-9vp) */
+  html.mob.split #dwait::after, html.mob.split #cto::after { content: none; }
   html.mob.split #dwait span { display: inline; }
   html.mob.split #dock :is(#newbtn, #ptoggle) { order: 2; }
-  /* 2 列の送り先の一覧は畳んで始め、送り先の行を押した時だけ出す (rmv-9vp)。畳んだ間は一覧の場所を空けたまま送り先の行を下に寄せ、開閉で定型キー・入力欄を動かさない */
-  html.mob.split body.to-open #cchips { display: grid; flex: 1 1 0; min-height: 0; max-height: none; order: -1; align-content: start; }
-  html.mob.split body:not(.to-open) #chead { margin-top: auto; }
+  html.mob.split body:not(.to-open) #cchips { display: grid; flex: 1 1 0; min-height: 0; max-height: none; order: -1; align-content: start; }
   html.mob.split #chead { order: 0; padding-right: 12px; }
   /* 入力欄の行だけが伸びるように行を決め打ちする: 定型キーは最大 10 個 = 4 行、その下に入力欄、最下段 */
   html.mob.split #cform { flex: none; grid-template-rows: repeat(4, auto) minmax(84px, 1fr) auto; }
