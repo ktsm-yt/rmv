@@ -13,8 +13,8 @@ const canSendNotes = () => {
   return !cur.livePane || all.some((e) => e.codexPane && e.name === cur.livePane && e.sid === cur.sid);
 };
 const draftOf = (n) => { if (!drafts.has(n)) drafts.set(n, { pins: new Map(), free: "", imgs: [] }); return drafts.get(n); };
-// 空のひとことでも写真が付いていれば外さない (Esc 1 回で写真だけの一言を失わせない)
-const keepPin = (d, k) => !!d.pins.get(k)?.comment.trim() || d.imgs.some((i) => i.pin === k);
+// 空のひとことでも、選んだ札か写真があれば外さない (Esc 1 回で選択や写真だけの一言を失わせない)
+const keepPin = (d, k) => !!d.pins.get(k)?.pick || !!d.pins.get(k)?.comment.trim() || d.imgs.some((i) => i.pin === k);
 // 新しいピンから 1 つ外す (Esc とスマホの戻る)。ひとことか写真のあるピンに当たったら止める (打った文字は消さない)
 const dropPin = () => { const d = drafts.get(curName()), last = d && [...d.pins.keys()].pop(); if (last != null && !keepPin(d, last)) { d.pins.delete(last); refresh(); } };
 const hasDraft = (n) => { const d = drafts.get(n ?? ""); return !!d && (d.pins.size > 0 || !!d.free.trim() || d.imgs.length > 0); };
@@ -38,6 +38,7 @@ function cardify(t) {
   t.classList.add("cards");
   rows.forEach((r) => {
     [...r.cells].forEach((c, j) => { c.className = j === 0 ? "ck" : j === 1 ? "ct" : j === badge ? "cb" : j === reason ? "cr" : "cm"; c.dataset.th = heads[j] ?? ""; });
+    r.cells[1]?.insertAdjacentHTML("beforeend", '<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button>'); // 選んだカードの右下に出す (mobile.css)。字が無いので引用の字は変わらない
   });
 }
 // スマホ: 幅を超える罫線図・コードは、収まるまで字を小さくする (下限 9px)。下限でも収まらない物は元の大きさで横スクロールのまま (長い 1 行のコードを 9px にしても読めない)
@@ -327,7 +328,8 @@ const refresh = () => { applyMarks(); renderTray(); };
 function message(d) {
   const head = cur?.ts ? `【赤ペン】(${hhmm(new Date(cur.ts))} の返事へ)` : "【赤ペン】";
   // ピンの写真はそのピンの行の直下に 1 行 1 枚のパスで置く (クリップボードの [Image #N] ではどのピンの写真か届かない)
-  const pins = [...d.pins].flatMap(([k, p]) => [`${p.anchor}「${p.quote}」${p.comment.trim() ? `→ ${p.comment.trim()}` : ""}`, ...d.imgs.filter((i) => i.pin === k).map((i) => `  📎 ${i.path}`)]);
+  // 選んだ札の字はひとことの欄に入れず、送る時にひとことの前へ付ける (『→ 札の字 ひとこと』)
+  const pins = [...d.pins].flatMap(([k, p]) => { const say = [p.pick, p.comment.trim()].filter(Boolean).join(" "); return [`${p.anchor}「${p.quote}」${say ? `→ ${say}` : ""}`, ...d.imgs.filter((i) => i.pin === k).map((i) => `  📎 ${i.path}`)]; });
   return [head, ...pins, d.free.trim()].filter(Boolean).join("\n");
 }
 
@@ -364,25 +366,22 @@ const openPin = (d, k, t, open = true) => {
   penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) は赤ペン欄を開く。スマホ 1 列は段の下に欄を出し、下は普段の帯のまま
   rmvScreen({ type: "pin-open", penFold }); // 1 列で付けた時、送信欄を開いていたら畳んで帯に戻す
 };
-// 札を押す: 未ピンならピンにし、ひとことの頭に札の字を入れる。別の札 = 頭の札の字だけ入れ替え (足した字は残す)、同じ札 = 頭の札の字だけ消す。
-// 頭が手で直されていたら字は消さず、新しい札の字 + 空白を頭に足す。字も写真も残らない時だけピンを外す (keepPin)。
-// 札で作ったピンはひとことの欄を出さず、focus もしない (2026-12-01 user「選択だけでキーボードが出てきてしまうから良くない」)。欄は『＋ ひとこと』で開く
+// 札を押す: 未ピンならピンにして札を選ぶ。別の札 = 入れ替え、同じ札 = 選択を外す。ひとことの欄の字には触らない (札の字は送る時に付ける、2026-12-01 user「ここに選択した文字列があるのがうざい」)。
+// 字も写真も残らない時だけピンを外す (keepPin)。札で作ったピンはひとことの欄を出さず、focus もしない (2026-12-01 user「選択だけでキーボードが出てきてしまうから良くない」)。欄は『＋ ひとこと』で開く
 function pickChoice(btn) {
   const t = btn.closest("[data-pin]"), k = t.dataset.pin, d = draftOf(curName()), c = btn.dataset.c;
   if (!d.pins.has(k)) openPin(d, k, t, false);
-  const p = d.pins.get(k), old = p.pick ?? "", rest = old && p.comment.startsWith(old) ? p.comment.slice(old.length) : null;
-  if (old === c) { p.pick = ""; if (rest != null) p.comment = rest.trimStart(); }
-  else { p.pick = c; p.comment = rest != null ? c + rest : p.comment.trim() ? `${c} ${p.comment}` : c; }
-  if (!p.pick && !keepPin(d, k)) d.pins.delete(k);
-  else pinNode(p, k).querySelector("textarea").value = p.comment;
+  const p = d.pins.get(k);
+  p.pick = p.pick === c ? "" : c;
+  if (!keepPin(d, k)) d.pins.delete(k);
   refresh();
 }
-// 『＋ ひとこと』: 欄を開いて書ける所に焦点を置く。開いている時にもう一度押すと、札の字のほかに字も写真も無ければ欄だけ畳む (選んだ札は残す)。
+// 『＋ ひとこと』(札の行・スマホの案のカード): 欄を開いて書ける所に焦点を置く。開いている時にもう一度押すと、字も写真も無ければ欄だけ畳む (選んだ札・カードは残す)。
 // 足した字か写真がある時は畳まず欄へ焦点を戻す (見えない字を送らない)
 function toggleNote(btn) {
   const k = btn.closest("[data-pin]").dataset.pin, d = draftOf(curName()), p = d.pins.get(k);
   if (!p) return;
-  if (p.open && p.pick && p.comment.trim() === p.pick && !d.imgs.some((i) => i.pin === k)) { p.open = false; return refresh(); }
+  if (p.open && !p.comment.trim() && !d.imgs.some((i) => i.pin === k)) { p.open = false; return refresh(); }
   p.open = true; refresh();
   requestAnimationFrame(() => { const f = pinNode(p, k).querySelector("textarea"); if (!f.isConnected) return; f.focus(); f.setSelectionRange(f.value.length, f.value.length); });
 }
@@ -414,10 +413,10 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   if (!t) return;
   const k = t.dataset.pin;
   if (d.pins.has(k)) d.pins.delete(k);
-  else openPin(d, k, t);
+  else openPin(d, k, t, !t.matches("table.cards tr")); // スマホの案のカード: 選んだ印だけ付け、欄を開かず焦点も移さない (札と同じ。欄は『＋ ひとこと』)
   refresh();
   const p = d.pins.get(k);
-  if (p) requestAnimationFrame(() => { if (drafts.get(curName())?.pins.get(k) === p) pinNode(p, k).querySelector("textarea")?.focus(); });
+  if (p?.open) requestAnimationFrame(() => { if (drafts.get(curName())?.pins.get(k) === p) pinNode(p, k).querySelector("textarea")?.focus(); });
 });
 const pinInput = (ev) => {
   const k = ev.target.closest("[data-k]")?.dataset.k;

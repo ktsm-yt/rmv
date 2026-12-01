@@ -15,6 +15,8 @@ export CLAUDE_CODE_ENTRYPOINT=cli
 export ORCA_TERMINAL_HANDLE=term_env
 # herdr 配下から実行しても結果が変わらないよう herdr の env は外す (herdr を試す箇所だけ明示で付ける)
 unset HERDR_ENV HERDR_PANE_ID HERDR_SOCKET_PATH HERDR_SESSION
+# hook は RMV_HERDR_BIN が無いと本物の herdr に pane の名前を聞く。herdr の入った Mac では本物の pane の名前が記録に混ざる (CI には herdr が無い)。server は起動の行で stub を渡す
+export RMV_HERDR_BIN=/usr/bin/false
 TMP="$(mktemp -d)"
 # hook は Claude Code の sessions/ を読んで bg session の端末を取り直す。本物の ~/.claude/sessions を読まないよう空の場所に向ける
 export RMV_SESSIONS_DIR="$TMP/no-sessions"

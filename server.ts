@@ -1102,10 +1102,13 @@ Bun.serve({
     // DNS rebinding 対策: 他サイトが自分のドメインを 127.0.0.1 に向けても Host が違うので読ませない
     if (!HOSTS.has(req.headers.get("host") ?? "")) return new Response("forbidden host", { status: 403 });
     if (pathname === "/") return new Response(Bun.file(`${DIR}/index.html`), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }); // no-store: ブラウザが古い index.html を使い回さない
-    const ui = pathname.match(/^\/ui\/([^/]+)$/); // 部品。形が合わない名前・ui/ の外 (.. は URL が畳んだ後で ui/ に残らない) は 404
+    // 部品。形が合わない名前・ui/ の外 (.. は URL が畳んだ後で ui/ に残らない) は 404。
+    // ui/ の一覧に同じ字の名前の普通のファイルとして在る時だけ返す: symlink は先 (ui/ の外) を辿らず、Mac で大文字小文字だけ違う名前も通さない
+    const ui = pathname.match(/^\/ui\/([^/]+)$/);
     if (ui) {
       const f = Bun.file(`${DIR}/ui/${ui[1]}`);
-      return UI_PART.test(ui[1]) && (await f.exists()) ? new Response(f, { headers: { "content-type": UI_TYPE[ui[1].split(".").pop()!], "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
+      const listed = (await readdir(`${DIR}/ui`, { withFileTypes: true }).catch(() => [])).some((e) => e.isFile() && e.name === ui[1]);
+      return UI_PART.test(ui[1]) && listed ? new Response(f, { headers: { "content-type": UI_TYPE[ui[1].split(".").pop()!], "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
     }
     if (pathname === "/favicon.png") return new Response(Bun.file(`${DIR}/docs/favicon.png`), { headers: { "content-type": "image/png", "cache-control": "max-age=86400" } });
     if (pathname === "/font/mono") { // スマホには HackGen Console が無いので Mac のを配る。10MB あるので長く cache
@@ -1202,7 +1205,9 @@ if (process.env.RMV_RESTART_ON_CHANGE === "1") {
   // 見るファイルの中身の控え。1 本でも読めなければ null
   const readSources = async () => {
     try {
-      const names = [...new Bun.Glob("*.ts").scanSync(DIR), "launchd/harness-rmv"].sort();
+      // フォルダの下の .ts も見る。. で始まるフォルダ (.worktrees/ 等) には Glob が入らない。test/・state/・node_modules/ は除く (試験・記録・別の作業場所の変更で起動し直さない)
+      const ts = [...new Bun.Glob("**/*.ts").scanSync(DIR)].filter((f) => !/^(test|state)\/|(^|\/)node_modules\//.test(f));
+      const names = [...ts, "launchd/harness-rmv"].sort();
       return new Map(await Promise.all(names.map(async (f) => [f, String(Bun.hash(await Bun.file(`${DIR}/${f}`).bytes()))] as const)));
     } catch { return null; }
   };

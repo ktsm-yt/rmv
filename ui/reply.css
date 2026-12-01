@@ -29,6 +29,7 @@
   .blk.pri-red { border-left-color: var(--red); }
   .blk.pri-yellow { border-left-color: var(--yellow); }
   .blk.pri-green { border-left-color: var(--green); }
+  .blk.pri-red .pd[data-c="red"], .blk.pri-yellow .pd[data-c="yellow"], .blk.pri-green .pd[data-c="green"] { display: none; } /* 段の頭の丸は帯だけで示す (緑の丸が会話の『終了: OK』の点と見分けにくかった) */
   .num { width: 2.2em; height: 2.2em; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 17px; background: var(--fg); color: var(--bg); }
   .blk.alpha > .num { background: var(--link); color: var(--bg); } /* 案の段 (A: / B:) は番号段落と色で分ける。pinned の赤は下で上書き */
   .blk.nonum { grid-template-columns: 1fr; }
@@ -111,10 +112,10 @@
   .choice.on { border-color: var(--red); background: color-mix(in srgb, var(--red) 24%, var(--panel)); color: var(--fg); }
   .choice.rec::after { content: "推奨"; flex: none; font-size: 11px; line-height: 1.5; padding: 0 6px; border: 1px dashed var(--yellow); border-radius: 4px; color: var(--yellow); }
   /* 札で選んだ行の『＋ ひとこと』: 押した時だけひとことの欄を開く。札と見分けるため角の丸い四角・点線・薄い字。選ぶ前から場所を取る (visibility) ので、出ても札も下の行も動かない。字は CSS で出す (引用・読み上げの字に混ぜない) */
-  .choices .addc { font: inherit; font-size: 13px; line-height: 1.4; color: var(--muted); background: none; border: 1.5px dashed var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
-  .choices .addc::before { content: "＋ ひとこと"; }
+  :is(.choices, .cards) .addc { font: inherit; font-size: 13px; line-height: 1.4; color: var(--muted); background: none; border: 1.5px dashed var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+  :is(.choices, .cards) .addc::before { content: "＋ ひとこと"; }
   .choices .addc:not(.show) { visibility: hidden; }
-  .choices .addc:hover, .choices .addc[aria-pressed="true"] { color: var(--fg); border-color: var(--red); }
+  :is(.choices, .cards) .addc:hover, :is(.choices, .cards) .addc[aria-pressed="true"] { color: var(--fg); border-color: var(--red); }
   .choice .rs, .choices .sep { display: none; } /* 元の行の『 (推奨)』と『 / 』: 見せないが textContent には残す (引用・読み上げの字を今と同じにする) */
   #tray { position: sticky; bottom: 0; max-width: var(--measure); margin-top: 16px; display: grid; gap: 8px; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 10px; padding: 10px 14px; box-shadow: 0 -6px 18px rgb(0 0 0 / .12); }
   #tray[hidden] { display: none; }

@@ -58,7 +58,7 @@
   html.mob #reply table.cards, html.mob #reply table.cards tbody { display: block; }
   html.mob #reply table.cards thead { display: none; }
   html.mob #reply table.cards tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 4px 0; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-  html.mob #reply table.cards tr:has(> td.cb) { padding-right: 46px; } /* 右上の Tier の印の場所を空ける */
+  html.mob #reply table.cards tr { padding-right: 46px; } /* 右の列: 上に Tier の印、下に選んだカードの『＋』(Tier の無い表も『＋』の場所を空けておき、選んでも字を動かさない) */
   html.mob #reply table.cards tr::before { content: ""; flex-basis: 100%; order: 3; } /* 行の切れ目: 1 行目 (記号・題・理由・印) | 2 行目 (見出しつきの値) */
   html.mob #reply table.cards td { display: block; min-width: 0; border: 0; padding: 0; white-space: normal; box-shadow: none; }
   html.mob #reply table.cards td.ck { order: 0; flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--link); color: var(--bg); font-size: 12px; font-weight: 700; }
@@ -68,7 +68,10 @@
   html.mob #reply table.cards td.cb { position: absolute; top: 8px; right: 10px; min-width: 28px; text-align: center; font-size: 12px; line-height: 16px; font-weight: 700; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; } /* Tier の印は右上 (理由が次の行に回っても 1 行目の右端) */
   html.mob #reply table.cards td.cm { order: 4; font-size: 11px; color: var(--muted); white-space: nowrap; }
   html.mob #reply table.cards td.cm::before { content: attr(data-th) " "; }
-  html.mob #reply table.cards tr.pinned { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
+  html.mob #reply table.cards tr.pinned { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); background: color-mix(in srgb, var(--red) 18%, var(--panel)); } /* 選んだカード: 『決めること』の札の一覧と同じ赤い線と薄い赤の地 */
+  html.mob #reply table.cards .addc { position: absolute; right: 4px; bottom: 4px; width: 40px; height: 30px; min-width: 0; min-height: 0; padding: 0; font-size: 15px; line-height: 1; } /* 選んだカードの右下 (Tier の印の下の空き)。押すとひとことの欄が開く */
+  html.mob #reply table.cards .addc::before { content: "＋"; }
+  html.mob #reply table.cards .addc:not(.show) { display: none; }
   html.mob #reply table.cards tr.pinned > td.ck { background: var(--red); color: #fff; }
   /* 罫線図・コード: 幅を超えたら fitPre が --pf で字を小さくする */
   html.mob #reply pre, html.mob #reply pre code { font-size: var(--pf, 14px); }

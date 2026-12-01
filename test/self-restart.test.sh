@@ -4,6 +4,7 @@
 #   (a) README だけの更新では起動し直さない  (b) hook を切った早送り (Orca と同じ形)  (c) git pull
 #   (d) 処理中の送信を待ち、終了を決めた後の送信は 503  (e) commit 前の書きかけ・別の枝では起動し直さない
 #   (f) 更新時刻が未来のファイルがあっても、起動し直しを繰り返さない
+#   (g) フォルダの下の .ts (lib/x.ts) の更新でも起動し直す
 # 実行: bash test/self-restart.test.sh   (bun と python3 が要る、約 2 分)。RMV_SERVER=<path> で server.ts を差し替えられる (旧実装に当てる negative control 用)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -42,6 +43,7 @@ echo "返事" > "$STATE/history/$NAME.md"
 
 # 一時 repo と、pull 元になる bare の remote。作業用の clone (dev) で commit を作る
 cp "$A"/*.ts "$A/index.html" "$R/"; cp "$SERVER" "$R/server.ts"; cp "$A/launchd/harness-rmv" "$R/launchd/"; echo base > "$R/README.md"
+mkdir -p "$R/lib" && echo '// lib' > "$R/lib/x.ts"
 G() { git -C "$R" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
 G init -q --template= -b main && G add . && G commit -qm base
 git init -q --bare --template= -b main "$TMP/remote.git"
@@ -123,6 +125,10 @@ G switch -q -c other && G commit -qam other
 check "(e) 別の枝の commit: 15 秒たっても pid は同じ" "$(changed "$P" 15)" same
 G switch -q main && echo "// main" >> "$R/server.ts" && G commit -qam main
 check "(e) main に戻して commit: 30 秒以内に pid が変わり /history が 200" "$(changed "$P" 30)" changed
+
+CASES=$((CASES + 1)); P=$(pid)
+echo "// g" >> "$R/lib/x.ts" && G commit -qam lib
+check "(g) フォルダの下の lib/x.ts が変わる: 30 秒以内に pid が変わり /history が 200" "$(changed "$P" 30)" changed
 
 CASES=$((CASES + 1)); P=$(pid)
 touch -t 203001010000 "$R/terminal.ts"; kill "$P"; changed "$P" 30 > /dev/null; P=$(pid)
