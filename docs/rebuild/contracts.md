@@ -171,7 +171,7 @@ type RmvEvent = EventBase & (
 
 出口で落とす項目 (行には出ないが一覧の処理が使う): `gen` (汎用の相手の印、:74 → :233 で落とす)・`root` (repo と生死のまとめの基準、:72 → :213)・`sub` (Agent 側の名前、:86 / :147 / :195 → :213 で agent に)・`botChat` (知らせの返事を探す、:84 → :213)・`botId` (窓口役の仮の行を消す、:87 → :213)。`/sessions`・`/ext/deliver`・`/switch`・サイドは出口の前の items を使う。
 
-行の外の header: `x-rmv-live` (ok / unknown)・`x-rmv-page` (index.html の版)。画面が行に足す項目: `livePane` (index.html の `scope`。Codex の pane の行から会話の返事の行へ付け、`/send` に渡す)。
+行の外の header: `x-rmv-live` (ok / unknown)・`x-rmv-page` (画面の版 = index.html と ui/ 直下の部品の更新時刻の最大)。画面が行に足す項目: `livePane` (index.html の `scope`。Codex の pane の行から会話の返事の行へ付け、`/send` に渡す)。
 
 ### b-2. 一覧の行の型 (下書き)
 
