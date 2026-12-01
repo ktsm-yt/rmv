@@ -3,10 +3,11 @@
 # 札を押す → 札に印が付くだけ (ひとことの欄を出さない・入力欄に focus しない)、そのまま送れる。『＋ ひとこと』を押した時だけ欄が開き、字を足して送れる。
 # 別の札 → 入れ替え、← → で残る、写真付きのピンは同じ札を押し直しても残る、入口で開いた欄を空のまま畳んでも選択は残る、
 # 読み上げと引用は今と同じ字 (入口の字が混ざらない)、パスの選択肢はパスのまま、スマホ (1 列・2 列) で 44px 以上・押しても欄を出さない、
-# 選んでも札と入口が動かない、『残タスク』・番号段落・英字の項目には札が出ないことを見る。切り分けの決まりそのものは test/choice-split.test.ts。
+# 選んでも札と入口が動かない、札の間の隙間を押しても欄を開かない、スマホは一覧の形 (1 行 1 選択肢・行の幅いっぱい・入口は選んだ行の右端・長い選択肢は行の中で折り返し、下に空きを作らない)、
+# 『残タスク』・番号段落・英字の項目には札が出ないことを見る。切り分けの決まりそのものは test/choice-split.test.ts。
 # (2026-12-01 user「ラジオボタンだけなら入力欄を出さない」「スマホ画面だと特に…選択だけでキーボードが出てきてしまうから良くないんだ」)
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。/send は page.route で捕まえて server へは送らない。
-# 実行: bash test/choice-chips.test.sh   (bun / uv / playwright の chromium / pillow が要る。SHOTS=<dir> で PC・スマホ・2 列の静止画 (選んだ札と入口を赤枠) と PC・スマホの録画 (webm) と送った文を残す)
+# 実行: bash test/choice-chips.test.sh   (bun / uv / playwright の chromium / pillow が要る。SHOTS=<dir> で PC・スマホ (選ぶ前・後・長い選択肢)・2 列の静止画 (変わった所を赤枠) と PC・スマホの録画 (webm) と送った文を残す)
 #   旧版で FAIL を見る: O=$(mktemp -d) && cp *.ts $O && git show origin/main:index.html > $O/index.html && RMV_DIR=$O bash test/choice-chips.test.sh
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,6 +39,7 @@ entry 120000 aaaaaaaa <<'MD'
 ⅱ 置き場: /Users/x/docs/a.md / /Users/x/docs/b.md
 ⅲ 取り込み: 待つか、今やるか
 ⅳ 短い: はい / いいえ
+ⅴ 長い: はい / とても長い選択肢の文字でスマホの幅では行の中で折り返して二行になる
 (A) 版: 0.32.0 / 0.31.3
 
 終了: NG (決めること待ち)
@@ -63,6 +65,12 @@ def check(label, cond, got=""):
 LINE = "ⅰ 設定診断の行: 3-B あなたが 1 行流す (推奨) / 3-C 今月は手で書く / 3-D このまま出す"
 QUOTE = LINE[:30] + "…"  # index.html の cut(textOf(行), 30)
 B, C, D = "3-B あなたが 1 行流す", "3-C 今月は手で書く", "3-D このまま出す"
+LONG = "とても長い選択肢の文字でスマホの幅では行の中で折り返して二行になる"
+ROW5 = '#reply [data-anchor="決めること-ⅴ"]'
+# 札の間の隙間 (札でも入口でもない .choices の中) の座標。無ければ None
+GAP = """(row) => { const s = document.querySelector(row + ' .choices'), r = s.getBoundingClientRect();
+  for (let y = r.top + 1; y < r.bottom; y += 2) for (let x = r.left + 1; x < r.right; x += 2) if (document.elementFromPoint(x, y) === s) return [x, y];
+  return null; }"""
 READ = re.search(r"function readableText\(\) \{[\s\S]*?\n\}", open(index, encoding="utf-8").read())
 READ = READ.group(0) if READ else "function readableText() { return '' }"
 ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
@@ -70,8 +78,8 @@ ROW = '#reply [data-anchor="決めること-ⅰ"]'
 ADD = f"{ROW} .addc"
 chip = lambda pg, t, row=ROW: pg.locator(f'{row} .choice[data-c="{t}"]')
 # 札と入口の位置 (返事の左上から): 押す前と後で比べる
-BOX = """(row) => { const r0 = document.getElementById('reply').getBoundingClientRect();
-  return [...document.querySelectorAll(row + ' :is(.choice, .addc)')].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left - r0.left), Math.round(r.top - r0.top), Math.round(r.width)]; }); }"""
+BOX = """(a) => { const [row, sel] = Array.isArray(a) ? a : [a, ':is(.choice, .addc)'], r0 = document.getElementById('reply').getBoundingClientRect();
+  return [...document.querySelectorAll(row + ' ' + sel)].map((c) => { const r = c.getBoundingClientRect(); return [Math.round(r.left - r0.left), Math.round(r.top - r0.top), Math.round(r.width)]; }); }"""
 ON = f"[...document.querySelectorAll('{ROW} .choice.on')].map((c) => c.dataset.c)"
 KEY = f"document.querySelector('{ROW}').dataset.pin"
 FIELD = "document.querySelector('.pin[data-k=\"' + " + KEY + " + '\"] textarea')"
@@ -122,9 +130,9 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     # ---- PC ----
     pg, sends, close = ctx(b, "pc", viewport={"width": 1400, "height": 900}, permissions=["clipboard-read", "clipboard-write"])
-    check("札は『決めること』の ⅰ (3 枚)・ⅱ (2 枚)・ⅳ (2 枚) だけ。残タスク・番号段落の ⅰ・ⅲ (『 / 』無し)・(A) の行には出ない",
+    check("札は『決めること』の ⅰ (3 枚)・ⅱ (2 枚)・ⅳ・ⅴ (2 枚ずつ) だけ。残タスク・番号段落の ⅰ・ⅲ (『 / 』無し)・(A) の行には出ない",
           pg.evaluate("[...document.querySelectorAll('#reply .choice')].map((c) => c.closest('[data-anchor]').dataset.anchor + ':' + c.dataset.c)")
-          == [f"決めること-ⅰ:{B}", f"決めること-ⅰ:{C}", f"決めること-ⅰ:{D}", "決めること-ⅱ:/Users/x/docs/a.md", "決めること-ⅱ:/Users/x/docs/b.md", "決めること-ⅳ:はい", "決めること-ⅳ:いいえ"],
+          == [f"決めること-ⅰ:{B}", f"決めること-ⅰ:{C}", f"決めること-ⅰ:{D}", "決めること-ⅱ:/Users/x/docs/a.md", "決めること-ⅱ:/Users/x/docs/b.md", "決めること-ⅳ:はい", "決めること-ⅳ:いいえ", "決めること-ⅴ:はい", f"決めること-ⅴ:{LONG}"],
           pg.evaluate("[...document.querySelectorAll('#reply .choice')].map((c) => c.closest('[data-anchor]')?.dataset.anchor + ':' + c.dataset.c)"))
     check("推奨の印は 3-B だけ、初めはどれも選んでいない・入口も見えない",
           pg.evaluate(f"[...document.querySelectorAll('{ROW} .choice.rec')].map((c) => c.dataset.c)") == [B] and pg.evaluate(ON) == [] and pg.locator("#reply .pinned").count() == 0 and not pg.evaluate(SHOWN))
@@ -153,6 +161,9 @@ with sync_playwright() as p:
     check("送る文 (欄を開かずに): 『決めること-ⅰ「…」→ 3-C 今月は手で書く』", sent.split("\n")[1:] == [want0], sent)
     show_sent(pg, sent)
     if shots: open(f"{shots}/send-text-pc-chip.txt", "w").write(sent)
+    g = pg.evaluate(GAP, ROW)
+    if g: pg.mouse.click(g[0], g[1]); pg.wait_for_timeout(300)
+    check("札と札の間の隙間を押す → ピンにならず、欄も開かず、焦点も入力欄に無い", g is not None and pg.locator(f"{ROW}.pinned").count() == 0 and not pg.evaluate(OPEN) and not pg.evaluate(TYPING), [g, pg.locator(f"{ROW}.pinned").count(), pg.evaluate("document.activeElement?.tagName")])
     cap(pg, "もう一度 3-C を選び、『＋ ひとこと』を押した時だけ欄が開く。")
     chip(pg, C).click(); pg.wait_for_timeout(300)
     pg.locator(ADD).click(); pg.wait_for_timeout(300)
@@ -217,15 +228,31 @@ with sync_playwright() as p:
     MOB = dict(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True)
     pg, sends, close = ctx(b, "mobile-chip-send", **MOB)
     pg.evaluate(f"document.querySelector('{ROW}').scrollIntoView({{ block: 'center' }})"); pg.wait_for_timeout(200)
-    hs = pg.evaluate(f"[...document.querySelectorAll('{ROW} :is(.choice, .addc)')].map((c) => c.getBoundingClientRect().height)")
-    check("スマホ: 札と入口の高さが 44px 以上", len(hs) == 4 and min(hs) >= 44, hs)
+    hs = pg.evaluate(f"[...document.querySelectorAll('{ROW} .choice')].map((c) => [Math.round(c.getBoundingClientRect().height), Math.round(c.getBoundingClientRect().width)])")
+    cw = pg.evaluate(f"Math.round(document.querySelector('{ROW} .choices').getBoundingClientRect().width)")
+    check("スマホ: 一覧の形 = 選択肢が 1 行ずつ縦に並び、行の幅いっぱい・高さ 40px 以上", len(hs) == 3 and all(h >= 40 and w == cw for h, w in hs)
+          and pg.evaluate(f"(() => {{ const t = [...document.querySelectorAll('{ROW} .choice')].map((c) => c.getBoundingClientRect().top); return t[0] < t[1] && t[1] < t[2]; }})()"), [hs, cw])
+    check("スマホ: 選ぶ前は入口が場所を取らない", pg.evaluate(f"getComputedStyle(document.querySelector('{ADD}')).display") == "none")
+    hbefore = pg.evaluate(f"document.querySelector('{ROW} .choices').getBoundingClientRect().height")
+    if shots: frame(pg, f"{shots}/mobile-before.png", [f"{ROW} .choices"])
     cap(pg, "スマホ: 札を押す。欄は出ず、キーボードも出ない (入力欄に焦点が無い)。", 2600)
-    before = pg.evaluate(BOX, ROW)
+    before = pg.evaluate(BOX, [ROW, ".choice"])
     chip(pg, C).tap(); pg.wait_for_timeout(400)
     check("スマホ: 札を押した後に焦点が入力欄に無く、ひとことの欄も出ない", not pg.evaluate(TYPING) and not pg.evaluate(OPEN) and pg.evaluate(ON) == [C], [pg.evaluate("document.activeElement?.tagName"), pg.evaluate(OPEN)])
-    check("スマホ: 札を押しても札と入口の位置と幅が変わらない", pg.evaluate(BOX, ROW) == before, [before, pg.evaluate(BOX, ROW)])
+    check("スマホ: 選んでも選択肢の行の位置と幅、一覧の高さが変わらない", pg.evaluate(BOX, [ROW, ".choice"]) == before and pg.evaluate(f"document.querySelector('{ROW} .choices').getBoundingClientRect().height") == hbefore, [before, pg.evaluate(BOX, [ROW, ".choice"])])
+    ab = pg.evaluate(f"(() => {{ const a = document.querySelector('{ADD}').getBoundingClientRect(), c = document.querySelector('{ROW} .choice.on').getBoundingClientRect(); return [a.right - c.right, a.top >= c.top - 1 && a.bottom <= c.bottom + 1, Math.round(a.width)]; }})()")
+    check("スマホ: 入口は選んだ行の右端に重なる", abs(ab[0]) <= 1 and ab[1] and ab[2] > 0, ab)
+    check("スマホ: 選んだ行は丸印が塗られ、左の赤線と薄い赤の地", pg.evaluate(f"(() => {{ const c = document.querySelector('{ROW} .choice.on'), s = getComputedStyle(c); return s.boxShadow.includes('inset') && s.backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(c, '::before').backgroundImage.includes('radial'); }})()"))
     check("スマホ: 入口が見え、下の帯に送信がある", pg.evaluate(SHOWN) and pg.locator("#dsend").is_visible() and pg.locator("#dsend").is_enabled())
     if shots: frame(pg, f"{shots}/mobile.png", [f"{ROW} .choice.on", ADD])
+    pg.evaluate(f"document.querySelector('{ROW5}').scrollIntoView({{ block: 'center' }})"); pg.wait_for_timeout(200)
+    h5 = pg.evaluate(f"document.querySelector('{ROW5} .choices').getBoundingClientRect().height")
+    chip(pg, LONG, ROW5).tap(); pg.wait_for_timeout(300)
+    lh = pg.evaluate(f"(() => {{ const c = document.querySelector('{ROW5} .choice.on'), a = document.querySelector('{ROW5} .addc').getBoundingClientRect(), r = c.getBoundingClientRect(); return [Math.round(r.height), a.right <= r.right + 1 && a.top >= r.top - 1, document.querySelector('{ROW5} .choices').getBoundingClientRect().height]; }})()")
+    check("スマホ: 長い選択肢は行の中で折り返し、選んでも一覧の下に空きが増えない (入口は行の中)", lh[0] >= 50 and lh[1] and lh[2] == h5, [lh, h5])
+    if shots: frame(pg, f"{shots}/mobile-long.png", [f"{ROW5} .choice.on", f"{ROW5} .addc"])
+    chip(pg, LONG, ROW5).tap(); pg.wait_for_timeout(300)
+    pg.evaluate(f"document.querySelector('{ROW}').scrollIntoView({{ block: 'center' }})"); pg.wait_for_timeout(200)
     cap(pg, "そのまま下の帯の送信を押す。")
     pg.locator("#dsend").tap(); pg.wait_for_timeout(500)
     sent = sends[-1]["text"] if sends else ""
@@ -233,6 +260,10 @@ with sync_playwright() as p:
     show_sent(pg, sent)
     close()
     # ---- スマホ (1 列): 札を押す → 入口を押す → 入力して送る ----
+    pg, sends, close = ctx(b, "mobile-gap", **MOB)
+    pg.evaluate(f"document.querySelector('{ROW} .choices').dispatchEvent(new MouseEvent('click', {{ bubbles: true }}))"); pg.wait_for_timeout(300)
+    check("スマホ: 札の並び (札でない所) を押しても、ピンにならず欄も開かない", pg.locator(f"{ROW}.pinned").count() == 0 and not pg.evaluate(OPEN) and not pg.evaluate(TYPING), [pg.locator(f"{ROW}.pinned").count(), pg.evaluate("document.activeElement?.tagName")])
+    close()
     pg, sends, close = ctx(b, "mobile-note-send", **MOB)
     pg.evaluate(f"document.querySelector('{ROW}').scrollIntoView({{ block: 'center' }})"); pg.wait_for_timeout(200)
     cap(pg, "スマホ: 札を押してから『＋ ひとこと』を押した時だけ、欄が開く。", 2600)

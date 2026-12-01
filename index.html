@@ -588,7 +588,16 @@
   html.mob #tray textarea { font-size: 16px; }
   html.mob #tray button { border-radius: 10px; }
   /* 1 列: 段の番号を押すと、ピンのひとこと欄 (赤ペン欄と同じ部品) を段の本文の末尾に『ひとこと + 📎 + 送信』の 1 行で出す。下は普段の帯のまま、帯の『赤N』で赤ペン欄を開く (下の欄と キーボードで刺した段が隠れた、2026-11-27 user「ピン刺した時画面占有が強くて」) */
-  html.mob .choice, html.mob .choices .addc { min-height: 44px; padding: 0 14px; font-size: 15px; } /* 指で押せる高さ */
+  /* スマホは札を一覧の形にする: 1 行 1 選択肢・行の幅いっぱいが押せる所・左に丸印 (選んだら塗る)・行の間は細い線。選んだ行は左の赤線と薄い赤の地、入口はその行の右端に重ねる (JS が grid-row を選んだ行に合わせる。右の余白は全部の行で入口の幅だけ空け、選んでも折り返しが変わらない)。入口は選ぶまで場所を取らない (長い選択肢の下に空きを作らない) (2026-12-01 user が 3 案から一覧の形を選んだ) */
+  html.mob .choices { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; margin: 4px 0 2px; }
+  html.mob .choice { grid-column: 1 / -1; position: relative; display: flex; min-height: 40px; padding: 8px 7.5em 8px 36px; font-size: 15px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+  html.mob .choice:has(+ .addc) { border-bottom: 0; }
+  html.mob .choice:hover { border-color: var(--line); }
+  html.mob .choice::before { content: ""; position: absolute; left: 12px; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; box-sizing: border-box; border: 1.8px solid var(--muted); border-radius: 50%; }
+  html.mob .choice.on { background: color-mix(in srgb, var(--red) 18%, transparent); box-shadow: inset 3px 0 var(--red); }
+  html.mob .choice.on::before { border-color: var(--red); background: radial-gradient(circle, var(--red) 0 3.2px, transparent 3.8px); }
+  html.mob .choices .addc { grid-column: 2; align-self: stretch; min-height: 40px; margin: 0; padding: 0 12px; font-size: 13px; border: 0; border-radius: 0; z-index: 1; }
+  html.mob .choices .addc:not(.show) { display: none; }
   html.mob:not(.split) #reply .pin { display: flex; gap: 6px; align-items: flex-end; margin: 10px 0 4px; scroll-margin-bottom: 14px; padding: 6px; background: var(--panel); border: 1.5px solid var(--red); border-radius: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
   html.mob:not(.split) #reply .pin > :is(b, .q, [data-x]) { display: none; }
   html.mob:not(.split) #reply .pin textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 40vh; font: inherit; font-size: 16px; padding: 10px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; resize: none; field-sizing: content; overflow-x: hidden; }
@@ -899,7 +908,7 @@ function splitChoices(t) {
   }
   return choices.length < 2 ? null : { head: t.slice(0, t.length - s.length + i + 2), choices };
 }
-const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span class="choices">${ch.choices.map((c) => `<button type="button" class="choice${c.rec ? " rec" : ""}" data-c="${esc(c.text)}">${esc(c.text)}${c.rec ? '<span class="rs"> (推奨)</span>' : ""}</button>${c.sep ? `<span class="sep">${esc(c.sep)}</span>` : ""}`).join("")}<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span>`;
+const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span class="choices">${ch.choices.map((c, i) => `<button type="button" class="choice${c.rec ? " rec" : ""}" data-c="${esc(c.text)}" style="grid-row:${i + 1}">${esc(c.text)}${c.rec ? '<span class="rs"> (推奨)</span>' : ""}</button>${c.sep ? `<span class="sep">${esc(c.sep)}</span>` : ""}`).join("")}<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span>`;
 function renderLowLoad(md) {
   const lines = md.replace(/\r\n?/g, "\n").split("\n");
   const blocks = [];
@@ -1603,7 +1612,7 @@ function applyMarks() {
     const opts = x.querySelectorAll(".choice"), pick = on ? d.pins.get(x.dataset.pin).pick : "";
     opts.forEach((c) => { const sel = !!pick && pick === c.dataset.c; c.classList.toggle("on", sel); c.setAttribute("aria-pressed", String(sel)); });
     const add = x.querySelector(".addc");
-    if (add) { add.classList.toggle("show", on); add.setAttribute("aria-pressed", String(on && d.pins.get(x.dataset.pin).open)); }
+    if (add) { add.classList.toggle("show", on); add.setAttribute("aria-pressed", String(on && d.pins.get(x.dataset.pin).open)); add.style.gridRow = pick ? String([...opts].findIndex((c) => c.dataset.c === pick) + 1) : ""; } // grid-row = スマホの一覧で選んだ行の右端に重ねる (PC の並びでは効かない)
     if (opts.length) return; // 札の行は名前札を出さない (行頭に札が入ると選択肢の札が横にずれる)。印は左の赤線と札の色
     const host = x.tagName === "TR" ? x.cells[0] : x.classList.contains("para") ? x.firstElementChild : x; // 段落の札は 1 行目の頭に (段落の上に札だけの行を足すと本文が下にずれる)
     if (on) host.dataset.badge = x.dataset.anchor; else delete host.dataset.badge;
@@ -1881,6 +1890,7 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   if (add) return toggleNote(add); // 行の赤ペン (下の押すたびに付け外し) より先に受ける
   const btn = ev.target.closest(".choice");
   if (btn) return pickChoice(btn);
+  if (ev.target.closest(".choices")) return; // 札と札の間の隙間: 何もしない (行の赤ペンにすると欄が開いてキーボードが出る)
   if (ev.target.closest("a, input, textarea, iframe, .media, .pin")) return; // 画像・動画・音声の操作と段の下のひとこと欄ではピンを付けない
   const d = draftOf(curName());
   const mm = ev.target.closest("pre.mermaid");
