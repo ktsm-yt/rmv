@@ -1077,6 +1077,15 @@ withSide(reconcileSide).catch((e) => console.error(`side.json の照らし合わ
 
 // 起動し直す前に送信を切らないための数え: 処理中の POST の本数と、終了を決めたか (決めた後は新しい POST を受けない)
 let posts = 0, leaving = false;
+// 画面の部品 (ui/ 直下のこの形の名前だけ)。名前の並びは持たない: 部品を足しても server を直さずに配れる
+const UI_PART = /^[a-z0-9-]+\.(css|js|mjs)$/;
+const UI_TYPE: Record<string, string> = { css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8" };
+// 画面の版 = index.html と部品の更新時刻の最大。頼まれるたびに ui/ を読み、在るファイルだけ比べる (無いファイルの lastModified は巨大な数を返す)
+const pageVersion = async () => {
+  const parts = (await readdir(`${DIR}/ui`, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && UI_PART.test(e.name));
+  return Math.max(Bun.file(`${DIR}/index.html`).lastModified, ...parts.map((e) => Bun.file(`${DIR}/ui/${e.name}`).lastModified));
+};
+
 type Handler = (req: Request, server: Bun.Server<undefined>) => Promise<Response>;
 const countPosts = (handle: Handler): Handler => async (req, server) => {
   if (req.method !== "POST") return handle(req, server);
@@ -1093,6 +1102,11 @@ Bun.serve({
     // DNS rebinding 対策: 他サイトが自分のドメインを 127.0.0.1 に向けても Host が違うので読ませない
     if (!HOSTS.has(req.headers.get("host") ?? "")) return new Response("forbidden host", { status: 403 });
     if (pathname === "/") return new Response(Bun.file(`${DIR}/index.html`), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }); // no-store: ブラウザが古い index.html を使い回さない
+    const ui = pathname.match(/^\/ui\/([^/]+)$/); // 部品。形が合わない名前・ui/ の外 (.. は URL が畳んだ後で ui/ に残らない) は 404
+    if (ui) {
+      const f = Bun.file(`${DIR}/ui/${ui[1]}`);
+      return UI_PART.test(ui[1]) && (await f.exists()) ? new Response(f, { headers: { "content-type": UI_TYPE[ui[1].split(".").pop()!], "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
+    }
     if (pathname === "/favicon.png") return new Response(Bun.file(`${DIR}/docs/favicon.png`), { headers: { "content-type": "image/png", "cache-control": "max-age=86400" } });
     if (pathname === "/font/mono") { // スマホには HackGen Console が無いので Mac のを配る。10MB あるので長く cache
       const f = Bun.file(MONO_FONT);
@@ -1105,7 +1119,7 @@ Bun.serve({
     }
     if (pathname === "/history") {
       const r = await history(searchParams.get("repo"), req.headers.has("x-rmv-notices")); // 知らせの行を分けて扱える viewer だけが付ける (古い画面や他の道具の一覧に混ぜない)
-      r.headers.set("x-rmv-page", String(Bun.file(`${DIR}/index.html`).lastModified)); // 開きっぱなしの viewer が新しい index.html に気づくための版
+      r.headers.set("x-rmv-page", String(await pageVersion())); // 開きっぱなしの viewer が新しい index.html・部品に気づくための版
       return r;
     }
     if (pathname === "/sessions") return sessions();
