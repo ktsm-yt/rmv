@@ -141,7 +141,7 @@ async function historyItems() {
     if (typeof p?.session_id === "string" && p.session_id) askSid.set(session, p.session_id); // /sessions 用。仮 entry には sid が無く、返事ゼロの session は curSid にも居ない
     // 最初の返事より前の許可待ち (foyer の依頼はほぼこれ) もこの行に載せる。null 固定だと rmv に出なかった (2026-10-15)
     const perm = perms.get(session);
-    // 窓口役でない Bot の返事待ちは、返事の行と同じくワーカー側へ (bot・repo・sub = Bot の名前、live なし)。窓口役は今どおりメイン
+    // 窓口役でない Bot の返事待ちは、返事の行と同じく Agent 側へ (bot・repo・sub = Bot の名前、live なし)。窓口役は今どおりメイン
     const pb = typeof p?.orca_bot?.name === "string" ? p.orca_bot : null;
     const hide: string | null = pb && !MAIN_BOTS.has(pb.name.toLowerCase()) && !MAIN_BOTS.has(String(pb.id).toLowerCase()) ? pb.name : null;
     items.push({ name: `asking-${session}.md`, side: isSide(p), bot: hide, botChat: null, prompt: null, ts: a.ts, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(p), repo: hide ?? root.split("/").filter(Boolean).pop() ?? "", head: "", terminal: isTerm || pane !== null, live: hide ? false : live, session, perm: perm ? { id: perm.id, tool: perm.tool, detail: perm.detail, ts: perm.ts } : null, agent: null, sub: hide ?? subType(p, shown.tab, await firstTabsOf(herdrSockOf(p))), title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof p?.session_id === "string" ? p.session_id : null) });
@@ -184,7 +184,7 @@ async function historyItems() {
     const rows = items.filter((e) => e.session === s);
     await appendFile(PERM_ORPHAN, JSON.stringify({ ts: new Date().toISOString(), session: s, perm_id: p.id, perm_ts: p.ts, tool: p.tool, herdr_pane: p.herdr_pane ?? null, rows: rows.length, live_rows: rows.filter((e) => e.live).length, prompt: existsSync(`${PROMPT}/${s}.json`) }) + "\n").catch(() => {});
   }
-  // Orca の作業役 (worker-start が作った端末) は返事の行も仮の行もワーカー側へ。herdr の pane・Bot・subagent の判定は上のまま。
+  // Orca の作業役 (worker-start が作った端末) は返事の行も仮の行も Agent 側へ。herdr の pane・Bot・subagent の判定は上のまま。
   // 初めて見る端末がある時だけ Orca の答えを待ち (待たないと一瞬メインに出る)、以後は裏で取り直す
   const own = items.filter((e) => e.sub === null && !e.bot && !e.agent && /^(term|structworker)_/.test(e.session) && !e.session.includes("__"));
   const unseen = own.some((e) => !workers.has(e.session) && !workerAsked.has(e.session));
@@ -238,7 +238,7 @@ async function history(repo: string | null, withNotices: boolean): Promise<Respo
 
 // GET /sessions: 外部ツール (別アプリから送り先の Claude を選ぶ等) 向けの、今動いているセッションの一覧。読み取り専用。
 // /history と同じ items から、稼働中 (live) の本体の返事を session ごとに最新 1 件だけ返す。本体 = /history の出口で agent が null のもの:
-// subagent の返事 (agent) も、ワーカーの pane (sub: foyer runner の pane・workspace の最初の tab 以外) も出さない。/history で「🤖 ワーカー」側に出る pane を外部ツールの送り先に見せない
+// subagent の返事 (agent) も、Agent の pane (sub: foyer runner の pane・workspace の最初の tab 以外) も出さない。/history で「Agent」側に出る pane を外部ツールの送り先に見せない
 // 出さない: prompt (依頼文の全文) と root / sub。CORS (ACAO) は付けない。Host の照合は fetch の入口でそのまま効く。
 // sid = その返事の session_id。仮 entry (asking-…) は依頼時に hook が記録した session_id、無ければ null。
 // deliverable = 端末があって稼働中、かつ許可・質問の答え待ちでない (state/perm も herdr の "blocked" も、pid ごとの記録の status "waiting" も無い)。
@@ -613,8 +613,8 @@ async function extDeliver(req: Request, opt: { extendCodexTimeout?: () => void }
   // 知らない sid は 404 (/send で記録が無い時の 404 と同じ)。409 (今は打てない) と分けて、外部ツールが「その会話は rmv の記録に無い」と見分けられるようにする
   if (!e) return new Response("unknown session", { status: 404 });
   if (e.side) return new Response("session not live: サイドの枝なので外部ツールからは打たない", { status: 409 });
-  // ワーカーの pane (foyer runner の pane・workspace の最初の tab 以外) には打たない。/sessions にも出さない分で、外部ツールが選べるのは本体の会話だけ
-  if (e.sub !== null) return new Response("session not live: ワーカーの pane なので外部ツールからは打たない", { status: 409 });
+  // Agent の pane (foyer runner の pane・workspace の最初の tab 以外) には打たない。/sessions にも出さない分で、外部ツールが選べるのは本体の会話だけ
+  if (e.sub !== null) return new Response("session not live: Agent の pane なので外部ツールからは打たない", { status: 409 });
   const now = curSid.get(e.session) ?? askSid.get(e.session);
   if (now && now !== sid) return new Response("stale: この端末では別の会話が開かれている", { status: 409 });
   if (!e.terminal || !e.live) return new Response("session not live: 端末が閉じている、または稼働中でない", { status: 409 });

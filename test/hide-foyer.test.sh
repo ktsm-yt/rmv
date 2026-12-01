@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sub (herdr の pane 名 "foyer"、または tab 1 以外の pane) の返事はワーカー側 (agent.type=foyer) に出し、メイン (agent null) には出さない。Lead (tab 1、pane 名なし / 依頼N) はメイン。
+# sub (herdr の pane 名 "foyer"、または tab 1 以外の pane) の返事は Agent 側 (agent.type=foyer) に出し、メイン (agent null) には出さない。Lead (tab 1、pane 名なし / 依頼N) はメイン。
 # tab は hook が herdr_tab に記録する。古い記録 (herdr_tab なし) は今の agent list の tab_id で決める。
 # hook は herdr_label を記録に残す (記録は消さない: foyer runner が読む)。RMV_HOOK / RMV_SERVER で旧実装に当てる negative control 用
 set -u
@@ -70,10 +70,10 @@ check "/history: Lead の返事は出る" "$(echo "$GOT" | grep -c "$LEAD")" 1
 agentType() { curl -s "$BASE/history" | python3 -c "import json,sys; print([(e.get('agent') or {}).get('type') for e in json.load(sys.stdin) if e['name']=='$1'][0])"; }
 check "/history: 許可待ちの sub は出る" "$(echo "$GOT" | grep -c "$SUBPERM")" 1
 check "/history: 許可待ちの無い sub も出る" "$(echo "$GOT" | grep -c "$SUB")" 1
-check "/history: sub はワーカー側 (agent.type=foyer)" "$(agentType "$SUB")" foyer
-check "/history: 許可待ちの sub もワーカー側" "$(agentType "$SUBPERM")" foyer
+check "/history: sub は Agent 側 (agent.type=foyer)" "$(agentType "$SUB")" foyer
+check "/history: 許可待ちの sub も Agent 側" "$(agentType "$SUBPERM")" foyer
 check "/history: Lead (tab 1) はメイン (agent null)" "$(agentType "$LEAD")" None
-check "/history: tab 2 の pane は名前が foyer でなくてもワーカー側 (名前は pane 名)" "$(agentType "$TAB2")" 依頼1
+check "/history: tab 2 の pane は名前が foyer でなくても Agent 側 (名前は pane 名)" "$(agentType "$TAB2")" 依頼1
 check "/history: t2 しか無い workspace の t2 はメイン" "$(agentType "$ONLYT2")" None
 check "/history: herdr_tab の無い古い記録は agent list の tab で決める (tab 2 → ワーカー、名前なしは worker)" "$(agentType "$OLD")" worker
 check "/history: 記録は残っている (foyer runner が読む)" "$([ -f "$STATE/history/$SUB" ] && echo yes)" yes
