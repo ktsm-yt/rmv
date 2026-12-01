@@ -9,100 +9,11 @@
 <link rel="stylesheet" href="/ui/base.css">
 <link rel="stylesheet" href="/ui/reply.css">
 <link rel="stylesheet" href="/ui/mobile.css">
+<script src="/ui/mode.js"></script>
+<script src="/ui/dock.js"></script>
 </head>
 <body>
-<script>
-// 描画前に列の開閉を決める (ちらつき防止)。狭い幅 (< 700px) とスマホは畳む、広い幅は localStorage "rmx.projR" の選択 (既定は畳む)。幅が変わった時も module 側がこれを呼ぶ
-// スマホ (mobile UA) は幅に関係なく狭い幅と同じ並びにする。CSS 側は html.narrow。対応は Firefox 系・Chromium 系のスマホ表示だけ (『PC 版サイト』表示の Soul 向けの直しは 2026-11-15 に外した、user「firefox, chromium 系だけ対応にする」)
-const isMobileUA = /Android|iPhone|iPad|Mobile/.test(navigator.userAgent);
-const isNarrow = () => document.documentElement.classList.contains("narrow");
-// スマホだけの並び・大きさは html.mob で分ける。html.narrow は PC の細い幅 (サイドパネル) と共用なので、スマホ用の直しを載せると PC も変わる (2026-11-13 user)
-document.documentElement.classList.toggle("mob", !!isMobileUA);
-// 拡張のサイドパネル (rmp の iframe) の中。Zen のサイドバーは 700px を超えるので、幅に関係なく帯のホバーでは開かない (2026-10-30 user)
-const isEmbedded = window !== window.top;
-document.documentElement.classList.toggle("embedded", isEmbedded);
-// 幅は Ctrl + の拡大率で割って測る。@media は html の zoom を見ないので、拡大すると狭いのに 3 列のままだった (2026-10-31 user、Zen のサイドバー)
-// CSS 側は html.wide (>= 900px) / html.xs (< 600px)
-const pageWidth = () => innerWidth / (+document.documentElement.style.zoom || 1);
-try { document.documentElement.classList.toggle("proj-left", !isMobileUA && localStorage.getItem("rmx.side") === "left"); } catch {} // 列の左右 (⇆)。スマホは帯ごと出さないので、前に覚えた左も使わない
-function applyProjDefault() {
-  let c = isMobileUA || pageWidth() < 700;
-  document.documentElement.classList.toggle("narrow", c);
-  if (!c) try { c = localStorage.getItem("rmx.projR") !== "open"; } catch {}
-  document.body.classList.toggle("proj-closed", c);
-}
-// スマホで左に返事・右に送信欄の 2 列にする幅 (html.split)。変えるのはここだけ
-// Fold 実機 (2026-11-14 adb で実測): 閉じた画面は Soul・Chrome 555 / Waterfox 624 (画面の倍率を 2.25 でなく 2 で扱う)、開いた画面は短い辺でも 821。
-// 600 では Waterfox の閉じた画面が 2 列になっていたので、間の 720 にする
-// ponytail: 端末の表示サイズ設定で倍率が変わると幅も動く。閉じた画面が 720 を超える設定にしたら、端末の画素数 (screen.width × devicePixelRatio) で判定する形に変える
-const MOB_SPLIT_MIN = 720;
-function applyWidth(force) {
-  const h = document.documentElement.classList, w = pageWidth(), wide = h.contains("wide"), split = isMobileUA && w >= MOB_SPLIT_MIN;
-  h.toggle("wide", !isMobileUA && w >= 900); // スマホは幅が広くても PC の 3 列にしない (並びは html.mob の規則だけで決める)
-  h.toggle("xs", isMobileUA || w < 600); // スマホは 2 列の時も余白を狭い幅と同じに詰める
-  if (split !== h.contains("split")) { // Fold の開閉: 2 列では送信欄を出したまま、1 列に戻ったら下の帯に畳む
-    h.toggle("split", split);
-    document.body.classList.toggle("chat-closed", !split);
-    document.body.classList.remove("to-open");
-    if (typeof placeNav === "function") placeNav();
-    document.dispatchEvent(new Event("rmx-split")); // 赤ペンの欄の置き場も替える (2 列は右の列の赤ペン欄、1 列は段の下)
-  }
-  if (force || isNarrow() !== (isMobileUA || w < 700)) applyProjDefault();
-  if (wide !== h.contains("wide")) document.dispatchEvent(new Event("rmx-wide"));
-  if (location.hash.includes("dbg")) sendDbg(); // 幅が変わるたび (Fold の開閉を含む) 値を残す
-}
-// #dbg 付きで開いた時だけ、幅の判定に使った値をサーバーの state/dbg.jsonl へ送る。Soul は外から覗けないので画面の側から送らせる (2026-11-14)
-function sendDbg() {
-  const vv = window.visualViewport, mq = (q) => matchMedia(q).matches;
-  const v = { inner: [innerWidth, innerHeight], outer: [outerWidth, outerHeight], screen: [screen.width, screen.height], avail: [screen.availWidth, screen.availHeight],
-    vv: vv && [vv.width, vv.height, vv.scale], dpr: devicePixelRatio, zoom: document.documentElement.style.zoom || "", page: pageWidth(), orient: screen.orientation?.type,
-    dw555: mq("(max-device-width: 600px)"), cls: document.documentElement.className };
-  fetch("/dbg", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(v) }).catch(() => {});
-}
-applyWidth(true);
-addEventListener("resize", () => applyWidth());
-// ホバー展開 (どの幅でも): ☰ ＋ ⇆ (#phead) にマウスが乗ったら開き、広がった一覧から出たら閉じる。タッチは対象外 (☰ を押す)
-// (この script は #proj より前にあるので document で受ける)
-document.addEventListener("pointerover", (e) => {
-  const t = e.target instanceof Element ? e.target : null;
-  if (e.pointerType === "mouse" && t?.closest("#phead")) document.body.classList.add("proj-peek");
-  else if (!t?.closest("#proj")) document.body.classList.remove("proj-peek");
-});
-document.documentElement.addEventListener("pointerleave", () => document.body.classList.remove("proj-peek"));
-// チャット欄の開閉。スマホ (mobile UA) は毎回畳んで始める (返事を先に見せる、2026-11-11 user。畳む先は下の帯、2 列の時は出したまま)。PC は細い幅でも覚えた開閉 (既定は開)
-try { document.body.classList.toggle("chat-closed", isMobileUA ? !document.documentElement.classList.contains("split") : localStorage.getItem("rmx.chat.open") === "0"); } catch {}
-// 画面の拡大率 (Ctrl + / - / 0)。Chrome のサイドパネルでは Cmd +/- がタブ側の拡大に取られるので rmv 自身で持つ。localStorage "rmx.zoom" に覚える
-function setPageZoom(z) {
-  z = Math.min(2, Math.max(0.5, Math.round(z * 10) / 10)) || 1;
-  document.documentElement.style.zoom = z === 1 ? "" : z;
-  document.documentElement.style.setProperty("--z", z); // html の zoom は 100dvh にも掛かり、本文が枠より高くなって外側にもスクロールが出ていた (2026-10-31 user、Zen / Chrome とも)
-  try { z === 1 ? localStorage.removeItem("rmx.zoom") : localStorage.setItem("rmx.zoom", z); } catch {}
-  applyWidth();
-}
-try { setPageZoom(+localStorage.getItem("rmx.zoom") || 1); } catch {}
-// スマホ: 高さを実際に見えている範囲 (キーボードと下に置いたアドレスバーを除く) に合わせる。100dvh だけでは下のアドレスバーと赤ペンの送信が重なった
-if (isMobileUA && window.visualViewport) {
-  // キーボードが出て高さが縮んだ後、書いている欄 (赤ペンのひとこと・送信欄) が下の欄の中で隠れていたら見える所へ送る (2026-11-13 user)
-  // html.kbd = キーボードが出ている: 欄に焦点があり、見えている高さがこの幅で見た最大より 120px 以上低い (アドレスバーの出入りは 60px 前後)。
-  // 焦点 (:focus) だけで並びを変えると、送信や 📎 を押す指で焦点が外れた瞬間に並びが動く。高さで見れば、戻るボタンでキーボードだけ閉じた時にも元に戻る
-  // ピンチで拡大すると vv.height は倍率の分だけ縮む。そのまま使うと画面の高さが縮み、下の帯が画面の途中に浮いた (2026-11-15 user)。
-  // 拡大分 (vv.scale) を掛け戻し、キーボードとアドレスバーの分だけを拾う。幅は拡大で動かない innerWidth で見る
-  let maxH = 0, lastW = 0;
-  const fit = () => {
-    const vv = visualViewport;
-    if (innerWidth !== lastW) { lastW = innerWidth; maxH = 0; }
-    document.documentElement.classList.toggle("zoomed", vv.scale > 1.02);
-    const h = vv.height * vv.scale;
-    maxH = Math.max(maxH, h);
-    const typing = !!document.activeElement?.matches?.("textarea, input");
-    document.documentElement.classList.toggle("kbd", h < maxH - 120 && typing);
-    document.documentElement.style.setProperty("--vvh", `${h}px`);
-    requestAnimationFrame(() => { const a = document.activeElement; a?.closest?.("#reply .pin")?.scrollIntoView({ block: "nearest" }); /* 段の下のひとこと欄は 1 行ごと見える所まで返事を寄せる。nearest なので刺した段は欄の上に残り、両方入らない時は欄を優先 */ if (a?.matches?.("textarea, input") && a.closest("#chat")) { a.closest("#tray")?.querySelector(".row")?.scrollIntoView({ block: "nearest" }); a.scrollIntoView({ block: "nearest" }); } }); // 赤ペン欄は欄の下の『コピー / 送信』も見せる (欄だけ送るとボタンがキーボードの裏に残った、2026-11-13 user)。狭くて両方入らない時は書いている欄を優先
-  };
-  visualViewport.addEventListener("resize", fit);
-  fit();
-}
-</script>
+<script>rmvBoot()</script>
 <aside id="proj">
   <div id="phead"><button id="ptoggle" title="プロジェクト列を開く / 畳む">☰</button><button id="newbtn" title="まっさらな Claude Code を herdr の pane で起動する"><span>＋</span><span class="nl">新規セッション</span></button><button id="pside" title="この列を左右どちらに置くか切り替える">⇆</button></div>
   <nav id="plist"></nav>
@@ -137,35 +48,7 @@ if (isMobileUA && window.visualViewport) {
   <div id="tstat"></div>
   <div id="cmedia"></div>
 </aside>
-<script>
-// スマホ: 操作を画面の下端の 1 本 (#dock) に集める。☰ ＋ ◀ ▶ と赤ペン欄 (#tray) を #chat の中へ移し、#chat を下の欄にする (2026-11-13 user)。
-// 押した時の処理は id で付くので、移しても変わらない。mermaid の CDN を待つ module より前に済ませ、読み込み中に並びが跳ねないようにする
-function placeNav() { // ◀ ▶ の置き場: 2 列の時は上の行 (元の場所) / 赤ペン中は赤ペン欄の最下段 / それ以外は下の帯。1 列ではどちらも左端 (帯と赤ペン欄で位置が変わってちぐはぐだった、2026-11-13 user)
-  const $ = (id) => document.getElementById(id), prev = $("prev"), next = $("next"), split = document.documentElement.classList.contains("split");
-  // 送信欄の 1 行目 (送り先・文脈量・▼) は、1 列では最下段のモデル・エフォートと送信の間に置き、帯の送り先と同じ幅・同じ位置にする。開いた帯と同じ場所で閉じられる (上の行まで指を伸ばしていた、2026-11-13 user)
-  const ch = $("chead"), dot = $("ddot"), wait = $("dwait");
-  if (split) { if (ch.parentElement !== $("chat")) $("chat").insertBefore(ch, $("cwhy")); if (dot.parentElement !== $("dto")) { $("dto").prepend(dot); $("dto").append(wait); } }
-  else {
-    if (dot.parentElement !== ch) ch.append(dot, wait);
-    const at = document.body.classList.contains("chat-closed") ? $("dock") : $("cbar");
-    if (ch.parentElement !== at) at.insertBefore(ch, at.id === "dock" ? $("newbtn") : $("csend"));
-  }
-  const to = split ? $("bar") : document.body.classList.contains("pen") ? $("tray").querySelector(".row") : $("dock");
-  if (prev.parentElement === to) return;
-  if (to.id === "bar") { $("pos").before(prev); $("pos").after(next); }
-  else to.prepend(prev, next);
-}
-if (isMobileUA) {
-  const $ = (id) => document.getElementById(id);
-  const dock = Object.assign(document.createElement("div"), { id: "dock" });
-  dock.innerHTML = '<button id="dpen" hidden title="赤ペン欄を開く: 全体へのひとこと・コピー・ピンの一覧 (数字はピンの数)">赤<b></b></button><button id="dsend" hidden title="赤ペンを送る (赤ペン欄の送信と同じ)">送信</button><button id="dto" title="送信欄を開く"><i id="ddot"></i><span id="dname"></span><small id="dwait"></small></button>'; // 赤N は送り先の左 (送り先の位置を送信欄とそろえるため)
-  dock.append($("newbtn"), $("ptoggle")); // ☰ は帯の右端。＋ はその左で、☰ の一覧を開いている間だけ出す (2026-11-13 user)
-  $("chat").prepend(dock);
-  $("chat").append($("tray"));
-  placeNav();
-  new MutationObserver(placeNav).observe(document.body, { attributes: true, attributeFilter: ["class"] }); // 送信欄の開閉 (chat-closed) で送り先の部品を帯 ⇄ 最下段へ移す
-}
-</script>
+<script>buildDock()</script>
 <div id="mmzoom" hidden><button class="zx" title="閉じる (Esc)">×</button><span><b class="hd">ホイール / ピンチ = 拡大縮小 · ドラッグ = 移動 · ダブルクリック = 全体</b><b class="ht">2 本指 = 拡大縮小 · ドラッグ = 移動 · ダブルタップ = 全体 · 左右スワイプ = 前後</b></span><div id="zbar" class="solo"><button class="zp" title="前の画像 (←)">◀</button><button class="zc" title="閉じる (Esc)">✕</button><button class="zn" title="次の画像 (→)">▶</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/marked@14.1.2/lib/marked.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.16/dist/purify.min.js"></script>
