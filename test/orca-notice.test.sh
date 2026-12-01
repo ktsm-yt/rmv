@@ -320,18 +320,37 @@ else: ok({"terminals": f["terminals"]})
                     except Exception as e: check(at + f"書きかけの赤ペンと{who}の新着", False, repr(e))
                     c.close()
             # y = 許可。知らせを開いている間は、別の会話の許可待ちを許可しない (ボタンは押せる)
+            def perm_file(pid): (state / "perm").mkdir(exist_ok=True); (state / "perm/term_b.json").write_text(json.dumps({"id": pid, "tool": "Bash", "detail": "見本", "ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": "term_b"}))
             for pin in ("term_a", None):
-                at = f"送り先の固定{'あり' if pin else 'なし'}: "; scene(); (state / "perm").mkdir(exist_ok=True); (state / "perm/term_b.json").write_text(json.dumps({"id": "perm1", "tool": "Bash", "detail": "見本", "ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": "term_b"}))
+                at = f"送り先の固定{'あり' if pin else 'なし'}: "; scene(); perm_file("perm1")
                 c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); ap = []
                 if pin: c.add_init_script(f"localStorage.setItem('rmx.chat.pin', JSON.stringify({{'': '{pin}'}}))")
                 g.route("**/approve", lambda r: (ap.append(r.request.post_data), r.fulfill(status=200, body="{}"))); g.goto(url)
                 try:
                     g.wait_for_selector("[data-approve]", timeout=12000); g.wait_for_selector("[data-note]", timeout=12000)
                     tap(21); until(has("色はどちらにしますか")); g.wait_for_timeout(2500); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400); n1 = len(ap)
-                    g.locator("[data-approve]").click(); g.wait_for_timeout(400); n2 = len(ap); tap(21); g.wait_for_timeout(2500); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400)
+                    g.locator("[data-approve]").click(); g.wait_for_timeout(400); n2 = len(ap)
+                    perm_file("perm2") # 次の許可待ちが来た形: 押した id は 2 回目を送らない (rmv-b5d) ので、y が効くかは別の id で見る
+                    tap(21); g.wait_for_timeout(2500); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400)
                     check(at + "知らせを開いている間は y で許可せず、行のボタンと、閉じた後の y は効く", (n1, n2, len(ap)) == (0, 1, 2), (n1, n2, len(ap)))
                 except Exception as e: check(at + "y", False, repr(e))
                 c.close(); (state / "perm/term_b.json").unlink()
+            # 許可を押した後の出し方 (rmv-b5d、問い 4-B): すぐ行ごと薄くし、応答の前に描き直しても同じ許可を送り直さない。409 は理由を出して元に戻す
+            scene(); perm_file("perm3"); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); ap, held = [], []
+            g.route("**/approve", lambda r: (ap.append(1), held.append(r))); g.goto(url)
+            ROW = "(() => { const b = document.querySelector('[data-approve]'), r = b?.closest('.trow'); return b && [b.textContent, b.disabled, r.classList.contains('sent'), +getComputedStyle(r).opacity < 1]; })()"
+            try:
+                g.wait_for_selector("[data-approve]", timeout=12000); g.locator("[data-approve]").click(); g.wait_for_timeout(300); s1 = g.evaluate(ROW)
+                g.locator("#tstat .trow.perm span").click(); g.wait_for_timeout(300) # 状態行を押すと #tstat を描き直す (応答はまだ返していない)
+                g.locator("[data-approve]").click(force=True); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400); s2, n = g.evaluate(ROW), len(ap)
+                held[0].fulfill(status=200, body="{}"); g.wait_for_timeout(400); s3 = g.evaluate(ROW)
+                check("許可を押すとすぐ行が薄くなり『許可中…』、応答を待つ間に描き直し・タップ・y をしても送るのは 1 回、200 の後は『許可済み』で押せない", s1 == ["許可中…", True, True, True] and s2 == s1 and n == 1 and s3 == ["許可済み", True, True, True] and len(ap) == 1, (s1, s2, n, s3, len(ap)))
+                g.unroute("**/approve"); ng = []; g.route("**/approve", lambda r: (ng.append(1), r.fulfill(status=409, body="端末で先に答えてあります"))); perm_file("perm4")
+                g.wait_for_selector("[data-approve][data-id='perm4']", timeout=8000); g.locator("[data-approve]").click(); g.wait_for_timeout(400); s4 = g.evaluate(ROW); msg = g.evaluate("cmsg.textContent")
+                g.locator("[data-approve]").click(timeout=2000); g.wait_for_timeout(400)
+                check("許可を断られた時 (409) は理由が出て、行は元の濃さの『許可』に戻り、押し直せる", s4 == ["許可y", False, False, False] and msg == "端末で先に答えてあります" and len(ng) == 2, (s4, msg, len(ng)))
+            except Exception as e: check("許可を押した後の出し方", False, repr(e))
+            c.close(); (state / "perm/term_b.json").unlink()
             # 送れない返事 (Orca の外) を見ている時: 理由の行が消えて下の行が動かない
             scene(); say(1, "dddddddd", "sample-out", "1\\. 端末の外の返事です。"); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); g.goto(url)
             try:

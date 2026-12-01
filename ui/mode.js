@@ -45,11 +45,12 @@ function screenStep(c, ev, mobile) {
       return set({ zoomed: ev.scale > 1.02, kbd: ev.h < ev.maxH - 120 && !!ev.typing });
     case "hidden": return set({ hid: !!ev.hidden }); // 隠れている間は裏で待ちの明滅を止める
     case "chead": // #chead を押した。toggle = 右端の ▼ (#ctoggle)。狭い幅はバー全体 (#chead) が押せる
-      if (mobile && c["chat-closed"]) return set({ "chat-closed": false, "to-open": true }); // スマホ 1 列の帯: どこを押しても送り先の一覧まで開く
-      if (mobile && !ev.toggle) return c.split ? n : set({ "to-open": !c["to-open"] }); // スマホ: 行 = 送り先の一覧の開閉、畳むのは右端の ▼ (2 列の時は一覧も送信欄も出したまま)
+      if (mobile && c["chat-closed"]) return set({ "chat-closed": false, "to-open": false }); // スマホ 1 列の帯: どこを押しても送信欄を開く。一覧は畳んだまま (入力欄と返事を先に見せる、rmv-6pe)
+      if (mobile && !ev.toggle) return set({ "to-open": !c["to-open"] }); // スマホ: 行 = 送り先の一覧の開閉 (2 列も、rmv-9vp)、畳むのは右端の ▼
       if (!c.narrow && !ev.toggle) return n;
       return set({ "chat-closed": !c["chat-closed"], "to-open": false });
-    case "dto": return set({ "chat-closed": false, "to-open": true }); // 下の帯の送り先: 送り先の一覧まで 1 回で開く (2026-11-13 user)
+    case "dto": return set({ "chat-closed": false, "to-open": false }); // 下の帯の送り先: 送信欄を開く (一覧は畳んだまま、chead と同じ。rmv-6pe)
+    case "pick": return mobile && !ev.same ? set({ "to-open": false, ...(!c.split && { "chat-closed": true }) }) : n; // スマホで送り先の一覧から別の会話を選んだ: 1 列は送信欄ごと閉じて返事を見せ、2 列は一覧を畳む (rmv-nw4)。同じ行・PC は何もしない
     case "plist-row": return set({ ...(c.narrow && { "proj-closed": true }), "proj-peek": false }); // 重ねた列を閉じて返事を見せる
     case "ptoggle": return set({ "proj-peek": false, "proj-closed": !c["proj-closed"] }); // ホバーで開いた分は ☰ で閉じる
     case "pside": return set({ "proj-left": !c["proj-left"] }); // スマホかは見ない (スマホは #phead を出さないので押せない)

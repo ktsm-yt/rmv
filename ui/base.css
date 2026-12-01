@@ -99,6 +99,7 @@
   #cchips .chip i.wait, #tstat i.wait { background: #e5a50a; box-shadow: 0 0 0 3px rgb(229 165 10 / .25); }
   #cchips .chip i.perm, #tstat i.perm { background: #e01b24; box-shadow: 0 0 0 3px rgb(224 27 36 / .25); }
   #tstat .trow.perm { color: inherit; font-weight: 700; }
+  #tstat .trow.perm.sent { opacity: .45; } /* 許可を押した後: 行ごと薄くし、ボタンは『許可中…』→『許可済み』で押せない (rmv-b5d、問い 4-B)。断られたら元に戻る */
   #tstat .trow.bot-perm { cursor: default; }
   #tstat .trow.bot-perm span { white-space: normal; overflow-wrap: anywhere; }
   /* Bot の完了・判断待ちの知らせ (未読 = 太字)。同じ文の見えない太字を重ねて場所を取っておき、開いて太字が外れても折り返しと行の高さを変えない */

@@ -71,7 +71,7 @@ test("狭いかが変わった時だけ列の開閉を決め直す (同じ側の
 });
 
 test("2 列 (split) が変わった時だけ送信欄を開閉する", () => {
-  let c = step(boot(360, true), { type: "dto" }, true);
+  let c = step(step(boot(360, true), { type: "dto" }, true), { type: "chead", toggle: false }, true); // 帯の送り先で開き、送り先の行で一覧も開く
   expect(c["to-open"]).toBe(true);
   c = resize(c, 820, true); // Fold を開く
   expect([c.split, c["chat-closed"], c["to-open"]]).toEqual([true, false, false]);
@@ -82,16 +82,26 @@ test("2 列 (split) が変わった時だけ送信欄を開閉する", () => {
 
 test("#chead (送信欄の 1 行目)", () => {
   const one = boot(360, true), two = boot(820, true), pc = boot(1280, false), pcNarrow = boot(650, false);
-  expect(on(step(one, { type: "chead", toggle: false }, true))).toContain("to-open"); // 帯: どこを押しても一覧まで開く
+  expect(on(step(one, { type: "chead", toggle: false }, true))).not.toContain("to-open"); // 帯: どこを押しても送信欄を開き、一覧は畳んだまま (rmv-6pe)
+  expect(step(one, { type: "dto" }, true)["to-open"]).toBe(false);
   expect(step(one, { type: "chead", toggle: false }, true)["chat-closed"]).toBe(false);
-  const open = step(one, { type: "dto" }, true);
-  expect(step(open, { type: "chead", toggle: false }, true)["to-open"]).toBe(false); // 行 = 一覧の開閉
+  const open = step(step(one, { type: "dto" }, true), { type: "chead", toggle: false }, true); // 行 = 一覧の開閉 (▾ で開く)
+  expect(open["to-open"]).toBe(true);
+  expect(step(open, { type: "chead", toggle: false }, true)["to-open"]).toBe(false);
   expect(step(open, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // ▼ = 畳む
-  expect(step(two, { type: "chead", toggle: false }, true)).toEqual(two); // 2 列の行は何もしない
+  expect(on(step(two, { type: "chead", toggle: false }, true))).toEqual([...on(two), "to-open"].sort()); // 2 列の行も一覧を開く (rmv-9vp)
   expect(step(two, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // 2 列で隠れた ▼ を JS で押すと split + chat-closed (排他は強制しない)
   expect(step(pc, { type: "chead", toggle: false }, false)).toEqual(pc); // 広い PC は ▼ だけ
   expect(step(pc, { type: "chead", toggle: true }, false)["chat-closed"]).toBe(true);
   expect(step(pcNarrow, { type: "chead", toggle: false }, false)["chat-closed"]).toBe(true); // 狭い PC はバー全体
+});
+
+test("送り先の一覧から会話を選ぶ (pick、rmv-nw4)", () => {
+  const one = step(step(boot(360, true), { type: "dto" }, true), { type: "chead", toggle: false }, true), two = step(boot(820, true), { type: "chead", toggle: false }, true);
+  expect([step(one, { type: "pick", same: false }, true)].map((c) => [c["chat-closed"], c["to-open"]])[0]).toEqual([true, false]); // 1 列: 送信欄ごと閉じて返事を見せる
+  expect([step(two, { type: "pick", same: false }, true)].map((c) => [c["chat-closed"], c["to-open"]])[0]).toEqual([false, false]); // 2 列: 一覧を畳むだけ
+  expect(step(one, { type: "pick", same: true }, true)).toEqual(one); // 今の固定先の行をもう一度: 何もしない (全文の開閉だけ)
+  for (const w of [1280, 650]) { const pc = boot(w, false); expect(step(pc, { type: "pick", same: false }, false)).toEqual(pc); } // PC は変わらない
 });
 
 test("プロジェクトの列", () => {
@@ -118,7 +128,7 @@ test("プロジェクトの列", () => {
 });
 
 test("スマホの戻る・ピン・赤ペン欄", () => {
-  const open = step(boot(360, true), { type: "dto" }, true);
+  const open = step(step(boot(360, true), { type: "dto" }, true), { type: "chead", toggle: false }, true);
   expect(on(step(open, { type: "back-chat" }, true))).toContain("chat-closed");
   expect(step(open, { type: "back-chat" }, true)["to-open"]).toBe(false);
   expect(step(step(open, { type: "ptoggle" }, true), { type: "back-proj" }, true)["proj-closed"]).toBe(true);

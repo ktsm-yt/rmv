@@ -72,7 +72,7 @@
 | R-053 | 読んでいる途中・入力中でも、表示中と同じセッションの新着には切り替える | index.html:2746 `poll` (`sameSess`) | 画面 | viewer-scroll.test.sh | なし |
 | R-054 | 配っている index.html が新しくなったら画面を読み直す。赤ペンの下書き中は読み直さない | index.html:2720 `poll` (`x-rmv-page`) | 画面 | なし | なし |
 | R-055 | 選択中の chip が見えるよう、chip の帯だけを横に動かす (本文を縦に動かさない) | index.html:2521 `renderChips` | 画面 | なし | なし |
-| R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。『追従』は最新に戻す | index.html:2245 `pickChip` / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh | なし |
+| R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。上の『最新』は送り先の固定を外して最新に戻す (『追従』の行は v0.34.0 で無くした) | ui/chat.js `pickChip` / ui/nav.js `#chips` の click / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh / codex-chat.test.sh | なし |
 | R-057 | 送り先の固定は repo ごとに覚える (`rmx.chat.pin`)。固定先の端末の行が全部 live でなければ固定を無視して追従に戻す。Codex の行と、今のモードの Bot の行の固定は残す | index.html:1996 `chatPin` | 画面 | akapen.test.sh | 試験は index.html に処理があるかの文字列検査 |
 | R-058 | チャット欄は送った文の履歴を持たない。送信は `focus: false` で、端末タブへ切り替えず画面に留まる | index.html:1982 (`chat` / `ctext` / `csend`) / docs/dev-notes.md:11 | 画面 | akapen.test.sh | なし |
 | R-059 | チャット欄の入力は文字量で上へ伸びる (最小 10 行・最大 60vh)。掴んで伸ばす角は出さず、maxlength も付けない | index.html:134 `#ctext` / docs/dev-notes.md:32 | 画面 | akapen.test.sh | なし |
