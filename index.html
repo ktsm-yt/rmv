@@ -1044,7 +1044,7 @@ const isMainBot = (e) => !!e?.bot && !e.agent; // 窓口役の Bot (RMV_MAIN_BOT
 const canOf = (e) => e.can ?? { send: !!(e.terminal || e.codex), keys: !e.codex, images: !e.codex, media: !e.codex, model: !e.codex && !e.bot, commands: !e.codex && !e.bot, alive: !e.codex && !e.bot };
 // 窓口役の Bot は会話がいくつあっても Bot ごとに 1 個 (一番新しい会話) だけ出す。es は新しい順
 const mainBots = (es) => es.filter((e, i) => isMainBot(e) && es.findIndex((x) => isMainBot(x) && x.bot === e.bot) === i);
-const agentTag = (e) => (e?.bot ? `${e.agent ? "🤖 " : ""}${e.bot}: ` : e?.agent ? `🤖 ${String(e.agent.type ?? "").split(":").pop() || "agent"}: ` : e?.codex ? "Codex: " : ""); // "claude-code-harness:worker" → "🤖 worker: "
+const agentTag = (e) => (e?.bot ? `${e.agent ? "🤖 " : ""}${e.bot}: ` : e?.agent ? ((t) => t === "worker" ? "Agent: " : `🤖 ${t || "agent"}: `)(String(e.agent.type ?? "").split(":").pop()) : e?.codex ? "Codex: " : ""); // "claude-code-harness:worker" / Orca の作業役 → "Agent: "、他の種類は "🤖 Explore: " のまま
 // ponytail: repo の照合は cwd basename の完全一致 (大文字小文字は無視) だけ。上限 = 1 repo ずつ切り替えて見る用途。
 // bots = 窓口役の Bot は repo で絞っても通す (札・送り先の一覧と、Bot の会話を選んでいる時の表示。許可待ちの行と同じく絞り込みに関係なく出す。『最新』の追従には混ぜない)
 const inRepo = (es, bots = false) => es.filter((e) => inMode(e) && (!REPO || (bots && isMainBot(e)) || e.repo.toLowerCase() === REPO.toLowerCase()));
