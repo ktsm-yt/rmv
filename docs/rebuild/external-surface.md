@@ -33,7 +33,7 @@
 | 起動し直しの間 | 終了を決めた後の POST は 503 `restarting` | server.ts:1079-1087 |
 | CORS | `/ext/*` だけ、許可した origin にだけ `access-control-allow-origin` を返す。他の口は付けない (Web ページから応答を読めない) | server.ts:1118-1125 |
 
-表の行 = fetch の中の `pathname` の比較 1 行ずつ (29 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 28 種)。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
+表の行 = fetch の中の `pathname` の比較 1 行ずつ (30 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 29 種)。30 は段 1 (item 209) で足した口で、出どころの行は足した後の server.ts。1〜29 の行は足す前の値。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
 
 受け口の振り分けは server.ts の fetch の中だけ (core.ts・peer-*.ts・terminal.ts・screen.ts に `pathname` `req.url` は 0 件。`Bun.serve` は server.ts に 1 つ)。
 
@@ -45,7 +45,7 @@
 | 2 | `/favicon.png` | 指定なし | アイコン | 画面 | なし | あり | server.ts:1097 |
 | 3 | `/font/mono` | 指定なし | 等幅フォント (`RMV_MONO_FONT`)。無ければ 404 | 画面 (`@font-face`) | なし | あり | server.ts:1098 |
 | 4 | `/fragment` | 指定なし | state/latest.html の本文 (末尾の `話題:` を除く)、`last-modified` 付き | 画面 | なし | あり | server.ts:1102 |
-| 5 | `/history` | 指定なし | 一覧の JSON。`?repo=` で絞る。要求ヘッダ `x-rmv-notices` がある時だけ知らせの行を足す。応答ヘッダ `x-rmv-live` (`ok`/`unknown`)・`x-rmv-page` (index.html の版) | 画面 (2 秒ごと) | なし | あり | server.ts:1107, history() server.ts:202 |
+| 5 | `/history` | 指定なし | 一覧の JSON。`?repo=` で絞る。要求ヘッダ `x-rmv-notices` がある時だけ知らせの行を足す。応答ヘッダ `x-rmv-live` (`ok`/`unknown`)・`x-rmv-page` (画面の版 = index.html と ui/ 直下の部品の更新時刻の最大。在るファイルだけ比べる) | 画面 (2 秒ごと) | なし | あり | server.ts:1107, history() server.ts:202 |
 | 6 | `/sessions` | 指定なし | 稼働中の本体の会話を session ごとに 1 行 `{sid, session, name, cwd, label, head, title, status, ts, live, deliverable}`。確かめられた Codex の pane は `agent: "codex"` 付きで足す。`prompt` は出さない。応答ヘッダ `x-rmv-live` | rmp の受信箱・rmp の拡張機能 (サイドパネルが `session` を `?s=` に使う)・repo 外の自動の利用者 | なし (CORS なし) | あり | server.ts:1112, sessions() server.ts:247 |
 | 7 | `/ext/*` | OPTIONS | 事前確認に 204 (`allow-methods: POST`) | rmp の拡張機能 | Origin が `EXT_ORIGINS` | あり | server.ts:1114-1119 |
 | 8 | `/ext/deliver` | POST | 本文 `{sid, ticket}` だけ。端末へ `/rmp <ticket>` + Enter を打つ。Codex の会話は `codex queue` に積む。200 `{ok, via}` (`via` = `herdr`/`orca`/`codex`)。他の `/ext/*`・他の method は 404 | rmp の拡張機能 (`{}` を送って 400 が返るかで opt-in を探る) | Origin が `EXT_ORIGINS`。本文のキーは sid・ticket だけ | あり | server.ts:1120, extDeliver() server.ts:602 |
@@ -70,6 +70,7 @@
 | 27 | `/keys` | 指定なし | 数字キーの上書き (config.json の `keys` があればそれだけ、無ければ state/keys.json、どちらも無ければ `{}`) | 画面 | なし | あり | server.ts:1151 |
 | 28 | `/file` | 指定なし | `?p=<絶対パス>` のファイルを返す。html・htm・svg は `content-security-policy: sandbox allow-scripts` | 画面 (返事の中のリンク)・rmp の受信箱 (`127.0.0.1:4310/file?p=` の URL をファイルとして扱う) | 置き場 (`FILE_ROOTS`) と拡張子 (`FILE_EXT`)、`..` 不可 | あり | server.ts:1152, file() server.ts:274 |
 | 29 | `/history/<name>` | 指定なし (Codex の pane の行だけ GET) | 1 件の本文。`<name>` の形で分かれる: `codex-pane-…` / 知らせ (`botitem-…`) / 窓口役の仮の行 (`mainbot-…`) / `asking-<session>.md` (依頼文) / 普通の .md | 画面 | `name` は `NAME` (`^[\w.-]+\.md$`) | あり | server.ts:1153-1166 |
+| 30 | `/ui/<名前>` | 指定なし | 画面の部品。ui/ 直下で名前が `^[a-z0-9-]+\.(css\|js\|mjs)$` に合うファイルだけ返す (`no-store`、.css は `text/css`、.js・.mjs は `text/javascript`)。ほかの名前・無いファイル・ui/ の外は 404 | 画面 | 名前の形 (`/` と `..` を含められない) | あり (test/ui-parts.test.sh) | server.ts:1105-1109, UI_PART server.ts:1081, pageVersion() server.ts:1084 |
 
 `/history` の 1 行の項目。動いている rmv の応答 (1 回の見本、311 行、Codex の行と知らせの行は 0 件) に出た物: `name codex bot prompt ts cwd label repo head end topic askFrom next sid side terminal live session perm agent title status lastOutputAt bg asking can peer delivery`。コードで足される物: Codex の pane の行の `codexPane` `replyTurn` (server.ts:221)、窓口役の仮の行の `mainbotSlot` (peer-orca-bot.ts:301)、知らせの行の `notice: {kind, number, seen, session}` (`x-rmv-notices` 付きの時だけ、peer-orca-bot.ts:145)。行の名前の形は 6 種 (返事の .md・`asking-…`・`codex-pane-…`・`botperm-<session>.md` (Bot の許可待ち、server.ts:209)・`mainbot-…`・`botitem-…`)。dev-notes は『`codex` `codexPane` `bot` `terminal` の欄は消さない (古い画面や他の道具が読む)』と書いている。
 
