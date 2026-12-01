@@ -59,7 +59,7 @@ ROWS = """(t) => [...document.querySelector(t).tBodies[0].rows].map((r) => {
   const [k, ti, ...rest] = [...r.cells], tier = rest.at(-2), why = rest.at(-1), vals = rest.slice(0, -2), b = (e) => e.getBoundingClientRect();
   const mid = (e) => (b(e).top + b(e).bottom) / 2, head = Math.max(...[k, ti, why, tier].map((e) => b(e).bottom)), tops = vals.map((v) => b(v).top);
   return { line1: [k, why, tier].every((e) => Math.abs(mid(e) - mid(ti)) <= 4) && b(why).left >= b(ti).right - 1 && b(tier).left >= b(why).right - 1,
-    vals: vals.every((v) => v.checkVisibility() && b(v).top >= head - 1), oneRow: Math.max(...tops) - Math.min(...tops) <= 4, next: Math.min(...tops) - head <= 6,
+    vals: vals.every((v) => v.checkVisibility() && b(v).top >= head - 1), oneRow: Math.max(...tops) - Math.min(...tops) <= 4, next: Math.min(...tops) - head <= 6 && [k, ti, why, tier].every((e) => b(e).bottom <= Math.min(...tops) + 1),
     tierRight: b(r).right - b(tier).right <= 14, tierOnTitle: Math.abs(mid(tier) - mid(ti)) <= 4, whyBelow: b(why).top >= b(ti).bottom - 1 && b(why).width >= b(r).width * 0.7, inside: b(r).right <= b(r.closest('.tbl')).right + 0.5 && b(why).right <= b(r).right, h: Math.round(b(r).height) }; })"""
 HEIGHT = "(t) => Math.round(document.querySelector(t).closest('.tbl').getBoundingClientRect().height)"
 def page(b, w, h, mobile):
