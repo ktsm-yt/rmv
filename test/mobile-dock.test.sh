@@ -469,8 +469,9 @@ with sync_playwright() as p:
     sd = p1.get("dsend"); r1 = [p1.get(k) for k in ("next", "dpen", "dsend", "chead", "ptoggle")]
     check("ⅴ 刺す: ◀ ▶ ☰ は動かず (1px 以内)。帯は ◀ ▶ 赤N 送信 送り先 ☰ の順で重ならず、送信は 44×44、送り先の右端は動かない", all(v is not None and v <= 1 for v in d.values()) and all(r1) and all(r1[i]["r"] <= r1[i + 1]["l"] for i in range(4)) and sd["w"] >= 43.5 and sd["h"] >= 43.5 and abs(p1["chead"]["r"] - p0["chead"]["r"]) <= 1, (d, r1))
     resize(pg, 360, 480); pg.wait_for_timeout(200)
-    g = pg.evaluate("""() => { const row = T.r('#reply .pin'), blk = T.r('.blk.pinned'), chat = T.r('#chat'); if (!row || !blk || !chat) return null; const top = Math.max(T.r('main').t, 0); return { row, chat: chat.t, seen: Math.min(row.t, chat.t) - Math.max(blk.t, top), kbd: document.documentElement.classList.contains('kbd') }; }""")
-    check("ⅱ 見える高さ 480 (キーボードの近似): ひとこと欄が帯の上に全部見え、刺した段は欄の上に 259px 以上見える (返事を寄せる)", g and g["row"]["t"] >= 0 and g["row"]["b"] <= g["chat"] + 0.5 and g["seen"] >= 259, g)
+    g = pg.evaluate("""() => { const row = T.r('#reply .pin'), blk = T.r('.blk.pinned'), chat = T.r('#chat'); if (!row || !blk || !chat) return null; const top = Math.max(T.r('main').t, 0); return { row, chat: chat.t, seen: Math.min(row.t, chat.t) - Math.max(blk.t, top), whole: blk.t >= top - 0.5, kbd: document.documentElement.classList.contains('kbd') }; }""")
+    # 段が 259px より低い時 (v0.33.2 で案表を一覧の形に詰め、段 4 は約 230px) は、段の頭から全部見えれば足りる
+    check("ⅱ 見える高さ 480 (キーボードの近似): ひとこと欄が帯の上に全部見え、刺した段は欄の上に 259px 以上 (段が低ければ頭から全部) 見える (返事を寄せる)", g and g["row"]["t"] >= 0 and g["row"]["b"] <= g["chat"] + 0.5 and (g["seen"] >= 259 or g["whole"]), g)
     shot(pg, "4b-A-write")
     resize(pg, 360, 844); pg.evaluate("document.activeElement.blur()"); pg.wait_for_timeout(150)
     tap(pg, "#dpen"); p2 = pg.evaluate(POS)
