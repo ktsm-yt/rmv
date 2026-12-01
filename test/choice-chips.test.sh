@@ -24,6 +24,17 @@ entry() { # entry <時刻 HHMMSS> <session> : 本文は stdin
   printf '{"cwd":"/tmp/rmv-choice","session_id":"%s","ts":"2026-12-01T%s:%s:%s+09:00","name":"%s","terminal":"term_a","agent_kind":"claude"}\n' \
     "$2" "${1:0:2}" "${1:2:2}" "${1:4:2}" "$(basename "$md")" > "${md%.md}.json"
 }
+entry 100000 cccccccc <<'MD'
+1\. 括弧つきの見出しの返事です。
+
+**残タスク** (user にしてもらう作業)
+ⅰ 置き場: 手元 / 共有
+
+**決めること** (user がすべき意思決定)
+ⅰ 短い: はい / いいえ
+
+終了: NG (返事待ち: 決めること 1 つ)
+MD
 entry 110000 bbbbbbbb <<'MD'
 1\. 一つ前の返事です。
 MD
@@ -167,15 +178,15 @@ with sync_playwright() as p:
     cap(pg, "もう一度 3-C を選び、『＋ ひとこと』を押した時だけ欄が開く。")
     chip(pg, C).click(); pg.wait_for_timeout(300)
     pg.locator(ADD).click(); pg.wait_for_timeout(300)
-    check("入口を押す → ひとことの欄が出て、そこに焦点・字は札の字のまま", pg.evaluate(OPEN) and pg.evaluate(f"document.activeElement === {FIELD}") and pg.evaluate(f"{FIELD}?.value") == C, [pg.evaluate(OPEN), pg.evaluate("document.activeElement?.tagName"), pg.evaluate(f"{FIELD}?.value")])
+    check("入口を押す → ひとことの欄が出て、そこに焦点・欄は空 (札の字を入れない)", pg.evaluate(OPEN) and pg.evaluate(f"document.activeElement === {FIELD}") and pg.evaluate(f"{FIELD}?.value") == "", [pg.evaluate(OPEN), pg.evaluate("document.activeElement?.tagName"), pg.evaluate(f"{FIELD}?.value")])
     check("入口は開いた後も同じ位置で押せる (開いた印 aria-pressed=true)", pg.evaluate(BOX, ROW) == before and pg.locator(ADD).get_attribute("aria-pressed") == "true", [before, pg.evaluate(BOX, ROW)])
     cap(pg, "欄に文字を足す。")
     pg.keyboard.type(" 足した字", delay=60 if shots else 0); pg.wait_for_timeout(200)
-    check("選んだ上で字を足せる (後ろに足す)", pg.evaluate(f"{FIELD}?.value") == f"{C} 足した字", pg.evaluate(f"{FIELD}?.value"))
+    check("選んだ上で字を足せる (欄には打った字だけ)", pg.evaluate(f"{FIELD}?.value") == " 足した字", pg.evaluate(f"{FIELD}?.value"))
     pg.evaluate("document.activeElement.blur()")
     pg.keyboard.press("ArrowLeft"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('一つ前の返事')")
     pg.keyboard.press("ArrowRight"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('決めること')"); pg.wait_for_timeout(300)
-    check("← → で別の返事へ行って戻っても、3-C の印と開いた欄の字が残る", pg.evaluate(ON) == [C] and pg.evaluate(OPEN) and pg.evaluate(f"{FIELD}?.value") == f"{C} 足した字", [pg.evaluate(ON), pg.evaluate(OPEN), pg.evaluate(f"{FIELD}?.value")])
+    check("← → で別の返事へ行って戻っても、3-C の印と開いた欄の字が残る", pg.evaluate(ON) == [C] and pg.evaluate(OPEN) and pg.evaluate(f"{FIELD}?.value") == " 足した字", [pg.evaluate(ON), pg.evaluate(OPEN), pg.evaluate(f"{FIELD}?.value")])
     pg.locator(ADD).click(); pg.wait_for_timeout(300)
     check("字を足した後に入口をもう一度 → 欄は畳まず、欄に焦点が戻る (見えない字を送らない)", pg.evaluate(OPEN) and pg.evaluate(f"document.activeElement === {FIELD}"), [pg.evaluate(OPEN), pg.evaluate("document.activeElement?.tagName")])
     pg.evaluate("document.activeElement.blur()")
@@ -197,7 +208,7 @@ with sync_playwright() as p:
     # 頭を手で直した後に別の札: 消さずに頭へ足す / 同じ札を押し直す: 頭だけ消し、字も写真も無ければピンを外す
     pg.evaluate(f"(() => {{ const f = {FIELD}; f.value = 'やっぱり'; f.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()")
     chip(pg, D).click(); pg.wait_for_timeout(200)
-    check("頭を手で直した後に別の札 → 打った字は消さず、札の字 + 空白を頭に足す", pg.evaluate(f"{FIELD}?.value") == f"{D} やっぱり" and pg.evaluate(ON) == [D], pg.evaluate(f"{FIELD}?.value"))
+    check("字を打った後に別の札 → 欄の字はそのまま、印が 3-D に", pg.evaluate(f"{FIELD}?.value") == "やっぱり" and pg.evaluate(ON) == [D], pg.evaluate(f"{FIELD}?.value"))
     chip(pg, D).click(); pg.wait_for_timeout(200)
     check("同じ札をもう一度 → 札の字だけ消え、打った字が残るのでピンも残る", pg.evaluate(f"{FIELD}?.value") == "やっぱり" and pg.evaluate(ON) == [] and pg.locator(f"{ROW}.pinned").count() == 1, pg.evaluate(f"{FIELD}?.value"))
     pg.evaluate(f"(() => {{ const f = {FIELD}; f.value = ''; f.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()")
@@ -223,6 +234,20 @@ with sync_playwright() as p:
     pg.locator("#copy").click(); pg.wait_for_timeout(200)
     copied = pg.evaluate("navigator.clipboard.readText()")
     check("短い行の引用に入口の字が混ざらない: 『決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい』", copied.split("\n")[-1] == "決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい", copied)
+    close()
+    # ---- 括弧つきの見出し (『**決めること** (user がすべき意思決定)』) の返事 ----
+    pg, sends, close = ctx(b, "paren", viewport={"width": 1400, "height": 900}, permissions=["clipboard-read", "clipboard-write"])
+    pg.keyboard.press("ArrowLeft"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('一つ前の返事')")
+    pg.keyboard.press("ArrowLeft"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('括弧つきの見出し')"); pg.wait_for_timeout(300)
+    check("括弧つきの見出し: 段の区切りになり (残タスク・決めること)、札は『決めること』の ⅰ だけ、見出しの行に括弧の説明が残る",
+          pg.evaluate("[...document.querySelectorAll('#reply .blk.nonum')].map((b) => b.dataset.label)") == ["残タスク", "決めること"]
+          and pg.evaluate("[...document.querySelectorAll('#reply .choice')].map((c) => c.closest('[data-anchor]').dataset.anchor + ':' + c.dataset.c)") == ["決めること-ⅰ:はい", "決めること-ⅰ:いいえ"]
+          and pg.evaluate("document.querySelector('#reply [data-label=\"決めること\"] .ln.head').textContent") == "決めること (user がすべき意思決定)",
+          [pg.evaluate("[...document.querySelectorAll('#reply .blk')].map((b) => b.dataset.label ?? b.querySelector('.num').textContent)"), pg.evaluate("[...document.querySelectorAll('#reply .choice')].map((c) => c.dataset.c)")])
+    pg.locator('#reply [data-anchor="決めること-ⅰ"] .choice[data-c="はい"]').click(); pg.wait_for_timeout(200)
+    pg.locator("#copy").click(); pg.wait_for_timeout(200)
+    copied = pg.evaluate("navigator.clipboard.readText()")
+    check("括弧つきの見出し: 札を押した印が『決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい』", copied.split("\n")[1:] == ["決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい"], copied)
     close()
     # ---- スマホ (1 列): 札を押す → そのまま帯の送信で送る ----
     MOB = dict(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True)

@@ -112,6 +112,9 @@ function splitChoices(t) {
   return choices.length < 2 ? null : { head: t.slice(0, t.length - s.length + i + 2), choices };
 }
 const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span class="choices">${ch.choices.map((c, i) => `<button type="button" class="choice${c.rec ? " rec" : ""}" data-c="${esc(c.text)}" style="grid-row:${i + 1}">${esc(c.text)}${c.rec ? '<span class="rs"> (推奨)</span>' : ""}</button>${c.sep ? `<span class="sep">${esc(c.sep)}</span>` : ""}`).join("")}<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span>`;
+// 行頭の 🔴🟡🟢 (段の左の帯の色を決める丸) を span.pd に包む。帯と同じ色の丸は CSS で見せない (reply.css)。textContent には残す (引用・読み上げの字は今と同じ)
+// 帯と違う色の丸 (1 つの段に 🔴 と 🟢 の行がある時の 🟢) は帯に出ないので見せたまま
+const priLead = (md) => { const p = PRI.find(([e]) => md.startsWith(e)); return p ? `<span class="pd" data-c="${p[1]}">${p[0]}</span>${marked.parseInline(md.slice(p[0].length))}` : marked.parseInline(md); };
 function renderLowLoad(md) {
   const lines = md.replace(/\r\n?/g, "\n").split("\n");
   const blocks = [];
@@ -143,22 +146,24 @@ function renderLowLoad(md) {
     // 行頭 "A:" / "A：" (英大文字 1 字 + コロン) の段も番号段落と同じく独立したピン対象にする (表の下の 案 A〜D の理由段が直前の "3." に吸収されていた)
     const m = ind === 0 && (raw.match(/^(\d+)\\?\.\s+(.*)$/) ?? raw.match(/^([A-Z])[:：]\s*(.*)$/));
     // 太字だけの行・# 見出しも段の区切りにする (番号段落を使わない返事でも段ごとにピンが付く)
-    const h = !m && ind === 0 && (t.match(/^\*\*(.+)\*\*$/) ?? t.match(/^#{1,6}\s+(.+)$/));
+    // 『**決めること** (user がすべき意思決定)』のように、決めること・残タスクの太字の後ろに括弧の説明が続く行も同じ段の区切りにする (出力スタイルの雛形がこの形で、札が出ない返事があった)
+    const hp = !m && ind === 0 && t.match(/^\*\*(決めること|残タスク)\*\*\s+[(（].*[)）]$/);
+    const h = !m && ind === 0 && (t.match(/^\*\*(.+)\*\*$/) ?? hp ?? t.match(/^#{1,6}\s+(.+)$/));
     // パスだけの行 (「ⅱ /b.png」等) が画像の直後に続いたら、行を出さずに前の格子へ足す (画像 1・2・3 を 1 つの格子に)
     const pathOnly = media.length && !t.replace(RAWPATH, "").replace(ROMAN, "").trim();
     const last = cur?.html.at(-1) ?? "";
     if (!m && !h && pathOnly && last.startsWith('<div class="media">')) { cur.html[cur.html.length - 1] = last.replace(/<\/div>$/, mediaHTML(media).slice('<div class="media">'.length)); continue; }
-    if (m) { open(m[1]); if (m[2].trim()) push(`<div class="ln head">${marked.parseInline(linkPaths(m[2]).md)}</div>`); }
+    if (m) { open(m[1]); if (m[2].trim()) push(`<div class="ln head">${priLead(linkPaths(m[2]).md)}</div>`); }
     else if (h) {
       const s = h[1].replace(/\*\*/g, "").trim();
       open(null, s.match(/^\d+(?:-[ⅰ-ⅿ]+)*(?=\s|$)/)?.[0] ?? cut(s, 12)); // "3-ⅴ 🟢 ui-design" → 3-ⅴ
-      push(`<div class="ln head">${marked.parseInline(linkPaths(h[1]).md)}</div>`);
+      push(`<div class="ln head">${marked.parseInline(linkPaths(h === hp ? t : h[1]).md)}</div>`); // 括弧の説明は見出しの行に残す
     }
     else {
       const letter = t.match(LETTER_ITEM);
       const item = t.match(ROMAN)?.[0] ?? letter?.[1] ?? letter?.[2];
       const ch = ROMAN.test(t) && !cur?.num && cur?.label === "決めること" && splitChoices(t); // 札は『決めること』の段の ⅰ〜 の行だけ (残タスク・番号段落・英字の項目は今のまま)
-      push(`<div class="ln${item ? " item" : ""}"${item ? ` data-item="${item}"` : ""} style="--ind:${ind}">${ch ? choicesHTML(ch) : marked.parseInline(lt)}</div>`);
+      push(`<div class="ln${item ? " item" : ""}"${item ? ` data-item="${item}"` : ""} style="--ind:${ind}">${ch ? choicesHTML(ch) : item ? marked.parseInline(lt) : priLead(lt)}</div>`);
     }
     if (!h && media.length) push(mediaHTML(media)); // .ln 行の直後に出す。見出し・表・フェンスは対象外
     const lead = m ? m[2].trim() : t; // "1. 🔴 …" の段見出しも拾う
