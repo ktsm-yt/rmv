@@ -1,0 +1,419 @@
+# 土台の型 3 枚 (段 0 の下書き)
+
+基点: 444395d (2026-12-01 の main)。行番号はこの時点。
+
+作り替え (方向 B) の土台になる型を 3 枚、TypeScript の型で下書きする。**どれも下書きで、決めていない。** 名前・形・分け方は user と決める。動くコードには型を足していない。
+
+- (a) 出来事の型: hook とつなぎ役が今 `state/` に書いている物を、出来事の列として書き直した形
+- (b) 一覧の行の型: 今の `/history` の 1 行の全部の項目と、行をまとめる鍵の決まり
+- (c) つなぎ役の口の型: server.ts が peer-*.ts から読み込む名前 54 個を『見つける / 状態 / 届ける / できること』に仕分けた表と、口の下書き
+
+index.html は他の作業で行が動くので、関数名を添える。
+
+---
+
+## (a) 出来事の型
+
+### a-1. 今の姿: 誰が state/ に何を書くか
+
+`<key>` = 行のまとめ目印 (hooks/stop-to-fragment.py の `session_key` = core.ts の `sessionKey`。(b) の b-3)。`<ts>` = ローカル時刻 `YYYYMMDDTHHMMSS` + ミリ秒 3 桁。
+
+| 書き手 (起きる時) | 書くファイル | 項目 | いつ書く / いつ消す・上書き |
+|---|---|---|---|
+| stop-to-fragment.py (Claude の Stop) | `history/<ts>-<sid 先頭 8>.md` (本文) + 同名 `.json` | cwd, session_id, ts, name, terminal, herdr_pane, herdr_socket, herdr_label, herdr_tab, session_title (取れた時), prompt (依頼文のファイルがあり待機中でない時) | 本体の返事のたび (stop-to-fragment.py:340-358)。ただし Orca の端末か herdr の pane に居る時だけ (どちらも無く Bot でもなければ何も書かない、:333-336)。prune で 200 件を超えた古い順に消す (:89) |
+| 同上 | `latest.html` (本文) / `latest.json` (上と同じ meta) | 同上 | 本体の返事のたびに上書き (:375-377) |
+| 同上 | `bg/<key>.json` | tasks [{id, type, description}], ts, session_id | Stop のたび。running の物が無ければ消す。24 時間より古いファイルは消す (:269-296) |
+| 同上 | `prompt/<key>.json` を消す | — | 本体の返事を保存する時に読んで meta.prompt に移し、消す (:348-358) |
+| stop-to-fragment.py (SubagentStop) | `history/<ts>-<sid 先頭 8>.md` + `.json` | 本体と同じ meta から session_title・prompt を除き、agent {type, id} を足す。session_id は親の会話の物。cwd は一時 worktree を親の repo に寄せる。本文は 4000 字まで | agent_type のある SubagentStop のたび (:306-343)。latest.* と bg は触らない |
+| stop-to-fragment.py (Bot の Stop) | `history/<ts>-<sid 先頭 8>-bot.md` + `.json` | 本体と同じ meta + orca_bot {id, name, chat, home}。cwd は Bot の置き場に置き換える。terminal・herdr_* は null | Orca の Bot の会話 (端末も pane も無く、Bot の置き場が 1 つに決まる) の返事のたび (:332-371)。prune は Bot 100 件 + Bot ごと 5 件 (:94-99)。最後の行が `NO_REPLY` なら記録せず依頼文のファイルだけ消す (:349-351) |
+| prompt-state.py (UserPromptSubmit) | `prompt/<key>.json` | prompt, ts, session_id, cwd, terminal, herdr_pane, herdr_socket, herdr_label, herdr_tab, orca_bot (端末も pane も無い Bot の時だけ) | 依頼のたびに上書き (prompt-state.py:47-58)。自動の通知と対話でない会話は書かない。返事の保存で消える |
+| session-wait.py (SessionStart) | `prompt/<key>.json` | prompt (""), waiting (true), ts, session_id, cwd, terminal, herdr_pane, herdr_socket | `source=startup` の時だけ (session-wait.py:47-60)。端末も pane も無ければ書かない。依頼で上書き・返事で消える。24 時間を過ぎた待機中は起動のたびに消す (:34-42) |
+| perm-state.py (PermissionRequest) | `perm/<key>.json` | id (8 桁), tool, detail (120 字), ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id, orca_bot (端末も pane も無い Bot の時だけ) | 許可ダイアログのたび (perm-state.py:73-86)。対話でない会話は書かない |
+| perm-state.py (PostToolUse / Stop / UserPromptSubmit ほか) | `perm/<key>.json` を消す | — | UserPromptSubmit は無条件に消す。ほかは記録の agent_id と同じ時だけ消す (:57-70) |
+| codex-stop.py (Codex の Stop) | `history/<ts(マイクロ秒)>-<thread>-<乱数>.md` + `.json` | cwd, session_id (= thread), ts, name, terminal (null), herdr_pane (null), herdr_socket (null), herdr_label (null), herdr_tab (null), agent_kind ("codex") | 対話の会話 (rollout の 1 行目で確かめる) の返事のたび (codex-stop.py:39-57)。prune は Claude と同じ |
+| peer-generic.ts `peerReply` (POST /peer/<名前>/reply) | `history/<ts>-peer.<名前>.<id>-bot.md` + `.json` | ts, peer {name, chat, id} | 合言葉の合う返事のたび (peer-generic.ts:64-77)。同じ id の記録が今あれば書かない。prune は呼ばない |
+| peer-orca-bot.ts | `notice-seen.json` / `send.jsonl` | {since, seen {uid: 鍵}} / 送った記録 | Bot の返事は書かない (書くのは stop-to-fragment.py)。知らせを開いた時 (peer-orca-bot.ts:162-174) と送った時 (:226) |
+
+`state/` に書くが出来事の型の外に置く物 (server とつなぎ役の作業記録): `send.jsonl`・`perm-orphan.jsonl`・`paste/`・`side.json`・`side-sids.txt`・`orca-workers.json`・`notice-seen.json`・`dbg.jsonl`・`config.last-good.json`。`ctx/<sid>.json` は statusline が書く (rmv の外)。
+
+### a-2. 出来事の型 (下書き)
+
+```ts
+// 下書き。決めていない。
+
+/** 会話の鍵 (第一の単位)。相手ごとに出どころが違う */
+type ConversationId =
+  | { by: "claude"; sessionId: string }               // Claude Code の session_id
+  | { by: "codex"; thread: string }                    // Codex の thread (hook の session_id と同じ値)
+  | { by: "orca-bot"; botId: string; chat: string }    // Orca の Bot と、その会話 (chat)
+  | { by: "peer"; name: string; chat: string };        // 汎用の相手 (config の peers)
+
+/** 今いる場所。出来事の時点の属性で、鍵にはしない */
+type Place = {
+  cwd: string | null;
+  orcaTerminal: string | null;                         // Orca の端末 handle (ORCA_TERMINAL_HANDLE)
+  herdr: {
+    pane: string;                                      // HERDR_PANE_ID
+    socket: string | null;                             // 名前付き herdr session の見分け
+    label: string | null;                              // pane の名前 (その時点)
+    tab: string | null;                                // tab id (その時点)
+  } | null;
+};
+
+type EventBase = { conversation: ConversationId; at: string /* ISO 8601 */; place: Place };
+
+type RmvEvent = EventBase & (
+  | { kind: "start" }                                  // 起動した (今は source=startup だけ)
+  | { kind: "prompt"; text: string }                   // 依頼を送った
+  | { kind: "reply"; text: string;
+      subagent: { type: string; id: string | null } | null; // subagent の返事 (今の agent)
+      title: string | null;                            // 会話の題名 (今の session_title)
+      peerMessageId: string | null;                    // 汎用の相手の返事の id (同じ id は 1 回)
+      record: string }                                 // 今の記録の名前 (name)。移行の間の照らし合わせ用
+  | { kind: "reply-none" }                             // Bot が NO_REPLY で終えた
+  | { kind: "bg"; tasks: { id: string | null; type: string; description: string }[] } // 空 = 全部終わった
+  | { kind: "perm-ask"; id: string; tool: string; detail: string; agentId: string | null }
+  | { kind: "perm-clear"; agentId: string | null; by: string } // by = 消した hook の名前
+);
+```
+
+### a-3. 今の項目 → 型の対応
+
+| 今の項目 (ファイル) | 型のどこ |
+|---|---|
+| `.md` の本文 (history) | reply.text |
+| session_id (Claude) | conversation.sessionId |
+| session_id (Codex) + agent_kind "codex" | conversation = { by: "codex", thread } |
+| orca_bot.id / orca_bot.chat | conversation = { by: "orca-bot", botId, chat } |
+| peer.name / peer.chat | conversation = { by: "peer", name, chat } |
+| peer.id | reply.peerMessageId |
+| ts | at |
+| cwd | place.cwd |
+| terminal | place.orcaTerminal |
+| herdr_pane / herdr_socket / herdr_label / herdr_tab | place.herdr.pane / socket / label / tab |
+| name | reply.record |
+| session_title | reply.title |
+| agent {type, id} | reply.subagent |
+| prompt (prompt/<key>.json) | prompt.text |
+| waiting: true (prompt/<key>.json) | kind "start" |
+| 依頼文のファイルを消す (返事の保存時) | 消さない。reply が来た事で『返事待ちでない』と分かる |
+| Bot の NO_REPLY | kind "reply-none" |
+| id / tool / detail / agent_id (perm/<key>.json) | perm-ask の id / tool / detail / agentId |
+| perm/<key>.json を消す | perm-clear |
+| tasks (bg/<key>.json) / ファイルを消す | bg.tasks / bg.tasks = [] |
+
+### a-4. 今の項目で型に入らない物
+
+| 項目 | 今の使い道 | 入れない理由 (下書きの判断) |
+|---|---|---|
+| meta.prompt (history の .json) | 返事の上の依頼文・依頼文の一致で返事を探す外の道具 (foyer の runner) | prompt の出来事の写し。会話の表で結べば要らない。ただし外の道具が読んでいる |
+| orca_bot.name | 札・repo 列の名前 | 表示名。Bot の置き場から引ける |
+| orca_bot.home / Bot の cwd の置き換え | Bot の返事の cwd | 場所でなく Bot の置き場。表示に要るなら Bot の属性 |
+| Bot の session_id | 今の Bot の行のまとめ鍵 | 鍵を chat にするなら属性に落ちる (迷った所) |
+| latest.html / latest.json | `/fragment` (履歴の前の画面) | 最新の reply の写し |
+| ファイル名のミリ秒 | 並べ替え・prune の順 | ts は秒まで。at を細かくすれば要らない |
+| prune (200 / 100 / Bot ごと 5) | 置き場の上限 | 記録の持ち方の決まりで、出来事ではない |
+| perm-notify (外への知らせ) | 許可待ちを外へ送る | 出来事を受けて動く側の仕事 |
+
+### a-5. 迷った所 (user に聞く候補)
+
+- prompt・perm・bg は今『場所ごとの今の様子』(上書き・消す) で、出来事の列ではない。列にするか、今の様子のまま別に持つか
+- 起動は `source=startup` だけ記録している。`/clear`・`/resume`・`claude --resume` は出来事にならず、server が pid ごとの記録を読んで見分けている。hook で拾うか
+- Bot の行は今 session_id でまとめている。送る時と知らせは orca_bot.chat を使う。chat と session_id が 1 対 1 かはこの worktree からは確かめられない。鍵を chat にしてよいか
+- subagent の返事は親の会話の session_id を持つ。別の会話にするか、親の会話の中の出来事にするか
+- ts は秒まで。同じ秒の出来事の順をどう決めるか (今はファイル名のミリ秒)
+- Orca と herdr の外の Claude は、返事を記録しない (stop-to-fragment.py:333-336) のに、依頼文と許可待ちは書く (prompt-state.py・perm-state.py は場所を問わない)。その依頼文のファイルは返事で消えず、30 分の間は返事待ちの仮の行 (送れない行) として出うる。外の Claude を出来事に入れるか
+- 汎用の相手の返事は prune を呼ばない (次に hook が走った時に消える)。持ち方を揃えるか
+- 返事は今 `.md` と `.json` の 2 つで、書く順が書き手で違う (Claude は .md が先、Codex・Bot・汎用の相手は .json が先)。1 つの出来事にまとめるか
+
+---
+
+## (b) 一覧の行の型
+
+### b-1. 今の /history の行の全部の項目
+
+行の種類: **R** = 返事の行 (Claude・subagent・Bot・Codex・汎用の相手) / **A** = 返事待ちの仮の行 (`asking-<session>.md`) / **C** = Codex の pane の行 / **P** = Bot の許可待ちの行 (`botperm-`) / **M** = 窓口役の Bot の仮の行 (`mainbot-`) / **N** = Bot の知らせの行 (`botitem-`、header `x-rmv-notices` の時だけ)。
+
+| 項目 | 型 | 意味 | どこで付くか | 出る行 | 画面が使うか |
+|---|---|---|---|---|---|
+| name | string | 行の名前。`/history/<name>` の鍵 | server.ts:88 (記録の名前) / :147 / :217 / :209 / peer-orca-bot.ts:300, :144 | 全部 | 使う (showIdx ほか) |
+| session | string | 行のまとめ鍵 (b-3) | server.ts:75 / :119 / :216 / :209 / peer-orca-bot.ts:300, :144。:177 で付け替え | 全部 | 使う (scope・inSess ほか) |
+| codex | boolean | Codex の会話の行 | server.ts:82 (agent_kind) / :221 (true) | R C | 使う (show・canOf ほか) |
+| codexPane | true | Codex の pane の行 | server.ts:221 | C | 使う (scope・show ほか) |
+| replyTurn | string \| null | pane の最後の返事の印 | server.ts:221 (`completedCodexReply`) | C | 使う (showIdx) |
+| bot | string \| null | Bot・汎用の相手の名前 | server.ts:83 / :146-147 / :208 / peer-orca-bot.ts:300, :144 | 全部 (C は無し) | 使う (isMainBot・agentTag) |
+| prompt | string \| null | その返事を引き出した依頼文 | server.ts:88 (meta.prompt) / :147 (null) | R A | 使う (renderPrompt) |
+| ts | string \| null | 時刻 | server.ts:88 / :147 / :222 (null) / :209 / peer-orca-bot.ts:300, :144 | 全部 | 使う |
+| cwd | string | 記録の cwd | server.ts:88 / :147 | R A | 使う (show の再開コマンド・/skills) |
+| label | string \| null | herdr の pane の名前 (今の名前 → 記録の名前) | server.ts:88 / :147 (`paneView`・`labelOf`) / :221 | R A C | 使う (帯・札) |
+| repo | string | プロジェクト列の名前 (Bot は Bot の名前、ほかは root の最後) | server.ts:88 / :147 / :221 / :209 / peer-orca-bot.ts:300, :144 | 全部 | 使う (inRepo ほか) |
+| head | string | 本文の先頭 40 字 (知らせは題名、C は pane の名前) | server.ts:88 / :147 ("") / :221 / :209 ("") / peer-orca-bot.ts:300 (""), :144 | 全部 | 使う (状態行・札) |
+| end | "ok" \| "ng" \| "work" \| null | 締めの『終了: OK / NG』の読み | server.ts:88 (core.ts:44 `endOf`) | R | 使う (stOf) |
+| topic | string | 末尾の『話題:』か会話の題名 (200 字) | server.ts:88 (core.ts:52 `splitTopic`) | R | 使う (fitTopic) |
+| askFrom | string \| null | 依頼文の無い返事の、同じ会話の 1 つ前の依頼の行の name | server.ts:150-157 | R | 使う (renderPrompt) |
+| next | string \| null | 最新の返事の後に打った依頼 (返事待ち) | server.ts:107-108 | R | 使う (renderPrompt) |
+| sid | string \| null | 会話の ID (session_id / thread) | server.ts:88 / :219-221 | R C | 使う (show・scope・送り先) |
+| side | boolean | サイドの枝の記録 | server.ts:88 / :147 (server.ts:974 `sideMarks`) | R A | 使う (poll で分ける) |
+| terminal | boolean | 送り先を持つ (Bot の返事は常に true) | server.ts:88 / :147 / :222 (false) / :209 (false) / peer-orca-bot.ts:301 (true), :144 (false) | 全部 | 使う (送信欄・canOf の代わり) |
+| live | boolean | 稼働中 | server.ts:88 / :139 / :222 (true) / :209 (false) / peer-orca-bot.ts:301, :144 (false)。:95 / :110 / :166 で false、:177 で true | 全部 | 使う (札・状態行・プロジェクト列) |
+| perm | {id, tool, detail, ts} \| null | 許可待ち | server.ts:88 / :147 / :177 / :210 / 他は null | 全部 | 使う (状態行・許可ボタン) |
+| agent | {type, id} \| null | subagent の返事 (記録の agent) か、Agent 側の行 (`{type: sub, id: session}`) | server.ts:88 (meta.agent) / :213 (sub から) / :222 / peer-orca-bot.ts:301, :144 | R A C M N | 使う (inMode・agentTag) |
+| title | string \| null | 端末・pane の題名 (先頭の記号で作業中・入力待ち) | server.ts:88 / :147 (`paneView`) / :222 (pane id) | R A C | 使う (stOf) |
+| status | string \| null | herdr の agent_status (working / blocked / idle / done) | server.ts:88 / :147 (`paneView`) / :222 | R A C | 使う (stOf・Codex の pane) |
+| lastOutputAt | number \| null | Orca の端末の最後の出力 (herdr の pane は null) | server.ts:88 / :147 (`paneView`) | R A | 使う (stOf・状態行) |
+| bg | {type, description}[] \| null | 裏で走っている物 | server.ts:88 / :147 (core.ts:24 `readBg`) | R A | 使う (stOf・状態行) |
+| asking | {prompt, ts, waiting?} \| null | 返事待ちの依頼 (waiting = 起動直後の待機中) | server.ts:213 (core.ts:30 `readAsking`) / :222 (null) / peer-orca-bot.ts:301, :144 (null) | R A C M N | 使う (状態行・askText) |
+| mainbotSlot | true | 窓口役の Bot の仮の行 | peer-orca-bot.ts:301 | M | 使う (scope・renderProjects) |
+| notice | {kind, number, seen, session} | Bot の判断待ち・完了の知らせ (session = 頼んだ会話が今いる行) | peer-orca-bot.ts:145 | N | 使う (shownNotes ほか) |
+| can | {send, keys, images, media, model, commands, alive} | 行でできること | server.ts:233 (`genericPeer` :200 / `codexPeer` peer-codex.ts:10 / `botPeer` peer-orca-bot.ts:10 / `claudePeer` :201) | 全部 | 使う (canOf) |
+| peer | string | 相手の表示名 | 同上 | 全部 | **使わない** |
+| delivery | string \| null | 送り方 (terminal / queue / letter / command / null) | 同上 | 全部 | **使わない** |
+
+出口で落とす項目 (行には出ないが一覧の処理が使う): `gen` (汎用の相手の印、:74 → :233 で落とす)・`root` (repo と生死のまとめの基準、:72 → :213)・`sub` (Agent 側の名前、:86 / :147 / :195 → :213 で agent に)・`botChat` (知らせの返事を探す、:84 → :213)・`botId` (窓口役の仮の行を消す、:87 → :213)。`/sessions`・`/ext/deliver`・`/switch`・サイドは出口の前の items を使う。
+
+行の外の header: `x-rmv-live` (ok / unknown)・`x-rmv-page` (index.html の版)。画面が行に足す項目: `livePane` (index.html の `scope`。Codex の pane の行から会話の返事の行へ付け、`/send` に渡す)。
+
+### b-2. 一覧の行の型 (下書き)
+
+```ts
+// 下書き。今の項目をそのまま写し、種類ごとに分けた形。決めていない。
+// kind は今は無い項目 (下書きで足した)。今の画面は name の頭 (asking- / botperm- / botitem- / mainbot- / codex-pane-) と印 (codexPane・mainbotSlot・notice) で分けている。
+
+type Can = { send: boolean; keys: boolean; images: boolean; media: boolean; model: boolean; commands: boolean; alive: boolean };
+type RowPerm = { id: string; tool: string; detail: string; ts: string };
+
+type RowBase = {
+  name: string;                 // 本文を引く名前
+  session: string;              // 今のまとめ鍵 (b-3)。作り替えでは会話の鍵に替える候補
+  repo: string;
+  head: string;
+  ts: string | null;
+  live: boolean;
+  terminal: boolean;            // 送り先を持つ (can.send と重なる。古い画面のために残す)
+  perm: RowPerm | null;
+  bot?: string | null;
+  can: Can;
+  peer: string;                 // 画面は使っていない
+  delivery: "terminal" | "queue" | "letter" | "command" | null; // 画面は使っていない
+};
+
+/** 会話の行 (今の R と A。A は返事がまだ無い会話) */
+type ConversationRow = RowBase & {
+  kind: "reply" | "asking";
+  sid?: string | null;          // A には今は無い (server の中の askSid にだけある)
+  cwd: string;
+  label: string | null;         // 今いる場所の名前
+  prompt: string | null;
+  end?: "ok" | "ng" | "work" | null;
+  topic?: string;
+  askFrom?: string | null;
+  next?: string | null;
+  codex?: boolean;
+  side: boolean;
+  agent: { type: string; id: string | null } | null;
+  title: string | null;
+  status: string | null;
+  lastOutputAt: number | null;
+  bg: { type: string; description: string }[] | null;
+  asking: { prompt: string; ts: string; waiting?: true } | null;
+};
+
+type CodexPaneRow = RowBase & { kind: "codex-pane"; codexPane: true; codex: true; sid: string | null; replyTurn: string | null; label: string; title: string; status: string; agent: null; asking: null };
+type BotPermRow = RowBase & { kind: "bot-perm"; bot: string; perm: RowPerm };
+type MainBotSlotRow = RowBase & { kind: "mainbot-slot"; mainbotSlot: true; bot: string; agent: null; asking: null };
+type NoticeRow = RowBase & { kind: "notice"; bot: string; agent: null; asking: null;
+  notice: { kind: "ask" | "done" | "canceled"; number: number; seen: boolean; session: string | null } };
+
+type HistoryRow = ConversationRow | CodexPaneRow | BotPermRow | MainBotSlotRow | NoticeRow;
+```
+
+### b-3. 今の鍵の決まり (行の session)
+
+| 行 | session の形 | 決める所 | sessionKey を通るか |
+|---|---|---|---|
+| herdr の pane の返事 (Orca あり) | `<端末 handle>__<pane>` (`:` は `-`)。名前付き herdr session は `__<名前>` を足す | core.ts:68 `sessionKey` (= stop-to-fragment.py:255 `session_key`) | 通る |
+| herdr の pane の返事 (Orca 無し) | `herdr__<pane>[__<名前>]` | 同上 | 通る |
+| Orca の端末の返事 (pane 無し) | 端末 handle | 同上 | 通る |
+| 端末も pane も無い返事 (Bot・Codex) | session_id | 同上 | 通る |
+| 返事待ちの仮の行 | prompt/ のファイル名 (hook の `session_key`)。記録から `sessionKey` で作り直して合わなければ出さない | server.ts:119, :131 | 照らし合わせだけ |
+| 汎用の相手 | `peer.<名前>.<chat>` | server.ts:75 | 通らない |
+| Codex の pane | `codex-pane-<w>-<p>-<端末 id>` | server.ts:216 | 通らない |
+| Bot の許可待ち | perm/ のファイル名 (hook の `session_key` = Bot は session_id) | server.ts:209 | TS の sessionKey は通らない |
+| 窓口役の Bot の仮の行 | `mainbot-<Bot の id>` | peer-orca-bot.ts:300 | 通らない |
+| Bot の知らせ | `botitem-<item の uid>` | peer-orca-bot.ts:144 | 通らない |
+
+一覧を作った後の補正 (historyItems の後段。鍵は session と session_id を行き来する):
+
+| 補正 | 何を見るか | 何を直すか | 場所 |
+|---|---|---|---|
+| 1 端末で順に別の repo を開いた | session ごとに最新の本体の返事の root | 違う root の行を live=false | server.ts:91-95 |
+| 同じ pane で次の会話を開いた | session ごとの今の session_id (prompt/ の session_id が最新の返事より新しければそれ、無ければ最新の返事の sid) | 違う sid の行を live=false | server.ts:99-110 |
+| 返事待ちの依頼を付ける | 同上が最新の返事の sid と同じ時だけ | next・asking | server.ts:107-114, :213 |
+| 依頼文の無い返事 | **session_id** (session でない) | askFrom | server.ts:150-157 |
+| 同じ pane が別の端末 handle で記録された | session の `__` から後ろ (pane の部分) | 最新の session 以外を live=false | server.ts:158-167 |
+| 別の pane で再開した (`claude --resume`) | 稼働中でない返事の **session_id** が今どこかの pane で稼働中か (herdr の pane 同士だけ) | session をそこへ付け替え、live=true、perm も付け替え | server.ts:168-178 |
+| Orca の作業役の端末 | Orca の worker-list の記録 | sub = "worker" (出口で agent に) | server.ts:187-195 |
+| 知らせの頼んだ会話 | session_id → 今いる live の行の session | notice.session | server.ts:224-230 |
+
+鍵の式の食い違い: hook の `session_key` は端末 handle の記号を捨てる (stop-to-fragment.py:261)。core.ts の `sessionKey` は handle をそのまま使う (core.ts:70)。handle が `[A-Za-z0-9_-]` だけの間は結果が同じ。
+
+Orca と herdr の外の Claude の返事は今は記録されない (a-1) ので、session_id を鍵にした Claude の返事の行は、古い記録と返事待ちの仮の行にだけ現れる。
+
+### b-4. 迷った所 (user に聞く候補)
+
+- 今の session は『場所』(端末・pane) の鍵で、session_id で直す補正が 3 か所ある (次の会話・別 pane の再開・1 つ前の依頼)。会話の鍵にした時、補正のうちどれが要らなくなり、どれが『今いる場所』の決まりとして残るか
+- 返事待ちの仮の行 (A) には sid が無い (server の中の askSid にだけある)。行に出すか
+- `terminal` と `can.send`、`codex` / `bot` と `peer` / `delivery` は意味が重なる。画面は `peer`・`delivery` を使っていない。残すか (docs/dev-notes.md は古い画面と他の道具のために `codex` `codexPane` `bot` `terminal` を消さないと書いている)
+- `agent` が 2 つの意味 (subagent の返事 / Agent 側の pane・作業役) を持つ。分けるか
+- 窓口役でない Bot の行は `bot` と `agent` の両方を持ち、画面はその組で『Bot』タブに分ける。種類を 1 つの項目にするか
+- 知らせ (N)・Bot の許可待ち (P) は会話の行と同じ配列で返り、画面が name の頭で分ける。別の口にするか
+
+---
+
+## (c) つなぎ役の口の型
+
+### c-1. server.ts が peer-*.ts から読み込む名前 (54)
+
+仕分けの決まり:
+- 見つける = 今ある会話・相手の場所を並べる (一覧の行のもとを作る)
+- 状態 = 1 つの会話・場所の今の様子 (生きているか・作業中・許可待ち・入力待ち)
+- 届ける = 送る・送り先を決める / 追う・送る直前の確かめ・送った後の後始末
+- できること = 行の can・peer・delivery を作る
+- どれにも入らない = 上のどれでもない (括弧に小分け)
+
+『server.ts で使う所』は注釈の中の名前を除いた行。
+
+| # | 名前 | 元ファイル | 種類 | 仕分け | 何をする | server.ts で使う所 |
+|---|---|---|---|---|---|---|
+| 1 | checkHerdrPane | peer-herdr.ts | 関数 | 届ける | pane が在り Claude が居るかを確かめ、送れなければ理由の Response | 555, 559, 745 |
+| 2 | herdrAgents | peer-herdr.ts | 関数 | 状態 | herdr の agent list と pane list を pane → {title, status, tab, label} にする (socket ごとに覚える) | 30, 40, 45, 722 |
+| 3 | herdrFirstTabs | peer-herdr.ts | 関数 | どれにも入らない (振り分け) | workspace ごとの最初の tab (メインかの判定) | 42 |
+| 4 | herdrPaneOf | peer-herdr.ts | 関数 | どれにも入らない (記録の読み方) | 記録の herdr_pane を読む | 30, 77, 130, 551, 559, 560, 567, 626, 924, 978, 988 |
+| 5 | herdrSockOf | peer-herdr.ts | 関数 | どれにも入らない (記録の読み方) | 記録の herdr_socket を読む (絶対パスだけ) | 30, 78, 86, 134, 136, 147, 552, 559, 560, 745, 747, 917, 993 |
+| 6 | movedPane | peer-herdr.ts | 関数 | 届ける | 同じ session_id の会話が移った先の pane を記録から探す | 557 |
+| 7 | newInHerdr | peer-herdr.ts | 関数 | どれにも入らない (起こす) | 新しい Claude を herdr の pane で起動する | 331 |
+| 8 | paneView | peer-herdr.ts | 関数 | 状態 | pane 付きの行の見え方 (alive・title・status・tab・label) | 81, 136 |
+| 9 | sidePane | peer-herdr.ts | 関数 | どれにも入らない (サイド) | 枝の pane の今 (claude / shell / gone / unknown) | 941 |
+| 10 | sideStart | peer-herdr.ts | 関数 | どれにも入らない (サイド) | 枝を裏の tab に起こす | 1030 |
+| 11 | sideStop | peer-herdr.ts | 関数 | どれにも入らない (サイド) | 枝を止めて tab を閉じる | 959, 966, 1073 |
+| 12 | subType | peer-herdr.ts | 関数 | どれにも入らない (振り分け) | Agent 側に出す名前 (pane 名・最初の tab 以外)、メインなら null | 86, 147 |
+| 13 | ccSessionsDir | peer-orca-term.ts | 関数 | 届ける | Claude の pid ごとの記録の置き場 (送る直前の確かめに使う) | 699, 707 |
+| 14 | claudeProcs | peer-orca-term.ts | 関数 | 届ける | 対話 Claude の pid と環境変数 (送る直前の確かめに使う) | 691 |
+| 15 | claudeTerminals | peer-orca-term.ts | 関数 | 状態 | 対話 Claude の居る Orca 端末 handle の集合 (herdr の pane の Claude は除く) | 40, 628 |
+| 16 | envOf | peer-orca-term.ts | 関数 | どれにも入らない (道具) | ps の環境変数の文字列から 1 つ読む | 694, 695 |
+| 17 | focusTerminal | peer-orca-term.ts | 関数 | 届ける | 送った後に Orca のタブを前に出す | 588 |
+| 18 | liveTerminals | peer-orca-term.ts | 関数 | 見つける | Orca の書ける端末の一覧 | 40, 628 |
+| 19 | loadWorkers | peer-orca-term.ts | 関数 | どれにも入らない (振り分け) | Orca の作業役の端末を取り直す | 192 |
+| 20 | resolveTerminal | peer-orca-term.ts | 関数 | 届ける | 記録の端末が死んでいれば同じフォルダの Claude の端末に替える | 563 |
+| 21 | waitingSids | peer-orca-term.ts | 関数 | 状態 | pid ごとの記録が waiting (許可・質問の答え待ち) の会話 ID | 249 |
+| 22 | workerAsked | peer-orca-term.ts | 定数 | どれにも入らない (振り分け) | 一度 Orca に聞いた端末 (中身が変わる Set) | 190, 193 |
+| 23 | workers | peer-orca-term.ts | 定数 | どれにも入らない (振り分け) | 作業役の端末 handle (中身が変わる Set) | 190, 195 |
+| 24 | worktreePaths | peer-orca-term.ts | 関数 | どれにも入らない (起こす) | 新しい会話を起こしてよいフォルダの一覧 | 328 |
+| 25 | worktrees | peer-orca-term.ts | 関数 | どれにも入らない (起こす) | GET /worktrees の応答 (herdr の workspace 順) | 1144 |
+| 26 | ConfirmedCodexPane | peer-codex.ts | 型 | 見つける | 会話 ID を 1 つに確かめられた Codex の pane | 641 |
+| 27 | cachedCodexPaneThread | peer-codex.ts | 関数 | 見つける | pane の Codex の会話 ID (LIVE_TTL 覚える) | 219 |
+| 28 | codexPaneBackends | peer-codex.ts | 定数 | どれにも入らない (設定) | 行の名前 → 専用 App Server (中身は起動時に決まる Map) | 218, 505, 527 |
+| 29 | codexPaneFromName | peer-codex.ts | 関数 | どれにも入らない (行の名前の読み方) | `codex-pane-…` の名前から pane と端末 id | 501, 529, 642, 1155 |
+| 30 | codexPaneHistory | peer-codex.ts | 関数 | どれにも入らない (本文) | Codex の pane の行の本文 (最後の返事か状態の 1 行) | 1156 |
+| 31 | codexQueue | peer-codex.ts | 関数 | 届ける | `codex queue` で会話のキューに積む | 509, 534, 652 |
+| 32 | codexThreadChanged | peer-codex.ts | 関数 | 届ける | 会話が変わった時の断り (409) | 506, 530 |
+| 33 | completedCodexReply | peer-codex.ts | 関数 | どれにも入らない (返事の入口) | 設定した rollout から最後の返事を読む | 220 |
+| 34 | codexPeer | peer-codex.ts | 関数 | できること | Codex の行の can・peer・delivery | 233 |
+| 35 | confirmedCodexPanes | peer-codex.ts | 関数 | 見つける | 外部ツールに見せる Codex の会話 (pane) | 261, 608 |
+| 36 | currentCodexPane | peer-codex.ts | 関数 | 状態 | pane の今 (同じ端末 id か・status) | 646 |
+| 37 | liveCodexPanes | peer-codex.ts | 関数 | 見つける | herdr の pane のうち Codex の物 | 203 |
+| 38 | liveCodexThread | peer-codex.ts | 関数 | 届ける | 送る直前に pane の会話 ID を確かめ直す | 506, 530, 644 |
+| 39 | sendCodexPane | peer-codex.ts | 関数 | 届ける | 会話 ID の分からない Codex の pane に 1 行打つ | 511 |
+| 40 | peerReply | peer-generic.ts | 関数 | どれにも入らない (返事の入口) | 汎用の相手の返事を受けて記録に書く | 1129 |
+| 41 | peerSend | peer-generic.ts | 関数 | 届ける | 汎用の相手の送るコマンドに本文を渡す | 542 |
+| 42 | MAIN_BOTS | peer-orca-bot.ts | 定数 | どれにも入らない (振り分け) | 窓口役 (メインに出す) Bot の名前・id | 85, 146 |
+| 43 | blockedBotChats | peer-orca-bot.ts | 関数 | 状態 | Orca で blocked の Bot の会話 | 204 |
+| 44 | botPeer | peer-orca-bot.ts | 関数 | できること | Bot の行の can・peer・delivery | 233 |
+| 45 | botSend | peer-orca-bot.ts | 関数 | 届ける | Bot の会話へ手紙で送る | 549 |
+| 46 | isMainBotSlot | peer-orca-bot.ts | 関数 | どれにも入らない (行の名前の読み方) | 窓口役の仮の行の名前か | 513, 1159 |
+| 47 | mainBotSlotBody | peer-orca-bot.ts | 関数 | どれにも入らない (本文) | 窓口役の仮の行の本文 | 1159 |
+| 48 | mainBotSlotSend | peer-orca-bot.ts | 関数 | 届ける | 窓口役の仮の行から一番新しい会話を引き直して送る | 517 |
+| 49 | mainBotSlots | peer-orca-bot.ts | 関数 | 見つける | 返事の記録が無い窓口役の Bot の仮の行 | 234 |
+| 50 | noticeBody | peer-orca-bot.ts | 関数 | どれにも入らない (知らせ) | 知らせの本文 | 1158 |
+| 51 | noticeName | peer-orca-bot.ts | 関数 | どれにも入らない (知らせ) | 知らせの行の名前 | 1157 |
+| 52 | noticeRows | peer-orca-bot.ts | 関数 | どれにも入らない (知らせ) | 知らせの行を作る (古ければ裏で取り直す) | 234 |
+| 53 | noticeSeenPost | peer-orca-bot.ts | 関数 | どれにも入らない (知らせ) | POST /notice/seen (開いた印) | 1133 |
+| 54 | notices | peer-orca-bot.ts | 定数 | どれにも入らない (知らせ) | 今持っている知らせ (`export let` の配列) | 1157 |
+
+数: 関数 48 / 定数 5 (MAIN_BOTS・workers・workerAsked・codexPaneBackends・notices。不変の設定値は MAIN_BOTS だけで、残り 4 つは中身が変わる入れ物) / 型 1 (ConfirmedCodexPane)。
+
+仕分けの数: 見つける 6 / 状態 6 / 届ける 13 / できること 2 / どれにも入らない 27 (振り分け 6・記録と行の名前の読み方 4・起こす 3・サイド 3・知らせ 5・本文 2・返事の入口 2・設定 1・道具 1)。
+
+### c-2. 表の外: peer-*.ts の外にある相手ごとの処理
+
+| 場所 | 名前 | 相手 | 何をする |
+|---|---|---|---|
+| terminal.ts | `herdrRun` | herdr | herdr CLI を socket を指して起こす。server.ts:998 (サイドの herdr の生死) |
+| terminal.ts | `herdrSend` | herdr | pane に本文・キーを送る。server.ts:747 (許可の 1 打) |
+| terminal.ts | `typeInto` / `submit` / `attachImages` / `inputDraft` / `failure` | herdr と Orca の端末 | pane があれば herdr、無ければ Orca の端末へ (中で分ける)。server.ts:574-586 (送る)・:726 (書きかけ)・:1054 (サイドへ送る) |
+| terminal.ts | `ORCA` | Orca | Orca CLI の名前。server.ts:751 (許可の 1 打を Orca の端末へ直に) |
+| terminal.ts | `CLIP_CLASS` | Claude の端末 | クリップボードに載せられる画像の型。server.ts:450 |
+| core.ts | `sessionKey` / `paneKey` / `herdrSessionName` | herdr と Orca | 行のまとめ鍵 (herdr の pane・名前付き session を鍵に入れる) |
+| core.ts | `labelOf` | herdr | 記録の herdr_label |
+| core.ts | `type Perm` / `type SendTarget` | herdr と Orca | herdr_pane・herdr_socket・terminal・orca_bot を持つ |
+| server.ts | `claudePeer` / `genericPeer` (:200-201) | Claude・汎用の相手 | できること (Codex と Bot の分は peer-*.ts にある) |
+| server.ts | `activeTerminalPerm` (:27) | herdr | herdr の pane が blocked の間は期限を過ぎた許可待ちも残す |
+| server.ts | `historyItems` の中 (:80, :135) | herdr | 名前付き herdr session の socket が無ければ live にしない・行を出さない |
+| server.ts | `historyItems` の後段 (:161-178) | herdr | session の `__` (pane 付き) を見て生死を直す・寄せる |
+| server.ts | `send` (:551-563) | herdr と Orca | pane があれば checkHerdrPane と movedPane、無ければ resolveTerminal |
+| server.ts | `extCheck` (:689-730) | herdr と Orca | Claude のプロセスの環境変数 (HERDR_PANE_ID・HERDR_SOCKET_PATH・ORCA_TERMINAL_HANDLE) で端末を見分け、herdr の blocked を見る |
+| server.ts | `approve` (:735-758) | herdr と Orca | herdr は herdrSend、Orca は Orca CLI を直に起こす |
+| server.ts | `extDeliver` (:634) | herdr と Orca | 応答の via を session の `__` で決める |
+| server.ts | サイド (`sideGet` ほか :888-1077) | herdr | 枝は herdr の tab だけ |
+| hooks/stop-to-fragment.py | `terminal_ids` / `pane_info` / `session_key` | herdr と Orca | 環境変数から端末と pane を読み、herdr CLI で pane の名前と tab を引く |
+| hooks/perm-state.py | `notify` | herdr | herdr CLI で pane の名前を引いて、外へ知らせるか決める |
+
+peer-*.ts どうしの読み込み: peer-orca-term.ts → peer-herdr.ts (`herdrCwds`・`herdrOrder`)、peer-codex.ts → peer-herdr.ts (`readHerdrPanes`・`HerdrPane`) と terminal.ts (`herdrRun`)、peer-generic.ts → peer-orca-bot.ts (`NOTICE_BOT`)。Codex の pane と Orca のフォルダの一覧は herdr に頼っている。
+
+herdr 0.9.5 の変化の知らせ (`events.subscribe`) を受けられるかは未確認 (試していない)。今の rmv は herdr を毎回 CLI で聞き、LIVE_TTL (既定 5 秒) 覚える。
+
+### c-3. 口の型 (下書き)
+
+```ts
+// 下書き。名前・分け方は決めていない。今の 54 個のうち『どれにも入らない』27 個は口の外に置いた。
+
+/** つなぎ役 1 つ = 相手 1 種 (herdr の pane / Orca の端末 / Codex / Orca の Bot / 汎用の相手) */
+interface Peer {
+  /** 相手の名前 (今の peer の値: "Claude Code" / "Codex" / "Orca Bot" / 汎用の相手の名前) */
+  readonly name: string;
+
+  /** 見つける: 今ある会話と、その今いる場所。取れない時は null (今は fail open で全部 live) */
+  discover(): Promise<FoundConversation[] | null>;
+
+  /** 状態: 1 つの会話の今の様子 */
+  state(c: ConversationId): Promise<PeerState>;
+
+  /** 届ける: 本文 (と画像・キー) を送る。送る直前の確かめ (今の会話か・許可待ちか・書きかけ) もここ */
+  deliver(c: ConversationId, msg: Outgoing, opt: { exact: boolean; signal: AbortSignal }): Promise<Delivered>;
+
+  /** できること: 今の can・delivery */
+  can(c: ConversationId): Can & { delivery: "terminal" | "queue" | "letter" | "command" | null };
+}
+
+type FoundConversation = { conversation: ConversationId; place: Place; label: string | null };
+
+type PeerState = {
+  alive: boolean | null;                       // null = 答えられない (今の can.alive が偽の相手)
+  activity: "working" | "waiting" | "idle" | "done" | null; // 今の status・題名の記号・lastOutputAt から
+  blocked: "permission" | "input" | null;      // 許可・質問の答え待ち
+  lastOutputAt: number | null;
+  currentConversation: ConversationId | null;  // その場所で今開いている会話 (pid ごとの記録・App Server から)
+};
+
+type Outgoing = { text: string; images: string[]; reset: boolean };
+type Delivered = { ok: true; via: string } | { ok: false; status: number; reason: string };
+```
+
+### c-4. 迷った所 (user に聞く候補)
+
+- 今の peer-*.ts は『場所』(herdr の pane・Orca の端末) と『相手』(Codex・Orca の Bot・汎用の相手) が混ざっている。Claude は herdr と Orca の両方に居て、Codex の pane は herdr に居る。つなぎ役の 1 つを場所で切るか、相手で切るか
+- 『どれにも入らない』が 27 個で半分。振り分け (メイン / Agent / Bot)・サイド・新しい会話を起こす・知らせ・本文は、口を足すか (例: start()・body())、口の外に置くか
+- 返事の入口 (`peerReply`・`completedCodexReply`) は出来事を作る側。つなぎ役に置くか、(a) の出来事の書き手に置くか
+- 送る直前の確かめ (`extCheck`) は今 server.ts にあり、Claude 用。各つなぎ役の deliver に入れるか
+- `movedPane` は記録 (history・prompt) を読んで送り先を追う。会話を鍵にすれば会話の表が『今いる場所』を答えられる。つなぎ役から外すか
+- herdr を必須にしない時、Codex の pane とフォルダの一覧 (Orca が無い時) をどうするか
