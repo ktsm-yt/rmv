@@ -241,19 +241,22 @@ with sync_playwright() as p:
     if shots: pg.screenshot(path=f"{shots}/w159.png")
     # ズームを掛けた後の余白 (レイアウトの幅 offsetWidth) で 360px を見る。1.5 倍で 359/360 の境目を探して確かめる
     pg.evaluate("setPageZoom(1.5)"); pg.wait_for_timeout(250)
-    # 外れた時に原因を分ける記録 (CI でたまに {359: False, 360: False}、2026-12-01): #side の class が変わった通知 [時刻, 幅, 小数の幅, offsetWidth, on, html の class] と resize イベント [時刻, 'resize', 幅]
+    # 外れた時に原因を分ける記録 (CI でたまに {359: False, 360: False}、2026-12-01。原因は resize の未着で、下の for の待ちで直した): #side の class が変わった通知 [時刻, 幅, 小数の幅, offsetWidth, on, html の class] と resize イベント [時刻, 'resize', 幅]
     pg.evaluate("""(() => { const el = document.getElementById('side'), html = document.documentElement; window.__sideLog = [];
       new MutationObserver(() => __sideLog.push([performance.now(), innerWidth, el.getBoundingClientRect().width / (parseFloat(html.style.zoom) || 1), el.offsetWidth, el.classList.contains('on'), html.className])).observe(el, { attributes: true, attributeFilter: ['class'] });
       addEventListener('resize', () => __sideLog.push([performance.now(), 'resize', innerWidth])); })()""")
     seen = {}; rows = {}
     for vw in range(2250, 2450):  # 1.5 倍では余白のレイアウト幅が viewport 1px で約 0.67px ずつ増える
         pg.evaluate("__sideLog.length = 0")
-        pg.set_viewport_size({"width": vw, "height": 800}); t0 = pg.evaluate("performance.now()"); pg.wait_for_timeout(60)
+        pg.set_viewport_size({"width": vw, "height": 800}); t0 = pg.evaluate("performance.now()")
+        # #side.on は画面の resize の受け手 (ui/redpen.js の renderSide) が付け直す。60ms 決め打ちでは CI で resize が未着のまま読んでいた (2026-12-01 rmv-utg: 360px の行で log が空 / 78.7ms に着)。
+        # 試験の受け手は画面の後に足したので、この幅の resize が記録に出た時点で画面の受け手は済んでいる
+        pg.wait_for_function("vw => __sideLog.some(e => e[1] === 'resize' && e[2] === vw)", arg=vw, timeout=5000)
         ow = pg.evaluate("document.getElementById('side').offsetWidth")
         if ow in (359, 360) and ow not in seen:
             seen[ow] = pg.evaluate(ON)
             # 時刻は t0 (viewport を変えた直後) からの ms。t0 より前に届いた通知は負のまま残す
-            rows[ow] = {"vw": vw, "ow": ow, "on60": seen[ow], **pg.evaluate("""t0 => ({ rectz: document.getElementById('side').getBoundingClientRect().width / (parseFloat(document.documentElement.style.zoom) || 1), dpr: devicePixelRatio,
+            rows[ow] = {"vw": vw, "ow": ow, "on": seen[ow], **pg.evaluate("""t0 => ({ rectz: document.getElementById('side').getBoundingClientRect().width / (parseFloat(document.documentElement.style.zoom) || 1), dpr: devicePixelRatio,
               log: __sideLog.map(([t, ...r]) => [Math.round((t - t0) * 10) / 10, ...r]) })""", t0)}
         if len(seen) == 2: break
     ok = seen == {359: False, 360: True}
