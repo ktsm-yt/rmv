@@ -133,6 +133,7 @@ test("スマホの戻る・ピン・赤ペン欄", () => {
   expect(step(open, { type: "back-chat" }, true)["to-open"]).toBe(false);
   expect(step(step(open, { type: "ptoggle" }, true), { type: "back-proj" }, true)["proj-closed"]).toBe(true);
   expect(step(open, { type: "pin-open", penFold: true }, true)["chat-closed"]).toBe(true);
+  expect([open["to-open"], step(open, { type: "pin-open", penFold: true }, true)["to-open"]]).toEqual([true, false]); // 送り先の一覧を開いていても、畳んだ赤ペン欄にピンを付けたら閉じる
   expect(step(open, { type: "pin-open", penFold: false }, true)).toEqual(open);
   const one = boot(360, true), two = boot(820, true);
   expect([step(one, { type: "tray", shown: true, penFold: true }, true)].map((c) => [c.pen, c.dsend])[0]).toEqual([false, true]);
