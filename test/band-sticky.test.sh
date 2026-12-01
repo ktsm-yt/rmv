@@ -114,23 +114,35 @@ with sync_playwright() as p:
             ad, m = rect(pg, "#ask div"), rect(pg, "main")
             check("下へ読んでいる途中で依頼の行を開く: 一番上へ戻り、開いた依頼文が画面の中", st(pg) == 0 and pg.evaluate("document.getElementById('ask').open") and ad["top"] >= m["top"] and ad["top"] < m["bottom"], (st(pg), ad))
             pg.context.close()
-            # 6: 帯の下に隠れた段にピンを付けても、ひとこと欄は帯の下に出る (#margin の形と #tray の形)。サイドを開いていても、ピンを付けると RM のタブに戻り #margin に出る (既存の決まり)
-            def pin_hidden(pg, tag, where):
-                pg.evaluate("document.querySelector('main').scrollTop = 1500"); pg.wait_for_timeout(200)
-                k = pg.evaluate("(() => { const b = document.getElementById('band').getBoundingClientRect(); return [...document.querySelectorAll('#reply [data-anchor]')].find(a => { const r = a.getBoundingClientRect(); return r.top < b.bottom - 4 && r.top > b.top; })?.dataset.anchor; })()")
-                pg.evaluate(f"document.querySelector('#reply [data-anchor=\"{k}\"]').click()"); pg.wait_for_timeout(600)
-                ta, band = rect(pg, f"{where} .pin textarea:focus"), rect(pg, "#band")
-                check(f"{tag}: 帯の下の段 {k} に付けたひとこと欄 ({where}) が帯の下端より下", k is not None and ta is not None and ta["top"] >= band["bottom"] - 1 and pg.evaluate("document.activeElement.matches('.pin textarea')"), (k, ta, band))
-            pg = page(b, 1700, 800); goto(pg, "own"); pin_hidden(pg, "1700×800", "#margin"); pg.context.close()
-            pg = page(b, 1280, 800); goto(pg, "own"); pin_hidden(pg, "1280×800", "#tray"); pg.context.close()
-            pg = page(b, 1280, 800, "1.5"); goto(pg, "own"); pin_hidden(pg, "1280×800 × 1.5", "#tray"); pg.context.close()
+            # 6: 帯の下端をまたぐ段 (上が帯に隠れている)・帯のすぐ下の段をマウスで押してピンを付けても、本文は飛ばず、ひとこと欄は帯の下に全部見える。
+            #    #margin の形 (1700×800・サイドを開いた 1920×1080。ピンを付けると RM のタブに戻り #margin に出る、既存の決まり) は、動かないか、欄の上端が帯の下端に揃う所までだけ動く。
+            #    #tray の形 (1280×800・× 1.5) は動かない。直す前は focus が欄を画面の中ほどへ寄せ、scrollTop が 1530 → 1165 と飛んでいた (2026-12-01 Reviewer の確認・item 211)
+            def pin_hidden(pg, tag, where, kind, z="1"):
+                pg.evaluate("document.activeElement.blur(); document.querySelector('main').scrollTop = 1500"); pg.wait_for_timeout(200)
+                bb = rect(pg, "#band")["bottom"]
+                k, h = pg.evaluate(f"(() => {{ const a = [...document.querySelectorAll('#reply [data-anchor]')].find(a => {{ const r = a.getBoundingClientRect(); return r.top > {bb} + 60 && r.height > 16; }}); return a ? [a.dataset.anchor, a.getBoundingClientRect().height] : [null, 0]; }})()")
+                to = bb - round(h * 0.4) if kind == "またぐ" else bb + 4  # 段の上端をここへ寄せてから押す
+                for _ in range(3):  # 拡大 (× 1.5) の時は画面の px と scrollTop の px が違うので、測り直して寄せる
+                    pg.evaluate(f"(() => {{ const m = document.querySelector('main'), a = document.querySelector('#reply [data-anchor=\"{k}\"]'); m.scrollTop += (a.getBoundingClientRect().top - {to}) / {z}; }})()"); pg.wait_for_timeout(150)
+                r0, s0 = rect(pg, f'#reply [data-anchor="{k}"]'), st(pg)
+                pg.mouse.click(r0["left"] + 40, (max(r0["top"], bb) + r0["bottom"]) / 2); pg.wait_for_timeout(700)
+                ta, m, dy = rect(pg, f"{where} .pin textarea:focus"), rect(pg, "main"), s0 - st(pg)
+                seen = ta is not None and ta["top"] >= bb - 1 and ta["bottom"] <= m["bottom"] + 1
+                still = abs(dy) <= 1 if where == "#tray" or kind == "すぐ下" else (abs(dy) <= 1 or (dy > 0 and ta is not None and ta["top"] <= bb + 2))
+                check(f"{tag}: 帯の{'下端をまたぐ' if kind == 'またぐ' else 'すぐ下の'}段 {k} にピン → 欄 ({where}) が帯の下に全部見え、本文は{'動かない' if where == '#tray' or kind == 'すぐ下' else '欄が帯の下端に出るぶんだけ動く'}", k is not None and seen and still, dict(k=k, row=r0["top"], row_bottom=r0["bottom"], band=bb, ta=ta, start=s0, moved=dy))
+            for vw, vh, z, where in [(1700, 800, "1", "#margin"), (1280, 800, "1", "#tray"), (1280, 800, "1.5", "#tray")]:
+                for kind in ["またぐ", "すぐ下"]:
+                    pg = page(b, vw, vh, z); goto(pg, "own"); pin_hidden(pg, f"{vw}×{vh}" + (f" × {z}" if z != "1" else ""), where, kind, z); pg.context.close()
+            def side_page():
+                pg = page(b, 1920, 1080)
+                pg.route("**/side?*", lambda r: r.fulfill(json={"parent": "aaaaaaaa", "herdr": False, "limit": 3, "branches": [{"n": 1, "state": "idle", "why": "", "msgs": []}], "all": []}))
+                goto(pg, "own"); pg.wait_for_timeout(2500)
+                pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(400)
+                check("1920×1080: サイドのタブが開いた", pg.evaluate("document.body.classList.contains('side-open')"), pg.evaluate("document.body.className"))
+                return pg
+            pg = side_page(); pin_hidden(pg, "1920×1080 サイドを開いた時", "#margin", "すぐ下"); pg.context.close()
             # 3: サイドのタブを開いた時 (1920×1080) の #side・#sbox・#tray の位置は、帯の箱の有無で変わらない
-            pg = page(b, 1920, 1080)
-            pg.route("**/side?*", lambda r: r.fulfill(json={"parent": "aaaaaaaa", "herdr": False, "limit": 3, "branches": [{"n": 1, "state": "idle", "why": "", "msgs": []}], "all": []}))
-            goto(pg, "own"); pg.wait_for_timeout(2500)
-            pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(400)
-            check("1920×1080: サイドのタブが開いた", pg.evaluate("document.body.classList.contains('side-open')"), pg.evaluate("document.body.className"))
-            pin_hidden(pg, "1920×1080 サイドを開いた時", "#margin")
+            pg = side_page(); pin_hidden(pg, "1920×1080 サイドを開いた時", "#margin", "またぐ")
             pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(400)  # ピンを残したままサイドを開き直す (#tray が出る)
             check("1920×1080: ピンがあるままサイドを開き直すと #tray が出る", pg.evaluate("document.body.classList.contains('side-open') && !document.getElementById('tray').hidden"), pg.evaluate("document.body.className"))
             S = ["#side", "#sbox", "#tray"]
