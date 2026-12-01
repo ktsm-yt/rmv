@@ -1,0 +1,198 @@
+  /* 上部: どのセッションの返事か + 履歴の送り */
+  #bar { max-width: var(--measure); display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); margin-bottom: 20px; white-space: nowrap; }
+  #bar button, #bar select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  #bar button:disabled { opacity: .35; cursor: default; }
+  #stamp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--fg); }
+  #stamp span { font-weight: 400; } /* 話題 (無ければ自動の題名)。時刻の後ろに続ける */
+  #topic { max-width: var(--measure); margin: -14px 0 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; } /* 帯に入りきらない話題は、帯のすぐ下に全文 (2026-11-26 user) */
+  #topic[hidden] { display: none; }
+  #filter { font-size: 12px; }
+  /* セッション切替: 1 行・折り返さず横スクロール */
+  #chips { max-width: var(--measure); display: flex; gap: 6px; overflow-x: auto; white-space: nowrap; margin: -8px 0 16px; padding-bottom: 2px; scrollbar-width: thin; }
+  #chips:empty { display: none; }
+  .chip { flex: none; font: inherit; font-size: 12px; line-height: 1.6; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
+  .chip.on { background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 600; }
+  .chip.mbot { --rc: #6D28D9; background: #6D28D9; border-color: #6D28D9; color: #fff; font-weight: 600; } /* 窓口役の Bot (RMV_MAIN_BOTS): 塗りつぶしの紫 + 🤖。同じ名前の repo の会話の札と見分ける (2026-11-27 user「Usher Botだけはすぐに見てわかる見た目にしたい」)。選んでいる札の黒と被らない色 */
+  .chip.mbot.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); } /* 選んでいる時は紫のまま外に黒の輪 */
+  .chip.mbot time { font-weight: 400; opacity: .8; }
+  #filter:empty { display: none; }
+
+  /* 返事: 型ごとに置き場所を固定する */
+  /* 依頼文: 返事の真上に 1 行だけ (長文は省略記号)。押すと全文。返事の開始位置は 1 行ぶんしか動かさない */
+  #ask { max-width: var(--measure); font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  #ask.prev { opacity: .75; } /* 依頼文の無い返事に持ち越した 1 つ前の依頼 */
+  #ask summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #ask div { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; max-height: 40vh; overflow: auto; } /* 依頼文は 10 万字まで載るので、開いても返事を画面の外へ押し出さない */
+  #reply { max-width: var(--measure); font-size: 16px; overflow-wrap: anywhere; }
+  #reply:empty::before { content: "まだ返事がありません (Stop hook が state/ に書くと表示されます)"; color: var(--muted); }
+  .blk { display: grid; grid-template-columns: 2.6em 1fr; gap: 0 14px; padding: 10px 0 10px 12px; margin-bottom: 14px; border-left: 4px solid transparent; }
+  .blk.pri-red { border-left-color: var(--red); }
+  .blk.pri-yellow { border-left-color: var(--yellow); }
+  .blk.pri-green { border-left-color: var(--green); }
+  .num { width: 2.2em; height: 2.2em; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 17px; background: var(--fg); color: var(--bg); }
+  .blk.alpha > .num { background: var(--link); color: var(--bg); } /* 案の段 (A: / B:) は番号段落と色で分ける。pinned の赤は下で上書き */
+  .blk.nonum { grid-template-columns: 1fr; }
+  .blk.nonum .num { display: none; }
+  .body { min-width: 0; }
+  .ln { padding-left: calc(var(--ind, 0) * .55em); }
+  .ln.head { font-weight: 700; margin-bottom: .3em; }
+  .ln.item { margin-left: calc(var(--ind, 0) * .55em + .6em); padding-left: .8em; border-left: 2px solid var(--line); }
+  .ln.item + .ln.item { margin-top: .35em; } /* 折り返す項目どうしが一続きに見えないように */
+  .gap { height: .9em; } /* 空行 = 段落の切れ目 */
+  #reply :not(pre) > code { font-family: "UDEV Gothic", ui-monospace, Menlo, monospace; font-size: .9em; color: var(--code-fg); background: color-mix(in srgb, var(--fg) 8%, transparent); border-radius: 4px; padding: .1em .35em; }
+  #reply a { color: var(--link); text-decoration: none; }
+  #reply a:hover { text-decoration: underline; }
+  #reply h1, #reply h2, #reply h3 { font-size: 17px; margin: .4em 0; color: var(--fg); letter-spacing: 0; }
+  #reply .tbl { overflow-x: auto; }
+  #reply table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+  #reply th { background: color-mix(in srgb, var(--fg) 8%, transparent); text-align: left; font-weight: 600; }
+  #reply th, #reply td { border-bottom: 1px solid var(--line); padding: 6px 10px; }
+  .bar5 { font-family: ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0; white-space: nowrap; }
+  /* 画像はカード (明るい面 + 角丸 + 薄い枠 + 余白) に載せる */
+  #reply img { max-width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  #reply .media { margin: 4px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+  /* 2 つ以上 → 2 列の格子 (幅 < 700px は 1 列)。拡大はクリック */
+  #reply .media:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  #reply .media:has(> :nth-child(2)) > :is(img, video) { width: 100%; height: auto; object-fit: contain; }
+  :where(html.narrow) #reply .media:has(> :nth-child(2)) { grid-template-columns: 1fr; }
+  #reply .media img { cursor: zoom-in; }
+  #reply .media img, #reply .media video { max-width: 100%; max-height: 60vh; }
+  #reply .media video { border-radius: 8px; border: 1px solid var(--line); }
+  @font-face { font-family: "rmv-mono"; src: url(/font/mono) format("truetype"); font-display: swap; }
+  #reply pre { line-height: 1.25; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; overflow-x: auto; }
+  #reply pre, #reply pre code { font-family: "UDEV Gothic", "HackGen Console", "rmv-mono", ui-monospace, Menlo, monospace; font-size: 14px; } /* 無印 = 半角:全角 1:2。35 版は 3:5 で罫線図がズレる。rmv-mono = Mac のフォントを配る (スマホ用、Mac はローカルが先で取りに行かない) */
+  #reply pre.mermaid { position: relative; background: transparent; border: none; text-align: center; overflow-x: auto; }
+  /* mermaid.render が描く間だけ body の末尾に足す入れ物 (#d<id>)。body の grid の行に入り、その間 下の帯を 159px 押し上げていた (スマホの ← → のちらつき、2026-11-15)。字の幅は測れるよう表示したまま画面の外へ */
+  body > div[id^="dmmg"] { position: absolute; left: -10000px; top: 0; }
+  /* 図: 角を丸める (配色は mermaid.initialize の themeVariables)。空き地クリック / ⤢ = 全画面、ノードクリック = 赤ペン */
+  :is(pre.mermaid, #mmzoom) :is(.node rect, rect.actor, rect.note) { rx: 8px; ry: 8px; }
+  :is(pre.mermaid, #mmzoom) .cluster rect { rx: 12px; ry: 12px; }
+  #reply pre.mermaid[data-processed] { cursor: zoom-in; }
+  #reply pre.mermaid .pinable { cursor: pointer; }
+  #reply pre.mermaid .pinable:hover :is(rect, path, polygon, circle) { stroke: color-mix(in srgb, var(--red) 55%, transparent) !important; }
+  #reply pre.mermaid .pinned :is(rect, path, polygon, circle) { stroke: var(--red) !important; stroke-width: 2.5px !important; }
+  #reply pre.mermaid text.pinned { fill: var(--red) !important; font-weight: 700; }
+  .mmzoom { position: absolute; top: 4px; right: 4px; font: inherit; font-size: 14px; line-height: 1; padding: 4px 6px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: zoom-in; opacity: .7; }
+  .mmzoom:hover { opacity: 1; color: var(--fg); }
+  .cp { position: relative; } .cp .cpbtn { cursor: pointer; top: 18px; }
+  .reply-session { margin-top: 20px; border-top: 1px dashed var(--line); }
+  .reply-session button { padding: 8px 0; border: 0; background: none; color: var(--muted); font: 12px monospace; cursor: pointer; }
+  .reply-session button:hover { color: var(--fg); }
+  #mmzoom { position: fixed; inset: 0; z-index: 50; background: var(--bg); cursor: grab; touch-action: none; }
+  #mmzoom[hidden] { display: none; }
+  #mmzoom.drag { cursor: grabbing; }
+  #mmzoom > svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none !important; }
+  #mmzoom > .zx { position: absolute; top: 10px; right: 10px; z-index: 1; font: inherit; font-size: 18px; line-height: 1; width: 34px; height: 34px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  #mmzoom > span { position: absolute; left: 12px; bottom: 10px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  #mmzoom > span b { font-weight: inherit; }
+  #mmzoom .ht, #zbar { display: none; }
+  /* スマホ: ◀ ✕ ▶ を画面下に半透明で。上の × とマウス向けのヒントは隠し、タッチ向けのヒントはボタンの上へ */
+  html.narrow #mmzoom > .zx, html.narrow #mmzoom .hd { display: none; }
+  html.narrow #mmzoom .ht { display: inline; }
+  html.narrow #mmzoom > span { left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); text-align: center; }
+  html.narrow #zbar { position: absolute; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 24px; pointer-events: none; }
+  #zbar button { pointer-events: auto; font: inherit; font-size: 22px; line-height: 1; width: 56px; height: 56px; color: var(--fg); background: color-mix(in srgb, var(--panel) 45%, transparent); border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 50%; cursor: pointer; }
+  #zbar button:disabled { opacity: .35; }
+  #zbar.solo .zp, #zbar.solo .zn { visibility: hidden; } /* ギャラリーでない時は ◀ ▶ を出さない (✕ は中央のまま) */
+  #reply iframe { width: 100%; min-height: 240px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  /* 赤ペン: 段・項目・表の行をクリックでピン留め → 下のトレイから元の端末へ送る */
+  .pinable { cursor: pointer; }
+  .blk.pinable:hover, .ln.item.pinable:hover, tr.pinable:hover, .para.pinable:hover { background: color-mix(in srgb, var(--red) 5%, transparent); }
+  .blk.pinned { border-left-color: var(--red); background: color-mix(in srgb, var(--red) 6%, transparent); }
+  .blk.pinned > .num { background: var(--red); color: #fff; }
+  .ln.item.pinned { border-left-color: var(--red); }
+  .para.pinned { box-shadow: inset 3px 0 var(--red); }
+  tr.pinned > td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+  [data-badge]::before { content: attr(data-badge); display: inline-block; margin-right: .5em; padding: 0 .5em; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; line-height: 1.6; vertical-align: middle; }
+  /* 『決めること』の選択肢の札。選んだ印は枠と塗りの色だけ (字の太さ・大きさは変えない: 札の幅と位置を動かさない)。推奨は黄色の点線の小札 (選んだ赤とは別の色・形) */
+  .choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
+  .choice { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 14px; line-height: 1.4; color: var(--fg); background: var(--panel); border: 1.5px solid var(--line); border-radius: 999px; padding: 3px 12px; cursor: pointer; text-align: left; }
+  .choice:hover { border-color: color-mix(in srgb, var(--red) 55%, var(--line)); }
+  .choice.on { border-color: var(--red); background: color-mix(in srgb, var(--red) 24%, var(--panel)); color: var(--fg); }
+  .choice.rec::after { content: "推奨"; flex: none; font-size: 11px; line-height: 1.5; padding: 0 6px; border: 1px dashed var(--yellow); border-radius: 4px; color: var(--yellow); }
+  /* 札で選んだ行の『＋ ひとこと』: 押した時だけひとことの欄を開く。札と見分けるため角の丸い四角・点線・薄い字。選ぶ前から場所を取る (visibility) ので、出ても札も下の行も動かない。字は CSS で出す (引用・読み上げの字に混ぜない) */
+  .choices .addc { font: inherit; font-size: 13px; line-height: 1.4; color: var(--muted); background: none; border: 1.5px dashed var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+  .choices .addc::before { content: "＋ ひとこと"; }
+  .choices .addc:not(.show) { visibility: hidden; }
+  .choices .addc:hover, .choices .addc[aria-pressed="true"] { color: var(--fg); border-color: var(--red); }
+  .choice .rs, .choices .sep { display: none; } /* 元の行の『 (推奨)』と『 / 』: 見せないが textContent には残す (引用・読み上げの字を今と同じにする) */
+  #tray { position: sticky; bottom: 0; max-width: var(--measure); margin-top: 16px; display: grid; gap: 8px; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 10px; padding: 10px 14px; box-shadow: 0 -6px 18px rgb(0 0 0 / .12); }
+  #tray[hidden] { display: none; }
+  .pin { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr) auto auto; gap: 8px; align-items: center; }
+  .pin .pa.on { color: var(--red) !important; font-weight: 700; } /* ピンの 📎N: 写真が付いている印 (サムネは下の #fimgs に札付きで並ぶ) */
+  .cimg .pk { position: absolute; top: -6px; left: -6px; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1.6 sans-serif; font-style: normal; pointer-events: none; }
+  .pin b { color: var(--red); white-space: nowrap; }
+  .pin .q { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tray input, #tray textarea, #margin input, #margin textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; width: 100%; }
+  #tray textarea, #margin textarea { resize: vertical; max-height: 40vh; line-height: 1.3; field-sizing: content; overflow-x: hidden; } /* 折り返して下に伸びるので横のバーは要らない (2026-10-16 user: RMV Float で空の欄にも横のバーが出ていた) */ /* 高さは中身の行数 (改行も折り返しも) に合わせて伸びる。折り返しを伸ばさないと 1 行の高さに 2 行目が隠れた (2026-10-08 user) */
+  #free { min-height: calc(2lh + 8px); } /* 全体へのひとことは空でも 2 行ぶん */
+  #tray .row { display: flex; gap: 8px; align-items: center; }
+  #akmsg { flex: 1; color: var(--muted); }
+  #fattach { display: none; } html.narrow #fattach { display: block; } /* 赤ペン欄の 📎: 送信欄と同じく細い幅とスマホだけ (スマホは貼り付けもドラッグも無く、写真を足せなかった、2026-11-13 user) */
+  #tray button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  #tray #send { background: var(--red); border-color: var(--red); color: #fff; }
+  #tray button:disabled { opacity: .35; cursor: default; }
+  #sent { color: var(--green); }
+  .pin > span:empty { display: none; }
+  html:where(.wide):not(.narrow) main { position: relative; scrollbar-gutter: stable; }
+  /* サイド (本筋の会話を枝分けした会話): 余白の上のタブ『RM | サイド | サイド 2 | ＋』と、開いたサイドの欄。広い幅で、ズームを掛けた後の余白が SIDE_MIN 以上の時だけ (.on は script が付ける)。
+     #side は高さ 0 の sticky (本文の並びを押し下げない)。左右は #margin と同じ所 (main の内側の左 56px + 本文 + 20px 〜 右 16px) */
+  #side { display: none; }
+  html:where(.wide):not(.narrow) #side { display: block; position: sticky; top: 0; height: 0; margin: 0 -40px 0 calc(var(--measure) + 20px); z-index: 6; }
+  #side:not(.on) > * { display: none !important; }
+  #sbox { display: flex; flex-direction: column; gap: 4px; height: calc(var(--vvh, 100dvh) / var(--z, 1) - 48px); pointer-events: none; } /* 画面の高さいっぱいの箱。空いた所はカードのクリックを通す */
+  #sbox > * { pointer-events: auto; }
+  #sbox > [hidden] { display: none; }
+  #stabs { display: flex; gap: 4px; align-items: center; padding: 4px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.3; white-space: nowrap; overflow: hidden; }
+  #stabs button { flex: none; font: inherit; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 14px; cursor: pointer; }
+  #stabs button.cur { color: var(--fg); background: var(--panel); border-color: var(--line); font-weight: 600; }
+  #stabs .x { margin-left: 8px; }
+  #stabs .x:hover { color: var(--red); }
+  #stabs .add { padding: 4px 10px; }
+  #stabs .add:disabled { opacity: .35; cursor: default; }
+  #stabs small { margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1.6 sans-serif; }
+  #stabs .st, #spanel .why, #snote .why { color: var(--yellow); }
+  #stabs .st { margin-left: 4px; font-size: 11px; }
+  #snote { padding: 6px 10px; font-size: 12px; line-height: 1.6; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #snote button { font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; padding: 0 4px; }
+  #snote button:hover { color: var(--red); }
+  #spanel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; font-size: 14px; line-height: 1.6; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #spanel .sh b { margin-right: 8px; }
+  #spanel .sh span { color: var(--muted); font-size: 12px; }
+  #spanel .sm { flex: 1; overflow-y: auto; overflow-wrap: anywhere; }
+  #spanel .q { margin: 8px 0 8px auto; width: fit-content; max-width: 85%; padding: 4px 12px; border-radius: 12px; background: var(--card); white-space: pre-wrap; }
+  #spanel .q.wait { opacity: .6; }
+  #spanel .si { display: flex; gap: 8px; align-items: flex-end; }
+  #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  #spanel .si button { font: inherit; color: #fff; background: var(--red); border: 1px solid var(--red); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  body.side-open #margin { visibility: hidden; } /* サイドを見ている間、余白のカードは隠すだけ (位置の計算は RM のまま。赤ペンを付けると RM に戻る) */
+  html:where(.wide):not(.narrow) #margin { position: absolute; top: 0; left: calc(56px + var(--measure) + 20px); right: 16px; pointer-events: none; }
+  html:where(.wide):not(.narrow) #margin .pin { position: absolute; left: 0; right: 0; pointer-events: auto; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 4px; padding: 2px 6px; font-size: 13px; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
+  html:where(.wide):not(.narrow) #margin .pin b { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
+  html:where(.wide):not(.narrow) #margin .pin::before { content: ""; position: absolute; left: -20px; top: 14px; width: 18px; border-top: 1px dashed color-mix(in srgb, var(--red) 60%, transparent); }
+  html:where(.wide):not(.narrow) #margin .pin[data-k] .q, html:where(.wide):not(.narrow) #margin .pin > span:empty { display: none; }
+  html:where(.wide):not(.narrow) #margin .pin textarea { min-height: 0; padding: 2px 6px; }
+  html:where(.wide):not(.narrow) #margin .pin button { font: inherit; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; }
+  html:where(.wide):not(.narrow) body.rp-margin #tray { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 6px 10px; }
+  html:where(.wide):not(.narrow) body.rp-margin #pins:empty { display: none; }
+  html:where(.wide):not(.narrow) body.rp-margin #free { min-height: calc(1lh + 8px); }
+  html:where(.wide):not(.narrow) body.rp-margin #tray .row { grid-column: 2; grid-row: 1; }
+  html:where(.wide):not(.narrow) body.rp-margin #tray #akmsg:empty { display: none; }
+  html:where(.wide):not(.narrow) body.rp-margin #fimgs { grid-column: 1 / -1; }
+  :where(html.xs) {
+    main { padding: 10px 10px 0; }
+    #bar { gap: 6px; font-size: 12px; margin-bottom: 12px; }
+    #topic { margin: -6px 0 10px; font-size: 12px; }
+    #bar button, #bar select { padding: 0 6px; }
+    #chips { margin: -4px 0 10px; }
+    .chip { padding: 0 8px; }
+    #bar .lbl { display: none; }
+    #reply { font-size: 15px; }
+    #reply th, #reply td { white-space: nowrap; padding: 4px 8px; } /* 1 字ずつ折れるより .tbl 内の横スクロールを選ぶ */
+    .blk { grid-template-columns: 2em 1fr; gap: 0 8px; padding-left: 6px; }
+    .num { width: 1.8em; height: 1.8em; font-size: 14px; }
+    #tray { padding: 8px 10px; border-radius: 10px 10px 0 0; margin-top: 10px; }
+    /* ピン行: 錨 + 引用 + × を 1 行、ひとこと欄は下に全幅 */
+    .pin { grid-template-columns: auto minmax(0, 1fr) auto auto; row-gap: 4px; }
+    .pin textarea { grid-column: 1 / -1; grid-row: 2; }
+  }

@@ -1,7 +1,7 @@
 // 『決めること』の行を選択肢の札に切り分ける決まり (index.html の splitChoices) の試験。押す動きは test/choice-chips.test.sh
 import { expect, test } from "bun:test";
 
-const html = await Bun.file(`${import.meta.dir}/../index.html`).text();
+const html = await Bun.file(`${import.meta.dir}/../ui/render.js`).text();
 const source = html.match(/function splitChoices\(t\) \{[\s\S]*?\n\}\n/)?.[0];
 if (!source) throw new Error("splitChoices not found in index.html");
 type Split = { head: string; choices: { text: string; rec: boolean; sep: string }[] } | null;

@@ -52,7 +52,7 @@ SV=$!
 trap 'kill $SV 2>/dev/null' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
-uv run --with playwright --with pillow python - "$BASE" "${SHOTS:-}" "$RMV_DIR/index.html" <<'EOF'
+uv run --with playwright --with pillow python - "$BASE" "${SHOTS:-}" "$RMV_DIR/ui/list.js" <<'EOF'
 import io, json, os, re, sys, time
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright

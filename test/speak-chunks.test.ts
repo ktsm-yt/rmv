@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-const html = await Bun.file(`${import.meta.dir}/../index.html`).text();
+const html = await Bun.file(`${import.meta.dir}/../ui/list.js`).text();
 const source = html.match(/function speakChunks\(text[^)]*\) \{[\s\S]*?\n\}\nasync function fetchWav/)?.[0].replace(/\nasync function fetchWav$/, "");
 if (!source) throw new Error("speakChunks not found in index.html");
 const speakChunks = new Function(`${source}; return speakChunks`)() as (text: string) => string[];

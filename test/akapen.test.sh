@@ -28,6 +28,8 @@ FAIL=0
 ok() { N=$((N + 1)); echo "ok   $1"; }
 ng() { N=$((N + 1)); FAIL=$((FAIL + 1)); echo "FAIL $1"; }
 check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want $3, got $2)"; fi; }
+# 画面の字 = / と、/ が名指す /ui/ の部品をつないだ物 (CSS と script は ui/ の部品にある)
+page() { local h; h="$(curl -s "$BASE/")"; printf '%s\n' "$h"; for p in $(printf '%s' "$h" | grep -oE '"/ui/[a-z0-9-]+\.(css|js|mjs)"' | tr -d '"'); do curl -s "$BASE$p"; done; }
 field() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("null" if v is None else v)' "$1" "$2"; }
 
 # --- hook ---
@@ -400,9 +402,9 @@ check "send: localhost Origin も 200" "$(post "http://localhost:$PORT" "$(body 
 # model / effort のプルダウン (v0.20.0 で戻した。打つのは /switch、確認の試験は test/ext-deliver.test.sh)。送信と同じ最下段 (#copt の後ろの #cbar)
 rm -f "$TMP/argv"
 check "page: プルダウンは送信と同じ最下段 (#copt の後ろに #cbar)" "$(curl -s "$BASE/" | grep -c '<div id="copt"></div><div id="cbar"><select class="cpick" data-cmd="model"')" 1
-check "page: プルダウンは /send でなく /switch に送る" "$(curl -s "$BASE/" | grep -c 'fetch("/switch"')" 1
+check "page: プルダウンは /send でなく /switch に送る" "$(page | grep -c 'fetch("/switch"')" 1
 printf '{"models": ["sonnet[1m]", "opus[1m]"]}' > "$STATE/keys.json"
-check "keys: models が /keys で返り、ページ側 (renderKeys) が候補の置き換えに読む" "$(curl -s "$BASE/keys" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["models"]))') $(curl -s "$BASE/" | grep -c 'Array.isArray(m.models)')" "sonnet[1m],opus[1m] 1"
+check "keys: models が /keys で返り、ページ側 (renderKeys) が候補の置き換えに読む" "$(curl -s "$BASE/keys" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["models"]))') $(page | grep -c 'Array.isArray(m.models)')" "sonnet[1m],opus[1m] 1"
 rm -f "$STATE/keys.json"
 check "keys: keys.json 無し → {}" "$(curl -s "$BASE/keys")" "{}"
 check "page: context 使用量は送信欄の見出しの右" "$(curl -s "$BASE/" | grep -c '<span id="cto"></span><span id="cctx"></span></div>')" 1
@@ -589,8 +591,8 @@ check "open: GET は作らない (→ 404)" "$(curl -s -o /dev/null -w '%{http_c
 printf '#!/usr/bin/env bash\necho boom >&2; exit 1\n' > "$OPENSTUB"
 check "open: open が異常終了 → 500" "$(opn "$GOOD" "{\"p\":\"$F/a.code-workspace\"}")" 500
 check "open: 500 に stderr を返す" "$(cat "$TMP/body")" boom
-check "page: index.html に拡張子一覧 OPEN_EXT が残っていない (判定は server だけ)" "$(grep -c 'OPEN_EXT' "$A/index.html")" 0
-check "page: open 型リンクの描画 (data-open) がある" "$(grep -c 'data-open=' "$A/index.html")" 1
+check "page: index.html に拡張子一覧 OPEN_EXT が残っていない (判定は server だけ)" "$(cat "$A/index.html" "$A"/ui/* | grep -c 'OPEN_EXT')" 0
+check "page: open 型リンクの描画 (data-open) がある" "$(cat "$A/index.html" "$A"/ui/* | grep -c 'data-open=')" 1
 
 # --- /worktrees と /new: orca worktree list (無ければ herdr の cwd) に載る cwd だけ新規セッションを起動。起動先は herdr のみ ---
 WTA="$TMP/wt-a"; WTB="$TMP/wt-b"
@@ -1054,7 +1056,7 @@ swt "$STATE" startup ORCA_TERMINAL_HANDLE=term_wait CLAUDE_CODE_ENTRYPOINT=cli
 waitof() { curl -s "$BASE/history" | python3 -c "import json,sys; r=[e for e in json.load(sys.stdin) if e['name']=='asking-term_wait.md']; print(r[0]['asking'].get('waiting') if r else 'absent', r[0]['live'] if r else '-')"; }
 check "/history: 待機中の session は仮 entry に asking.waiting=true で出る (live)" "$(waitof)" "True True"
 check "/history/asking-…: 待機中の本文は依頼文でなく待機中の説明" "$(curl -s "$BASE/history/asking-term_wait.md")" "(待機中: 最初の依頼を待っています)"
-check "page: 待機中の行を『待機中』と書く処理が index.html にある" "$(curl -s "$BASE/" | grep -c 'e.asking.waiting ? "待機中"')" 1
+check "page: 待機中の行を『待機中』と書く処理が index.html にある" "$(page | grep -c 'e.asking.waiting ? "待機中"')" 1
 rm -f "$TMP/calls" "$TMP/argv"
 check "/send: 待機中の仮 entry (asking-…) に最初の依頼が届く" "$(post "$GOOD" "$(body asking-term_wait.md 最初の依頼)") $(grep -c '^最初の依頼$' "$TMP/argv")" "200 1"
 list "$(term term_other "$CWD" 1)"
@@ -1075,9 +1077,9 @@ rm -f "$STATE/prompt/term_wait.json"
 # --- index.html: 読み上げボタンが本文ペインの操作列に描画される ---
 check "page: 読み上げボタン (#speak) が index.html にある" "$(curl -s "$BASE/" | grep -c '<button id="speak"')" 1
 check "page: 返事の上に依頼文 (details#ask) の描画がある" "$(curl -s "$BASE/" | grep -c '<details id="ask"')" 1
-check "page: 状態行に許可ボタン (data-approve) の描画がある" "$(curl -s "$BASE/" | grep -c 'data-approve="')" 1
-check "page: y キー (KeyY) で許可ボタンを押す処理がある" "$(curl -s "$BASE/" | grep -c 'ev.code === "KeyY"')" 1
-check "page: チャット欄とひとこと欄にドラッグした画像を添付する処理がある" "$(curl -s "$BASE/" | grep -cE '^(ctext|document\.getElementById\("free"\))\.addEventListener\("drop", \(ev\) => (add(Chat)?Images\(droppedImages\(ev\)|attachNote\(\{ n: curName\(\), d: draftOf\(curName\(\)\) \}, droppedImages\(ev\)\))')" 2
+check "page: 状態行に許可ボタン (data-approve) の描画がある" "$(page | grep -c 'data-approve="')" 1
+check "page: y キー (KeyY) で許可ボタンを押す処理がある" "$(page | grep -c 'ev.code === "KeyY"')" 1
+check "page: チャット欄とひとこと欄にドラッグした画像を添付する処理がある" "$(page | grep -cE '^(ctext|document\.getElementById\("free"\))\.addEventListener\("drop", \(ev\) => (add(Chat)?Images\(droppedImages\(ev\)|attachNote\(\{ n: curName\(\), d: draftOf\(curName\(\)\) \}, droppedImages\(ev\)\))')" 2
 
 # --- index.html: 表の下の "A:" 〜 "D:" の段が、直前の番号段落 "3." に吸収されずそれぞれ独立したピン (section.blk) になる ---
 # renderLowLoad だけ index.html から切り出し、marked 等は素通しの stub で評価する (ブラウザ不要)
@@ -1120,7 +1122,7 @@ const out = renderLowLoad(readFileSync(process.argv[3], "utf8"));
 console.log([...out.matchAll(/<div class="num">([^<]*)<\/div>/g)].map((m) => m[1]).join(","));
 console.log([...out.matchAll(/data-item="([^"]+)"/g)].map((m) => m[1]).join(","));
 TS
-pin_layout="$(bun run "$TMP/pins.ts" "$A/index.html" "$TMP/pins.md" 2>&1)"
+pin_layout="$(bun run "$TMP/pins.ts" "$A/ui/render.js" "$TMP/pins.md" 2>&1)"
 check "page: 表の下の A:〜D: 段が番号段落とは別のピンになる (3,A,B,C,D,4)" "$(printf '%s\n' "$pin_layout" | head -n 1)" "3,A,B,C,D,4"
 check "page: ローマ数字と英字の箇条書きを項目ごとのピンにする" "$(printf '%s\n' "$pin_layout" | sed -n '2p')" "ⅰ,a,B,c,d,z"
 
@@ -1133,7 +1135,7 @@ const all = [{ session: "dead", live: false }, { session: "alive", live: true },
 const pin = (p: string) => new Function("chatPins", "REPO", "all", fn + "\nreturn chatPin();")({ r: p }, "R", all);
 console.log(["dead", "alive", "gone", "codex"].map(pin).join(","));
 TS
-check "page: 終了した端末への送り先固定は外れ、稼働中と Codex の固定は残る" "$(bun run "$TMP/chatpin.ts" "$A/index.html" 2>&1)" ",alive,gone,codex"
+check "page: 終了した端末への送り先固定は外れ、稼働中と Codex の固定は残る" "$(bun run "$TMP/chatpin.ts" "$A/ui/chat.js" 2>&1)" ",alive,gone,codex"
 
 # 案表の『これにする』(採用) は廃止 (2026-11-22 user: 表の行をピン留めして赤ペンで選ぶ)。前の版の書きかけに choices が残っていても読み飛ばし、送る文に「採用:」を出さない
 cat > "$TMP/picks.ts" <<'TS'
@@ -1144,7 +1146,7 @@ const message = new Function("let cur = null;\n" + src + "\nreturn message;")();
 const old = { pins: new Map([["3", { anchor: "表 B", quote: "B | 入れ方を書き直す", comment: "これで" }]]), choices: new Map([[0, { label: "1", letter: "A" }]]), free: "", imgs: [] };
 console.log(message(old).replace(/\n/g, " / "));
 TS
-check "page: 案表の採用は送らず、古い書きかけの choices は読み飛ばす" "$(bun run "$TMP/picks.ts" "$A/index.html" 2>&1)" "【赤ペン】 / 表 B「B | 入れ方を書き直す」→ これで"
+check "page: 案表の採用は送らず、古い書きかけの choices は読み飛ばす" "$(bun run "$TMP/picks.ts" "$A/ui/redpen.js" 2>&1)" "【赤ペン】 / 表 B「B | 入れ方を書き直す」→ これで"
 
 # --- /new は herdr が動いていれば、選んだ cwd と同じフォルダの pane を下に分割 (near → focused → 先頭)。同じフォルダの pane が無ければ workspace を新設。止まっていれば理由付きの 500 (Orca には落ちない、2026-10-13) ---
 mkpanes() { printf '{"result":{"panes":[%s]}}' "$1" > "$TMP/hpanes"; }
