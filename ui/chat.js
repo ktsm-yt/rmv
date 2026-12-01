@@ -167,7 +167,7 @@ function stOf(e) {
 }
 // 書き直しで回転が 0 コマ目に戻らないよう、全部の印を同じ時計 (ページを開いた時刻) に合わせる。印ごとにずれると描き直しが印の数だけ増える
 const syncSpin = (el) => el.getAnimations({ subtree: true }).forEach((a) => { a.startTime = 0; });
-const onVis = () => { document.documentElement.classList.toggle("hid", document.hidden); if (!document.hidden) { syncSpin(cchips); syncSpin(tstat); } }; // 隠れている間は裏で待ちの明滅を止め、戻ったら時計をそろえ直す
+const onVis = () => { rmvScreen({ type: "hidden", hidden: document.hidden }); if (!document.hidden) { syncSpin(cchips); syncSpin(tstat); } }; // 隠れている間は裏で待ちの明滅を止め、戻ったら時計をそろえ直す
 document.addEventListener("visibilitychange", onVis); onVis(); // 裏のタブで開いた時も最初から止める
 const ago = (t) => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return m > 60 ? `${Math.floor(m / 60)} 時間` : `${m} 分`; }; // 最後の出力からの経過
 const askText = (e) => e.asking.waiting ? "待機中" : "依頼: " + e.asking.prompt.replace(/\s+/g, " ").slice(0, 60); // 返事待ちの依頼の 1 行 (起動直後で依頼が無ければ『待機中』)
@@ -497,15 +497,8 @@ ctext.addEventListener("keydown", (ev) => {
 });
 sug.addEventListener("mousedown", (ev) => { const d = ev.target.closest("[data-i]"); if (d) { ev.preventDefault(); pickSug(+d.dataset.i); } });
 // 開閉は PC だけ localStorage "rmx.chat.open" に覚える (スマホは毎回畳んで始める)。狭い幅はバー全体 (#chead) が押せる
-document.getElementById("chead").onclick = (ev) => {
-  if (isMobileUA && document.body.classList.contains("chat-closed")) { document.body.classList.remove("chat-closed"); document.body.classList.add("to-open"); return; } // スマホ 1 列の帯: どこを押しても送り先の一覧まで開く
-  if (isMobileUA && !ev.target.closest("#ctoggle")) return void (document.documentElement.classList.contains("split") || document.body.classList.toggle("to-open")); // スマホ: 行 = 送り先の一覧の開閉、畳むのは右端の ▼ (2 列の時は一覧も送信欄も出したまま)
-  if (!isNarrow() && !ev.target.closest("#ctoggle")) return;
-  const closed = document.body.classList.toggle("chat-closed");
-  document.body.classList.remove("to-open");
-  if (!isMobileUA) try { localStorage.setItem("rmx.chat.open", closed ? "0" : "1"); } catch {}
-};
+document.getElementById("chead").onclick = (ev) => { rmvScreen({ type: "chead", toggle: !!ev.target.closest("#ctoggle") }); }; // 何が開閉するかは ui/mode.js
 // スマホ: 下の帯の送り先を押すと送信欄が開く。送信を押しても入力欄の焦点を外さない (外れるとキーボードが引っ込み、定型キーが戻って並びが動く)
-document.getElementById("dto")?.addEventListener("click", () => { document.body.classList.remove("chat-closed"); document.body.classList.add("to-open"); }); // 送り先の一覧まで 1 回で開く (2026-11-13 user)
+document.getElementById("dto")?.addEventListener("click", () => { rmvScreen({ type: "dto" }); }); // 送り先の一覧まで 1 回で開く (2026-11-13 user)
 if (isMobileUA) csend.addEventListener("mousedown", (ev) => ev.preventDefault());
 

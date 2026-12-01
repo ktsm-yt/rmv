@@ -1,0 +1,146 @@
+import { expect, test } from "bun:test";
+
+// 画面の型 (html / body の状態 class) を決める ui/mode.js の screenStep を、画面が読むファイルの字そのまま評価して確かめる (docs/rebuild/screen-modes.md)
+const src = await Bun.file(`${import.meta.dir}/../ui/mode.js`).text();
+const { screenStep, HTML_CLASSES, BODY_CLASSES } = new Function("navigator", `${src}; return { screenStep, HTML_CLASSES, BODY_CLASSES }`)({ userAgent: "" });
+
+type C = Record<string, boolean>;
+const ALL: string[] = [...HTML_CLASSES, ...BODY_CLASSES];
+const on = (c: C) => ALL.filter((k) => c[k]).sort();
+const step = (c: C, ev: object, mobile: boolean): C => screenStep(c, ev, mobile);
+// rmvBoot と同じ順 (setPageZoom の 2 回目の applyWidth と fit は、同じ幅では何も変えない)
+const boot = (w: number, mobile: boolean, saved: { side?: string; projR?: string; chatOpen?: string } = {}) => {
+  let c: C = Object.fromEntries(ALL.map((k) => [k, false]));
+  c = step(c, { type: "boot", embedded: false, side: saved.side ?? null }, mobile);
+  c = step(c, { type: "width", w }, mobile);
+  c = step(c, { type: "narrow", w, force: true, projR: saved.projR ?? null }, mobile);
+  return step(c, { type: "chat-init", chatOpen: saved.chatOpen ?? null }, mobile);
+};
+const resize = (c: C, w: number, mobile: boolean, projR: string | null = null) => step(step(c, { type: "width", w }, mobile), { type: "narrow", w, projR }, mobile);
+
+test("19 個の class を 2 つの並びで持つ", () => {
+  expect(HTML_CLASSES.length).toBe(10);
+  expect(BODY_CLASSES.length).toBe(9);
+  expect(new Set(ALL).size).toBe(19);
+});
+
+test("6 つの幅の型 (起動時)", () => {
+  expect(on(boot(1280, false))).toEqual(["proj-closed", "wide"]);
+  expect(on(boot(650, false))).toEqual(["narrow", "proj-closed"]);
+  expect(on(boot(500, false))).toEqual(["narrow", "proj-closed", "xs"]);
+  expect(on(boot(800, false))).toEqual(["proj-closed"]); // 700〜899 の PC は 2 列の素の形
+  expect(on(boot(360, true))).toEqual(["chat-closed", "mob", "narrow", "proj-closed", "xs"]);
+  expect(on(boot(820, true))).toEqual(["mob", "narrow", "proj-closed", "split", "xs"]);
+});
+
+test("幅の境目 599/600・699/700・719/720・899/900", () => {
+  const has = (c: C, k: string) => c[k];
+  expect(has(boot(599, false), "xs")).toBe(true);
+  expect(has(boot(600, false), "xs")).toBe(false);
+  expect(has(boot(699, false), "narrow")).toBe(true);
+  expect(has(boot(700, false), "narrow")).toBe(false);
+  expect(has(boot(899, false), "wide")).toBe(false);
+  expect(has(boot(900, false), "wide")).toBe(true);
+  expect(has(boot(719, true), "split")).toBe(false);
+  expect(has(boot(720, true), "split")).toBe(true);
+  expect(has(boot(1600, true), "wide")).toBe(false); // スマホは広くても 3 列にしない
+});
+
+test("起動時の保存した設定", () => {
+  expect(boot(1280, false, { side: "left" })["proj-left"]).toBe(true);
+  expect(boot(360, true, { side: "left" })["proj-left"]).toBe(false); // スマホは前に覚えた左も使わない
+  expect(boot(1280, false, { projR: "open" })["proj-closed"]).toBe(false);
+  expect(boot(650, false, { projR: "open" })["proj-closed"]).toBe(true); // 狭い幅は覚えた選択より畳む
+  expect(boot(1280, false, { chatOpen: "0" })["chat-closed"]).toBe(true);
+  expect(boot(360, true, { chatOpen: "1" })["chat-closed"]).toBe(true); // スマホは毎回畳んで始める
+});
+
+test("狭いかが変わった時だけ列の開閉を決め直す (同じ側の resize では開いた列を畳まない)", () => {
+  const opened = step(boot(1280, false), { type: "ptoggle" }, false);
+  expect(opened["proj-closed"]).toBe(false);
+  expect(resize(opened, 1100, false)["proj-closed"]).toBe(false);
+  const narrowed = resize(opened, 650, false);
+  expect(narrowed["proj-closed"]).toBe(true);
+  expect(resize(narrowed, 1280, false, "open")["proj-closed"]).toBe(false);
+});
+
+test("2 列 (split) が変わった時だけ送信欄を開閉する", () => {
+  let c = step(boot(360, true), { type: "dto" }, true);
+  expect(c["to-open"]).toBe(true);
+  c = resize(c, 820, true); // Fold を開く
+  expect([c.split, c["chat-closed"], c["to-open"]]).toEqual([true, false, false]);
+  c = resize(c, 360, true); // 閉じる
+  expect([c.split, c["chat-closed"], c["to-open"]]).toEqual([false, true, false]);
+  expect(resize(c, 380, true)).toEqual(c); // split が同じなら送信欄に触らない
+});
+
+test("#chead (送信欄の 1 行目)", () => {
+  const one = boot(360, true), two = boot(820, true), pc = boot(1280, false), pcNarrow = boot(650, false);
+  expect(on(step(one, { type: "chead", toggle: false }, true))).toContain("to-open"); // 帯: どこを押しても一覧まで開く
+  expect(step(one, { type: "chead", toggle: false }, true)["chat-closed"]).toBe(false);
+  const open = step(one, { type: "dto" }, true);
+  expect(step(open, { type: "chead", toggle: false }, true)["to-open"]).toBe(false); // 行 = 一覧の開閉
+  expect(step(open, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // ▼ = 畳む
+  expect(step(two, { type: "chead", toggle: false }, true)).toEqual(two); // 2 列の行は何もしない
+  expect(step(two, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // 2 列で隠れた ▼ を JS で押すと split + chat-closed (排他は強制しない)
+  expect(step(pc, { type: "chead", toggle: false }, false)).toEqual(pc); // 広い PC は ▼ だけ
+  expect(step(pc, { type: "chead", toggle: true }, false)["chat-closed"]).toBe(true);
+  expect(step(pcNarrow, { type: "chead", toggle: false }, false)["chat-closed"]).toBe(true); // 狭い PC はバー全体
+});
+
+test("プロジェクトの列", () => {
+  const pc = step(boot(1280, false), { type: "pointer", mouse: true, phead: true, proj: true }, false);
+  expect(pc["proj-peek"]).toBe(true);
+  expect(step(pc, { type: "pointer", mouse: true, phead: false, proj: true }, false)["proj-peek"]).toBe(true); // 一覧の中は開いたまま
+  expect(step(pc, { type: "pointer", mouse: true, phead: false, proj: false }, false)["proj-peek"]).toBe(false);
+  expect(step(pc, { type: "pointer", mouse: false, phead: true, proj: true }, false)["proj-peek"]).toBe(true); // タッチは開かないが閉じもしない
+  expect(step(pc, { type: "pointer-leave" }, false)["proj-peek"]).toBe(false);
+  expect(on(step(pc, { type: "ptoggle" }, false))).not.toContain("proj-peek");
+  const opened = step(boot(1280, false), { type: "ptoggle" }, false);
+  expect(step(opened, { type: "plist-row" }, false)["proj-closed"]).toBe(false); // 広い幅は行を押しても畳まない
+  const narrowOpen = step(boot(650, false), { type: "ptoggle" }, false);
+  expect(step(narrowOpen, { type: "plist-row" }, false)["proj-closed"]).toBe(true);
+  const mob = step(boot(360, true), { type: "ptoggle" }, true);
+  expect(step(mob, { type: "outside" }, true)["proj-closed"]).toBe(true);
+  expect(step(opened, { type: "outside" }, false)["proj-closed"]).toBe(false); // PC は外を押しても閉じない
+  expect(step(mob, { type: "newbtn" }, true)["proj-closed"]).toBe(true);
+  expect(step(opened, { type: "newbtn" }, false)["proj-closed"]).toBe(false);
+  expect(step(boot(360, true), { type: "pside" }, true)["proj-left"]).toBe(true); // ⇆ はスマホかを見ない (今の動き)
+  expect(step(boot(1280, false), { type: "new-open" }, false)["new-open"]).toBe(true);
+  expect(step(step(pc, { type: "new-open" }, false), { type: "new-close" }, false)["new-open"]).toBe(false);
+  expect(step(pc, { type: "new-pick" }, false)["proj-peek"]).toBe(false);
+});
+
+test("スマホの戻る・ピン・赤ペン欄", () => {
+  const open = step(boot(360, true), { type: "dto" }, true);
+  expect(on(step(open, { type: "back-chat" }, true))).toContain("chat-closed");
+  expect(step(open, { type: "back-chat" }, true)["to-open"]).toBe(false);
+  expect(step(step(open, { type: "ptoggle" }, true), { type: "back-proj" }, true)["proj-closed"]).toBe(true);
+  expect(step(open, { type: "pin-open", penFold: true }, true)["chat-closed"]).toBe(true);
+  expect(step(open, { type: "pin-open", penFold: false }, true)).toEqual(open);
+  const one = boot(360, true), two = boot(820, true);
+  expect([step(one, { type: "tray", shown: true, penFold: true }, true)].map((c) => [c.pen, c.dsend])[0]).toEqual([false, true]);
+  expect([step(one, { type: "tray", shown: true, penFold: false }, true)].map((c) => [c.pen, c.dsend])[0]).toEqual([true, false]);
+  expect([step(two, { type: "tray", shown: true, penFold: true }, true)].map((c) => [c.pen, c.dsend])[0]).toEqual([false, false]); // 2 列は帯の送信を出さない
+  expect([step(one, { type: "tray", shown: false, penFold: false }, true)].map((c) => [c.pen, c.dsend])[0]).toEqual([false, false]);
+});
+
+test("測った値で決まる class (kbd・zoomed・hid・rp-margin・side-open)", () => {
+  const m = boot(360, true);
+  expect(step(m, { type: "vv", scale: 1, h: 480, maxH: 780, typing: true }, true).kbd).toBe(true);
+  expect(step(m, { type: "vv", scale: 1, h: 480, maxH: 780, typing: false }, true).kbd).toBe(false);
+  expect(step(m, { type: "vv", scale: 1, h: 700, maxH: 780, typing: true }, true).kbd).toBe(false); // アドレスバーの出入り (120px 未満)
+  expect(step(m, { type: "vv", scale: 1.5, h: 780, maxH: 780, typing: false }, true).zoomed).toBe(true);
+  expect(step(m, { type: "vv", scale: 1.02, h: 780, maxH: 780, typing: false }, true).zoomed).toBe(false);
+  expect(step(m, { type: "hidden", hidden: true }, true).hid).toBe(true);
+  expect(step(m, { type: "margin", pins: 2, fallback: 0 }, true)["rp-margin"]).toBe(true); // 1 列で段の下に置いた時も付く (今の動き)
+  expect(step(m, { type: "margin", pins: 2, fallback: 1 }, true)["rp-margin"]).toBe(false);
+  expect(step(m, { type: "margin", pins: 0, fallback: 0 }, true)["rp-margin"]).toBe(false);
+  const pc = boot(1280, false);
+  const side = (c: C, tab: number, w: number, mobile = false) => { const n = step(c, { type: "side", tab, w }, mobile); return [n.sideOn, n["side-open"]]; };
+  expect(side(pc, 1, 360)).toEqual([true, true]);
+  expect(side(pc, 0, 360)).toEqual([true, false]);
+  expect(side(pc, 1, 359)).toEqual([false, false]);
+  expect(side(boot(800, false), 1, 400)).toEqual([false, false]); // wide でない
+  expect(side(m, 1, 400, true)).toEqual([false, false]);
+});

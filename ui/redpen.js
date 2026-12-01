@@ -174,7 +174,6 @@ const marginAnchor = (entry) => document.querySelector(`#reply [data-pin="${CSS.
 const scheduleMargin = () => { if (!marginFrame) marginFrame = requestAnimationFrame(() => { marginFrame = 0; layoutMargin(); }); };
 // ---- サイド: 本筋の会話を枝分けした会話を、余白の上のタブで読み書きする (server.ts の /side・/side/open・/side/send・/side/close) ----
 // 枝の記録・上限・照らし合わせはサーバーが持つ。画面は GET /side を読んでタブと欄を描くだけ (上限の数も limit で読む)
-const SIDE_MIN = 360; // 余白 (ズームを掛けた後) がこの幅以上の時だけタブを出す
 const SIDE_LABEL = { rm: "RM", side: (n) => (n === 1 ? "サイド" : `サイド ${n}`), short: (n) => String(n) }; // 札の文字。short = 入りきらない時の開いていないサイドの札
 const sideClose = (parent, n) => sidePost("/side/close", { parent, n }); // タブの × : 押したらすぐ、その枝だけを止める (確かめを足すならここ 1 か所)
 const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -192,11 +191,10 @@ async function sideLoad() {
   renderSide();
 }
 function renderSide() {
-  const html = document.documentElement, z = parseFloat(html.style.zoom) || 1;
-  const on = html.classList.contains("wide") && !html.classList.contains("narrow") && !isMobileUA && sideEl.getBoundingClientRect().width / z >= SIDE_MIN;
+  const z = parseFloat(document.documentElement.style.zoom) || 1;
+  const on = rmvScreen({ type: "side", tab: sideTab, w: sideEl.getBoundingClientRect().width / z }).sideOn; // 出せるか (幅・UA・#side の幅) と side-open は ui/mode.js
   sideEl.classList.toggle("on", on);
   const tab = on ? sideTab : 0;
-  document.body.classList.toggle("side-open", tab > 0);
   if (!on) return;
   const pins = drafts.get(curName())?.pins.size, bs = sideData?.branches ?? [], all = sideData?.all ?? [];
   const full = !!sideData && all.length >= sideData.limit, booting = bs.some((b) => b.state === "starting");
@@ -282,7 +280,7 @@ function layoutMargin() {
   });
   const live = new Set(entries.map((entry) => entry.node));
   [...margin.children, ...pinsEl.children, ...document.querySelectorAll("#reply .pin")].forEach((node) => { if (!live.has(node)) { marginResize.unobserve(node); node.remove(); } });
-  document.body.classList.toggle("rp-margin", !!d?.pins.size && !fallback.length); // 欄を出さないピンだけの時も、下の欄は 1 行に畳む
+  rmvScreen({ type: "margin", pins: d?.pins.size ?? 0, fallback: fallback.length }); // 欄を出さないピンだけの時も、下の欄は 1 行に畳む
   // ponytail: 既存カードを並べ替えず、新規カードだけ文書順の位置へ差し込む。
   placed.sort((a, b) => a.anchor === b.anchor ? 0 : (a.anchor.compareDocumentPosition(b.anchor) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).forEach((entry) => { movePin(entry.node, margin, [...margin.children].find((n) => (+n.style.top || 0) > entry.top)); marginResize.observe(entry.node); });
   fallback.forEach((entry) => {
@@ -303,10 +301,9 @@ function renderTray() {
   tray.hidden = !d || !d.pins.size;
   if (isMobileUA) { // 畳んでいる間 (penFold) は帯に『赤ペン N』を出す。赤ペンが空になったら畳みも解く
     if (tray.hidden) penFold = !document.documentElement.classList.contains("split"); // ピンが無くなったら初めの形に戻す: 1 列は畳んだ形 (段の下に書く)、2 列は赤ペン欄を開く形
-    document.body.classList.toggle("pen", !tray.hidden && !penFold);
+    const s = rmvScreen({ type: "tray", shown: !tray.hidden, penFold });
     const dpen = document.getElementById("dpen"); dpen.hidden = !penFold || tray.hidden; dpen.querySelector("b").textContent = d ? d.pins.size : "";
-    const one = dpen.hidden || document.documentElement.classList.contains("split"); // 帯の送信は 1 列の畳んだ間だけ (赤ペン欄を開くと欄の送信 1 つ、2 列は今までどおり)
-    document.getElementById("dsend").hidden = one; document.body.classList.toggle("dsend", !one);
+    document.getElementById("dsend").hidden = !s.dsend; // 帯の送信は 1 列の畳んだ間だけ (赤ペン欄を開くと欄の送信 1 つ、2 列は今までどおり)
     placeNav();
     backSync(); // ピンの数だけ戻るの印を積む
   } // スマホ: 赤ペン中は下の欄を赤ペン欄に入れ替える (送信欄と 2 段に積まない)
@@ -365,7 +362,7 @@ const openPin = (d, k, t, open = true) => {
   d.pins.set(k, { anchor: t.dataset.anchor, quote: cut(textOf(t), 30), comment: "", pick: "", open }); // pick = 選んだ札の字 (← → で行き来しても札の印とひとことの頭を描き直せる)。open = ひとことの欄を出す
   sideTab = 0; // サイドを見ている間に赤ペンを付けたら RM のタブへ (枝は残す)
   penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) は赤ペン欄を開く。スマホ 1 列は段の下に欄を出し、下は普段の帯のまま
-  if (penFold) { document.body.classList.add("chat-closed"); document.body.classList.remove("to-open"); } // 送信欄を開いていたら畳んで帯に戻す
+  rmvScreen({ type: "pin-open", penFold }); // 1 列で付けた時、送信欄を開いていたら畳んで帯に戻す
 };
 // 札を押す: 未ピンならピンにし、ひとことの頭に札の字を入れる。別の札 = 頭の札の字だけ入れ替え (足した字は残す)、同じ札 = 頭の札の字だけ消す。
 // 頭が手で直されていたら字は消さず、新しい札の字 + 空白を頭に足す。字も写真も残らない時だけピンを外す (keepPin)。

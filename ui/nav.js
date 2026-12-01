@@ -110,29 +110,21 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
   setParam("repo", REPO);
   setParam("s", "");
   renderFilter();
-  if (isNarrow()) document.body.classList.add("proj-closed"); // 重ねた列を閉じて返事を見せる
-  document.body.classList.remove("proj-peek");
+  rmvScreen({ type: "plist-row" }); // 重ねた列を閉じて返事を見せる
   await reselect();
 });
 
 // 列の開閉。狭い幅では毎回畳んだ状態から始め、覚えるのは広い幅での選択だけ。
-document.getElementById("ptoggle").onclick = () => {
-  document.body.classList.remove("proj-peek"); // ホバーで開いた分は ☰ で閉じる
-  const closed = document.body.classList.toggle("proj-closed");
-  if (!isNarrow()) try { localStorage.setItem("rmx.projR", closed ? "closed" : "open"); } catch {}
-};
-document.getElementById("pside").onclick = () => {
-  const left = document.documentElement.classList.toggle("proj-left");
-  try { localStorage.setItem("rmx.side", left ? "left" : "right"); } catch {}
-};
-if (isMobileUA) document.addEventListener("click", (ev) => { if (!ev.composedPath().some((n) => n.id === "proj" || n.id === "ptoggle")) document.body.classList.add("proj-closed"); }); // スマホ: 重ねた一覧は外を押すと閉じる (『終了したものも表示』は押すと描き直されて DOM から外れるので、closest でなく通った経路で見る)
+document.getElementById("ptoggle").onclick = () => { rmvScreen({ type: "ptoggle" }); };
+document.getElementById("pside").onclick = () => { rmvScreen({ type: "pside" }); };
+if (isMobileUA) document.addEventListener("click", (ev) => { if (!ev.composedPath().some((n) => n.id === "proj" || n.id === "ptoggle")) rmvScreen({ type: "outside" }); }); // スマホ: 重ねた一覧は外を押すと閉じる (『終了したものも表示』は押すと描き直されて DOM から外れるので、closest でなく通った経路で見る)
 renderFilter();
 
 // ＋ 新規: GET /worktrees の path を一覧にし、行を押したら即 POST /new (許可する cwd の判定は server だけ)。
 // 並び = server の順 (herdr の workspace の番号順、Orca だけなら Orca の順) のまま。先頭 x-rmv-fixed 件より後ろ (どの workspace にも無い) だけ /history で最近返事があった順 (repo 基準)。
 // worktree (/.worktrees/ /.harness-worktrees/) は親の下に字下げ。選んでいる repo の行は印だけ付け、先頭には移さない (開くたびに順が変わらないように)
 const newpop = document.getElementById("newpop");
-const closeNew = () => { newpop.hidden = true; document.body.classList.remove("new-open"); };
+const closeNew = () => { newpop.hidden = true; rmvScreen({ type: "new-close" }); };
 const WT_RE = /^(.*?)\/\.(?:harness-)?worktrees\//;
 async function openNew() {
   const say = document.getElementById("cmsg");
@@ -161,11 +153,11 @@ async function openNew() {
     const row = (p, sub) => `<button class="it${sub ? " sub" : ""}${p === curPath ? " cur" : ""}" data-cwd="${esc(p)}" title="${esc(p)}"><span>${sub ? "└ " : ""}${esc(sub ? base(p) : label(p))}</span>${p === curPath ? '<span class="k">選択中</span>' : ""}</button>`;
     newpop.innerHTML = `<div class="hd">どのフォルダで新しく始める?</div>` + mains.map((m) => row(m, false) + kids(m).map((c) => row(c, true)).join("")).join("");
     newpop.hidden = false;
-    document.body.classList.add("new-open");
+    rmvScreen({ type: "new-open" });
     say.textContent = "";
   } catch (e) { say.textContent = e.message ?? String(e); }
 }
-document.getElementById("newbtn").onclick = (ev) => { ev.stopPropagation(); if (isMobileUA) document.body.classList.add("proj-closed"); if (newpop.hidden) openNew(); else closeNew(); };
+document.getElementById("newbtn").onclick = (ev) => { ev.stopPropagation(); rmvScreen({ type: "newbtn" }); if (newpop.hidden) openNew(); else closeNew(); };
 newpop.addEventListener("click", async (ev) => {
   ev.stopPropagation();
   const b = ev.target.closest("[data-cwd]");
@@ -174,7 +166,7 @@ newpop.addEventListener("click", async (ev) => {
   // 押したらすぐ一覧と列を閉じる。/new は Claude の起動完了まで返らない (数秒) ので、待ってから閉じると開いたままに見えた (2026-11-11 user)。成否は送信欄の下に出す
   const body = JSON.stringify({ cwd: b.dataset.cwd, near: chatTo()?.terminal ? chatTo().session : undefined }); // near = 送り先の pane (同じ session の socket で分割する)
   closeNew();
-  document.body.classList.remove("proj-peek");
+  rmvScreen({ type: "new-pick" });
   say.textContent = `起動中: ${b.textContent.replace(/^└ |選択中$/g, "")}`;
   try {
     const r = await fetch("/new", { method: "POST", headers: { "content-type": "application/json" }, body });
@@ -211,10 +203,10 @@ if (isMobileUA) {
     if (!backDepth()) return history.go(-(n + 1)); // ponytail: rmv がタブの最初のページだと戻る先が無く、余りの印の分だけ空振りする
     if (!zoom.hidden) closeZoom();
     else if (!newpop.hidden) closeNew();
-    else if (!b.contains("proj-closed")) b.add("proj-closed");
+    else if (!b.contains("proj-closed")) rmvScreen({ type: "back-proj" });
     else if (b.contains("pen") && !document.documentElement.classList.contains("split")) { penFold = true; document.activeElement?.blur(); refresh(); } // 1 列: 『赤N』で開いた赤ペン欄を畳んで段の下の欄に戻す (▼ と同じ)
     else if (b.contains("pen")) dropPin(); // ひとことのあるピンでは止まり、下の backSync が印を 1 つ積み直す
-    else if (!b.contains("chat-closed") && !document.documentElement.classList.contains("split")) { b.add("chat-closed"); b.remove("to-open"); }
+    else if (!b.contains("chat-closed") && !document.documentElement.classList.contains("split")) rmvScreen({ type: "back-chat" });
     else dropPin(); // 1 列: 段の下の欄を新しいピンから 1 つずつ外す (赤ペン欄と同じく、ひとことか写真のあるピンで止まる)
     backSync();
   });
