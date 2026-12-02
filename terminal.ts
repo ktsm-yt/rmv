@@ -127,7 +127,7 @@ export async function inputDraft(t: Target): Promise<boolean | null> {
 // 入力欄が読めない時 (Claude Code の画面の形が違う・読み取りの失敗) は確かめずに少し待って送る (今までどおり送る側に倒す)。
 // Enter を 2 回送っても二重送信にはならない: 1 回目が効いていれば 2 回目は空の欄への Enter で何も起きない。
 // ponytail: Orca の --screen は薄字の入力例も書きかけに見えるので、送信後に入力例が出る画面では送り直しが 1 回余計に出る (空の欄への Enter なので害は無い)
-export async function submit(t: Target, text: string): Promise<Run & { retry?: { stuck: boolean } }> {
+export async function submit(t: Target, text: string): Promise<Run & { retry?: { stuck: boolean }; typed?: boolean }> {
   const until = async (want: boolean): Promise<boolean | null> => {
     for (const t0 = Date.now(); ; await Bun.sleep(ENTER_POLL_MS)) {
       const d = await inputDraft(t);
@@ -135,6 +135,7 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
     }
   };
   let r: Run = text ? await typeInto(t, text) : { out: "", err: "", code: 0 };
+  const typed = r.code === 0 && !!text; // 本文は打てた (この後 Enter だけ落ちたら、本文は欄に残っている)
   const shown = r.code === 0 && text ? await until(true) : null;
   if (r.code === 0 && text) await Bun.sleep(shown ? ENTER_SETTLE_MS : ENTER_BLIND_MS);
   // orca は失敗理由を stdout の JSON に出し stderr が空のことがある (terminal_not_writable、2026-09-29 実測)
@@ -142,7 +143,7 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
   if (r.code === 0 && shown && (await until(false))) {
     r = await typeInto(t, "\r");
     const stuck = r.code === 0 ? await until(false) : null;
-    return { ...r, retry: { stuck: stuck === true } };
+    return { ...r, typed, retry: { stuck: stuck === true } };
   }
-  return r;
+  return { ...r, typed };
 }

@@ -901,7 +901,7 @@ const SIDE_BOOT_MS = 30_000; // 起こしてから Claude が立ち上がるま�
 const SIDE_CMD = CONFIG.sideCommand ?? "claude --resume {session} --fork-session"; // {session} = 親の session_id (UUID の形を確かめてから入れる)
 // reply・replyTs = 聞いている本筋の返事の行 (/history の name) とその時刻。枝を起こす時に書き、後で変えない (無い枝 = この版より前に起こした枝。💬 の振り分けに使わない)。
 // queue = 起動を待って送る文。wait = まだ / sending = 打っている途中か、届いたか分からない (自動では送り直さない。画面の『もう一度送る』で wait に戻す)
-type Queued = { id: string; text: string; state: "wait" | "sending"; why?: string };
+type Queued = { id: string; text: string; state: "wait" | "sending"; why?: string; typed?: true }; // typed = 本文は打てて Enter だけ落ちた (欄に本文が残っている)
 type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true; reply?: string; replyTs?: string; queue?: Queued[] };
 type Side = Record<string, Branch[]>;
 const readSide = async (): Promise<Side> => { const s = await Bun.file(SIDE).json().catch(() => null); return s && typeof s === "object" && !Array.isArray(s) ? s : {}; };
@@ -984,8 +984,12 @@ async function flushQueue(b: Branch, s: Side) {
     if (p.s !== "claude" || !("idle" in p) || !p.idle) return; // 入力待ちでない (許可・質問のダイアログ・作業中): 次の照らし合わせで
     Object.assign(q, { state: "sending", why: undefined });
     await writeSide(s);
-    const r = await submit({ pane: b.pane, sock: b.socket, handle: null }, q.text);
-    if (r.code !== 0) { q.why = `届いたか分からない: ${failure({ pane: b.pane, sock: b.socket, handle: null }, r)}`; return; }
+    const t = { pane: b.pane, sock: b.socket, handle: null };
+    // もう一度送る文で、前に本文を打てて Enter だけ落ちていたら Enter だけ送る (本文を打ち直すと欄の残りの後ろに付き、同じ文が 2 つ並んだ 1 通になる)。欄が空と読めた時だけ打ち直す
+    // ponytail: 画面が読めない時 (null) は欄に本文が残っている側に倒す。その間に人が欄を消していたら空の Enter になり、文は届かない
+    const enterOnly = !!q.typed && (await inputDraft(t)) !== false;
+    const r = await submit(t, enterOnly ? "" : q.text);
+    if (r.code !== 0) { q.typed = enterOnly || r.typed ? true : undefined; q.why = `届いたか分からない: ${failure(t, r)}`; return; }
     b.queue.shift();
     await writeSide(s);
   }
