@@ -266,11 +266,16 @@ function renderSide() {
   sidePending.set(key, pend);
   const wait = pend.filter((t) => !q.some((x) => t.startsWith(x.text))); // queue に残る文は queue の方 (理由つき) で出す
   const sm = spanel.querySelector(".sm"), prev = sm.dataset.h;
-  set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a">${marked.parse(m.body ?? "")}</div>`).join("")
+  set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a">${renderLowLoad(m.body ?? "")}</div>`).join("")
     + wait.map((t) => `<div class="q wait">${esc(t)}</div>`).join("")
     + q.map((x) => `<div class="q wait">${esc(x.text)}</div>` + (x.why ? `<p class="why">${esc(x.why)}${x.state === "sending" ? ` <button data-qa="retry" data-id="${esc(x.id)}">もう一度送る</button><button data-qa="drop" data-id="${esc(x.id)}">捨てる</button>` : ""}</p>` : "")).join("")
     + (b.state === "starting" ? `<p class="why">起動中…${q.length ? " 立ち上がったら送る" : ""}</p>` : b.state === "failed" ? `<p class="why">起動に失敗した: ${esc(b.why ?? "")}</p>` : b.state === "gone" ? `<p class="why">止まった: ${esc(b.why ?? "")}</p>` : ""));
-  if (sm.dataset.h !== prev) sm.scrollTop = sm.scrollHeight;
+  if (sm.dataset.h !== prev) { // 描き直した時だけ: 札は見せるだけにし (押しても送る先が無い)、図を描き、下端へ
+    sm.querySelectorAll(".a :is(.choice, .addc)").forEach((x) => { x.tabIndex = -1; x.disabled = true; });
+    const nodes = sm.querySelectorAll("pre.mermaid:not([data-processed])");
+    if (nodes.length) window.mermaid?.run({ nodes }).catch(() => {}); // mermaid は module で後から入る。まだなら字のまま (次に描き直した時に描く)
+    sm.scrollTop = sm.scrollHeight;
+  }
   spanel.querySelector(".si button").disabled = sideSending;
 }
 stabs.addEventListener("click", async (ev) => {

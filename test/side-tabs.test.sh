@@ -391,6 +391,14 @@ with sync_playwright() as p:
     pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(200)
     pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
     check("サイドのタブを押し直すと同じ枝", "別の画面" in pg.evaluate("document.querySelector('#spanel .sm').innerText"))
+    # 条件 8: サイドの返事は本筋と同じ整形 (表・番号の段・ⅰ・『決めること』の札)。余白 360px でも表は .tbl の中で横に送り、欄ははみ出さない
+    reply("20261129-110200-side", B, "wS:p2", "| 案 | 内容 | 手軽さ | 効果 | 戻せる | 恒久 | Tier | 理由 |\n|---|---|---|---|---|---|---|---|\n| A | 濃い見出し | ■■■■□ | ■■■■■ | ○ | ○ | S | 暗い背景で読める |\n\n1\\. 見出しの地を濃くする。\n\nⅰ 手間は少ない\n\n**決めること**\nⅰ 見出しの色: A / B (推奨)\n", "表で比べて")
+    pg.wait_for_function("document.querySelector('#spanel .sm .tbl')", timeout=6000)
+    width(360); pg.wait_for_timeout(300)
+    fit = pg.evaluate("(() => { const t = document.querySelector('#spanel .tbl'), sp = document.getElementById('spanel'); return [t.scrollWidth > t.clientWidth, sp.scrollWidth <= sp.clientWidth, !!document.querySelector('#spanel .a .blk .num'), [...document.querySelectorAll('#spanel .a .choice')].map((c) => c.disabled && c.tabIndex === -1)]; })()")
+    check("サイドの返事は本筋と同じ整形 (表・番号の段・札)、余白 360px で表だけ横に送り欄ははみ出さない", fit[0] and fit[1] and fit[2] and len(fit[3]) == 2 and all(fit[3]), fit)
+    if shots: pg.screenshot(path=f"{shots}/side-format-360.png")
+    width(560)
     # 条件 10・4: 次の返事 (10:04) のカードをひとこと空で 💬 → 新しいサイド。送らず、サイドの欄に引用が入り、そこで送ると届く
     go(pg, "返事 4")
     k0 = log().count("【サイドで聞く】10:04")
