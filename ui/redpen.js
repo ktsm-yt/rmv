@@ -374,6 +374,7 @@ const openPin = (d, k, t, open = true) => {
 // 字も写真も残らない時だけピンを外す (keepPin)。札で作ったピンはひとことの欄を出さず、focus もしない (2026-12-01 user「選択だけでキーボードが出てきてしまうから良くない」)。欄は『＋ ひとこと』で開く
 function pickChoice(btn) {
   const m = btn.closest("[data-mirror]"), t = m ? document.querySelector(`#reply [data-ch="${m.dataset.mirror}"]`) : btn.closest("[data-pin]"); // 絵の組の頭の札は『決めること』の元の行として押す (同じピン・同じ送る文)
+  if (!t?.dataset.pin) return; // 錨の無い表示 (Orca の item の知らせ) では元の札と同じく何もしない
   const k = t.dataset.pin, d = draftOf(curName()), c = btn.dataset.c;
   if (!d.pins.has(k)) openPin(d, k, t, false);
   const p = d.pins.get(k);
