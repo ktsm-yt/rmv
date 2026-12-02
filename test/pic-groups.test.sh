@@ -169,6 +169,9 @@ OUTSIDE = "[...document.querySelectorAll('#reply [data-anchor]')].filter((x) => 
 CARDS = "[...document.querySelectorAll('#reply .pics')].map((g) => g.dataset.q + ':' + [...g.querySelectorAll('.pic')].map((c) => c.dataset.anchor + (c.classList.contains('rec') ? '*' : '')).join(','))"
 HEADS = "[...document.querySelectorAll('#reply .qhd')].map((h) => h.querySelector('.qt').textContent + '|' + [...h.querySelectorAll('.choice')].map((c) => c.dataset.c).join(','))"
 COLS = "(q) => { const cs = [...document.querySelectorAll(`#reply .pics[data-q='${q}'] .pic`)].map((c) => c.getBoundingClientRect()); return [new Set(cs.map((r) => Math.round(r.left))).size, new Set(cs.map((r) => Math.round(r.top))).size]; }"
+QUOTE = "[...document.querySelectorAll('#reply .blk[data-anchor]')].map((b) => textOf(b).replace(/\\s+/g, ' ').trim())"
+# 段ごとのピンの引用 (textOf) を origin/main 69f1fe7 で同じ返事から取った物
+MAIN_QUOTE = ["問い 1: 送信欄。 案 内容 Tier 1-A 畳む S 1-B 開く B 1-A: 説明の行 (次の行が文なので札にしない)説明の続き。1-A: 選ぶと一覧を畳むa.png1-B: 一覧が開いたままb.png1-C: 三つ目c.pngあとの無名の段落。", "問い 2: 帯の並び。共通: 今の帯common.png2-A: 札 Aa.png2-B: 札 Bb.png2-C: 札 Cc.png2-D: 札 Da.png2-E: 札 Eb.png2-F: 絵なし2-G: 空白の入ったパスa.pngⅰ 報告 1r1.pngⅱ 報告 2r2.png無名の段落の後ろ。", "数字なしの段a.png", "問い 3: 同じ記号の繰り返し。3-A: 一枚目a.png3-A: 二枚目b.png3-B: 別の案c.png", "決めることⅰ 送信欄: 1-A 一覧を畳む (推奨) / 1-B 開いたまま / 1-C 三つ目ⅱ 帯: 2-A 一 / 2-B 二 (推奨) / 2-C 三 / 2-D 四 / 2-E 五 / 2-F 六ⅲ 同じ: 3-A 一 (推奨) / 3-B 二終了: NG (返事待ち: 決めること 3 つ)"]
 ROW = '#reply [data-anchor="決めること-ⅰ"]'
 MIR = "#reply .qhd .choices[data-mirror]"
 ON = f"[[...document.querySelectorAll('{ROW} .choice.on')].map((c) => c.dataset.c), [...document.querySelectorAll('#reply .qhd .choice.on')].map((c) => c.dataset.c)]"
@@ -187,6 +190,7 @@ with sync_playwright() as p:
     check("組: 同じ番号の札を 1 つの組に (空行・DECIDE をまたぐ、文・共通・別の番号で閉じる、同じ記号は 2 枚)。推奨の印 (*) は『決めること』の (推奨) の記号だけ",
           pg.evaluate(CARDS) == ["9:9-A,9-B", "1:1-1-A*,1-1-B,1-1-C", "2:2-2-A,2-2-B*,2-2-C,2-2-D,2-2-E,2-2-F", "3:3-3-A*,3-3-A*,3-3-B"], pg.evaluate(CARDS))
     check("組の外の錨の名前と順が前と同じ", pg.evaluate(OUTSIDE) == BEFORE_MAIN, pg.evaluate(OUTSIDE))
+    check("段ごとのピンの引用は前と同じ字 (組の頭の題・写しの札を入れず、札は『1-A: 説明』+ ファイル名の形)", pg.evaluate(QUOTE) == MAIN_QUOTE, pg.evaluate(QUOTE))
     check("組の頭: 対になる問い 1・2・3 だけ『問い N: 題』と札の写し (『決めること』に行の無い問い 9 には出ない)",
           pg.evaluate(HEADS) == ["問い 1: 送信欄|1-A 一覧を畳む,1-B 開いたまま,1-C 三つ目", "問い 2: 帯|2-A 一,2-B 二,2-C 三,2-D 四,2-E 五,2-F 六", "問い 3: 同じ|3-A 一,3-B 二"], pg.evaluate(HEADS))
     check("説明の『1-A:』の行 (次が文)・共通の絵・ⅰ ⅱ の報告の絵・『A:』の段・空白のパスの行は組に入らず今の形 (.ln と .media。空白のパスは今も 1 行のリンクと絵)",
@@ -233,6 +237,17 @@ with sync_playwright() as p:
     check("割れた組・食い違い: 同じ番号が 2 組 (5) と行が 2 つ (6) と記号の無い行 (7) には頭を出さない。6 の推奨は食い違うので印なし",
           pg.evaluate(CARDS) == ["5:1-5-A*,1-5-B", "5:1-5-C", "6:1-6-A,1-6-B", "7:1-7-A,1-7-B"] and pg.evaluate(HEADS) == [], [pg.evaluate(CARDS), pg.evaluate(HEADS)])
     check("組の外の錨の名前と順が前と同じ (食い違いの返事)", pg.evaluate(OUTSIDE) == BEFORE_EDGE, pg.evaluate(OUTSIDE))
+    c.close()
+    # 確認 1 回目 (Reviewer probe c06・c01・c02、2026-12-02): show() で 1 通ずつ描いて main 69f1fe7 と同じかを見る
+    c, pg, _ = ctx(b, 1400, 900)
+    SHOW = "async (md) => { await show(md, null); return [...document.querySelectorAll('#reply [data-anchor]')].filter((x) => !x.matches('.pic')).map((x) => x.dataset.anchor); }"
+    c06 = f"1\\. 段\n\n1-A: 案\n{img}/a.png {img}/page.html\n"
+    got = pg.evaluate(SHOW, c06)
+    check("パスの行に絵と絵でないパス (c06): 札にせず今の形 (page.html のリンクが残る)", pg.evaluate("!!document.querySelector('#reply a[href*=\"page.html\"]') && !document.querySelector('#reply .pic')") and got == ["1", "1-1-A"], got)
+    c01 = f"冒頭。\n\n9-A: 絵なし\n9-B: 絵 B\n{img}/b.png\n\n後ろの段落。\n\nもう一つ。\n\n1\\. 段\n本文\n"
+    c02 = "9-A: 絵なし\nあとの文\n\n次の段落。\n\nさらに次。\n\n1\\. 段\n"
+    got = [pg.evaluate(SHOW, c01), pg.evaluate(SHOW, c02)]
+    check("錨の無い段で『N-X: 絵なし』の次に空行なしで行が続いても、組の外の『段落N』は前と同じ (c01・c02)", got == [["段落 1", "段落 3", "段落 4", "1"], ["段落 1", "段落 2", "段落 3", "1"]], got)
     c.close()
     for w, cols in [(360, 2), (820, 3)]:
         c, pg, _ = ctx(b, w, 800, mobile=True)

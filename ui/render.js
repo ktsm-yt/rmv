@@ -118,6 +118,7 @@ const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span c
 const PICK = /^(\d+)-([A-Z])[:：]\s*(.*)$/;
 const PICK_KEY = /^(\d+-[A-Z])(?=\s|$)/; // 『決めること』の選択肢の頭の記号 (『1-A 一覧を畳む』の 1-A)
 // 組の頭 (『問い N: <決めることの行の題>』と札の写し) と札の推奨の印は、返事を読み終えてから付ける (『決めること』は返事の末尾にある)。
+// 札の template.was = 前の形の行 (『1-A: 説明』と最初のパスの行)。段ごとのピンの引用を前と同じ字にする (redpen.js の textOf)
 // dec = 『決めること』の札にした行 ({ ch, id })。id は行の data-ch、写しの札は data-mirror で同じ行を指す (押した時の印・送る文は元の行のもの、redpen.js)
 function picsHTML(g, dec) {
   const rec = new Map(); // 記号 → 推奨か。同じ記号が 2 つ以上の選択肢に出て推奨が食い違えば印を出さない
@@ -127,7 +128,7 @@ function picsHTML(g, dec) {
   const head = rows.length === 1 && g.only ? `<div class="qhd"><div class="qt">問い ${esc(g.q)}: ${marked.parseInline(linkPaths(rows[0].ch.head.replace(/^[ⅰ-ⅿ]+\s*/, "").replace(/:\s*$/, "")).md)}</div><span class="choices" data-mirror="${rows[0].id}">${chipsHTML(rows[0].ch)}</span></div>` : "";
   const card = (c) => {
     const r = rec.get(c.key) === true;
-    return `<figure class="pic${r ? " rec" : ""}" data-k="${c.key}"${c.np ? ' data-np=""' : ""}><div class="ph"><div class="ln cap"><b class="pk">${c.key}</b> <span>${c.imgs.length ? marked.parseInline(linkPaths(c.text).md) : '<span class="rs">絵なし</span>'}</span>${r ? '<span class="rs"> (推奨)</span>' : ""}</div>${c.imgs.length ? `<span class="pfn">${c.imgs.map((p) => marked.parseInline(linkPaths(p).md)).join(" ")}</span>` : ""}</div>${c.imgs.length ? mediaHTML(c.imgs) : '<div class="nopic"></div>'}</figure>`;
+    return `<figure class="pic${r ? " rec" : ""}" data-k="${c.key}"${c.np ? ' data-np=""' : ""}><div class="ph"><div class="ln cap"><b class="pk">${c.key}</b> <span>${c.imgs.length ? marked.parseInline(linkPaths(c.text).md) : '<span class="rs">絵なし</span>'}</span>${r ? '<span class="rs"> (推奨)</span>' : ""}</div>${c.imgs.length ? `<span class="pfn">${c.imgs.map((p) => marked.parseInline(linkPaths(p).md)).join(" ")}</span>` : ""}</div>${c.imgs.length ? mediaHTML(c.imgs) : '<div class="nopic"></div>'}<template class="was">${c.was}</template></figure>`;
   };
   return `<div class="qset">${head}<div class="pics" data-q="${esc(g.q)}">${g.cards.map(card).join("")}</div></div>`;
 }
@@ -166,16 +167,18 @@ function renderLowLoad(md) {
     const pk = ind === 0 && t.match(PICK);
     if (pk) {
       const imgs = [];
-      let j = i;
-      for (let n; j + 1 < lines.length && (n = lines[j + 1].trim()) && !n.replace(RAWPATH, "").trim(); j++) { const p = linkPaths(n, true).media; if (!p.length) break; imgs.push(...p); }
-      if (imgs.length || pk[3].trim() === "絵なし") {
+      let j = i, mixed = false, was = `<div class="ln">${priLead(lt)}</div>`;
+      // パスの行に絵でないパス (.html 等) が混ざる時は札にしない (リンクを消さない。Reviewer 2026-12-02 高 2)
+      for (let n; j + 1 < lines.length && (n = lines[j + 1].trim()) && !n.replace(RAWPATH, "").trim(); j++) { const p = linkPaths(n, true).media; if (!p.length) break; if (p.length !== n.match(RAWPATH).length) { mixed = true; break; } if (!imgs.length && !media.length) was += `<div class="ln">${priLead(linkPaths(n, true).md)}</div>`; imgs.push(...p); }
+      if (!mixed && (imgs.length || pk[3].trim() === "絵なし")) {
         i = j;
         let k = cur ? cur.html.length - 1 : -1;
         while (k >= 0 && cur.html[k] === '<div class="gap"></div>') k--;
         const g = k >= 0 && cur.html[k].q === pk[1] ? cur.html[k] : null, gap = !!cur && k < cur.html.length - 1, last = cur?.html[k];
         // np: 札の前の形なら赤ペンの段落を 1 つ数えていた所 (redpen.js の decorate が組の外の『段落N』の番号を今と同じにするのに使う)
-        const np = cur?.num || cur?.label ? gap : !!g || gap || !(typeof last === "string" && last.startsWith('<div class="ln" '));
-        const c = { key: `${pk[1]}-${pk[2]}`, text: pk[3], imgs, np };
+        // 錨の無い段で前の札が絵なし (空行なし) なら、前の形では同じ段落の続きだった (Reviewer 2026-12-02 高 3)
+        const np = cur?.num || cur?.label ? gap : gap || (g ? g.cards.at(-1).imgs.length > 0 : !(typeof last === "string" && last.startsWith('<div class="ln" ')));
+        const c = { key: `${pk[1]}-${pk[2]}`, text: pk[3], imgs, np, was };
         if (g) { cur.html.splice(k + 1); g.cards.push(c); }
         else { const ng = { q: pk[1], cards: [c] }; groups.push(ng); push(ng); }
         continue;

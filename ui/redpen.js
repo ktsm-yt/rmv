@@ -24,6 +24,9 @@ const textOf = (el) => {
   c.querySelectorAll(".pin").forEach((x) => x.remove()); // 段の下のひとこと欄 (スマホ 1 列) は引用に入れない
   if (c.classList.contains("pic")) return c.querySelector(".cap").textContent; // 選択肢の絵の札: 頭の字 (『1-A 選ぶと一覧を畳む』) だけ。ファイル名は入れない
   if (c.classList.contains("para")) return [...c.children].map((line) => line.textContent).join(" ");
+  // 段ごと: 絵の組は前の形の字 (頭の題・写しの札は入れず、札は『1-A: 説明』+ ファイル名。render.js の template.was)
+  c.querySelectorAll(".qhd").forEach((x) => x.remove());
+  c.querySelectorAll(".pic").forEach((x) => x.replaceWith(x.querySelector("template.was").content));
   return el.tagName === "TR" ? [...c.cells].map((td) => td.textContent.trim()).join(" | ") : (c.querySelector(".body") ?? c).textContent;
 };
 const hhmm = (d) => d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -78,6 +81,16 @@ function decorate(el, paras) {
       const prev = line.previousElementSibling;
       if (paragraph && prev === paragraph) { paragraph.append(line); continue; }
       paragraph = null;
+      // 錨の無い段で絵なしの札のすぐ後 (空行なし) の行は、前の形ではその札の段落の続き: 番号を進めない (札が段落を数えていなければ錨も付けない)
+      const tail = !a && prev?.matches(".qset") && prev.querySelector(".pic:last-child > .nopic");
+      if (tail) {
+        paragraph = document.createElement("div");
+        paragraph.className = "para";
+        if ("np" in tail.parentElement.dataset) paragraph.dataset.anchor = `段落 ${n}`;
+        line.before(paragraph);
+        paragraph.append(line);
+        continue;
+      }
       if (a && !prev?.classList.contains("gap")) continue; // 空行を挟まない続きの行は前の段・項目のうち
       const key = line.textContent.match(/^([\w-]{1,16})[:：](?!\/)/)?.[1], no = ++k;
       paragraph = document.createElement("div");
