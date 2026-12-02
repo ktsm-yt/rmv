@@ -111,7 +111,26 @@ function splitChoices(t) {
   }
   return choices.length < 2 ? null : { head: t.slice(0, t.length - s.length + i + 2), choices };
 }
-const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span class="choices">${ch.choices.map((c, i) => `<button type="button" class="choice${c.rec ? " rec" : ""}" data-c="${esc(c.text)}" style="grid-row:${i + 1}">${esc(c.text)}${c.rec ? '<span class="rs"> (推奨)</span>' : ""}</button>${c.sep ? `<span class="sep">${esc(c.sep)}</span>` : ""}`).join("")}<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span>`;
+const chipsHTML = (ch) => ch.choices.map((c, i) => `<button type="button" class="choice${c.rec ? " rec" : ""}" data-c="${esc(c.text)}" style="grid-row:${i + 1}">${esc(c.text)}${c.rec ? '<span class="rs"> (推奨)</span>' : ""}</button>${c.sep ? `<span class="sep">${esc(c.sep)}</span>` : ""}`).join("");
+const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span class="choices">${chipsHTML(ch)}<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span>`;
+// 選択肢の絵 (rmv-k7u。決まりは README の『選択肢の絵の組』): 字下げ 0 の『N-X: 説明』の行で、次の行がパスだけ (画像・動画・音声) か、字が『絵なし』だけの物を札にし、
+// 同じ N の札を 1 つの組 (.pics) に横に並べる (間の空行はまたぐ)。それ以外の『N-X:』の行 (説明の文) は今のまま
+const PICK = /^(\d+)-([A-Z])[:：]\s*(.*)$/;
+const PICK_KEY = /^(\d+-[A-Z])(?=\s|$)/; // 『決めること』の選択肢の頭の記号 (『1-A 一覧を畳む』の 1-A)
+// 組の頭 (『問い N: <決めることの行の題>』と札の写し) と札の推奨の印は、返事を読み終えてから付ける (『決めること』は返事の末尾にある)。
+// dec = 『決めること』の札にした行 ({ ch, id })。id は行の data-ch、写しの札は data-mirror で同じ行を指す (押した時の印・送る文は元の行のもの、redpen.js)
+function picsHTML(g, dec) {
+  const rec = new Map(); // 記号 → 推奨か。同じ記号が 2 つ以上の選択肢に出て推奨が食い違えば印を出さない
+  for (const { ch } of dec) for (const c of ch.choices) { const k = c.text.match(PICK_KEY)?.[1]; if (k) rec.set(k, rec.has(k) && rec.get(k) !== c.rec ? null : c.rec); }
+  // 問い N の行: 選択肢が全部『N-X』で始まり N がそろう行。行がちょうど 1 つで、N の組もちょうど 1 つの時だけ頭を出す (Manager 2026-12-02: 対になった問いだけ)
+  const rows = dec.filter(({ ch }) => ch.choices.every((c) => c.text.match(PICK_KEY)?.[1].split("-")[0] === g.q));
+  const head = rows.length === 1 && g.only ? `<div class="qhd"><div class="qt">問い ${esc(g.q)}: ${marked.parseInline(linkPaths(rows[0].ch.head.replace(/^[ⅰ-ⅿ]+\s*/, "").replace(/:\s*$/, "")).md)}</div><span class="choices" data-mirror="${rows[0].id}">${chipsHTML(rows[0].ch)}</span></div>` : "";
+  const card = (c) => {
+    const r = rec.get(c.key) === true;
+    return `<figure class="pic${r ? " rec" : ""}" data-k="${c.key}"${c.np ? ' data-np=""' : ""}><div class="ph"><div class="ln cap"><b class="pk">${c.key}</b> <span>${c.imgs.length ? marked.parseInline(linkPaths(c.text).md) : '<span class="rs">絵なし</span>'}</span>${r ? '<span class="rs"> (推奨)</span>' : ""}</div>${c.imgs.length ? `<span class="pfn">${c.imgs.map((p) => marked.parseInline(linkPaths(p).md)).join(" ")}</span>` : ""}</div>${c.imgs.length ? mediaHTML(c.imgs) : '<div class="nopic"></div>'}</figure>`;
+  };
+  return `<div class="qset">${head}<div class="pics" data-q="${esc(g.q)}">${g.cards.map(card).join("")}</div></div>`;
+}
 // 行頭の 🔴🟡🟢 (段の左の帯の色を決める丸) を span.pd に包む。帯と同じ色の丸は CSS で見せない (reply.css)。textContent には残す (引用・読み上げの字は今と同じ)
 // 帯と違う色の丸 (1 つの段に 🔴 と 🟢 の行がある時の 🟢) は帯に出ないので見せたまま
 const priLead = (md) => { const p = PRI.find(([e]) => md.startsWith(e)); return p ? `<span class="pd" data-c="${p[1]}">${p[0]}</span>${marked.parseInline(md.slice(p[0].length))}` : marked.parseInline(md); };
@@ -120,6 +139,7 @@ function renderLowLoad(md) {
   const blocks = [];
   const foot = [];
   let cur = null;
+  const groups = [], dec = []; // 絵の組と『決めること』の札の行 (picsHTML が返事の終わりに使う)
   const open = (num, label = null) => { cur = { num, label, html: [], pri: new Set() }; blocks.push(cur); };
   const push = (h) => { if (!cur) open(null); cur.html.push(h); };
   for (let i = 0; i < lines.length; i++) {
@@ -143,6 +163,24 @@ function renderLowLoad(md) {
     const { md: lt, media } = linkPaths(t, true);
     if (/^(検証|DECIDE)\s*[:：]/.test(t)) { foot.push(`<div>${marked.parseInline(lt)}</div>`); continue; }
     if (!t) { if (cur && cur.html.length) cur.html.push('<div class="gap"></div>'); continue; }
+    const pk = ind === 0 && t.match(PICK);
+    if (pk) {
+      const imgs = [];
+      let j = i;
+      for (let n; j + 1 < lines.length && (n = lines[j + 1].trim()) && !n.replace(RAWPATH, "").trim(); j++) { const p = linkPaths(n, true).media; if (!p.length) break; imgs.push(...p); }
+      if (imgs.length || pk[3].trim() === "絵なし") {
+        i = j;
+        let k = cur ? cur.html.length - 1 : -1;
+        while (k >= 0 && cur.html[k] === '<div class="gap"></div>') k--;
+        const g = k >= 0 && cur.html[k].q === pk[1] ? cur.html[k] : null, gap = !!cur && k < cur.html.length - 1, last = cur?.html[k];
+        // np: 札の前の形なら赤ペンの段落を 1 つ数えていた所 (redpen.js の decorate が組の外の『段落N』の番号を今と同じにするのに使う)
+        const np = cur?.num || cur?.label ? gap : !!g || gap || !(typeof last === "string" && last.startsWith('<div class="ln" '));
+        const c = { key: `${pk[1]}-${pk[2]}`, text: pk[3], imgs, np };
+        if (g) { cur.html.splice(k + 1); g.cards.push(c); }
+        else { const ng = { q: pk[1], cards: [c] }; groups.push(ng); push(ng); }
+        continue;
+      }
+    }
     // 行頭 "A:" / "A：" (英大文字 1 字 + コロン) の段も番号段落と同じく独立したピン対象にする (表の下の 案 A〜D の理由段が直前の "3." に吸収されていた)
     const m = ind === 0 && (raw.match(/^(\d+)\\?\.\s+(.*)$/) ?? raw.match(/^([A-Z])[:：]\s*(.*)$/));
     // 太字だけの行・# 見出しも段の区切りにする (番号段落を使わない返事でも段ごとにピンが付く)
@@ -152,7 +190,7 @@ function renderLowLoad(md) {
     // パスだけの行 (「ⅱ /b.png」等) が画像の直後に続いたら、行を出さずに前の格子へ足す (画像 1・2・3 を 1 つの格子に)
     const pathOnly = media.length && !t.replace(RAWPATH, "").replace(ROMAN, "").trim();
     const last = cur?.html.at(-1) ?? "";
-    if (!m && !h && pathOnly && last.startsWith('<div class="media">')) { cur.html[cur.html.length - 1] = last.replace(/<\/div>$/, mediaHTML(media).slice('<div class="media">'.length)); continue; }
+    if (!m && !h && pathOnly && typeof last === "string" && last.startsWith('<div class="media">')) { cur.html[cur.html.length - 1] = last.replace(/<\/div>$/, mediaHTML(media).slice('<div class="media">'.length)); continue; }
     if (m) { open(m[1]); if (m[2].trim()) push(`<div class="ln head">${priLead(linkPaths(m[2]).md)}</div>`); }
     else if (h) {
       const s = h[1].replace(/\*\*/g, "").trim();
@@ -163,15 +201,17 @@ function renderLowLoad(md) {
       const letter = t.match(LETTER_ITEM);
       const item = t.match(ROMAN)?.[0] ?? letter?.[1] ?? letter?.[2];
       const ch = ROMAN.test(t) && !cur?.num && cur?.label === "決めること" && splitChoices(t); // 札は『決めること』の段の ⅰ〜 の行だけ (残タスク・番号段落・英字の項目は今のまま)
-      push(`<div class="ln${item ? " item" : ""}"${item ? ` data-item="${item}"` : ""} style="--ind:${ind}">${ch ? choicesHTML(ch) : item ? marked.parseInline(lt) : priLead(lt)}</div>`);
+      if (ch) dec.push({ ch, id: dec.length });
+      push(`<div class="ln${item ? " item" : ""}"${item ? ` data-item="${item}"` : ""}${ch ? ` data-ch="${dec.length - 1}"` : ""} style="--ind:${ind}">${ch ? choicesHTML(ch) : item ? marked.parseInline(lt) : priLead(lt)}</div>`);
     }
     if (!h && media.length) push(mediaHTML(media)); // .ln 行の直後に出す。見出し・表・フェンスは対象外
     const lead = m ? m[2].trim() : t; // "1. 🔴 …" の段見出しも拾う
     for (const [e, c] of PRI) if (lead.startsWith(e)) cur.pri.add(c);
   }
+  for (const g of groups) g.only = groups.filter((x) => x.q === g.q).length === 1;
   const body = blocks.map((b) => {
     const pri = PRI.map(([, c]) => c).find((c) => b.pri.has(c)); // 赤 > 黄 > 緑
-    return `<section class="blk${b.num ? "" : " nonum"}${/^[A-Z]$/.test(b.num ?? "") ? " alpha" : ""}${pri ? " pri-" + pri : ""}"${b.label ? ` data-label="${esc(b.label)}"` : ""}><div class="num">${esc(b.num ?? "")}</div><div class="body">${b.html.join("")}</div></section>`;
+    return `<section class="blk${b.num ? "" : " nonum"}${/^[A-Z]$/.test(b.num ?? "") ? " alpha" : ""}${pri ? " pri-" + pri : ""}"${b.label ? ` data-label="${esc(b.label)}"` : ""}><div class="num">${esc(b.num ?? "")}</div><div class="body">${b.html.map((x) => typeof x === "string" ? x : picsHTML(x, dec)).join("")}</div></section>`;
   }).join("");
   return body + (foot.length ? `<div class="foot">${foot.join("")}</div>` : "");
 }

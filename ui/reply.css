@@ -59,6 +59,26 @@
   #reply .media img { cursor: zoom-in; }
   #reply .media img, #reply .media video { max-width: 100%; max-height: 60vh; }
   #reply .media video { border-radius: 8px; border: 1px solid var(--line); }
+  /* 選択肢の絵の組 (rmv-k7u): 同じ問いの案の絵を横に並べる。列の数は組の幅だけで決まる (1 枚 140px 以上・最大 3 列、4 つ以上は折り返す)。
+     PC と Fold の 2 列 (820) は 3 列、Fold の 1 列 (360) は 2 列。札の頭 (記号・説明・推奨) は subgrid で行をそろえ、絵の上端をそろえる */
+  #reply .qset { margin: 6px 0 12px; }
+  #reply .qhd .qt { font-weight: 700; }
+  #reply .pics { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(140px, calc((100% - 20px) / 3)), 1fr)); gap: 8px 10px; margin-top: 6px; }
+  #reply .pic { display: grid; grid-template-rows: subgrid; grid-row: span 2; gap: 6px; margin: 0; padding: 6px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  #reply .pic.rec { border-color: var(--yellow); }
+  #reply .pic.pinned { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
+  #reply .pic .ph { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; } /* 狭い札ではファイル名を下の行へ (説明を押しつぶさない) */
+  #reply .pic .cap { flex: 1 1 9em; min-width: 0; font-size: 13px; line-height: 1.45; }
+  #reply .pic .pk { font-size: 12px; padding: 0 6px; border-radius: 4px; background: var(--link); color: var(--bg); }
+  #reply .pic.rec .cap::after { content: "推奨"; margin-left: 6px; font-size: 11px; line-height: 1.5; padding: 0 6px; border: 1px dashed var(--yellow); border-radius: 4px; color: var(--yellow); white-space: nowrap; }
+  #reply .pic :is(.rs, .pfn) { font-size: 11px; }
+  #reply .pic .rs { display: none; } /* 見せないが textContent には残す (読み上げ・引用は『1-A 説明 (推奨)』『2-D 絵なし』) */
+  #reply .pic .pfn { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #reply .pic .media { margin: 0; display: block; }
+  #reply .pic .media > :is(img, video) { display: block; width: 100%; height: auto; object-fit: contain; }
+  #reply .pic .media > * + * { margin-top: 6px; }
+  #reply .pic .nopic { min-height: 80px; display: grid; place-items: center; border: 1.5px dashed var(--line); border-radius: 6px; }
+  #reply .pic .nopic::before { content: "絵なし"; font-size: 13px; color: var(--muted); }
   @font-face { font-family: "rmv-mono"; src: url(/font/mono) format("truetype"); font-display: swap; }
   #reply pre { line-height: 1.25; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; overflow-x: auto; }
   #reply pre, #reply pre code { font-family: "UDEV Gothic", "HackGen Console", "rmv-mono", ui-monospace, Menlo, monospace; font-size: 14px; } /* 無印 = 半角:全角 1:2。35 版は 3:5 で罫線図がズレる。rmv-mono = Mac のフォントを配る (スマホ用、Mac はローカルが先で取りに行かない) */
