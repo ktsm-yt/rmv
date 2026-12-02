@@ -133,7 +133,7 @@ function pickVoice() {
 }
 function readableText() {
   const c = document.getElementById("reply").cloneNode(true);
-  c.querySelectorAll("pre, table, svg, img, video, audio, iframe, button:not(.choice), .media, .cp, .pin").forEach((n) => n.remove()); // .pin = 段の下のひとこと欄 (スマホ 1 列)
+  c.querySelectorAll("pre, table, svg, img, video, audio, iframe, button:not(.choice), .media, .cp, .pin, .qhd, .pfn").forEach((n) => n.remove()); // .pin = 段の下のひとこと欄 (スマホ 1 列)。.qhd = 絵の組の頭 (『決めること』の写し)、.pfn = 絵の札のファイル名
   c.querySelectorAll(".blk, .ln, .foot, p, li, h1, h2, h3, h4, h5, h6").forEach((n) => n.after("\n")); // textContent は段落を区切らないので、切れ目に改行を入れる
   return c.textContent.replace(/\n\s*/g, "\n").trim();
 }

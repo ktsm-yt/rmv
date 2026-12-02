@@ -22,7 +22,11 @@ const cut = (s, n) => { const t = s.replace(/\s+/g, " ").trim(); return t.length
 const textOf = (el) => {
   const c = el.cloneNode(true);
   c.querySelectorAll(".pin").forEach((x) => x.remove()); // 段の下のひとこと欄 (スマホ 1 列) は引用に入れない
+  if (c.classList.contains("pic")) return c.querySelector(".cap").textContent; // 選択肢の絵の札: 頭の字 (『1-A 選ぶと一覧を畳む』) だけ。ファイル名は入れない
   if (c.classList.contains("para")) return [...c.children].map((line) => line.textContent).join(" ");
+  // 段ごと: 絵の組は前の形の字 (頭の題・写しの札は入れず、札は『1-A: 説明』+ ファイル名。render.js の template.was)
+  c.querySelectorAll(".qhd").forEach((x) => x.remove());
+  c.querySelectorAll(".pic").forEach((x) => x.replaceWith(x.querySelector("template.was").content));
   return el.tagName === "TR" ? [...c.cells].map((td) => td.textContent.trim()).join(" | ") : (c.querySelector(".body") ?? c).textContent;
 };
 const hhmm = (d) => d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -71,10 +75,22 @@ function decorate(el, paras) {
   if (paras) el.querySelectorAll(".blk").forEach((b) => {
     const a = b.dataset.anchor;
     let paragraph, k = 1;
-    for (const line of b.querySelectorAll(":scope > .body > .ln:not(.item):not(.head)")) {
+    for (const line of b.querySelectorAll(":scope > .body > .ln:not(.item):not(.head), :scope > .body .pic")) {
+      // 選択肢の絵の札 (rmv-k7u): 札ごとに錨 <段>-<記号>。札の前の形で段落を 1 つ数えていた所 (data-np、render.js) では数えを進め、組の外の『段落N』を今と同じ名前にする
+      if (line.classList.contains("pic")) { if ("np" in line.dataset) { ++k; if (!a) ++n; } paragraph = null; line.dataset.anchor = a ? `${a}-${line.dataset.k}` : line.dataset.k; continue; }
       const prev = line.previousElementSibling;
       if (paragraph && prev === paragraph) { paragraph.append(line); continue; }
       paragraph = null;
+      // 錨の無い段で絵なしの札のすぐ後 (空行なし) の行は、前の形ではその札の段落の続き: 番号を進めない (札が段落を数えていなければ錨も付けない)
+      const tail = !a && prev?.matches(".qset") && prev.querySelector(".pic:last-child > .nopic");
+      if (tail) {
+        paragraph = document.createElement("div");
+        paragraph.className = "para";
+        if ("np" in tail.parentElement.dataset) paragraph.dataset.anchor = `段落 ${n}`;
+        line.before(paragraph);
+        paragraph.append(line);
+        continue;
+      }
       if (a && !prev?.classList.contains("gap")) continue; // 空行を挟まない続きの行は前の段・項目のうち
       const key = line.textContent.match(/^([\w-]{1,16})[:：](?!\/)/)?.[1], no = ++k;
       paragraph = document.createElement("div");
@@ -128,11 +144,12 @@ function applyMarks() {
     x.classList.toggle("pinned", on);
     if (x.classList.contains("blk") || x instanceof SVGElement) return; // 段は丸番号、図のノードは赤枠 (CSS) だけ
     const opts = x.querySelectorAll(".choice"), pick = on ? d.pins.get(x.dataset.pin).pick : "";
+    if (x.dataset.ch) document.querySelectorAll(`#reply [data-mirror="${x.dataset.ch}"] .choice`).forEach((c) => { const sel = !!pick && pick === c.dataset.c; c.classList.toggle("on", sel); c.setAttribute("aria-pressed", String(sel)); }); // 絵の組の頭の札の写し: 元の行と同じ印
     opts.forEach((c) => { const sel = !!pick && pick === c.dataset.c; c.classList.toggle("on", sel); c.setAttribute("aria-pressed", String(sel)); });
     const add = x.querySelector(".addc");
     if (add) { add.classList.toggle("show", on); add.setAttribute("aria-pressed", String(on && d.pins.get(x.dataset.pin).open)); add.style.gridRow = pick ? String([...opts].findIndex((c) => c.dataset.c === pick) + 1) : ""; } // grid-row = スマホの一覧で選んだ行の右端に重ねる (PC の並びでは効かない)
     if (opts.length) return; // 札の行は名前札を出さない (行頭に札が入ると選択肢の札が横にずれる)。印は左の赤線と札の色
-    const host = x.tagName === "TR" ? x.cells[0] : x.classList.contains("para") ? x.firstElementChild : x; // 段落の札は 1 行目の頭に (段落の上に札だけの行を足すと本文が下にずれる)
+    const host = x.tagName === "TR" ? x.cells[0] : x.classList.contains("para") ? x.firstElementChild : x.classList.contains("pic") ? x.querySelector(".cap") : x; // 段落の札は 1 行目の頭に (段落の上に札だけの行を足すと本文が下にずれる)。絵の札は頭の行の頭に (札の 2 段の並びを崩さない)
     if (on) host.dataset.badge = x.dataset.anchor; else delete host.dataset.badge;
   });
 }
@@ -369,7 +386,9 @@ const openPin = (d, k, t, open = true) => {
 // 札を押す: 未ピンならピンにして札を選ぶ。別の札 = 入れ替え、同じ札 = 選択を外す。ひとことの欄の字には触らない (札の字は送る時に付ける、2026-12-01 user「ここに選択した文字列があるのがうざい」)。
 // 字も写真も残らない時だけピンを外す (keepPin)。札で作ったピンはひとことの欄を出さず、focus もしない (2026-12-01 user「選択だけでキーボードが出てきてしまうから良くない」)。欄は『＋ ひとこと』で開く
 function pickChoice(btn) {
-  const t = btn.closest("[data-pin]"), k = t.dataset.pin, d = draftOf(curName()), c = btn.dataset.c;
+  const m = btn.closest("[data-mirror]"), t = m ? document.querySelector(`#reply [data-ch="${m.dataset.mirror}"]`) : btn.closest("[data-pin]"); // 絵の組の頭の札は『決めること』の元の行として押す (同じピン・同じ送る文)
+  if (!t?.dataset.pin) return; // 錨の無い表示 (Orca の item の知らせ) では元の札と同じく何もしない
+  const k = t.dataset.pin, d = draftOf(curName()), c = btn.dataset.c;
   if (!d.pins.has(k)) openPin(d, k, t, false);
   const p = d.pins.get(k);
   p.pick = p.pick === c ? "" : c;
