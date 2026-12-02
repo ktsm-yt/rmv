@@ -218,6 +218,10 @@ let fragMod = null;
 const typing = () => { const a = document.activeElement; return !!ctext.value.trim() || (!!a?.matches?.("textarea, input") && !!a.value.trim()); };
 // 読んでいる途中 = 本文を下へスクロールしている。入力中と同じく差し替え・読み直しを止め、一番上に戻ったら追従を再開する (2026-10-18 user: 新着が来るたびに読んでいた返事が新着に替わり、一番上に戻されたように見えた)
 const busy = () => typing() || mainEl.scrollTop > 0;
+// 帯の高さを main の scroll-padding-top に渡す (PageDown・Space で帯の下の行を飛ばさない)。class ではなく style の変数なので ui/mode.js の決まりの外
+new ResizeObserver(() => mainEl.style.setProperty("--bandh", `${document.getElementById("band").offsetHeight}px`)).observe(document.getElementById("band"));
+// PC の幅で、下へ読んでいる途中に帯の依頼の行を開いたら一番上へ戻し、開いた依頼文を見せる (開いている間は帯が流れるので、戻さないと開いた物が画面の外に出る。2026-12-01 user 1-B)。狭い幅・スマホは今のまま
+document.getElementById("ask").addEventListener("toggle", (ev) => { if (ev.target.open && !document.documentElement.classList.contains("narrow")) mainEl.scrollTop = 0; });
 async function poll() {
   try {
     const hr = await fetch("/history", { cache: "no-store", headers: { "x-rmv-notices": "1" } });
