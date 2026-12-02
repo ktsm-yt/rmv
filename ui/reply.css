@@ -174,7 +174,7 @@
   #stabs .x:hover { color: var(--red); }
   #stabs .add { padding: 4px 10px; }
   #stabs .add:disabled { opacity: .35; cursor: default; }
-  #stabs small { margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1.6 sans-serif; }
+  #stabs small { margin-left: 6px; padding: 1px 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1 sans-serif; vertical-align: 1px; } /* 行の高さを札の字より高くしない (数が付いた時にタブの列が伸びると、中・狭い幅で返事が下がる) */
   #stabs .st, #spanel .why, #snote .why { color: var(--yellow); }
   #stabs .st { margin-left: 4px; font-size: 11px; }
   #snote { padding: 6px 10px; font-size: 12px; line-height: 1.6; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
