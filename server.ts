@@ -884,7 +884,7 @@ async function skills(cwd: string | null): Promise<Response> {
   return Response.json(v, { headers: { "cache-control": "no-store" } });
 }
 
-// ---- サイド: 本筋の会話を枝分けした会話 (画面の余白の上のタブ『サイド』『サイド 2』…) ----
+// ---- サイド: 本筋の返事 1 つについて聞く枝の会話 (画面のタブ『💬 12:13』…。12:13 = 聞いている返事の時刻) ----
 // 記録 state/side.json = { "<親の session_id>": [枝, …] }。枝は herdr の裏の tab に起こした Claude (peer-herdr.ts の sideStart)。
 // 状態: starting (起こした、Claude を待っている) / live / stopping (× の途中) / failed (起動に失敗) / gone (勝手に止まった)。
 // 枝の tab は pane・tab・端末 (terminal_id) の 3 つで見分ける。lost = その pane がもう rmv の作った tab でない (無い・番号が使い回された)。
@@ -894,11 +894,15 @@ async function skills(cwd: string | null): Promise<Response> {
 // ponytail: side-sids.txt は消さずに増える。上限 = 枝の会話 1 つ 37 バイト
 const SIDE = `${STATE}/side.json`, SIDE_SIDS = `${STATE}/side-sids.txt`;
 // 全部の会話で合わせた枝の上限。記録に残っている枝 (止まった・失敗した枝も × で消すまで) を数える。画面はこの値を GET /side の limit で読む。
-// 3 本の根拠: 枝 1 本は本体 約 230〜330 MB (子を足して 360〜580 MB)、余白 360px でも札を番号だけにすれば 3 本入る (2026-11-29 実測)
-const SIDE_LIMIT = 3;
+// 5 本の根拠: 動いている claude 10 個で平均 153 MB・最大 465 MB (子は数えていない)、5 本で平均約 0.8 GB。搭載 32 GB (2026-12-02 実測)。
+// 入りきらない札は、選んでいない札を時刻だけにして間を横に送る (ui/redpen.js renderSide)
+const SIDE_LIMIT = 5;
 const SIDE_BOOT_MS = 30_000; // 起こしてから Claude が立ち上がるまで待つ長さ
 const SIDE_CMD = CONFIG.sideCommand ?? "claude --resume {session} --fork-session"; // {session} = 親の session_id (UUID の形を確かめてから入れる)
-type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true };
+// reply・replyTs = 聞いている本筋の返事の行 (/history の name) とその時刻。枝を起こす時に書き、後で変えない (無い枝 = この版より前に起こした枝。💬 の振り分けに使わない)。
+// queue = 起動を待って送る文。wait = まだ / sending = 打っている途中か、届いたか分からない (自動では送り直さない。画面の『もう一度送る』で wait に戻す)
+type Queued = { id: string; text: string; state: "wait" | "sending"; why?: string };
+type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true; reply?: string; replyTs?: string; queue?: Queued[] };
 type Side = Record<string, Branch[]>;
 const readSide = async (): Promise<Side> => { const s = await Bun.file(SIDE).json().catch(() => null); return s && typeof s === "object" && !Array.isArray(s) ? s : {}; };
 async function writeSide(s: Side) {
@@ -958,7 +962,7 @@ async function reconcileSide(s: Side) {
         try { await sideStop(b.pane, b.tab, b.term ?? null, b.socket, now === "claude"); continue; } catch { keep.push(b); continue; }
       }
       if (typeof now === "object") markGone(b, now);
-      else if (now === "claude") b.state = "live";
+      else if (now === "claude") { b.state = "live"; await flushQueue(b, s); }
       else if (now === "shell" && b.state === "live") Object.assign(b, { state: "gone", why: "Claude が終わった" });
       else if (now === "shell" && Date.now() - Date.parse(b.made) > SIDE_BOOT_MS) {
         Object.assign(b, { state: "failed", why: `${SIDE_BOOT_MS / 1000} 秒で Claude が立ち上がらなかった` });
@@ -968,6 +972,39 @@ async function reconcileSide(s: Side) {
     }
     s[parent] = keep;
   }
+}
+// 起動を待っていた文を送る。呼ぶのは reconcileSide の中 (= withSide の中、branchNow で同じ枝・同じ会話と確かめた直後) だけ。
+// 先頭から 1 つずつ: sending にして書いてから打ち、打てたら外して書く。PC とスマホが同時に読み直しても withSide の順で 1 回だけ打つ。
+// 先頭が sending (打っている途中で落ちた・rmv を起こし直した) なら、届いたか分からないので送らず止まる (後ろも追い越さない)
+async function flushQueue(b: Branch, s: Side) {
+  while (b.queue?.length) {
+    const q = b.queue[0];
+    if (q.state === "sending") { q.why ??= "届いたか分からない (打っている途中で止まった)"; return; }
+    const p = await sidePane(b.pane, b.tab, b.term ?? null, b.socket);
+    if (p.s !== "claude" || !("idle" in p) || !p.idle) return; // 入力待ちでない (許可・質問のダイアログ・作業中): 次の照らし合わせで
+    Object.assign(q, { state: "sending", why: undefined });
+    await writeSide(s);
+    const r = await submit({ pane: b.pane, sock: b.socket, handle: null }, q.text);
+    if (r.code !== 0) { q.why = `届いたか分からない: ${failure({ pane: b.pane, sock: b.socket, handle: null }, r)}`; return; }
+    b.queue.shift();
+    await writeSide(s);
+  }
+}
+// 枝を起こした後・文を積んだ後・起動時: 500ms ごとに照らし合わせ、queue を流す。withSide の列は 1 回ごとに放す (待つ間に × や読み直しを止めない)。
+// 起動中の枝で時間切れなら、文を残したまま理由を付ける (shell のまま 30 秒の failed が先に来たら、それが理由)
+const booting = new Set<string>();
+function waitBoot(parent: string, n: number) {
+  const k = `${parent}:${n}`;
+  if (booting.has(k)) return;
+  booting.add(k);
+  (async () => {
+    const find = (s: Side) => s[parent]?.find((x) => x.n === n);
+    for (const until = Date.now() + SIDE_BOOT_MS + 15_000; Date.now() < until; await Bun.sleep(500)) {
+      const done = await withSide(async (s) => { await reconcileSide(s); const b = find(s); return !b?.queue?.length || b.queue[0].state === "sending" || !["starting", "live"].includes(b.state); }).catch(() => true);
+      if (done) return;
+    }
+    await withSide(async (s) => { const q = find(s)?.queue?.[0]; if (q?.state === "wait") q.why ??= "起動後に入力待ちにならなかった"; }).catch(() => {});
+  })().finally(() => booting.delete(k));
 }
 // /history の行に付ける印: 記録が枝のものか (分かった枝の sid、または今ある枝の pane から来た記録)
 async function sideMarks(): Promise<(r: Record<string, unknown> | null) => boolean> {
@@ -989,7 +1026,7 @@ async function sideParent(name: unknown) {
   const label = (x: { repo: string; topic?: string; head?: string }) => [x.repo, x.topic || x.head].filter(Boolean).join(" · ").slice(0, 24); // 上限の一覧に出す親の会話の名前
   const names = new Map<string, string>();
   for (const x of items) if (x.sid && !x.side && !names.has(x.sid)) names.set(x.sid, label(x));
-  return { sid, pane, sock: herdrSockOf(meta), live: e.live, items, names };
+  return { sid, pane, sock: herdrSockOf(meta), live: e.live, row: e, items, names };
 }
 // GET /side?name=<本筋の行>: その親の枝 (返事つき)・上限・全部の枝の一覧・herdr が動いているか
 async function sideGet(name: string | null): Promise<Response> {
@@ -1002,56 +1039,104 @@ async function sideGet(name: string | null): Promise<Response> {
       const rows = b.sid ? p!.items.filter((x) => x.sid === b.sid && !x.name.startsWith("asking-")).slice(0, 10).reverse() : [];
       // sideCommand に書いた起動の指示文は吹き出しにしない (枝の最初の依頼として記録に残る)
       const msgs = await Promise.all(rows.map(async (x) => ({ name: x.name, ts: x.ts, prompt: x.prompt && SIDE_CMD.includes(x.prompt) ? null : x.prompt, body: splitTopic(await Bun.file(`${HIST}/${x.name}`).text().catch(() => "")).body })));
-      return { n: b.n, state: b.state, why: b.why ?? null, sid: b.sid, msgs };
+      const queue = (b.queue ?? []).map((q) => ({ id: q.id, text: q.text.slice(0, 2000), state: q.state, why: q.why ?? null }));
+      return { n: b.n, state: b.state, why: b.why ?? null, sid: b.sid, reply: b.reply ?? null, replyTs: b.replyTs ?? null, made: b.made, replyHead: p!.items.find((x) => x.name === b.reply)?.head ?? "", queue, msgs };
     }));
-    const all = Object.entries(s).flatMap(([parent, bs]) => bs.map((b) => ({ parent, parentName: p?.names.get(parent) ?? parent.slice(0, 8), n: b.n, state: b.state })));
-    return Response.json({ parent: p?.sid ?? null, herdr: herdr && !!p, limit: SIDE_LIMIT, branches: branches.sort((a, b) => a.n - b.n), all }, { headers: { "cache-control": "no-store" } });
+    const all = Object.entries(s).flatMap(([parent, bs]) => bs.map((b) => ({ parent, parentName: p?.names.get(parent) ?? parent.slice(0, 8), n: b.n, state: b.state, ts: b.replyTs ?? b.made })));
+    // canOpen = 表示中の行から新しく枝を起こせる (herdr の本筋で、今の会話の確定した返事)
+    return Response.json({ parent: p?.sid ?? null, herdr: herdr && !!p, canOpen: herdr && !!p && canAsk(p), limit: SIDE_LIMIT, branches: branches.sort((a, b) => a.n - b.n), all }, { headers: { "cache-control": "no-store" } });
   });
 }
 const sideBody = async (req: Request) => (ORIGINS.has(req.headers.get("origin") ?? "") ? (await req.json().catch(() => null)) ?? {} : null);
-// POST /side/open {name}: 親 (name の行の今の会話) から枝を 1 本起こし、その番号を返す
-async function sideOpen(req: Request): Promise<Response> {
+const sideText = (body: Record<string, unknown>) => { const t = typeof body.text === "string" ? body.text : ""; return t.trim() && t.length <= 100000 ? t : null; };
+// 新しく枝を起こしてよい行: 今の会話の、ts のある確定した返事 (仮の asking 行は外す)
+const canAsk = (p: NonNullable<Awaited<ReturnType<typeof sideParent>>>) => p.live && !!p.row.ts && !p.row.name.startsWith("asking-");
+const queueText = (b: Branch, text: string) => (b.queue ??= []).push({ id: crypto.randomUUID().slice(0, 8), text, state: "wait" });
+// POST /side/ask {name, text?}: name の返事について聞く。その返事の枝 (起動中・動いている) があればそれ、無ければ親 (name の行の今の会話) から 1 本起こす。
+// text は、枝が動いていて入力待ちで queue が空ならすぐ打ち、そうでなければ queue に積んで起動を待って送る (waitBoot)。返すのは {n, state, queued}。
+// POST /side/open {name} (＋) は text の無い /side/ask。同じ返事の枝があればその番号を返す (二重押しも withSide の順で 1 本)
+// ponytail: live でない行 (/clear の前の返事) は今の会話の枝の中だけを reply で探す。前の会話の下に残る枝は引かない
+async function sideAsk(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
+  const text = body.text === undefined ? "" : sideText(body);
+  if (text === null) return new Response("text must be 1..100000 chars", { status: 400 });
   const p = await sideParent(body.name);
-  if (!p || !p.live) return new Response("herdr の pane で動いている本筋の会話でない", { status: 409 });
+  if (!p) return new Response("herdr の pane で動いている本筋の会話でない", { status: 409 });
   return withSide(async (s) => {
-    if (Object.values(s).flat().length >= SIDE_LIMIT) return new Response(`枝は全部で ${SIDE_LIMIT} 本まで。止めてから開く`, { status: 409 });
     const mine = (s[p.sid] ??= []);
-    if (mine.some((b) => b.state === "starting")) return new Response("起動中の枝がある", { status: 409 });
-    let n = 1;
-    while (mine.some((b) => b.n === n)) n++;
-    const b: Branch = { n, pane: "", socket: p.sock, tab: "", sid: null, state: "starting", made: new Date().toISOString() };
-    mine.push(b);
-    await writeSide(s); // 起こす前に番号を取っておく
-    // tab を作ったらすぐ pane・tab・端末を書く (Claude を打つ途中で rmv が落ちても、起き直した照らし合わせと × がその tab を見つけて閉じられる)
-    // herdr の tab 名は札と別 (札の文字は index.html の SIDE_LABEL だけが持つ)
-    try { await sideStart(p.pane, p.sock, SIDE_CMD.replaceAll("{session}", p.sid), `rmv-side-${n}`, async (t) => { Object.assign(b, t); await writeSide(s); }); }
-    catch (e) { Object.assign(b, { state: "failed", why: e instanceof Error ? e.message : String(e) }); }
-    return Response.json({ n, state: b.state, why: b.why ?? null });
+    let b = mine.find((x) => x.reply === p.row.name && (x.state === "starting" || x.state === "live")) ?? (canAsk(p) ? undefined : mine.find((x) => x.reply === p.row.name));
+    if (!b) {
+      if (!canAsk(p)) return new Response("herdr の pane で動いている本筋の会話の返事でない", { status: 409 });
+      if (Object.values(s).flat().length >= SIDE_LIMIT) return new Response(`枝は全部で ${SIDE_LIMIT} 本まで。止めてから開く`, { status: 409 });
+      const st = await herdrRun(["status", "server", "--json"], p.sock).catch(() => null);
+      if (st?.code !== 0 || JSON.parse(st.out || "{}")?.running !== true) return new Response("herdr server が動いていない", { status: 409 }); // 番号を取る前に
+      let n = 1;
+      while (mine.some((x) => x.n === n)) n++;
+      b = { n, pane: "", socket: p.sock, tab: "", sid: null, state: "starting", made: new Date().toISOString(), reply: p.row.name, replyTs: p.row.ts ?? undefined };
+      if (text) queueText(b, text);
+      mine.push(b);
+      await writeSide(s); // 起こす前に番号を取っておく
+      // tab を作ったらすぐ pane・tab・端末を書く (Claude を打つ途中で rmv が落ちても、起き直した照らし合わせと × がその tab を見つけて閉じられる)
+      // herdr の tab 名は札と別 (札の文字は ui/redpen.js の SIDE_LABEL だけが持つ)
+      const nb = b;
+      try { await sideStart(p.pane, p.sock, SIDE_CMD.replaceAll("{session}", p.sid), `rmv-side-${n}`, async (t) => { Object.assign(nb, t); await writeSide(s); }); }
+      catch (e) { Object.assign(b, { state: "failed", why: e instanceof Error ? e.message : String(e) }); }
+      if (b.state === "starting" && text) waitBoot(p.sid, n);
+      return Response.json({ n, state: b.state, why: b.why ?? null, queued: !!text && b.state === "starting" });
+    }
+    if (!text) return Response.json({ n: b.n, state: b.state, why: b.why ?? null, queued: false });
+    return sideDeliver(b, s, p.sid, text, true);
   });
+}
+// 動いている (はずの) 枝へ text を渡す。起動中・queue に文が残っている (追い越さない)・idle を求める時に入力待ちでない → queue に積む。それ以外はすぐ打つ (今までの /side/send と同じ)
+async function sideDeliver(b: Branch, s: Side, parent: string, text: string, needIdle: boolean): Promise<Response> {
+  if (b.state !== "starting" && b.state !== "live") return new Response(b.why ?? "止まった枝", { status: 409 });
+  const p = b.pane ? await sidePane(b.pane, b.tab, b.term ?? null, b.socket) : { s: "shell" as const };
+  const now = await branchNow(b, s);
+  if (typeof now === "object") { markGone(b, now); return new Response(now.gone, { status: 409 }); }
+  if (now === "unknown") return new Response("herdr に聞けない", { status: 409 });
+  if (now === "shell" && b.state === "live") return new Response("Claude が居ない", { status: 409 });
+  if (now === "claude") b.state = "live";
+  if (b.state === "starting" || b.queue?.length || (needIdle && !("idle" in p && p.idle))) {
+    queueText(b, text);
+    waitBoot(parent, b.n);
+    return Response.json({ ok: true, n: b.n, state: b.state, queued: true });
+  }
+  const r = await submit({ pane: b.pane, sock: b.socket, handle: null }, text);
+  return r.code === 0 ? Response.json({ ok: true, n: b.n, state: b.state, queued: false }) : new Response(failure({ pane: b.pane, sock: b.socket, handle: null }, r), { status: 502 });
 }
 // 記録の (parent, n) を引く。無ければ理由の Response
 const findBranch = (s: Side, body: Record<string, unknown>) => {
   const b = typeof body.parent === "string" ? s[body.parent]?.find((x) => x.n === body.n) : undefined;
   return b ?? new Response("その枝は記録に無い", { status: 409 });
 };
-// POST /side/send {parent, n, text}: 枝の pane へ送る。最初の返事の前でも送れる (pane は記録にある)。今も同じ枝が居る時だけ
+// POST /side/send {parent, n, text}: 枝の pane へ送る。動いている枝にはすぐ打つ (idle は見ない)。起動中・queue に文が残っている間は queue に積む (今も同じ枝が居る時だけ)
 async function sideSend(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
-  const text = typeof body.text === "string" ? body.text : "";
-  if (!text.trim() || text.length > 100000) return new Response("text must be 1..100000 chars", { status: 400 });
+  const text = sideText(body);
+  if (text === null) return new Response("text must be 1..100000 chars", { status: 400 });
   return withSide(async (s) => {
     const b = findBranch(s, body);
     if (b instanceof Response) return b;
-    if (b.state !== "starting" && b.state !== "live") return new Response(b.why ?? "止まった枝", { status: 409 });
-    const now = await branchNow(b, s);
-    if (typeof now === "object") { markGone(b, now); return new Response(now.gone, { status: 409 }); }
-    if (now !== "claude") return new Response(now === "shell" ? "起動中: Claude がまだ立ち上がっていない" : "herdr に聞けない", { status: 409 });
-    b.state = "live";
-    const r = await submit({ pane: b.pane, sock: b.socket, handle: null }, text);
-    return r.code === 0 ? Response.json({ ok: true }) : new Response(failure({ pane: b.pane, sock: b.socket, handle: null }, r), { status: 502 });
+    return sideDeliver(b, s, body.parent as string, text, false);
+  });
+}
+// POST /side/queue {parent, n, id, act: "retry" | "drop"}: 届いたか分からない文 (sending) を人が決める。retry = もう一度送る (wait に戻す) / drop = 送らずに捨てる
+async function sideQueueAct(req: Request): Promise<Response> {
+  const body = await sideBody(req);
+  if (!body) return new Response("forbidden origin", { status: 403 });
+  return withSide(async (s) => {
+    const b = findBranch(s, body);
+    if (b instanceof Response) return b;
+    const i = b.queue?.findIndex((q) => q.id === body.id) ?? -1;
+    if (i < 0) return new Response("その文は queue に無い", { status: 409 });
+    if (body.act === "drop") b.queue!.splice(i, 1);
+    else if (body.act === "retry") Object.assign(b.queue![i], { state: "wait", why: undefined });
+    else return new Response("act must be retry | drop", { status: 400 });
+    if (b.queue!.length) waitBoot(body.parent as string, b.n);
+    return Response.json({ ok: true });
   });
 }
 // POST /side/close {parent, n}: その枝を止める (タブの ×)。rmv の作った tab が残っていれば閉じる。pane がもう rmv の作った tab でなければ何も送らず閉じず記録だけ消す
@@ -1073,7 +1158,8 @@ async function sideClose(req: Request): Promise<Response> {
     catch (e) { return new Response(e instanceof Error ? e.message : String(e), { status: 502 }); }
   });
 }
-withSide(reconcileSide).catch((e) => console.error(`side.json の照らし合わせに失敗: ${e}`)); // rmv を起動し直した後の照らし合わせ
+// rmv を起動し直した後の照らし合わせ。queue の残る枝は見張りを始める (sending の残りは届いたか分からないので送らない)
+withSide(async (s) => { await reconcileSide(s); for (const [parent, bs] of Object.entries(s)) for (const b of bs) if (b.queue?.length) waitBoot(parent, b.n); }).catch((e) => console.error(`side.json の照らし合わせに失敗: ${e}`));
 
 // 起動し直す前に送信を切らないための数え: 処理中の POST の本数と、終了を決めたか (決めた後は新しい POST を受けない)
 let posts = 0, leaving = false;
@@ -1154,8 +1240,9 @@ Bun.serve({
     if (pathname === "/open" && req.method === "POST") return open(req);
     if (pathname === "/new" && req.method === "POST") return newSession(req);
     if (pathname === "/side") return sideGet(searchParams.get("name"));
-    if (pathname === "/side/open" && req.method === "POST") return sideOpen(req);
+    if ((pathname === "/side/open" || pathname === "/side/ask") && req.method === "POST") return sideAsk(req);
     if (pathname === "/side/send" && req.method === "POST") return sideSend(req);
+    if (pathname === "/side/queue" && req.method === "POST") return sideQueueAct(req);
     if (pathname === "/side/close" && req.method === "POST") return sideClose(req);
     if (pathname === "/worktrees") return worktrees();
     if (pathname === "/speak" && req.method === "POST") return speak(req);
