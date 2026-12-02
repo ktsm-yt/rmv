@@ -376,6 +376,10 @@ function pickChoice(btn) {
   if (!keepPin(d, k)) d.pins.delete(k);
   refresh();
 }
+// ひとこと欄へ焦点を移す。右の余白 (#margin) のカードは段の上端の高さに置くので、段の上が帯 (#band) に隠れているとカードも帯の下に入る。
+// そのまま focus すると、ブラウザが帯の高さ (scroll-padding-top) を避けて欄を画面の中ほどまで寄せ、本文が最大 365px 飛んでいた (2026-12-01 item 211 の確認で実測)。
+// 余白のカードだけ、動かさずに焦点を置き、帯の下に出るぶんだけ寄せる。下の欄 (#tray)・段の下の欄 (スマホ) は今のまま
+const focusNote = (f) => { if (!f.closest("#margin")) return f.focus(); f.focus({ preventScroll: true }); f.scrollIntoView({ block: "nearest" }); };
 // 『＋ ひとこと』(札の行・スマホの案のカード): 欄を開いて書ける所に焦点を置く。開いている時にもう一度押すと、字も写真も無ければ欄だけ畳む (選んだ札・カードは残す)。
 // 足した字か写真がある時は畳まず欄へ焦点を戻す (見えない字を送らない)
 function toggleNote(btn) {
@@ -383,7 +387,7 @@ function toggleNote(btn) {
   if (!p) return;
   if (p.open && !p.comment.trim() && !d.imgs.some((i) => i.pin === k)) { p.open = false; return refresh(); }
   p.open = true; refresh();
-  requestAnimationFrame(() => { const f = pinNode(p, k).querySelector("textarea"); if (!f.isConnected) return; f.focus(); f.setSelectionRange(f.value.length, f.value.length); });
+  requestAnimationFrame(() => { const f = pinNode(p, k).querySelector("textarea"); if (!f.isConnected) return; focusNote(f); f.setSelectionRange(f.value.length, f.value.length); });
 }
 document.getElementById("reply").addEventListener("click", (ev) => {
   const im = ev.target.closest(".media img");
@@ -416,7 +420,7 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   else openPin(d, k, t, !t.matches("table.cards tr")); // スマホの案のカード: 選んだ印だけ付け、欄を開かず焦点も移さない (札と同じ。欄は『＋ ひとこと』)
   refresh();
   const p = d.pins.get(k);
-  if (p?.open) requestAnimationFrame(() => { if (drafts.get(curName())?.pins.get(k) === p) pinNode(p, k).querySelector("textarea")?.focus(); });
+  if (p?.open) requestAnimationFrame(() => { const f = drafts.get(curName())?.pins.get(k) === p && pinNode(p, k).querySelector("textarea"); if (f) focusNote(f); });
 });
 const pinInput = (ev) => {
   const k = ev.target.closest("[data-k]")?.dataset.k;

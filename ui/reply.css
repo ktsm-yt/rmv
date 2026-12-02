@@ -197,3 +197,12 @@
     .pin { grid-template-columns: auto minmax(0, 1fr) auto auto; row-gap: 4px; }
     .pin textarea { grid-column: 1 / -1; grid-row: 2; }
   }
+
+/* 返事の上の帯 (#bar #topic #chips #ask) を包む箱。狭い幅・スマホでは箱を作らず今と同じ並び。PC の幅 (html.narrow でない) では main の上に貼り付ける (2026-12-01 user「この部分もスクロールしない方がいい」) */
+#band { display: contents; }
+html:not(.narrow) #band { display: block; position: sticky; top: -32px; margin-top: -32px; padding-top: 32px; z-index: 5; background: var(--bg); max-width: var(--measure); }
+/* main の上の余白 32px (base.css の main の padding) ごと覆う。top: 0 だと余白の 32px の所で止まり、帯の上に返事の字が透けた (Chromium・WebKit とも実測) */
+html:not(.narrow) #band:has(#ask[open]:not([hidden])) { position: static; } /* 依頼文を開いている間は今と同じく流す (開いた依頼文は最大 40vh あり、貼り付けると 1.5 倍の拡大で返事が全部隠れた) */
+html:not(.narrow) main:not(:has(#ask[open]:not([hidden]))) { scroll-padding-top: var(--bandh, 0px); } /* PageDown・Space で帯の下に隠れる行を飛ばさない */
+#ask[hidden] { display: block; visibility: hidden; } /* 依頼の無い返事でも依頼の行 1 つ分の場所を空け、前後に送っても返事の頭が上下しない (rmv-dfp) */
+#ask[hidden] div { display: none; } /* 開いたまま依頼が消えた時 (同じ返事の 2 秒ごとの更新は open を戻さない) も、見えない本文で場所を取らない */
