@@ -199,6 +199,7 @@
   html:not(.wide) #sbox { height: auto; pointer-events: auto; }
   html:not(.wide) #spanel { flex: none; min-height: 55vh; }
   html:not(.wide) body.side-open #reply { display: none; }
+  html:not(.wide) body.side-open #tray { position: static; } /* サイドを見ている間は赤ペンの欄を下に貼り付けず、サイドの欄の後ろに並べる (貼り付くとサイドの欄の下半分と送信を隠した)。メインに戻ると今までどおり貼り付く */
   html.narrow body.side-open #ask { display: none; } /* #ask はタブの列の下なので、隠しても列は動かない。中の幅の #ask は貼り付く帯の中なので残す */
   html.mob #spanel textarea { font-size: 16px; } /* 16px 未満だと焦点で画面が拡大される */
   body.side-open #margin { visibility: hidden; } /* サイドを見ている間、余白のカードは隠すだけ (位置の計算はメインのまま。赤ペンを付けるとメインに戻る) */

@@ -51,6 +51,11 @@ elif k == "tab close":
     out = {"result": {}}
 elif k == "pane send-text":
     if a[3] == "/exit" and a[2] in P: P[a[2]]["agent"] = None
+    elif a[2] in P: P[a[2]]["buf"] = P[a[2]].get("buf", "") + a[3]  # 入力欄に溜める
+    out = {"result": {}}
+elif k == "pane send-keys":
+    if os.path.exists(hs + ".failenter"): os.remove(hs + ".failenter"); print("enter failed", file=sys.stderr); sys.exit(1)  # 次の Enter を 1 回だけ落とす
+    if a[2] in P and P[a[2]].get("buf"): P[a[2]].setdefault("sent", []).append(P[a[2]].pop("buf"))  # Enter で欄を 1 通として送る
     out = {"result": {}}
 elif k == "agent list": out = {"result": {"agents": [{"pane_id": x, "agent": "claude", "agent_status": "idle", "terminal_title": "", "tab_id": p["tab"]} for x, p in P.items() if p["agent"] == "claude"]}}
 elif k == "tab list": out = {"result": {"tabs": [{"workspace_id": p["ws"], "tab_id": p["tab"], "number": int(p["tab"].split(":t")[1])} for p in P.values()]}}
@@ -209,6 +214,15 @@ check "ask: 入力待ちになったら押し直しなしで 1 回だけ届く (
 check "ask: 行の全文とひとことがそのまま届く" "$(python3 -c 'import sys; print(sys.argv[2] in open(sys.argv[1]).read())' "$HLOG" "$ASK1")" True
 side $MAIN 'd' > /dev/null & R1=$!; side $MAIN 'd' > /dev/null & R2=$!; wait $R1 $R2
 check "ask: 2 つの画面が同時に読み直しても 1 回のまま・queue は空" "$(grep -c "send-text $AP 【サイドで聞く】" "$HLOG") $(side $MAIN '[len(b["queue"]) for b in d["branches"]]')" "1 [0]"
+# Enter だけ落ちた文を『もう一度送る』: 欄に残った本文に Enter だけ送り、本文は 1 回だけ届く
+setpane "$AP" working; post /side/ask "{\"name\":\"$MAIN\",\"text\":\"Enter 落ちの問い\"}" > /dev/null
+touch "$HS.failenter"; setpane "$AP" idle
+for _ in $(seq 30); do [ "$(side $MAIN '[q["state"] for b in d["branches"] for q in b["queue"]]')" = "['sending']" ] && break; sleep 0.2; done
+QID="$(side $MAIN '[q["id"] for b in d["branches"] for q in b["queue"]][0]')"
+check "ask: Enter だけ落ちた文は送らず止まり、本文は欄に残る" "$(side $MAIN '[q["state"] for b in d["branches"] for q in b["queue"]]') $(python3 -c 'import json,sys; print(repr(json.load(open(sys.argv[1]))["panes"][sys.argv[2]].get("buf")))' "$HS" "$AP")" "['sending'] 'Enter 落ちの問い'"
+check "POST /side/queue: retry は 200" "$(post /side/queue "{\"parent\":\"$P\",\"n\":1,\"id\":\"$QID\",\"act\":\"retry\"}")" 200
+for _ in $(seq 30); do [ "$(side $MAIN '[len(b["queue"]) for b in d["branches"]]')" = "[0]" ] && break; sleep 0.2; done
+check "retry: 本文を打ち直さず Enter だけ送り、届いた 1 通に本文は 1 回だけ" "$(sent "$AP" 'Enter 落ちの問い') $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["panes"][sys.argv[2]].get("sent", [])[-1:])' "$HS" "$AP")" "1 ['Enter 落ちの問い']"
 check "POST /side/ask: 同じ返事の別のカードは同じ枝に続く (枝は 1 本)" "$(post /side/ask "{\"name\":\"$MAIN\",\"text\":\"2 つ目の問い\"}"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["queued"])' "$TMP/body") $(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))[sys.argv[2]]))' "$STATE/side.json" "$P") $(sent "$AP" '2 つ目の問い')" "200 1 False 1 1"
 check "POST /side/ask: 次の返事のカードは新しい枝" "$(post /side/ask "{\"name\":\"$MAIN2\",\"text\":\"次の返事への問い\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body")" "200 2"
 T2="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ts"])' "$STATE/history/20261129-100002-main2.json")"
@@ -462,6 +476,9 @@ with sync_playwright() as p:
     k2 = keep()
     check("狭い幅 (640): タブの列が出て、サイドが返事と入れ替わる", pg.evaluate(ON) and pg.locator("#stabs").is_visible() and pg.locator("#spanel").is_visible() and not pg.locator("#reply").is_visible())
     if shots: pg.screenshot(path=f"{shots}/keep-narrow.png")
+    pg.locator("#spanel textarea").scroll_into_view_if_needed(); pg.mouse.move(320, 400); pg.mouse.wheel(0, -60); pg.wait_for_timeout(400)  # サイドの欄が画面の下の方にある時 (前は赤ペンの欄が下半分を隠した)
+    ov = pg.evaluate("() => { const t = document.querySelector('#tray').getBoundingClientRect(), s = document.querySelector('#spanel textarea').getBoundingClientRect(); return [t.top < s.bottom && s.top < t.bottom, getComputedStyle(document.querySelector('#tray')).position, Math.round(t.top), Math.round(s.bottom)]; }")
+    check("狭い幅: サイドを見ている間、赤ペンの欄は下に貼り付かず、サイドの欄と重ならない", ov[:2] == [False, "static"], ov)
     width(560); k3 = keep()
     check("広い → 狭い → 広いで、選んでいたサイド・欄の字・メインの札の数が同じ", k1 == k2 == k3 and k1[0] == "1" and k1[2] == "メイン1", (k1, k2, k3))
     if shots: pg.screenshot(path=f"{shots}/keep-wide-1.png")
@@ -469,6 +486,7 @@ with sync_playwright() as p:
     pg.set_viewport_size({"width": 640, "height": 800}); pg.wait_for_timeout(500)
     stable(pg, ["stabs", "bar", "chips"], "狭い幅: メイン ⇄ 💬 でタブの列・帯・札が動かない")
     pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
+    check("狭い幅: メインに戻ると赤ペンの欄はまた下に貼り付く", pg.evaluate("getComputedStyle(document.querySelector('#tray')).position") == "sticky" and pg.locator("#tray").is_visible())
     pin(pg, "表 B", "狭い幅から"); ask(pg, "表 B")
     check("💬 (狭い幅 640): 行の全文とひとことが届く", waitlog("send-text wS:p2 " + ROWB + "狭い幅から\n"))
     if shots: pg.screenshot(path=f"{shots}/ask-narrow.png")
