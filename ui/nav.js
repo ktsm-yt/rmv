@@ -36,6 +36,7 @@ function renderChips() {
 document.getElementById("chips").addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-s]");
   if (!b) return;
+  if (!b.dataset.s) return pickChip(""); // 『最新』は送り先の固定も外す (『追従』の行を無くした代わり、rmv-crd)。会話の札は固定を変えない
   SESS = b.dataset.s;
   setParam("s", SESS);
   await reselect();

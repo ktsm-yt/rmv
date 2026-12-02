@@ -50,6 +50,7 @@ function screenStep(c, ev, mobile) {
       if (!c.narrow && !ev.toggle) return n;
       return set({ "chat-closed": !c["chat-closed"], "to-open": false });
     case "dto": return set({ "chat-closed": false, "to-open": true }); // 下の帯の送り先: 送り先の一覧まで 1 回で開く (2026-11-13 user)
+    case "pick": return mobile && !ev.same && !c.split ? set({ "chat-closed": true, "to-open": false }) : n; // スマホ 1 列で送り先の一覧から別の会話を選んだ: 送信欄ごと閉じて返事を見せる (rmv-nw4)。同じ行・2 列・PC は何もしない
     case "plist-row": return set({ ...(c.narrow && { "proj-closed": true }), "proj-peek": false }); // 重ねた列を閉じて返事を見せる
     case "ptoggle": return set({ "proj-peek": false, "proj-closed": !c["proj-closed"] }); // ホバーで開いた分は ☰ で閉じる
     case "pside": return set({ "proj-left": !c["proj-left"] }); // スマホかは見ない (スマホは #phead を出さないので押せない)

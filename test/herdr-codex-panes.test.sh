@@ -203,7 +203,7 @@ with sync_playwright() as p:
     expect(page.locator("#cwhy")).to_contain_text("選んだ端末が見つかりません", timeout=8000)
     assert "codex-pane-wF-pD-term_b" in page.url
     expect(send_button).to_be_disabled()
-    page.locator('#cchips button[data-s=""]').click()
+    page.locator('#chips [data-s=""]').click()  # 上の『最新』 (『追従』の行は無くした、rmv-crd)
     expect(reply).to_contain_text("保存した返事")
     expect(reply).to_contain_text("本文")
     expect(page.locator("#cto")).not_to_contain_text("codex-pane-")

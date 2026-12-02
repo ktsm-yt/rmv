@@ -70,9 +70,9 @@
 | R-051 | 窓口役の Bot の仮の行は『最新』・← →・プロジェクト列に混ぜない | docs/dev-notes.md:20 | 画面 | mainbot-slot.test.sh | なし |
 | R-052 | 本文を下へスクロールして読んでいる途中・入力中・赤ペンの書きかけがある間は、新着で表示中の返事を差し替えない。一番上に戻ったら追従を再開する | index.html:2715 (`typing` / `busy`) / index.html:2748 `poll` (`keep`) / test/viewer-scroll.test.sh:3 (fa1d783 → 5ea9b0d → e84e97b。対照は 5ea9b0d~1) | 画面 | viewer-scroll.test.sh | 同じ訴えを 3 回受け、経路ごとに直した (出どころの commit) |
 | R-053 | 読んでいる途中・入力中でも、表示中と同じセッションの新着には切り替える | index.html:2746 `poll` (`sameSess`) | 画面 | viewer-scroll.test.sh | なし |
-| R-054 | 配っている index.html か ui/ の部品が新しくなったら画面を読み直す。赤ペンの下書き中は読み直さない | ui/nav.js:220 `poll` (`x-rmv-page`) | 画面 | なし | なし |
+| R-054 | 配っている index.html か ui/ の部品が新しくなったら画面を読み直す。赤ペンの下書き中は読み直さない | ui/nav.js:225 `poll` (`x-rmv-page`) | 画面 | なし | なし |
 | R-055 | 選択中の chip が見えるよう、chip の帯だけを横に動かす (本文を縦に動かさない) | index.html:2521 `renderChips` | 画面 | なし | なし |
-| R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。『追従』は最新に戻す | index.html:2245 `pickChip` / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh | なし |
+| R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。上の『最新』は送り先の固定を外して最新に戻す (『追従』の行は v0.34.0 で無くした) | ui/chat.js `pickChip` / ui/nav.js `#chips` の click / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh / codex-chat.test.sh | なし |
 | R-057 | 送り先の固定は repo ごとに覚える (`rmx.chat.pin`)。固定先の端末の行が全部 live でなければ固定を無視して追従に戻す。Codex の行と、今のモードの Bot の行の固定は残す | index.html:1996 `chatPin` | 画面 | akapen.test.sh | 試験は index.html に処理があるかの文字列検査 |
 | R-058 | チャット欄は送った文の履歴を持たない。送信は `focus: false` で、端末タブへ切り替えず画面に留まる | index.html:1982 (`chat` / `ctext` / `csend`) / docs/dev-notes.md:11 | 画面 | akapen.test.sh | なし |
 | R-059 | チャット欄の入力は文字量で上へ伸びる (最小 10 行・最大 60vh)。掴んで伸ばす角は出さず、maxlength も付けない | index.html:134 `#ctext` / docs/dev-notes.md:32 | 画面 | akapen.test.sh | なし |
@@ -118,7 +118,7 @@
 | R-087 | スマホで押せる物 (button・select・chip) は 44px 角以上。ただし 1 列の定型キーは 1 行に並べて高さ 32px・幅は字に合わせ、入らなければ 2 行目へ折り返す | index.html:436 (`#cact .q`) / index.html:419 / test/mobile-dock.test.sh:129 | 画面 | mobile-dock.test.sh | なし |
 | R-088 | 起動時に ☰ ＋ ◀ ▶ と赤ペン欄 (`#tray`) を `#chat` の中の `#dock` へ移し、`#chat` を画面の下端の欄にする。ふだんは 1 本の帯 (`chat-closed`) | index.html:752 / index.html:773 (`dock`) / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
 | R-089 | スマホのチャット欄は毎回畳んで始める (返事を先に見せる。2 列の時は出したまま)。PC は細い幅でも覚えた開閉 | index.html:683 (`chat-closed` の初期値) | 画面 | mobile-dock.test.sh | なし |
-| R-090 | 帯の送り先を 1 回押すと、送信欄と送り先の一覧まで開く | index.html:2488 (`#dto` の click) | 画面 | mobile-dock.test.sh | なし |
+| R-090 | 帯の送り先を 1 回押すと、送信欄と送り先の一覧まで開く。1 列の一覧は 3 件と 4 件目の頭まで見せ、残りは一覧の中でスクロールする。固定先が隠れていれば見える所まで送る | index.html:2488 (`#dto` の click) | 画面 | mobile-dock.test.sh | なし |
 | R-091 | 1 列の送り先は 1 つの部品 (`#chead`) を、閉じた帯と開いた送信欄の最下段で同じ幅・同じ位置に置く (開閉で指を動かさない)。送信欄の 1 行目 (送り先・文脈量・▼) は最下段に置く | index.html:442 (`#chead`) / index.html:455 (`#cbar > #chead`) / index.html:756 `placeNav` | 画面 | mobile-dock.test.sh | なし |
 | R-092 | ◀ ▶ は、2 列の時は上の行、赤ペン中は赤ペン欄の最下段、それ以外は下の帯。1 列ではどちらも左端 | index.html:754 `placeNav` | 画面 | mobile-dock.test.sh | なし |
 | R-093 | 送信欄を開くと ◀ ▶ の位置にモデル・エフォートが入り、📎 は帯で空いている 3 つ目の位置。入れ替えは ◀→モデル・▶→エフォート・☰→送信 の 3 組だけで、ずれは 2px 以内 | index.html:468 (`#cbar > #cattach`、`.cpick`) / test/mobile-dock.test.sh:368 | 画面 | mobile-dock.test.sh | なし |

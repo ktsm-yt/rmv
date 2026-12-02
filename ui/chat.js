@@ -116,7 +116,7 @@ function renderChat() {
   };
   const entries = [...chipEntries.values()].filter((e) => e.live || !canOf(e).alive || showDead || e.session === pin);
   // Bot の行は終了扱いにならないので、枠は端末の行が先に取り、Bot は余った分だけ (窓口役でない Bot の会話が増えても稼働中の端末の chip を押し出さない)
-  // 窓口役の Bot は枠の外で『追従』のすぐ下に Bot ごとに 1 行 (端末の会話が 5 つ以上あっても押し出されない)
+  // 窓口役の Bot は枠の外で先頭に Bot ごとに 1 行 (端末の会話が 5 つ以上あっても押し出されない)
   const bots = mainBots(entries);
   const cap = isMobileUA ? 12 : 5, plain = entries.filter((e) => !e.codexPane && !e.bot).slice(0, cap);
   const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && e.bot && !isMainBot(e)).slice(0, cap - plain.length)]);
@@ -138,8 +138,9 @@ function renderChat() {
     document.getElementById("ddot").className = to?.live ? stOf(to).st : "";
     document.getElementById("dwait").innerHTML = (wait ? `<b>待ち </b>${wait}` : "") + (run ? `<span>${wait ? " / " : ""}動作中 ${run}</span>` : "");
   }
-  let html = chipBtn("", !pin, "追従", "表示中の会話へ送る") + bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `送り先を ${e.bot} の一番新しい会話に固定`, true, null, " mbot")).join("") + shown.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `送り先をここに固定: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
-  if (pin && !chipLabels.has(pin)) html += chipBtn(pin, true, "固定中 (返事なし)", pin);
+  // 『追従』の行は無くした (rmv-crd、user「追従状態にしてることがほぼない」)。固定は上の『最新』で外す (ui/nav.js)
+  let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `送り先を ${e.bot} の一番新しい会話に固定`, true, null, " mbot")).join("") + shown.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `送り先をここに固定: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
+  if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "固定中 (返事なし)", `押すと固定を外す: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
   if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   cchipsHtml = html;
   cchips.innerHTML = html;
@@ -148,6 +149,9 @@ function renderChat() {
 // 端末ごとの待ち状態: title 先頭 ◑◐◓◒ = 作業中 / ✳ = 入力待ち (Claude Code が tab 題名に付ける)。行を押すと chip と同じ (pickChip)
 const tstat = document.getElementById("tstat");
 let tstatHtml = null, tstatList = [];
+// 許可ボタンを押した許可待ち (鍵 = session と perm.id) → "sending" / "done"。DOM の外に持つ: 応答の前に描き直されても、押せる『許可』に戻して同じ許可を送り直さない (rmv-b5d)
+// "done" は『端末へ 1 を送れた』印で、端末が受け取った印ではない。行は次の一覧の更新で許可待ちが無くなった時に消える。ページを開いている間は戻さない
+const approving = new Map(), approveKey = (session, id) => `${session}\n${id}`;
 const openAsk = new Set(); // 依頼文を開いている端末 (再描画しても開いたまま)
 // 端末の状態 1 語: perm 許可待ち / busy 作業中 / wait 入力待ち / idle 静か / bg 裏で待ち / hold 作業待ち (裏で走っている物なし) / ok 閉じてよい / ng 返事が要る。下の一覧と上の chip の時刻色で共用 (2026-10-25 user: 上でも稼働中を見分けたい)
 function stOf(e) {
@@ -222,7 +226,9 @@ function renderTstat(list) {
     const stTitle = { perm: "許可待ち", wait: "入力待ち", busy: "作業中", idle: "静か", bg: "裏で待ち", hold: "作業待ち (裏で走っている物なし)", ok: "閉じてよい", ng: "返事が要る" }[st];
     const bgText = bg ? ` · ${st === "ng" ? "裏も稼働" : "裏で待ち"}: ` + bgSum(bg) : ""; // 返事が要る行は『待ち』と書かない (人の番なのに待つだけに読める)
     const ask = e.asking?.prompt ?? e.prompt; // 返事待ちの依頼、無ければ最新の返事を引き出した依頼
-    if (perm) return `<div class="trow perm" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="許可待ち"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button data-approve="${esc(e.session)}" data-id="${esc(perm.id)}" title="許可する (y)">許可<sup>y</sup></button></div>`;
+    // 押した後は行ごと薄くし、ボタンを押せなくする (押せたかが分からなかった、2026-12-01 user「このボタン押したときのUIの反応がない。」)
+    const ap = perm && approving.get(approveKey(e.session, perm.id));
+    if (perm) return `<div class="trow perm${ap ? " sent" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="許可待ち"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button data-approve="${esc(e.session)}" data-id="${esc(perm.id)}"${ap ? ` disabled>${ap === "done" ? "許可済み" : "許可中…"}` : ` title="許可する (y)">許可<sup>y</sup>`}</button></div>`;
     return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane ? agentTag(e) : "") + (e.head || ""))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
   }).join("");
   if (html === tstatHtml) return; // chip と同じ: 同じ内容なら書き直さない
@@ -243,27 +249,34 @@ tstat.addEventListener("click", async (ev) => {
     return;
   }
   // 許可ボタンは行の click (pickChip) に伝えない。id は render 時点のもの: 端末で先に答えていれば server が 409 で断る
-  b.disabled = true;
+  const key = approveKey(b.dataset.approve, b.dataset.id);
+  if (approving.has(key)) return; // 送信中・送った後の 2 回目 (タップ・y) は送らない
+  approving.set(key, "sending");
+  tstatHtml = null; renderTstat(tstatList);
   const say = document.getElementById("cmsg");
   try {
     const r = await fetch("/approve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: b.dataset.approve, id: b.dataset.id }) });
     if (!r.ok) throw new Error((await r.text()) || String(r.status));
+    approving.set(key, "done");
     say.textContent = "";
   } catch (e) {
+    approving.delete(key); // 断られた (409 等): 元の濃さと『許可』に戻して押し直せるようにする
     say.textContent = e.message ?? String(e);
-    b.disabled = false;
   }
+  tstatHtml = null; renderTstat(tstatList);
 });
 cchips.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-s]");
   if (!b) return;
-  if (isMobileUA && b.dataset.s) openAsk.has(b.dataset.s) ? openAsk.delete(b.dataset.s) : openAsk.add(b.dataset.s); // スマホ: 行を押すと依頼文の全文も開く (状態行と同じ)
-  pickChip(b.dataset.s);
+  const s = b.dataset.s, same = s === chatPin(); // pickChip の前に見る (後だと必ず同じになる)
+  if (isMobileUA && s && same) openAsk.has(s) ? openAsk.delete(s) : openAsk.add(s); // スマホ: 今の固定先の行をもう一度押すと依頼文の全文を開閉する
+  rmvScreen({ type: "pick", same }); // スマホ 1 列で別の会話を選んだら、送信欄を閉じて返事を見せる (rmv-nw4)。2 列は何もしない
+  pickChip(s);
 });
 async function pickChip(s) {
   if (s) chatPins[REPO.toLowerCase()] = s; else delete chatPins[REPO.toLowerCase()];
   try { localStorage.setItem("rmx.chat.pin", JSON.stringify(chatPins)); } catch {}
-  // 送り先と表示は同じセッション集合なので、表示もそこへ切り替える (追従 = 最新に戻す)。上の chip を押したのと同じ (2026-09-29 user)
+  // 送り先と表示は同じセッション集合なので、表示もそこへ切り替える (s = "" は固定を外して最新に戻す、上の『最新』から)。上の chip を押したのと同じ (2026-09-29 user)
   SESS = s;
   setParam("s", SESS);
   await reselect();
@@ -497,8 +510,10 @@ ctext.addEventListener("keydown", (ev) => {
 });
 sug.addEventListener("mousedown", (ev) => { const d = ev.target.closest("[data-i]"); if (d) { ev.preventDefault(); pickSug(+d.dataset.i); } });
 // 開閉は PC だけ localStorage "rmx.chat.open" に覚える (スマホは毎回畳んで始める)。狭い幅はバー全体 (#chead) が押せる
-document.getElementById("chead").onclick = (ev) => { rmvScreen({ type: "chead", toggle: !!ev.target.closest("#ctoggle") }); }; // 何が開閉するかは ui/mode.js
+// 一覧を開いた時、固定先の行が見える所まで一覧の中だけを送る (スマホ 1 列は 3 件ほどの高さなので、4 件目より下の固定先が隠れる)。scrollIntoView はページごと動くので使わない
+const showPin = (n) => { const on = n["to-open"] && cchips.querySelector(".chip.on"); if (!on) return; const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, Math.min(r.bottom - c.bottom, r.top - c.top)); }; // 全文を開いた高い行は頭を見せる
+document.getElementById("chead").onclick = (ev) => { showPin(rmvScreen({ type: "chead", toggle: !!ev.target.closest("#ctoggle") })); }; // 何が開閉するかは ui/mode.js
 // スマホ: 下の帯の送り先を押すと送信欄が開く。送信を押しても入力欄の焦点を外さない (外れるとキーボードが引っ込み、定型キーが戻って並びが動く)
-document.getElementById("dto")?.addEventListener("click", () => { rmvScreen({ type: "dto" }); }); // 送り先の一覧まで 1 回で開く (2026-11-13 user)
+document.getElementById("dto")?.addEventListener("click", () => { showPin(rmvScreen({ type: "dto" })); }); // 送り先の一覧まで 1 回で開く (2026-11-13 user)
 if (isMobileUA) csend.addEventListener("mousedown", (ev) => ev.preventDefault());
 

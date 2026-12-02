@@ -5,7 +5,7 @@
 
 画面が `<html>` と `<body>` に付け外しする状態の class と、その組み合わせで画面がどう変わるか。作り替えはせず、今のコードがしている事を書く。
 
-付け外しの形: 押した・測ったなどの出来事を `rmvScreen({ type: "<出来事>", … })` (ui/mode.js:78) に渡す。rmvScreen は今の class を DOM から読み、`screenStep` (ui/mode.js:23、DOM も localStorage も読まない純粋な関数) が次の class を決め、変わった class だけを 2 つの並び (`HTML_CLASSES`・`BODY_CLASSES`、ui/mode.js:5-6) の順に付け外しする。保存した設定 (`rmx.side`・`rmx.projR`・`rmx.chat.open`) の読み書きも ui/mode.js (86-88・`loadKey`)。単体の試験は test/ui-mode.test.ts。
+付け外しの形: 押した・測ったなどの出来事を `rmvScreen({ type: "<出来事>", … })` (ui/mode.js:79) に渡す。rmvScreen は今の class を DOM から読み、`screenStep` (ui/mode.js:23、DOM も localStorage も読まない純粋な関数) が次の class を決め、変わった class だけを 2 つの並び (`HTML_CLASSES`・`BODY_CLASSES`、ui/mode.js:5-6) の順に付け外しする。保存した設定 (`rmx.side`・`rmx.projR`・`rmx.chat.open`) の読み書きも ui/mode.js (86-88・`loadKey`)。単体の試験は test/ui-mode.test.ts。
 
 ## 一覧を出すコマンド (照合の要)
 
@@ -16,9 +16,9 @@ rg -oP '^const (HTML|BODY)_CLASSES = \[\K[^\]]+' ui/mode.js | rg -oP '"\K[\w-]+'
 rg -n --pcre2 '((documentElement|body)\.classList|(?<![\w.$])[hb])\.(add|remove|toggle)\("[\w-]+"' index.html ui/ --glob '!ui/mode.js'
 ```
 
-- 1 本目: ui/mode.js の 2 つの並び (html 10 個・body 9 個)。付け外しはこの並びを回す 2 行 (ui/mode.js:83-84) だけで、class の名前を字で書いて付け外しする所は無い
+- 1 本目: ui/mode.js の 2 つの並び (html 10 個・body 9 個)。付け外しはこの並びを回す 2 行 (ui/mode.js:84-85) だけで、class の名前を字で書いて付け外しする所は無い
 - 2 本目: ほかのファイルで html / body の classList に class の名前を書いて付け外しする所 (別名 `h.X("…"` `b.X("…"` も拾う)。0 行。`rg` は当たりが無いと終了コード 1 を返す。名前の字 `("…"` を条件に入れるのは、ui/list.js:299 の `forEach((b) => b.remove())` (要素を外す) に当てないため
-- 読むだけの別名: `h` (ui/mode.js:94、applyWidth) / `b` (ui/nav.js:184 backDepth・199 popstate)。別名に見えて違う物: `at` (ui/dock.js:11、要素 #dock か #cbar) / `b` (ui/list.js:299、forEach の引数の要素)
+- 読むだけの別名: `h` (ui/mode.js:95、applyWidth) / `b` (ui/nav.js:185 backDepth・200 popstate)。別名に見えて違う物: `at` (ui/dock.js:11、要素 #dock か #cbar) / `b` (ui/list.js:299、forEach の引数の要素)
 - `className =` の代入、`setAttribute("class")` で html / body に書く所は無い (`className` の代入は `#ddot`・`#cctx` など別の要素だけ)
 
 CSS 側の照合 (注釈を除いたセレクタに出る `html.x` / `body.x`、`:not()` `:where()` `:is()` の中も拾う)。出力は 17 個:
@@ -38,33 +38,33 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 
 | class | 要素 | 意味 | 出来事 (screenStep の case、ui/mode.js:行) ← 渡す所 (ファイル:行) | 何が決める |
 |---|---|---|---|---|
-| mob | html | スマホの並び・大きさ | `boot` (26) ← rmvBoot (mode.js:123、起動時 1 回) | UA |
-| embedded | html | iframe の中 (拡張のサイドパネル) | `boot` (26) ← rmvBoot (mode.js:123) | `window !== window.top`。CSS と判定には使わない (sendDbg が className ごと送るだけ) |
-| proj-left | html | プロジェクトの列を左に置く | `boot` (26) ← rmvBoot / `pside` (55) ← ⇆ (#pside) の click (nav.js:119)。保存は mode.js:87 | 保存した設定 `rmx.side` = left (スマホは起動時に付けない) + 操作 ⇆ |
-| narrow | html | 狭い幅の並び (列を返事の上に重ねて開く) | `narrow` (34) ← applyWidth (mode.js:100) | 幅: スマホ または pageWidth < 700。起動時と判定が変わった時だけ決め直す (mode.js:36) |
-| wide | html | 3 列 (返事・送信欄・列を横に並べる) | `width` (28) ← applyWidth (mode.js:95) | 幅: PC かつ pageWidth >= 900 |
-| xs | html | 余白・字を詰める | `width` (28) ← applyWidth (mode.js:95) | 幅: スマホ または pageWidth < 600 |
-| split | html | スマホの 2 列 (左に返事、右に送信欄) | `width` (28) ← applyWidth (mode.js:95) | 幅: スマホ かつ pageWidth >= 720 (`MOB_SPLIT_MIN`、mode.js:18)。変わった時に chat-closed・to-open も替え (mode.js:31)、placeNav を呼び `rmx-split` を出す (mode.js:96-99) |
-| zoomed | html | ページがピンチで拡大されたまま | `vv` (44) ← fit (mode.js:146、visualViewport の resize と起動時) | スマホ かつ `visualViewport.scale > 1.02` |
+| mob | html | スマホの並び・大きさ | `boot` (26) ← rmvBoot (mode.js:124、起動時 1 回) | UA |
+| embedded | html | iframe の中 (拡張のサイドパネル) | `boot` (26) ← rmvBoot (mode.js:124) | `window !== window.top`。CSS と判定には使わない (sendDbg が className ごと送るだけ) |
+| proj-left | html | プロジェクトの列を左に置く | `boot` (26) ← rmvBoot / `pside` (56) ← ⇆ (#pside) の click (nav.js:120)。保存は mode.js:88 | 保存した設定 `rmx.side` = left (スマホは起動時に付けない) + 操作 ⇆ |
+| narrow | html | 狭い幅の並び (列を返事の上に重ねて開く) | `narrow` (34) ← applyWidth (mode.js:101) | 幅: スマホ または pageWidth < 700。起動時と判定が変わった時だけ決め直す (mode.js:36) |
+| wide | html | 3 列 (返事・送信欄・列を横に並べる) | `width` (28) ← applyWidth (mode.js:96) | 幅: PC かつ pageWidth >= 900 |
+| xs | html | 余白・字を詰める | `width` (28) ← applyWidth (mode.js:96) | 幅: スマホ または pageWidth < 600 |
+| split | html | スマホの 2 列 (左に返事、右に送信欄) | `width` (28) ← applyWidth (mode.js:96) | 幅: スマホ かつ pageWidth >= 720 (`MOB_SPLIT_MIN`、mode.js:18)。変わった時に chat-closed・to-open も替え (mode.js:31)、placeNav を呼び `rmx-split` を出す (mode.js:97-100) |
+| zoomed | html | ページがピンチで拡大されたまま | `vv` (44) ← fit (mode.js:147、visualViewport の resize と起動時) | スマホ かつ `visualViewport.scale > 1.02` |
 | kbd | html | キーボードが出ている | `vv` (44) ← fit (同上) | スマホ かつ 見えている高さ < この幅で見た最大 − 120 かつ 焦点が textarea / input。焦点の出入りだけでは測り直さない |
-| hid | html | タブが隠れている (待ちの明滅を止める) | `hidden` (46) ← onVis (chat.js:170、visibilitychange と起動時) | `document.hidden` |
-| proj-closed | body | プロジェクトの列を畳む (細帯) | `narrow` (34) ← applyWidth / `plist-row` (53) ← 列の行の click (nav.js:113、narrow の時 add) / `ptoggle` (54) ← ☰ (nav.js:118) toggle / `outside` (56) ← スマホで列の外の click (nav.js:120) add / `newbtn` (57) ← ＋ (nav.js:160) スマホで add / `back-proj` (61) ← popstate (nav.js:206) add | 幅 (narrow は畳む) + 保存した設定 `rmx.projR` (open 以外は畳む。☰ は narrow でない時だけ保存) + 操作 |
-| proj-peek | body | 畳んだ列をマウスで重ねて開く | `pointer` (40) ← pointerover (mode.js:129、#phead で add・列の外で remove) / `pointer-leave` (43) ← ページの外 (mode.js:131) / `plist-row`・`ptoggle`・`new-pick` (53・54・60) ← 列の行・☰・＋ の行の click (nav.js:113・118・169) remove | マウスの位置 (タッチは対象外) |
-| chat-closed | body | 送信欄を畳む | `chat-init` (38) ← rmvBoot (mode.js:132) / `width` (28、split が変わった時 = split でない) / `pin-open` (70) ← openPin (redpen.js:365、スマホ 1 列で add) / `chead` (47) ← #chead の click (chat.js:500、スマホで閉じていたら remove・▼ で toggle) / `dto` (52) ← #dto の click (chat.js:502) remove / `back-chat` (62) ← popstate (nav.js:209) add | 起動時: スマホは split でない時、PC は保存した設定 `rmx.chat.open` = "0"。保存は PC の操作だけ (mode.js:88) |
-| to-open | body | スマホで送り先の一覧 (#cchips) を開く | `width` (28) remove / `pin-open` (70) remove / `chead` (47) add・toggle (split でない時)・remove / `dto` (52) add / `back-chat` (62) remove | 操作だけ (保存なし)。付ける経路はスマホだけ |
-| side-open | body | サイドのタブを見ている (余白の赤ペンカードを隠す) | `side` (63) ← renderSide (redpen.js:195)。出せるか (`sideOn`、#side.on の元) も同じ case が決める | `sideTab > 0` かつ サイドが出せる (wide・narrow でない・PC・#side の幅 >= 360 = `SIDE_MIN`、mode.js:19) |
-| rp-margin | body | 赤ペンのピンが全部余白に置けた (赤ペン欄を 1 行に縮める) | `margin` (67) ← layoutMargin (redpen.js:283) | ピンがあり、余白に置けなかったピン (fallback) が 0 |
-| pen | body | スマホで赤ペン欄を開いている | `tray` (68) ← renderTray (redpen.js:304、スマホの枝だけ) | ピンがあり `penFold` でない |
-| dsend | body | スマホ 1 列で下の帯に『送信』を出している | `tray` (68) ← renderTray (同上) | ピンがあり `penFold` で split でない |
-| new-open | body | ＋ の一覧 (#newpop) を開いている | `new-open` (58) ← openNew (nav.js:156) / `new-close` (59) ← closeNew (nav.js:127) | 操作 ＋ |
+| hid | html | タブが隠れている (待ちの明滅を止める) | `hidden` (46) ← onVis (chat.js:174、visibilitychange と起動時) | `document.hidden` |
+| proj-closed | body | プロジェクトの列を畳む (細帯) | `narrow` (34) ← applyWidth / `plist-row` (54) ← 列の行の click (nav.js:114、narrow の時 add) / `ptoggle` (55) ← ☰ (nav.js:119) toggle / `outside` (57) ← スマホで列の外の click (nav.js:121) add / `newbtn` (58) ← ＋ (nav.js:161) スマホで add / `back-proj` (62) ← popstate (nav.js:207) add | 幅 (narrow は畳む) + 保存した設定 `rmx.projR` (open 以外は畳む。☰ は narrow でない時だけ保存) + 操作 |
+| proj-peek | body | 畳んだ列をマウスで重ねて開く | `pointer` (40) ← pointerover (mode.js:130、#phead で add・列の外で remove) / `pointer-leave` (43) ← ページの外 (mode.js:132) / `plist-row`・`ptoggle`・`new-pick` (54・55・61) ← 列の行・☰・＋ の行の click (nav.js:114・118・169) remove | マウスの位置 (タッチは対象外) |
+| chat-closed | body | 送信欄を畳む | `chat-init` (38) ← rmvBoot (mode.js:133) / `width` (28、split が変わった時 = split でない) / `pin-open` (71) ← openPin (redpen.js:365、スマホ 1 列で add) / `chead` (47) ← #chead の click (chat.js:515、スマホで閉じていたら remove・▼ で toggle) / `dto` (52) ← #dto の click (chat.js:517) remove / `pick` (53) ← 送り先の一覧の行の click (chat.js:273、スマホ 1 列で別の会話を選んだ時に add) / `back-chat` (63) ← popstate (nav.js:210) add | 起動時: スマホは split でない時、PC は保存した設定 `rmx.chat.open` = "0"。保存は PC の操作だけ (mode.js:89) |
+| to-open | body | スマホで送り先の一覧 (#cchips) を開く | `width` (28) remove / `pin-open` (71) remove / `chead` (47) add・toggle (split でない時)・remove / `dto` (52) add / `pick` (53) remove (1 列で別の会話を選んだ時) / `back-chat` (63) remove | 操作だけ (保存なし)。付ける経路はスマホだけ |
+| side-open | body | サイドのタブを見ている (余白の赤ペンカードを隠す) | `side` (64) ← renderSide (redpen.js:195)。出せるか (`sideOn`、#side.on の元) も同じ case が決める | `sideTab > 0` かつ サイドが出せる (wide・narrow でない・PC・#side の幅 >= 360 = `SIDE_MIN`、mode.js:19) |
+| rp-margin | body | 赤ペンのピンが全部余白に置けた (赤ペン欄を 1 行に縮める) | `margin` (68) ← layoutMargin (redpen.js:283) | ピンがあり、余白に置けなかったピン (fallback) が 0 |
+| pen | body | スマホで赤ペン欄を開いている | `tray` (69) ← renderTray (redpen.js:304、スマホの枝だけ) | ピンがあり `penFold` でない |
+| dsend | body | スマホ 1 列で下の帯に『送信』を出している | `tray` (69) ← renderTray (同上) | ピンがあり `penFold` で split でない |
+| new-open | body | ＋ の一覧 (#newpop) を開いている | `new-open` (59) ← openNew (nav.js:157) / `new-close` (60) ← closeNew (nav.js:128) | 操作 ＋ |
 
 依頼で名前が挙がった候補 (mob・narrow・split・kbd・wide・proj-left・pen・chat-closed・proj-closed・proj-peek・rp-margin・new-open・to-open・xs・zoomed・side-open・dsend・embedded・hid) は 19 個とも html / body に付く。表から外した物は無い。
 
 ### class を読む所 (JS)
 
 - ui/mode.js: rmvScreen (79-81、19 個を全部読んで screenStep に渡す) / applyWidth (94・96・101、split・wide が変わったか) / sendDbg (109、html の className をまるごと送る)
-- ほかのファイル (読むだけ。書くのは出来事を渡す rmvScreen): placeNav (dock.js:5・11・14) / layoutMargin (redpen.js:258 `desktop` = wide かつ narrow でない・265 `inline` = スマホ 1 列で畳んだ赤ペン) / renderTray (redpen.js:303、ピンが無くなった時の penFold) / openPin (redpen.js:364、penFold) / 返事の字の大きさを替える 2 本指のピンチ (list.js:262 の touchstart。zoomed の間は受けない) / noteRows (chat.js:179、split) / `rmx-split` の受け手 (chat.js:382) / backDepth・popstate (nav.js:184・199-210)
-- body の class の変化を MutationObserver で見る所が 2 つ (スマホだけ): placeNav (dock.js:30) / backSync (nav.js:195)。変わった class だけを書くので、同じ値の書き直しでは知らせが出ない (今は付いている class を add しても出ていた。どちらも同じ状態で何度呼んでも結果が同じ)
+- ほかのファイル (読むだけ。書くのは出来事を渡す rmvScreen): placeNav (dock.js:5・11・14) / layoutMargin (redpen.js:258 `desktop` = wide かつ narrow でない・265 `inline` = スマホ 1 列で畳んだ赤ペン) / renderTray (redpen.js:303、ピンが無くなった時の penFold) / openPin (redpen.js:364、penFold) / 返事の字の大きさを替える 2 本指のピンチ (list.js:262 の touchstart。zoomed の間は受けない) / noteRows (chat.js:183、split) / `rmx-split` の受け手 (chat.js:395) / backDepth・popstate (nav.js:185・199-210)
+- body の class の変化を MutationObserver で見る所が 2 つ (スマホだけ): placeNav (dock.js:30) / backSync (nav.js:196)。変わった class だけを書くので、同じ値の書き直しでは知らせが出ない (今は付いている class を add しても出ていた。どちらも同じ状態で何度呼んでも結果が同じ)
 
 ### html / body 以外に付く状態 class (近所だけ)
 
@@ -77,10 +77,10 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 
 ### class でなく画面を決めている物
 
-- `penFold` (redpen.js:297): スマホの赤ペン欄を畳んでいるか。pen / dsend / chat-closed の元 (rmvScreen に渡す)。書く所 redpen.js:303・364、chat.js:376・377・380・382、nav.js:207
+- `penFold` (redpen.js:297): スマホの赤ペン欄を畳んでいるか。pen / dsend / chat-closed の元 (rmvScreen に渡す)。書く所 redpen.js:303・364、chat.js:389・377・380・382、nav.js:208
 - `sideTab` (redpen.js:181): side-open の元 (rmvScreen に渡す)
 - hidden 属性: #tray (ピンが無い時、1770) / #margin (1728・1762) / #newpop / 帯の #dpen・#dsend (1774・1776)
-- CSS 変数・style: `--vvh` (見えている高さ、mode.js:147) / `--z` と `style.zoom` (rmv 自前の拡大率、mode.js:115-116)
+- CSS 変数・style: `--vvh` (見えている高さ、mode.js:148) / `--z` と `style.zoom` (rmv 自前の拡大率、mode.js:116-117)
 - 拡大率で割らない生の @media: 359px / 360px (帯の詰め、537-538) / 400px (間隔、459・513) / 900px (2 列の画像の一覧、619)。PC 用の @media の幅判定は無い (幅は全部 class)
 - DOM の置き場所: スマホは起動時に #dock を作り ☰ ＋ と赤ペン欄 #tray を #chat の中へ移す (dock.js:20-31 の buildDock、index.html の #chat の後ろで呼ぶ)。placeNav が #chead と ◀ ▶ を split / chat-closed / pen に応じて移す (dock.js:4-18)
 
@@ -142,7 +142,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | proj-peek | PC (proj-closed と一緒) | 畳んだ列を 240px で重ねて開く (57-58) |
 | new-open | 全部 | PC で proj-closed と一緒: 列を 240px で広げたまま (40-41)。スマホ: 幕を出す (503)、＋ の一覧は帯の上 (593) / 2 列は上 (620) |
 | chat-closed | 全部 | PC-広: 送信欄が 32px の ◀ だけ (180・181)。PC-中・狭・細: ▼ だけの帯 (狭・細は送り先名も、176)。SP-1 列: 下の帯 #dock (505-508) |
-| to-open | SP-1 列 | 送り先の一覧 (#cchips) を出す、▾ が ▴ (505・555) |
+| to-open | SP-1 列 | 送り先の一覧 (#cchips) を出す、▾ が ▴ (505・555)。高さは 3 件と 4 件目の頭まで (170px、38vh が小さければ 38vh)、残りは一覧の中でスクロールし、バーは細く薄い (mobile.css の `html.mob:not(.split) #cchips`)。固定先が下に隠れていれば、開いた時に一覧の中だけを送って見せる (chat.js `showPin`) |
 | kbd | スマホ | SP-1 列: 定型キーと送り先の一覧を隠し、入力欄 112px 以上 (576-577)。SP-2 列: 帯と一覧を隠し、入力欄を伸ばす、画像の一覧を隠す (602・613・619) |
 | zoomed | スマホ | ブラウザのピンチを通す (494) |
 | pen | スマホ | SP-1 列: 下の欄を赤ペン欄だけにし (許可待ち・知らせは残す)、高さは 62% まで (509-510・518)。SP-2 列: 右の列を赤ペン欄に (599) |

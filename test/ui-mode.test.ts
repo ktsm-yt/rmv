@@ -94,6 +94,14 @@ test("#chead (送信欄の 1 行目)", () => {
   expect(step(pcNarrow, { type: "chead", toggle: false }, false)["chat-closed"]).toBe(true); // 狭い PC はバー全体
 });
 
+test("送り先の一覧から会話を選ぶ (pick、rmv-nw4)", () => {
+  const one = step(boot(360, true), { type: "dto" }, true), two = boot(820, true);
+  expect([step(one, { type: "pick", same: false }, true)].map((c) => [c["chat-closed"], c["to-open"]])[0]).toEqual([true, false]); // 1 列: 送信欄ごと閉じて返事を見せる
+  expect(step(two, { type: "pick", same: false }, true)).toEqual(two); // 2 列: 一覧は出たまま、何もしない
+  expect(step(one, { type: "pick", same: true }, true)).toEqual(one); // 今の固定先の行をもう一度: 何もしない (全文の開閉だけ)
+  for (const w of [1280, 650]) { const pc = boot(w, false); expect(step(pc, { type: "pick", same: false }, false)).toEqual(pc); } // PC は変わらない
+});
+
 test("プロジェクトの列", () => {
   const pc = step(boot(1280, false), { type: "pointer", mouse: true, phead: true, proj: true }, false);
   expect(pc["proj-peek"]).toBe(true);

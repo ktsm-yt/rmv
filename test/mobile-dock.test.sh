@@ -146,7 +146,11 @@ def live_ok(route): # 生死を判定できた時の一覧: gamma を終了扱�
     r = route.fetch(); items = r.json()
     for e in items: e["live"] = e["repo"] != "gamma"
     route.fulfill(response=r, headers={**r.headers, "x-rmv-live": "ok"}, body=json.dumps(items))
-def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None):
+def more_hist(route): # 会話を 8 つにする (見本は 3 つ): 一番古い会話を写して名前と session を替えた 5 つを後ろに足す
+    r = route.fetch(); items = r.json(); old = items[-1]
+    items += [{**old, "session": f"{n}{n}{n}{n}{n}{n}{n}{n}"[:8] + "-x", "repo": f"more{i}", "cwd": f"/tmp/rmv-fixture/more{i}", "root": f"/tmp/rmv-fixture/more{i}", "name": old["name"]} for i, n in enumerate("dehij")]
+    route.fulfill(response=r, body=json.dumps(items))
+def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None, more=False):
     c = b.new_context(viewport={"width": w, "height": h}, user_agent=ua, has_touch=mobile, is_mobile=mobile, device_scale_factor=2)
     c.add_init_script(LIB + init)
     pg = c.new_page()
@@ -156,6 +160,7 @@ def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None):
     pg.route(re.compile(r"/now\?"), lambda r: r.fulfill(status=200, body=json.dumps({"model": "fable[1m]", "effort": "medium", "ctx": {"used": 271000, "limit": 1000000}}), content_type="application/json"))
     pg.route(re.compile(r"/media\?"), lambda r: r.fulfill(status=200, body=json.dumps([{"p": "/tmp/rmv-fixture/shot.png", "t": 1}]), content_type="application/json"))
     if dead: pg.route(re.compile(r"/history$"), live_ok)
+    if more: pg.route(re.compile(r"/history$"), more_hist)
     if start: pg.goto(start)  # 戻る操作の試験: rmv の前のページ
     pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply table') && document.querySelector('#reply pre')", timeout=10000)
@@ -272,13 +277,17 @@ with sync_playwright() as p:
     g = pg.evaluate("({ x: T.r('#ctoggle'), to: T.r('#cto'), send: T.r('#csend'), sel: T.r('#cact .cpick') })")
     check("開いた送信欄: 閉じる ▼ は最下段 (送信と同じ行) にあり、送り先の左で送信から離れている", g["x"] and abs(g["x"]["t"] - g["send"]["t"]) <= 2 and g["x"]["r"] <= g["to"]["l"] and g["send"]["l"] - g["x"]["r"] >= 40 and g["x"]["t"] > g["sel"]["t"] - 1, g)
     pg.evaluate("T.toTop('#reply table[data-ptbl]')"); pg.wait_for_timeout(150); shot(pg, "2d-open")
-    g = pg.evaluate("({ chips: [...document.querySelectorAll('#cchips .chip')].filter((e) => e.checkVisibility()).length, twice: document.querySelectorAll('#tstat .trow:not(.perm)').length, small: T.small(), send: T.inView('#csend') })")
-    check("帯の送り先を 1 回押すだけで送り先の一覧まで開く (同じセッションを状態行に 2 回並べない)", g["chips"] >= 4 and g["twice"] == 0 and not g["small"] and g["send"], g)
+    g = pg.evaluate("({ chips: [...document.querySelectorAll('#cchips .chip')].filter((e) => e.checkVisibility()).length, twice: document.querySelectorAll('#tstat .trow:not(.perm)').length, small: T.small(), send: T.inView('#csend'), follow: [...document.querySelectorAll('#cchips .chip')].some((e) => e.textContent.includes('追従')) })")
+    check("帯の送り先を 1 回押すだけで送り先の一覧まで開く (同じセッションを状態行に 2 回並べない、『追従』の行は無い)", g["chips"] >= 3 and g["twice"] == 0 and not g["small"] and g["send"] and not g["follow"], g)
     shot(pg, "2d2-targets")
-    tap(pg, "#cchips .chip >> nth=1")
-    g = pg.evaluate("({ task: document.querySelector('#cchips .chip .task')?.textContent, on: document.querySelector('#cchips .chip.on b')?.textContent, send: T.inView('#csend') })")
-    check("送り先の一覧の行を押すと送り先がそこに固定され、依頼文の全文が開く", g["task"] == "スマホの画面を確かめて" and g["on"] and g["send"], g)
-    tap(pg, "#cchips .chip >> nth=0")
+    tap(pg, "#cchips .chip:has-text('beta')")
+    g = pg.evaluate("({ ctext: T.r('#ctext'), dname: document.querySelector('#dname').textContent, reply: document.querySelector('#reply').textContent.includes('beta の返事です'), dock: T.inView('#dock') })")
+    check("一覧から別の会話を選ぶと送信欄が閉じ、送り先がそこに固定され、選んだ会話の返事が見える (rmv-nw4)", g["ctext"] is None and g["dock"] and g["dname"].startswith("📌") and g["reply"], g)
+    open_sheet(pg)
+    tap(pg, "#cchips .chip.on")
+    g = pg.evaluate("({ task: document.querySelector('#cchips .chip .task')?.textContent, on: document.querySelector('#cchips .chip.on b')?.textContent, send: T.inView('#csend'), ctext: T.inView('#ctext') })")
+    check("▲ でまた開いて打てる。今の固定先の行をもう一度押すと、送信欄は開いたまま依頼文の全文が開く", g["task"] == "スマホの画面を確かめて" and g["on"] and g["send"] and g["ctext"], g)
+    tap(pg, "#chips [data-s='']")
     tap(pg, "#cto")
     # 赤ペン (案 A, 2026-11-27): 送信欄を開いたまま段を押すと、送信欄は畳んで帯に戻り、ひとこと欄は段の本文の末尾に出る
     pinned = pin(pg, 5)
@@ -393,6 +402,16 @@ with sync_playwright() as p:
     ok = tap(pg, "#pdead")
     g = pg.evaluate("({ proj: T.r('#proj'), rows: document.querySelectorAll('#plist .prow[data-r]:not([data-m])').length })")
     check("☰ の一覧で『終了したものも表示』を押すと、一覧は開いたまま行が増える", ok and g["proj"] and g["rows"] == n0 + 1, (n0, g))
+    pg.context.close()
+
+    # 会話が 4 つ以上: 開いた直後に見える送り先は 3 件 (4 件目は切れる)、一覧の中だけがスクロールする (2026-12-01 user「3件までにしてスクロールにする方がいい」)
+    pg = page(b, 360, 860, more=True)
+    open_sheet(pg)
+    POS = "({ main: document.querySelector('main').scrollTop, chat: document.querySelector('#chat').scrollTop, win: scrollY, st: document.querySelector('#cchips').scrollTop })"
+    g0 = {**pg.evaluate("(() => { const c = document.querySelector('#cchips'), b = c.getBoundingClientRect(), rows = [...c.querySelectorAll('.chip')].map((e) => e.getBoundingClientRect()); return { n: rows.length, full: rows.filter((r) => r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5).length, cut: rows.some((r) => r.top < b.bottom - 1 && r.bottom > b.bottom + 1), more: c.scrollHeight > c.clientHeight }; })()"), **pg.evaluate(POS)}
+    r = pg.evaluate("T.r('#cchips')"); pg.mouse.move(r["l"] + r["w"] / 2, r["t"] + r["h"] / 2); pg.mouse.wheel(0, 120); pg.wait_for_timeout(300)
+    g1 = pg.evaluate(POS)
+    check("1 列・会話 8 つ: 開いた直後に送り先が 3 件見え、4 件目は切れている。一覧の中だけがスクロールし、返事・送信欄・ページは動かない", g0["n"] >= 4 and g0["full"] == 3 and g0["cut"] and g0["more"] and g1["st"] > 0 and [g1[k] for k in ("main", "chat", "win")] == [g0[k] for k in ("main", "chat", "win")], (g0, g1))
     pg.context.close()
 
     # ---- 段 3: 開いた画面は左右 2 列 (820×900 = 実機に近い値、720×860 = 境目ちょうど、1000×700 = 横向き・タブレット)
