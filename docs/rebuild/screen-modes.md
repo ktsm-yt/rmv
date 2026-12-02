@@ -52,7 +52,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | proj-peek | body | 畳んだ列をマウスで重ねて開く | `pointer` (40) ← pointerover (mode.js:130、#phead で add・列の外で remove) / `pointer-leave` (43) ← ページの外 (mode.js:132) / `plist-row`・`ptoggle`・`new-pick` (54・55・61) ← 列の行・☰・＋ の行の click (nav.js:114・118・169) remove | マウスの位置 (タッチは対象外) |
 | chat-closed | body | 送信欄を畳む | `chat-init` (38) ← rmvBoot (mode.js:133) / `width` (28、split が変わった時 = split でない) / `pin-open` (71) ← openPin (redpen.js:365、スマホ 1 列で add) / `chead` (47) ← #chead の click (chat.js:515、スマホで閉じていたら remove・▼ で toggle) / `dto` (52) ← #dto の click (chat.js:517) remove / `pick` (53) ← 送り先の一覧の行の click (chat.js:273、スマホ 1 列で別の会話を選んだ時に add) / `back-chat` (63) ← popstate (nav.js:210) add | 起動時: スマホは split でない時、PC は保存した設定 `rmx.chat.open` = "0"。保存は PC の操作だけ (mode.js:89) |
 | to-open | body | スマホで送り先の一覧 (#cchips) を開く | `width` (28) remove / `pin-open` (71) remove / `chead` (47) add・toggle (split でない時)・remove / `dto` (52) add / `pick` (53) remove (1 列で別の会話を選んだ時) / `back-chat` (63) remove | 操作だけ (保存なし)。付ける経路はスマホだけ |
-| side-open | body | サイドのタブを見ている (余白の赤ペンカードを隠す) | `side` (64) ← renderSide (redpen.js:195)。出せるか (`sideOn`、#side.on の元) も同じ case が決める | `sideTab > 0` かつ サイドが出せる (wide・narrow でない・PC・#side の幅 >= 360 = `SIDE_MIN`、mode.js:19) |
+| side-open | body | サイドのタブを見ている (広い幅: 余白の赤ペンカードを隠す / 中・狭い幅・スマホ: 返事 (#reply) をサイドの欄と入れ替える、狭い幅は #ask も隠す) | `side` (64) ← renderSide (redpen.js)。出せるか (`sideOn`、#side.on の元) も同じ case が決める | `sideTab > 0` かつ サイドが出せる (wide でない時はいつも。wide の時は #side の幅 >= 360 = `SIDE_MIN`、mode.js:19) |
 | rp-margin | body | 赤ペンのピンが全部余白に置けた (赤ペン欄を 1 行に縮める) | `margin` (68) ← layoutMargin (redpen.js:283) | ピンがあり、余白に置けなかったピン (fallback) が 0 |
 | pen | body | スマホで赤ペン欄を開いている | `tray` (69) ← renderTray (redpen.js:304、スマホの枝だけ) | ピンがあり `penFold` でない |
 | dsend | body | スマホ 1 列で下の帯に『送信』を出している | `tray` (69) ← renderTray (同上) | ピンがあり `penFold` で split でない |
@@ -109,7 +109,6 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | 起動時の排他 | proj-left と mob | 638。⇆ (#pside) の click は mob を見ないが、スマホは #phead が `display: none` (501) で押せない |
 | 排他 | pen と dsend | 1773・1775-1776 (`penFold` の真偽で分かれる) |
 | 前提 | dsend ⇒ split でない | 1775 |
-| 前提 | side-open ⇒ wide | 1663 |
 | 前提 | rp-margin ⇒ wide、または mob で split でなく pen でない (段の下に置いたピンは fallback に入らない) | 1731・1734・1739-1748 を読んで導いた。CSS が効くのは wide の時だけ (396-401) |
 | 操作では作れない | split と chat-closed | split の時 656 で外し、#ctoggle は `display: none` (604)。1835・2706 は split でない時だけ |
 | 操作では作れない | split と to-open | 657 で外す。#dto は `pointer-events: none` (603)、2481 は split で toggle しない |
@@ -149,6 +148,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | dsend | SP-1 列 | 帯の送り先を縮めて『送信』を入れる (461) |
 | rp-margin | PC-広 | 赤ペン欄を ひとこと + ボタンの 1 行に縮める (396-401) |
 | side-open | PC-広 | 余白の赤ペンカードを隠す (388) |
+| side-open | PC-中・PC-狭・スマホ | 返事 (#reply) を隠し、帯の下のサイドの欄を返事の場所に出す。狭い幅とスマホは #ask も隠す (タブの列の下なので列は動かない) |
 | hid | 全部 | 待ちの明滅を止める (127) |
 | embedded | 無し | 何も変わらない |
 
@@ -195,7 +195,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | SP-2 列 + pen を ▼ で畳む (penFold) | mobile-dock (820) | 『赤N』が出て、帯の送信は出ない |
 | SP-1 列 ⇄ SP-2 列 の行き来 | mobile-dock (360 ⇄ 820) | 赤ペン欄の移動、帯へ戻る |
 | SP-2 列 + chat-closed (試験だけで作る組) | orca-notice (820) | 隠れた ▼ を JS で押して作り、枠が付かない事を見る |
-| SP-2 列 (1700px + Android UA) | side-tabs | タブもサイドも出ない |
+| PC-狭 (640)・SP-1 列 (360) + side-open | side-tabs | タブの列・帯・札 (スマホは下の帯も) が メイン ⇄ 💬 で動かない、返事とサイドの欄が入れ替わる |
 | PC の UA で mob が付かない | mobile-dock (360・1280) | スマホ用の印が付かない |
 
 (c) その幅で走るだけ: PC-広 は bot-chips・codex-chat・herdr-codex-panes・mainbot-slot・para-pins・choice-chips・end-wait・path-links・topic-line・orca-worker・generic-peer (後ろ 4 つは viewport の指定なし = playwright の既定 1280×720)。PC-中 は viewer-scroll (700×400)。SP-1 列 は choice-chips (360)・orca-bot (384)・bot-perm (iPhone 13)・end-wait (400)。
