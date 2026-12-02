@@ -155,7 +155,9 @@ test("測った値で決まる class (kbd・zoomed・hid・rp-margin・side-open
   const side = (c: C, tab: number, w: number, mobile = false) => { const n = step(c, { type: "side", tab, w }, mobile); return [n.sideOn, n["side-open"]]; };
   expect(side(pc, 1, 360)).toEqual([true, true]);
   expect(side(pc, 0, 360)).toEqual([true, false]);
-  expect(side(pc, 1, 359)).toEqual([false, false]);
-  expect(side(boot(800, false), 1, 400)).toEqual([false, false]); // wide でない
-  expect(side(m, 1, 400, true)).toEqual([false, false]);
+  expect(side(pc, 1, 359)).toEqual([false, false]); // 広い幅は余白 360 未満なら出さない
+  expect(side(boot(800, false), 1, 0)).toEqual([true, true]); // 中の幅: 返事の場所と入れ替える (幅を見ない)
+  expect(side(boot(650, false), 0, 0)).toEqual([true, false]); // 狭い幅: タブの列 (メイン | ＋) はいつも出す
+  expect(side(m, 1, 0, true)).toEqual([true, true]); // スマホ 1 列
+  expect(side(boot(820, true), 1, 0, true)).toEqual([true, true]); // スマホ 2 列 (左の列で入れ替える)
 });

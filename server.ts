@@ -1083,9 +1083,9 @@ async function sideAsk(req: Request): Promise<Response> {
       try { await sideStart(p.pane, p.sock, SIDE_CMD.replaceAll("{session}", p.sid), `rmv-side-${n}`, async (t) => { Object.assign(nb, t); await writeSide(s); }); }
       catch (e) { Object.assign(b, { state: "failed", why: e instanceof Error ? e.message : String(e) }); }
       if (b.state === "starting" && text) waitBoot(p.sid, n);
-      return Response.json({ n, state: b.state, why: b.why ?? null, queued: !!text && b.state === "starting" });
+      return Response.json({ parent: p.sid, n, state: b.state, why: b.why ?? null, queued: !!text && b.state === "starting" });
     }
-    if (!text) return Response.json({ n: b.n, state: b.state, why: b.why ?? null, queued: false });
+    if (!text) return Response.json({ parent: p.sid, n: b.n, state: b.state, why: b.why ?? null, queued: false });
     return sideDeliver(b, s, p.sid, text, true);
   });
 }
@@ -1101,10 +1101,10 @@ async function sideDeliver(b: Branch, s: Side, parent: string, text: string, nee
   if (b.state === "starting" || b.queue?.length || (needIdle && !("idle" in p && p.idle))) {
     queueText(b, text);
     waitBoot(parent, b.n);
-    return Response.json({ ok: true, n: b.n, state: b.state, queued: true });
+    return Response.json({ ok: true, parent, n: b.n, state: b.state, queued: true });
   }
   const r = await submit({ pane: b.pane, sock: b.socket, handle: null }, text);
-  return r.code === 0 ? Response.json({ ok: true, n: b.n, state: b.state, queued: false }) : new Response(failure({ pane: b.pane, sock: b.socket, handle: null }, r), { status: 502 });
+  return r.code === 0 ? Response.json({ ok: true, parent, n: b.n, state: b.state, queued: false }) : new Response(failure({ pane: b.pane, sock: b.socket, handle: null }, r), { status: 502 });
 }
 // 記録の (parent, n) を引く。無ければ理由の Response
 const findBranch = (s: Side, body: Record<string, unknown>) => {
