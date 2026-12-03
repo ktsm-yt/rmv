@@ -16,7 +16,7 @@ const pageWidth = () => innerWidth / (+document.documentElement.style.zoom || 1)
 // 600 では Waterfox の閉じた画面が 2 列になっていたので、間の 720 にする
 // ponytail: 端末の表示サイズ設定で倍率が変わると幅も動く。閉じた画面が 720 を超える設定にしたら、端末の画素数 (screen.width × devicePixelRatio) で判定する形に変える
 const MOB_SPLIT_MIN = 720;
-const SIDE_MIN = 360; // 余白 (ズームを掛けた後) がこの幅以上の時だけタブを出す
+const SIDE_MIN = 360; // 広い幅: 余白 (ズームを掛けた後) がこの幅以上の時だけタブを出す (中・狭い幅・スマホは返事の場所と入れ替えるので幅を見ない)
 
 // c = 今の class ({ 名前: 真偽 })、ev = 起きた事、mobile = スマホの UA。返すのは次の class。DOM も localStorage も読まない
 // 排他は強制しない: 今のコードと同じ出来事の時だけ同じ書き換えをする (幅で毎回決め直すと、狭い幅・2 列の切り替えの時だけ畳む作りが変わる)
@@ -61,8 +61,9 @@ function screenStep(c, ev, mobile) {
     case "new-pick": return set({ "proj-peek": false });
     case "back-proj": return set({ "proj-closed": true }); // スマホの戻る: 開いた列を閉じる
     case "back-chat": return set({ "chat-closed": true, "to-open": false }); // スマホの戻る: 1 列の送信欄を畳む
-    case "side": { // サイドのタブ: w = #side の幅 (拡大率で割った値)、tab = 見ているタブ (0 = RM)。sideOn = タブの列を出せるか (#side.on)
-      const on = c.wide && !c.narrow && !mobile && ev.w >= SIDE_MIN;
+    case "side": { // サイドのタブ: w = #side の幅 (拡大率で割った値)、tab = 見ているタブ (0 = メイン)。sideOn = タブの列を出せるか (#side.on)
+      // 広い幅は余白に重ねる (余白 360 以上の時だけ)。中・狭い幅・スマホは返事の場所と入れ替える (いつも出す)。wide と mobile は同時に立たない
+      const on = !c.wide || ev.w >= SIDE_MIN;
       return set({ "side-open": on && ev.tab > 0, sideOn: on });
     }
     case "margin": return set({ "rp-margin": ev.pins > 0 && !ev.fallback }); // ピンがあり、余白に置けなかった物 (fallback) が 0。欄を出さないピンだけの時も、下の欄は 1 行に畳む

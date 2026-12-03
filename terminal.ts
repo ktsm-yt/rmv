@@ -1,5 +1,5 @@
 // 端末へ打ち込む側: herdr の pane か Orca の端末に、本文・画像・Enter を送る。どこへ送るか (送り先の解決・誤送信の確認) は server.ts の send() が決め、ここは決まった先へ打つだけ。
-import { draftOnScreen, dropDim } from "./screen.ts";
+import { draftTextOnScreen, dropDim } from "./screen.ts";
 
 export const ORCA = process.env.RMV_ORCA_BIN || "orca"; // env はテストの stub 差し替え用
 const HERDR = process.env.RMV_HERDR_BIN || "herdr"; // 同上 (herdr 配下の Claude へ pane 単位で送る)
@@ -106,16 +106,21 @@ export async function attachImages(t: Target, paths: string[]): Promise<string |
 
 // herdr の pane は見えている画面 (色付き、薄字は dropDim で落とす)、Orca の端末は描画された画面 (--screen) を読む。Orca が画面を描けない時 (source が screen でない) は読めない扱い
 export async function inputDraft(t: Target): Promise<boolean | null> {
+  const d = await inputText(t);
+  return d === null ? null : d !== "";
+}
+// 入力欄の書きかけの字 (空白を除く)。"" = 空 / null = 読めない
+export async function inputText(t: Target): Promise<string | null> {
   try {
     if (t.pane) {
       const r = await herdrRun(["pane", "read", t.pane, "--source", "visible", "--format", "ansi"], t.sock);
-      return r.code === 0 ? draftOnScreen(r.out.split("\n").map(dropDim)) : null;
+      return r.code === 0 ? draftTextOnScreen(r.out.split("\n").map(dropDim)) : null;
     }
     if (!t.handle) return null;
     const p = Bun.spawn([ORCA, "terminal", "read", "--terminal", t.handle, "--screen", "--json"], { stdout: "pipe", stderr: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     const term = code === 0 ? JSON.parse(out)?.result?.terminal : null;
-    return term?.source === "screen" && Array.isArray(term.tail) ? draftOnScreen(term.tail.map(String)) : null;
+    return term?.source === "screen" && Array.isArray(term.tail) ? draftTextOnScreen(term.tail.map(String)) : null;
   } catch {
     return null;
   }
@@ -127,7 +132,7 @@ export async function inputDraft(t: Target): Promise<boolean | null> {
 // 入力欄が読めない時 (Claude Code の画面の形が違う・読み取りの失敗) は確かめずに少し待って送る (今までどおり送る側に倒す)。
 // Enter を 2 回送っても二重送信にはならない: 1 回目が効いていれば 2 回目は空の欄への Enter で何も起きない。
 // ponytail: Orca の --screen は薄字の入力例も書きかけに見えるので、送信後に入力例が出る画面では送り直しが 1 回余計に出る (空の欄への Enter なので害は無い)
-export async function submit(t: Target, text: string): Promise<Run & { retry?: { stuck: boolean } }> {
+export async function submit(t: Target, text: string): Promise<Run & { retry?: { stuck: boolean }; typed?: boolean }> {
   const until = async (want: boolean): Promise<boolean | null> => {
     for (const t0 = Date.now(); ; await Bun.sleep(ENTER_POLL_MS)) {
       const d = await inputDraft(t);
@@ -135,6 +140,7 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
     }
   };
   let r: Run = text ? await typeInto(t, text) : { out: "", err: "", code: 0 };
+  const typed = r.code === 0 && !!text; // 本文は打てた (この後 Enter だけ落ちたら、本文は欄に残っている)
   const shown = r.code === 0 && text ? await until(true) : null;
   if (r.code === 0 && text) await Bun.sleep(shown ? ENTER_SETTLE_MS : ENTER_BLIND_MS);
   // orca は失敗理由を stdout の JSON に出し stderr が空のことがある (terminal_not_writable、2026-09-29 実測)
@@ -142,7 +148,7 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
   if (r.code === 0 && shown && (await until(false))) {
     r = await typeInto(t, "\r");
     const stuck = r.code === 0 ? await until(false) : null;
-    return { ...r, retry: { stuck: stuck === true } };
+    return { ...r, typed, retry: { stuck: stuck === true } };
   }
-  return r;
+  return { ...r, typed };
 }

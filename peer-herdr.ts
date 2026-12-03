@@ -230,24 +230,27 @@ export async function sideStart(parentPane: string, sock: string | null, cmd: st
   const pp = g.code === 0 ? JSON.parse(g.out)?.result?.pane : null;
   if (typeof pp?.workspace_id !== "string") throw new Error(`本筋の pane ${parentPane} が herdr に無い`);
   const t = await herdrRun(["tab", "create", "--workspace", pp.workspace_id, ...(typeof pp.cwd === "string" && pp.cwd ? ["--cwd", pp.cwd] : []), "--label", label, "--no-focus"], sock);
-  const res = t.code === 0 ? JSON.parse(t.out)?.result : null;
+  const res = (() => { try { return t.code === 0 ? JSON.parse(t.out)?.result : null; } catch { return null; } })();
   const pane = res?.root_pane?.pane_id, tab = res?.tab?.tab_id, term = res?.root_pane?.terminal_id;
-  if (typeof pane !== "string" || !HERDR_PANE.test(pane) || typeof tab !== "string") throw new Error(`herdr の tab 作成に失敗: ${t.err?.trim() || t.code}`);
-  if (typeof term !== "string" || !term) { await herdrRun(["tab", "close", tab], sock); throw new Error("herdr が tab の端末 (terminal_id) を返さない"); }
-  await onTab({ pane, tab, term });
+  if (typeof pane !== "string" || !HERDR_PANE.test(pane) || typeof tab !== "string") throw new Error(t.code === 0 ? "herdr の tab 作成の返事が読めない (tab が残っているかもしれない)" : `herdr の tab 作成に失敗: ${t.err?.trim() || t.code}`);
+  // tab を作った後の失敗は、どれも tab を閉じてから理由を投げる。閉じられたか分からない時はそれも書く
+  const close = async (why: string): Promise<never> => { const c = await herdrRun(["tab", "close", tab], sock).catch(() => null); throw new Error(c?.code === 0 ? why : `${why} (tab ${tab} を閉じられたか分からない)`); };
+  if (typeof term !== "string" || !term) return close("herdr が tab の端末 (terminal_id) を返さない");
+  try { await onTab({ pane, tab, term }); } catch (e) { return close(`記録を書けない: ${e instanceof Error ? e.message : e}`); }
   const r = await herdrRun(["pane", "run", pane, cmd], sock);
-  if (r.code !== 0) { await herdrRun(["tab", "close", tab], sock); throw new Error(`枝の起動に失敗: ${r.err?.trim() || r.code}`); }
+  if (r.code !== 0) return close(`枝の起動に失敗: ${r.err?.trim() || r.code}`);
 }
-// 枝の pane の今: gone = pane が無い・別の tab や端末に替わった (理由付き)、claude = Claude が居る、shell = pane はあるが Claude が居ない、unknown = herdr に聞けない
+// 枝の pane の今: gone = pane が無い・別の tab や端末に替わった (理由付き)、claude = Claude が居る、shell = pane はあるが Claude が居ない、unknown = herdr に聞けない。
+// idle = herdr の agent_status が idle (入力待ち)。起動を待って送る文 (server.ts の flushQueue) は、claude かつ idle の時だけ打つ (許可・信頼のダイアログに打たない)
 // 端末 (terminal_id) も見る: herdr を起こし直すと pane・tab の番号は使い回され、user が新しく開いた会話が同じ番号になる (2026-11-29 本物の herdr 0.9.5 で確認。違うのは terminal_id だけ)
-export async function sidePane(pane: string, tab: string, term: string | null, sock: string | null): Promise<{ s: "claude" | "shell" | "unknown" } | { s: "gone"; why: string }> {
+export async function sidePane(pane: string, tab: string, term: string | null, sock: string | null): Promise<{ s: "claude" | "shell" | "unknown"; idle?: boolean } | { s: "gone"; why: string }> {
   try {
     const r = await herdrRun(["pane", "get", pane], sock);
     if (r.code !== 0) return /pane_not_found/.test(r.out + r.err) ? { s: "gone", why: "pane が無い" } : { s: "unknown" };
     const p = JSON.parse(r.out)?.result?.pane;
     if (p?.tab_id !== tab) return { s: "gone", why: "pane が別の tab に替わった" };
     if (!term || p?.terminal_id !== term) return { s: "gone", why: "pane が別の端末に替わった" };
-    return { s: p?.agent === "claude" ? "claude" : "shell" };
+    return { s: p?.agent === "claude" ? "claude" : "shell", idle: p?.agent_status === "idle" };
   } catch { return { s: "unknown" }; }
 }
 // 枝を止める: Claude が入力待ちなら /exit を打ち、居なくなるのを 5 秒まで待ってから tab を閉じる。閉じられなければ理由を投げる (記録は stopping のまま残り、次に片付ける)
