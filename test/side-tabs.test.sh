@@ -57,6 +57,8 @@ elif k == "pane send-keys":
     if os.path.exists(hs + ".failenter"): os.remove(hs + ".failenter"); print("enter failed", file=sys.stderr); sys.exit(1)  # 次の Enter を 1 回だけ落とす
     if a[2] in P and P[a[2]].get("buf"): P[a[2]].setdefault("sent", []).append(P[a[2]].pop("buf"))  # Enter で欄を 1 通として送る
     out = {"result": {}}
+elif k == "pane read" and os.path.exists(hs + ".read"):  # 入力欄を画面として読ませる場面だけ (罫線 2 本の間に ❯ と欄の字)
+    print("─────\n❯ " + P.get(a[2], {}).get("buf", "") + "\n─────")
 elif k == "agent list": out = {"result": {"agents": [{"pane_id": x, "agent": "claude", "agent_status": "idle", "terminal_title": "", "tab_id": p["tab"]} for x, p in P.items() if p["agent"] == "claude"]}}
 elif k == "tab list": out = {"result": {"tabs": [{"workspace_id": p["ws"], "tab_id": p["tab"], "number": int(p["tab"].split(":t")[1])} for p in P.values()]}}
 elif k == "pane list": out = {"result": {"panes": [{"pane_id": x, "label": None} for x in P]}}
@@ -220,9 +222,11 @@ touch "$HS.failenter"; setpane "$AP" idle
 for _ in $(seq 30); do [ "$(side $MAIN '[q["state"] for b in d["branches"] for q in b["queue"]]')" = "['sending']" ] && break; sleep 0.2; done
 QID="$(side $MAIN '[q["id"] for b in d["branches"] for q in b["queue"]][0]')"
 check "ask: Enter だけ落ちた文は送らず止まり、本文は欄に残る" "$(side $MAIN '[q["state"] for b in d["branches"] for q in b["queue"]]') $(python3 -c 'import json,sys; print(repr(json.load(open(sys.argv[1]))["panes"][sys.argv[2]].get("buf")))' "$HS" "$AP")" "['sending'] 'Enter 落ちの問い'"
+touch "$HS.read"  # 欄が読めて本文と同じ時だけ Enter だけ送る
 check "POST /side/queue: retry は 200" "$(post /side/queue "{\"parent\":\"$P\",\"n\":1,\"id\":\"$QID\",\"act\":\"retry\"}")" 200
 for _ in $(seq 30); do [ "$(side $MAIN '[len(b["queue"]) for b in d["branches"]]')" = "[0]" ] && break; sleep 0.2; done
 check "retry: 本文を打ち直さず Enter だけ送り、届いた 1 通に本文は 1 回だけ" "$(sent "$AP" 'Enter 落ちの問い') $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["panes"][sys.argv[2]].get("sent", [])[-1:])' "$HS" "$AP")" "1 ['Enter 落ちの問い']"
+rm "$HS.read"
 check "POST /side/ask: 同じ返事の別のカードは同じ枝に続く (枝は 1 本)" "$(post /side/ask "{\"name\":\"$MAIN\",\"text\":\"2 つ目の問い\"}"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["queued"])' "$TMP/body") $(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))[sys.argv[2]]))' "$STATE/side.json" "$P") $(sent "$AP" '2 つ目の問い')" "200 1 False 1 1"
 check "POST /side/ask: 次の返事のカードは新しい枝" "$(post /side/ask "{\"name\":\"$MAIN2\",\"text\":\"次の返事への問い\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body")" "200 2"
 T2="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ts"])' "$STATE/history/20261129-100002-main2.json")"

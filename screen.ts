@@ -3,6 +3,11 @@
 // ponytail: 画面の見た目で判定する。Claude Code が入力欄の形を変えたら null (打たない) で止まる。
 // 新しい会話の入力欄に薄字 (SGR 2) で出る入力例 (`Try "…"`) は、herdr では色付きで読んで dropDim で落とす。Orca の --screen は色を返さないので、入力例も書きかけに見えて『打たない』側に倒れる
 export function draftOnScreen(lines: string[]): boolean | null {
+  const d = draftTextOnScreen(lines);
+  return d === null ? null : d !== "";
+}
+// 入力欄の書きかけの字を空白 (改行・折り返しの字下げ・全角空白) を除いて返す。"" = 空 / null = 入力欄が見つからない。読み方は draftOnScreen と同じ
+export function draftTextOnScreen(lines: string[]): string | null {
   const rules = lines.flatMap((l, i) => (/^\s*─{3}/.test(l) ? [i] : []));
   if (rules.length < 2) return null;
   const box = lines.slice(rules[rules.length - 2] + 1, rules[rules.length - 1]);
@@ -11,8 +16,9 @@ export function draftOnScreen(lines: string[]): boolean | null {
   // ponytail: herdr の経路では上の罫線の薄字の見出しは何でも空白になり `↑ N more` と区別できない。別の薄字の見出しが出る画面が見つかったら、罫線の行だけ dropDim の前の文字で読む
   const cut = /^\s*─{3} (?:↑ \d+ more)? ─/.test(lines[rules[rules.length - 2]]);
   if (!box.length || (!cut && !/^\s*[❯>]/.test(box[0]))) return null;
-  return box.join("").replace(/^\s*[❯>]/, "").replace(/[\s ]/g, "") !== "";
+  return squash(box.join("").replace(/^\s*[❯>]/, ""));
 }
+export const squash = (s: string) => s.replace(/[\s ]/g, ""); // 空白を除く (入力欄の字と送る本文を比べる時は両方に通す)
 // 色付きの 1 行 (herdr pane read --format ansi) から薄字 (SGR 2) の文字と制御列を落とす。38;2;r;g;b などの色指定の中の 2 は薄字と数えない
 export function dropDim(line: string): string {
   let dim = false;

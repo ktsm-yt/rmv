@@ -1,5 +1,5 @@
 // 端末へ打ち込む側: herdr の pane か Orca の端末に、本文・画像・Enter を送る。どこへ送るか (送り先の解決・誤送信の確認) は server.ts の send() が決め、ここは決まった先へ打つだけ。
-import { draftOnScreen, dropDim } from "./screen.ts";
+import { draftTextOnScreen, dropDim } from "./screen.ts";
 
 export const ORCA = process.env.RMV_ORCA_BIN || "orca"; // env はテストの stub 差し替え用
 const HERDR = process.env.RMV_HERDR_BIN || "herdr"; // 同上 (herdr 配下の Claude へ pane 単位で送る)
@@ -106,16 +106,21 @@ export async function attachImages(t: Target, paths: string[]): Promise<string |
 
 // herdr の pane は見えている画面 (色付き、薄字は dropDim で落とす)、Orca の端末は描画された画面 (--screen) を読む。Orca が画面を描けない時 (source が screen でない) は読めない扱い
 export async function inputDraft(t: Target): Promise<boolean | null> {
+  const d = await inputText(t);
+  return d === null ? null : d !== "";
+}
+// 入力欄の書きかけの字 (空白を除く)。"" = 空 / null = 読めない
+export async function inputText(t: Target): Promise<string | null> {
   try {
     if (t.pane) {
       const r = await herdrRun(["pane", "read", t.pane, "--source", "visible", "--format", "ansi"], t.sock);
-      return r.code === 0 ? draftOnScreen(r.out.split("\n").map(dropDim)) : null;
+      return r.code === 0 ? draftTextOnScreen(r.out.split("\n").map(dropDim)) : null;
     }
     if (!t.handle) return null;
     const p = Bun.spawn([ORCA, "terminal", "read", "--terminal", t.handle, "--screen", "--json"], { stdout: "pipe", stderr: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     const term = code === 0 ? JSON.parse(out)?.result?.terminal : null;
-    return term?.source === "screen" && Array.isArray(term.tail) ? draftOnScreen(term.tail.map(String)) : null;
+    return term?.source === "screen" && Array.isArray(term.tail) ? draftTextOnScreen(term.tail.map(String)) : null;
   } catch {
     return null;
   }

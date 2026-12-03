@@ -4,7 +4,8 @@ import { appendFile, readdir, rename, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { extname, normalize } from "node:path";
 import { homedir } from "node:os";
-import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, failure } from "./terminal.ts";
+import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
+import { squash } from "./screen.ts";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, endOf, herdrSessionName, isLocalRequest, labelOf, loadPerm, metaOf, readAsking, readBg, sessionKey, splitTopic } from "./core.ts";
 import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneView, sidePane, sideStart, sideStop, subType } from "./peer-herdr.ts";
 import { ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
@@ -985,9 +986,23 @@ async function flushQueue(b: Branch, s: Side) {
     Object.assign(q, { state: "sending", why: undefined });
     await writeSide(s);
     const t = { pane: b.pane, sock: b.socket, handle: null };
-    // もう一度送る文で、前に本文を打てて Enter だけ落ちていたら Enter だけ送る (本文を打ち直すと欄の残りの後ろに付き、同じ文が 2 つ並んだ 1 通になる)。欄が空と読めた時だけ打ち直す
-    // ponytail: 画面が読めない時 (null) は欄に本文が残っている側に倒す。その間に人が欄を消していたら空の Enter になり、文は届かない
-    const enterOnly = !!q.typed && (await inputDraft(t)) !== false;
+    // 前に本文を打てて Enter だけ落ちた文 (typed) をもう一度送る時は、欄を読んで決める:
+    // 本文と同じ → Enter だけ (打ち直すと同じ文が 2 つ並ぶ) / 空 → 打ち直す / 違う文・読めない → 送らずに止め、人に欄を確かめてもらう (Enter だけだと本文が届かず queue から消えた)。
+    // 押すたびに読み直すので、人が欄を消せば空と読めて打ち直す。
+    // ponytail: 比べるのは見えている欄の字だけ。長い本文で欄の上が切れた時・Claude Code が貼った文を [Pasted text] に畳んだ時は『違う』と読めて止まる。
+    // 画面が読めないままの間は送れない (出口は、枝の端末で欄を消してから捨てて送り直す。文はそれまで queue に残る)
+    let enterOnly = false;
+    if (q.typed) {
+      const d = await inputText(t);
+      enterOnly = d === squash(q.text);
+      if (!enterOnly && d !== "") {
+        q.why = d === null
+          ? "サイドの入力欄が読めないので送っていない。読めるようになったらもう一度送る (読めないままなら、枝の端末で欄を消してから捨てて送り直す)"
+          : "サイドの入力欄に本文と違う文があるので送っていない。欄を確かめて、要らなければ消してからもう一度送る";
+        await writeSide(s);
+        return;
+      }
+    }
     const r = await submit(t, enterOnly ? "" : q.text);
     if (r.code !== 0) { q.typed = enterOnly || r.typed ? true : undefined; q.why = `届いたか分からない: ${failure(t, r)}`; return; }
     b.queue.shift();
