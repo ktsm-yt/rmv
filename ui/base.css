@@ -47,7 +47,7 @@
   /* 帯を横切るだけで開いてしまうので、どの幅でも上の ☰ ＋ ⇆ に乗った時だけ開く (proj-peek。2026-10-25 狭い幅 / 10-30 サイドパネル / 11-10 右端に移して広い幅も、user) */
   body.proj-closed.proj-peek #proj { position: fixed; right: var(--pr, 0); left: var(--pl, auto); top: 0; bottom: 0; width: 240px; padding: 8px 4px; overflow-y: auto; z-index: 20; box-shadow: var(--psh, -6px) 0 18px rgb(0 0 0 / .18); }
   body.proj-closed.proj-peek #plist { display: block; }
-  /* 狭い幅 (< 700px) とスマホ (mobile UA、幅は問わない) は html.narrow (head の script が付ける)。:where で詳細度を @media 版と同じに保つ */
+  /* 狭い幅 (< 700px) とスマホ (mobile UA、幅は問わない) は html.narrow (head の script が付ける)。:where で詳細度を上げない (後ろの規則がそのまま勝つ) */
   /* 狭い幅では開いても返事を押し潰さず、上に重ねる */
   :where(html.narrow) body { grid-template-columns: minmax(0, 1fr) 32px; }
   :where(html.narrow) body:not(.proj-closed) #proj { position: fixed; right: var(--pr, 0); left: var(--pl, auto); top: 0; bottom: 0; width: min(280px, 88vw); z-index: 20; box-shadow: var(--psh, -6px) 0 18px rgb(0 0 0 / .18); }
@@ -116,7 +116,7 @@
   #cchips .chip i.hold, #tstat i.hold { border: 2px solid #3584e4; } /* 作業待ち (終了: NG の括弧が作業待ちだけ) で、裏で走っている物が無い = 青のリング、明滅しない (自分では起きない) */
   #cchips .chip i.bg, #tstat i.bg { border: 2px solid #3584e4; animation: tblink 2s step-end infinite; } /* 裏で待ち (shell / monitor / subagent が走っていて、終わると起きる) = 青のリングがゆっくり明滅する。黄のリングだった頃は返事が要る黄の点と同じ色で、決めること待ちと作業待ちが見分けにくかった (2026-11-26 user)。黄 = 人の番、青 = 待つだけ。なめらかな明滅 (1.6s ease-in-out) は 10 秒で 600 回描き直した。0.5 秒ごとの 4 コマ (v0.21.16、25 回) は粗いと言われた (2026-11-16 user) ので、作業中の回転と同じ 1 秒 12 コマで刻み、同じ瞬間に描き直す。10 秒 125 回で、作業中の印と一緒に出ても 125 回のまま (headless 実測、test/bg-blink.test.sh) */
   @keyframes tblink { 4.167%, 95.833% { opacity: .987; } 8.333%, 91.667% { opacity: .950; } 12.5%, 87.5% { opacity: .890; } 16.667%, 83.333% { opacity: .812; } 20.833%, 79.167% { opacity: .722; } 25%, 75% { opacity: .625; } 29.167%, 70.833% { opacity: .528; } 33.333%, 66.667% { opacity: .438; } 37.5%, 62.5% { opacity: .360; } 41.667%, 58.333% { opacity: .300; } 45.833%, 54.167% { opacity: .263; } 50% { opacity: .250; } } /* 明るさを余弦の曲線で 24 コマに刻む (1 → .25 → 1)。コマの境目は 1/12 秒ごとで、作業中の回転 (1 秒 12 コマ) と同じ瞬間 */
-  .hid #cchips .chip i.bg, .hid #tstat i.bg { animation: none; } /* タブが隠れている間は止める (visibilitychange) */
+  html.hid #cchips .chip i.bg, html.hid #tstat i.bg { animation: none; } /* タブが隠れている間は止める (visibilitychange) */
   @media (prefers-reduced-motion: reduce) { #cchips .chip i.busy, #tstat i.busy, #cchips .chip i.bg, #tstat i.bg { animation: none; } } /* 明滅の行より後ろに置く (同じ強さの指定は後ろが勝つ) */
   #tstat .task { white-space: pre-wrap; color: var(--fg); padding: 2px 6px 6px 15px; max-height: 40vh; overflow: auto; } /* 行を押すと開く依頼文の全文 */
   #sug { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; margin-bottom: 6px; }
