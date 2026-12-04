@@ -486,6 +486,9 @@ echo '<p>hi</p>' > "$F/x.html"
 echo 'export {}' > "$F/x.ts"
 # fget <p (生、URL エンコードは curl に任せる)> → status。ヘッダは $TMP/fhead
 fget() { curl -s -o /dev/null -D "$TMP/fhead" -w '%{http_code}' -G --data-urlencode "p=$1" "$BASE/file"; }
+# /file は返事に出たパスだけ返す。この節の間だけ、3 つのパスを出した返事を置く (後の試験の一覧に混ぜないよう節の終わりで消す)
+FREPLY="$STATE/history/20261205T000000000000-f11ef11e.md"
+printf '%s\n%s\n%s\n' "$F/x.png" "$F/x.html" "$F/x.svg" > "$FREPLY"
 hdr() { grep -i "^$1:" "$TMP/fhead" | head -1 | cut -d: -f2- | tr -d '\r' | sed 's/^ //'; }
 check "file: png → 200" "$(fget "$F/x.png")" 200
 case "$(hdr content-type)" in image/png*) ok "file: png の content-type は image/png" ;; *) ng "file: png の content-type が想定外: $(hdr content-type)" ;; esac
@@ -501,6 +504,7 @@ check "file: root 外 (/etc/hosts) → 403" "$(fget /etc/hosts)" 403
 check "file: .. で root 外へ出る → 403" "$(fget "$F/../../../../../../etc/hosts")" 403
 check "file: 存在しない png → 404" "$(fget "$F/none.png")" 404
 check "file: p 無し → 400" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/file")" 400
+rm -f "$FREPLY"
 check "font: /font/mono はファイルが無ければ 404" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/font/mono")" 404
 printf 'ttf-bytes' > "$TMP/mono.ttf"
 check "font: /font/mono はファイルがあれば 200 + font/ttf + 長い cache + 中身" "$(curl -s -D "$TMP/fh" -o "$TMP/fb" -w '%{http_code}' "$BASE/font/mono") $(grep -ic '^content-type: font/ttf' "$TMP/fh") $(grep -ic '^cache-control:.*max-age=2592000' "$TMP/fh") $(cat "$TMP/fb")" "200 1 1 ttf-bytes"
