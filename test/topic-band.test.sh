@@ -153,7 +153,7 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
                 check(f"{label}: 話題なしは行も空の場所も無く、帯は repo と時刻だけ", where() == [False, False] and re.fullmatch(r"sample-app · [\d:]+", h0) and not rects("#topic"), (where(), h0))
                 pg.unroute(f"{B}/history"); go("note2"); f1, l1, t = fixed(), low(), line()
                 check(f"{label}: 長い話題は帯のすぐ下の行に全文", t and t["text"] == LONG and t["whole"] and 0 <= t["gap"] <= 12 and band() is None and stamp() == h0, (t, band()))
-                check(f"{label}: 帯・下の帯・送信欄・一覧・知らせの座標は話題なしと同じ ({len(f0)} 個)", f0 == f1 and any("note" in x[0] for x in f0), [x for x in zip(f0, f1) if x[0] != x[1]])
+                check(f"{label}: 帯・下の帯・送信欄・一覧・知らせの座標は話題なしと同じ ({len(f0)} 個)", f0 == f1 and any("note" in x[0] for x in f0) != label.startswith("sp"), [x for x in zip(f0, f1) if x[0] != x[1]] or [x[0] for x in f0])  # スマホ 1 列 (sp) は下の欄を閉じているので、知らせの行は出ていない
                 down = {round(b[2] - a[2], 1) for a, b in zip(l0, l1)}
                 check(f"{label}: chips・依頼・本文の下がりは同じ量で、幅は同じ", t and len(down) == 1 and t["h"] <= min(down) <= t["h"] + 8 and [x[3] for x in l0] == [x[3] for x in l1], (l0, l1))
                 check(f"{label}: 横にはみ出さない", t and pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
