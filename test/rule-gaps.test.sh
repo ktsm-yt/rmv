@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # docs/rebuild/rules.md で試験が無かった画面の規則を、PC の広い幅 (1700。余白の欄が出る幅) で見る (rmv-e0g。どれを足すかは Manager 2026-12-05 が決めた)。
 #   R-036 作業中かの判定 / R-054 部品が新しくなったら読み直す (下書き中は読み直さない) / R-055 選んだ chip へ帯だけ横に動かす
-#   R-060 赤ペン欄・余白の欄が中身に合わせて伸びる / R-064・R-106 未読の赤点 / R-067 ← → と追従 / R-068 拡大の ← → は端で止まる
+#   R-060 赤ペン欄・余白の欄が中身に合わせて伸びる (横のバーは見ていない) / R-064・R-106 未読の赤点 / R-067 ← → と追従 / R-068 拡大の ← → は端で止まる
 #   R-070 パスの画像・動画・音声をその場に出す・リンクは新タブ / R-105 作業役・subagent の札
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。x-rmv-page・x-rmv-live は page.route で /history の応答を書き換えて作る。
 # 実行: bash test/rule-gaps.test.sh   (bun / uv / playwright の chromium / pillow が要る)。RMV_DIR=<写し> で別の版に当てられる (壊した写しで赤を見る用)
@@ -118,7 +118,6 @@ with sync_playwright() as p:
     for k in ("ArrowLeft", "ArrowRight", "ArrowRight", "ArrowRight"):
         pg.keyboard.press(k); pg.wait_for_timeout(150); seq.append(pg.evaluate("zoomAt"))
     pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
-    if not pg.evaluate("zoom.hidden"): pg.evaluate("closeZoom()")  # Esc が効かない時も次の試験の邪魔をしない
     check("R-068: 拡大で ← は先頭で止まり、→ は最後 (2 枚目) で止まる (回らない)", seq == [0, 0, 1, 1, 1], seq)
 
     # R-054: 配る部品が新しくなったら読み直す。赤ペンの下書きがある間は読み直さない
@@ -132,14 +131,14 @@ with sync_playwright() as p:
     pg.locator('#reply [data-anchor="1"] .head').click(); pg.wait_for_timeout(300)
     check("R-054: 下書き (赤ペン 1 つ) がある間は、x-rmv-page が変わっても読み直さない", pg.locator("#reply .pinned").count() == 1 and not reloads("test-v3"), pg.evaluate("(() => { try { return [window.__keep, drafts.size]; } catch { return '読み直し中'; } })()"))
 
-    # R-060: 赤ペン欄と余白のひとこと欄は中身の行数 (改行も折り返しも) に合わせて伸び、横のバーを出さない (上で付けた赤ペン 1 つの欄)
+    # R-060: 赤ペン欄と余白のひとこと欄は中身の行数 (改行も折り返しも) に合わせて伸びる (上で付けた赤ペン 1 つの欄)。横のバーを出さない所は見ていない (overflow-x を外しても scrollWidth が変わらず、見分けられなかった)
     def grow(sel):
         return pg.evaluate("""(sel) => { const t = document.querySelector(sel); if (!t) return null;
           const set = (v) => { t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); return [t.getBoundingClientRect().height, t.scrollWidth - t.clientWidth]; };
           const one = set('一行'), lines = set('一\\n二\\n三\\n四\\n五'), wrap = set('あ'.repeat(400)); set(''); return [one, lines, wrap]; }""", sel)
     for sel in ("#tray textarea", "#margin .pin textarea"):
         g = grow(sel)
-        check(f"R-060: {sel} は改行 5 行と長い 1 行 (折り返し) で 1 行より高くなり、横にはみ出さない", bool(g) and g[1][0] > g[0][0] + 20 and g[2][0] > g[0][0] + 20 and g[1][1] <= 0 and g[2][1] <= 0, g)
+        check(f"R-060: {sel} は改行 5 行と長い 1 行 (折り返し) で 1 行より高くなる", bool(g) and g[1][0] > g[0][0] + 20 and g[2][0] > g[0][0] + 20, g)
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
 
     # R-064・R-106: 未読の赤点
