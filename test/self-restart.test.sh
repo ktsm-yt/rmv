@@ -5,6 +5,7 @@
 #   (d) 処理中の送信を待ち、終了を決めた後の送信は 503  (e) commit 前の書きかけ・別の枝では起動し直さない
 #   (f) 更新時刻が未来のファイルがあっても、起動し直しを繰り返さない
 #   (g) フォルダの下の .ts (lib/x.ts) の更新でも起動し直す
+#   (h) 読めないフォルダがあっても見張りが止まらない: ログに 1 行出し、server.ts の更新で起動し直す (rmv-b4u)
 # 実行: bash test/self-restart.test.sh   (bun と python3 が要る、約 2 分)。RMV_SERVER=<path> で server.ts を差し替えられる (旧実装に当てる negative control 用)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -72,7 +73,7 @@ orca_merge() { G fetch -q origin && G -c core.hooksPath=/dev/null merge -q --ff-
   done
 ) 2>/dev/null &
 LOOP=$!
-cleanup() { kill $LOOP 2>/dev/null; wait $LOOP 2>/dev/null; pkill -f "$TMP/" 2>/dev/null; }
+cleanup() { chmod 755 "$R/locked" 2>/dev/null; kill $LOOP 2>/dev/null; wait $LOOP 2>/dev/null; pkill -f "$TMP/" 2>/dev/null; }
 trap cleanup EXIT
 
 pid() { cat "$TMP/pid"; }
@@ -129,6 +130,14 @@ check "(e) main に戻して commit: 30 秒以内に pid が変わり /history �
 CASES=$((CASES + 1)); P=$(pid)
 echo "// g" >> "$R/lib/x.ts" && G commit -qam lib
 check "(g) フォルダの下の lib/x.ts が変わる: 30 秒以内に pid が変わり /history が 200" "$(changed "$P" 30)" changed
+
+CASES=$((CASES + 1)); P=$(pid)
+mkdir -p "$R/locked" && chmod 000 "$R/locked"
+for _ in $(seq 100); do grep -q 'source watch: フォルダの下を探せない' "$LOG" && break; sleep 0.1; done
+check "(h) 読めないフォルダ: ログに 1 行出る" "$(grep -c 'source watch: フォルダの下を探せない' "$LOG")" 1
+echo "// h" >> "$R/server.ts" && G commit -qam h
+check "(h) 読めないフォルダがあっても server.ts の commit で 30 秒以内に pid が変わり /history が 200" "$(changed "$P" 30)" changed
+chmod 755 "$R/locked"
 
 CASES=$((CASES + 1)); P=$(pid)
 touch -t 203001010000 "$R/terminal.ts"; kill "$P"; changed "$P" 30 > /dev/null; P=$(pid)
