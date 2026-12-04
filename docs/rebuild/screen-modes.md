@@ -1,7 +1,7 @@
 # 画面の型 (html / body の状態 class)
 
 基点: 444395d (2026-12-01 の main)。item 209 の段 1 で CSS は `ui/*.css`、本体の script は `ui/*.js` に移し、class の付け外しは `ui/mode.js` 1 か所に寄せた。
-1 節 (表・class を読む所・class でなく画面を決めている物) の ui/*.js の場所は、行番号でなく関数名・出来事の名前 (screenStep の case)・定数名で指す (行がずれても直さずに済むように)。2 節から後ろと 1 節の CSS の数字は、移す前の 444395d の index.html の行のまま。
+1 節 (表・class を読む所・class でなく画面を決めている物) の ui/*.js の場所は、行番号でなく関数名・出来事の名前 (screenStep の case)・定数名で指す (行がずれても直さずに済むように)。2 節から後ろと、1 節に残る数字 (CSS の行と、名前で指していない JS の行) は、移す前の 444395d の index.html の行のまま。
 
 画面が `<html>` と `<body>` に付け外しする状態の class と、その組み合わせで画面がどう変わるか。作り替えはせず、今のコードがしている事を書く。
 
@@ -18,7 +18,7 @@ rg -n --pcre2 '((documentElement|body)\.classList|(?<![\w.$])[hb])\.(add|remove|
 
 - 1 本目: ui/mode.js の 2 つの並び (html 10 個・body 9 個)。付け外しはこの並びを回す 2 行 (ui/mode.js の rmvScreen の中の `h.toggle`・`b.toggle`) だけで、class の名前を字で書いて付け外しする所は無い
 - 2 本目: ほかのファイルで html / body の classList に class の名前を書いて付け外しする所 (別名 `h.X("…"` `b.X("…"` も拾う)。0 行。`rg` は当たりが無いと終了コード 1 を返す。名前の字 `("…"` を条件に入れるのは、ui/list.js の openZoom の `forEach((b) => b.remove())` (要素を外す) に当てないため
-- 読むだけの別名: `h` (ui/mode.js の applyWidth) / `b` (ui/nav.js の backDepth・backSync の中の popstate)。別名に見えて違う物: `at` (ui/dock.js の placeNav、要素 #dock か #cbar) / `b` (ui/list.js の openZoom、forEach の引数の要素)
+- 読むだけの別名: `h` (ui/mode.js の applyWidth) / `b` (ui/nav.js の backDepth・popstate の受け手)。別名に見えて違う物: `at` (ui/dock.js の placeNav、要素 #dock か #cbar) / `b` (ui/list.js の openZoom、forEach の引数の要素)
 - `className =` の代入、`setAttribute("class")` で html / body に書く所は無い (`className` の代入は `#ddot`・`#cctx` など別の要素だけ)
 
 CSS 側の照合 (注釈を除いたセレクタに出る `html.x` / `body.x`、`:not()` `:where()` `:is()` の中も拾う)。出力は 17 個:
@@ -48,9 +48,9 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | zoomed | html | ページがピンチで拡大されたまま | `vv` ← fit (mode.js の rmvBoot の中、visualViewport の resize と起動時) | スマホ かつ `visualViewport.scale > 1.02` |
 | kbd | html | キーボードが出ている | `vv` ← fit (同上) | スマホ かつ 見えている高さ < この幅で見た最大 − 120 かつ 焦点が textarea / input。焦点の出入りだけでは測り直さない |
 | hid | html | タブが隠れている (待ちの明滅を止める) | `hidden` ← onVis (chat.js、visibilitychange と起動時) | `document.hidden` |
-| proj-closed | body | プロジェクトの列を畳む (細帯) | `narrow` ← applyWidth / `plist-row` ← 列の行の click (nav.js の `#plist` の click、narrow の時 add) / `ptoggle` ← ☰ (nav.js の `#ptoggle` の onclick) toggle / `outside` ← スマホで列の外の click (nav.js の document の click) add / `newbtn` ← ＋ (nav.js の `#newbtn` の onclick) スマホで add / `back-proj` ← popstate (nav.js の backSync の中) add | 幅 (narrow は畳む) + 保存した設定 `rmx.projR` (open 以外は畳む。☰ は narrow でない時だけ保存) + 操作 |
+| proj-closed | body | プロジェクトの列を畳む (細帯) | `narrow` ← applyWidth / `plist-row` ← 列の行の click (nav.js の `#plist` の click、narrow の時 add) / `ptoggle` ← ☰ (nav.js の `#ptoggle` の onclick) toggle / `outside` ← スマホで列の外の click (nav.js の document の click) add / `newbtn` ← ＋ (nav.js の `#newbtn` の onclick) スマホで add / `back-proj` ← popstate (nav.js の popstate の受け手) add | 幅 (narrow は畳む) + 保存した設定 `rmx.projR` (open 以外は畳む。☰ は narrow でない時だけ保存) + 操作 |
 | proj-peek | body | 畳んだ列をマウスで重ねて開く | `pointer` ← pointerover (mode.js の rmvBoot の中、#phead で add・列の外で remove) / `pointer-leave` ← ページの外 (mode.js の rmvBoot の中の pointerleave) / `plist-row`・`ptoggle`・`new-pick` ← 列の行・☰・＋ の行の click (nav.js の `#plist` の click・`#ptoggle` の onclick・`#newpop` の click) remove | マウスの位置 (タッチは対象外) |
-| chat-closed | body | 送信欄を畳む | `chat-init` ← rmvBoot (mode.js) / `width` (split が変わった時 = split でない) / `pin-open` ← openPin (redpen.js、スマホ 1 列で add) / `chead` ← #chead の click (chat.js の `#chead` の onclick、スマホで閉じていたら remove・▼ で toggle) / `dto` ← #dto の click (chat.js の `#dto` の click) remove / `pick` ← 送り先の一覧の行の click (chat.js の `cchips` の click、スマホ 1 列で別の会話を選んだ時に add) / `back-chat` ← popstate (nav.js の backSync の中) add | 起動時: スマホは split でない時、PC は保存した設定 `rmx.chat.open` = "0"。保存は PC の操作だけ (mode.js の rmvScreen の `rmx.chat.open`) |
+| chat-closed | body | 送信欄を畳む | `chat-init` ← rmvBoot (mode.js) / `width` (split が変わった時 = split でない) / `pin-open` ← openPin (redpen.js、スマホ 1 列で add) / `chead` ← #chead の click (chat.js の `#chead` の onclick、スマホで閉じていたら remove・▼ で toggle) / `dto` ← #dto の click (chat.js の `#dto` の click) remove / `pick` ← 送り先の一覧の行の click (chat.js の `cchips` の click、スマホ 1 列で別の会話を選んだ時に add) / `back-chat` ← popstate (nav.js の popstate の受け手) add | 起動時: スマホは split でない時、PC は保存した設定 `rmx.chat.open` = "0"。保存は PC の操作だけ (mode.js の rmvScreen の `rmx.chat.open`) |
 | to-open | body | スマホで送り先の一覧 (#cchips) を開く | `width` remove / `pin-open` remove / `chead` add・toggle (split でない時)・remove / `dto` add / `pick` remove (1 列で別の会話を選んだ時) / `back-chat` remove | 操作だけ (保存なし)。付ける経路はスマホだけ |
 | side-open | body | サイドのタブを見ている (広い幅: 余白の赤ペンカードを隠す / 中・狭い幅・スマホ: 返事 (#reply) をサイドの欄と入れ替える、狭い幅は #ask も隠す) | `side` ← renderSide (redpen.js)。出せるか (`sideOn`、#side.on の元) も同じ case が決める | `sideTab > 0` かつ サイドが出せる (wide でない時はいつも。wide の時は #side の幅 >= 360 = `SIDE_MIN`、mode.js) |
 | rp-margin | body | 赤ペンのピンが全部余白に置けた (赤ペン欄を 1 行に縮める) | `margin` ← layoutMargin (redpen.js) | ピンがあり、余白に置けなかったピン (fallback) が 0 |
@@ -63,7 +63,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 ### class を読む所 (JS)
 
 - ui/mode.js: rmvScreen (頭の 2 つの for、19 個を全部読んで screenStep に渡す) / applyWidth (split・wide が変わったか) / sendDbg (html の className をまるごと送る)
-- ほかのファイル (読むだけ。書くのは出来事を渡す rmvScreen): placeNav (dock.js の `split`・`at`・`to`) / layoutMargin (redpen.js の `desktop` = wide かつ narrow でない・`inline` = スマホ 1 列で畳んだ赤ペン) / renderTray (redpen.js、ピンが無くなった時の penFold) / openPin (redpen.js、penFold) / 返事の字の大きさを替える 2 本指のピンチ (list.js の touchstart。zoomed の間は受けない) / noteRows (chat.js、split) / `rmx-split` の受け手 (chat.js) / backDepth・backSync の中の popstate (nav.js)
+- ほかのファイル (読むだけ。書くのは出来事を渡す rmvScreen): placeNav (dock.js の `split`・`at`・`to`) / layoutMargin (redpen.js の `desktop` = wide かつ narrow でない・`inline` = スマホ 1 列で畳んだ赤ペン) / renderTray (redpen.js、ピンが無くなった時の penFold) / openPin (redpen.js、penFold) / 返事の字の大きさを替える 2 本指のピンチ (list.js の touchstart。zoomed の間は受けない) / noteRows (chat.js、split) / `rmx-split` の受け手 (chat.js) / backDepth・popstate の受け手 (nav.js)
 - body の class の変化を MutationObserver で見る所が 2 つ (スマホだけ): placeNav (dock.js の buildDock の中) / backSync (nav.js)。変わった class だけを書くので、同じ値の書き直しでは知らせが出ない (今は付いている class を add しても出ていた。どちらも同じ状態で何度呼んでも結果が同じ)
 
 ### html / body 以外に付く状態 class (近所だけ)
@@ -77,7 +77,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 
 ### class でなく画面を決めている物
 
-- `penFold` (redpen.js の `let penFold`): スマホの赤ペン欄を畳んでいるか。pen / dsend / chat-closed の元 (rmvScreen に渡す)。書く所 redpen.js の renderTray・openPin、chat.js の `#pfold`・`#dpen`・`#dsend` の onclick と `rmx-split` の受け手、nav.js の backSync の中の popstate
+- `penFold` (redpen.js の `let penFold`): スマホの赤ペン欄を畳んでいるか。pen / dsend / chat-closed の元 (rmvScreen に渡す)。書く所 redpen.js の renderTray・openPin、chat.js の `#pfold`・`#dpen`・`#dsend` の onclick と `rmx-split` の受け手、nav.js の popstate の受け手
 - `sideTab` (redpen.js の `sideTab` の宣言): side-open の元 (rmvScreen に渡す)
 - hidden 属性: #tray (ピンが無い時、1770) / #margin (1728・1762) / #newpop / 帯の #dpen・#dsend (1774・1776)
 - CSS 変数・style: `--vvh` (見えている高さ、mode.js の rmvBoot の中の fit) / `--z` と `style.zoom` (rmv 自前の拡大率、mode.js の setPageZoom)

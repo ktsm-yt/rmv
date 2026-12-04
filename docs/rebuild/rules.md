@@ -97,7 +97,7 @@
 | ID | 規則 | 出どころ | 層 | 試験 | 気づき |
 |---|---|---|---|---|---|
 | R-071 | プロジェクト列は右端に置き、既定は畳んだ ☰ の細帯。ホバーで返事の上に重ねて開き、離すと閉じる。☰ で列として開いた選択は幅 700px 以上でだけ覚える (`rmx.projR`) | index.html `#proj` / index.html:55 / docs/dev-notes.md:29 | 画面 | narrow-hover.test.sh | なし |
-| R-072 | 帯を横切るだけでは一覧を開かない。どの幅でも上の ☰ ＋ ⇆ に乗った時だけ開く。拡張のサイドパネル (iframe) の中では幅に関係なくそうする | index.html `isEmbedded` / test/narrow-hover.test.sh:2 / test/narrow-hover.test.sh:79 | 画面 | narrow-hover.test.sh | なし |
+| R-072 | 帯を横切るだけでは一覧を開かない。どの幅でも上の ☰ ＋ ⇆ に乗った時だけ開く。拡張のサイドパネル (iframe) の中では幅に関係なくそうする | index.html:632 `isEmbedded` / test/narrow-hover.test.sh:2 / test/narrow-hover.test.sh:79 | 画面 | narrow-hover.test.sh | なし |
 | R-073 | 幅は Ctrl + の拡大率で割って測り、並び (3 列か狭い幅か) を拡大後の幅で決める | index.html:635 (`isNarrow` の幅、`--z`) / test/narrow-hover.test.sh:93 | 画面 | narrow-hover.test.sh | なし |
 | R-074 | html の zoom を変えた時は `--z` に入れ、100dvh を割り戻して本文が枠より高くならないようにする | ui/mode.js `setPageZoom` / test/narrow-hover.test.sh:103 | 画面 | narrow-hover.test.sh | なし |
 | R-075 | 余白の赤ペンカードの位置は、測った見た目の px を拡大率で割ってから書く (拡大 0.9 / 1.2 でも行の高さに来る) | ui/redpen.js `layoutMargin` / test/margin-zoom.test.sh:3 | 画面 | margin-zoom.test.sh | なし |
@@ -198,7 +198,7 @@
 | R-169 | 窓口役の Bot の仮の行への送信は、その場で会話を引き直し、見せた宛先と違えば 409、Orca が答えなければ 502 で送らない。`home` は `--chat` なしで送る | peer-orca-bot.ts `mainBotSlotSend` / docs/dev-notes.md:20 | 送信 | mainbot-slot.test.sh | なし |
 | R-170 | 汎用の口の相手は、合言葉が合う時だけ `POST /peer/<名前>/reply` で返事を受け (同じ id の再送は増やさない、上限超えは 413)、その行への送信は設定のコマンドに argv と標準入力で渡す。時間切れは 504、設定から外した相手は 409。合言葉はログ・履歴に出さない | peer-generic.ts `peerReply` / peer-generic.ts `peerSend` | 送信 | generic-peer.test.sh | なし |
 | R-171 | 送信欄のモデル・エフォートのプルダウンは `/send` でなく `/switch` に送り、その会話の端末へ `/model <値>` `/effort <値>` + Enter を打つ | server.ts `switchTo` | 送信 | akapen.test.sh | なし |
-| R-172 | 枝 (サイド) は 1 つの会話から上限 3 本まで、親の pane の workspace に tab を作り `claude --resume <親> --fork-session` で開く。起動中・別の親の番号・pane の中が別の会話・端末が替わった枝には送らない。閉じる時は live なら `/exit` を打って tab を閉じ、許可待ち・失敗・別の会話の枝には何も打たない | server.ts `sideOpen` / server.ts `sideSend` / server.ts `sideClose` | 送信 | side-tabs.test.sh | なし |
+| R-172 | 枝 (サイド) は 1 つの会話から上限 3 本まで、親の pane の workspace に tab を作り `claude --resume <親> --fork-session` で開く。起動中・別の親の番号・pane の中が別の会話・端末が替わった枝には送らない。閉じる時は live なら `/exit` を打って tab を閉じ、許可待ち・失敗・別の会話の枝には何も打たない | server.ts:1014 `sideOpen` / server.ts `sideSend` / server.ts `sideClose` | 送信 | side-tabs.test.sh | なし |
 | R-173 | 終了した Orca 端末の行 (端末なし) への送信は 409 で、Orca を呼ばない。Orca が失敗したら 502 で切り替えも呼ばない | server.ts `send` | 送信 | akapen.test.sh | なし |
 | R-174 | 返事中のファイル (`/file`) は root (利用者のホーム・一時領域) の下の画像・動画・音声・html・pdf・txt・json だけ出し、他は 403。html はスクリプトだけ許すサンドボックスで返す | server.ts `file` / docs/dev-notes.md:8 | 送信 | akapen.test.sh | なし |
 | R-175 | 返事中のパスを開く (`POST /open`) は、reveal なら root の下を拡張子不問で Finder に出す。reveal 無しは、実行されうるテキスト (実行ビット・`#!`・実行の拡張子) をエディタで開くだけにし、書類の拡張子と NUL の無いテキストは既定のアプリで開く。NUL を含む物・ディレクトリ・root の外は 403 | server.ts `open` / server.ts `DEFAULT_APP_EXT` | 送信 | akapen.test.sh | 開発メモの一覧 (`.csv` `.md` を含む書類の拡張子だけ) と違う。気づき K-02 |
