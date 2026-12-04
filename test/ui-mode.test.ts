@@ -11,17 +11,17 @@ const step = (c: C, ev: object, mobile: boolean): C => screenStep(c, ev, mobile)
 // rmvBoot と同じ順 (setPageZoom の 2 回目の applyWidth と fit は、同じ幅では何も変えない)
 const boot = (w: number, mobile: boolean, saved: { side?: string; projR?: string; chatOpen?: string } = {}) => {
   let c: C = Object.fromEntries(ALL.map((k) => [k, false]));
-  c = step(c, { type: "boot", embedded: false, side: saved.side ?? null }, mobile);
+  c = step(c, { type: "boot", side: saved.side ?? null }, mobile);
   c = step(c, { type: "width", w }, mobile);
   c = step(c, { type: "narrow", w, force: true, projR: saved.projR ?? null }, mobile);
   return step(c, { type: "chat-init", chatOpen: saved.chatOpen ?? null }, mobile);
 };
 const resize = (c: C, w: number, mobile: boolean, projR: string | null = null) => step(step(c, { type: "width", w }, mobile), { type: "narrow", w, projR }, mobile);
 
-test("19 個の class を 2 つの並びで持つ", () => {
-  expect(HTML_CLASSES.length).toBe(10);
+test("18 個の class を 2 つの並びで持つ", () => {
+  expect(HTML_CLASSES.length).toBe(9);
   expect(BODY_CLASSES.length).toBe(9);
-  expect(new Set(ALL).size).toBe(19);
+  expect(new Set(ALL).size).toBe(18);
 });
 
 test("6 つの幅の型 (起動時)", () => {
@@ -57,7 +57,7 @@ test("起動時の保存した設定", () => {
 
 test("localStorage が読めない時 (loadKey が undefined。保存なしの null とは別) は、広い幅で列を開く (今の動き。起動時と、狭い幅から広い幅へ戻った時)", () => {
   const unreadable = (c: C, w: number, force = false) => step(step(c, { type: "width", w }, false), { type: "narrow", w, force, projR: undefined }, false)["proj-closed"];
-  const fresh = step(Object.fromEntries(ALL.map((k) => [k, false])), { type: "boot", embedded: false, side: undefined }, false);
+  const fresh = step(Object.fromEntries(ALL.map((k) => [k, false])), { type: "boot", side: undefined }, false);
   expect([unreadable(fresh, 1280, true), unreadable(fresh, 650, true), unreadable(boot(650, false), 1280)]).toEqual([false, true, false]);
 });
 
@@ -88,6 +88,7 @@ test("#chead (送信欄の 1 行目)", () => {
   expect(step(open, { type: "chead", toggle: false }, true)["to-open"]).toBe(false); // 行 = 一覧の開閉
   expect(step(open, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // ▼ = 畳む
   expect(step(two, { type: "chead", toggle: false }, true)).toEqual(two); // 2 列の行は何もしない
+  expect(step(two, { type: "dto" }, true)).toEqual(two); // 2 列の送り先はキーボードで押しても何もしない
   expect(step(two, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // 2 列で隠れた ▼ を JS で押すと split + chat-closed (排他は強制しない)
   expect(step(pc, { type: "chead", toggle: false }, false)).toEqual(pc); // 広い PC は ▼ だけ
   expect(step(pc, { type: "chead", toggle: true }, false)["chat-closed"]).toBe(true);
@@ -119,7 +120,7 @@ test("プロジェクトの列", () => {
   expect(step(opened, { type: "outside" }, false)["proj-closed"]).toBe(false); // PC は外を押しても閉じない
   expect(step(mob, { type: "newbtn" }, true)["proj-closed"]).toBe(true);
   expect(step(opened, { type: "newbtn" }, false)["proj-closed"]).toBe(false);
-  expect(step(boot(360, true), { type: "pside" }, true)["proj-left"]).toBe(true); // ⇆ はスマホかを見ない (今の動き)
+  expect(step(boot(360, true), { type: "pside" }, true)["proj-left"]).toBe(false); // スマホは列の左右を持たない
   expect(step(boot(1280, false), { type: "new-open" }, false)["new-open"]).toBe(true);
   expect(step(step(pc, { type: "new-open" }, false), { type: "new-close" }, false)["new-open"]).toBe(false);
   expect(step(pc, { type: "new-pick" }, false)["proj-peek"]).toBe(false);
@@ -148,7 +149,7 @@ test("測った値で決まる class (kbd・zoomed・hid・rp-margin・side-open
   expect(step(m, { type: "vv", scale: 1.5, h: 780, maxH: 780, typing: false }, true).zoomed).toBe(true);
   expect(step(m, { type: "vv", scale: 1.02, h: 780, maxH: 780, typing: false }, true).zoomed).toBe(false);
   expect(step(m, { type: "hidden", hidden: true }, true).hid).toBe(true);
-  expect(step(m, { type: "margin", pins: 2, fallback: 0 }, true)["rp-margin"]).toBe(true); // 1 列で段の下に置いた時も付く (今の動き)
+  expect(step(m, { type: "margin", pins: 2, fallback: 0 }, true)["rp-margin"]).toBe(false); // スマホ 1 列で段の下に置いた時は付けない (効く CSS は広い幅だけ)
   expect(step(m, { type: "margin", pins: 2, fallback: 1 }, true)["rp-margin"]).toBe(false);
   expect(step(m, { type: "margin", pins: 0, fallback: 0 }, true)["rp-margin"]).toBe(false);
   const pc = boot(1280, false);
