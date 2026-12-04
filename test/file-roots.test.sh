@@ -32,7 +32,7 @@ printf '<p>%s</p>\n' "$H/pics/frag.html" > "$STATE/latest.html"
 printf '{"type":"user","timestamp":"2026-12-01T00:00:00Z","message":{"content":"%s"}}\n' "$H/pics/tr.png" > "$PJ/p/$SID.jsonl"
 ln -s "$OUT/secret.md" "$STATE/history/link.md"
 ln -s "$OUT/p.json" "$STATE/prompt/linkp.json"
-# /skills: 一覧の会話の cwd (repo-a) と、ほかの repo (repo-b)
+# /skills: 一覧の会話の cwd (repo-a) と、一覧に無い cwd (repo-b)
 for r in repo-a repo-b; do mkdir -p "$TMP/$r/.claude/skills/s-$r"; printf -- '---\ndescription: desc-%s\n---\n' "$r" > "$TMP/$r/.claude/skills/s-$r/SKILL.md"; git -C "$TMP/$r" init -q; done
 
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
@@ -64,7 +64,7 @@ stop; start
 check "(2) 起動し直した後の tr.png: 200" "$(file "$H/pics/tr.png")" 200
 check "(2) 起動し直した後の shown.png: 200" "$(file "$H/pics/shown.png")" 200
 
-# (3) symlink と大文字小文字
+# (3) 置き場の外・一覧に無い名前
 check "(3) /file 置き場の外 a: 404" "$(file "$H/pics/hosts.png")" 404
 check "(3) /file 返事に出ていない b: 404" "$(file "$H/pics/PIC.png")" 404
 check "(3) /history/<name> 置き場の外 a: 404" "$(code "$B/history/link.md")" 404

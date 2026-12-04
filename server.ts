@@ -1321,7 +1321,7 @@ Bun.serve({
       if (codexPane && req.method === "GET") { const r = await codexPaneHistory(m[1], codexPane); if (r.ok) await keepShown(await r.clone().text()); return r; }
       const note = notices.find((n) => noticeName(n) === m[1]);
       if (note) { const b = await noticeBody(note); await keepShown(b); return new Response(b, { headers: TEXT }); }
-      if (isMainBotSlot(m[1])) { const b = mainBotSlotBody(m[1]); return b === null ? new Response("not found", { status: 404 }) : new Response(b, { headers: TEXT }); }
+      if (isMainBotSlot(m[1])) { const b = mainBotSlotBody(m[1]); if (b === null) return new Response("not found", { status: 404 }); await keepShown(b); return new Response(b, { headers: TEXT }); }
       if (m[1].startsWith("asking-")) { // 返事ゼロの仮 entry: 本文は依頼文そのもの
         const p = (await listedFile(PROMPT, `${m[1].slice(7, -3)}.json`)) ? await Bun.file(`${PROMPT}/${m[1].slice(7, -3)}.json`).json().catch(() => null) : null;
         return typeof p?.prompt === "string" ? new Response(p.waiting === true ? "(待機中: 最初の依頼を待っています)" : `(返事待ち)\n\n${p.prompt}`, { headers: TEXT }) : new Response("not found", { status: 404 });
