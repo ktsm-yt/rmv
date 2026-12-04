@@ -9,19 +9,19 @@
 
 ## 一覧を出すコマンド (照合の要)
 
-repo の頂上で流す。**1 本目の出力 = 下の表 1 の class (19 個)**、2 本目は 0 行。
+repo の頂上で流す。**1 本目の出力 = 下の表 1 の class (18 個)**、2 本目は 0 行。
 
 ```sh
 rg -oP '^const (HTML|BODY)_CLASSES = \[\K[^\]]+' ui/mode.js | rg -oP '"\K[\w-]+' | sort -u
 rg -n --pcre2 '((documentElement|body)\.classList|(?<![\w.$])[hb])\.(add|remove|toggle)\("[\w-]+"' index.html ui/ --glob '!ui/mode.js'
 ```
 
-- 1 本目: ui/mode.js の 2 つの並び (html 10 個・body 9 個)。付け外しはこの並びを回す 2 行 (ui/mode.js の rmvScreen の中の `h.toggle`・`b.toggle`) だけで、class の名前を字で書いて付け外しする所は無い
+- 1 本目: ui/mode.js の 2 つの並び (html 9 個・body 9 個)。付け外しはこの並びを回す 2 行 (ui/mode.js の rmvScreen の中の `h.toggle`・`b.toggle`) だけで、class の名前を字で書いて付け外しする所は無い
 - 2 本目: ほかのファイルで html / body の classList に class の名前を書いて付け外しする所 (別名 `h.X("…"` `b.X("…"` も拾う)。0 行。`rg` は当たりが無いと終了コード 1 を返す。名前の字 `("…"` を条件に入れるのは、ui/list.js の openZoom の `forEach((b) => b.remove())` (要素を外す) に当てないため
 - 読むだけの別名: `h` (ui/mode.js の applyWidth) / `b` (ui/nav.js の backDepth・popstate の受け手)。別名に見えて違う物: `at` (ui/dock.js の placeNav、要素 #dock か #cbar) / `b` (ui/list.js の openZoom、forEach の引数の要素)
 - `className =` の代入、`setAttribute("class")` で html / body に書く所は無い (`className` の代入は `#ddot`・`#cctx` など別の要素だけ)
 
-CSS 側の照合 (注釈を除いたセレクタに出る `html.x` / `body.x`、`:not()` `:where()` `:is()` の中も拾う)。出力は 17 個:
+CSS 側の照合 (注釈を除いたセレクタに出る `html.x` / `body.x`、`:not()` `:where()` `:is()` の中も拾う)。出力は 18 個 (1 本目と同じ):
 
 ```sh
 cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
@@ -29,7 +29,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
   | rg -o '\.[\w-]+' | tr -d . | sort -u
 ```
 
-- JS 側だけ: `embedded` (CSS も JS も読まない) / `hid` (CSS は `html` を書かず `.hid #cchips …` と書く、127)
+- JS 側だけ: 無し
 - CSS 側だけ: 無し
 
 ## 1. class の一覧
@@ -39,8 +39,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | class | 要素 | 意味 | 出来事 (screenStep の case、ui/mode.js) ← 渡す所 (ファイルの関数・受け手) | 何が決める |
 |---|---|---|---|---|
 | mob | html | スマホの並び・大きさ | `boot` ← rmvBoot (mode.js、起動時 1 回) | UA |
-| embedded | html | iframe の中 (拡張のサイドパネル) | `boot` ← rmvBoot (mode.js) | `window !== window.top`。CSS と判定には使わない (sendDbg が className ごと送るだけ) |
-| proj-left | html | プロジェクトの列を左に置く | `boot` ← rmvBoot / `pside` ← ⇆ (#pside) の click (nav.js の `#pside` の onclick)。保存は mode.js の rmvScreen (`rmx.side`) | 保存した設定 `rmx.side` = left (スマホは起動時に付けない) + 操作 ⇆ |
+| proj-left | html | プロジェクトの列を左に置く | `boot` ← rmvBoot / `pside` ← ⇆ (#pside) の click (nav.js の `#pside` の onclick)。保存は mode.js の rmvScreen (`rmx.side`) | 保存した設定 `rmx.side` = left + 操作 ⇆。スマホは起動時も ⇆ でも付けず、`rmx.side` も PC の時だけ保存する (mode.js の `boot`・`pside` の case と rmvScreen の保存) |
 | narrow | html | 狭い幅の並び (列を返事の上に重ねて開く) | `narrow` ← applyWidth (mode.js、`type: "narrow"` を渡す所) | 幅: スマホ または pageWidth < 700。起動時と判定が変わった時だけ決め直す (mode.js の `narrow` の case の `ev.force`) |
 | wide | html | 3 列 (返事・送信欄・列を横に並べる) | `width` ← applyWidth (mode.js、`type: "width"` を渡す所) | 幅: PC かつ pageWidth >= 900 |
 | xs | html | 余白・字を詰める | `width` ← applyWidth (同上) | 幅: スマホ または pageWidth < 600 |
@@ -51,18 +50,18 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | proj-closed | body | プロジェクトの列を畳む (細帯) | `narrow` ← applyWidth / `plist-row` ← 列の行の click (nav.js の `#plist` の click、narrow の時 add) / `ptoggle` ← ☰ (nav.js の `#ptoggle` の onclick) toggle / `outside` ← スマホで列の外の click (nav.js の document の click) add / `newbtn` ← ＋ (nav.js の `#newbtn` の onclick) スマホで add / `back-proj` ← popstate (nav.js の popstate の受け手) add | 幅 (narrow は畳む) + 保存した設定 `rmx.projR` (open 以外は畳む。☰ は narrow でない時だけ保存) + 操作 |
 | proj-peek | body | 畳んだ列をマウスで重ねて開く | `pointer` ← pointerover (mode.js の rmvBoot の中、#phead で add・列の外で remove) / `pointer-leave` ← ページの外 (mode.js の rmvBoot の中の pointerleave) / `plist-row`・`ptoggle`・`new-pick` ← 列の行・☰・＋ の行の click (nav.js の `#plist` の click・`#ptoggle` の onclick・`#newpop` の click) remove | マウスの位置 (タッチは対象外) |
 | chat-closed | body | 送信欄を畳む | `chat-init` ← rmvBoot (mode.js) / `width` (split が変わった時 = split でない) / `pin-open` ← openPin (redpen.js、スマホ 1 列で add) / `chead` ← #chead の click (chat.js の `#chead` の onclick、スマホで閉じていたら remove・▼ で toggle) / `dto` ← #dto の click (chat.js の `#dto` の click) remove / `pick` ← 送り先の一覧の行の click (chat.js の `cchips` の click、スマホ 1 列で別の会話を選んだ時に add) / `back-chat` ← popstate (nav.js の popstate の受け手) add | 起動時: スマホは split でない時、PC は保存した設定 `rmx.chat.open` = "0"。保存は PC の操作だけ (mode.js の rmvScreen の `rmx.chat.open`) |
-| to-open | body | スマホで送り先の一覧 (#cchips) を開く | `width` remove / `pin-open` remove / `chead` add・toggle (split でない時)・remove / `dto` add / `pick` remove (1 列で別の会話を選んだ時) / `back-chat` remove | 操作だけ (保存なし)。付ける経路はスマホだけ |
+| to-open | body | スマホで送り先の一覧 (#cchips) を開く | `width` remove / `pin-open` remove / `chead` add・toggle (split でない時)・remove / `dto` add (split でない時) / `pick` remove (1 列で別の会話を選んだ時) / `back-chat` remove | 操作だけ (保存なし)。付ける経路はスマホだけ |
 | side-open | body | サイドのタブを見ている (広い幅: 余白の赤ペンカードを隠す / 中・狭い幅・スマホ: 返事 (#reply) をサイドの欄と入れ替える、狭い幅は #ask も隠す) | `side` ← renderSide (redpen.js)。出せるか (`sideOn`、#side.on の元) も同じ case が決める | `sideTab > 0` かつ サイドが出せる (wide でない時はいつも。wide の時は #side の幅 >= 360 = `SIDE_MIN`、mode.js) |
-| rp-margin | body | 赤ペンのピンが全部余白に置けた (赤ペン欄を 1 行に縮める) | `margin` ← layoutMargin (redpen.js) | ピンがあり、余白に置けなかったピン (fallback) が 0 |
+| rp-margin | body | 赤ペンのピンが全部余白に置けた (赤ペン欄を 1 行に縮める) | `margin` ← layoutMargin (redpen.js) | wide で、ピンがあり、余白に置けなかったピン (fallback) が 0 (mode.js の `margin` の case) |
 | pen | body | スマホで赤ペン欄を開いている | `tray` ← renderTray (redpen.js、スマホの枝だけ) | ピンがあり `penFold` でない |
 | dsend | body | スマホ 1 列で下の帯に『送信』を出している | `tray` ← renderTray (同上) | ピンがあり `penFold` で split でない |
 | new-open | body | ＋ の一覧 (#newpop) を開いている | `new-open` ← openNew (nav.js) / `new-close` ← closeNew (nav.js) | 操作 ＋ |
 
-依頼で名前が挙がった候補 (mob・narrow・split・kbd・wide・proj-left・pen・chat-closed・proj-closed・proj-peek・rp-margin・new-open・to-open・xs・zoomed・side-open・dsend・embedded・hid) は 19 個とも html / body に付く。表から外した物は無い。
+依頼で名前が挙がった候補 (mob・narrow・split・kbd・wide・proj-left・pen・chat-closed・proj-closed・proj-peek・rp-margin・new-open・to-open・xs・zoomed・side-open・dsend・embedded・hid) は 19 個とも html / body に付いていた。embedded は誰も読まないので rmv-9e7 で外し、表は残る 18 個。
 
 ### class を読む所 (JS)
 
-- ui/mode.js: rmvScreen (頭の 2 つの for、19 個を全部読んで screenStep に渡す) / applyWidth (split・wide が変わったか) / sendDbg (html の className をまるごと送る)
+- ui/mode.js: rmvScreen (頭の 2 つの for、18 個を全部読んで screenStep に渡す) / applyWidth (split・wide が変わったか) / sendDbg (html の className をまるごと送る)
 - ほかのファイル (読むだけ。書くのは出来事を渡す rmvScreen): placeNav (dock.js の `split`・`at`・`to`) / layoutMargin (redpen.js の `desktop` = wide かつ narrow でない・`inline` = スマホ 1 列で畳んだ赤ペン) / renderTray (redpen.js、ピンが無くなった時の penFold) / openPin (redpen.js、penFold) / 返事の字の大きさを替える 2 本指のピンチ (list.js の touchstart。zoomed の間は受けない) / noteRows (chat.js、split) / `rmx-split` の受け手 (chat.js) / backDepth・popstate の受け手 (nav.js)
 - body の class の変化を MutationObserver で見る所が 2 つ (スマホだけ): placeNav (dock.js の buildDock の中) / backSync (nav.js)。変わった class だけを書くので、同じ値の書き直しでは知らせが出ない (今は付いている class を add しても出ていた。どちらも同じ状態で何度呼んでも結果が同じ)
 
@@ -106,20 +105,20 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | 排他 | wide と mob / narrow / xs | 652 (900 > 700) |
 | 前提 | split・kbd・zoomed・pen・dsend ⇒ mob | 651 / 695 の if の中 / 1771 の if の中 |
 | 前提 | to-open ⇒ mob | 付ける 2480・2481・2488 はスマホの経路。#dto はスマホだけ作る (772) |
-| 起動時の排他 | proj-left と mob | 638。⇆ (#pside) の click は mob を見ないが、スマホは #phead が `display: none` (501) で押せない |
+| 排他 | proj-left と mob | 起動時 (mode.js の `boot` の case) も ⇆ (`pside` の case) もスマホでは付けない。スマホは #phead が `display: none` (501) で ⇆ も見えない |
 | 排他 | pen と dsend | 1773・1775-1776 (`penFold` の真偽で分かれる) |
 | 前提 | dsend ⇒ split でない | 1775 |
-| 前提 | rp-margin ⇒ wide、または mob で split でなく pen でない (段の下に置いたピンは fallback に入らない) | 1731・1734・1739-1748 を読んで導いた。CSS が効くのは wide の時だけ (396-401) |
-| 操作では作れない | split と chat-closed | split の時 656 で外し、#ctoggle は `display: none` (604)。1835・2706 は split でない時だけ |
-| 操作では作れない | split と to-open | 657 で外す。#dto は `pointer-events: none` (603)、2481 は split で toggle しない |
+| 前提 | rp-margin ⇒ wide | mode.js の `margin` の case が wide を見る。CSS が効くのも wide の時だけ (396-401) |
+| 操作では作れない | split と chat-closed | split の時 656 で外し、#ctoggle は `display: none` (604)。1835・2706 は split でない時だけ。作れるのは試験が隠れた ▼ (#ctoggle) を JS で押した時だけ (test/orca-notice.test.sh の 2 列、test/ui-mode.test.ts の『#chead (送信欄の 1 行目)』)。画面の JS で作る所は無い |
+| 操作では作れない | split と to-open | 657 で外す。#dto は `pointer-events: none` (603) で、キーボードで入って押しても mode.js の `dto` の case が split では何もしない。2481 は split で toggle しない |
 | 起動時・幅の変化時 | narrow ⇒ proj-closed | 643 |
 | 効く組 | proj-peek は proj-closed と一緒の時だけ効く | 57-58 |
 | 効く組 | new-open は proj-closed と一緒なら列を広げたまま (PC)、スマホは幕を出す | 36-41・503 |
-| 独立 | hid / embedded | 他を見ない |
+| 独立 | hid | 他を見ない |
 
 ## 3. 型ごとに何がどこに出るか
 
-絞り方: 幅の型 6 つを軸にし、そのほかの class は『足すと何が変わるか』の差分で書く。CSS が組で規則を持つ所 (proj-left × wide × proj-closed × chat-closed、mob × split × pen × kbd) だけ組で書く。19 個の掛け合わせは作らない。
+絞り方: 幅の型 6 つを軸にし、そのほかの class は『足すと何が変わるか』の差分で書く。CSS が組で規則を持つ所 (proj-left × wide × proj-closed × chat-closed、mob × split × pen × kbd) だけ組で書く。18 個の掛け合わせは作らない。
 
 ### 3-1. 幅の型ごとの基本
 
@@ -150,7 +149,6 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | side-open | PC-広 | 余白の赤ペンカードを隠す (388) |
 | side-open | PC-中・PC-狭・スマホ | 返事 (#reply) を隠し、帯の下のサイドの欄を返事の場所に出す。狭い幅とスマホは #ask も隠す (タブの列の下なので列は動かない) |
 | hid | 全部 | 待ちの明滅を止める (127) |
-| embedded | 無し | 何も変わらない |
 
 ## 4. 試験が見ている組み合わせ
 
@@ -175,7 +173,7 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 | 型・組み合わせ | 試験 | 確かめる事 |
 |---|---|---|
 | PC-広 + proj-closed + proj-peek | narrow-hover | ☰ に乗ると右端に重ねて開く、帯を横切っても開かない |
-| PC-広 + embedded (iframe 900px) + proj-closed + proj-peek | narrow-hover | 同上 (embedded の class は見ない) |
+| PC-広 + iframe の中 (900px) + proj-closed + proj-peek | narrow-hover | 同上 |
 | PC-細 (400px) + proj-closed + proj-peek | narrow-hover | 同上 |
 | PC-狭 (950px × 150%) | narrow-hover | 3 列にしない、narrow になる、戻すと 3 列 |
 | PC-広 + proj-left + proj-closed | narrow-hover | 列・返事・送信欄の順、読み直しで残る |
@@ -210,25 +208,19 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 - proj-peek + PC-中・狭
 - hid + スマホ
 - rp-margin で赤ペン欄が 1 行に縮む事 (396-401)。test/ に rp-margin・#free の判定が無い
-- rp-margin が SP-1 列 で付く事 (効く CSS は無いので見た目は変わらない)
 - ⇆ (#pside) を押すのは narrow-hover の PC-広 だけ。☰ (#ptoggle) を押すのは PC-広 (mobile-dock 1280) とスマホだけ
 - kbd + zoomed、kbd + pen (SP-1 列)
 - 生の @media の境目 (359 / 360・400) は試験の幅 (320・344・360・554) が両側に入るだけで、境目を狙った判定は無い
 
 ## 5. 気づき (直した方がよい所。作り替えはしない)
 
-- embedded は付けるだけで CSS も判定も読まない (sendDbg が className ごと送るのみ)。634 の上の注釈 (帯のホバーで開かない) は今の proj-peek の作りで全部の幅に入っており、class は名残
-- hid だけ CSS が `html.hid` でなく `.hid` と書く。他の状態 class と同じ形のセレクタ照合から漏れる
-- rp-margin は名前に反し、SP-1 列で段の下にピンを置いた時にも付く。効く CSS が wide の中だけなので見た目は変わらないが、意味が 2 つある
-- `html:where(.wide):not(.narrow)` (357-401) と renderSide の `!narrow && !isMobileUA` (1663) は、wide が既に PC かつ 900 以上なので条件としては重複。ただし CSS の `:not(.narrow)` は詳細度を class 1 つ分上げているので、消すと他の規則との勝ち負けが変わり得る
-- 59 行の注釈『:where で詳細度を @media 版と同じに保つ』の @media 版はもう無い
+- rmv-9e7 で直した: 誰も読まない embedded を外す / `.hid` を `html.hid` と書く / rp-margin を wide の時だけ付ける / `html:where(.wide):not(.narrow)` を `html.wide` にし、redpen.js の `desktop` から `!narrow` を消す (詳細度はどちらも同じ) / ui/base.css の @media 版を指す古い注釈 / ⇆ (`pside`) をスマホで付けない / 2 列で #dto を押しても to-open を付けない
 - 画面の型を決める所が散っている: head の script (applyWidth・applyProjDefault・fit)、renderTray、layoutMargin、renderSide、いくつもの click の受け手、popstate。さらに `penFold`・`sideTab`・hidden 属性・生の @media も型を決める
 - 『chat-closed を足して to-open を外す』組が 656-657・1835・2483-2484・2706 に 4 回ある
 - pen と dsend は `penFold`・ピンの有無・split から決まる 1 つの状態を 2 つの class に分けて持つ
 - 幅の境目が class で 4 つ (600 / 700 / 720 / 900)、ほかに拡大率で割らない生の @media が 359・360・400・900。生の @media は rmv 自前の拡大率を見ない
-- split + chat-closed は利用者の操作では作れないが、orca-notice が隠れた ▼ を JS で押して作る
-- to-open は split の時に付かないので、`html.mob.split body:not(.to-open) #cchips` (609) は常に当たる
-- ⇆ (#pside、2614) は mob を見ない。スマホで押せないのは #phead が隠れているからで、付けない決まりは起動時 (638) にしかない
+- split + chat-closed は利用者の操作では作れない。作るのは試験が隠れた ▼ (#ctoggle) を JS で押した時だけ (orca-notice の 2 列、ui-mode.test.ts の『#chead (送信欄の 1 行目)』)。mode.js で禁じると 2 つの試験の確かめ方も変わり、利用者に得が無いのでそのまま
+- to-open は split の時に付かないので、`html.mob.split body:not(.to-open) #cchips` (609) は常に当たる。`:not(.to-open)` は 1 列の `display: none` の規則より詳細度を上げるためにある (ui/mobile.css に注釈)
 - mobile-dock の 472 は kbd を読むが判定に使わない
 
 ## 付記: 文書とコードの食い違い
