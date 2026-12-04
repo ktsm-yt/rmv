@@ -92,6 +92,8 @@
   html.mob body.chat-closed #chat > #dock { display: flex; }
   html.mob body.chat-closed #chat > #tstat:not(:empty) { display: grid; }
   html.mob body.chat-closed #chat > #cmsg:not(:empty) { display: block; }
+  /* 1 列で下の欄を閉じている間と赤ペン中は、Bot の知らせの行を出さない。許可待ちの行は残す。欄を開けば出て、未読の数は帯の『待ち N』に入っている (畳んだ 1 行でも返事の下を取っていた、2026-12-05 user「この1行邪魔だわ。ひらけば見えるから隠す」)。知らせしか無い時は入れ物ごと消す (残すと #chat の間隔 6px が空く) */
+  html.mob:not(.split) body:is(.chat-closed, .pen) #tstat .note, html.mob:not(.split) body:is(.chat-closed, .pen) #chat > #tstat:not(:has(.trow:not(.note))) { display: none; }
   html.mob body.pen #chat > :not(#tray, #tstat, #cmsg) { display: none; }
   html.mob body.pen #chat > #tray { display: flex; }
   /* 赤ペン欄を畳む (▼): 書いた分は残したまま元の帯・送信欄に戻し、帯の赤い『赤ペン N』で戻る (ピンを全部消さないと戻れなかった、2026-11-13 user) */
@@ -158,6 +160,7 @@
   html.mob #tstat .trow.note.more { border: 0; }
   html.mob:not(.split) #tstat .more { position: sticky; bottom: 0; background: var(--bg); }
   html.mob #tstat:has(.more) { grid-auto-rows: max-content; max-height: calc(var(--vvh, 100dvh) * .45); overflow-y: auto; } /* 『ほか』を開いて長くなっても、返事と下の帯を残す */
+  html.mob:not(.split) body:not(.chat-closed, .pen) #tstat:has(.more) { max-height: calc(var(--vvh, 100dvh) * .3); } /* 1 列は欄を開いている間だけ知らせが出て、送り先の一覧と送信欄も下に並ぶので、低めで止める (.45 のままだと返事が 200px を割る) */
   html.mob #tstat i { margin: 0; }
   html.mob #tstat button { padding: 0 12px; font: inherit; font-size: 14px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   /* 入力中 (キーボードが出ている間) は定型キーと送り先の一覧を隠し、入力欄を高くする。返事を画面の上半分に残す */
