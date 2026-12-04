@@ -1,7 +1,7 @@
 // 実験 A: 固定シェル (index.html) + AI 断片 (state/latest.html, state/history/) を配る最小サーバ。Bun 専用、依存なし。
 // ponytail: 127.0.0.1 固定・認証なし。上限 = 単一ユーザのローカル実験。他の端末からは tailscale serve 等の中継 + RMV_ORIGINS で開く (docs/config.md)。他人に見せる段階で認証を足す。
-import { appendFile, readdir, rename, stat } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { appendFile, lstat, readdir, realpath, rename, stat, truncate } from "node:fs/promises";
+import { existsSync, realpathSync } from "node:fs";
 import { extname, normalize } from "node:path";
 import { homedir } from "node:os";
 import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
@@ -60,7 +60,7 @@ async function historyItems() {
       if (active) perms.set(session, active);
     }
   }
-  const names = (await readdir(HIST).catch(() => [] as string[])).filter((n) => n.endsWith(".md")).sort().reverse();
+  const names = (await readdir(HIST, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && e.name.endsWith(".md")).map((e) => e.name).sort().reverse(); // 普通のファイルだけ (置き場の中の symlink の先を一覧・サイド・知らせに出さない)
   const items = (await Promise.all(
     names.map(async (name) => {
       const meta = await Bun.file(`${HIST}/${name.slice(0, -3)}.json`).json().catch(() => ({}));
@@ -267,8 +267,42 @@ async function sessions(): Promise<Response> {
 }
 
 // GET /file?p=<絶対パス>: 返事に出た絶対パス (スクショ・動画・生成 html 等) を viewer にそのまま出す口。
-// ponytail: ローカル単一ユーザ前提 (root 配下なら何でも読める)。LAN 公開時は認証。root 内の symlink の先は追わずに通す。
+// 返すのは、画面に出した文 (返事の本文・返事待ちの依頼・知らせ・Codex の返事・右下の一覧) に p がそのまま出ている時だけ。出ていなければ在っても無くても 404。
+// symlink は先を辿った本当のパスで root を確かめ直す。
 const FILE_ROOTS = [`${process.env.HOME}/`, "/private/tmp/", "/tmp/", "/private/var/folders/", "/var/folders/"];
+const REAL_ROOTS = FILE_ROOTS.map((r) => { try { return realpathSync(r).replace(/\/?$/, "/"); } catch { return r; } });
+// state に残らない文 (Codex の pane の返事・知らせ・右下の一覧) の控え。起動し直した後も、開いたままの画面の絵・動画・後で押すリンクを出せるように
+// ponytail: 控えは足すだけ。起動時に 4MB を超えていたら空にする (上限 = その時に開いていた画面の、state に無い文の絵が 1 度出なくなる)
+const SEEN = `${STATE}/file-seen.txt`;
+if (((await stat(SEEN).catch(() => null))?.size ?? 0) > 4 * 1024 * 1024) await truncate(SEEN).catch(() => {});
+const seenHash = new Set<number | bigint>();
+const keepShown = async (text: string) => { const h = Bun.hash(text); if (seenHash.has(h)) return; seenHash.add(h); await appendFile(SEEN, text + "\n").catch(() => seenHash.delete(h)); }; // 書き終えてから応答する (直後の /file が控えを読む)
+// 本文に p がそのまま出ているか。前後がパスの続き (語・/・-・拡張子の続き) なら別のパス。markdown の \_ と &amp; は戻してから見る
+const unesc = (t: string) => t.replace(/\\(?=[!-/:-@[-`{-~])/g, "").replaceAll("&amp;", "&");
+const mentions = (t: string, p: string) => {
+  for (let i = t.indexOf(p); i >= 0; i = t.indexOf(p, i + 1)) if (!/[\w/]/.test(t[i - 1] ?? "") && !/^(?:[\w/-]|\.\w)/.test(t.slice(i + p.length, i + p.length + 2))) return true;
+  return false;
+};
+const textCache = new Map<string, { m: number; t: string }>();
+const okPaths = new Set<string>(); // ponytail: 一度出た p は覚えたまま (上限 = 返事に出たパスの数)
+async function inReplies(p: string): Promise<boolean> {
+  if (okPaths.has(p)) return true;
+  const files = [FRAGMENT, SEEN];
+  for (const [dir, ext] of [[HIST, ".md"], [PROMPT, ".json"]]) for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) if (e.isFile() && e.name.endsWith(ext)) files.push(`${dir}/${e.name}`);
+  for (const f of files) {
+    const m = (await stat(f).catch(() => null))?.mtimeMs;
+    if (m === undefined) continue;
+    let c = textCache.get(f);
+    if (c?.m !== m) {
+      const raw = await Bun.file(f).text().catch(() => "");
+      // 依頼の記録は JSON (hook の python が日本語を \uXXXX にする)。画面に出るのは prompt の欄だけ
+      const t = f.endsWith(".json") ? (() => { try { const v = JSON.parse(raw)?.prompt; return typeof v === "string" ? v : ""; } catch { return ""; } })() : raw;
+      textCache.set(f, c = { m, t: unesc(t) });
+    }
+    if (mentions(c.t, p)) { okPaths.add(p); return true; }
+  }
+  return false;
+}
 const FILE_EXT = new Set("png jpg jpeg gif webp svg mp4 mov webm m4a mp3 wav html htm pdf txt json".split(" "));
 const FILE_TYPE: Record<string, string> = { svg: "image/svg+xml", txt: TEXT["content-type"], mov: "video/quicktime" };
 async function file(p: string | null): Promise<Response> {
@@ -277,9 +311,12 @@ async function file(p: string | null): Promise<Response> {
   if (p.split("/").includes("..") || !FILE_ROOTS.some((r) => path.startsWith(r))) return new Response("forbidden path", { status: 403 });
   const ext = extname(path).slice(1).toLowerCase();
   if (!FILE_EXT.has(ext)) return new Response("forbidden type", { status: 403 });
-  const f = Bun.file(path);
+  if (!(await inReplies(p))) return new Response("not found", { status: 404 });
+  const real = await realpath(path).catch(() => null);
+  if (!real || !REAL_ROOTS.some((r) => real.startsWith(r))) return new Response("not found", { status: 404 });
+  const f = Bun.file(real); // 確かめた本当のパスを開く。型と CSP は今までどおり頼まれたパスの名前で決める
   if (!(await f.exists())) return new Response("not found", { status: 404 });
-  const headers: Record<string, string> = { "content-type": FILE_TYPE[ext] ?? f.type, "cache-control": "no-store" };
+  const headers: Record<string, string> = { "content-type": FILE_TYPE[ext] ?? Bun.file(path).type, "cache-control": "no-store" };
   // 生成 html は別 origin 扱いの sandbox で開く: 同一 origin だとそのページの script から POST /send (端末へのキー入力) を叩ける
   if (ext === "html" || ext === "htm" || ext === "svg") headers["content-security-policy"] = "sandbox allow-scripts";
   return new Response(f, { headers });
@@ -373,6 +410,8 @@ async function media(name: string | null): Promise<Response> {
     seen.add(p);
     if (!p.split("/").includes("..") && FILE_ROOTS.some((r) => p.startsWith(r)) && (await Bun.file(p).exists())) out.push({ p, t });
   }
+  for (const x of out) okPaths.add(x.p); // 右下の一覧の絵を /file で出せるように
+  if (out.length) await keepShown(out.map((x) => x.p).join("\n"));
   return Response.json(out, { headers: { "cache-control": "no-store" } });
 }
 
@@ -851,6 +890,7 @@ function pcmToWav(pcm: Buffer, rate: number): Buffer {
 // ponytail: plugin は cache/<marketplace>/<plugin>/<version>/skills を全版なめて name で重複除去。上限 = 版が複数残っても名前が同じなら 1 件に潰れるだけ。
 const skillMemo = new Map<string, { at: number; v: { name: string; desc: string }[] }>();
 async function skills(cwd: string | null): Promise<Response> {
+  if (cwd && !(await historyItems()).items.some((x) => x.cwd === cwd)) cwd = null; // 一覧にある会話の cwd だけ (ほかのフォルダの skill を読まない)。知らない cwd は cwd なしと同じ
   const hit = skillMemo.get(cwd ?? "");
   if (hit && Date.now() - hit.at < 60_000) return Response.json(hit.v);
   const home = process.env.HOME ?? homedir();
@@ -1199,6 +1239,10 @@ const countPosts = (handle: Handler): Handler => async (req, server) => {
   try { return await handle(req, server); } finally { posts--; }
 };
 
+// dir の一覧に、同じ字の名前の普通のファイルとして在るか。symlink (ファイルでもフォルダそのものでも) の先は辿らず、Mac で大文字小文字だけ違う名前も通さない
+const listedFile = async (dir: string, name: string) =>
+  !(await lstat(dir).catch(() => null))?.isSymbolicLink() && (await readdir(dir, { withFileTypes: true }).catch(() => [])).some((e) => e.isFile() && e.name === name);
+
 Bun.serve({
   hostname: "127.0.0.1",
   port: PORT,
@@ -1208,12 +1252,11 @@ Bun.serve({
     if (!HOSTS.has(req.headers.get("host") ?? "")) return new Response("forbidden host", { status: 403 });
     if (pathname === "/") return new Response(Bun.file(`${DIR}/index.html`), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }); // no-store: ブラウザが古い index.html を使い回さない
     // 部品。形が合わない名前・ui/ の外 (.. は URL が畳んだ後で ui/ に残らない) は 404。
-    // ui/ の一覧に同じ字の名前の普通のファイルとして在る時だけ返す: symlink は先 (ui/ の外) を辿らず、Mac で大文字小文字だけ違う名前も通さない
+    // ui/ の一覧に同じ字の名前の普通のファイルとして在る時だけ返す: symlink は先 (ui/ の外) を辿らず、Mac で大文字小文字だけ違う名前も通さない (listedFile)
     const ui = pathname.match(/^\/ui\/([^/]+)$/);
     if (ui) {
       const f = Bun.file(`${DIR}/ui/${ui[1]}`);
-      const listed = (await readdir(`${DIR}/ui`, { withFileTypes: true }).catch(() => [])).some((e) => e.isFile() && e.name === ui[1]);
-      return UI_PART.test(ui[1]) && listed ? new Response(f, { headers: { "content-type": UI_TYPE[ui[1].split(".").pop()!], "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
+      return UI_PART.test(ui[1]) && (await listedFile(`${DIR}/ui`, ui[1])) ? new Response(f, { headers: { "content-type": UI_TYPE[ui[1].split(".").pop()!], "cache-control": "no-store" } }) : new Response("not found", { status: 404 });
     }
     if (pathname === "/favicon.png") return new Response(Bun.file(`${DIR}/docs/favicon.png`), { headers: { "content-type": "image/png", "cache-control": "max-age=86400" } });
     if (pathname === "/font/mono") { // スマホには HackGen Console が無いので Mac のを配る。10MB あるので長く cache
@@ -1275,16 +1318,16 @@ Bun.serve({
     const m = pathname.match(/^\/history\/(.+)$/);
     if (m && NAME.test(m[1])) {
       const codexPane = codexPaneFromName(m[1]);
-      if (codexPane && req.method === "GET") return codexPaneHistory(m[1], codexPane);
+      if (codexPane && req.method === "GET") { const r = await codexPaneHistory(m[1], codexPane); if (r.ok) await keepShown(await r.clone().text()); return r; }
       const note = notices.find((n) => noticeName(n) === m[1]);
-      if (note) return new Response(await noticeBody(note), { headers: TEXT });
-      if (isMainBotSlot(m[1])) { const b = mainBotSlotBody(m[1]); return b === null ? new Response("not found", { status: 404 }) : new Response(b, { headers: TEXT }); }
+      if (note) { const b = await noticeBody(note); await keepShown(b); return new Response(b, { headers: TEXT }); }
+      if (isMainBotSlot(m[1])) { const b = mainBotSlotBody(m[1]); if (b === null) return new Response("not found", { status: 404 }); await keepShown(b); return new Response(b, { headers: TEXT }); }
       if (m[1].startsWith("asking-")) { // 返事ゼロの仮 entry: 本文は依頼文そのもの
-        const p = await Bun.file(`${PROMPT}/${m[1].slice(7, -3)}.json`).json().catch(() => null);
+        const p = (await listedFile(PROMPT, `${m[1].slice(7, -3)}.json`)) ? await Bun.file(`${PROMPT}/${m[1].slice(7, -3)}.json`).json().catch(() => null) : null;
         return typeof p?.prompt === "string" ? new Response(p.waiting === true ? "(待機中: 最初の依頼を待っています)" : `(返事待ち)\n\n${p.prompt}`, { headers: TEXT }) : new Response("not found", { status: 404 });
       }
       const f = Bun.file(`${HIST}/${m[1]}`);
-      return (await f.exists()) ? new Response(splitTopic(await f.text()).body, { headers: TEXT }) : new Response("not found", { status: 404 });
+      return (await listedFile(HIST, m[1])) ? new Response(splitTopic(await f.text()).body, { headers: TEXT }) : new Response("not found", { status: 404 });
     }
     return new Response("not found", { status: 404 });
   }),
@@ -1309,10 +1352,19 @@ if (MAX_FOOTPRINT > 0) setInterval(async () => {
 // ponytail: POST を待つのは 60 秒まで。それを超える送信は切れて、画面に「送れませんでした」と出ることがある
 if (process.env.RMV_RESTART_ON_CHANGE === "1") {
   // 見るファイルの中身の控え。1 本でも読めなければ null
+  // 読めないフォルダが 1 つあると下までの scan が投げる。その時はログに 1 行出し (同じ理由は繰り返さない)、直下の .ts と前の回に見えた分で見張り続ける
+  let lastTs: string[] = [], scanErr = "";
   const readSources = async () => {
     try {
       // フォルダの下の .ts も見る。. で始まるフォルダ (.worktrees/ 等) には Glob が入らない。test/・state/・node_modules/ は除く (試験・記録・別の作業場所の変更で起動し直さない)
-      const ts = [...new Bun.Glob("**/*.ts").scanSync(DIR)].filter((f) => !/^(test|state)\/|(^|\/)node_modules\//.test(f));
+      let ts: string[];
+      try {
+        ts = lastTs = [...new Bun.Glob("**/*.ts").scanSync(DIR)].filter((f) => !/^(test|state)\/|(^|\/)node_modules\//.test(f));
+        scanErr = "";
+      } catch (e) {
+        if (String(e) !== scanErr) console.log(`${new Date().toISOString()} source watch: フォルダの下を探せない (${scanErr = String(e)})。直下の .ts と前に見えた分だけ見張る`);
+        ts = [...new Set([...lastTs, ...new Bun.Glob("*.ts").scanSync(DIR)])];
+      }
       const names = [...ts, "launchd/harness-rmv"].sort();
       return new Map(await Promise.all(names.map(async (f) => [f, String(Bun.hash(await Bun.file(`${DIR}/${f}`).bytes()))] as const)));
     } catch { return null; }
