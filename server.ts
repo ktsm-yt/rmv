@@ -314,9 +314,9 @@ async function file(p: string | null): Promise<Response> {
   if (!(await inReplies(p))) return new Response("not found", { status: 404 });
   const real = await realpath(path).catch(() => null);
   if (!real || !REAL_ROOTS.some((r) => real.startsWith(r))) return new Response("not found", { status: 404 });
-  const f = Bun.file(path); // 型と CSP は今までどおり頼まれたパスの名前で決める (確かめは本当のパスで済んでいる)
+  const f = Bun.file(real); // 確かめた本当のパスを開く。型と CSP は今までどおり頼まれたパスの名前で決める
   if (!(await f.exists())) return new Response("not found", { status: 404 });
-  const headers: Record<string, string> = { "content-type": FILE_TYPE[ext] ?? f.type, "cache-control": "no-store" };
+  const headers: Record<string, string> = { "content-type": FILE_TYPE[ext] ?? Bun.file(path).type, "cache-control": "no-store" };
   // 生成 html は別 origin 扱いの sandbox で開く: 同一 origin だとそのページの script から POST /send (端末へのキー入力) を叩ける
   if (ext === "html" || ext === "htm" || ext === "svg") headers["content-security-policy"] = "sandbox allow-scripts";
   return new Response(f, { headers });
