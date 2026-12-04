@@ -255,6 +255,13 @@ else: print("{}")
         check("c. 同じ block の Claude の今の会話が違う (/clear の後) → 409 で打たない", st == 409 and "別の会話" in body and not sends(calls()), [st, body])
         wj(sessions / "4242.json", {"pid": 4242, "sessionId": SID_A})
 
+        for wf in ("permission prompt", None):  # 許可待ち・質問の答え待ち (waitingFor が無い形も)
+            wj(sessions / "4242.json", {"pid": 4242, "sessionId": SID_A, "status": "waiting", **({"waitingFor": wf} if wf else {})})
+            rexlog.write_text("")
+            st, body = post("/send", {"name": reply, "text": "1", "focus": False})
+            check(f"許可待ち: 同じ会話でも pid の記録が waiting ({wf}) なら 409 で、send も send-key も出ない", st == 409 and "permission pending" in body and not sends(calls()), [st, body, calls()])
+        wj(sessions / "4242.json", {"pid": 4242, "sessionId": SID_A})
+
         claude_in(BLOCK_A, 5555, None, "-zsh")
         rexlog.write_text("")
         st, body = post("/send", {"name": reply, "text": "shell へ", "focus": False})
