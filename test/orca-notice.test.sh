@@ -376,6 +376,20 @@ else: ok({"terminals": f["terminals"]})
                 check("スマホ 1 列で開くと、許可待ちの行と知らせの行が両方出る", d["perms"] == 1 and d["notes"] == 1, d)
             except Exception as e: check("スマホ 1 列で閉じている時の許可待ちの行", False, repr(e))
             c.close(); (state / "perm/term_b.json").unlink()
+            # スマホ 1 列で知らせを開いたまま下の欄を閉じた時: 行は出ないが、上の『最新』で元の会話へ戻れる。赤ペン欄を開いている間も行は出ない
+            scene(); c = b.new_context(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True); g = c.new_page(); g.route("**/send", lambda r: r.fulfill(status=200, body="{}")); g.goto(url)
+            try:
+                g.wait_for_selector("[data-more]", state="attached", timeout=12000); openp(); g.locator("[data-more]").click(timeout=2000); tap(21); ok = until(has("色はどちらにしますか"))
+                g.locator("#ctoggle").click(timeout=2000); g.wait_for_timeout(300); d = g.evaluate(CLOSED)
+                if shots: g.screenshot(path=f"{shots}/6-note-open-closed.png")
+                check("スマホ 1 列で知らせを開いたまま欄を閉じると、知らせの行は出ず、本文は知らせのまま", ok and d["closed"] and d["notes"] == 0 and "色はどちらにしますか" in text(), (ok, d))
+                g.locator("#chips button", has_text="最新").click(timeout=2000); ok = until(has("表示中の返事")); g.wait_for_timeout(300)
+                check("そのまま上の『最新』を押すと元の会話へ戻り、送信・ピンが効く", ok and not any(off()), (ok, off(), text()[:40]))
+                g.locator("#reply [data-pin]").first.click(); g.wait_for_timeout(400); g.locator("#dpen").click(timeout=2000); g.wait_for_timeout(300); d = g.evaluate(CLOSED)
+                if shots: g.screenshot(path=f"{shots}/7-pen.png")
+                check("赤ペン欄を開いている間も知らせの行は出ない", g.evaluate("document.body.classList.contains('pen')") and d["notes"] == 0, d)
+            except Exception as e: check("スマホ 1 列で知らせを開いたまま欄を閉じた時", False, repr(e))
+            c.close()
             # 送れない返事 (Orca の外) を見ている時: 理由の行が消えて下の行が動かない
             scene(); say(1, "dddddddd", "sample-out", "1\\. 端末の外の返事です。"); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); g.goto(url)
             try:
