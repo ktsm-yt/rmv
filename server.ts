@@ -1309,10 +1309,19 @@ if (MAX_FOOTPRINT > 0) setInterval(async () => {
 // ponytail: POST を待つのは 60 秒まで。それを超える送信は切れて、画面に「送れませんでした」と出ることがある
 if (process.env.RMV_RESTART_ON_CHANGE === "1") {
   // 見るファイルの中身の控え。1 本でも読めなければ null
+  // 読めないフォルダが 1 つあると下までの scan が投げる。その時はログに 1 行出し (同じ理由は繰り返さない)、直下の .ts と前の回に見えた分で見張り続ける
+  let lastTs: string[] = [], scanErr = "";
   const readSources = async () => {
     try {
       // フォルダの下の .ts も見る。. で始まるフォルダ (.worktrees/ 等) には Glob が入らない。test/・state/・node_modules/ は除く (試験・記録・別の作業場所の変更で起動し直さない)
-      const ts = [...new Bun.Glob("**/*.ts").scanSync(DIR)].filter((f) => !/^(test|state)\/|(^|\/)node_modules\//.test(f));
+      let ts: string[];
+      try {
+        ts = lastTs = [...new Bun.Glob("**/*.ts").scanSync(DIR)].filter((f) => !/^(test|state)\/|(^|\/)node_modules\//.test(f));
+        scanErr = "";
+      } catch (e) {
+        if (String(e) !== scanErr) console.log(`${new Date().toISOString()} source watch: フォルダの下を探せない (${scanErr = String(e)})。直下の .ts と前に見えた分だけ見張る`);
+        ts = [...new Set([...lastTs, ...new Bun.Glob("*.ts").scanSync(DIR)])];
+      }
       const names = [...ts, "launchd/harness-rmv"].sort();
       return new Map(await Promise.all(names.map(async (f) => [f, String(Bun.hash(await Bun.file(`${DIR}/${f}`).bytes()))] as const)));
     } catch { return null; }
