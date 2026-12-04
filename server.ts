@@ -6,7 +6,8 @@ import { extname, normalize } from "node:path";
 import { homedir } from "node:os";
 import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
 import { squash } from "./screen.ts";
-import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, endOf, herdrSessionName, isLocalRequest, labelOf, loadPerm, metaOf, readAsking, readBg, sessionKey, splitTopic } from "./core.ts";
+import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, endOf, herdrSessionName, isLocalRequest, labelOf, loadPerm, metaOf, readAsking, readBg, rexOf, sessionKey, splitTopic } from "./core.ts";
+import { rexAlive, rexCheck } from "./peer-rex.ts";
 import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneView, sidePane, sideStart, sideStop, subType } from "./peer-herdr.ts";
 import { ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
 import { type ConfirmedCodexPane, cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, confirmedCodexPanes, currentCodexPane, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
@@ -78,6 +79,7 @@ async function historyItems() {
       const sock = herdrSockOf(meta);
       // 名前付き herdr session は stop で socket が消える。list が取れず fail open で『稼働中』に残るので live にしない (一覧には残す。2026-11-16 rmp の試験の rmp-direct-demo が浮いて送れなかった)
       const gone = Boolean(sock && herdrSessionName(sock) && !existsSync(sock));
+      const rex = rexOf(meta); // Rex の block の会話 (Orca の端末も herdr の pane も無い時だけ)。生死は Rex に聞く
       const shown = paneView(pane, await agentsOf(sock), byHandle.get(meta.terminal));
       const codex = meta.agent_kind === "codex"; // hooks/codex-stop.py の記録。端末を持たないので live にしない (稼働中に出さない。/sessions・/ext/deliver の Codex の宛先はこの記録でなく pane から作る: confirmedCodexPanes)
       const bot = gen ? gen.name : typeof meta.orca_bot?.name === "string" ? meta.orca_bot.name : null;
@@ -85,7 +87,7 @@ async function historyItems() {
       const mainBot = bot && (MAIN_BOTS.has(bot.toLowerCase()) || (!gen && MAIN_BOTS.has(String(meta.orca_bot.id).toLowerCase())));
       const sub = bot ? (mainBot ? null : bot) : subType(meta);
       const botId = bot && !gen && typeof meta.orca_bot.id === "string" ? meta.orca_bot.id.toLowerCase() : null; // 窓口役の仮の行 (mainBotSlots) を消すかを id で見る。/history には出さない
-      return { name, gen: !!gen, codex, bot, botChat, botId, prompt: typeof meta.prompt === "string" ? meta.prompt : null, ts: meta.ts ?? null, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(meta), repo: bot ?? (root.split("/").filter(Boolean).pop() ?? ""), head: said.body.replace(/\s+/g, " ").trim().slice(0, 40), end: endOf(body), topic: said.topic.slice(0, 200) || (typeof meta.session_title === "string" ? meta.session_title : ""), askFrom: null as string | null, next: null as string | null, sid: typeof meta.session_id === "string" && meta.session_id ? meta.session_id : null, side: isSide(meta), terminal: !!bot || Boolean(meta.terminal) || pane !== null, live: bot || codex || gone ? false : shown.herdr ? shown.alive : (pane !== null && !meta.terminal ? true : terms ? Boolean(meta.terminal) && handles.has(meta.terminal) : claude ? Boolean(meta.terminal) && claude.has(meta.terminal) : true) && shown.alive, session, perm: perm ? { id: perm.id, tool: perm.tool, detail: perm.detail, ts: perm.ts } : null, agent: meta.agent ?? null, sub, title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof meta.session_id === "string" ? meta.session_id : null) };
+      return { name, gen: !!gen, codex, bot, botChat, botId, prompt: typeof meta.prompt === "string" ? meta.prompt : null, ts: meta.ts ?? null, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(meta), repo: bot ?? (root.split("/").filter(Boolean).pop() ?? ""), head: said.body.replace(/\s+/g, " ").trim().slice(0, 40), end: endOf(body), topic: said.topic.slice(0, 200) || (typeof meta.session_title === "string" ? meta.session_title : ""), askFrom: null as string | null, next: null as string | null, sid: typeof meta.session_id === "string" && meta.session_id ? meta.session_id : null, side: isSide(meta), terminal: !!bot || Boolean(meta.terminal) || pane !== null || rex !== null, live: bot || codex || gone ? false : rex ? await rexAlive(rex) : shown.herdr ? shown.alive : (pane !== null && !meta.terminal ? true : terms ? Boolean(meta.terminal) && handles.has(meta.terminal) : claude ? Boolean(meta.terminal) && claude.has(meta.terminal) : true) && shown.alive, session, perm: perm ? { id: perm.id, tool: perm.tool, detail: perm.detail, ts: perm.ts } : null, agent: meta.agent ?? null, sub, title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof meta.session_id === "string" ? meta.session_id : null) };
     }),
   )).filter((e): e is NonNullable<typeof e> => e !== null);
   // 1 つの端末で順に別の repo を開くと、端末が生きている限り昔の repo まで live になる (2026-09-29 実機: 1 端末で 4 repo)。
@@ -128,7 +130,8 @@ async function historyItems() {
     const handle = isTerm ? session.split("__")[0] : "";
     // 端末・pane は記録から読み、ファイル名 (session) と合わなければ出さない (pane を取り違えた entry を作らない)
     const pane = herdrPaneOf({ terminal: p?.terminal, herdr_pane: p?.herdr_pane });
-    if (p?.terminal || pane ? sessionKey(p) !== session : session.includes("__")) continue;
+    const rex = rexOf(p);
+    if (p?.terminal || pane || rex ? sessionKey(p) !== session : session.includes("__")) continue;
     // 名前付き herdr session (`herdr --session <name>`) は stop で socket が消える (delete で dir も)。返事ゼロの待機中は pane に戻る先が無いので出さない
     // (2026-10-25 実害: live-trial-boot の受け入れテストが起こした lt-boot-test-* の待機中 (prompt 空) が、list が取れず fail open で『稼働中』のまま 24 時間残った)
     const sock = herdrSockOf(p);
@@ -136,7 +139,7 @@ async function historyItems() {
     const shown = paneView(pane, await agentsOf(herdrSockOf(p)), byHandle.get(handle));
     const wt = isTerm ? byHandle.get(handle)?.worktreePath : undefined;
     const root = typeof wt === "string" && wt ? wt : cwd;
-    const live = shown.herdr ? shown.alive : (pane !== null && !isTerm ? true : terms ? isTerm && handles.has(handle) : claude ? isTerm && claude.has(handle) : true) && shown.alive;
+    const live = rex ? await rexAlive(rex) : shown.herdr ? shown.alive : (pane !== null && !isTerm ? true : terms ? isTerm && handles.has(handle) : claude ? isTerm && claude.has(handle) : true) && shown.alive;
     asking.set(session, a);
     if (typeof p?.session_id === "string" && p.session_id) askSid.set(session, p.session_id); // /sessions 用。仮 entry には sid が無く、返事ゼロの session は curSid にも居ない
     // 最初の返事より前の許可待ち (foyer の依頼はほぼこれ) もこの行に載せる。null 固定だと rmv に出なかった (2026-10-15)
@@ -144,7 +147,7 @@ async function historyItems() {
     // 窓口役でない Bot の返事待ちは、返事の行と同じく Agent 側へ (bot・repo・sub = Bot の名前、live なし)。窓口役は今どおりメイン
     const pb = typeof p?.orca_bot?.name === "string" ? p.orca_bot : null;
     const hide: string | null = pb && !MAIN_BOTS.has(pb.name.toLowerCase()) && !MAIN_BOTS.has(String(pb.id).toLowerCase()) ? pb.name : null;
-    items.push({ name: `asking-${session}.md`, side: isSide(p), bot: hide, botChat: null, prompt: null, ts: a.ts, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(p), repo: hide ?? root.split("/").filter(Boolean).pop() ?? "", head: "", terminal: isTerm || pane !== null, live: hide ? false : live, session, perm: perm ? { id: perm.id, tool: perm.tool, detail: perm.detail, ts: perm.ts } : null, agent: null, sub: hide ?? subType(p), title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof p?.session_id === "string" ? p.session_id : null) });
+    items.push({ name: `asking-${session}.md`, side: isSide(p), bot: hide, botChat: null, prompt: null, ts: a.ts, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(p), repo: hide ?? root.split("/").filter(Boolean).pop() ?? "", head: "", terminal: isTerm || pane !== null || rex !== null, live: hide ? false : live, session, perm: perm ? { id: perm.id, tool: perm.tool, detail: perm.detail, ts: perm.ts } : null, agent: null, sub: hide ?? subType(p), title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof p?.session_id === "string" ? p.session_id : null) });
   }
   items.sort((x, y) => (Date.parse(y.ts ?? "") || 0) - (Date.parse(x.ts ?? "") || 0)); // 仮の entry も時刻順。先頭固定だと端末が閉じた後も残る state/prompt の待機中が「最新」に居座り、追従が止まる (2026-10-13 実害: 19:57 の Crewforce が 2 時間先頭に残った)
   // 依頼文の無い返事 (自動の通知で始まった返事) に、同じ会話の 1 つ前の依頼がある返事の name を付ける。鍵は session (端末・pane) でなく session_id:
@@ -254,7 +257,7 @@ async function sessions(): Promise<Response> {
     seen.add(e.session);
     if (e.sub !== null) continue; // ワーカーかどうかは pane の今の最新の返事で決める (古い返事が pane 名の付く前の記録でも本体に戻さない)
     const sid = e.sid ?? askSid.get(e.session) ?? null;
-    out.push({ sid, session: e.session, name: e.name, cwd: e.cwd, label: e.label, head: e.head, title: e.title, status: e.status, ts: e.ts, live: e.live, deliverable: e.terminal && e.live && !e.perm && e.status !== "blocked" && !(sid && waiting.has(sid)) });
+    out.push({ sid, session: e.session, name: e.name, cwd: e.cwd, label: e.label, head: e.head, title: e.title, status: e.status, ts: e.ts, live: e.live, deliverable: e.terminal && e.live && !e.perm && e.status !== "blocked" && !(sid && waiting.has(sid)) && !e.session.startsWith("rex_") });
   }
   // 専用 App Server (RMV_CODEX_PANE_BACKENDS) で会話 ID を一つに確かめられた Codex の pane だけを、agent: "codex" として足す。
   // 端末には打たず /ext/deliver が `codex queue` で積むので、作業中でも deliverable (Codex が順番を待たせる)。確かめられない pane は出さない
@@ -550,7 +553,8 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
   }
   let pane = herdrPaneOf(meta);
   let sock = herdrSockOf(meta);
-  if (!pane && (typeof meta.terminal !== "string" || !meta.terminal)) return new Response("entry has no terminal", { status: 409 });
+  const rex = rexOf(meta); // Rex の block の会話。Orca の端末も herdr の pane も無い時だけ
+  if (!pane && !rex && (typeof meta.terminal !== "string" || !meta.terminal)) return new Response("entry has no terminal", { status: 409 });
   if (pane) {
     const bad = await checkHerdrPane(pane, sock);
     // 元の pane が閉じた / Claude が居ない / 別の会話が開かれている時は、同じ会話が移った先の pane を探す。そこも送れなければ元の理由で止める
@@ -559,15 +563,18 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
     if (gone && (!m?.to || (await checkHerdrPane(herdrPaneOf(m.to)!, herdrSockOf(m.to))))) return gone;
     if (gone && m?.to) { meta = m.to; pane = herdrPaneOf(m.to); sock = herdrSockOf(m.to); }
   }
+  // Rex: 打つ直前に、その block の前面の Claude の今の会話がこの行の会話かを確かめる (違えば 409。peer-rex.ts の rexCheck)
+  if (rex) { const bad = await rexCheck(rex, meta); if (bad) return bad; }
   // herdr pane がある時、orca の端末は焦点を戻す先 (herdr を載せている Orca タブ) としてだけ使う。Orca 無しの herdr だけの entry は handle なし (焦点は動かさない)
-  const handle = pane ? meta.terminal || null : await resolveTerminal(meta, opt.exact === true);
+  // Rex は resolveTerminal を呼ばない: 記録の端末が無いと『同じフォルダで書ける Orca の端末』を代わりに選ぶので、別の Claude に打ちうる。焦点も動かさない
+  const handle = pane ? meta.terminal || null : rex ? null : await resolveTerminal(meta, opt.exact === true);
   // 誤送信の調べ用: どの行から、どの pane / 端末へ送ったかを 1 行残す (2026-11-14 user: 新しいセッションへの初回が別のセッションに届いた。記録が無く原因を追えなかった)
   // ponytail: 切り詰めない。上限 = 1 送信 300 バイト程度で、1 日数百回でも年に数十 MB。重くなったら日付で分ける
   const asked = await metaOf(name);
-  await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, sid: asked?.session_id ?? null, recPane: asked ? herdrPaneOf(asked) : null, recTerm: asked?.terminal ?? null, sid2: meta.session_id ?? null, pane, handle, exact: opt.exact === true }) + "\n").catch(() => {});
-  if (!pane && !handle) return new Response(`terminal closed: 元の端末は閉じられ、同じフォルダ (${meta.cwd ?? ""}) の端末も無い`, { status: 409 });
-  if (opt.check) { const why = await opt.check({ meta, pane, sock, handle: handle || null }); if (why) return why; }
-  const target: SendTarget = { meta, pane, sock, handle: handle || null };
+  await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, sid: asked?.session_id ?? null, recPane: asked ? herdrPaneOf(asked) : null, recTerm: asked?.terminal ?? null, sid2: meta.session_id ?? null, pane, handle, rex: rex?.block ?? null, exact: opt.exact === true }) + "\n").catch(() => {});
+  if (!pane && !handle && !rex) return new Response(`terminal closed: 元の端末は閉じられ、同じフォルダ (${meta.cwd ?? ""}) の端末も無い`, { status: 409 });
+  if (opt.check) { const why = await opt.check({ meta, pane, sock, handle: handle || null, rex }); if (why) return why; }
+  const target: SendTarget = { meta, pane, sock, handle: handle || null, rex };
   const clips = (images as string[]).filter((p) => !asText(p)), files = (images as string[]).filter(asText);
   if (files.length) text = [text, ...files].filter((t) => t.trim()).join("\n"); // 動画・大きい画像はパスを本文の末尾に 1 行ずつ
   try {
