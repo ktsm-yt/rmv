@@ -1,8 +1,8 @@
 "use strict";
-// 画面の型 = html / body の状態 class 19 個 (docs/rebuild/screen-modes.md)。付け外しと、UA・innerWidth・visualViewport を読むのはこのファイルだけ。
+// 画面の型 = html / body の状態 class 18 個 (docs/rebuild/screen-modes.md)。付け外しと、UA・innerWidth・visualViewport を読むのはこのファイルだけ。
 // head で同期に読む。頂上では定義だけで DOM に触らない (test/ui-mode.test.ts が字をそのまま評価する)。描画の前に index.html の rmvBoot() が付ける
 // 正本は DOM の class: rmvScreen が毎回 classList から今の値を読み、screenStep が次を決め、変わった class だけを並びの順に書く (試験が class を直に書くので、JS 側に覚えない)
-const HTML_CLASSES = ["mob", "embedded", "proj-left", "wide", "xs", "split", "narrow", "zoomed", "kbd", "hid"];
+const HTML_CLASSES = ["mob", "proj-left", "wide", "xs", "split", "narrow", "zoomed", "kbd", "hid"];
 const BODY_CLASSES = ["proj-closed", "proj-peek", "chat-closed", "to-open", "side-open", "rp-margin", "pen", "dsend", "new-open"];
 
 // スマホ (mobile UA) は幅に関係なく狭い幅と同じ並びにする。CSS 側は html.narrow。対応は Firefox 系・Chromium 系のスマホ表示だけ (『PC 版サイト』表示の Soul 向けの直しは 2026-11-15 に外した、user「firefox, chromium 系だけ対応にする」)
@@ -23,8 +23,8 @@ const SIDE_MIN = 360; // 広い幅: 余白 (ズームを掛けた後) がこの�
 function screenStep(c, ev, mobile) {
   const n = { ...c }, set = (o) => Object.assign(n, o);
   switch (ev.type) {
-    case "boot": // 起動時 1 回。embedded = 拡張のサイドパネル (rmp の iframe) の中。Zen のサイドバーは 700px を超えるので、幅に関係なく帯のホバーでは開かない (2026-10-30 user)
-      return set({ mob: mobile, embedded: !!ev.embedded, "proj-left": !mobile && ev.side === "left" }); // 列の左右 (⇆)。スマホは帯ごと出さないので、前に覚えた左も使わない
+    case "boot": // 起動時 1 回
+      return set({ mob: mobile, "proj-left": !mobile && ev.side === "left" }); // 列の左右 (⇆)。スマホは帯ごと出さないので、前に覚えた左も使わない
     case "width": { // 幅 (pageWidth) を測った時: 起動時・resize・拡大率の変更
       const split = mobile && ev.w >= MOB_SPLIT_MIN;
       set({ wide: !mobile && ev.w >= 900, xs: mobile || ev.w < 600 }); // スマホは幅が広くても PC の 3 列にしない (並びは html.mob の規則だけで決める)。スマホは 2 列の時も余白を狭い幅と同じに詰める
@@ -49,11 +49,11 @@ function screenStep(c, ev, mobile) {
       if (mobile && !ev.toggle) return c.split ? n : set({ "to-open": !c["to-open"] }); // スマホ: 行 = 送り先の一覧の開閉、畳むのは右端の ▼ (2 列の時は一覧も送信欄も出したまま)
       if (!c.narrow && !ev.toggle) return n;
       return set({ "chat-closed": !c["chat-closed"], "to-open": false });
-    case "dto": return set({ "chat-closed": false, "to-open": true }); // 下の帯の送り先: 送り先の一覧まで 1 回で開く (2026-11-13 user)
+    case "dto": return c.split ? n : set({ "chat-closed": false, "to-open": true }); // 下の帯の送り先: 送り先の一覧まで 1 回で開く (2026-11-13 user)。2 列は一覧が出たままなので何もしない (キーボードで押すと右の列が崩れた)
     case "pick": return mobile && !ev.same && !c.split ? set({ "chat-closed": true, "to-open": false }) : n; // スマホ 1 列で送り先の一覧から別の会話を選んだ: 送信欄ごと閉じて返事を見せる (rmv-nw4)。同じ行・2 列・PC は何もしない
     case "plist-row": return set({ ...(c.narrow && { "proj-closed": true }), "proj-peek": false }); // 重ねた列を閉じて返事を見せる
     case "ptoggle": return set({ "proj-peek": false, "proj-closed": !c["proj-closed"] }); // ホバーで開いた分は ☰ で閉じる
-    case "pside": return set({ "proj-left": !c["proj-left"] }); // スマホかは見ない (スマホは #phead を出さないので押せない)
+    case "pside": return mobile ? n : set({ "proj-left": !c["proj-left"] }); // スマホは列の左右を持たない (起動時と同じ。#phead も出さない)
     case "outside": return mobile ? set({ "proj-closed": true }) : n; // スマホ: 重ねた一覧は外を押すと閉じる
     case "newbtn": return mobile ? set({ "proj-closed": true }) : n;
     case "new-open": return set({ "new-open": true });
@@ -66,7 +66,7 @@ function screenStep(c, ev, mobile) {
       const on = !c.wide || ev.w >= SIDE_MIN;
       return set({ "side-open": on && ev.tab > 0, sideOn: on });
     }
-    case "margin": return set({ "rp-margin": ev.pins > 0 && !ev.fallback }); // ピンがあり、余白に置けなかった物 (fallback) が 0。欄を出さないピンだけの時も、下の欄は 1 行に畳む
+    case "margin": return set({ "rp-margin": c.wide && ev.pins > 0 && !ev.fallback }); // 広い幅でピンがあり、余白に置けなかった物 (fallback) が 0 (効く CSS は広い幅だけ。スマホ 1 列の段の下のピンでは付けない)。欄を出さないピンだけの時も、下の欄は 1 行に畳む
     case "tray": // スマホの赤ペン欄: shown = ピンがある、penFold = 畳んでいる (帯に『赤N』)。帯の送信 (dsend) は 1 列の畳んだ間だけ
       return set({ pen: ev.shown && !ev.penFold, dsend: ev.shown && ev.penFold && !c.split });
     case "pin-open": return ev.penFold ? set({ "chat-closed": true, "to-open": false }) : n; // ピンを付けた: 送信欄を開いていたら畳んで帯に戻す
@@ -86,7 +86,7 @@ function rmvScreen(ev) {
   for (const k of BODY_CLASSES) if (n[k] !== c[k]) b.toggle(k, n[k]);
   // 覚えるのは PC の操作だけ: 列の開閉は狭い幅では覚えず (毎回畳んで始める)、送信欄の開閉はスマホでは覚えない
   if (ev.type === "ptoggle" && !c.narrow) saveKey("rmx.projR", n["proj-closed"] ? "closed" : "open");
-  if (ev.type === "pside") saveKey("rmx.side", n["proj-left"] ? "left" : "right");
+  if (ev.type === "pside" && !isMobileUA) saveKey("rmx.side", n["proj-left"] ? "left" : "right");
   if (ev.type === "chead" && !isMobileUA && n["chat-closed"] !== c["chat-closed"]) saveKey("rmx.chat.open", n["chat-closed"] ? "0" : "1");
   return n;
 }
@@ -122,7 +122,7 @@ function setPageZoom(z) {
 
 // 描画前に型を決める (ちらつき防止)。body の頭で 1 回呼ぶ。幅が変わった時も applyWidth を呼ぶ
 function rmvBoot() {
-  rmvScreen({ type: "boot", embedded: window !== window.top, side: loadKey("rmx.side") });
+  rmvScreen({ type: "boot", side: loadKey("rmx.side") });
   applyWidth(true);
   addEventListener("resize", () => applyWidth());
   // この script は #proj より前にあるので document で受ける

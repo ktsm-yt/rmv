@@ -156,12 +156,12 @@
   #tray button:disabled { opacity: .35; cursor: default; }
   #sent { color: var(--green); }
   .pin > span:empty { display: none; }
-  html:where(.wide):not(.narrow) main { position: relative; scrollbar-gutter: stable; }
+  html.wide main { position: relative; scrollbar-gutter: stable; }
   /* サイド (本筋の返事 1 つについて聞く枝の会話): タブ『メイン | 💬 12:13 × | ＋』と、開いたサイドの欄 (.on は script が付ける)。
      広い幅: ズームを掛けた後の余白が SIDE_MIN 以上の時だけ、余白の上に重ねる。#side は高さ 0 の sticky (本文の並びを押し下げない)。左右は #margin と同じ所 (main の内側の左 56px + 本文 + 20px 〜 右 16px)。
      中・狭い幅・スマホ: 返事の場所と入れ替える (下の html:not(.wide) の規則。#side の置き場は ui/redpen.js の placeSide) */
   #side { display: none; }
-  html:where(.wide):not(.narrow) #side { display: block; position: sticky; top: 0; height: 0; margin: 0 -40px 0 calc(var(--measure) + 20px); z-index: 6; }
+  html.wide #side { display: block; position: sticky; top: 0; height: 0; margin: 0 -40px 0 calc(var(--measure) + 20px); z-index: 6; }
   #side:not(.on) > * { display: none !important; }
   #sbox { display: flex; flex-direction: column; gap: 4px; height: calc(var(--vvh, 100dvh) / var(--z, 1) - 48px); pointer-events: none; } /* 画面の高さいっぱいの箱。空いた所はカードのクリックを通す */
   #sbox > * { pointer-events: auto; }
@@ -203,19 +203,19 @@
   html.narrow body.side-open #ask { display: none; } /* #ask はタブの列の下なので、隠しても列は動かない。中の幅の #ask は貼り付く帯の中なので残す */
   html.mob #spanel textarea { font-size: 16px; } /* 16px 未満だと焦点で画面が拡大される */
   body.side-open #margin { visibility: hidden; } /* サイドを見ている間、余白のカードは隠すだけ (位置の計算はメインのまま。赤ペンを付けるとメインに戻る) */
-  html:where(.wide):not(.narrow) #margin { position: absolute; top: 0; left: calc(56px + var(--measure) + 20px); right: 16px; pointer-events: none; }
-  html:where(.wide):not(.narrow) #margin .pin { position: absolute; left: 0; right: 0; pointer-events: auto; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 4px; padding: 2px 6px; font-size: 13px; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
-  html:where(.wide):not(.narrow) #margin .pin b { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
-  html:where(.wide):not(.narrow) #margin .pin::before { content: ""; position: absolute; left: -20px; top: 14px; width: 18px; border-top: 1px dashed color-mix(in srgb, var(--red) 60%, transparent); }
-  html:where(.wide):not(.narrow) #margin .pin[data-k] .q, html:where(.wide):not(.narrow) #margin .pin > span:empty { display: none; }
-  html:where(.wide):not(.narrow) #margin .pin textarea { min-height: 0; padding: 2px 6px; }
-  html:where(.wide):not(.narrow) #margin .pin button { font: inherit; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; }
-  html:where(.wide):not(.narrow) body.rp-margin #tray { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 6px 10px; }
-  html:where(.wide):not(.narrow) body.rp-margin #pins:empty { display: none; }
-  html:where(.wide):not(.narrow) body.rp-margin #free { min-height: calc(1lh + 8px); }
-  html:where(.wide):not(.narrow) body.rp-margin #tray .row { grid-column: 2; grid-row: 1; }
-  html:where(.wide):not(.narrow) body.rp-margin #tray #akmsg:empty { display: none; }
-  html:where(.wide):not(.narrow) body.rp-margin #fimgs { grid-column: 1 / -1; }
+  html.wide #margin { position: absolute; top: 0; left: calc(56px + var(--measure) + 20px); right: 16px; pointer-events: none; }
+  html.wide #margin .pin { position: absolute; left: 0; right: 0; pointer-events: auto; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 4px; padding: 2px 6px; font-size: 13px; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
+  html.wide #margin .pin b { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
+  html.wide #margin .pin::before { content: ""; position: absolute; left: -20px; top: 14px; width: 18px; border-top: 1px dashed color-mix(in srgb, var(--red) 60%, transparent); }
+  html.wide #margin .pin[data-k] .q, html.wide #margin .pin > span:empty { display: none; }
+  html.wide #margin .pin textarea { min-height: 0; padding: 2px 6px; }
+  html.wide #margin .pin button { font: inherit; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; }
+  html.wide body.rp-margin #tray { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 6px 10px; }
+  html.wide body.rp-margin #pins:empty { display: none; }
+  html.wide body.rp-margin #free { min-height: calc(1lh + 8px); }
+  html.wide body.rp-margin #tray .row { grid-column: 2; grid-row: 1; }
+  html.wide body.rp-margin #tray #akmsg:empty { display: none; }
+  html.wide body.rp-margin #fimgs { grid-column: 1 / -1; }
   :where(html.xs) {
     main { padding: 10px 10px 0; }
     #bar { gap: 6px; font-size: 12px; margin-bottom: 12px; }

@@ -203,6 +203,7 @@
   html.mob.split #dwait::after, html.mob.split #cto::after { content: none; }
   html.mob.split #dwait span { display: inline; }
   html.mob.split #dock :is(#newbtn, #ptoggle) { order: 2; }
+  /* :not(.to-open) は上の html.mob body:not(.to-open) #cchips (display: none) より強くするため。2 列では to-open は付かない */
   html.mob.split body:not(.to-open) #cchips { display: grid; flex: 1 1 0; min-height: 0; max-height: none; order: -1; align-content: start; }
   html.mob.split #chead { order: 0; padding-right: 12px; }
   /* 入力欄の行だけが伸びるように行を決め打ちする: 定型キーは最大 10 個 = 4 行、その下に入力欄、最下段 */
