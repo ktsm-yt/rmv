@@ -248,6 +248,19 @@ with sync_playwright() as p:
     c02 = "9-A: 絵なし\nあとの文\n\n次の段落。\n\nさらに次。\n\n1\\. 段\n"
     got = [pg.evaluate(SHOW, c01), pg.evaluate(SHOW, c02)]
     check("錨の無い段で『N-X: 絵なし』の次に空行なしで行が続いても、組の外の『段落N』は前と同じ (c01・c02)", got == [["段落 1", "段落 3", "段落 4", "1"], ["段落 1", "段落 2", "段落 3", "1"]], got)
+    # rmv-292: 今の 2 つの返事に足すと上の期待値が全部ずれるので、show() で 1 通ずつ描いて見る
+    ind = f"1\\. 段\n\n  1-A: 字下げ\n  {img}/a.png\n\n1-B: 字下げなし\n{img}/b.png\n"
+    pg.evaluate(SHOW, ind)
+    got = pg.evaluate("[[...document.querySelectorAll('#reply .pic')].map((c) => c.dataset.k), [...document.querySelectorAll('#reply .ln')].filter((l) => l.textContent.startsWith('1-A: 字下げ') && !l.closest('.pics')).length]")
+    check("字下げした『1-A:』の行は札にせず今の行のまま (同じ返事の字下げ無しの 1-B だけが札)", got == [["1-B"], 1], got)
+    fn = pg.evaluate("(() => { const a = document.querySelector('#reply .pic[data-k=\"1-B\"] .pfn a'); return a && [a.getAttribute('href'), a.target, a.textContent]; })()")
+    from urllib.parse import parse_qs, urlsplit
+    check("札の頭のファイル名は、ほかのパスと同じ /file?p=<そのパス> のリンクで別タブ (target=_blank。⌥クリックの Finder は /file?p= のリンク全部に効く)",
+          bool(fn) and urlsplit(fn[0]).path == "/file" and parse_qs(urlsplit(fn[0]).query).get("p") == [f"{img}/b.png"] and fn[1:] == ["_blank", "b.png"], fn)
+    mix = f"1\\. 段\n\n1-A: 一\n{img}/a.png\n\n1-B: 二\n{img}/b.png\n\n2\\. 段\n\n2-A: 三\n{img}/c.png\n\n2-B: 四\n{img}/a.png\n\n3\\. 段\n\n3-A: 五\n{img}/b.png\n\n3-B: 六\n{img}/c.png\n\n**決めること**\nⅰ 混ざり: 1-A 一 / 2-B 四\nⅱ 三: 3-A 五 / 3-B 六\n"
+    pg.evaluate(SHOW, mix)
+    got = [pg.evaluate("[...document.querySelectorAll('#reply .pics')].map((g) => g.dataset.q)"), pg.evaluate(HEADS)]
+    check("『決めること』の行の記号が問い 1 と 2 で混ざると、1 にも 2 にも組の頭を出さない (揃った問い 3 には出す)", got == [["1", "2", "3"], ["問い 3: 三|3-A 五,3-B 六"]], got)
     c.close()
     for w, cols in [(360, 2), (820, 3)]:
         c, pg, _ = ctx(b, w, 800, mobile=True)
