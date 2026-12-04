@@ -148,12 +148,12 @@ type RmvEvent = EventBase & (
 | label | string \| null | herdr の pane の名前 (今の名前 → 記録の名前) | server.ts:88 / :147 (`paneView`・`labelOf`) / :221 | R A C | 使う (帯・札) |
 | repo | string | プロジェクト列の名前 (Bot は Bot の名前、ほかは root の最後) | server.ts:88 / :147 / :221 / :209 / peer-orca-bot.ts:300, :144 | 全部 | 使う (inRepo ほか) |
 | head | string | 本文の先頭 40 字 (知らせは題名、C は pane の名前) | server.ts:88 / :147 ("") / :221 / :209 ("") / peer-orca-bot.ts:300 (""), :144 | 全部 | 使う (状態行・札) |
-| end | "ok" \| "ng" \| "work" \| null | 締めの『終了: OK / NG』の読み | server.ts:88 (core.ts:44 `endOf`) | R | 使う (stOf) |
-| topic | string | 末尾の『話題:』か会話の題名 (200 字) | server.ts:88 (core.ts:52 `splitTopic`) | R | 使う (fitTopic) |
+| end | "ok" \| "ng" \| "work" \| null | 締めの『終了: OK / NG』の読み | server.ts:88 (core.ts `endOf`) | R | 使う (stOf) |
+| topic | string | 末尾の『話題:』か会話の題名 (200 字) | server.ts:88 (core.ts `splitTopic`) | R | 使う (fitTopic) |
 | askFrom | string \| null | 依頼文の無い返事の、同じ会話の 1 つ前の依頼の行の name | server.ts:150-157 | R | 使う (renderPrompt) |
 | next | string \| null | 最新の返事の後に打った依頼 (返事待ち) | server.ts:107-108 | R | 使う (renderPrompt) |
 | sid | string \| null | 会話の ID (session_id / thread) | server.ts:88 / :219-221 | R C | 使う (show・scope・送り先) |
-| side | boolean | サイドの枝の記録 | server.ts:88 / :147 (server.ts:974 `sideMarks`) | R A | 使う (poll で分ける) |
+| side | boolean | サイドの枝の記録 | server.ts:88 / :147 (server.ts `sideMarks`) | R A | 使う (poll で分ける) |
 | terminal | boolean | 送り先を持つ (Bot の返事は常に true) | server.ts:88 / :147 / :222 (false) / :209 (false) / peer-orca-bot.ts:301 (true), :144 (false) | 全部 | 使う (送信欄・canOf の代わり) |
 | live | boolean | 稼働中 | server.ts:88 / :139 / :222 (true) / :209 (false) / peer-orca-bot.ts:301, :144 (false)。:95 / :110 / :166 で false、:177 で true | 全部 | 使う (札・状態行・プロジェクト列) |
 | perm | {id, tool, detail, ts} \| null | 許可待ち | server.ts:88 / :147 / :177 / :210 / 他は null | 全部 | 使う (状態行・許可ボタン) |
@@ -161,8 +161,8 @@ type RmvEvent = EventBase & (
 | title | string \| null | 端末・pane の題名 (先頭の記号で作業中・入力待ち) | server.ts:88 / :147 (`paneView`) / :222 (pane id) | R A C | 使う (stOf) |
 | status | string \| null | herdr の agent_status (working / blocked / idle / done) | server.ts:88 / :147 (`paneView`) / :222 | R A C | 使う (stOf・Codex の pane) |
 | lastOutputAt | number \| null | Orca の端末の最後の出力 (herdr の pane は null) | server.ts:88 / :147 (`paneView`) | R A | 使う (stOf・状態行) |
-| bg | {type, description}[] \| null | 裏で走っている物 | server.ts:88 / :147 (core.ts:24 `readBg`) | R A | 使う (stOf・状態行) |
-| asking | {prompt, ts, waiting?} \| null | 返事待ちの依頼 (waiting = 起動直後の待機中) | server.ts:213 (core.ts:30 `readAsking`) / :222 (null) / peer-orca-bot.ts:301, :144 (null) | R A C M N | 使う (状態行・askText) |
+| bg | {type, description}[] \| null | 裏で走っている物 | server.ts:88 / :147 (core.ts `readBg`) | R A | 使う (stOf・状態行) |
+| asking | {prompt, ts, waiting?} \| null | 返事待ちの依頼 (waiting = 起動直後の待機中) | server.ts:213 (core.ts `readAsking`) / :222 (null) / peer-orca-bot.ts:301, :144 (null) | R A C M N | 使う (状態行・askText) |
 | mainbotSlot | true | 窓口役の Bot の仮の行 | peer-orca-bot.ts:301 | M | 使う (scope・renderProjects) |
 | notice | {kind, number, seen, session} | Bot の判断待ち・完了の知らせ (session = 頼んだ会話が今いる行) | peer-orca-bot.ts:145 | N | 使う (shownNotes ほか) |
 | can | {send, keys, images, media, model, commands, alive} | 行でできること | server.ts:233 (`genericPeer` :200 / `codexPeer` peer-codex.ts:10 / `botPeer` peer-orca-bot.ts:10 / `claudePeer` :201) | 全部 | 使う (canOf) |
@@ -231,7 +231,7 @@ type HistoryRow = ConversationRow | CodexPaneRow | BotPermRow | MainBotSlotRow |
 
 | 行 | session の形 | 決める所 | sessionKey を通るか |
 |---|---|---|---|
-| herdr の pane の返事 (Orca あり) | `<端末 handle>__<pane>` (`:` は `-`)。名前付き herdr session は `__<名前>` を足す | core.ts:68 `sessionKey` (= stop-to-fragment.py:255 `session_key`) | 通る |
+| herdr の pane の返事 (Orca あり) | `<端末 handle>__<pane>` (`:` は `-`)。名前付き herdr session は `__<名前>` を足す | core.ts `sessionKey` (= stop-to-fragment.py `session_key`) | 通る |
 | herdr の pane の返事 (Orca 無し) | `herdr__<pane>[__<名前>]` | 同上 | 通る |
 | Orca の端末の返事 (pane 無し) | 端末 handle | 同上 | 通る |
 | 端末も pane も無い返事 (Bot・Codex) | session_id | 同上 | 通る |
