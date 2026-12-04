@@ -931,7 +931,8 @@ async function skills(cwd: string | null): Promise<Response> {
 // 枝の tab は pane・tab・端末 (terminal_id) の 3 つで見分ける。lost = その pane がもう rmv の作った tab でない (無い・番号が使い回された)。
 // × は、rmv の作った tab が残っていれば閉じる (/exit を打つのは live の枝が入力待ちの時だけ。failed・gone には何も送らない)。lost は何も送らず閉じず記録だけ消す。
 // 枝の返事は普通の記録 (state/history) に入る。一覧・追従・/sessions・/ext には出さず (side 印)、許可待ちの行には出る。
-// 枝の sid は起動時には分からないので、枝の pane から来た最初の記録の sid を書く。枝の pane から来た sid (/clear の後の sid も) は state/side-sids.txt にも足し、× の後もその記録を一覧に出さない
+// 枝の sid は起動時には分からないので、枝の pane から来た最初の記録の sid を書く。枝の pane で生まれた sid (/clear の後の sid も) は state/side-sids.txt にも足し、× の後もその記録を一覧に出さない。
+// 枝の外にも記録のある sid (枝の中で /resume した会話) は足さない (足すと × の後も一覧から消えたままになる)
 // ponytail: side-sids.txt は消さずに増える。上限 = 枝の会話 1 つ 37 バイト
 const SIDE = `${STATE}/side.json`, SIDE_SIDS = `${STATE}/side-sids.txt`;
 // 全部の会話で合わせた枝の上限。記録に残っている枝 (止まった・失敗した枝も × で消すまで) を数える。画面はこの値を GET /side の limit で読む。
@@ -959,20 +960,25 @@ function withSide<T>(fn: (s: Side) => Promise<T>): Promise<T> {
   return run;
 }
 const sameSock = (r: Record<string, unknown>, b: Branch) => (herdrSockOf(r) ?? null) === (b.socket ?? null);
-// 枝の pane から来た記録 (返事・依頼)。古い順
-async function branchRecords(b: Branch): Promise<{ sid: string; t: number }[]> {
-  const out: { sid: string; t: number }[] = [];
+// 枝の pane から来た記録 (返事・依頼) を古い順に。outside = 枝の外 (別の pane・別の socket・pane の無い記録・枝を起こす前・時刻の読めない記録) に記録のある sid
+async function branchRecords(b: Branch): Promise<{ recs: { sid: string; t: number }[]; outside: Set<string> }> {
+  const recs: { sid: string; t: number }[] = [], outside = new Set<string>();
   for (const dir of [HIST, PROMPT]) for (const n of (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json"))) {
     const r = await Bun.file(`${dir}/${n}`).json().catch(() => null);
-    const t = Date.parse(String(r?.ts ?? "")) || 0;
-    if (r && herdrPaneOf(r) === b.pane && sameSock(r, b) && typeof r.session_id === "string" && t >= Date.parse(b.made) - 1000) out.push({ sid: r.session_id, t });
+    if (!r || typeof r.session_id !== "string") continue;
+    const t = Date.parse(String(r.ts ?? "")) || 0;
+    if (herdrPaneOf(r) === b.pane && sameSock(r, b) && t >= Date.parse(b.made) - 1000) recs.push({ sid: r.session_id, t });
+    else outside.add(r.session_id);
   }
-  return out.sort((x, y) => x.t - y.t);
+  return { recs: recs.sort((x, y) => x.t - y.t), outside };
 }
 // 呼ぶのは、その pane が rmv の作った tab (端末が同じ) と確かめた後だけ (branchNow)。使い回された pane の会話を枝にしない
 async function learnSid(b: Branch, s: Side) {
-  // 親の sid は枝にしない (side-sids.txt は消さないので、入ると本筋が一覧から消えたままになる)
-  const sids = [...new Set((await branchRecords(b)).map((r) => r.sid))].filter((x) => EXT_SID.test(x) && !Object.hasOwn(s, x));
+  // 親の sid と、枝の外にも記録のある sid (/resume で開いた前からある会話) は枝にしない (side-sids.txt は消さないので、入るとその会話が一覧から消えたままになる)
+  // ponytail: 前からあるかは rmv の記録だけで見る。state/history と state/prompt のどちらにも枝の外の記録が残っていない sid は見分けられない
+  // (古くて記録が切られた会話を /resume した時など。その時は今までどおり side-sids.txt に入り、× の後も一覧に出ない)。直すなら transcript の作成時刻も見る
+  const { recs, outside } = await branchRecords(b);
+  const sids = [...new Set(recs.map((r) => r.sid))].filter((x) => EXT_SID.test(x) && !Object.hasOwn(s, x) && !outside.has(x));
   if (!sids.length) return;
   b.sid ??= sids[0];
   const known = new Set((await Bun.file(SIDE_SIDS).text().catch(() => "")).split("\n"));
@@ -986,7 +992,7 @@ async function branchNow(b: Branch, s: Side): Promise<"claude" | "shell" | "unkn
   if (p.s === "gone") return { gone: p.why, mine: false };
   if (p.s === "unknown") return p.s;
   await learnSid(b, s);
-  if (p.s === "claude" && b.sid && (await branchRecords(b)).some((r) => r.sid !== b.sid)) return { gone: "pane で別の会話が開かれた", mine: true };
+  if (p.s === "claude" && b.sid && (await branchRecords(b)).recs.some((r) => r.sid !== b.sid)) return { gone: "pane で別の会話が開かれた", mine: true };
   return p.s;
 }
 const markGone = (b: Branch, now: { gone: string; mine: boolean }) => Object.assign(b, { state: "gone", why: now.gone }, now.mine ? {} : { lost: true });
@@ -1065,11 +1071,12 @@ function waitBoot(parent: string, n: number) {
     await withSide(async (s) => { const q = find(s)?.queue?.[0]; if (q?.state === "wait") q.why ??= "起動後に入力待ちにならなかった"; }).catch(() => {});
   })().finally(() => booting.delete(k));
 }
-// /history の行に付ける印: 記録が枝のものか (分かった枝の sid、または今ある枝の pane から来た記録)
+// /history の行に付ける印: 記録が枝のものか (分かった枝の sid = side-sids.txt と記録に残る枝の sid、または動いている枝の pane から来た記録)。
+// pane で見分けるのは starting・live・stopping の枝だけ。止まった枝 (gone・failed) の pane 番号は、herdr を起こし直すとほかの会話が使う
 async function sideMarks(): Promise<(r: Record<string, unknown> | null) => boolean> {
-  const s = await readSide();
-  const sids = new Set((await Bun.file(SIDE_SIDS).text().catch(() => "")).split("\n").filter(Boolean));
-  const live = Object.values(s).flat().filter((b) => b.pane && b.state !== "failed" && !b.lost);
+  const bs = Object.values(await readSide()).flat();
+  const sids = new Set([...(await Bun.file(SIDE_SIDS).text().catch(() => "")).split("\n"), ...bs.map((b) => b.sid)].filter((x): x is string => !!x));
+  const live = bs.filter((b) => b.pane && ["starting", "live", "stopping"].includes(b.state));
   return (r) => !!r && ((typeof r.session_id === "string" && sids.has(r.session_id)) || live.some((b) => herdrPaneOf(r) === b.pane && sameSock(r, b)));
 }
 // 本筋の行 (name) → 親 = その行の今の session_id と、その pane。サイドの行・herdr の外の行は null
