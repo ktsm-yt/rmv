@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Orca の Bot の完了・判断待ちの知らせの試験 (server の行と、PC・スマホ幅の画面)。Orca は stub、state は一時領域。値は全部作り物。
-# 実行: bash test/orca-notice.test.sh   (bun / uv / playwright の chromium が要る)
+# 実行: bash test/orca-notice.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> でスマホ 1 列の閉じた時・開いた時・許可待ちがある時の画面を png に残す)
 # 対照: RMV_SERVER=<旧 server.ts> で server の項目、RMV_DIR=<旧 index.html を置いた dir> で画面の項目が落ちる
 set -eu
 A="${RMV_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
@@ -10,6 +10,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 root = Path(sys.argv[1]); server = os.environ.get("RMV_SERVER", str(root / "server.ts"))
 n = fail = 0
+shots = os.environ.get("SHOTS")
 def check(label, ok, got=""):
     global n, fail
     n += 1; fail += not ok
@@ -212,6 +213,10 @@ else: ok({"terminals": f["terminals"]})
         ANDROID = "Mozilla/5.0 (Android 16; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0"
         J = """() => Object.fromEntries(['#tstat [data-note]', '#tstat [data-more]', '#tstat [data-s]', '#cform', '#ctext', '#cact button', '#cact select', '#cbar > *', '#chead', '#ctoggle', '#cchips .chip', '#cmedia', '#dock > *']
           .flatMap((q) => [...document.querySelectorAll(q)].map((e, i) => [q + i, e])).filter(([, e]) => e.checkVisibility()).map(([k, e]) => { const b = e.getBoundingClientRect(); return [k, [b.left, b.top, b.right, b.bottom]]; }))"""
+        CLOSED = """(() => { const v = (q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility()), h = (q) => document.querySelector(q).getBoundingClientRect().height, cs = getComputedStyle(document.querySelector('#chat'));
+          return { notes: v('#tstat .note').length, perms: v('#tstat .trow.perm').length, tstat: document.querySelector('#tstat').checkVisibility(), gap: Math.round(h('#chat') - h('#dock') - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.borderTopWidth)), wait: +(document.querySelector('#dwait').textContent.match(/待ち\\s*(\\d+)/)?.[1] ?? 0), closed: document.body.classList.contains('chat-closed') }; })()"""
+        def openp(): # スマホ 1 列で下の欄が閉じていたら、帯の送り先を押して開く (知らせの行は開いている間だけ出る)
+            if g.evaluate("document.documentElement.classList.contains('mob') && !document.documentElement.classList.contains('split') && document.body.classList.contains('chat-closed')"): g.locator("#chead").click(timeout=2000); g.wait_for_timeout(300)
         def moved(a, b): return [(k, a.get(k), b.get(k)) for k in sorted(a.keys() | b.keys()) if k not in a or k not in b or max(abs(x - y) for x, y in zip(a[k], b[k])) > 1]
         def scene(pin=True):
             """作り物の場面: 開いている会話 2 つ + 閉じた usher の会話、Manager の判断待ち 1・完了 1"""
@@ -241,18 +246,26 @@ else: ok({"terminals": f["terminals"]})
                 def until(js, sec=8): # 画面は 2 秒ごとに読む
                     try: g.wait_for_function(js, timeout=sec * 1000); return True
                     except Exception: return False
-                def tap(k): # k 番の item の行を押す
+                def tap(k): # k 番の item の行を押す (スマホ 1 列は下の欄を開いてから)
+                    openp()
                     try: g.locator(f'[data-note="botitem-{UID(k)}"]').click(timeout=2000); g.wait_for_timeout(500); return True
                     except Exception: return False
                 has = lambda t: f"document.querySelector('#reply').innerText.includes({json.dumps(t)})"
                 row = lambda k: f"""document.querySelector('[data-note="botitem-{UID(k)}"]')"""
                 off = lambda: g.evaluate("[csend.disabled, ctext.disabled, document.querySelector('#cattach').disabled, [...document.querySelectorAll('#cact .q, #cact .cpick')].every((e) => e.disabled), document.querySelectorAll('#reply [data-pin]').length === 0]")
                 g.goto(url); until(has("表示中の返事"))
-                one = mob and w < 720 # スマホ 1 列は知らせを 1 行に畳む。開いてから下の項目を見る
+                one = mob and w < 720 # スマホ 1 列は知らせを 1 行に畳み、下の欄を閉じている間は出さない。欄を開いてから下の項目を見る
                 if one:
                     ok = until("document.querySelector('#tstat [data-more]')?.textContent.includes('Bot の知らせ 2 件') && !document.querySelector('[data-note]')", 12)
-                    check(at + "スマホ 1 列は知らせを『Bot の知らせ 2 件』の 1 行に畳む", ok, g.evaluate("document.querySelector('#tstat').innerText"))
+                    check(at + "スマホ 1 列は知らせを『Bot の知らせ 2 件』の 1 行に畳む", ok, g.evaluate("document.querySelector('#tstat').textContent"))
+                    d = g.evaluate(CLOSED)
+                    check(at + "下の欄を閉じている間は知らせの行を出さず、下は帯だけ (隙間も残さない)、帯の『待ち』に未読の 2 件が入ったまま", d["notes"] == 0 and not d["tstat"] and d["gap"] <= 1 and d["wait"] >= 2, d)
+                    if shots: g.screenshot(path=f"{shots}/1-closed.png")
+                    openp(); ok = until("document.querySelector('#tstat [data-more]')?.checkVisibility()", 4)
+                    check(at + "下の欄を開くと『Bot の知らせ 2 件』の行が出る", ok, g.evaluate(CLOSED))
+                    if shots: g.screenshot(path=f"{shots}/2-open.png")
                     g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400)
+                    if shots: g.screenshot(path=f"{shots}/3-open-all.png")
                 ok = until(f"!!{row(21)} && !!{row(22)}", 12)
                 check(at + "usher の会話が閉じていても、判断待ちと完了の行が出る", ok and not next((e for e in rows() if e["repo"] == "usher"), {"live": True})["live"], ok)
                 if not ok: c.close(); continue
@@ -292,6 +305,7 @@ else: ok({"terminals": f["terminals"]})
                 check(at + "閉じると完了の行が消え、見ていた前の返事に戻る", ok and text() == old, text()[:80])
                 # 3 件を超えた時
                 for k in range(31, 45): reply(690 + k, CHAT(k), f"返事 {k}"); item(k, "needs_you" if k % 2 else "done", 700 + k, CHAT(k), question=f"問い {k}", title=f"sample: 知らせの {k} 番目の題はこのくらいの長さで 2 行に折り返す")
+                openp()
                 if one and until("document.querySelector('[data-more]')?.textContent.includes('畳む')", 12): g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400) # 開いたままなので畳んだ形に戻す
                 shown, more = (0, "Bot の知らせ 14 件") if one else (3, "ほか 11 件")
                 ok = until(f"document.querySelectorAll('[data-note]').length === {shown} && document.querySelector('[data-more]')?.textContent.includes('{more}')", 12)
@@ -300,9 +314,10 @@ else: ok({"terminals": f["terminals"]})
                 keep = [k for k in a if k.startswith(("#tstat [data-more]", "#cform", "#csend", "#dock", "#chead"))]
                 inview = g.evaluate("(() => { const b = document.querySelector('[data-more]').getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!e?.closest('[data-more]') && b.bottom <= innerHeight; })()")
                 check(at + "『ほか』を押すと全部出て、ボタンと送信欄・帯は動かない", sum("data-note" in k for k in z) == 14 and not (m := moved({k: a[k] for k in keep}, {k: z.get(k, [0] * 4) for k in keep})) and inview, (len(z), m[:3], inview))
-                if mob: check(at + "全部出しても返事と帯が画面に残る", g.evaluate("document.querySelector('main').getBoundingClientRect().height") > 200 and g.evaluate("[...document.querySelectorAll('#dock > *, #csend')].filter((e) => e.checkVisibility()).every((e) => e.getBoundingClientRect().bottom <= innerHeight)"))
+                if mob: check(at + "全部出しても返事と帯が画面に残る", (mh := g.evaluate("document.querySelector('main').getBoundingClientRect().height")) > 200 and g.evaluate("[...document.querySelectorAll('#dock > *, #csend')].filter((e) => e.checkVisibility()).every((e) => e.getBoundingClientRect().bottom <= innerHeight)"), mh)
+                if one and shots: g.screenshot(path=f"{shots}/5-open-14.png")
                 g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400); check(at + f"もう一度押すと {shown} 件に戻る", g.evaluate("document.querySelectorAll('[data-note]').length") == shown)
-                if w != 360: # 1 列のスマホは畳んでも行が見えるので、枠は PC だけ
+                if w != 360: # 1 列のスマホは帯の『待ち N』で知らせるので、枠は PC だけ
                     g.locator("#ctoggle").evaluate("e => e.click()"); g.wait_for_timeout(300); sh = g.evaluate("getComputedStyle(document.querySelector('#ctoggle')).boxShadow")
                     check(at + ("右の列を畳むと ◀ に黄色の枠が付く" if not mob else "スマホの ▼ には枠が付かない"), ("229, 165, 10" in sh) == (not mob), sh)
                 check(at + "画面のエラーなし", errs == [], errs[:3]); c.close()
@@ -311,7 +326,7 @@ else: ok({"terminals": f["terminals"]})
                     scene(); c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); g = c.new_page(); g.route("**/send", lambda r: r.fulfill(status=200, body="{}")); g.goto(url)
                     try:
                         g.wait_for_function(has("表示中の返事"), timeout=8000)
-                        if one: g.wait_for_selector("[data-more]", timeout=12000); g.locator("[data-more]").click(timeout=2000)
+                        if one: g.wait_for_selector("[data-more]", state="attached", timeout=12000); openp(); g.locator("[data-more]").click(timeout=2000)
                         g.wait_for_selector("[data-note]", timeout=12000); g.locator("#reply [data-pin]").first.click(); g.wait_for_timeout(500); g.keyboard.type("ここを直して"); g.wait_for_timeout(300)
                         tap(21); ok = until(has("色はどちらにしますか")); say(-1, sid, "sample", "1\\. 開いている間の新着です。", term); g.wait_for_timeout(4500); tap(21); g.wait_for_timeout(3000)
                         left = g.evaluate("[...document.querySelectorAll('textarea')].filter((e) => e.checkVisibility() && e.value).map((e) => e.value)")
@@ -351,6 +366,16 @@ else: ok({"terminals": f["terminals"]})
                 check("許可を断られた時 (409) は理由が出て、行は元の濃さの『許可』に戻り、押し直せる", s4 == ["許可y", False, False, False] and msg == "端末で先に答えてあります" and len(ng) == 2, (s4, msg, len(ng)))
             except Exception as e: check("許可を押した後の出し方", False, repr(e))
             c.close(); (state / "perm/term_b.json").unlink()
+            # スマホ 1 列で下の欄を閉じている時: 許可待ちの行は残し、知らせの行だけ出さない
+            scene(); perm_file("perm5"); c = b.new_context(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True); g = c.new_page(); g.goto(url)
+            try:
+                g.wait_for_selector("[data-approve]", timeout=12000); g.wait_for_selector("[data-more]", state="attached", timeout=12000); g.wait_for_timeout(300); d = g.evaluate(CLOSED)
+                if shots: g.screenshot(path=f"{shots}/4-closed-perm.png")
+                check("スマホ 1 列で閉じている時、許可待ちの行は帯の上に残り、知らせの行は出ない", d["closed"] and d["perms"] == 1 and d["notes"] == 0 and d["tstat"], d)
+                openp(); d = g.evaluate(CLOSED)
+                check("スマホ 1 列で開くと、許可待ちの行と知らせの行が両方出る", d["perms"] == 1 and d["notes"] == 1, d)
+            except Exception as e: check("スマホ 1 列で閉じている時の許可待ちの行", False, repr(e))
+            c.close(); (state / "perm/term_b.json").unlink()
             # 送れない返事 (Orca の外) を見ている時: 理由の行が消えて下の行が動かない
             scene(); say(1, "dddddddd", "sample-out", "1\\. 端末の外の返事です。"); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); g.goto(url)
             try:
@@ -370,8 +395,8 @@ else: ok({"terminals": f["terminals"]})
                     g.goto(url + (f"/?s={s}" if s else "/"))
                     if pin is not None: g.evaluate(f"localStorage.setItem('rmx.chat.pin', JSON.stringify({json.dumps({'': pin} if pin else {})}))"); g.reload() # 送り先の固定 ("" = 外す)
                     js = "[...document.querySelectorAll('#tstat [data-note]')].map((e) => e.dataset.note)"
-                    if mob: # スマホ 1 列は畳んだ 1 行を開く
-                        try: g.wait_for_selector("#tstat [data-more]", timeout=15000); g.locator("#tstat [data-more]").click(timeout=2000)
+                    if mob: # スマホ 1 列は下の欄を開き、畳んだ 1 行を開く
+                        try: g.wait_for_selector("#tstat [data-more]", state="attached", timeout=15000); g.locator("#chead").click(timeout=2000); g.locator("#tstat [data-more]").click(timeout=2000)
                         except Exception: pass
                     try: g.wait_for_function(f"(() => {{ const n = {js}; return {json.dumps(sorted(NUM_INV[k] for k in want))}.every((x) => n.includes(x)); }})()", timeout=15000); g.wait_for_timeout(2500)
                     except Exception: pass
