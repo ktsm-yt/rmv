@@ -183,6 +183,37 @@ N0="$(wc -l < "$HLOG")"
 check "POST /side/send: 端末が替わった pane には送らない" "$(post /side/send "{\"parent\":\"$P\",\"n\":1,\"text\":\"x\"}")" 409
 check "POST /side/close: 端末が替わった pane の枝" "$(post /side/close "{\"parent\":\"$P\",\"n\":1}")" 200
 check "close: 端末が替わった pane には何も送らず閉じない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'send-text|send-keys|tab close') $(python3 -c 'import json,sys; print(sys.argv[2] in json.load(open(sys.argv[1]))["panes"])' "$HS" "$BP")" "0 True"
+# 枝の中で前からある会話 (R) を /resume した: R を枝の sid にせず (side-sids.txt に足さない)、× の後も一覧に出る
+R=d0000000-0000-4000-8000-000000000001
+rec 20261129-100400-resumed "$R" wT:p9 wT:t9
+post /side/open "{\"name\":\"$MAIN\"}" > /dev/null; side $MAIN 'd["branches"][0]["state"]' > /dev/null
+read -r BP BT < <(python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))[sys.argv[2]][0]; print(b["pane"], b["tab"])' "$STATE/side.json" "$P")
+sleep 1.1
+rec 20261129-100410-fork "e0000000-0000-4000-8000-000000000001" "$BP" "$BT"
+side $MAIN 'd["branches"][0]["sid"]' > /dev/null
+sleep 1.1
+rec 20261129-100420-resumed "$R" "$BP" "$BT"
+check "GET /side: 枝の中で /resume → gone と理由" "$(side $MAIN '[(b["state"], b["why"]) for b in d["branches"]]')" "[('gone', 'pane で別の会話が開かれた')]"
+check "/resume した会話を枝の sid にしない (一覧に前の記録と枝の pane の記録)" "$(grep -c "$R" "$STATE/side-sids.txt") $(lst | grep -o -E '1004[02]0-resumed' | wc -l | tr -d ' ')" "0 2"
+post /side/close "{\"parent\":\"$P\",\"n\":1}" > /dev/null
+check "× の後も /resume した会話は一覧に出る" "$(lst | grep -o -E '1004[02]0-resumed' | wc -l | tr -d ' ')" 2
+# × を押さずに残した止まった枝 (gone、lost なし) の pane 番号を、herdr の起こし直しでほかの会話 (V) が使う: × の前から一覧に出る
+V=f0000000-0000-4000-8000-000000000001
+post /side/open "{\"name\":\"$MAIN\"}" > /dev/null; side $MAIN 'd["branches"][0]["state"]' > /dev/null
+read -r BP BT < <(python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))[sys.argv[2]][0]; print(b["pane"], b["tab"])' "$STATE/side.json" "$P")
+sleep 1.1
+rec 20261129-100500-fork "e0000000-0000-4000-8000-000000000002" "$BP" "$BT"
+side $MAIN 'd["branches"][0]["sid"]' > /dev/null
+python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"][sys.argv[2]]["agent"]=None; json.dump(s,open(sys.argv[1],"w"))' "$HS" "$BP"
+check "GET /side: Claude が終わった枝 → gone (lost なし)" "$(side $MAIN '[(b["state"], b["why"], b.get("lost")) for b in d["branches"]]')" "[('gone', 'Claude が終わった', None)]"
+python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"][sys.argv[2]].update(agent="claude", term="term-reused"); json.dump(s,open(sys.argv[1],"w"))' "$HS" "$BP"
+sleep 1.1
+rec 20261129-100510-reused "$V" "$BP" "$BT"
+side $MAIN 'd["branches"][0]["state"]' > /dev/null
+check "× の前: 止まった枝の pane 番号を使う会話は一覧に出て、止まった枝の返事は隠れたまま" "$(lst | grep -c 100510-reused) $(lst | grep -c 100500-fork) $(grep -c "$V" "$STATE/side-sids.txt")" "1 0 0"
+N0="$(wc -l < "$HLOG")"
+post /side/close "{\"parent\":\"$P\",\"n\":1}" > /dev/null
+check "close: 番号を使い回された止まった枝には何も送らず閉じない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'send-text|send-keys|tab close') $(side $MAIN 'len(d["all"])')" "0 0"
 # 起動の途中 (tab を作った後、記録を書き戻す前) で rmv が落ちた: 起き直した後もその tab が記録にあり、× で閉じられる
 echo '{"sideCommand":"fakeclaude SLOW {session}"}' > "$STATE/config.json"
 kill $SPID; wait $SPID 2>/dev/null; start
