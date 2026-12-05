@@ -48,11 +48,14 @@ def main():
         return
     frag = fragment()
     handle, herdr_pane, herdr_socket = frag.terminal_ids(data.get("session_id"))
-    key = frag.session_key(handle, herdr_pane, data.get("session_id"), herdr_socket)
-    if not (handle or herdr_pane) or not key or not frag.is_interactive():
-        return  # Orca 外かつ herdr 外 (送り先の端末が無い) は一覧に出せても送れないので置かない
+    rex_block, rex_server = frag.rex_ids(handle, herdr_pane, data.get("session_id"), data.get("transcript_path"))
+    key = frag.session_key(handle, herdr_pane, data.get("session_id"), herdr_socket, rex_block)
+    if not (handle or herdr_pane or rex_block) or not key or not frag.is_interactive():
+        return  # Orca の端末・herdr の pane・Rex の block のどれも無い (送り先が無い) 会話は一覧に出せても送れないので置かない
     rec = {"prompt": "", "waiting": True, "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
            "session_id": data.get("session_id"), "cwd": data.get("cwd"), "terminal": handle, "herdr_pane": herdr_pane, "herdr_socket": herdr_socket}
+    if rex_block:  # Rex の時だけ足す (prompt-state.py と同じ)
+        rec.update(rex_block=rex_block, rex_server=rex_server)
     os.makedirs(PROMPT, exist_ok=True)
     path = os.path.join(PROMPT, key + ".json")
     with open(path + ".tmp", "w", encoding="utf-8") as f:

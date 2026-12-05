@@ -1,0 +1,327 @@
+#!/usr/bin/env bash
+# Rex (端末アプリ) の block で動く会話: hook が送り先 (REX_BLOCK・REX_SERVER) を記録し、/send が rex CLI でその block へ打ち込む。
+# 同じ block で開き直した別の会話・閉じた block・shell に戻った block へは打たない (409)。目印の無い会話は今と同じ応答。
+# rex・ps・orca・herdr は偽物。RMV_SERVER / RMV_HOOKS で旧版を指定すると対照試験になる
+set -eu
+A="$(cd "$(dirname "$0")/.." && pwd)"
+python3 - "$A" <<'PY'
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+root = Path(sys.argv[1])
+server = os.environ.get("RMV_SERVER", str(root / "server.ts"))
+hooks = Path(os.environ.get("RMV_HOOKS", str(root / "hooks")))
+UUID_A, UUID_B = "01a2aaaa-0000-7000-8000-00000000000a", "01a2bbbb-0000-7000-8000-00000000000b"
+BLOCK_A, BLOCK_B = f"block:{UUID_A}", f"block:{UUID_B}"
+REX_SOCK = "unix:///tmp/rex-test/server.sock"
+SID_A, SID_NEW = "aaaaaaaa-1111-4111-8111-111111111111", "cccccccc-3333-4333-8333-333333333333"
+SID_PLAIN = "dddddddd-4444-4444-8444-444444444444"
+fails, cases = 0, 0
+
+
+def check(name, ok, detail=""):
+    global fails, cases
+    cases += 1
+    if not ok:
+        fails += 1
+    print(("ok   " if ok else "FAIL ") + name + ("" if ok else f" ({detail})"), flush=True)
+
+
+with tempfile.TemporaryDirectory(prefix="rmv-rex-") as tmp:
+    tmp = Path(tmp)
+    state, sessions, blocks, draft = tmp / "state", tmp / "sessions", tmp / "blocks", tmp / "draft"
+    for d in (state / "history", state / "prompt", state / "perm", sessions, blocks, draft):
+        d.mkdir(parents=True)
+    rexlog, orcalog, herdrlog = tmp / "rex.log", tmp / "orca.log", tmp / "herdr.log"
+
+    # 偽 rex: 呼ばれた引数と標準入力を rex.log に 1 行ずつ。block の process は blocks/<block>.json (無ければ exit 3)。
+    # 入力欄は draft/<block>: send で足し、enter で空 (stuck の印があれば残す)、ctrl+u backspace で空、ctrl+v で [Image #N]。capture はその欄を罫線 2 本で囲んで返す (capture-fail の印で exit 1)
+    (tmp / "rex").write_text(f"#!{sys.executable}\n" + r'''
+import json, sys
+from pathlib import Path
+d = Path(__file__).parent
+argv = sys.argv[1:]
+stdin = sys.stdin.read() if "send" in argv and "send-key" not in argv else None
+with open(d / "rex.log", "a") as f:
+    f.write(json.dumps({"args": argv, "stdin": stdin}, ensure_ascii=False) + "\n")
+block = argv[argv.index("-b") + 1] if "-b" in argv else ""
+fb, fd = d / "blocks" / (block + ".json"), d / "draft" / block
+if not fb.exists():
+    print(f"Error: block {block} not found", file=sys.stderr); sys.exit(3)
+cur = fd.read_text() if fd.exists() else ""
+if "block" in argv and "process" in argv:
+    print(fb.read_text()); sys.exit(0)
+if "capture" in argv:
+    if (d / "capture-fail").exists(): print("Error: capture failed", file=sys.stderr); sys.exit(1)
+    lines = cur.split("\n")
+    print("\x1b[2m前の返事\x1b[0m\n" + "─" * 40 + "\n" + "\n".join(("❯ " if i == 0 else "  ") + l for i, l in enumerate(lines)) + "\n" + "─" * 40 + "\n  ● Haiku · \x1b[2mstatus\x1b[0m")
+    sys.exit(0)
+if "send-key" in argv:
+    keys = argv[argv.index("send-key") + 1:argv.index("-b")]
+    if keys == ["enter"] and not (d / "stuck").exists(): cur = ""
+    elif keys == ["ctrl+u", "backspace"]: cur = ""
+    elif keys == ["ctrl+v"]: cur += f"[Image #{cur.count('[Image') + 1}]"
+elif "send" in argv:
+    cur += stdin
+fd.write_text(cur)
+''')
+    # 偽 ps: -axo (対話 Claude の一覧) は ps-all の中身。-p <pid> は ps/<pid> の中身 (無ければ exit 1)
+    (tmp / "ps").write_text(f"#!{sys.executable}\n" + r'''
+import sys
+from pathlib import Path
+d = Path(__file__).parent
+a = sys.argv[1:]
+if a[:1] == ["-axo"]:
+    p = d / "ps-all"; print(p.read_text() if p.exists() else ""); sys.exit(0)
+f = d / "psp" / a[-1]
+if not f.exists(): sys.exit(1)
+print(f.read_text())
+''')
+    (tmp / "psp").mkdir()
+    # 偽 orca: 同じフォルダ /x/repo に書ける端末 term_x がある (Rex の行の送りが resolveTerminal でここへ逸れないかを見る)。send は orca.log に残す
+    (tmp / "orca").write_text(f"#!{sys.executable}\n" + r'''
+import json, sys
+from pathlib import Path
+d = Path(__file__).parent
+a = sys.argv[1:]
+with open(d / "orca.log", "a") as f: f.write(json.dumps(a) + "\n")
+if a[:2] == ["terminal", "list"]: print(json.dumps({"result": {"terminals": [{"handle": "term_x", "connected": True, "writable": True, "worktreePath": "/x/repo"}]}}))
+elif a[:2] == ["worktree", "list"]: print(json.dumps({"result": {"worktrees": [{"path": "/x/repo"}]}}))
+else: print("{}")
+''')
+    # 偽 herdr: Claude の pane は無い。/new 用に、/x/repo の pane 1 つの分割と agent start だけ答える
+    (tmp / "herdr").write_text(f"#!{sys.executable}\n" + r'''
+import json, sys
+from pathlib import Path
+d = Path(__file__).parent
+a = sys.argv[1:]
+with open(d / "herdr.log", "a") as f: f.write(json.dumps(a) + "\n")
+if a[:2] == ["status", "server"]: print(json.dumps({"running": True}))
+elif a[:2] == ["pane", "list"]: print(json.dumps({"result": {"panes": [{"pane_id": "w1:p1", "cwd": "/x/repo", "focused": True, "agent": "claude"}]}}))
+elif a[:2] == ["pane", "split"]: print(json.dumps({"result": {"pane": {"pane_id": "w1:p2"}}}))
+elif a[:2] == ["agent", "list"]: print(json.dumps({"result": {"agents": []}}))
+else: print("{}")
+''')
+    for n in ("rex", "ps", "orca", "herdr"):
+        (tmp / n).chmod(0o755)
+
+    def wj(p, v):
+        Path(p).write_text(json.dumps(v, ensure_ascii=False))
+
+    def rj(p):
+        return json.loads(Path(p).read_text())
+
+    def claude_in(block, pid, sid, command="claude --model haiku"):
+        wj(blocks / f"{block}.json", {"foreground": {"pid": pid, "name": "2.1.336"}})
+        (tmp / "psp" / str(pid)).write_text(command)
+        if sid:
+            wj(sessions / f"{pid}.json", {"pid": pid, "sessionId": sid})
+
+    # 試験の外の目印 (この試験を Orca の Bot の中や Rex の中で回しても結果を変えない) を全部外す
+    base = {k: v for k, v in os.environ.items() if not k.startswith(("ORCA_", "HERDR_", "REX_", "RMV_", "RMX_", "CLAUDE_"))}
+    base.update({"HOME": str(tmp), "RMV_STATE_DIR": str(state), "RMV_SESSIONS_DIR": str(sessions), "RMV_ORCA_BOTS_DIR": str(tmp / "bots"),
+                 "RMV_HERDR_BIN": str(tmp / "herdr"), "RMV_ORCA_BIN": str(tmp / "orca"), "RMV_PS_BIN": str(tmp / "ps"), "RMV_REX_BIN": str(tmp / "rex")})
+    REX_ENV = {"REX_BLOCK": BLOCK_A, "REX_SERVER": REX_SOCK, "TERM_PROGRAM": "rex"}
+
+    def hook(name, data, extra=None):
+        subprocess.run([sys.executable, str(hooks / name)], input=json.dumps(data), text=True, env={**base, **(extra or {})}, check=True)
+
+    # ---- hook の試験 ----
+    tp = str(tmp / "projects" / "-x-repo" / f"{SID_A}.jsonl")
+    hook("session-wait.py", {"source": "startup", "session_id": SID_A, "cwd": "/x/repo", "transcript_path": tp}, REX_ENV)
+    w = state / "prompt" / f"rex_{UUID_A}.json"
+    check("hook: Rex の起動 (session-wait) を rex_<uuid> の鍵で、block と server 付きで記録する",
+          w.exists() and rj(w).get("rex_block") == BLOCK_A and rj(w).get("rex_server") == REX_SOCK and rj(w).get("waiting") is True,
+          sorted(p.name for p in (state / "prompt").iterdir()))
+    hook("prompt-state.py", {"prompt": "最初の依頼", "session_id": SID_A, "cwd": "/x/repo", "transcript_path": tp}, REX_ENV)
+    check("hook: Rex の依頼 (prompt-state) も同じ鍵で記録する", w.exists() and rj(w).get("prompt") == "最初の依頼" and rj(w).get("rex_block") == BLOCK_A, w.exists() and rj(w))
+    hook("stop-to-fragment.py", {"hook_event_name": "Stop", "session_id": SID_A, "cwd": "/x/repo", "transcript_path": tp, "last_assistant_message": "Rex の返事"}, REX_ENV)
+    metas = [rj(p) for p in (state / "history").glob("*.json")]
+    m = metas[0] if len(metas) == 1 else {}
+    check("hook: Rex の返事 (Stop) を history に rex_block・rex_server 付きで記録し、依頼文を載せて消す",
+          m.get("rex_block") == BLOCK_A and m.get("rex_server") == REX_SOCK and m.get("terminal") is None and m.get("prompt") == "最初の依頼" and not w.exists(), metas)
+    reply = next((state / "history").glob("*.md")).name
+
+    hook("prompt-state.py", {"prompt": "herdr の依頼", "session_id": "h", "cwd": "/x/repo"}, {**REX_ENV, "HERDR_ENV": "1", "HERDR_PANE_ID": "w9:p1"})
+    hp = state / "prompt" / "herdr__w9-p1.json"
+    check("hook: Rex の中で動く herdr の pane は今と同じ herdr の鍵 (rex の欄なし)", hp.exists() and "rex_block" not in rj(hp), sorted(p.name for p in (state / "prompt").iterdir()))
+    hp.unlink()
+
+    bot_home = tmp / "bots" / "manager"
+    bot_home.mkdir(parents=True)
+    wj(bot_home / "bot.json", {"id": "b07613b6-c790-414d-a5aa-bcac0be2e6d0", "name": "Manager"})
+    bot_tp = str(tmp / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(bot_home)) / "bot.jsonl")
+    bot_env = {**REX_ENV, "ORCA_STRUCTURED_SESSION": "1", "ORCA_AGENT_SESSION_ID": "bb9bd976-9668-4632-8f52-1c0b1c662c2c"}
+    hook("prompt-state.py", {"prompt": "Bot への依頼", "session_id": "botsid", "cwd": "/x", "transcript_path": bot_tp}, bot_env)
+    hook("stop-to-fragment.py", {"hook_event_name": "Stop", "session_id": "botsid", "cwd": "/x", "transcript_path": bot_tp, "last_assistant_message": "Bot の返事"}, bot_env)
+    bots = [rj(p) for p in (state / "history").glob("*-bot.json")]
+    check("hook: REX_BLOCK を継いだ Orca の Bot は今と同じ Bot の記録 (-bot.md、rex の欄なし、依頼の鍵は session_id)",
+          len(bots) == 1 and "rex_block" not in bots[0] and bots[0].get("prompt") == "Bot への依頼" and not (state / "prompt" / f"rex_{UUID_A}.json").exists(),
+          [bots, sorted(p.name for p in (state / "prompt").iterdir())])
+    for p in (state / "history").glob("*-bot.*"):
+        p.unlink()
+
+    wj(sessions / "bg.json", {"sessionId": "bgsid", "kind": "bg"})
+    hook("stop-to-fragment.py", {"hook_event_name": "Stop", "session_id": "bgsid", "cwd": "/x/repo", "last_assistant_message": "bg の返事"}, REX_ENV)
+    check("hook: Rex の中の claude --bg は今までどおり記録しない", len(list((state / "history").glob("*.json"))) == 1)
+    (sessions / "bg.json").unlink()
+
+    hook("stop-to-fragment.py", {"hook_event_name": "Stop", "session_id": SID_PLAIN, "cwd": "/x/repo", "last_assistant_message": "目印なしの返事"})
+    hook("prompt-state.py", {"prompt": "目印なしの依頼", "session_id": SID_PLAIN, "cwd": "/x/repo"})
+    plain = state / "prompt" / f"{SID_PLAIN}.json"
+    check("目印なし: 返事は記録せず、依頼は今と同じ session_id の鍵 (rex の欄なし)",
+          len(list((state / "history").glob("*.json"))) == 1 and plain.exists() and "rex_block" not in rj(plain), sorted(p.name for p in (state / "prompt").iterdir()))
+
+    # ---- server の試験 ----
+    claude_in(BLOCK_A, 4242, SID_A)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+    own = f"http://127.0.0.1:{port}"
+    srv = subprocess.Popen(["bun", "run", server], env={**base, "RMV_PORT": str(port), "RMV_LIVE_TTL_MS": "0", "RMV_ENTER_WAIT_MS": "300", "RMV_EXT_ORIGINS": "http://ext.test"},
+                           stdout=open(tmp / "server.log", "w"), stderr=subprocess.STDOUT)
+    try:
+        for _ in range(100):
+            try:
+                urlopen(f"{own}/history", timeout=1); break
+            except Exception:
+                time.sleep(0.1)
+
+        def post(path, body, origin=own):
+            req = Request(f"{own}{path}", data=json.dumps(body).encode(), method="POST", headers={"origin": origin, "content-type": "application/json"})
+            try:
+                with urlopen(req, timeout=20) as r:
+                    return r.status, r.read().decode()
+            except HTTPError as e:
+                return e.code, e.read().decode()
+
+        def row(name):
+            return next((e for e in json.loads(urlopen(f"{own}/history", timeout=10).read()) if e["name"] == name), None)
+
+        def calls():
+            return [json.loads(l) for l in rexlog.read_text().splitlines()] if rexlog.exists() else []
+
+        def sends(cs):
+            return [c for c in cs if "send" in c["args"] or "send-key" in c["args"]]
+
+        r = row(reply)
+        check("a. Rex の行は /history で terminal true・live true、鍵は hook と同じ rex_<uuid>",
+              r is not None and r["terminal"] is True and r["live"] is True and r["session"] == f"rex_{UUID_A}" and r["can"]["send"] is True, r)
+
+        rexlog.write_text("")
+        st, body = post("/send", {"name": reply, "text": "赤ペンの本文", "focus": False})
+        cs = calls()
+        sc = sends(cs)
+        check("b. /send は rex send (本文は標準入力) → send-key enter の順に打つ", st == 200 and [c["args"][c["args"].index("-b") - 1] if "send-key" in c["args"] else "send" for c in sc] == ["send", "enter"] and sc[0]["stdin"] == "赤ペンの本文", [st, body, sc])
+        check("b. rex の呼び出しは全部 -b <block>・--autostart=false・-S <server> 付き",
+              cs and all(c["args"][c["args"].index("-b") + 1] == BLOCK_A and "--autostart=false" in c["args"] and c["args"][c["args"].index("-S") + 1] == REX_SOCK for c in cs), cs)
+        check("i. 同じフォルダに書ける Orca の端末があっても、Rex の行の送りは Orca に打たない",
+              not any(json.loads(l)[:2] == ["terminal", "send"] for l in (orcalog.read_text().splitlines() if orcalog.exists() else [])))
+
+        rexlog.write_text("")
+        st, _ = post("/send", {"name": reply, "text": "-h 先頭がハイフン\n二行目\n三行目", "focus": False})
+        sc = sends(calls())
+        check("g. 先頭が -h の複数行の本文は標準入力にそのまま渡り、引数に出ない",
+              st == 200 and sc and sc[0]["stdin"] == "-h 先頭がハイフン\n二行目\n三行目" and not any("-h" in c["args"] for c in sc), sc)
+
+        rexlog.write_text("")
+        st, _ = post("/send", {"name": reply, "text": "数字", "focus": False, "reset": True})
+        sc = sends(calls())
+        check("数字キー (reset) は ctrl+u backspace で欄を空にしてから打つ", st == 200 and sc and sc[0]["args"][sc[0]["args"].index("send-key") + 1:sc[0]["args"].index("-b")] == ["ctrl+u", "backspace"], sc)
+
+        (tmp / "stuck").write_text("")
+        rexlog.write_text("")
+        st, _ = post("/send", {"name": reply, "text": "Enter が効かない", "focus": False})
+        enters = [c for c in calls() if "send-key" in c["args"] and "enter" in c["args"]]
+        check("k. 送った後も欄に本文が残る時は Enter を 1 回だけ打ち直す (計 2 回)", st == 200 and len(enters) == 2, [st, len(enters)])
+        (tmp / "stuck").unlink(); (draft / BLOCK_A).write_text("")
+        (tmp / "capture-fail").write_text("")
+        rexlog.write_text("")
+        st, body = post("/send", {"name": reply, "text": "読めない", "focus": False})
+        check("k. 入力欄が読めない (capture が exit 1) 時は打たずに 409", st == 409 and not sends(calls()), [st, body])
+        (tmp / "capture-fail").unlink()
+
+        wj(sessions / "4242.json", {"pid": 4242, "sessionId": SID_NEW})
+        rexlog.write_text("")
+        st, body = post("/send", {"name": reply, "text": "古い会話へ", "focus": False})
+        check("c. 同じ block の Claude の今の会話が違う (/clear の後) → 409 で打たない", st == 409 and "別の会話" in body and not sends(calls()), [st, body])
+        wj(sessions / "4242.json", {"pid": 4242, "sessionId": SID_A})
+
+        for wf in ("permission prompt", None):  # 許可待ち・質問の答え待ち (waitingFor が無い形も)
+            wj(sessions / "4242.json", {"pid": 4242, "sessionId": SID_A, "status": "waiting", **({"waitingFor": wf} if wf else {})})
+            rexlog.write_text("")
+            st, body = post("/send", {"name": reply, "text": "1", "focus": False})
+            check(f"許可待ち: 同じ会話でも pid の記録が waiting ({wf}) なら 409 で、send も send-key も出ない", st == 409 and "permission pending" in body and not sends(calls()), [st, body, calls()])
+        wj(sessions / "4242.json", {"pid": 4242, "sessionId": SID_A})
+
+        claude_in(BLOCK_A, 5555, None, "-zsh")
+        rexlog.write_text("")
+        st, body = post("/send", {"name": reply, "text": "shell へ", "focus": False})
+        r = row(reply)
+        check("e. block の前面が shell (Claude の記録が無い) → 409 で打たない、live false", st == 409 and not sends(calls()) and r["live"] is False, [st, body, r and r["live"]])
+        claude_in(BLOCK_A, 6666, SID_A, "zsh -c claude")
+        st, body = post("/send", {"name": reply, "text": "pid の使い回し", "focus": False})
+        check("e. 前面の pid に記録があっても、ps の command が claude でなければ打たない", st == 409 and not sends(calls()), [st, body])
+        claude_in(BLOCK_A, 4242, SID_A)
+
+        (blocks / f"{BLOCK_A}.json").rename(tmp / "a.bak")
+        rexlog.write_text("")
+        st, body = post("/send", {"name": reply, "text": "閉じた block へ", "focus": False})
+        r = row(reply)
+        check("d. block が無い (exit 3) → 409 で打たない、/history の live が false", st == 409 and not sends(calls()) and r["live"] is False, [st, body, r and r["live"]])
+        (tmp / "a.bak").rename(blocks / f"{BLOCK_A}.json")
+
+        nosid = "20261204T040000000-nosid000"
+        wj(state / "history" / f"{nosid}.json", {"cwd": "/x/repo", "ts": "2026-12-04T04:00:00+09:00", "session_id": "", "terminal": None, "herdr_pane": None, "rex_block": BLOCK_B, "rex_server": None})
+        (state / "history" / f"{nosid}.md").write_text("会話 ID の無い返事")
+        claude_in(BLOCK_B, 7777, SID_A)
+        rexlog.write_text("")
+        st, body = post("/send", {"name": f"{nosid}.md", "text": "ID なし", "focus": False})
+        check("f. 記録に会話 ID が無い → 409 で打たない", st == 409 and not sends(calls()), [st, body])
+        rexlog.write_text("")
+        r = row(f"{nosid}.md")
+        check("f. rex_server が無い記録は -S を付けずに呼ぶ (生死を聞く呼び出し)", r["live"] is True and calls() and all("-S" not in c["args"] and BLOCK_B in c["args"] for c in calls() if BLOCK_B in c["args"]) and any(BLOCK_B in c["args"] for c in calls()), [r, calls()])
+
+        bad = "20261204T040100000-badserv0"
+        wj(state / "history" / f"{bad}.json", {"cwd": "/x/repo", "ts": "2026-12-04T04:01:00+09:00", "session_id": SID_A, "terminal": None, "herdr_pane": None, "rex_block": BLOCK_A, "rex_server": "tcp://evil"})
+        (state / "history" / f"{bad}.md").write_text("形の違う server")
+        r = row(f"{bad}.md")
+        st, body = post("/send", {"name": f"{bad}.md", "text": "x", "focus": False})
+        check("rex_server が unix:// でない記録は Rex の行にしない (terminal false・送ると今と同じ 409)", r["terminal"] is False and st == 409 and "entry has no terminal" in body, [r, st, body])
+
+        (tmp / "ps-all").write_text("4242 claude --model haiku\n")
+        (tmp / "psp" / "4242").write_text("claude --model haiku")
+        rexlog.write_text("")
+        st1, b1 = post("/ext/deliver", {"sid": SID_A, "ticket": "20261205-040000-000000"}, origin="http://ext.test")
+        st2, b2 = post("/switch", {"name": reply, "cmd": "model", "value": "haiku"})
+        check("j. Rex の行への /ext/deliver と /switch は 409 で、rex に何も打たない", st1 == 409 and st2 == 409 and not sends(calls()), [st1, b1, st2, b2, sends(calls())])
+        ses = json.loads(urlopen(f"{own}/sessions", timeout=10).read())
+        rs = [x for x in ses if x["session"] == f"rex_{UUID_A}"]
+        check("/sessions の Rex の行は deliverable false (外部ツールに打てない宛先を見せない)", len(rs) == 1 and rs[0]["deliverable"] is False, ses)
+
+        herdrlog.write_text("")
+        st1, _ = post("/new", {"cwd": "/x/repo"})
+        plain_new = [a for a in map(json.loads, herdrlog.read_text().splitlines()) if a[:2] != ["agent", "list"]]
+        herdrlog.write_text("")
+        st2, _ = post("/new", {"cwd": "/x/repo", "near": f"rex_{UUID_A}"})
+        near_new = [a for a in map(json.loads, herdrlog.read_text().splitlines()) if a[:2] != ["agent", "list"]]
+        strip = lambda cs: [[x if not str(x).startswith("rmv-") else "rmv-*" for x in c] for c in cs]
+        check("h. Rex の行を near にした /new は、near なしと同じ所に新しい会話を開く", st1 == 200 and st2 == 200 and strip(plain_new) == strip(near_new) and plain_new, [st1, st2, plain_new, near_new])
+
+        rexlog.write_text("")
+        st, body = post("/send", {"name": f"asking-{SID_PLAIN}.md", "text": "目印なしへ", "focus": False})
+        check("目印なし: 依頼の仮の行への /send は今と同じ 409 entry has no terminal", st == 409 and "entry has no terminal" in body, [st, body])
+        check("目印なし: 偽 rex は 1 回も呼ばれない", calls() == [], calls())
+    finally:
+        srv.terminate(); srv.wait()
+    print(f"checked {cases} cases ({fails} failed)")
+    sys.exit(1 if fails else 0)
+PY

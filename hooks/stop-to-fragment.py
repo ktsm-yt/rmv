@@ -5,8 +5,9 @@
                terminal = Orca 端末の ORCA_TERMINAL_HANDLE (赤ペンの送り先、Orca 外なら null。herdr だけなら herdr_pane が送り先。bg session は terminal_handle が映している端末に直す)
                herdr_pane = herdr 配下 (HERDR_ENV=1) の HERDR_PANE_ID。ある時、赤ペンは Orca でなくこの pane へ直接届く (terminal は herdr 全体で共有され pane を区別できない)
                herdr_socket = その pane の HERDR_SOCKET_PATH (名前付き session は session ごとに別。herdr CLI をこの socket に向けて pane を操作する。pane 無しなら null)
+               rex_block / rex_server = Orca の端末も herdr の pane も無い時、Rex (端末アプリ) の block の REX_BLOCK / REX_SERVER (赤ペンは rex CLI でこの block へ届く。rex_ids を参照。無ければ null)
   history/<ts>-<session_id 先頭 8>.md (+ 同名 .json に同じメタ)。Bot 以外は直近 KEEP 件、Bot の返事は直近 KEEP_BOTS 件と Bot ごとに新しい KEEP_PER_BOT 件を残す
-Orca の端末も herdr の pane も無い返事は記録しない。例外は Orca の Bot の返事 (~/.orca/bots の bot.json で引ける) で、history にだけ <名前>-bot.md で書く (latest.* は触らない)
+Orca の端末も herdr の pane も Rex の block も無い返事は記録しない。例外は Orca の Bot の返事 (~/.orca/bots の bot.json で引ける) で、history にだけ <名前>-bot.md で書く (latest.* は触らない)
 SubagentStop でも同じ script を配線する: meta に agent {type, id} を足し、history にだけ書く
   (latest.* は本体の返事を subagent の報告で上書きしないため触らない)。本文は先頭 AGENT_MAX 字まで。
 本体の返事には、prompt-state.py (UserPromptSubmit) が置いた依頼文 state/prompt/<key>.json (key は session_key: herdr の pane ごと) を meta.prompt として載せ、そのファイルを消す。
@@ -204,18 +205,7 @@ def terminal_ids(session_id):
     env_pane = os.environ.get("HERDR_PANE_ID") if os.environ.get("HERDR_ENV") == "1" else None
     env = (env_handle, env_pane or None, (os.environ.get("HERDR_SOCKET_PATH") or None) if env_pane else None)
     try:
-        d = os.environ.get("RMV_SESSIONS_DIR") or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "sessions")
-        recs = []
-        for n in os.listdir(d):
-            if not n.endswith(".json"):
-                continue
-            try:
-                with open(os.path.join(d, n), encoding="utf-8") as f:
-                    rec = json.load(f)
-            except (OSError, ValueError):
-                continue  # 壊れた 1 本で他を巻き込まない
-            if isinstance(rec, dict):  # active.json は {} なので照合に掛からない
-                recs.append(rec)
+        recs = session_recs()
         me = next((r for r in recs if session_id and r.get("sessionId") == session_id), None)
         if not me or me.get("kind") != "bg" or not me.get("jobId"):
             return env
@@ -238,6 +228,48 @@ def terminal_ids(session_id):
         return env
 
 
+def session_recs():
+    """Claude Code の pid ごとの記録 (<CLAUDE_CONFIG_DIR>/sessions/*.json) の dict の一覧。読めない dir は例外 (呼ぶ側で受ける)。"""
+    d = os.environ.get("RMV_SESSIONS_DIR") or os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "sessions")
+    recs = []
+    for n in os.listdir(d):
+        if not n.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(d, n), encoding="utf-8") as f:
+                rec = json.load(f)
+        except (OSError, ValueError):
+            continue  # 壊れた 1 本で他を巻き込まない
+        if isinstance(rec, dict):  # active.json は {} なので照合に掛からない
+            recs.append(rec)
+    return recs
+
+
+REX_BLOCK = re.compile(r"block:[0-9a-f-]{36}", re.ASCII)
+
+
+def rex_ids(handle, pane, session_id, transcript_path=None):
+    """(REX_BLOCK, REX_SERVER) の組。Rex (端末アプリ) の block で動く会話の送り先。使わない時は (None, None)。
+    使うのは Orca の端末も herdr の pane も無い時だけ (REX_BLOCK は子の process に継がれるので、Rex の中の herdr・Orca はそちらが勝つ)。
+    形が違う値は使わない: block は `block:<UUID>`、server は unix:// で始まる時だけ (無ければ None で、server.ts は -S を付けずに呼ぶ)。
+    REX_BLOCK を継いでいても使わない: Orca の Bot の会話 (Bot として記録する) と、claude --bg の会話 (今までどおり記録しない)。
+    server.ts の rexOf と同じ見分け (片方だけ直さない)。REX_BIN_DIR は記録しない (server が state から読んだパスを実行しないため)"""
+    block = os.environ.get("REX_BLOCK") or ""
+    if handle or pane or not REX_BLOCK.fullmatch(block):
+        return (None, None)
+    server = os.environ.get("REX_SERVER") or None
+    if server is not None and not server.startswith("unix://"):
+        return (None, None)
+    if orca_bot(transcript_path):
+        return (None, None)
+    try:
+        if any(r.get("sessionId") == session_id and r.get("kind") == "bg" for r in session_recs()):
+            return (None, None)
+    except Exception:
+        pass  # 記録の dir が読めない時は bg と見分けられないが、対話として扱う (bg の判定は terminal_ids と同じく記録だけが頼り)
+    return (block, server)
+
+
 def terminal_handle(session_id):
     """返事・依頼文・許可待ちの key になる端末 handle (prompt-state.py / perm-state.py もこれを読み込んで使う)。
     普段は env の ORCA_TERMINAL_HANDLE。bg session (daemon の fork) は daemon を起こした端末 (閉じていることが多い) の値を継ぐので、
@@ -253,12 +285,15 @@ def herdr_session_name(sock):
     return re.sub(r"[^A-Za-z0-9_-]", "", m.group(1)) or None if m else None
 
 
-def session_key(handle, pane, session_id, sock=None):
+def session_key(handle, pane, session_id, sock=None, rex=None):
     """返事・依頼文・許可待ちの state ファイル名 = server の item.session (sessionKey in core.ts と同じ式。片方だけ直さない)。
     herdr 配下の pane は Orca 端末 handle を共有するので、pane があれば `<handle>__<pane>` にして pane ごとに分ける。
     Orca 無し (handle なし) の herdr だけの環境は handle の代わりに固定の "herdr" を置く (`herdr__<pane>`)。
     名前付き herdr session の pane は pane id が既定 session と重なるので末尾に `__<session 名>` を足す (既定 session の key は変えない)。
-    pane の ":" は "-" にし、残りの記号は捨てる (state ファイル名・URL・dataset に安全な [A-Za-z0-9_-] だけ。handle に "__" は現れない)。"""
+    pane の ":" は "-" にし、残りの記号は捨てる (state ファイル名・URL・dataset に安全な [A-Za-z0-9_-] だけ。handle に "__" は現れない)。
+    Rex の block (rex = rex_ids の block) は handle も pane も無い時だけ `rex_<block の UUID>`。"__" も "term_" も含めない (herdr・Orca の作業役の枝に入れない)。"""
+    if rex and not handle and not pane:
+        return "rex_" + re.sub(r"[^A-Za-z0-9_-]", "", str(rex).split(":", 1)[-1])
     key = re.sub(r"[^A-Za-z0-9_-]", "", handle or ("herdr" if pane else str(session_id or "")))
     if pane:
         key += "__" + re.sub(r"[^A-Za-z0-9_-]", "", str(pane).replace(":", "-"))
@@ -274,7 +309,7 @@ def bg_state(data):
     hook が走らなかった分 (強制終了) は 24 時間で掃除する。pane の使い回しは server が session_id で見分ける。"""
     sid = str(data.get("session_id") or "")
     terminal, pane, sock = terminal_ids(sid)
-    key = session_key(terminal, pane, sid, sock)
+    key = session_key(terminal, pane, sid, sock, rex_ids(terminal, pane, sid, data.get("transcript_path"))[0])
     if not key:
         return
     tasks = [{"id": t.get("id"), "type": t.get("type"), "description": str(t.get("description") or t.get("command") or "")[:120]}
@@ -331,22 +366,30 @@ def main():
             cwd = re.sub(r"/\.(harness-)?worktrees/.*$", "", cwd)
         terminal, herdr_pane, herdr_socket = terminal_ids(sid)
         bot = None
+        rex_block = rex_server = None
         if terminal is None and not herdr_pane:
             bot = orca_bot(data.get("transcript_path"))
-            if not bot or sub:
-                return
-            cwd = bot["home"]
-            name = name[:-3] + BOT_SUFFIX
+            if bot:
+                if sub:
+                    return
+                cwd = bot["home"]
+                name = name[:-3] + BOT_SUFFIX
+            else:  # Bot でなく Rex の block の会話なら Rex の行として記録する (subagent も Orca の端末の時と同じく記録する)
+                rex_block, rex_server = rex_ids(terminal, herdr_pane, sid, data.get("transcript_path"))
+                if not rex_block:
+                    return
         pane = pane_info(herdr_pane, herdr_socket)
         meta = {"cwd": cwd, "session_id": sid, "ts": now.isoformat(timespec="seconds"), "name": name,
                 "terminal": terminal, "herdr_pane": herdr_pane, "herdr_socket": herdr_socket, "herdr_label": pane["label"], "herdr_tab": pane["tab"]}
+        if rex_block:  # Rex の時だけ足す (Orca・herdr・Bot の記録の形は変えない)
+            meta.update(rex_block=rex_block, rex_server=rex_server)
         if sub:
             meta["agent"] = {"type": data.get("agent_type"), "id": data.get("agent_id")}
         else:  # 本体の返事には prompt-state.py が置いた依頼文を載せて、ファイルは消す
             title = session_title(data.get("transcript_path"))
             if title:
                 meta["session_title"] = title
-            pf = os.path.join(STATE, "prompt", session_key(terminal, herdr_pane, sid, herdr_socket) + ".json")
+            pf = os.path.join(STATE, "prompt", session_key(terminal, herdr_pane, sid, herdr_socket, rex_block) + ".json")
             if bot and text.rstrip().splitlines()[-1].strip() == "NO_REPLY":
                 os.unlink(pf)
                 return
