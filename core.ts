@@ -70,11 +70,25 @@ export function splitTopic(md: string): { topic: string; body: string } {
   return { topic, body: lines.join("\n") };
 }
 // 名前付き herdr session (`herdr --session <name>`) は pane id が既定 session と重なる (どちらも w1:p1 から)。socket が <config>/sessions/<name>/herdr.sock なら末尾に `__<name>` を足す。既定 session の key は変えない
-export function sessionKey(meta: { terminal?: unknown; session_id?: unknown; herdr_pane?: unknown; herdr_socket?: unknown }): string {
+// Rex の block で動く会話は、Orca の端末も herdr の pane も無い時だけ `rex_<block の UUID>` (hooks/stop-to-fragment.py の session_key と同じ形)。"__" も "term_" も含めない (herdr・Orca の作業役の枝に入れない)
+export function sessionKey(meta: { terminal?: unknown; session_id?: unknown; herdr_pane?: unknown; herdr_socket?: unknown; rex_block?: unknown; rex_server?: unknown }): string {
+  const rex = rexOf(meta);
+  if (rex) return `rex_${rex.block.slice(6)}`;
   const pane = typeof meta.herdr_pane === "string" && meta.herdr_pane ? paneKey(meta.herdr_pane) : "";
   const handle = String(meta.terminal || (pane ? "herdr" : meta.session_id || ""));
   const named = pane ? herdrSessionName(meta.herdr_socket) : "";
   return pane ? `${handle}__${pane}${named ? `__${named}` : ""}` : handle;
+}
+// 記録の Rex の送り先。Orca の端末も herdr の pane も無く、rex_block が `block:<UUID>` の形で、rex_server が null か unix:// の時だけ。形の違う記録は Rex の行にしない (今と同じ送れない行)。
+// 行の鍵 (sessionKey)・生死 (historyItems)・送り (send) の全部がこれで見分ける (別々に書くと『Rex の行に見えるが送れない』行ができる)
+export type RexRef = { block: string; server: string | null };
+const REX_BLOCK = /^block:[0-9a-f-]{36}$/;
+export function rexOf(meta: { terminal?: unknown; herdr_pane?: unknown; rex_block?: unknown; rex_server?: unknown } | null | undefined): RexRef | null {
+  if (!meta || meta.terminal || meta.herdr_pane) return null;
+  const { rex_block: b, rex_server: s } = meta;
+  if (typeof b !== "string" || !REX_BLOCK.test(b)) return null;
+  if (s != null && !(typeof s === "string" && s.startsWith("unix://"))) return null;
+  return { block: b, server: s ?? null };
 }
 export function herdrSessionName(sock: unknown): string {
   return typeof sock === "string" ? (/\/sessions\/([^/]+)\/herdr\.sock$/.exec(sock)?.[1] ?? "").replace(/[^A-Za-z0-9_-]/g, "") : "";
@@ -145,5 +159,5 @@ export function isLocalRequest(req: Request): boolean {
 // maxAge ms 以内に取った結果があれば使い回す: /history は 2 秒ごとに叩かれるので毎回 spawn しない。送信側は 0 (常に取り直す)
 export type Term = { handle?: string; worktreePath?: string; connected?: boolean; writable?: boolean; lastOutputAt?: number; title?: string };
 export const LIVE_TTL = Number(process.env.RMV_LIVE_TTL_MS ?? 5000); // env はテストでキャッシュを切る用
-export type SendTarget = { meta: Record<string, unknown>; pane: string | null; sock: string | null; handle: string | null };
+export type SendTarget = { meta: Record<string, unknown>; pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null };
 export const EXT_SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/; // Claude Code の session_id (小文字の UUID)

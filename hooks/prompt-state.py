@@ -39,7 +39,8 @@ def main():
         return
     frag = fragment()
     handle, herdr_pane, herdr_socket = frag.terminal_ids(data.get("session_id"))
-    key = frag.session_key(handle, herdr_pane, data.get("session_id"), herdr_socket)
+    rex_block, rex_server = frag.rex_ids(handle, herdr_pane, data.get("session_id"), data.get("transcript_path"))
+    key = frag.session_key(handle, herdr_pane, data.get("session_id"), herdr_socket, rex_block)
     if not key or not frag.is_interactive():
         return
     prompt = re.sub(r"</?pasted_content[^>]*>", "", prompt)  # 貼り付けの目印タグ (id 付き) は表示に要らない
@@ -47,6 +48,8 @@ def main():
     rec = {"prompt": prompt.strip()[:PROMPT_MAX], "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
            "session_id": data.get("session_id"), "cwd": data.get("cwd"),  # cwd: 返事ゼロの新セッションを server が repo 列に置く用
            "terminal": handle, "herdr_pane": herdr_pane, "herdr_socket": herdr_socket, "herdr_label": pane["label"], "herdr_tab": pane["tab"]}  # 同上: 仮 entry の端末・pane を key から割り戻さず記録から読む
+    if rex_block:  # Rex の block の送り先 (Rex の時だけ足す。stop-to-fragment.py の rex_ids)
+        rec.update(rex_block=rex_block, rex_server=rex_server)
     if not handle and not herdr_pane:  # Bot の会話: 窓口役でない Bot の仮 entry を server が Agent 側へ回す用 (perm-state.py と同じ見分け)
         bot = frag.orca_bot(data.get("transcript_path"))
         if bot:

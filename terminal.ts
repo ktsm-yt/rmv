@@ -1,5 +1,7 @@
 // 端末へ打ち込む側: herdr の pane か Orca の端末に、本文・画像・Enter を送る。どこへ送るか (送り先の解決・誤送信の確認) は server.ts の send() が決め、ここは決まった先へ打つだけ。
 import { draftTextOnScreen, dropDim } from "./screen.ts";
+import type { RexRef } from "./core.ts";
+import { rexDraft, rexScreen, rexSend } from "./peer-rex.ts";
 
 export const ORCA = process.env.RMV_ORCA_BIN || "orca"; // env はテストの stub 差し替え用
 const HERDR = process.env.RMV_HERDR_BIN || "herdr"; // 同上 (herdr 配下の Claude へ pane 単位で送る)
@@ -30,15 +32,16 @@ export function herdrSend(pane: string, t: string, sock: string | null): Promise
   return herdrRun(keys ? ["pane", "send-keys", pane, ...keys] : ["pane", "send-text", pane, t], sock);
 }
 
-// 打つ先: herdr の pane (sock はその session) か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う
-export type Target = { pane: string | null; sock: string | null; handle: string | null };
-const via = (t: Target) => (t.pane ? "herdr" : "orca");
+// 打つ先: herdr の pane (sock はその session) か、Rex の block (rex) か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う。rex は pane も handle も無い時だけ
+export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null };
+const via = (t: Target) => (t.pane ? "herdr" : t.rex ? "rex" : "orca");
 export const failure = (t: Target, r: Run) => `${via(t)} exit ${r.code}: ${r.err.trim() || r.out.trim()}`;
 
 // 本文と Enter を分けて送る: `--enter` は Claude 端末だと「turn が始まったか」を最大 8 秒観察してから戻る
 // (2026-09-29 実測: --enter 8.2s / 本文 + "\r" 別送り 0.4s、--wait-submit では変わらない)。複数行は生送りでも 1 メッセージで届く
 export async function typeInto(t: Target, s: string): Promise<Run> {
   if (t.pane) return herdrSend(t.pane, s, t.sock);
+  if (t.rex) return rexSend(t.rex, s);
   const p = Bun.spawn([ORCA, "terminal", "send", "--terminal", t.handle!, "--text", s, "--json"], { stdout: "pipe", stderr: "pipe" });
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { out, err, code };
@@ -48,6 +51,7 @@ export async function typeInto(t: Target, s: string): Promise<Run> {
 async function imagesInDraft(t: Target): Promise<number> {
   // herdr には draft フィールドが無い: 画面 (visible) 上の [Image #N] を数える。送信済みの分も数えるが attach は増減だけ見るので足りる
   if (t.pane) { const r = await herdrRun(["pane", "read", t.pane, "--source", "visible"], t.sock).catch(() => null); return r && r.code === 0 ? (r.out.match(/\[Image #\d+\]/g) ?? []).length : -1; }
+  if (t.rex) { const s = await rexScreen(t.rex); return s === null ? -1 : (s.match(/\[Image #\d+\]/g) ?? []).length; }
   const p = Bun.spawn([ORCA, "terminal", "read", "--terminal", t.handle!, "--json"], { stdout: "pipe", stderr: "ignore" });
   const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
   try { return code === 0 ? (String(JSON.parse(out)?.result?.terminal?.draft ?? "").match(/\[Image #\d+\]/g) ?? []).length : -1; } catch { return -1; }
@@ -116,6 +120,7 @@ export async function inputText(t: Target): Promise<string | null> {
       const r = await herdrRun(["pane", "read", t.pane, "--source", "visible", "--format", "ansi"], t.sock);
       return r.code === 0 ? draftTextOnScreen(r.out.split("\n").map(dropDim)) : null;
     }
+    if (t.rex) { const s = await rexScreen(t.rex); return s === null ? null : rexDraft(s); }
     if (!t.handle) return null;
     const p = Bun.spawn([ORCA, "terminal", "read", "--terminal", t.handle, "--screen", "--json"], { stdout: "pipe", stderr: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
