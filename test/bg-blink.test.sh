@@ -56,11 +56,18 @@ def page(b, arm=None, busy=False, reduced=False, hidden=False):
     if arm: pg.add_style_tag(content="@keyframes tblink_old { 50% { opacity: .25; } } #cchips .chip i.bg, #tstat i.bg { " + ARMS[arm] + " !important; }"); pg.evaluate("document.getAnimations().forEach((a) => { a.startTime = 0; })") # 差し込んだ明滅も syncSpin と同じ時計にそろえる
     pg.wait_for_timeout(3000) # 読み込み直後の描画を落ち着かせる
     return pg
-def frames(b, pg, sec): # sec 秒放置した間に描いたコマ数 (3366f5d と同じ trace の数え方)
+def frames(b, pg, sec, rec=None): # sec 秒放置した間に描いたコマ数 (3366f5d と同じ trace の数え方)
+    if rec is not None: rec["anim0"] = anims(pg)
     b.start_tracing(page=pg, categories=["devtools.timeline", "disabled-by-default-devtools.timeline.frame"])
     pg.wait_for_timeout(sec * 1000)
-    c = Counter(e["name"] for e in json.loads(b.stop_tracing())["traceEvents"])
+    ev = json.loads(b.stop_tracing())["traceEvents"]
+    c = Counter(e["name"] for e in ev)
+    if rec is not None: # 外れた時に原因を分ける記録: コマの時刻 (最初のコマからの ms)・コマの間隔ごとの数・その間の通信・前後の明滅と回転の時計
+        t = sorted(e["ts"] for e in ev if e["name"] == "DrawFrame"); t0 = t[0] if t else 0
+        rec.update(draw=[round((x - t0) / 1000) for x in t], gaps=sorted(Counter(round((y - x) / 10000) * 10 for x, y in zip(t, t[1:])).items()),
+                   req=[(round((e["ts"] - t0) / 1000), e["args"]["data"].get("url", "").split("/")[-1]) for e in ev if e["name"] == "ResourceSendRequest"], anim1=anims(pg))
     return c["DrawFrame"], c["Paint"]
+anims = lambda pg: pg.evaluate("document.getAnimations().map((a) => [a.animationName, a.effect?.target?.className, a.startTime, Math.round(a.currentTime)])")
 count = lambda pg, q: pg.evaluate(f"document.querySelectorAll({json.dumps(q)}).length")
 bg_anims = lambda pg: pg.evaluate("[...document.querySelectorAll('#tstat i.bg, #cchips i.bg')].flatMap((e) => e.getAnimations()).map((a) => a.animationName)")
 with sync_playwright() as p:
@@ -95,9 +102,10 @@ with sync_playwright() as p:
     check("動きを減らす設定では明滅しない", bg_anims(pg) == [], bg_anims(pg))
     pg.context.close()
     # 作業中の回転と同じ瞬間に描き直す: 一緒に出ても、明滅なしの時より増えない (コマの境目がずれると 1 秒 12 回ずつ上乗せになる)
-    pg = page(b, "none", busy=True); d0, _ = frames(b, pg, SEC); pg.context.close()
-    pg = page(b, busy=True); d1, _ = frames(b, pg, SEC); pg.context.close()
-    check(f"作業中と一緒でも描き直しが増えない ({SEC} 秒: 明滅なし {d0} / 今の版 {d1})", d1 <= d0 + 3, (d0, d1))
+    r0, r1 = {}, {}
+    pg = page(b, "none", busy=True); d0, _ = frames(b, pg, SEC, r0); pg.context.close()
+    pg = page(b, busy=True); d1, _ = frames(b, pg, SEC, r1); pg.context.close()
+    check(f"作業中と一緒でも描き直しが増えない ({SEC} 秒: 明滅なし {d0} / 今の版 {d1})", d1 <= d0 + 3, (d0, d1, json.dumps({"明滅なし": r0, "今の版": r1}, ensure_ascii=False)))
     pg = page(b, "old")
     d, _ = frames(b, pg, SEC)
     check(f"対照: 旧 tblink は {SEC} 秒で {LIMIT} コマを超える (測り方が効いている)", d > LIMIT, d)
