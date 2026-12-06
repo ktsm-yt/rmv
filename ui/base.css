@@ -111,6 +111,7 @@
   #tstat .note b, #tstat .note :is(span, time)::after { grid-area: 1 / 1; min-width: 0; } #tstat .note b { font-weight: inherit; }
   #tstat .note span > b, #tstat .note span::after { white-space: normal; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   html:not(.mob) body.chat-closed #ctoggle.unread { box-shadow: 0 0 0 2px #e5a50a; }
+  html:not(.mob) body.chat-closed #ctoggle.perm { box-shadow: 0 0 0 2px #e01b24; color: #e01b24; } /* 許可待ち: 黄色の行の後に置き、両方ある時は赤 (item 277) */
   #tstat button { flex: none; font-size: 11px; padding: 0 8px; line-height: 18px; }
   #tstat .trow.orca em { flex: none; font-size: 11px; font-style: normal; padding: 0 8px; line-height: 18px; border: 1px solid #e01b24; border-radius: 4px; } /* 作業役の許可待ち: ボタンでなく『Bot許可』の札 (item 263) */
   #cchips .chip i.idle, #tstat i.idle { border: 2px solid var(--line); }
