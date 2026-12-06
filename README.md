@@ -4,7 +4,8 @@
 
 Claude Code の返事を「見て分かる」形に描き、赤ペンでそのセッションの端末へ返すビューアです。
 Claude Code を [herdr](https://herdr.dev) (端末版、`brew install herdr`) の pane の中で動かすと、赤ペンも許可ボタンもその pane に直接届きます。
-[Orca](https://github.com/stablyai/orca) の端末や Rex の中で動かしても届きます (詳しくは [外部ツールとつなぐ](#外部ツールとつなぐ))。
+[Orca](https://github.com/stablyai/orca) の端末の中で動かしても、両方届きます。
+Rex の中では赤ペンは届きますが、許可ボタンは使えません (詳しくは [外部ツールとつなぐ](#外部ツールとつなぐ))。
 herdr・Orca・Rex のどれの中でもない素の端末で動いた会話は、一覧に出ません。
 （Chrome 等でも見れますが、vimium 等ショートカットの競合注意）
 
@@ -144,6 +145,8 @@ AI には HTML を書かせません。
 
 ## セットアップ
 
+Claude Code に「https://github.com/ktsm-yt/rmv を入れて使えるようにして」と頼むと、Claude がこの README を読んで手順 1・2 を済ませます (herdr が無ければその導入も)。
+
 必要なもの: macOS / [Bun](https://bun.sh) / python3 (macOS の Command Line Tools に入っている。無ければ `xcode-select --install`) / Claude Code / [herdr](https://herdr.dev) の端末版 (`brew install herdr`)
 
 - Claude Code は herdr の pane の中で起動します。herdr の外 (素の端末) で動いた会話は、一覧に出ません。Orca の端末か Rex の中なら、herdr が無くても一覧に出て送れます。
@@ -156,6 +159,7 @@ AI には HTML を書かせません。
    cd ~/rmv && bash launchd/install.sh
    ```
 
+   macOS の『バックグラウンドでのアクティビティ』の通知 (「"harness-rmv" はバックグラウンドで実行できます」) が出ますが、正常です。
    2 回目以降に `install.sh` を流すと入れ直しになります (同じ名前の登録を止めてから入れ直す)。
    常駐させずに試すだけなら、代わりに `cd ~/rmv && bun run server.ts` で前で起動します (端末を閉じると止まります)。
 
@@ -197,6 +201,7 @@ AI には HTML を書かせません。
 3. ブラウザで `http://127.0.0.1:4310` を開きます (Orca があればフローティングブラウザでも)。
 
 4. `herdr` を起動し、その pane の中で `claude` を起動して 1 回話すと、一覧に返事が出ます。
+   herdr の初回は、連携 (agent integrations) の設定の画面が出ます。claude の連携は入れても入れなくても一覧に出るので、Enter で入れても esc で閉じてもかまいません。
 
 常駐中に rmv の `.ts` か `launchd/harness-rmv` が手元の main で新しくなると、処理中の送信を待ってから (最長 60 秒) 自分で起動し直します。
 commit していない新しい `.ts` を直下に置いた時も、置く・書き換える・消すたびに 1 回起動し直します。
@@ -226,8 +231,8 @@ RMV_EXT_ORIGINS=chrome-extension://kgdkanfbaiakfcncpfdllehhenoplheg
 
 ### herdr / Orca / Rex と組む
 
+- **herdr**: Orca 無しで herdr だけの時も、Orca の端末の中で herdr を使っている時も、herdr の pane で動く Claude が一覧に出て、赤ペン・許可ボタン・新規セッションがその pane に直接届きます。pane が閉じていたり Claude が居なければ、別の pane には送らずエラーにします (`brew install herdr` の端末版の `herdr` コマンドが必要。app 版 (`hc`) では動きません。PATH に無い場所なら `RMV_HERDR_BIN=<パス>` を、hook 用に Claude Code の環境 (`~/.claude/settings.json` の `env` か、claude を起動するシェル) と、常駐の server 用に `state/env` の 2 か所へ書きます。hook 側が無いと返事に pane 名が付かず、server 側が無いと pane へ送れません)。
 - **Orca**: フローティングブラウザに rmv を開き、`cmd+J` で出し入れします。赤ペンと許可ボタンは Orca の端末へ届きます。
-- **herdr**: Orca 無しで herdr だけの時も、Orca の端末の中で herdr を使っている時も、herdr の pane で動く Claude が一覧に出て、赤ペン・許可ボタン・新規セッションがその pane に直接届きます。pane が閉じていたり Claude が居なければ、別の pane には送らずエラーにします (`brew install herdr` の端末版の `herdr` コマンドが必要。app 版 (`hc`) では動きません。PATH に無い場所なら `RMV_HERDR_BIN`)。
 - **Rex**: Rex (端末アプリ) の中で動く Claude も一覧に出て、赤ペン・札・入力欄から送れます。許可ボタン・モデルの切り替え・外部ツールからの送りは Rex の会話では使えません。
 - 細かい挙動 (pane ごとの一覧・題名・生死の取り方) は [docs/config.md](docs/config.md) にあります。
 
