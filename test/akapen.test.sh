@@ -803,6 +803,11 @@ HN="$(field "$HDIR/latest.json" name)"
 check "herdr hook: HERDR_ENV=1 + HERDR_PANE_ID → meta に herdr_pane (terminal も残る)" "$(field "$HDIR/latest.json" herdr_pane) $(field "$HDIR/latest.json" terminal)" "w3:p2 term_hd"
 HERDR_PANE_ID=w3:p2 ORCA_TERMINAL_HANDLE=term_hd RMV_STATE_DIR="$TMP/herdr-noenv" python3 "$HOOK" < "$FIX"
 check "herdr hook: HERDR_ENV が無ければ herdr_pane は null (従来どおり)" "$(field "$TMP/herdr-noenv/latest.json" herdr_pane)" null
+# herdr が /opt/homebrew/bin に無く PATH にだけある時 (Intel Mac の brew は /usr/local/bin) も pane 名が取れる
+HPATH="$TMP/herdr-path"; mkdir -p "$HPATH"
+printf '#!/bin/sh\necho %s\n' "'{\"result\":{\"pane\":{\"label\":\"PATHの画面\",\"tab_id\":\"w3:t1\"}}}'" > "$HPATH/herdr"; chmod +x "$HPATH/herdr"
+env -u RMV_HERDR_BIN PATH="$HPATH:/usr/bin:/bin" HERDR_ENV=1 HERDR_PANE_ID=w3:p2 ORCA_TERMINAL_HANDLE=term_hd RMV_STATE_DIR="$TMP/herdr-path-state" "$(command -v python3)" "$HOOK" < "$FIX"
+check "herdr hook: RMV_HERDR_BIN なしで PATH の herdr から pane 名を取る" "$(field "$TMP/herdr-path-state/latest.json" herdr_label)" "PATHの画面"
 printf '{"hook_event_name":"PermissionRequest","session_id":"sess-1","tool_name":"Bash","tool_input":{"command":"ls"}}' | HERDR_ENV=1 HERDR_PANE_ID=w3:p2 ORCA_TERMINAL_HANDLE=term_hd CLAUDE_CODE_ENTRYPOINT=cli RMV_STATE_DIR="$HDIR" python3 "$PERMHOOK"
 check "herdr hook(perm): perm にも herdr_pane" "$(field "$HDIR/perm/term_hd__w3-p2.json" herdr_pane)" w3:p2
 # bg session: pane も映している対話プロセスの env から取る (daemon の env の pane は別の Claude のもの)
@@ -1250,6 +1255,41 @@ rm -f "$TMP/hcalls"
 check "herdr だけ new: herdr に開いてある cwd → 200、pane を分割して herdr で起動" "$(p3 new "{\"cwd\":\"$WTA\"}") $(cat "$TMP/body")" '200 {"handle":"w9:p9","mode":"herdr"}'
 rm -f "$TMP/hcalls"
 check "herdr だけ new: herdr に無い cwd → 403、herdr を呼ばない" "$(p3 new '{"cwd":"/Users/i/elsewhere"}') [$(cat "$TMP/hcalls" 2>/dev/null)]" "403 []"
+
+# --- item 263: Orca の作業役 (structworker_) の許可待ちを行に出す。/approve は何も打たない。試験の rmv は 4323、orca と ps は偽物 ---
+WS="$TMP/worker-state"; WD="$TMP/worker"; mkdir -p "$WS/prompt" "$WD"
+WORCA="$WD/orca"; WPS="$WD/ps"
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/orca-calls"\n[ "$1 $2" = "terminal list" ] && { cat "%s/terms" 2>/dev/null || echo %s; exit 0; }\n[ "$1 $2" = "orchestration worker-list" ] && { echo %s; exit 0; }\necho %s\n' "$WD" "$WD" "'{\"ok\":true,\"result\":{\"terminals\":[]}}'" "'{\"ok\":true,\"result\":{\"workers\":[]}}'" "'{\"ok\":true}'" > "$WORCA"
+printf '#!/usr/bin/env bash\nif [ "$1" = -axo ]; then cat "%s/ps-list" 2>/dev/null || exit 1; exit 0; fi\ncat "%s/ps-env-$5" 2>/dev/null || exit 1\n' "$WD" "$WD" > "$WPS"
+chmod +x "$WORCA" "$WPS"
+WH=structworker_t263
+wlive() { printf '  201 /Users/i/.local/bin/claude --output-format stream-json --verbose --permission-prompt-tool=stdio\n' > "$WD/ps-list"; printf '/Users/i/.local/bin/claude --output-format stream-json --verbose --permission-prompt-tool=stdio ORCA_TERMINAL_HANDLE=%s HOME=/x\n' "$WH" > "$WD/ps-env-201"; } # 本物の作業役の形 (Orca の orca-provider-exec の子、絶対パスの claude)
+wdead() { printf '  9 /bin/zsh\n' > "$WD/ps-list"; }
+pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
+WPID="$(field "$WS/perm/$WH.json" id)"
+printf '{"prompt":"段 1","ts":"%s","cwd":"/w/rmv/lookdown","session_id":"sw1","terminal":"%s"}' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$WH" > "$WS/prompt/$WH.json"
+wlive
+BW="http://127.0.0.1:4323"
+RMV_STATE_DIR="$WS" RMV_PORT=4323 RMV_ORCA_BIN="$WORCA" RMV_PS_BIN="$WPS" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN="$OSASTUB" RMV_LIVE_TTL_MS=0 RMV_WT_TTL_MS=0 RMV_ORIGINS="$BW" bun run "$SERVER" > "$TMP/server-worker.log" 2>&1 &
+SRVW=$!
+trap 'kill $SRV $SRV3 $SRVW 2>/dev/null' EXIT
+for _ in $(seq 50); do curl -s -o /dev/null "$BW/history" && break; sleep 0.1; done
+wrow() { curl -s "$BW/history" | python3 -c "import json,sys; r=[e for e in json.load(sys.stdin) if e['session']==sys.argv[1]]; p=r[0]['perm'] if r else None; print(None if not r else (r[0]['live'], p and (p['tool'], p['detail'], p.get('orca'), p.get('worker'))))" "$WH"; }
+worphan() { cat "$WS/perm-orphan.jsonl" 2>/dev/null | wc -l | tr -d ' '; }
+check "worker: 作業役の許可待ちが行に載る (Orca で押す印・作業フォルダの名前)" "$(wrow)" "(True, ('Bash', 'git push', True, 'lookdown'))"
+check "worker: perm-orphan.jsonl に行が増えない" "$(worphan)" "0"
+python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["ts"]="2020-01-01T00:00:00+09:00"; json.dump(d,open(p,"w"))' "$WS/perm/$WH.json"
+check "worker: 記録から 30 分を過ぎても作業役が生きていれば出し続ける" "$(wrow)" "(True, ('Bash', 'git push', True, 'lookdown'))"
+: > "$WD/orca-calls"
+check "worker: /approve は 409 で『Orca で押して』を返す" "$(curl -s -o "$TMP/wbody" -w '%{http_code}' -X POST -H "Origin: $BW" -H 'content-type: application/json' --data "{\"session\":\"$WH\",\"id\":\"$WPID\"}" "$BW/approve") $(grep -c 'Orca で押して' "$TMP/wbody")" "409 1"
+check "worker: /approve で偽の orca に terminal send が呼ばれない" "$(grep -c 'terminal send' "$WD/orca-calls")" "0"
+# 同じフォルダに Orca の Claude 端末 (term_) が居る形: /send が resolveTerminal でそちらへ落ちず、作業役にも打たない。行の can.send も false
+printf '{"ok":true,"result":{"terminals":[{"handle":"term_w263","worktreePath":"/w/rmv/lookdown","lastOutputAt":1,"connected":true,"writable":true}]}}' > "$WD/terms"
+printf '  202 claude\n' >> "$WD/ps-list"; printf 'claude ORCA_TERMINAL_HANDLE=term_w263 HOME=/x\n' > "$WD/ps-env-202"
+check "worker: /send は 409 で偽の orca に terminal send が 0 回 (同じフォルダの term_ にも届かない)、行の can.send は false" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Origin: $BW" -H 'content-type: application/json' --data "{\"name\":\"asking-$WH.md\",\"text\":\"x\"}" "$BW/send") $(grep -c 'terminal send' "$WD/orca-calls") $(curl -s "$BW/history" | python3 -c "import json,sys; print([e['can']['send'] for e in json.load(sys.stdin) if e['session']==sys.argv[1]])" "$WH")" "409 0 [False]"
+rm -f "$WD/terms"
+wdead
+check "worker: 作業役が居ない時は 30 分を過ぎた記録を出さない (行は稼働中でなく perm なし)" "$(wrow)" "(False, None)"
 
 echo "checked $N cases ($FAIL failed)"
 [ "$FAIL" -eq 0 ]

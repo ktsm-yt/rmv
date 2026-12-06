@@ -164,3 +164,17 @@ test("測った値で決まる class (kbd・zoomed・hid・rp-margin・side-open
   expect(side(m, 1, 0, true)).toEqual([true, true]); // スマホ 1 列
   expect(side(boot(820, true), 1, 0, true)).toEqual([true, true]); // スマホ 2 列 (左の列で入れ替える)
 });
+
+test("⇆ (pside) の列の左右 (rmx.side) は PC だけ保存し、スマホでは書かない (#72)", () => {
+  // rmvScreen を UA ごとに評価し、classList と localStorage は偽物で受ける。スマホでは proj-left が変わらないので、保存されるなら "right"
+  const press = (userAgent: string) => {
+    const cl = () => { const s = new Set<string>(); return { contains: (k: string) => s.has(k), toggle: (k: string, v: boolean) => (v ? s.add(k) : s.delete(k)) }; };
+    const saved: Record<string, string> = {};
+    const { rmvScreen } = new Function("navigator", "document", "localStorage", `${src}; return { rmvScreen }`)(
+      { userAgent }, { documentElement: { classList: cl() }, body: { classList: cl() } }, { setItem: (k: string, v: string) => { saved[k] = v; } });
+    rmvScreen({ type: "pside" });
+    return saved;
+  };
+  expect(press("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toEqual({ "rmx.side": "left" }); // 対照: PC は書く
+  expect(press("Mozilla/5.0 (Linux; Android 14; SM-F956Q) Mobile")).toEqual({});
+});

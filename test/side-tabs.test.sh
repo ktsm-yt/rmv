@@ -14,7 +14,7 @@ echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
 FAIL=0
-check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, got $2)"; FAIL=$((FAIL + 1)); fi; }
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, got $2)"; FAIL=$((FAIL + 1)); [ -s "$HS.err" ] && tail -n 5 "$HS.err" | sed "s/^/  偽 herdr の記録 $(perl -MTime::HiRes=time -e 'printf "%.3f", time'): /"; fi; }
 P=11111111-1111-4111-8111-111111111111 # 本筋の会話
 Q=22222222-2222-4222-8222-222222222222 # 2 本目の本筋 (別の workspace)
 
@@ -23,8 +23,16 @@ export HS="$TMP/herdr.json" HLOG="$TMP/herdr.log"
 echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"},"wT:p1":{"tab":"wT:t1","ws":"wT","agent":"claude"}}}' > "$HS"
 cat > "$TMP/herdr" <<'STUB'
 #!/usr/bin/env python3
-import json, os, sys
-a = sys.argv[1:]; hs = os.environ["HS"]; s = json.load(open(hs))
+import fcntl, json, os, sys, time
+a = sys.argv[1:]; hs = os.environ["HS"]
+# 状態のファイルは server が並べて呼ぶ stub と試験の hsedit が読み書きする。同じ鍵 ($HS.lock) を取って順に通し、書く時は書き終えた物と置き換える
+# (鍵なしでは、書きかけの空のファイルを読んで落ちる・読んでから書き戻すまでにほかが書いた変更を消す、が起きて試験がたまに落ちた。2026-12-06 rmv-lkl)
+lk = open(hs + ".lock", "w"); fcntl.flock(lk, fcntl.LOCK_EX)
+# 外れた時に原因を分ける記録 ($HS.err): 状態のファイルが読めなかった (空・書きかけ) / 読んでから書き戻すまでに、ほかが書き換えていた (その変更を上書きで消す)
+def note(m): open(hs + ".err", "a").write(f"{time.time():.3f} pid {os.getpid()} {' '.join(a[:2])}: {m}\n")
+m0 = os.stat(hs).st_mtime_ns; raw = open(hs).read()
+try: s = json.loads(raw)
+except ValueError: note(f"読めなかった (長さ {len(raw)})"); raise
 open(os.environ["HLOG"], "a").write(" ".join(a) + "\n")
 P = s["panes"]; out = None; code = 0
 k = " ".join(a[:2])
@@ -42,7 +50,7 @@ elif k == "tab create":
 elif k == "pane run":
     if "FAIL" in a[3]: print("run failed", file=sys.stderr); sys.exit(1)
     if "SLOW" in a[3]:
-        import time; time.sleep(2); s = json.load(open(hs)); P = s["panes"]
+        fcntl.flock(lk, fcntl.LOCK_UN); time.sleep(2); fcntl.flock(lk, fcntl.LOCK_EX); m0 = os.stat(hs).st_mtime_ns; s = json.load(open(hs)); P = s["panes"]
     if "HOLD" not in a[3]: P[a[2]]["agent"] = "claude"
     out = {"result": {}}
 elif k == "tab close":
@@ -63,11 +71,14 @@ elif k == "agent list": out = {"result": {"agents": [{"pane_id": x, "agent": "cl
 elif k == "tab list": out = {"result": {"tabs": [{"workspace_id": p["ws"], "tab_id": p["tab"], "number": int(p["tab"].split(":t")[1])} for p in P.values()]}}
 elif k == "pane list": out = {"result": {"panes": [{"pane_id": x, "label": None} for x in P]}}
 else: out = {"result": {}}
-json.dump(s, open(hs, "w"))
+if os.stat(hs).st_mtime_ns != m0: note("読んだ後に書き換わっていた (その変更を上書きする)")
+open(hs + ".tmp", "w").write(json.dumps(s)); os.replace(hs + ".tmp", hs)
 if out is not None: print(json.dumps(out))
 sys.exit(code)
 STUB
 chmod +x "$TMP/herdr"
+# 試験から $HS を書き換える: hsedit '<s を書き換える python の文。引数は a[0]・a[1]>' [引数…]。偽 herdr と同じ鍵を取り、書き終えた物と置き換える
+hsedit() { python3 -c 'import fcntl,json,os,sys; lk=open(sys.argv[1]+".lock","w"); fcntl.flock(lk,fcntl.LOCK_EX); s=json.load(open(sys.argv[1])); a=sys.argv[3:]; exec(sys.argv[2]); open(sys.argv[1]+".tmp","w").write(json.dumps(s)); os.replace(sys.argv[1]+".tmp",sys.argv[1])' "$HS" "$@"; }
 # 記録を 1 件書く (hook の代わり): rec <名前> <session_id> <pane> <tab> [prompt にするか]
 rec() {
   python3 - "$STATE" "$@" <<'PY'
@@ -157,7 +168,7 @@ check "/history: × の後も枝の返事は一覧に出ない (/clear の後の
 # 許可待ちの枝の × : /exit も Enter も打たずに tab を閉じる (Enter が許可のダイアログの『はい』を押さないように)
 check "POST /side/open: 本筋からもう 1 本" "$(post /side/open "{\"name\":\"$MAIN\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body")" "200 1"
 side $MAIN 'd["branches"][0]["state"]' > /dev/null
-python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"]["wS:p6"]["status"]="blocked"; json.dump(s,open(sys.argv[1],"w"))' "$HS"
+hsedit 's["panes"]["wS:p6"]["status"]="blocked"' 
 N0="$(wc -l < "$HLOG")"
 # × の途中で tab を閉じられなかった: 502 で stopping のまま残り、閉じられるようになった後の GET /side で片付く
 touch "$HS.closefail"
@@ -174,7 +185,7 @@ check "GET /side: 全部消えた" "$(side $MAIN 'len(d["all"])')" 0
 U=99999999-9999-4999-8999-999999999999
 post /side/open "{\"name\":\"$MAIN\"}" > /dev/null; side $MAIN 'd["branches"][0]["state"]' > /dev/null
 read -r BP BT < <(python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))[sys.argv[2]][0]; print(b["pane"], b["tab"])' "$STATE/side.json" "$P")
-python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"][sys.argv[2]]["term"]="term-user"; json.dump(s,open(sys.argv[1],"w"))' "$HS" "$BP"
+hsedit 's["panes"][a[0]]["term"]="term-user"' "$BP"
 sleep 1.1
 rec 20261129-100300-user "$U" "$BP" "$BT"
 check "GET /side: 端末が替わった pane → gone" "$(side $MAIN '[(b["state"], b["sid"]) for b in d["branches"]]')" "[('gone', None)]"
@@ -204,9 +215,9 @@ read -r BP BT < <(python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))[sy
 sleep 1.1
 rec 20261129-100500-fork "e0000000-0000-4000-8000-000000000002" "$BP" "$BT"
 side $MAIN 'd["branches"][0]["sid"]' > /dev/null
-python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"][sys.argv[2]]["agent"]=None; json.dump(s,open(sys.argv[1],"w"))' "$HS" "$BP"
+hsedit 's["panes"][a[0]]["agent"]=None' "$BP"
 check "GET /side: Claude が終わった枝 → gone (lost なし)" "$(side $MAIN '[(b["state"], b["why"], b.get("lost")) for b in d["branches"]]')" "[('gone', 'Claude が終わった', None)]"
-python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"][sys.argv[2]].update(agent="claude", term="term-reused"); json.dump(s,open(sys.argv[1],"w"))' "$HS" "$BP"
+hsedit 's["panes"][a[0]].update(agent="claude", term="term-reused")' "$BP"
 sleep 1.1
 rec 20261129-100510-reused "$V" "$BP" "$BT"
 side $MAIN 'd["branches"][0]["state"]' > /dev/null
@@ -233,7 +244,7 @@ echo '{"sideCommand":"fakeclaude HOLD --resume {session} --fork-session"}' > "$S
 kill $SPID; wait $SPID 2>/dev/null; start
 paneof() { python3 -c 'import json,sys; print([b["pane"] for b in json.load(open(sys.argv[1]))[sys.argv[2]] if b["n"] == int(sys.argv[3])][0])' "$STATE/side.json" "$P" "$1"; }
 sent() { grep -c "pane send-text $1 $2" "$HLOG"; }
-setpane() { python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); s["panes"][sys.argv[2]].update(agent="claude", status=sys.argv[3]); json.dump(s,open(sys.argv[1],"w"))' "$HS" "$1" "$2"; }
+setpane() { hsedit 's["panes"][a[0]].update(agent="claude", status=a[1])' "$1" "$2"; }
 ASK1='【サイドで聞く】10:00 の返事の 表 B
 「B | 薄い見出し | ■■■■■ | ○ | 明るい背景向け」
 これどうなん？'
@@ -292,7 +303,7 @@ for i in range(6):
 PY
 start
 uv run --with playwright python - "$BASE" "$STATE" "$HS" "$HLOG" "$P" "${SHOTS:-}" <<'PYEOF'
-import json, os, re, sys, time, datetime
+import fcntl, json, os, re, sys, time, datetime
 from playwright.sync_api import sync_playwright
 base, state, hs, hlog, P, shots = sys.argv[1:7]
 fail = 0
@@ -300,6 +311,7 @@ def check(label, cond, got=""):
     global fail
     print(("ok   " if cond else "FAIL ") + label + ("" if cond else f" (got {got})"))
     fail += 0 if cond else 1
+    if not cond and os.path.exists(hs + ".err"): print("".join(f"  偽 herdr の記録 {time.time():.3f}: {x}" for x in open(hs + ".err").readlines()[-5:]), end="")
 TABS = "[...document.querySelectorAll('#stabs button')].map(b => b.textContent).join('|')"
 CUR = "document.querySelector('#stabs .cur')?.dataset.n"
 ON = "document.getElementById('side').classList.contains('on')"
@@ -308,6 +320,10 @@ SWAP = "document.documentElement.classList.contains('sswap')"
 UA = "Mozilla/5.0 (Linux; Android 14; SM-F956Q) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"  # Galaxy Z Fold
 ROWB = "【サイドで聞く】10:05 の返事の 表 B\n「B | 薄い見出し | 明るい背景向け」\n"
 def log(): return open(hlog).read()
+def hsedit(f):  # bash の hsedit と同じ: 偽 herdr と同じ鍵を取って $HS を書き換え、書き終えた物と置き換える
+    with open(hs + ".lock", "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX); st = json.load(open(hs)); f(st)
+        open(hs + ".tmp", "w").write(json.dumps(st)); os.replace(hs + ".tmp", hs)
 def waitlog(s, t=8):  # 偽の herdr に s が届くまで待つ (枝の起動待ちはサーバーが 0.5 秒ごとに見る)
     end = time.time() + t
     while time.time() < end:
@@ -501,7 +517,7 @@ with sync_playwright() as p:
     # 勝手に止まった枝 (Claude が終わった): サイドを開いている間の読み直しで『止まった』と出て、× は何も送らず、rmv が作った tab を閉じる
     n1 = next(x["n"] for x in branches() if x["reply"] == "20261129-100100-main1.md")
     pg.locator(f"#stabs button[data-n='{n1}']").click(); pg.wait_for_timeout(300)
-    st = json.load(open(hs)); st["panes"]["wS:p6"]["agent"] = None; json.dump(st, open(hs, "w"))
+    hsedit(lambda st: st["panes"]["wS:p6"].update(agent=None))
     pg.wait_for_function("document.getElementById('spanel').innerText.includes('止まった')", timeout=6000)
     check("勝手に止まった枝は『止まった』と出る", True)
     a0 = len(log().splitlines())

@@ -9,6 +9,8 @@
     :root { --bg: #16171a; --panel: #1f2126; --fg: #e8e8ea; --muted: #9a9aa2; --line: #2e3037; --card: #2a2d33; --code-fg: #f3d9a0; --link: #8ab4f8; }
   }
   * { box-sizing: border-box; }
+  #liveerr { max-width: var(--measure); margin: 0 auto; padding: 2px 8px; font-size: 13px; color: var(--yellow); }
+  #liveerr[hidden] { display: none; }
   body {
     margin: 0; height: 100vh; height: 100dvh; height: calc(var(--vvh, 100dvh) / var(--z, 1)); display: grid; grid-template-columns: minmax(0, 1fr) 200px;
     font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
@@ -110,6 +112,7 @@
   #tstat .note span > b, #tstat .note span::after { white-space: normal; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   html:not(.mob) body.chat-closed #ctoggle.unread { box-shadow: 0 0 0 2px #e5a50a; }
   #tstat button { flex: none; font-size: 11px; padding: 0 8px; line-height: 18px; }
+  #tstat .trow.orca em { flex: none; font-size: 11px; font-style: normal; padding: 0 8px; line-height: 18px; border: 1px solid #e01b24; border-radius: 4px; } /* 作業役の許可待ち: ボタンでなく『Bot許可』の札 (item 263) */
   #cchips .chip i.idle, #tstat i.idle { border: 2px solid var(--line); }
   #cchips .chip i.ng, #tstat i.ng { background: #e5a50a; box-shadow: 0 0 0 3px rgb(229 165 10 / .25); } /* 返事が要る (終了: NG) = 入力待ちと同じ黄の点 */
   #cchips .chip i.ok, #tstat i.ok { background: #2ec27e; } /* 閉じてよい (終了: OK) = 緑の点、光らせない */

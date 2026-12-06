@@ -19,6 +19,7 @@ for _k, _v in list(os.environ.items()):  # 旧名 RMX_* も読む (v0.19.0 で R
     if _k.startswith("RMX_"): os.environ.setdefault("RMV_" + _k[4:], _v)
 
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -182,6 +183,11 @@ def is_interactive():
     return not os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk")
 
 
+def herdr_bin():
+    """herdr の CLI。RMV_HERDR_BIN → PATH の herdr → /opt/homebrew/bin/herdr の順 (Intel Mac の brew は /usr/local/bin)。無ければ呼んだ先で失敗し、pane 名だけ失う"""
+    return os.environ.get("RMV_HERDR_BIN") or shutil.which("herdr") or "/opt/homebrew/bin/herdr"
+
+
 def pane_info(pane, sock):
     """herdr の pane の名前と tab ({label, tab})。名前は foyer runner が立てた sub なら "foyer"、tab は "wF:t1" の形。herdr 配下でない・取れない時はどちらも None。
     server が /history で sub (名前が設定 workerLabels にある pane) の返事をメインから外す印。tab は記録に残すだけで、メインかどうかは決めない。記録自体は残す (foyer runner がこの記録を読んで返事にする)"""
@@ -189,7 +195,7 @@ def pane_info(pane, sock):
         return {"label": None, "tab": None}
     try:
         env = dict(os.environ, HERDR_SOCKET_PATH=sock) if sock else None
-        out = subprocess.run([os.environ.get("RMV_HERDR_BIN") or "/opt/homebrew/bin/herdr", "pane", "get", pane],
+        out = subprocess.run([herdr_bin(), "pane", "get", pane],
                              capture_output=True, text=True, timeout=3, env=env).stdout
         info = (json.loads(out).get("result") or {}).get("pane", {})
         pick = lambda k: info.get(k) if isinstance(info.get(k), str) and info.get(k) else None

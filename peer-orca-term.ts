@@ -129,9 +129,13 @@ export async function claudeProcs(): Promise<{ pid: string; env: string }[] | nu
   try {
     const out = await run(["-axo", "pid=,command="]);
     if (out === null) return null;
-    const pids = out.split("\n").map((l) => l.trim().match(/^(\d+)\s+(.*)$/)).filter((m) => m && m[2].startsWith("claude") && !/daemon|bg-pty-host|bg-spare| -p |--print/.test(m[2])).map((m) => m![1]);
-    const envs = await Promise.all(pids.map((pid) => run(["-Eww", "-o", "command=", "-p", pid]).catch(() => null)));
-    return pids.flatMap((pid, i) => (envs[i] ? [{ pid, env: envs[i]! }] : []));
+    const rows = out.split("\n").map((l) => l.trim().match(/^(\d+)\s+(.*)$/)).filter((m) => m && !/daemon|bg-pty-host|bg-spare| -p |--print/.test(m[2]));
+    // Orca の作業役 (worker-start) は `/…/claude --output-format stream-json …` の形で動く。絶対パスの claude は env の handle が structworker_ の物だけ足す (Bot の会話など、ほかの絶対パスの claude は今までどおり数えない。item 263)
+    // ponytail: 絶対パスの claude 1 つにつき ps を 1 回足す (Bot の会話が多いと増える)。重くなったら ps -Eww -axo の 1 回で全部の env を読む
+    const pick = (re: RegExp) => rows.filter((m) => re.test(m![2])).map((m) => m![1]);
+    const read = (pids: string[]) => Promise.all(pids.map(async (pid) => ({ pid, env: await run(["-Eww", "-o", "command=", "-p", pid]).catch(() => null) })));
+    const [bare, abs] = await Promise.all([read(pick(/^claude/)), read(pick(/^\/\S*\/claude(\s|$)/))]);
+    return [...bare, ...abs.filter((p) => p.env && envOf(p.env, "ORCA_TERMINAL_HANDLE")?.startsWith("structworker_"))].flatMap((p) => (p.env ? [{ pid: p.pid, env: p.env }] : []));
   } catch { return null; }
 }
 export const envOf = (env: string, key: string) => env.match(new RegExp(`(?:^|\\s)${key}=(\\S+)`))?.[1] ?? null;
