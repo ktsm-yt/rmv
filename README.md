@@ -3,7 +3,9 @@
 <img src="docs/rmv-icon.png" alt="RMV" width="112">
 
 Claude Code の返事を「見て分かる」形に描き、赤ペンでそのセッションの端末へ返すビューアです。
-[Orca](https://github.com/stablyai/orca) のフローティングブラウザや [herdr](https://herdr.dev) の pane と組み合わせると、赤ペンも許可ボタンもその端末に直接届きます (Orca だけ・herdr だけでも動きます。詳しくは [外部ツールとつなぐ](#外部ツールとつなぐ))。
+Claude Code を [herdr](https://herdr.dev) (端末版、`brew install herdr`) の pane の中で動かすと、赤ペンも許可ボタンもその pane に直接届きます。
+[Orca](https://github.com/stablyai/orca) の端末や Rex の中で動かしても届きます (詳しくは [外部ツールとつなぐ](#外部ツールとつなぐ))。
+herdr・Orca・Rex のどれの中でもない素の端末で動いた会話は、一覧に出ません。
 （Chrome 等でも見れますが、vimium 等ショートカットの競合注意）
 
 専用透過ブラウザ [RMV Float](float/README.md) (macOS ネイティブ) も同梱しています。
@@ -29,6 +31,7 @@ rmv では、その赤を入れる体験を毎回の返事に持ち込んでい�
 ## 僕の使い方
 
 Orca のフローティングブラウザに rmv を開いておきます。
+herdr だけの時は、ブラウザのタブか窓に `http://127.0.0.1:4310` を開いておき、herdr の pane で Claude を起動します (`cmd+J` は Orca の時だけ)。
 キーは入力欄の外で押します。
 
 | 操作 | 何が起きるか |
@@ -127,53 +130,76 @@ Claude Code の `/config` で Output style に `Low-Load` を選びます。
 
 ```mermaid
 flowchart LR
-  claude[Claude Code] -- Stop hook --> state[state/ に返事を保存]
+  claude[herdr の pane の Claude Code] -- Stop hook --> state[state/ に返事を保存]
   state --> server[server.ts]
-  server --> page[index.html を Orca で表示]
-  page -- 赤ペン / 数字キー --> orca[orca terminal send]
-  orca --> claude
+  server --> page[ブラウザの index.html]
+  page -- 赤ペン / 数字キー --> server
+  server -- herdr pane send-text --> claude
 ```
+
+送り先は、Claude が動いている場所で決まります: herdr の pane (`herdr pane send-text`) / Orca の端末 (`orca terminal send`) / Rex の block。
 
 AI には HTML を書かせません。
 返事の markdown をそのまま保存し、決まった型のページが 2 秒ごとに取り込んで描きます。
 
 ## セットアップ
 
-必要なもの: macOS / [Bun](https://bun.sh) / python3 / Claude Code / Orca (赤ペンと数字キーの送信に使う。無くても閲覧はできる)
+必要なもの: macOS / [Bun](https://bun.sh) / python3 (macOS の Command Line Tools に入っている。無ければ `xcode-select --install`) / Claude Code / [herdr](https://herdr.dev) の端末版 (`brew install herdr`)
 
-1. clone して server を起動します。
+- Claude Code は herdr の pane の中で起動します。herdr の外 (素の端末) で動いた会話は、一覧に出ません。Orca の端末か Rex の中なら、herdr が無くても一覧に出て送れます。
+- herdr は `brew install herdr` で入る端末版だけで動きます。herdr.dev の先頭にある app 版 (`hc`、`brew install --cask herdr-app`) では動きません (rmv が使う `herdr` コマンドと pane の印が入らないため)。入っているかは `command -v herdr` で見られます。
+
+1. clone して、常駐させます (launchd に登録し、ログイン時に自動で起動します。ログは `~/Library/Logs/harness-rmv.log`)。
 
    ```bash
    git clone https://github.com/ktsm-yt/rmv.git ~/rmv
-   cd ~/rmv && bun run server.ts
+   cd ~/rmv && bash launchd/install.sh
    ```
 
-2. Claude Code の `~/.claude/settings.json` の `hooks` に、返事を保存する hook を足します。
+   2 回目以降に `install.sh` を流すと入れ直しになります (同じ名前の登録を止めてから入れ直す)。
+   常駐させずに試すだけなら、代わりに `cd ~/rmv && bun run server.ts` で前で起動します (端末を閉じると止まります)。
+
+2. Claude Code の `~/.claude/settings.json` の `hooks` に、次の hook を足します。
    パスは clone した場所に合わせてください。
 
    ```json
    {
      "hooks": {
        "Stop": [
-         { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/stop-to-fragment.py", "timeout": 5 }] }
+         { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/stop-to-fragment.py", "timeout": 5 }, { "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }] }
        ],
        "SubagentStop": [
          { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/stop-to-fragment.py", "timeout": 5 }] }
+       ],
+       "PermissionRequest": [
+         { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }] }
+       ],
+       "PostToolUse": [
+         { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }] }
+       ],
+       "PostToolUseFailure": [
+         { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }] }
+       ],
+       "UserPromptSubmit": [
+         { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }, { "type": "command", "command": "python3 ~/rmv/hooks/prompt-state.py", "timeout": 5 }] }
+       ],
+       "SessionStart": [
+         { "matcher": "startup", "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/session-wait.py", "timeout": 5 }] }
        ]
      }
    }
    ```
 
-   `SubagentStop` は任意です。
-   入れると、上部の「Agent」タブで subagent の報告も読めます。
+   既に `Stop` などの同じ名前の配列がある時は、上書きせず、その配列に並べて足してください (別の `Stop` を書くと上書きになります)。
+   それぞれの役目: `Stop` = 返事の保存と許可待ちの印の片付け / `SubagentStop` = 上部の「Agent」タブで subagent の報告を読む (任意) / `PermissionRequest`・`PostToolUse`・`PostToolUseFailure` = 許可ボタン / `UserPromptSubmit` = 依頼文を返事の上に出す / `SessionStart` = 起動した直後のセッションを「待機中」と出す。
+   細かい挙動は [docs/config.md](docs/config.md) にあります。
 
-3. Orca のフローティングブラウザで `http://127.0.0.1:4310` を開きます。
+3. ブラウザで `http://127.0.0.1:4310` を開きます (Orca があればフローティングブラウザでも)。
 
-常駐させたい時は `bash launchd/install.sh` を実行してください (launchd に登録し、ログイン時に自動で起動します。ログは `~/Library/Logs/harness-rmv.log`)。
 常駐中に rmv の `.ts` か `launchd/harness-rmv` が手元の main で新しくなると、処理中の送信を待ってから (最長 60 秒) 自分で起動し直します。
 commit していない新しい `.ts` を直下に置いた時も、置く・書き換える・消すたびに 1 回起動し直します。
 
-許可ボタン、依頼文の表示、スマホから開く、読み上げの声などの任意の機能は、[docs/config.md](docs/config.md) に入れ方があります。
+スマホから開く、読み上げの声などの任意の機能は、[docs/config.md](docs/config.md) に入れ方があります。
 
 窓口役としてメインに出す Bot、判断待ちを出す Bot、Agent に回す pane 名、数字キーなどの設定は `state/config.json` の 1 枚に書けます ([設定 1 枚](docs/config.md#設定-1-枚-stateconfigjson))。
 何も書かなければ、Bot の返事は全部『Bot』タブに出て、判断待ちと完了の行は出ません。
@@ -196,10 +222,11 @@ RMV_EXT_ORIGINS=chrome-extension://kgdkanfbaiakfcncpfdllehhenoplheg
 
 ## 外部ツールとつなぐ
 
-### Orca / herdr と組む
+### herdr / Orca / Rex と組む
 
 - **Orca**: フローティングブラウザに rmv を開き、`cmd+J` で出し入れします。赤ペンと許可ボタンは Orca の端末へ届きます。
-- **herdr**: Orca の端末の中で herdr を使っている時も、Orca 無しで herdr だけの時も、herdr の pane で動く Claude が一覧に出て、赤ペン・許可ボタン・新規セッションがその pane に直接届きます。pane が閉じていたり Claude が居なければ、別の pane には送らずエラーにします (`herdr` コマンドが必要。場所を変えるなら `RMV_HERDR_BIN`)。
+- **herdr**: Orca 無しで herdr だけの時も、Orca の端末の中で herdr を使っている時も、herdr の pane で動く Claude が一覧に出て、赤ペン・許可ボタン・新規セッションがその pane に直接届きます。pane が閉じていたり Claude が居なければ、別の pane には送らずエラーにします (`brew install herdr` の端末版の `herdr` コマンドが必要。app 版 (`hc`) では動きません。PATH に無い場所なら `RMV_HERDR_BIN`)。
+- **Rex**: Rex (端末アプリ) の中で動く Claude も一覧に出て、赤ペン・札・入力欄から送れます。許可ボタン・モデルの切り替え・外部ツールからの送りは Rex の会話では使えません。
 - 細かい挙動 (pane ごとの一覧・題名・生死の取り方) は [docs/config.md](docs/config.md) にあります。
 
 ### 一覧を読む

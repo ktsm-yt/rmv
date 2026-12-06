@@ -59,6 +59,7 @@ config.json に `keys` が無ければ、今までどおり `state/keys.json` �
 - 赤ペンを送ると、Orca はそのセッションのタブに移ります。
 - Orca の端末の中で [herdr](https://herdr.dev) を使っている時は、赤ペンも許可ボタンもそのセッションの pane に直接届きます。pane が閉じていたり Claude が居なければ、別の pane には送らずエラーにします (`herdr` コマンドが必要。場所を変えるなら `RMV_HERDR_BIN`)。 一覧のまとめ・許可待ち・入力中の依頼も herdr の pane ごとに分け、題名と生死も herdr から取ります (同じ Orca 端末の別 pane は別のセッション。herdr に出力時刻は無いので、その行の時刻は出ません)。
 - Orca が無く herdr だけで使う時も、herdr の中で動く Claude (`HERDR_ENV=1` と `HERDR_PANE_ID` が入っている) は一覧に出て、赤ペン・許可ボタン・新規セッションが herdr の pane に届きます。新規セッションで選べるフォルダは、Orca の worktree 一覧が取れない時だけ herdr に開いてある pane のフォルダになります。
+- Rex (端末アプリ) の中で動く Claude も一覧に出て、赤ペン・札・入力欄から送れます。同じ Rex の画面で /clear や別の会話に替えた後は、その画面で最初の依頼を打つまで送らずに断ります。許可待ちの表示と『許可』・モデルの切り替え・外部ツールからの送りは Rex の会話では使えません。
 - `Esc` は、ひとことを書いたピンで止まります。
 - `y` は、送り先のセッションの許可待ちを押します。送り先に許可待ちが無い時は、許可待ちが 1 つだけならそれを押します。
 - `/` の候補の出どころは、送り先の repo の skill・自分の skill・plugin・組み込みコマンドの 4 つです。`↑` `↓` で選び、`Tab` か `Enter` で入ります。
@@ -82,40 +83,18 @@ PDF は押すと新しいタブで開きます。
 ## 許可ボタンを使う
 
 許可ダイアログで止まった端末を状態行に出し、「許可」ボタンか `y` で通せるようにします。
-`~/.claude/settings.json` の `hooks` に `perm-state.py` を足します。
-
-```json
-{
-  "hooks": {
-    "PermissionRequest": [
-      { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }] }
-    ],
-    "PostToolUse": [
-      { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }] }
-    ],
-    "Stop": [
-      { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/stop-to-fragment.py", "timeout": 5 }, { "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }] }
-    ],
-    "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }] }
-    ]
-  }
-}
-```
-
-`Stop` は、README で足した返事保存と同じ配列に並べます。
-`PostToolUseFailure` にも同じ行を並べられます。並べない時、許可した道具が失敗すると、許可待ちの印は次の出来事 (次の道具の `PostToolUse` か `Stop`) まで残ります。
-別の `Stop` を書くと上書きになります。
+hook は README の [セットアップ](../README.md#セットアップ) の JSON に入っています (`PermissionRequest`・`PostToolUse`・`PostToolUseFailure`・`Stop`・`UserPromptSubmit` の `perm-state.py`)。
+`PostToolUseFailure` を外すと、許可した道具が失敗した時、許可待ちの印は次の出来事 (次の道具の `PostToolUse` か `Stop`) まで残ります。
 
 ## 依頼文を返事の上に出す
 
-`UserPromptSubmit` の配列に `python3 ~/rmv/hooks/prompt-state.py` を並べます。
+README の hook の `UserPromptSubmit` の `prompt-state.py` が受け持ちます。
 送った依頼文が、返事の上に 1 行で出ます。
 返事が来るまでは、右欄の状態行に「依頼: 冒頭…」と出ます。
 裏の作業の通知で始まった返事のように依頼文が無い返事では、同じ会話の 1 つ前の依頼を『1 つ前の依頼』として薄く出します。次に依頼を打つと、その依頼に替わります。
 `/clear` や `/exit` の後の会話には持ち越しません。
 
-`SessionStart` に `"matcher": "startup"` で `python3 ~/rmv/hooks/session-wait.py` を並べると、起動した直後のセッションも右欄に「待機中」と出ます。
+README の hook の `SessionStart` (`"matcher": "startup"`) の `session-wait.py` で、起動した直後のセッションも右欄に「待機中」と出ます。
 その行を押せば、スマホからでも最初の依頼を送れます。
 
 ## 上の帯に今の話題を出す

@@ -139,7 +139,7 @@ def notify(rec):
     labels = notify_labels()
     if labels is not None:
         env = dict(os.environ, HERDR_SOCKET_PATH=rec["herdr_socket"]) if rec["herdr_socket"] else None
-        out = subprocess.run([os.environ.get("RMV_HERDR_BIN") or "/opt/homebrew/bin/herdr", "pane", "get", rec["herdr_pane"]],
+        out = subprocess.run([frag.herdr_bin(), "pane", "get", rec["herdr_pane"]],
                              capture_output=True, text=True, timeout=3, env=env).stdout
         # ponytail: 名前を書いた画面 (user は foyer = Hermes などから頼まれた作業) だけ。手元の画面は目の前で見えるので送らない
         if (json.loads(out).get("result") or {}).get("pane", {}).get("label") not in labels:
