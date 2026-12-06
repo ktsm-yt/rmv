@@ -803,6 +803,11 @@ HN="$(field "$HDIR/latest.json" name)"
 check "herdr hook: HERDR_ENV=1 + HERDR_PANE_ID → meta に herdr_pane (terminal も残る)" "$(field "$HDIR/latest.json" herdr_pane) $(field "$HDIR/latest.json" terminal)" "w3:p2 term_hd"
 HERDR_PANE_ID=w3:p2 ORCA_TERMINAL_HANDLE=term_hd RMV_STATE_DIR="$TMP/herdr-noenv" python3 "$HOOK" < "$FIX"
 check "herdr hook: HERDR_ENV が無ければ herdr_pane は null (従来どおり)" "$(field "$TMP/herdr-noenv/latest.json" herdr_pane)" null
+# herdr が /opt/homebrew/bin に無く PATH にだけある時 (Intel Mac の brew は /usr/local/bin) も pane 名が取れる
+HPATH="$TMP/herdr-path"; mkdir -p "$HPATH"
+printf '#!/bin/sh\necho %s\n' "'{\"result\":{\"pane\":{\"label\":\"PATHの画面\",\"tab_id\":\"w3:t1\"}}}'" > "$HPATH/herdr"; chmod +x "$HPATH/herdr"
+env -u RMV_HERDR_BIN PATH="$HPATH:/usr/bin:/bin" HERDR_ENV=1 HERDR_PANE_ID=w3:p2 ORCA_TERMINAL_HANDLE=term_hd RMV_STATE_DIR="$TMP/herdr-path-state" "$(command -v python3)" "$HOOK" < "$FIX"
+check "herdr hook: RMV_HERDR_BIN なしで PATH の herdr から pane 名を取る" "$(field "$TMP/herdr-path-state/latest.json" herdr_label)" "PATHの画面"
 printf '{"hook_event_name":"PermissionRequest","session_id":"sess-1","tool_name":"Bash","tool_input":{"command":"ls"}}' | HERDR_ENV=1 HERDR_PANE_ID=w3:p2 ORCA_TERMINAL_HANDLE=term_hd CLAUDE_CODE_ENTRYPOINT=cli RMV_STATE_DIR="$HDIR" python3 "$PERMHOOK"
 check "herdr hook(perm): perm にも herdr_pane" "$(field "$HDIR/perm/term_hd__w3-p2.json" herdr_pane)" w3:p2
 # bg session: pane も映している対話プロセスの env から取る (daemon の env の pane は別の Claude のもの)

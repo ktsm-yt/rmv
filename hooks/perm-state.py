@@ -84,7 +84,7 @@ def main():
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(rec, f, ensure_ascii=False)
     os.replace(tmp, path)
-    notify(rec)
+    notify(rec, frag)
 
 
 LIST_KEYS = ("mainBots", "workerLabels", "permNotifyLabels")
@@ -125,7 +125,7 @@ def notify_labels():
     return None
 
 
-def notify(rec):
+def notify(rec, frag):
     """state/perm-notify (1 行目 = シェルのコマンド) があれば、permNotifyLabels にある herdr の pane 名の画面の許可待ちだけ
     (permNotifyLabels を書いていなければ herdr の pane の許可待ち全部)、文面を stdin で渡して送る。
     例: `ssh <Air> hermes send -t slack:<宛先> -q`。送り終わりは待たない (hook の timeout 5 秒)。"""
@@ -139,7 +139,7 @@ def notify(rec):
     labels = notify_labels()
     if labels is not None:
         env = dict(os.environ, HERDR_SOCKET_PATH=rec["herdr_socket"]) if rec["herdr_socket"] else None
-        out = subprocess.run([os.environ.get("RMV_HERDR_BIN") or "/opt/homebrew/bin/herdr", "pane", "get", rec["herdr_pane"]],
+        out = subprocess.run([frag.herdr_bin(), "pane", "get", rec["herdr_pane"]],
                              capture_output=True, text=True, timeout=3, env=env).stdout
         # ponytail: 名前を書いた画面 (user は foyer = Hermes などから頼まれた作業) だけ。手元の画面は目の前で見えるので送らない
         if (json.loads(out).get("result") or {}).get("pane", {}).get("label") not in labels:
