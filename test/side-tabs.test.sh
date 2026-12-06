@@ -456,10 +456,18 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1200)
     sv = pg.locator("#spanel textarea").input_value()
     check("ひとことが空の 💬 は送らない", log().count("【サイドで聞く】10:04") == k0)
-    check("ひとことが空の 💬 はサイドの欄に引用 (1〜2 行目) を入れて焦点を置く", sv.startswith("【サイドで聞く】10:04 の返事の 1\n「") and "返事 4 の本文" in sv and pg.evaluate("document.activeElement === document.querySelector('#spanel textarea')"), sv)
+    chip = pg.evaluate("(() => { const c = document.querySelector('#spanel .sq'); return c.hidden ? '' : c.innerText; })()")
+    check("ひとことが空の 💬 は欄を空にして焦点を置き、欄の上に引用の札を出す", sv == "" and chip.startswith("10:04 の返事の 1 「") and pg.evaluate("document.activeElement === document.querySelector('#spanel textarea')"), (sv, chip))
     if shots: pg.screenshot(path=f"{shots}/quote.png")
-    pg.locator("#spanel textarea").press("End"); pg.keyboard.type("ここ詳しく"); pg.locator("#spanel .si button").click()
-    check("引用を入れた欄から送ると、その返事のサイドに届く", waitlog("send-text wS:p3 【サイドで聞く】10:04 の返事の 1\n「"))
+    pg.keyboard.type("ここ詳しく"); pg.locator("#spanel .si button").click()
+    check("札を付けたまま送ると、頭に引用 2 行が付いて届く", waitlog("send-text wS:p3 【サイドで聞く】10:04 の返事の 1\n「") and "」\nここ詳しく" in log())
+    pg.wait_for_timeout(800)
+    check("送ったら札は消える", pg.evaluate("document.querySelector('#spanel .sq').hidden"))
+    pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
+    ask(pg, "1"); pg.wait_for_timeout(800)  # カードは残る: メインへ戻って同じカードの 💬 をもう一度
+    pg.locator("#spanel .sq button").click()
+    pg.keyboard.type("札なし"); pg.locator("#spanel .si button").click()
+    check("× で札を外して送ると、引用は付かない", waitlog("send-text wS:p3 札なし"))  # 引用が付けば文の頭は【サイドで聞く】になる
     # ＋ で 10:03・10:02・10:01 のサイド → 5 本
     for i in (3, 2, 1):
         go(pg, f"返事 {i}"); pg.locator("#stabs .add").click()
