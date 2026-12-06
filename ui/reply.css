@@ -192,6 +192,10 @@
   #spanel .a .num { width: 1.6em; height: 1.6em; font-size: 13px; }
   #spanel .choice { pointer-events: none; cursor: default; }
   #spanel .addc { display: none; } /* 『決めること』の札は見せるだけ (サイドの枝に答えを送る口は無い) */
+  #spanel .sq { display: flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; padding: 2px 4px 2px 8px; font-size: 13px; color: var(--fg); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 6px; }
+  #spanel .sq[hidden] { display: none; }
+  #spanel .sq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #spanel .sq button { font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; padding: 0 4px; }
   #spanel .si { display: flex; gap: 8px; align-items: flex-end; }
   #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
   #spanel .si button { font: inherit; color: #fff; background: var(--red); border: 1px solid var(--red); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
