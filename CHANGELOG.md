@@ -20,7 +20,7 @@
 
 ### 変更
 
-- README のセットアップを herdr だけで入れる人向けに書き直した。必要なものを herdr の端末版 (`brew install herdr`) にし、常駐を先に、hook を全部入りの 1 つの JSON にした (Orca を入れない人が許可ボタン・依頼文・待機中の hook を入れずに終え、app 版の herdr を入れると何も出なかった)
+- README のセットアップを herdr だけで入れる人向けに書き直した。必要なものを herdr の端末版 (`brew install herdr`) にし、常駐を先に、hook を全部入りの 1 つの JSON にし、最後に herdr の pane で claude を起動する手順を足した (Orca を入れない人が許可ボタン・依頼文・待機中の hook を入れずに終え、app 版の herdr を入れると何も出なかった)
 - hook が herdr を PATH からも探すようにした (Intel Mac の brew の herdr で pane 名が取れなかった)
 
 ## v0.36.10 (2026-12-06)
