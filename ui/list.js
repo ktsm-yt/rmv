@@ -438,6 +438,7 @@ document.addEventListener("keydown", (ev) => {
   // ev.code で見る: 日本語入力が on だと ev.key が "Process" になる
   if (ev.code === "KeyY") {
     if (chatTo()?.codexPane || codexPaneSession(SESS) || noteSession(SESS)) return; // 知らせへの答えのつもりの y で、別の会話を許可しない
+    if (chatTo()?.perm?.orca) return; // 作業役の許可待ちを選んだ y で、許可待ちが 1 つだけの別の端末を許可しない (作業役は Orca で押す。item 276)
     const bs = [...tstat.querySelectorAll("[data-approve]:not(:disabled)")];
     const b = bs.find((x) => x.dataset.approve === chatTo()?.session) ?? (bs.length === 1 ? bs[0] : null);
     if (b) { ev.preventDefault(); b.click(); }
