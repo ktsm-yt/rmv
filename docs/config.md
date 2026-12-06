@@ -57,7 +57,7 @@ config.json に `keys` が無ければ、今までどおり `state/keys.json` �
 
 - `↑` `↓` は、チャット欄が空なら欄の中でも使えます。`1`〜`0` は欄の外だけです。
 - 赤ペンを送ると、Orca はそのセッションのタブに移ります。
-- Orca の端末の中で [herdr](https://herdr.dev) を使っている時は、赤ペンも許可ボタンもそのセッションの pane に直接届きます。pane が閉じていたり Claude が居なければ、別の pane には送らずエラーにします (`herdr` コマンドが必要。場所を変えるなら `RMV_HERDR_BIN`)。 一覧のまとめ・許可待ち・入力中の依頼も herdr の pane ごとに分け、題名と生死も herdr から取ります (同じ Orca 端末の別 pane は別のセッション。herdr に出力時刻は無いので、その行の時刻は出ません)。
+- Orca の端末の中で [herdr](https://herdr.dev) を使っている時は、赤ペンも許可ボタンもそのセッションの pane に直接届きます。pane が閉じていたり Claude が居なければ、別の pane には送らずエラーにします (`herdr` コマンドが必要。PATH に無い場所なら `RMV_HERDR_BIN=<パス>` を、hook 用に Claude Code の環境 (`~/.claude/settings.json` の `env` か、claude を起動するシェル) と、常駐の server 用に `state/env` の 2 か所へ書きます。hook 側が無いと返事に pane 名が付かず、server 側が無いと pane へ送れません)。 一覧のまとめ・許可待ち・入力中の依頼も herdr の pane ごとに分け、題名と生死も herdr から取ります (同じ Orca 端末の別 pane は別のセッション。herdr に出力時刻は無いので、その行の時刻は出ません)。
 - Orca が無く herdr だけで使う時も、herdr の中で動く Claude (`HERDR_ENV=1` と `HERDR_PANE_ID` が入っている) は一覧に出て、赤ペン・許可ボタン・新規セッションが herdr の pane に届きます。新規セッションで選べるフォルダは、Orca の worktree 一覧が取れない時だけ herdr に開いてある pane のフォルダになります。
 - Rex (端末アプリ) の中で動く Claude も一覧に出て、赤ペン・札・入力欄から送れます。同じ Rex の画面で /clear や別の会話に替えた後は、その画面で最初の依頼を打つまで送らずに断ります。許可待ちの表示と『許可』・モデルの切り替え・外部ツールからの送りは Rex の会話では使えません。
 - `Esc` は、ひとことを書いたピンで止まります。
