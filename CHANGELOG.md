@@ -22,6 +22,13 @@
 
 - CDN から読む図・本文の部品 (mermaid・marked・DOMPurify) が届かない時も、返事と上の札を出すようにした。図は元の文字のまま、本文は記号のまま出し、返事の中の HTML は文字で出す (どれか 1 つが届かないだけで返事が出ず、mermaid の時は札も出なかった。生の HTML を含む返事は DOMPurify が届かないと出なかった)
 
+## v0.36.11 (2026-12-06)
+
+### 変更
+
+- README のセットアップを herdr だけで入れる人向けに書き直した。必要なものを herdr の端末版 (`brew install herdr`) にし、常駐を先に、hook を全部入りの 1 つの JSON にし、最後に herdr の pane で claude を起動する手順を足した (Orca を入れない人が許可ボタン・依頼文・待機中の hook を入れずに終え、app 版の herdr を入れると何も出なかった)
+- hook が herdr を PATH からも探すようにした (Intel Mac の brew の herdr で pane 名が取れなかった)
+
 ## v0.36.10 (2026-12-06)
 
 ### 追加
