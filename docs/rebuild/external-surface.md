@@ -95,7 +95,7 @@
 | `paste/<ms>-<8 桁>.<ext>` | 貼った画像・動画・PDF | `/paste` | `/send` (`images`)・`/media` | | server.ts:457,499 |
 | `paste/<sid>.txt` | 貼った物のパス (1 行 1 つ、増えるだけ) | `/send` | `/media` | | server.ts:577,365 |
 | `side.json` | `{"<親の sid>": [枝 {n, pane, socket, tab, term, sid, state, made, why, lost}]}` | `/side/*`・起動時の照らし合わせ | `/side` `/history` `/sessions` | | server.ts:889-908 |
-| `side-sids.txt` | 枝の sid を 1 行 1 つ (増えるだけ) | server | 一覧から枝を除く | | server.ts:896,934-936,976 |
+| `side-sids.txt` | 枝の sid を 1 行 1 つ (増えるだけ) | server | 一覧から枝を除く | | server.ts:937,984-986,1078 |
 | `orca-workers.json` | 作業役の端末 handle の配列 (増えるだけ) | server | Agent 側に回す判定 | | peer-orca-term.ts:45-52 |
 | `notice-seen.json` | `{since, seen: {uid: 鍵}}` | `/notice/seen` | 知らせの行 | | peer-orca-bot.ts:20-21,124 |
 | `send.jsonl` | 送信の記録 1 行 1 件 (本文は書かない)。形は送り先で違う (端末 / `enterRetry` / Bot / 汎用 / Codex) | server | 無し (書くだけ) | | server.ts:567,585, peer-orca-bot.ts:226, peer-generic.ts:95, peer-codex.ts:268 |
