@@ -366,7 +366,7 @@ else: ok({"terminals": f["terminals"]})
                 check("許可を断られた時 (409) は理由が出て、行は元の濃さの『許可』に戻り、押し直せる", s4 == ["許可y", False, False, False] and msg == "端末で先に答えてあります" and len(ng) == 2, (s4, msg, len(ng)))
             except Exception as e: check("許可を押した後の出し方", False, repr(e))
             c.close(); (state / "perm/term_b.json").unlink()
-            # Orca の作業役の許可待ち (perm.orca、item 263): 『許可』ボタンを出さず『Orca で押す』の札と作業フォルダの名前を出す。y を押しても /approve は飛ばない。印は /history の応答に足して作る
+            # Orca の作業役の許可待ち (perm.orca、item 263): 『許可』ボタンを出さず『Bot許可』の札と作業フォルダの名前を出す。y を押しても /approve は飛ばない。印は /history の応答に足して作る
             def orca_hist(r):
                 res = r.fetch(); rows = res.json()
                 for e in rows:
@@ -377,7 +377,7 @@ else: ok({"terminals": f["terminals"]})
             try:
                 g.wait_for_selector("#tstat .trow.orca", timeout=12000); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400)
                 d = g.evaluate("(() => { const r = document.querySelector('#tstat .trow.orca'); return [document.querySelectorAll('[data-approve]').length, r.querySelector('em')?.textContent, r.querySelector('span').textContent]; })()")
-                check("作業役の許可待ちは『許可』ボタンを出さず『Orca で押す』の札と作業フォルダの名前を出し、y を押しても /approve を送らない", d == [0, "Orca で押す", "作業役 lookdown · Bash 許可待ち · 見本"] and ap == [], (d, ap))
+                check("作業役の許可待ちは『許可』ボタンを出さず『Bot許可』の札と作業フォルダの名前を出し、y を押しても /approve を送らない", d == [0, "Bot許可", "作業役 lookdown · Bash 許可待ち · 見本"] and ap == [], (d, ap))
             except Exception as e: check("作業役の許可待ち", False, repr(e))
             c.close(); (state / "perm/term_b.json").unlink()
             # スマホ 1 列で下の欄を閉じている時: 許可待ちの行は残し、知らせの行だけ出さない
