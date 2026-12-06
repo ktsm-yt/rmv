@@ -154,6 +154,7 @@ let tstatHtml = null, tstatList = [];
 // "done" は『端末へ 1 を送れた』印で、端末が受け取った印ではない。行は次の一覧の更新で許可待ちが無くなった時に消える。ページを開いている間は戻さない
 const approving = new Map(), approveKey = (session, id) => `${session}\n${id}`;
 const openAsk = new Set(); // 依頼文を開いている端末 (再描画しても開いたまま)
+const orcaHint = new Set(); // 案内を開いている作業役の行。title はスマホで出ないので、押すと行の下に『Orca で押す』を出し、もう一度押すと閉じる (item 279)
 // 端末の状態 1 語: perm 許可待ち / busy 作業中 / wait 入力待ち / idle 静か / bg 裏で待ち / hold 作業待ち (裏で走っている物なし) / ok 閉じてよい / ng 返事が要る。下の一覧と上の chip の時刻色で共用 (2026-10-25 user: 上でも稼働中を見分けたい)
 function stOf(e) {
   const c = String(e.title ?? "").trim()[0] ?? "", wait = c === "✳", perm = e.perm;
@@ -230,7 +231,7 @@ function renderTstat(list) {
     // 押した後は行ごと薄くし、ボタンを押せなくする (押せたかが分からなかった、2026-12-01 user「このボタン押したときのUIの反応がない。」)
     const ap = perm && approving.get(approveKey(e.session, perm.id));
     // Orca の作業役 (perm.orca) は rmv から許可を通せない (Orca に口が無い)。『許可』ボタンを出さず (y も押す相手が無い)、『Bot許可』の札を出す。押す場所が Orca である事は title と /approve の 409 に残す (item 263)
-    if (perm?.orca) return `<div class="trow perm orca" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="Orca の作業役の許可待ち。許可は Orca で押す (rmv からは通せない)"><i class="perm"></i><span>作業役 ${esc(perm.worker || e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><em>Bot許可</em></div>`;
+    if (perm?.orca) return `<div class="trow perm orca" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="Orca の作業役の許可待ち。許可は Orca で押す (rmv からは通せない)"><i class="perm"></i><span>作業役 ${esc(perm.worker || e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><em>Bot許可</em></div>` + (orcaHint.has(e.session) ? `<div class="task">この許可は Orca で押す (rmv からは押せない)</div>` : "");
     if (perm) return `<div class="trow perm${ap ? " sent" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="許可待ち"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button data-approve="${esc(e.session)}" data-id="${esc(perm.id)}"${ap ? ` disabled>${ap === "done" ? "許可済み" : "許可中…"}` : ` title="許可する (y)">許可<sup>y</sup>`}</button></div>`;
     return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane ? agentTag(e) : "") + (e.head || ""))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
   }).join("");
@@ -247,6 +248,7 @@ tstat.addEventListener("click", async (ev) => {
     if (!r) return;
     const s = r.dataset.s;
     openAsk.has(s) ? openAsk.delete(s) : openAsk.add(s);
+    if (r.classList.contains("orca")) orcaHint.has(s) ? orcaHint.delete(s) : orcaHint.add(s);
     tstatHtml = null; renderTstat(tstatList);
     pickChip(s);
     return;
