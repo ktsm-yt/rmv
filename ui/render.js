@@ -6,7 +6,7 @@ const [bg, panel, fg, muted, line, yellow] = ["--bg", "--panel", "--fg", "--mute
 const rgb = (h) => h.slice(1).match(/../g).map((x) => parseInt(x, 16));
 const mix = (a, b, t) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, "0")).join("");
 const border = mix(line, fg, 0.3), edge = mix(muted, bg, 0.2), soft = mix(bg, fg, 0.035);
-mermaid.initialize({
+window.mermaid?.initialize({ // CDN の mermaid が届かない時は図を元の文字のまま出し、返事と一覧は動かす
   startOnLoad: false,
   theme: "base",
   flowchart: { curve: "basis", padding: 14 },
@@ -69,11 +69,12 @@ function mediaHTML(paths) {
 // ```html は sandbox iframe、```mermaid は図、他は通常のコード
 // markdown 内の生 HTML は DOMPurify を通す (<img> は残し、onerror / script / iframe は落とす)。
 // 返事が web ページ等の外部文を引いた時に、その HTML が viewer と同じ origin で /send (端末へのキー入力) を叩けないように
+window.marked ??= { use() {}, parse: (s) => `<pre>${esc(s)}</pre>`, parseInline: esc }; // CDN の marked が届かない時は本文を文字のまま出す
 marked.use({
   // markdown リンク・画像の href が絶対パスなら /file 経由にする (renderer より前に token を書き換える)
   walkTokens(t) { if ((t.type === "link" || t.type === "image") && IS_ROOT.test(t.href)) t.href = t.type === "link" ? pathHref(t.href) : fileURL(t.href); },
   renderer: {
-    html({ text }) { return DOMPurify.sanitize(text); },
+    html({ text }) { return window.DOMPurify ? DOMPurify.sanitize(text) : esc(text); }, // DOMPurify が届かない時は素通しせず文字で出す
     // http(s) と /file は新タブ: Orca のフローティングブラウザの viewer から離れないように。他は既定の描画
     // それ以外のスキーム (javascript: 等) は文字だけにする: 返事に混ざった外部文のリンクから /send を叩かせない。href は esc して文字参照でのすり抜けも止める
     link({ href, title, tokens }) {
@@ -278,7 +279,7 @@ async function show(md, entry) {
   if (!entry?.notice) decorate(el, !entry?.codexPane); // Codex の状態表示 (待機中・作業中) は返事でないので段落の印を付けない
   fitPre();
   refresh();
-  try { await mermaid.run({ nodes: el.querySelectorAll("pre.mermaid") }); }
+  try { await window.mermaid?.run({ nodes: el.querySelectorAll("pre.mermaid") }); }
   finally { if (!entry?.notice) decorateDiagrams(el); refresh(); scheduleMargin(); } // 図のノードは描画後にしか無い。同じ返事の描き直しでもピンの赤枠を戻す
 }
 
