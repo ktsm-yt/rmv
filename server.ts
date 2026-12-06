@@ -208,7 +208,8 @@ async function historyItems() {
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Claude Code の会話 (herdr / Orca の端末) は全部の操作が効く。端末の無い会話 (Orca / herdr の外) は送れない
 // 汎用の相手の行は送信欄と赤ペンで文字だけ送れる (送るコマンドに本文を渡す)。数字キー・画像・モデルは出さない
 const genericPeer = (e: { bot?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: e.bot, delivery: "command" });
-const claudePeer = (e: { terminal?: boolean }) => ({ can: { send: !!e.terminal, keys: true, images: true, media: true, model: true, commands: true, alive: true }, peer: "Claude Code", delivery: e.terminal ? "terminal" : null });
+// Orca の作業役 (structworker_) へは rmv から送らない (/send も断る)。送り先にしても送信欄を開かない (item 263)
+const claudePeer = (e: { terminal?: boolean; session?: string }) => ({ can: { send: !!e.terminal && !isWorkerHandle(e.session), keys: true, images: true, media: true, model: true, commands: true, alive: true }, peer: "Claude Code", delivery: e.terminal ? "terminal" : null });
 async function history(repo: string | null, withNotices: boolean): Promise<Response> {
   const [{ items, curSid, replySid, asking, askSid, botPerms, live }, panes] = await Promise.all([historyItems(), liveCodexPanes()]);
   const blocked = botPerms.size ? await blockedBotChats() : null;
@@ -240,7 +241,7 @@ async function history(repo: string | null, withNotices: boolean): Promise<Respo
   }
   // can・peer・delivery は全部の行にここで付ける (作る所を足しても漏れない)。Codex・Bot の値はそれぞれのつなぎ役、残り (Claude Code の会話) はここ
   // 汎用の相手の行は bot も持つので、印 (gen) で先に分けてから印を落とす
-  const withPeer = ({ gen, ...e }: { gen?: boolean; name: string; codex?: boolean; codexPane?: boolean; sid?: string | null; bot?: string | null; terminal?: boolean }) => ({ ...e, ...(gen ? genericPeer(e) : e.codex ? codexPeer(e) : e.bot ? botPeer(e) : claudePeer(e)) });
+  const withPeer = ({ gen, ...e }: { gen?: boolean; name: string; codex?: boolean; codexPane?: boolean; sid?: string | null; bot?: string | null; terminal?: boolean; session?: string }) => ({ ...e, ...(gen ? genericPeer(e) : e.codex ? codexPeer(e) : e.bot ? botPeer(e) : claudePeer(e)) });
   const out = [...replies, ...livePanes, ...botAlerts, ...mainBotSlots(items), ...(withNotices ? noticeRows(items, sidAt) : [])].map(withPeer);
   const want = repo?.toLowerCase();
   return Response.json(want ? out.filter((e) => e.repo.toLowerCase() === want) : out, { headers: { "cache-control": "no-store", "x-rmv-live": live } });
@@ -568,6 +569,8 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
   // asking-<session>.md (返事ゼロの仮 entry、待機中の最初の依頼の送り先) は history に meta が無いので、state/prompt の記録 (terminal・herdr_pane・cwd 付き) を meta に使う
   let meta = await metaOf(name);
   if (!meta) return new Response("not found", { status: 404 });
+  // Orca の作業役には打たない。resolveTerminal は記録の端末が無いと同じフォルダの別の Orca の端末を選ぶので、その前に断る (item 263)
+  if (isWorkerHandle(meta.terminal)) return new Response("Orca の作業役へは rmv から送れない (Orca で送って)", { status: 409 });
   if (meta.agent_kind === "codex") {
     if (opt.exact || opt.check) return new Response("codex: 外部配送・モデル切り替えは Codex の会話に送らない", { status: 409 });
     if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });

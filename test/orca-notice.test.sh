@@ -371,6 +371,7 @@ else: ok({"terminals": f["terminals"]})
                 res = r.fetch(); rows = res.json()
                 for e in rows:
                     if e.get("perm") and e["session"] == "term_b": e["perm"].update(orca=True, worker="lookdown")
+                    if e["session"] == "term_b" and "can" in e: e["can"]["send"] = False # サーバーは作業役 (structworker_) の行の can.send を false にする
                 r.fulfill(response=res, json=rows)
             scene(); perm_file("perm6"); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); ap = []
             g.route("**/history", orca_hist); g.route("**/approve", lambda r: (ap.append(1), r.fulfill(status=200, body="{}"))); g.goto(url)
@@ -378,6 +379,9 @@ else: ok({"terminals": f["terminals"]})
                 g.wait_for_selector("#tstat .trow.orca", timeout=12000); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400)
                 d = g.evaluate("(() => { const r = document.querySelector('#tstat .trow.orca'); return [document.querySelectorAll('[data-approve]').length, r.querySelector('em')?.textContent, r.querySelector('span').textContent]; })()")
                 check("作業役の許可待ちは『許可』ボタンを出さず『Bot許可』の札と作業フォルダの名前を出し、y を押しても /approve を送らない", d == [0, "Bot許可", "作業役 lookdown · Bash 許可待ち · 見本"] and ap == [], (d, ap))
+                g.locator("#tstat .trow.orca span").click(); g.wait_for_timeout(400) # 行を押して送り先にする
+                o = g.evaluate("[csend.disabled, ctext.disabled, document.querySelector('#cattach').disabled, [...document.querySelectorAll('#cact .q, #cact .cpick')].every((e) => e.disabled)]")
+                check("作業役の行を送り先にしても送信欄・送信・貼り付け・A/B/C などのボタンは押せない", o == [True, True, True, True], o)
             except Exception as e: check("作業役の許可待ち", False, repr(e))
             c.close(); (state / "perm/term_b.json").unlink()
             # スマホ 1 列で下の欄を閉じている時: 許可待ちの行は残し、知らせの行だけ出さない
