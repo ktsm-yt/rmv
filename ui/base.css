@@ -9,6 +9,8 @@
     :root { --bg: #16171a; --panel: #1f2126; --fg: #e8e8ea; --muted: #9a9aa2; --line: #2e3037; --card: #2a2d33; --code-fg: #f3d9a0; --link: #8ab4f8; }
   }
   * { box-sizing: border-box; }
+  #liveerr { max-width: var(--measure); margin: 0 auto; padding: 2px 8px; font-size: 13px; color: var(--yellow); }
+  #liveerr[hidden] { display: none; }
   body {
     margin: 0; height: 100vh; height: 100dvh; height: calc(var(--vvh, 100dvh) / var(--z, 1)); display: grid; grid-template-columns: minmax(0, 1fr) 200px;
     font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
