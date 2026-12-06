@@ -1258,7 +1258,7 @@ printf '#!/usr/bin/env bash\necho "$*" >> "%s/orca-calls"\n[ "$1 $2" = "terminal
 printf '#!/usr/bin/env bash\nif [ "$1" = -axo ]; then cat "%s/ps-list" 2>/dev/null || exit 1; exit 0; fi\ncat "%s/ps-env-$5" 2>/dev/null || exit 1\n' "$WD" "$WD" > "$WPS"
 chmod +x "$WORCA" "$WPS"
 WH=structworker_t263
-wlive() { printf '  201 claude\n' > "$WD/ps-list"; printf 'claude ORCA_TERMINAL_HANDLE=%s HOME=/x\n' "$WH" > "$WD/ps-env-201"; }
+wlive() { printf '  201 /Users/i/.local/bin/claude --output-format stream-json --verbose --permission-prompt-tool=stdio\n' > "$WD/ps-list"; printf '/Users/i/.local/bin/claude --output-format stream-json --verbose --permission-prompt-tool=stdio ORCA_TERMINAL_HANDLE=%s HOME=/x\n' "$WH" > "$WD/ps-env-201"; } # 本物の作業役の形 (Orca の orca-provider-exec の子、絶対パスの claude)
 wdead() { printf '  9 /bin/zsh\n' > "$WD/ps-list"; }
 pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
 WPID="$(field "$WS/perm/$WH.json" id)"
