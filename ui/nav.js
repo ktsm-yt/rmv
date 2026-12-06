@@ -213,7 +213,7 @@ if (isMobileUA) {
   });
 }
 
-let fragMod = null;
+let fragMod; // 未読み込み = undefined。latest.html が無い時の null とも区別して、空の画面も 1 回は描く
 // 入力中 = 右の欄か、カーソルのある入力欄に文字がある。この間は画面を差し替えない (送信後も右の欄にカーソルが残るので、空なら追従を止めない)
 const typing = () => { const a = document.activeElement; return !!ctext.value.trim() || (!!a?.matches?.("textarea, input") && !!a.value.trim()); };
 // 読んでいる途中 = 本文を下へスクロールしている。入力中と同じく差し替え・読み直しを止め、一番上に戻ったら追従を再開する (2026-10-18 user: 新着が来るたびに読んでいた返事が新着に替わり、一番上に戻されたように見えた)
@@ -233,6 +233,7 @@ async function poll() {
       pageVer = page;
     }
     liveState = hr.headers.get("x-rmv-live");
+    document.getElementById("liveerr").hidden = liveState !== "unknown"; // herdr・Orca の一覧が取れない (入っていない・止まっている) と画面で気づけるように
     const rows = await hr.json();
     botPerms = rows.filter((e) => e.name.startsWith("botperm-"));
     const notes = rows.filter((e) => e.name.startsWith("botitem-"));
@@ -248,7 +249,9 @@ async function poll() {
     if (!next.length) { // 履歴導入前の state: latest.html だけ映す
       const r = await fetch("/fragment", { cache: "no-store" });
       const mod = r.headers.get("last-modified");
-      if (mod !== fragMod) { fragMod = mod; await show(await r.text(), null); }
+      const md = await r.text();
+      // 記録が 1 件も無い (latest.html も無い) 初めての画面: 何をすれば出るかを出す。絞り込みの 0 件は上の行で返るので来ない
+      if (mod !== fragMod) { fragMod = mod; await show(md || (all.length ? "" : "herdr の pane の中で claude を起動すると、ここに出ます"), null); }
       list = []; renderBar(); return;
     }
     // 入力中・読んでいる途中でも、表示中と同じセッションの新着には切り替える (2026-10-22 user: 止めたかったのは他セッションの新着だけ)
