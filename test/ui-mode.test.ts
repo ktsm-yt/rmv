@@ -18,10 +18,10 @@ const boot = (w: number, mobile: boolean, saved: { side?: string; projR?: string
 };
 const resize = (c: C, w: number, mobile: boolean, projR: string | null = null) => step(step(c, { type: "width", w }, mobile), { type: "narrow", w, projR }, mobile);
 
-test("18 個の class を 2 つの並びで持つ", () => {
-  expect(HTML_CLASSES.length).toBe(9);
+test("19 個の class を 2 つの並びで持つ", () => {
+  expect(HTML_CLASSES.length).toBe(10);
   expect(BODY_CLASSES.length).toBe(9);
-  expect(new Set(ALL).size).toBe(18);
+  expect(new Set(ALL).size).toBe(19);
 });
 
 test("6 つの幅の型 (起動時)", () => {
@@ -156,7 +156,9 @@ test("測った値で決まる class (kbd・zoomed・hid・rp-margin・side-open
   const side = (c: C, tab: number, w: number, mobile = false) => { const n = step(c, { type: "side", tab, w }, mobile); return [n.sideOn, n["side-open"]]; };
   expect(side(pc, 1, 360)).toEqual([true, true]);
   expect(side(pc, 0, 360)).toEqual([true, false]);
-  expect(side(pc, 1, 359)).toEqual([false, false]); // 広い幅は余白 360 未満なら出さない
+  expect(side(pc, 1, 359)).toEqual([true, true]); // 広い幅で余白 360 未満も出す (item 257)
+  expect([359, 360].map((w) => step(pc, { type: "side", tab: 1, w }, false).sswap)).toEqual([true, false]); // 余白 359 は入れ替えの形 / 360 は重ねる形
+  expect(step(boot(800, false), { type: "side", tab: 1, w: 0 }, false).sswap).toBe(false); // 中・狭い幅は sswap を付けない (html:not(.wide) の規則で入れ替わる)
   expect(side(boot(800, false), 1, 0)).toEqual([true, true]); // 中の幅: 返事の場所と入れ替える (幅を見ない)
   expect(side(boot(650, false), 0, 0)).toEqual([true, false]); // 狭い幅: タブの列 (メイン | ＋) はいつも出す
   expect(side(m, 1, 0, true)).toEqual([true, true]); // スマホ 1 列

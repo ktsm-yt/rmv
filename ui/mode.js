@@ -2,7 +2,7 @@
 // 画面の型 = html / body の状態 class 18 個 (docs/rebuild/screen-modes.md)。付け外しと、UA・innerWidth・visualViewport を読むのはこのファイルだけ。
 // head で同期に読む。頂上では定義だけで DOM に触らない (test/ui-mode.test.ts が字をそのまま評価する)。描画の前に index.html の rmvBoot() が付ける
 // 正本は DOM の class: rmvScreen が毎回 classList から今の値を読み、screenStep が次を決め、変わった class だけを並びの順に書く (試験が class を直に書くので、JS 側に覚えない)
-const HTML_CLASSES = ["mob", "proj-left", "wide", "xs", "split", "narrow", "zoomed", "kbd", "hid"];
+const HTML_CLASSES = ["mob", "proj-left", "wide", "xs", "split", "narrow", "zoomed", "kbd", "hid", "sswap"];
 const BODY_CLASSES = ["proj-closed", "proj-peek", "chat-closed", "to-open", "side-open", "rp-margin", "pen", "dsend", "new-open"];
 
 // スマホ (mobile UA) は幅に関係なく狭い幅と同じ並びにする。CSS 側は html.narrow。対応は Firefox 系・Chromium 系のスマホ表示だけ (『PC 版サイト』表示の Soul 向けの直しは 2026-11-15 に外した、user「firefox, chromium 系だけ対応にする」)
@@ -16,7 +16,7 @@ const pageWidth = () => innerWidth / (+document.documentElement.style.zoom || 1)
 // 600 では Waterfox の閉じた画面が 2 列になっていたので、間の 720 にする
 // ponytail: 端末の表示サイズ設定で倍率が変わると幅も動く。閉じた画面が 720 を超える設定にしたら、端末の画素数 (screen.width × devicePixelRatio) で判定する形に変える
 const MOB_SPLIT_MIN = 720;
-const SIDE_MIN = 360; // 広い幅: 余白 (ズームを掛けた後) がこの幅以上の時だけタブを出す (中・狭い幅・スマホは返事の場所と入れ替えるので幅を見ない)
+const SIDE_MIN = 360; // 広い幅: 余白 (ズームを掛けた後) がこの幅以上なら余白に重ねる。足りない時は中・狭い幅と同じく返事の場所と入れ替える (html.sswap)
 
 // c = 今の class ({ 名前: 真偽 })、ev = 起きた事、mobile = スマホの UA。返すのは次の class。DOM も localStorage も読まない
 // 排他は強制しない: 今のコードと同じ出来事の時だけ同じ書き換えをする (幅で毎回決め直すと、狭い幅・2 列の切り替えの時だけ畳む作りが変わる)
@@ -61,11 +61,9 @@ function screenStep(c, ev, mobile) {
     case "new-pick": return set({ "proj-peek": false });
     case "back-proj": return set({ "proj-closed": true }); // スマホの戻る: 開いた列を閉じる
     case "back-chat": return set({ "chat-closed": true, "to-open": false }); // スマホの戻る: 1 列の送信欄を畳む
-    case "side": { // サイドのタブ: w = #side の幅 (拡大率で割った値)、tab = 見ているタブ (0 = メイン)。sideOn = タブの列を出せるか (#side.on)
-      // 広い幅は余白に重ねる (余白 360 以上の時だけ)。中・狭い幅・スマホは返事の場所と入れ替える (いつも出す)。wide と mobile は同時に立たない
-      const on = !c.wide || ev.w >= SIDE_MIN;
-      return set({ "side-open": on && ev.tab > 0, sideOn: on });
-    }
+    case "side": // サイドのタブ: w = 広い幅で余白に重ねた時の #side の幅 (main の幅から計算、拡大率で割った値)、tab = 見ているタブ (0 = メイン)。タブの列 (#side.on) はいつも出す
+      // 広い幅で余白 360 以上は余白に重ねる。足りない時 (sswap) と中・狭い幅・スマホは返事の場所と入れ替える。w は #side を測らない (入れ替えると #side が広がり、境目で行き来するため、item 257)
+      return set({ "side-open": ev.tab > 0, sideOn: true, sswap: !!c.wide && ev.w < SIDE_MIN });
     case "margin": return set({ "rp-margin": c.wide && ev.pins > 0 && !ev.fallback }); // 広い幅でピンがあり、余白に置けなかった物 (fallback) が 0 (効く CSS は広い幅だけ。スマホ 1 列の段の下のピンでは付けない)。欄を出さないピンだけの時も、下の欄は 1 行に畳む
     case "tray": // スマホの赤ペン欄: shown = ピンがある、penFold = 畳んでいる (帯に『赤N』)。帯の送信 (dsend) は 1 列の畳んだ間だけ
       return set({ pen: ev.shown && !ev.penFold, dsend: ev.shown && ev.penFold && !c.split });

@@ -158,10 +158,10 @@
   .pin > span:empty { display: none; }
   html.wide main { position: relative; scrollbar-gutter: stable; }
   /* サイド (本筋の返事 1 つについて聞く枝の会話): タブ『メイン | 💬 12:13 × | ＋』と、開いたサイドの欄 (.on は script が付ける)。
-     広い幅: ズームを掛けた後の余白が SIDE_MIN 以上の時だけ、余白の上に重ねる。#side は高さ 0 の sticky (本文の並びを押し下げない)。左右は #margin と同じ所 (main の内側の左 56px + 本文 + 20px 〜 右 16px)。
+     広い幅: ズームを掛けた後の余白が SIDE_MIN 以上なら余白の上に重ねる。足りない時 (html.sswap) は中・狭い幅と同じ入れ替え。#side は高さ 0 の sticky (本文の並びを押し下げない)。左右は #margin と同じ所 (main の内側の左 56px + 本文 + 20px 〜 右 16px)。
      中・狭い幅・スマホ: 返事の場所と入れ替える (下の html:not(.wide) の規則。#side の置き場は ui/redpen.js の placeSide) */
   #side { display: none; }
-  html.wide #side { display: block; position: sticky; top: 0; height: 0; margin: 0 -40px 0 calc(var(--measure) + 20px); z-index: 6; }
+  html.wide:not(.sswap) #side { display: block; position: sticky; top: 0; height: 0; margin: 0 -40px 0 calc(var(--measure) + 20px); z-index: 6; }
   #side:not(.on) > * { display: none !important; }
   #sbox { display: flex; flex-direction: column; gap: 4px; height: calc(var(--vvh, 100dvh) / var(--z, 1) - 48px); pointer-events: none; } /* 画面の高さいっぱいの箱。空いた所はカードのクリックを通す */
   #sbox > * { pointer-events: auto; }
@@ -199,11 +199,11 @@
   #spanel .si { display: flex; gap: 8px; align-items: flex-end; }
   #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
   #spanel .si button { font: inherit; color: #fff; background: var(--red); border: 1px solid var(--red); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
-  html:not(.wide) #side { display: block; max-width: var(--measure); margin: 0 0 8px; } /* 中・狭い幅・スマホ: 帯の下に置き、サイドを見ている間は返事の場所を入れ替える */
-  html:not(.wide) #sbox { height: auto; pointer-events: auto; }
-  html:not(.wide) #spanel { flex: none; min-height: 55vh; }
-  html:not(.wide) body.side-open #reply { display: none; }
-  html:not(.wide) body.side-open #tray { position: static; } /* サイドを見ている間は赤ペンの欄を下に貼り付けず、サイドの欄の後ろに並べる (貼り付くとサイドの欄の下半分と送信を隠した)。メインに戻ると今までどおり貼り付く */
+  :is(html:not(.wide), html.sswap) #side { display: block; max-width: var(--measure); margin: 0 0 8px; } /* 中・狭い幅・スマホ: 帯の下に置き、サイドを見ている間は返事の場所を入れ替える */
+  :is(html:not(.wide), html.sswap) #sbox { height: auto; pointer-events: auto; }
+  :is(html:not(.wide), html.sswap) #spanel { flex: none; min-height: 55vh; }
+  :is(html:not(.wide), html.sswap) body.side-open #reply { display: none; }
+  :is(html:not(.wide), html.sswap) body.side-open #tray { position: static; } /* サイドを見ている間は赤ペンの欄を下に貼り付けず、サイドの欄の後ろに並べる (貼り付くとサイドの欄の下半分と送信を隠した)。メインに戻ると今までどおり貼り付く */
   html.narrow body.side-open #ask { display: none; } /* #ask はタブの列の下なので、隠しても列は動かない。中の幅の #ask は貼り付く帯の中なので残す */
   html.mob #spanel textarea { font-size: 16px; } /* 16px 未満だと焦点で画面が拡大される */
   body.side-open #margin { visibility: hidden; } /* サイドを見ている間、余白のカードは隠すだけ (位置の計算はメインのまま。赤ペンを付けるとメインに戻る) */

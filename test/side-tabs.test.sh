@@ -303,7 +303,8 @@ def check(label, cond, got=""):
 TABS = "[...document.querySelectorAll('#stabs button')].map(b => b.textContent).join('|')"
 CUR = "document.querySelector('#stabs .cur')?.dataset.n"
 ON = "document.getElementById('side').classList.contains('on')"
-SW = "document.getElementById('side').getBoundingClientRect().width"
+SW = "(() => { const m = document.querySelector('main'), cs = getComputedStyle(m), z = parseFloat(document.documentElement.style.zoom) || 1; return m.getBoundingClientRect().width / z * m.clientWidth / m.offsetWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.getPropertyValue('--measure')) + 20; })()"  # 余白 = 重ねた時の #side の幅 (ui/redpen.js の renderSide と同じ計算)
+SWAP = "document.documentElement.classList.contains('sswap')"
 UA = "Mozilla/5.0 (Linux; Android 14; SM-F956Q) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"  # Galaxy Z Fold
 ROWB = "【サイドで聞く】10:05 の返事の 表 B\n「B | 薄い見出し | 明るい背景向け」\n"
 def log(): return open(hlog).read()
@@ -345,12 +346,12 @@ with sync_playwright() as p:
     def width(w):
         pg.set_viewport_size({"width": int(w + delta), "height": 800}); pg.wait_for_timeout(250)
         return round(pg.evaluate(SW), 1)
-    check("余白 360px: タブの列が出る (メイン | ＋)", width(360) == 360 and pg.evaluate(ON) and pg.evaluate(TABS) == "メイン|＋", (pg.evaluate(SW), pg.evaluate(TABS)))
+    check("余白 360px: タブの列が出る (メイン | ＋)、余白に重ねる形", width(360) == 360 and pg.evaluate(ON) and not pg.evaluate(SWAP) and pg.evaluate(TABS) == "メイン|＋", (pg.evaluate(SW), pg.evaluate(TABS)))
     if shots: pg.screenshot(path=f"{shots}/w360.png")
-    check("余白 359px: タブもサイドも出ない", width(359) == 359 and not pg.evaluate(ON) and not pg.locator("#stabs").is_visible(), pg.evaluate(SW))
+    check("余白 359px: タブの列は出て、返事の場所と入れ替える形 (item 257)", width(359) == 359 and pg.evaluate(ON) and pg.evaluate(SWAP) and pg.locator("#stabs").is_visible(), pg.evaluate(SW))
     width(160); pg.locator('#reply [data-anchor="3"]').click(); pg.wait_for_timeout(300)
     check("余白 160px: カードは段の横 (今と同じ)", pg.evaluate("document.querySelectorAll('#margin .pin').length") == 1)
-    check("サイドが出ない幅ではカードの 💬 を隠す", pg.locator("#margin .pin .ps").is_hidden())
+    check("余白が足りない幅でもカードの 💬 を出す", pg.locator("#margin .pin .ps").is_visible())
     if shots: pg.screenshot(path=f"{shots}/w160.png")
     width(159); pg.wait_for_timeout(200)
     check("余白 159px: カードは下の赤ペン欄 (今と同じ)", pg.evaluate("document.querySelectorAll('#pins .pin').length") == 1)
@@ -368,17 +369,17 @@ with sync_playwright() as p:
         # #side.on は画面の resize の受け手 (ui/redpen.js の renderSide) が付け直す。60ms 決め打ちでは CI で resize が未着のまま読んでいた (2026-12-01 rmv-utg: 360px の行で log が空 / 78.7ms に着)。
         # 試験の受け手は画面の後に足したので、この幅の resize が記録に出た時点で画面の受け手は済んでいる
         pg.wait_for_function("vw => __sideLog.some(e => e[1] === 'resize' && e[2] === vw)", arg=vw, timeout=5000)
-        ow = pg.evaluate("document.getElementById('side').offsetWidth")
+        ow = int(pg.evaluate(SW) // 1)  # 判定は w < 360 なので切り捨てで 359 / 360 を見る
         if ow in (359, 360) and ow not in seen:
-            seen[ow] = pg.evaluate(ON)
+            seen[ow] = not pg.evaluate(SWAP)
             # 時刻は t0 (viewport を変えた直後) からの ms。t0 より前に届いた通知は負のまま残す
             rows[ow] = {"vw": vw, "ow": ow, "on": seen[ow], **pg.evaluate("""t0 => ({ rectz: document.getElementById('side').getBoundingClientRect().width / (parseFloat(document.documentElement.style.zoom) || 1), dpr: devicePixelRatio,
               log: __sideLog.map(([t, ...r]) => [Math.round((t - t0) * 10) / 10, ...r]) })""", t0)}
         if len(seen) == 2: break
     ok = seen == {359: False, 360: True}
-    if not ok and len(seen) == 2: pg.wait_for_timeout(500); rows[360]["on560"] = pg.evaluate(ON)  # 待てば出るか (再計算の遅れ) / 待っても出ないか (丸めの食い違い)
+    if not ok and len(seen) == 2: pg.wait_for_timeout(500); rows[360]["on560"] = not pg.evaluate(SWAP)  # 待てば出るか (再計算の遅れ) / 待っても出ないか (丸めの食い違い)
     elif not ok: rows["missing"] = [k for k in (359, 360) if k not in seen]; rows["on560"] = "取っていない"
-    check("ズーム 1.5 倍: 余白 359px で出ず 360px で出る", ok, json.dumps(rows, ensure_ascii=False))
+    check("ズーム 1.5 倍: 余白 359px で入れ替え 360px で重ねる", ok, json.dumps(rows, ensure_ascii=False))
     pg.evaluate("setPageZoom(1)"); pg.wait_for_timeout(250)
     width(560)
     check("メインの札にカードの枚数", pg.evaluate(TABS) == "メイン1|＋", pg.evaluate(TABS))

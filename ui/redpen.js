@@ -219,10 +219,10 @@ async function sideLoad() {
   if (sideTab && !d?.branches.some((b) => b.n === sideTab)) sideTab = 0;
   renderSide();
 }
-// #side の置き場: 広い幅 = main の先頭 (余白に重ねる) / 中 = 帯 (#band) の直後 / 狭い幅・スマホ = 札 (#chips) の直後 (#ask の上)。DOM は 1 つなので、幅を変えても選んだタブ・欄の字が残る
+// #side の置き場: 広い幅で余白が足りる = main の先頭 (余白に重ねる) / 中 = 帯 (#band) の直後 / 狭い幅・スマホ = 札 (#chips) の直後 (#ask の上)。DOM は 1 つなので、幅を変えても選んだタブ・欄の字が残る
 function placeSide() {
   const h = document.documentElement.classList, band = document.getElementById("band");
-  const [parent, before] = h.contains("wide") ? [mainEl, mainEl.firstElementChild] : h.contains("narrow") ? [band, document.getElementById("ask")] : [mainEl, document.getElementById("reply")];
+  const [parent, before] = h.contains("wide") && !h.contains("sswap") ? [mainEl, mainEl.firstElementChild] : h.contains("narrow") ? [band, document.getElementById("ask")] : [mainEl, document.getElementById("reply")];
   if (sideComposing || (sideEl.parentElement === parent && (before === sideEl || sideEl.nextElementSibling === before))) return;
   const active = sideEl.contains(document.activeElement) && document.activeElement instanceof HTMLTextAreaElement ? document.activeElement : null;
   const start = active?.selectionStart, end = active?.selectionEnd, direction = active?.selectionDirection;
@@ -232,9 +232,11 @@ function placeSide() {
 // 💬 を出すか: サイドが出せて、表示中の返事から新しく開けるか、その返事の枝がもうある時
 const askable = () => sideOnNow && !!sideData && sideFor === curName() && (sideData.canOpen || sideData.branches.some((b) => b.reply === curName()));
 function renderSide() {
+  const z = parseFloat(document.documentElement.style.zoom) || 1, cs = getComputedStyle(mainEl);
+  // 余白 = 重ねた時の #side の幅 (reply.css の html.wide #side: 本文の内側の幅 − (measure + 20) + 40)。#side でなく main から出す (入れ替えると #side の幅が変わる)。縦のスクロールバーの分は clientWidth / offsetWidth で除く
+  const w = mainEl.getBoundingClientRect().width / z * mainEl.clientWidth / (mainEl.offsetWidth || 1) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.getPropertyValue("--measure")) + 20;
+  const on = rmvScreen({ type: "side", tab: sideTab, w }).sideOn; // 重ねるか入れ替えるか (html.sswap) と side-open は ui/mode.js
   placeSide();
-  const z = parseFloat(document.documentElement.style.zoom) || 1;
-  const on = rmvScreen({ type: "side", tab: sideTab, w: sideEl.getBoundingClientRect().width / z }).sideOn; // 出せるか (幅・#side の幅) と side-open は ui/mode.js
   sideOnNow = on;
   sideEl.classList.toggle("on", on);
   const ask = askable();
