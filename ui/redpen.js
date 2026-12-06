@@ -202,6 +202,7 @@ const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "conte
 const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel"), sta = spanel.querySelector("textarea");
 let sideData = null, sideTab = 0, sideFor = null, sideErr = "", sideFit = {}, sideOnNow = false; // sideTab 0 = メイン。sideFor = 最後に読んだ時の表示中の行
 const sidePending = new Map(); // "<親>:<番号>" → この画面から送ったが、まだ返事の記録に出ていない文 (欄に自分の吹き出しとして出しておく。queue にある間は queue の方で出す)
+const sideQuotes = new Map(); // "<親>:<番号>" → 欄の上の引用の札 { text: 送る時に頭へ付ける 1〜2 行目, label: 札の字 }。× で外す。タブを替えても枝ごとに残る
 const sideDrafts = new Map(); // "<親>:<番号>" → サイドの欄の書きかけ。タブを替えると入れ替える (引用を入れた欄の字が別の枝へ送られないように)
 let sideShown = null; // 欄に今出している書きかけの "<親>:<番号>"
 const askingPins = new Set(); // 💬 の POST の返事を待っているカード ("<行>\0<ピン>")。待つ間は押せない (二重押しで同じ文を 2 回送らない)
@@ -260,6 +261,9 @@ function renderSide() {
   if (!b) return;
   const key = `${sideData.parent}:${b.n}`;
   if (sideShown !== key) { sideShown = key; sta.value = sideDrafts.get(key) ?? ""; } // タブを替えた: その枝の書きかけに入れ替える
+  const sq = sideQuotes.get(key), chip = spanel.querySelector(".sq");
+  chip.hidden = !sq;
+  set(chip, sq ? `<span>${esc(sq.label)}</span><button title="引用を外す (送る文に付けない)">×</button>` : "");
   set(spanel.querySelector(".sh"), `<b>${esc(SIDE_LABEL.side(sideTs(b)))}</b><span>${esc(hhmm(new Date(sideTs(b))))} の返事について</span>`);
   const said = b.msgs.map((m) => (m.prompt ?? "").trim()).filter(Boolean), q = b.queue ?? [];
   const pend = (sidePending.get(key) ?? []).filter((t) => !said.some((p) => t.trim().startsWith(p))); // 記録の依頼文は hook が頭から切り詰める
@@ -312,15 +316,17 @@ spanel.addEventListener("click", async (ev) => {
   if (ev.target.closest(".sm")) openPathLink(ev);
 });
 async function sideSend() {
-  const text = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`;
-  if (!text.trim() || !n || !parent || sideSending) return;
+  const typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, sq = sideQuotes.get(key);
+  const text = sq ? sq.text + "\n" + typed : typed; // 札の引用は送る時に頭へ付ける (届く文は 1〜2 行目が引用)
+  if (!typed.trim() || !n || !parent || sideSending) return;
   sideSending = true; renderSide();
   const why = spanel.querySelector(".sw");
   try {
     const r = await sidePost("/side/send", { parent, n, text });
     if (r.ok) {
       sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
-      if ((sideDrafts.get(key) ?? "") === text) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; } // 送っている間に足した字は残す
+      if (sideQuotes.get(key) === sq) sideQuotes.delete(key);
+      if ((sideDrafts.get(key) ?? "") === typed) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; } // 送っている間に足した字は残す
       why.textContent = "";
     } else why.textContent = await r.text(); // 送れなかった文は欄に残す
   } catch (e) { why.textContent = `送れなかった: ${e.message ?? e}`; }
@@ -330,7 +336,7 @@ async function sideSend() {
 // サイドで聞く文: 1 行目 = どの返事のどこか / 2 行目 = 指した行の全文 / 3 行目 = 選んだ札とひとこと / 📎 = そのピンの写真のパス (1 行 1 枚)
 const sideMessage = (p, k, d) => [`【サイドで聞く】${cur?.ts ? `${hhmm(new Date(cur.ts))} の返事の ` : ""}${p.anchor}`, `「${p.full ?? p.quote}」`, [p.pick, p.comment.trim()].filter(Boolean).join(" "),
   ...d.imgs.filter((i) => i.pin === k && i.path).map((i) => `📎 ${i.path}`)].filter(Boolean).join("\n");
-// カードの 💬 : ひとことがあればその返事のサイドへすぐ送る (無ければ起こして、立ち上がったら送る)。ひとことが空なら送らず、サイドの欄に引用を入れて焦点を置く。
+// カードの 💬 : ひとことがあればその返事のサイドへすぐ送る (無ければ起こして、立ち上がったら送る)。ひとことが空なら送らず、欄の上に引用の札を出し、空の欄に焦点を置く。
 // どちらもサイドのタブへ切り替える。カードと本筋の下書き (札の数・『赤 N』) には触らない
 async function askSide(k) {
   const name = curName(), d = drafts.get(name), p = d?.pins.get(k), ak = name + "\0" + k;
@@ -346,11 +352,12 @@ async function askSide(k) {
   const j = await r.json(), key = `${j.parent}:${j.n}`;
   sideErr = ""; sideTab = j.n;
   if (say) sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
-  if (!say) { const was = sideDrafts.get(key) ?? ""; sideDrafts.set(key, (was ? was.replace(/\n*$/, "\n") : "") + text + "\n"); sideShown = null; } // 引用は欄の今の字を消さず末尾に足す
+  if (!say) sideQuotes.set(key, { text: text.split("\n").slice(0, 2).join("\n"), label: `${cur?.ts ? hhmm(new Date(cur.ts)) + " の返事の " : ""}${p.anchor} 「${cut(p.full ?? p.quote, 20)}」` }); // 別の行の 💬 は札を入れ替える。欄に書きかけた字は残す
   await sideLoad();
   if (!say && sideTab === j.n && !spanel.hidden) { sta.focus(); sta.setSelectionRange(sta.value.length, sta.value.length); }
 }
 spanel.querySelector(".si button").addEventListener("click", sideSend);
+spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button")) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
 sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); });
 sta.addEventListener("compositionstart", () => { sideComposing = true; });
 sta.addEventListener("compositionend", () => { sideComposing = false; });
