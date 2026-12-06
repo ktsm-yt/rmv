@@ -659,6 +659,8 @@ with sync_playwright() as p:
     g = pg.evaluate(KEYS)
     check("360×860 の送信欄: 定型キー 7 個が 1 行、1 個 32px 以上 × 24px 以上、段の高さ 40px 以下", g["n"] == 7 and g["rows"] == 1 and g["minH"] >= 32 and g["minW"] >= 24 and g["band"] <= 40, g)
     print("     keys", g)
+    k4 = pg.evaluate("(() => { const b = document.querySelector('#cact .q[data-k=\"4\"]'); return [b.firstChild.textContent, b.dataset.t, b.title]; })()")
+    check("4 番の既定: ボタンの字は『全推奨』、押すと『全て推奨』を送る", k4 == ["全推奨", "全て推奨", "全て推奨 を送る (4)"], k4)
     pg.evaluate("const c = document.querySelector('#copt'); for (const t of ['x1', 'x2', 'x3']) { const q = document.querySelector('#cact .q').cloneNode(true); q.textContent = t; c.append(q); }")
     g = pg.evaluate(KEYS)
     check("定型キーが 10 個になっても 2 行以内で、どれも 32px 以上 × 24px 以上", g["n"] == 10 and g["rows"] <= 2 and g["minH"] >= 32 and g["minW"] >= 24, g)
