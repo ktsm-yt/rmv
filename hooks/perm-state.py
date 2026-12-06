@@ -84,7 +84,7 @@ def main():
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(rec, f, ensure_ascii=False)
     os.replace(tmp, path)
-    notify(rec)
+    notify(rec, frag)
 
 
 LIST_KEYS = ("mainBots", "workerLabels", "permNotifyLabels")
@@ -125,7 +125,7 @@ def notify_labels():
     return None
 
 
-def notify(rec):
+def notify(rec, frag):
     """state/perm-notify (1 行目 = シェルのコマンド) があれば、permNotifyLabels にある herdr の pane 名の画面の許可待ちだけ
     (permNotifyLabels を書いていなければ herdr の pane の許可待ち全部)、文面を stdin で渡して送る。
     例: `ssh <Air> hermes send -t slack:<宛先> -q`。送り終わりは待たない (hook の timeout 5 秒)。"""
