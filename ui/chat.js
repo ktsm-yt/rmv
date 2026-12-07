@@ -378,10 +378,11 @@ async function sendText(text, clear) {
       }
       renderImgs();
     }
-    if (to.codex && sameTarget()) {
+    const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る
+    if ((to.codex || home) && sameTarget()) {
       const accepted = document.createElement("span");
       accepted.className = "queue-accepted";
-      accepted.textContent = to.codexPane && !to.sid ? "端末へ送信" : "キューに登録";
+      accepted.textContent = home ? "Home に送りました" : to.codexPane && !to.sid ? "端末へ送信" : "キューに登録";
       say.replaceChildren(accepted);
     }
   } catch (e) {

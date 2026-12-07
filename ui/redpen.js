@@ -652,6 +652,7 @@ document.getElementById("send").onclick = async () => {
       if (curName() === n) say.textContent = `送れませんでした: ${r.status} ${reason}`;
       return;
     }
+    const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る (読めない時は今までどおりの表示)
     const unchanged = drafts.get(n) === d && noteDraftState(d) === before;
     if (unchanged) {
       d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
@@ -659,7 +660,7 @@ document.getElementById("send").onclick = async () => {
     }
     if (curName() === n) {
       say.textContent = unchanged ? "" : "送信中に編集した下書きを残しました";
-      document.getElementById("sent").textContent = `${codex ? "キューに登録" : "送信済"} ${hhmm(new Date())}`;
+      document.getElementById("sent").textContent = `${codex ? "キューに登録" : home ? "Home に送信済" : "送信済"} ${hhmm(new Date())}`;
     }
   } catch (e) {
     if (curName() === n) say.textContent = codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : `送れませんでした: ${e.message ?? e}`;
