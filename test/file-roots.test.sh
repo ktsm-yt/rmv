@@ -76,7 +76,7 @@ trap stop EXIT
 file() { code "$B/file?p=$(enc "$1")"; }
 thumb() { code "$B/file?p=$(enc "$1")&thumb=1"; }
 # thumb=1 の応答の形: png は縦横 (IHDR)、それ以外は content-type
-shape() { curl -s "$B/file?p=$(enc "$1")&thumb=1" -o "$TMP/got" -w '%{content_type}' > "$TMP/ct"; python3 -c 'import sys; b = open(sys.argv[1], "rb").read(); print(f"{int.from_bytes(b[16:20])}x{int.from_bytes(b[20:24])}" if b[:4] == b"\x89PNG" else open(sys.argv[2]).read())' "$TMP/got" "$TMP/ct"; }
+shape() { local g; g="$(mktemp "$TMP/got.XXXX")"; curl -s "$B/file?p=$(enc "$1")&thumb=1" -o "$g" -w '%{content_type}' > "$g.ct"; python3 -c 'import sys; b = open(sys.argv[1], "rb").read(); print(f"{int.from_bytes(b[16:20], \"big\")}x{int.from_bytes(b[20:24], \"big\")}" if b[:4] == b"\x89PNG" else open(sys.argv[2]).read())' "$g" "$g.ct"; }
 calls() { grep -c -- "$1.*$2" "$SIPSLOG"; } # calls <-g|--resample> <名前>: 偽の sips が呼ばれた回数
 start
 
@@ -119,7 +119,7 @@ check "(5) 横長の png: 短い辺 300 の縮小版" "$(shape "$H/th/wide.png")
 check "(5) 縦長の jpg: 短い辺 300 の png" "$(shape "$H/th/tall.jpg")" 300x675
 check "(5) 作り済みを 2 回目に頼む: 縮小版" "$(shape "$H/th/wide.png")" 400x300
 check "(5) 作り済みを 2 回目に頼む: sips を呼ばない" "$(calls -g wide.png)/$(calls --resample wide.png)" 1/1
-check "(5) thumb なしは原寸" "$(curl -s "$B/file?p=$(enc "$H/th/wide.png")" | python3 -c 'import sys; b = sys.stdin.buffer.read(); print(int.from_bytes(b[16:20]))')" 800
+check "(5) thumb なしは原寸" "$(curl -s "$B/file?p=$(enc "$H/th/wide.png")" | python3 -c 'import sys; b = sys.stdin.buffer.read(); print(int.from_bytes(b[16:20], "big"))')" 800
 check "(5) 300px 以下は原寸" "$(shape "$H/th/small.png")" 200x200
 check "(5) 300px 以下を 2 回目に頼む: 縦横を測り直さない" "$(shape "$H/th/small.png") $(calls -g small.png)" "200x200 1"
 check "(5) gif は縮めず原寸の gif" "$(shape "$H/th/anim.gif") $(calls '' anim.gif)" "image/gif 0"
