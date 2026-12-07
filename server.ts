@@ -1028,27 +1028,29 @@ async function branchNow(b: Branch, s: Side): Promise<"claude" | "shell" | "unkn
   return p.s;
 }
 const markGone = (b: Branch, now: { gone: string; mine: boolean }) => Object.assign(b, { state: "gone", why: now.gone }, now.mine ? {} : { lost: true });
-// herdr と照らして状態を直す (起動時・GET /side のたび)。stopping は残りを片付けて消す
+// 1 本を herdr と照らして状態を直す。false = 記録から外す (stopping の片付けが済んだ)
+async function reconcileBranch(b: Branch, s: Side): Promise<boolean> {
+  if (b.state === "failed" || b.state === "gone") return true;
+  const now = await branchNow(b, s);
+  if (b.state === "stopping") {
+    if (typeof now === "object" && !now.mine) return false; // rmv の作った tab はもう無い: 片付け済み
+    if (now === "unknown") return true; // 端末を確かめられない間は番号だけで閉じない
+    try { await sideStop(b.pane, b.tab, b.term ?? null, b.socket, now === "claude"); return false; } catch { return true; }
+  }
+  if (typeof now === "object") markGone(b, now);
+  else if (now === "claude") { b.state = "live"; await flushQueue(b, s); }
+  else if (now === "shell" && b.state === "live") Object.assign(b, { state: "gone", why: "Claude が終わった" });
+  else if (now === "shell" && Date.now() - Date.parse(b.made) > SIDE_BOOT_MS) {
+    Object.assign(b, { state: "failed", why: `${SIDE_BOOT_MS / 1000} 秒で Claude が立ち上がらなかった` });
+    await sideStop(b.pane, b.tab, b.term ?? null, b.socket, false).catch(() => {});
+  }
+  return true;
+}
+// 全部の枝を照らす (起動時・GET /side のたび)
 async function reconcileSide(s: Side) {
   for (const parent of Object.keys(s)) {
     const keep: Branch[] = [];
-    for (const b of s[parent]) {
-      if (b.state === "failed" || b.state === "gone") { keep.push(b); continue; }
-      const now = await branchNow(b, s);
-      if (b.state === "stopping") {
-        if (typeof now === "object" && !now.mine) continue; // rmv の作った tab はもう無い: 片付け済み
-        if (now === "unknown") { keep.push(b); continue; } // 端末を確かめられない間は番号だけで閉じない
-        try { await sideStop(b.pane, b.tab, b.term ?? null, b.socket, now === "claude"); continue; } catch { keep.push(b); continue; }
-      }
-      if (typeof now === "object") markGone(b, now);
-      else if (now === "claude") { b.state = "live"; await flushQueue(b, s); }
-      else if (now === "shell" && b.state === "live") Object.assign(b, { state: "gone", why: "Claude が終わった" });
-      else if (now === "shell" && Date.now() - Date.parse(b.made) > SIDE_BOOT_MS) {
-        Object.assign(b, { state: "failed", why: `${SIDE_BOOT_MS / 1000} 秒で Claude が立ち上がらなかった` });
-        await sideStop(b.pane, b.tab, b.term ?? null, b.socket, false).catch(() => {});
-      }
-      keep.push(b);
-    }
+    for (const b of s[parent]) if (await reconcileBranch(b, s)) keep.push(b);
     s[parent] = keep;
   }
 }
@@ -1076,7 +1078,7 @@ async function flushQueue(b: Branch, s: Side) {
       if (!enterOnly && d !== "") {
         q.why = d === null
           ? "サイドの入力欄が読めないので送っていない。読めるようになったらもう一度送る (読めないままなら、枝の端末で欄を消してから捨てて送り直す)"
-          : "サイドの入力欄に本文と違う文があるので送っていない。欄を確かめて、要らなければ消してからもう一度送る";
+          : "サイドの入力欄に本文と違う文があるか、長い本文が畳まれて読めないので送っていない。欄に本文が残っているなら枝の端末で Enter して『捨てる』、違う文なら欄を消して『もう一度送る』";
         await writeSide(s);
         return;
       }
@@ -1087,20 +1089,32 @@ async function flushQueue(b: Branch, s: Side) {
     await writeSide(s);
   }
 }
-// 枝を起こした後・文を積んだ後・起動時: 500ms ごとに照らし合わせ、queue を流す。withSide の列は 1 回ごとに放す (待つ間に × や読み直しを止めない)。
-// 起動中の枝で時間切れなら、文を残したまま理由を付ける (shell のまま 30 秒の failed が先に来たら、それが理由)
+// 枝を起こした後・文を積んだ後・起動時: その枝だけを照らし合わせ、queue を流す。withSide の列は 1 回ごとに放す (待つ間に × や読み直しを止めない)。
+// 起動中は 500ms ごと。起動中のまま時間切れなら、文を残したまま理由を付けて止める (shell のまま 30 秒の failed が先に来たら、それが理由)。
+// 動いている枝 (作業中・許可待ち) は時間で止めず、入力待ちになるまで 2 秒ごとに見る (止めると、入力待ちになっても画面を読み直すまで届かなかった)
+// ponytail: 見張りは枝ごとに 1 本。枝は全部で SIDE_LIMIT 本までなので、herdr を呼ぶのは 1 回に枝の数ぶんまで
 const booting = new Set<string>();
 function waitBoot(parent: string, n: number) {
   const k = `${parent}:${n}`;
   if (booting.has(k)) return;
   booting.add(k);
   (async () => {
-    const find = (s: Side) => s[parent]?.find((x) => x.n === n);
-    for (const until = Date.now() + SIDE_BOOT_MS + 15_000; Date.now() < until; await Bun.sleep(500)) {
-      const done = await withSide(async (s) => { await reconcileSide(s); const b = find(s); return !b?.queue?.length || b.queue[0].state === "sending" || !["starting", "live"].includes(b.state); }).catch(() => true);
-      if (done) return;
+    const t0 = Date.now();
+    for (;;) {
+      const st = await withSide(async (s) => {
+        const b = s[parent]?.find((x) => x.n === n);
+        if (!b) return "done";
+        if (!(await reconcileBranch(b, s))) { s[parent] = s[parent].filter((x) => x !== b); return "done"; }
+        if (!b.queue?.length || b.queue[0].state === "sending" || !["starting", "live"].includes(b.state)) return "done";
+        if (b.state === "live") return "live";
+        // 待つ長さは枝を起こした時からも数える (× の後に同じ番号で起こした枝を、前の枝の見張りが時間切れにしない)
+        if (Date.now() < Math.max(t0, Date.parse(b.made)) + SIDE_BOOT_MS + 15_000) return "starting";
+        if (b.queue[0].state === "wait") b.queue[0].why ??= "起動後に入力待ちにならなかった";
+        return "done";
+      }).catch(() => "done");
+      if (st === "done") return;
+      await Bun.sleep(st === "live" ? 2000 : 500);
     }
-    await withSide(async (s) => { const q = find(s)?.queue?.[0]; if (q?.state === "wait") q.why ??= "起動後に入力待ちにならなかった"; }).catch(() => {});
   })().finally(() => booting.delete(k));
 }
 // /history の行に付ける印: 記録が枝のものか (分かった枝の sid = side-sids.txt と記録に残る枝の sid、または動いている枝の pane から来た記録)。
@@ -1194,7 +1208,8 @@ async function sideDeliver(b: Branch, s: Side, parent: string, text: string, nee
   const now = await branchNow(b, s);
   if (typeof now === "object") { markGone(b, now); return new Response(now.gone, { status: 409 }); }
   if (now === "unknown") return new Response("herdr に聞けない", { status: 409 });
-  if (now === "shell" && b.state === "live") return new Response("Claude が居ない", { status: 409 });
+  // 終わった枝は gone と書いてから断る (照らし合わせと同じ形。次の 💬 はこの枝を選ばず、新しい枝を起こす)
+  if (now === "shell" && b.state === "live") { Object.assign(b, { state: "gone", why: "Claude が終わった" }); return new Response(b.why, { status: 409 }); }
   if (now === "claude") b.state = "live";
   if (b.state === "starting" || b.queue?.length || (needIdle && !("idle" in p && p.idle))) {
     queueText(b, text);
