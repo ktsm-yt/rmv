@@ -19,6 +19,21 @@ const chatPin = () => {
   const p = chatPins[REPO.toLowerCase()] ?? "";
   return p && all.some((e) => e.session === p) && !all.some((e) => e.session === p && (e.live || e.codex || (e.bot && inMode(e)))) ? "" : p;
 };
+// 📌 の会話が一覧から丸ごと消えたら (返事の記録が直近 200 件の外に出た等) 📌 を外して追従に戻す。poll が一覧を受け取った直後に呼ぶ (item 284)。
+// 一覧の行は rmv の返事・依頼の記録から作るので、/history が返れば有無を判断できる。ただし Codex の pane と窓口役の仮の行は
+// herdr・Orca の一覧から作り、その一覧が取れないだけでも消えるので外さない。返事を書く途中 (依頼の記録を消してから返事を書くまで) の
+// 一瞬の不在で外さないよう、2 回続けて無い時だけ外す
+let pinMiss = new Set();
+function dropGonePins() {
+  if (liveState !== "ok" || !all.some((e) => !e.codexPane && !e.mainbotSlot)) { pinMiss = new Set(); return; } // 生死が取れない・記録の行が 1 つも無い時は判断しない
+  const miss = new Set(Object.values(chatPins).filter((s) => !/^(codex-pane-|mainbot-)/.test(s) && ![...all, ...sideRows].some((e) => e.session === s)));
+  const gone = [...miss].filter((s) => pinMiss.has(s));
+  pinMiss = miss;
+  if (!gone.length) return;
+  for (const [k, s] of Object.entries(chatPins)) if (gone.includes(s)) delete chatPins[k];
+  try { localStorage.setItem("rmx.chat.pin", JSON.stringify(chatPins)); } catch {}
+  if (gone.includes(SESS)) { SESS = ""; setParam("s", ""); } // 📌 を押した時に表示も同じ会話へ絞っている。残すと表示中の返事が無く送れない
+}
 // 右下: 送り先セッションで使った mermaid 図 + 画像・PDF (server の /media)。返事が変わった時だけ取り直す。押すと図・画像は全画面、PDF は別タブ
 const cmedia = document.getElementById("cmedia");
 let mediaFor, mmSeq = 0;
@@ -90,8 +105,8 @@ function renderChat() {
   const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : to ? (to.codex ? "Codex · " : "") + (chipLabels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
   document.getElementById("cto").textContent = (isMobileUA ? "" : "→ ") + (lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)"); // スマホは名前に幅を回す (左の ▲▼ と点が送り先の印)
   const why = pane ? (codexPaneReady(pane) ? "" : "Codexが入力できる状態になるまで待ってください")
-    : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "固定先のセッションの返事が一覧に無い (送れない)" : "表示中の返事が無い (送れない)")
-    : !canOf(to).send ? (to.session?.startsWith("structworker_") ? "Orca の作業役へは rmv から送れない (Orca で送る)" : pin ? "固定先は Orca / herdr 外の端末 (送れない)" : "この返事は Orca / herdr 外の端末 (送れない)") : "";
+    : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "📌 の会話の返事が一覧に無い (送れない)" : "表示中の返事が無い (送れない)")
+    : !canOf(to).send ? (to.session?.startsWith("structworker_") ? "Orca の作業役へは rmv から送れない (Orca で送る)" : pin ? "📌 の会話は Orca / herdr 外の端末 (送れない)" : "この返事は Orca / herdr 外の端末 (送れない)") : "";
   document.getElementById("cwhy").textContent = why;
   ctext.placeholder = (to?.bot ? "Bot へ送る" : pane && !pane.sid ? "Codexへ1行送る" : to?.codex ? "Codexへ文字を送る" : "端末へ送る") + (isMobileUA ? "" : " (⌘+Enter)");
   ctext.disabled = pane ? chatBusy : !!why || chatBusy;
@@ -106,13 +121,14 @@ function renderChat() {
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
   // 時刻の左に下の一覧と同じ丸、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。2026-10-25 user
   const dot = (e, st) => isMainBot(e) ? '<i class="mbot">🤖</i>' : `<i class="${st}"></i>`;
-  const row = (e) => { const st = e.live ? stOf(e).st : "dead"; return `${dot(e, st)}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + (e.head || ""))}</span>`; };
+  const mark = (e) => e.session === pin ? "📌 " : ""; // 送り先に選んだ行の印。塗りつぶしはやめて見出しと同じ 📌 だけにする (2026-12-07 user「ピン留めの赤いマークだけに統一」)
+  const row = (e) => { const st = e.live ? stOf(e).st : "dead"; return `${dot(e, st)}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span>${esc(mark(e) + (isMainBot(e) ? "" : agentTag(e)) + (e.head || ""))}</span>`; };
   // スマホ: 送り先の一覧は 1 回だけ出す。下の状態行に出していた物は一覧の行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
   const mobRow = (e) => {
     const { st, bg } = e.live ? stOf(e) : { st: "dead" };
-    const sub = (e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + (e.head || "")) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
+    const sub = (e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.approval?.tool || e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + (e.head || "")) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
     const ask = openAsk.has(e.session) && (e.asking?.prompt ?? e.prompt);
-    return `${dot(e, st)}<b>${esc(chipLabels.get(e.session) ?? (e.repo || "?"))}</b>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
+    return `${dot(e, st)}<b>${esc(mark(e) + (chipLabels.get(e.session) ?? (e.repo || "?")))}</b>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
   };
   const entries = [...chipEntries.values()].filter((e) => e.live || !canOf(e).alive || showDead || e.session === pin);
   // Bot の行は終了扱いにならないので、枠は端末の行が先に取り、Bot は余った分だけ (窓口役でない Bot の会話が増えても稼働中の端末の chip を押し出さない)
@@ -122,13 +138,14 @@ function renderChat() {
   const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && e.bot && !isMainBot(e)).slice(0, cap - plain.length)]);
   const shown = [...entries.filter((e) => keep.has(e)), ...entries.filter((e) => e.codexPane)];
   const chipContent = (e) => e.codexPane
-    ? `<i class="${stOf(e).st}"></i><span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`
+    ? `<i class="${stOf(e).st}"></i><span class="live-codex-label">${esc(`${mark(e)}Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`
     : (isMobileUA ? mobRow : row)(e);
   // 許可待ちはプロジェクトの絞り込みと 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
   const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
-  // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。3 件を超えた分は『ほか』を押すと出す (スマホの返事を隠さない)
+  // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。普段は 1 行に畳み、押すと出す。列では判断待ち 3 件までは畳まない (noteRows)
   const notes = shownNotes().sort((x, y) => (x.notice.kind !== "ask") - (y.notice.kind !== "ask") || tsOf(y) - tsOf(x));
   document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen)); // 右の列を畳んでいても気づけるように
+  document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
   const alerts = [...perms, ...botPerms, ...noteRows(notes)];
   renderTstat(isMobileUA ? alerts : [...alerts, ...shown.filter((e) => e.live && !perms.some((p) => p.session === e.session))]);
   if (isMobileUA) { // 下の帯: 送り先の名前と状態の点、返事を待っているセッションの数 (閉じていても分かるように)
@@ -139,8 +156,8 @@ function renderChat() {
     document.getElementById("dwait").innerHTML = (wait ? `<b>待ち </b>${wait}` : "") + (run ? `<span>${wait ? " / " : ""}動作中 ${run}</span>` : "");
   }
   // 『追従』の行は無くした (rmv-crd、user「追従状態にしてることがほぼない」)。固定は上の『最新』で外す (ui/nav.js)
-  let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `送り先を ${e.bot} の一番新しい会話に固定`, true, null, " mbot")).join("") + shown.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `送り先をここに固定: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
-  if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "固定中 (返事なし)", `押すと固定を外す: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
+  let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと 📌: 送り先を ${e.bot} の一番新しい会話にする`, true, null, " mbot")).join("") + shown.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと 📌: 送り先をここにする: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
+  if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "📌 (返事なし)", `押すと 📌 を外す: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
   if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   cchipsHtml = html;
   cchips.innerHTML = html;
@@ -152,6 +169,7 @@ let tstatHtml = null, tstatList = [];
 // 許可ボタンを押した許可待ち (鍵 = session と perm.id) → "sending" / "done"。DOM の外に持つ: 応答の前に描き直されても、押せる『許可』に戻して同じ許可を送り直さない (rmv-b5d)
 // "done" は『端末へ 1 を送れた』印で、端末が受け取った印ではない。行は次の一覧の更新で許可待ちが無くなった時に消える。ページを開いている間は戻さない
 const approving = new Map(), approveKey = (session, id) => `${session}\n${id}`;
+const workerErr = new Map(); // 作業役の『Bot許可』を断られた理由 (鍵は approving と同じ、id = Orca の approvalId)。行の下に 1 行出し、次に押すか行が消えたら消す (item 281)
 const openAsk = new Set(); // 依頼文を開いている端末 (再描画しても開いたまま)
 // 端末の状態 1 語: perm 許可待ち / busy 作業中 / wait 入力待ち / idle 静か / bg 裏で待ち / hold 作業待ち (裏で走っている物なし) / ok 閉じてよい / ng 返事が要る。下の一覧と上の chip の時刻色で共用 (2026-10-25 user: 上でも稼働中を見分けたい)
 function stOf(e) {
@@ -176,18 +194,24 @@ document.addEventListener("visibilitychange", onVis); onVis(); // 裏のタブ�
 const ago = (t) => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return m > 60 ? `${Math.floor(m / 60)} 時間` : `${m} 分`; }; // 最後の出力からの経過
 const askText = (e) => e.asking.waiting ? "待機中" : "依頼: " + e.asking.prompt.replace(/\s+/g, " ").slice(0, 60); // 返事待ちの依頼の 1 行 (起動直後で依頼が無ければ『待機中』)
 const bgSum = (bg) => [...bg.reduce((m, t) => m.set(t.type, (m.get(t.type) ?? 0) + 1), new Map()).entries()].map(([k, n]) => `${k} ${n}`).join(" "); // 裏で走っている物を種類ごとに数える ("shell 1 subagent 1")
-// 知らせの行。3 件を超えた分は『ほか』に畳む。『ほか』は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので 4 行目、スマホの 1 列は下の帯に付くので最後
-// スマホの 1 列は全部を 1 行に畳み、押すと開く (3 件と『ほか』で返事の下 1/3 を取っていた、2026-11-27 user)
-const NOTE_MAX = 3;
+// 知らせの行。普段は『▼ Bot の知らせ N 件』の 1 行に畳み、押すと開く・もう一度押すと畳む。読み込み直すと畳んだ形に戻る (noteMore は持ち越さない)
+// スマホの 1 列から始めた (返事の下 1/3 を取っていた、2026-11-27 user)。PC と 2 列も揃えた (3 件 +『ほか』が画像の一覧まで食い込んでいた、2026-12-07 user「普段は隠しておいたほうがうれしい」、item 283)
+// 畳んだ行は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので外に出した判断待ちのすぐ下 (無ければ知らせの先頭)、スマホの 1 列は下の帯に付くので最後
+// 列は判断待ちを ASK_OUT 件まで畳まずに畳んだ行の上へ出す (2026-12-07 user「判断待ちが2つ3つあるんだったら、判断待ちの分は表示してもいいかもね。畳まずに」、item 292)。
+// 未読・既読を問わない: 判断待ちは答えると item が動いて行が消える (peer-orca-bot.ts loadNotices は needs_you だけ取る) ので、残っている物は待ち。
+// 外に出し切れずに畳んだ側へ入った判断待ちがあれば、畳んだ行に数を出す。畳む物が無ければ畳んだ行は出さない。1 列は帯の『待ち N』で知らせるので今のまま全部を畳む
+const ASK_OUT = 3;
+const oneCol = () => isMobileUA && !document.documentElement.classList.contains("split");
 const noteRows = (notes) => {
-  const one = isMobileUA && !document.documentElement.classList.contains("split"), max = one ? 0 : NOTE_MAX;
-  if (notes.length <= max) return notes;
-  const rest = noteMore ? notes.slice(max) : [], more = { name: "botitem-more", rest: notes.length - max, all: !max };
-  return [...notes.slice(0, max), ...(one ? [...rest, more] : [more, ...rest])];
+  if (!notes.length) return notes;
+  const one = oneCol(), out = one ? [] : notes.filter((e) => e.notice.kind === "ask").slice(0, ASK_OUT), folded = notes.slice(out.length); // notes は判断待ちが先頭
+  if (!folded.length) return out;
+  const rest = noteMore ? folded : [], more = { name: "botitem-more", rest: folded.length, ask: one ? 0 : folded.filter((e) => e.notice.kind === "ask").length };
+  return one ? [...rest, more] : [...out, more, ...rest];
 };
 const NOTE = { ask: ["ng", "判断待ち"], done: ["ok", "完了"], canceled: ["idle", "取り下げ"] };
 const noteRow = (e) => {
-  if (e.name === "botitem-more") return `<div class="trow note more" data-more="1"><span>${noteMore ? (e.all ? "▲ 畳む" : "▲ 減らす") : e.all ? `▼ Bot の知らせ ${e.rest} 件` : `▼ ほか ${e.rest} 件`}</span></div>`;
+  if (e.name === "botitem-more") return `<div class="trow note more" data-more="1"><span>${noteMore ? "▲ 畳む" : `▼ Bot の知らせ ${e.rest} 件`}</span>${e.ask ? `<em><i class="ng"></i>判断待ち ${e.ask}</em>` : ""}</div>`;
   const [dot, word] = NOTE[e.notice.kind], on = e.session === SESS;
   const bold = (tag, t) => `<${tag} data-t="${esc(t)}"><b>${esc(t)}</b></${tag}>`;
   return `<div class="trow note${e.notice.seen ? "" : " new"}${on ? " on" : ""}" data-note="${esc(e.session)}" title="${esc(e.bot)} の返事を開く${on ? " / もう一度押すと戻る" : ""}"><i class="${dot}"></i>${bold("span", `${e.bot} ${word}: ${e.head}`)}${bold("time", ago(tsOf(e)))}</div>`;
@@ -219,7 +243,8 @@ function onNote(ev) {
 }
 function renderTstat(list) {
   tstatList = list;
-  const html = list.map((e) => {
+  const errShown = new Set();
+  const rows = list.map((e) => {
     if (e.name.startsWith("botitem-")) return noteRow(e);
     if (e.name.startsWith("botperm-") && e.perm) return `<div class="trow perm bot-perm" title="Orca の ${esc(e.bot)} の会話を開いて許可する"><i class="perm"></i><span>${esc(e.bot)} が許可待ち: ${esc(e.perm.tool)} ${esc(e.perm.detail)}</span></div>`;
     const { st, wait, perm, bg } = stOf(e);
@@ -228,11 +253,27 @@ function renderTstat(list) {
     const ask = e.asking?.prompt ?? e.prompt; // 返事待ちの依頼、無ければ最新の返事を引き出した依頼
     // 押した後は行ごと薄くし、ボタンを押せなくする (押せたかが分からなかった、2026-12-01 user「このボタン押したときのUIの反応がない。」)
     const ap = perm && approving.get(approveKey(e.session, perm.id));
-    // Orca の作業役 (perm.orca) は rmv から許可を通せない (Orca に口が無い)。『許可』ボタンを出さず (y も押す相手が無い)、『Bot許可』の札を出す。押す場所が Orca である事は title と /approve の 409 に残す (item 263)
-    if (perm?.orca) return `<div class="trow perm orca" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="Orca の作業役の許可待ち。許可は Orca で押す (rmv からは通せない)"><i class="perm"></i><span>作業役 ${esc(perm.worker || e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><em>Bot許可</em></div>`;
+    // Orca の作業役 (perm.orca) で Orca の知らせがまだ無い・読めない行は、『許可』ボタンを出さず (y も押す相手が無い)、『Bot許可』の札を出す。押す場所が Orca である事は title と /approve の 409 に残す (item 263)
+    if (perm?.orca && !perm.approval) return `<div class="trow perm orca" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="Orca の作業役の許可待ち。許可は Orca で押す (rmv からは通せない)"><i class="perm"></i><span>作業役 ${esc(perm.worker || e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><em>Bot許可</em></div>`;
+    // Orca の知らせが読めた作業役の行 (item 281): 札の ID を data に持たせ /approve-worker で通す。data-approve を付けないので y には拾われない。
+    // 答えた後 (answered) は tool が終わって記録が消えるまで『許可済み』のまま薄くする。人しか押せない許可はボタンにしない
+    if (perm?.orca) {
+      const a = perm.approval, worker = `作業役 ${esc(perm.worker || e.repo || "?")}`, attrs = `data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}"`;
+      if (a.answered) return `<div class="trow perm orca sent" ${attrs} title="Orca の作業役の許可を通した"><i class="perm"></i><span>${worker} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button disabled>許可済み</button></div>`;
+      const what = `${worker} · ${esc(a.tool)} 許可待ち${a.more ? ` · ほか ${a.more} 件` : ""} · ${esc(a.detail)}`;
+      if (a.personOnly) return `<div class="trow perm orca" ${attrs} title="この許可は人しか押せない。PC の Orca で押す"><i class="perm"></i><span>${what}</span><small>人しか押せない · PC の Orca で</small><em>Bot許可</em></div>`;
+      const key = approveKey(e.session, a.approvalId), wap = approving.get(key), err = workerErr.get(key);
+      if (err) errShown.add(key);
+      return `<div class="trow perm orca${wap ? " sent" : ""}" ${attrs} title="Orca の作業役の許可待ち。Bot許可 で通す"><i class="perm"></i><span>${what}</span><button data-worker-approve="${esc(e.session)}" data-dispatch="${esc(a.dispatchId)}" data-approval="${esc(a.approvalId)}"${wap ? ` disabled>${wap === "done" ? "許可済み" : "許可中…"}` : ` title="この許可 1 回だけを Orca で通す">Bot許可`}</button></div>` + (err ? `<div class="werr">${esc(err)}</div>` : "");
+    }
     if (perm) return `<div class="trow perm${ap ? " sent" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="許可待ち"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button data-approve="${esc(e.session)}" data-id="${esc(perm.id)}"${ap ? ` disabled>${ap === "done" ? "許可済み" : "許可中…"}` : ` title="許可する (y)">許可<sup>y</sup>`}</button></div>`;
     return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane ? agentTag(e) : "") + (e.head || ""))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
-  }).join("");
+  });
+  for (const k of workerErr.keys()) if (!errShown.has(k)) workerErr.delete(k); // 行が消えた断りは忘れる
+  // 知らせの行は 1 つの箱にまとめる。PC では開いた時の高さの上限をこの箱だけに掛け、後ろの会話の行を上限の中に巻き込まない (item 283)。スマホは display: contents で今までどおり
+  const ni = list.findIndex((e) => e.name.startsWith("botitem-")), nn = list.filter((e) => e.name.startsWith("botitem-")).length;
+  if (nn) rows.splice(ni, nn, `<div class="notes">${rows.slice(ni, ni + nn).join("")}</div>`);
+  const html = rows.join("");
   if (html === tstatHtml) return; // chip と同じ: 同じ内容なら書き直さない
   tstatHtml = html;
   tstat.innerHTML = html;
@@ -240,6 +281,8 @@ function renderTstat(list) {
 }
 tstat.addEventListener("click", async (ev) => {
   if (onNote(ev)) return;
+  const w = ev.target.closest("[data-worker-approve]");
+  if (w) return approveWorker(w); // 行の押下 (送り先の切り替え) は起こさない
   const b = ev.target.closest("[data-approve]");
   if (!b) {
     const r = ev.target.closest("[data-s]");
@@ -267,6 +310,25 @@ tstat.addEventListener("click", async (ev) => {
   }
   tstatHtml = null; renderTstat(tstatList);
 });
+// 作業役の『Bot許可』: 札の ID をそのまま送る。押した直後は行ごと薄くし、断り・時間切れ・通信の失敗は元に戻して理由を行の下に出す (item 281)
+// server の待ちは最大 20 秒 (読む 5 + 5、approve 10) なので、画面は 30 秒で切る (server より先に切らない)
+async function approveWorker(b) {
+  const { workerApprove: session, dispatch: dispatchId, approval: approvalId } = b.dataset, key = approveKey(session, approvalId);
+  if (approving.has(key)) return;
+  approving.set(key, "sending");
+  workerErr.delete(key);
+  tstatHtml = null; renderTstat(tstatList);
+  try {
+    const r = await fetch("/approve-worker", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session, dispatchId, approvalId }), signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error((await r.text()) || String(r.status));
+    approving.set(key, "done");
+  } catch (e) {
+    approving.delete(key);
+    const why = e.name === "TimeoutError" ? "rmv の返事が来ない。Orca で通ったか見て" : e.message ?? String(e);
+    workerErr.set(key, why); // 断りは行のすぐ下の 1 回だけに出す (#cmsg にも書くとスマホで同じ文が 2 回並ぶ)
+  }
+  tstatHtml = null; renderTstat(tstatList);
+}
 cchips.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-s]");
   if (!b) return;

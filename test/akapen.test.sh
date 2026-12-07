@@ -1259,7 +1259,23 @@ check "herdr だけ new: herdr に無い cwd → 403、herdr を呼ばない" "$
 # --- item 263: Orca の作業役 (structworker_) の許可待ちを行に出す。/approve は何も打たない。試験の rmv は 4323、orca と ps は偽物 ---
 WS="$TMP/worker-state"; WD="$TMP/worker"; mkdir -p "$WS/prompt" "$WD"
 WORCA="$WD/orca"; WPS="$WD/ps"
-printf '#!/usr/bin/env bash\necho "$*" >> "%s/orca-calls"\n[ "$1 $2" = "terminal list" ] && { cat "%s/terms" 2>/dev/null || echo %s; exit 0; }\n[ "$1 $2" = "orchestration worker-list" ] && { echo %s; exit 0; }\necho %s\n' "$WD" "$WD" "'{\"ok\":true,\"result\":{\"terminals\":[]}}'" "'{\"ok\":true,\"result\":{\"workers\":[]}}'" "'{\"ok\":true}'" > "$WORCA"
+# 偽の orca: 引数と env の ORCA_ の数を orca-calls に書く。worker-list・inbox・approve は $WD の wl.json・inbox.json・approve.json を返す (無ければ空)。
+# fail-<コマンド> があれば exit 1、slow-<コマンド> があれば眠って時間切れを起こす (exec なので server が kill すると残らない)。item 281
+cat > "$WORCA" <<'ORCA'
+#!/usr/bin/env bash
+D="$(dirname "$0")"
+echo "$* | ORCA_=$(env | grep -c '^ORCA_')" >> "$D/orca-calls"
+[ "$1 $2" = "terminal list" ] && { cat "$D/terms" 2>/dev/null || echo '{"ok":true,"result":{"terminals":[]}}'; exit 0; }
+[ "$1" = orchestration ] || { echo '{"ok":true}'; exit 0; }
+[ -f "$D/fail-$2" ] && exit 1
+[ -f "$D/slow-$2" ] && exec sleep 30
+case "$2" in
+  worker-list) cat "$D/wl.json" 2>/dev/null || echo '{"ok":true,"result":{"workers":[]}}' ;;
+  inbox) cat "$D/inbox.json" 2>/dev/null || echo '{"ok":true,"result":{"messages":[],"count":0}}' ;;
+  approve) cat "$D/approve.json"; grep -q '"ok":true' "$D/approve.json" ;;
+  *) echo '{"ok":true}' ;;
+esac
+ORCA
 printf '#!/usr/bin/env bash\nif [ "$1" = -axo ]; then cat "%s/ps-list" 2>/dev/null || exit 1; exit 0; fi\ncat "%s/ps-env-$5" 2>/dev/null || exit 1\n' "$WD" "$WD" > "$WPS"
 chmod +x "$WORCA" "$WPS"
 WH=structworker_t263
@@ -1270,7 +1286,7 @@ WPID="$(field "$WS/perm/$WH.json" id)"
 printf '{"prompt":"段 1","ts":"%s","cwd":"/w/rmv/lookdown","session_id":"sw1","terminal":"%s"}' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$WH" > "$WS/prompt/$WH.json"
 wlive
 BW="http://127.0.0.1:4323"
-RMV_STATE_DIR="$WS" RMV_PORT=4323 RMV_ORCA_BIN="$WORCA" RMV_PS_BIN="$WPS" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN="$OSASTUB" RMV_LIVE_TTL_MS=0 RMV_WT_TTL_MS=0 RMV_ORIGINS="$BW" bun run "$SERVER" > "$TMP/server-worker.log" 2>&1 &
+RMV_STATE_DIR="$WS" RMV_PORT=4323 RMV_ORCA_BIN="$WORCA" RMV_PS_BIN="$WPS" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN="$OSASTUB" RMV_LIVE_TTL_MS=0 RMV_ORCA_WAIT_MS=1000 RMV_WT_TTL_MS=0 RMV_ORIGINS="$BW" bun run "$SERVER" > "$TMP/server-worker.log" 2>&1 &
 SRVW=$!
 trap 'kill $SRV $SRV3 $SRVW 2>/dev/null' EXIT
 for _ in $(seq 50); do curl -s -o /dev/null "$BW/history" && break; sleep 0.1; done
@@ -1290,6 +1306,90 @@ check "worker: /send は 409 で偽の orca に terminal send が 0 回 (同じ�
 rm -f "$WD/terms"
 wdead
 check "worker: 作業役が居ない時は 30 分を過ぎた記録を出さない (行は稼働中でなく perm なし)" "$(wrow)" "(False, None)"
+# --- item 276: サブエージェントの許可を Orca で Deny すると PostToolUse 等が来ず、本体の Stop (agent_id 違い) でも記録が消えない。SubagentStop (stop-to-fragment.py) で消す ---
+wlive
+sstop() { printf '{"hook_event_name":"SubagentStop","session_id":"sess-1","cwd":"/x","agent_id":"%s","agent_type":"general-purpose","last_assistant_message":"済み"}' "$1" | ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli RMV_STATE_DIR="$WS" python3 "$HOOK"; }
+wrec() { [ -f "$WS/perm/$WH.json" ] && field "$WS/perm/$WH.json" agent_id || echo 無し; }
+wperms() { curl -s "$BW/history" | python3 -c "import json,sys; print(sum(1 for e in json.load(sys.stdin) if e['session']==sys.argv[1] and e['perm']))" "$WH"; } # 作業役の行のうち許可待ちが付いた数 (SubagentStop が返事の行を足すので、先頭の行だけでなく全部を見る)
+PEV_AGENT=sub-a pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
+pev "$WS" Stop Bash '{}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
+check "worker: サブエージェントの許可待ちは本体の Stop では消えない (前提)" "$(wrec)" "sub-a"
+sstop sub-a
+check "worker: そのサブエージェントの SubagentStop で記録が消え、作業役のどの行にも札が出ない" "$(wrec) $(wperms)" "無し 0"
+PEV_AGENT=sub-b pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
+sstop sub-c
+check "worker: 別のサブエージェントの SubagentStop では消さない" "$(wrec)" "sub-b"
+rm -f "$WS/perm/$WH.json"
+pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
+sstop sub-c
+check "worker: 本体 (agent_id なし) の許可待ちはサブエージェントの SubagentStop で消さない" "$(wrec)" "null"
+# --- item 281: 作業役の許可を rmv から通す (POST /approve-worker)。札は Orca の知らせ (inbox の escalation) から作り、押すと取り直して照らしてから orca orchestration approve を 1 回打つ ---
+# 偽の orca の答えは試験用の作り物の ID だけ (ctx_t281・run_t281・orca:claude-prompt%3Aaaaa%3A…)
+WA1='orca:claude-prompt%3Aaaaa%3Abbbb'; WA2='orca:claude-prompt%3Aaaaa%3Acccc'
+# wl <dispatchId>:<dispatchStatus>… = この作業役の worker-list の行 (同じ handle の前の dispatch の行が残る形も作れる)
+wl() { python3 -c 'import json,sys; print(json.dumps({"ok":True,"result":{"workers":[{"dispatchId":d.split(":")[0],"runId":"run_t281","dispatchStatus":d.split(":")[1],"workerState":"ready","agentTerminalHandle":sys.argv[1]} for d in sys.argv[2:]]}}))' "$WH" "$@" > "$WD/wl.json"; }
+# ib <知らせ>… = Run の受け箱 (新しい順で返す)。e,<approvalId>,<sequence>[,person|noallow|other] = 許可待ちの知らせ / s,<approvalId>,<sequence>,<allow|deny>[,<created_at>] = 答えの知らせ / m,<sequence> = payload の無いメール
+ib() { python3 -c '
+import json, sys, time
+h, msgs = sys.argv[1], []
+for spec in sys.argv[2:]:
+    k, *o = spec.split(",")
+    if k == "m":
+        msgs.append({"type": "status", "subject": "Allowed: Bash", "sequence": int(o[0]), "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "payload": None}); continue
+    flag = o[3] if k == "s" and len(o) > 3 else o[2] if k == "e" and len(o) > 2 else ""
+    a = {"v": 1, "approvalId": o[0], "state": "open" if k == "e" else "answered", "worker": {"handle": "structworker_other" if flag == "other" else h, "dispatchId": "ctx_t281", "taskId": "task_t281"},
+         "summary": {"title": "Allow Bash?", "tool": "Bash", "detail": json.dumps({"command": "git push origin t281", "description": "push"}), "reason": None},
+         "allowedActions": ["deny"] if flag == "noallow" else [] if k == "s" else ["allow", "deny"]}
+    if flag == "person": a["personOnly"] = True
+    if k == "s": a["outcome"] = {"by": "coordinator", "decision": o[2], "reason": "x", "reasonDelivered": False}
+    at = flag if k == "s" and flag else time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    msgs.append({"type": "escalation" if k == "e" else "status", "subject": "x", "sequence": int(o[1]), "created_at": at, "to_handle": "run:run_t281",
+                 "payload": json.dumps({"taskId": "task_t281", "dispatchId": "ctx_t281", "handle": h, "approval": a})})
+msgs.sort(key=lambda m: -m["sequence"])
+print(json.dumps({"ok": True, "result": {"messages": msgs, "count": len(msgs)}}))' "$WH" "$@" > "$WD/inbox.json"; }
+wnew() { pev "$WS" PermissionRequest Bash '{"command":"git push origin t281"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli; } # 新しい許可待ちの記録 (id が変わるので /history が知らせを読み直すのを待つ)
+wap() { curl -s "$BW/history" | python3 -c "import json,sys; r=[e for e in json.load(sys.stdin) if e['session']==sys.argv[1] and e['perm']]; a=r[0]['perm'].get('approval') if r else 'no-row'; print(tuple(a.get(k) for k in ('dispatchId','approvalId','tool','detail','personOnly','more','answered')) if isinstance(a,dict) else a)" "$WH"; }
+wpost() { curl -s -o "$TMP/wbody" -w '%{http_code}' -X POST -H "Origin: ${3:-$BW}" -H 'content-type: application/json' --data "{\"session\":\"$WH\",\"dispatchId\":\"$1\",\"approvalId\":\"$2\"}" "$BW/approve-worker"; }
+wapn() { grep -c 'orchestration approve' "$WD/orca-calls"; }
+OKAP='{"ok":true,"result":{"approvalId":"x","allowed":"Allow","reason":"queued"}}'
+wlive; wl ctx_t200:done ctx_t281:dispatched; ib "e,$WA1,10" m,11; echo "$OKAP" > "$WD/approve.json"; wnew
+check "t1 worker: 知らせがあり allow がある時、行の perm.approval に dispatchId・approvalId と Orca の中身が載る" "$(wap)" "('ctx_t281', '$WA1', 'Bash', 'git push origin t281', False, 0, None)"
+: > "$WD/orca-calls"
+check "t2 worker: 押すと 200、approve を 1 回、札の ID と run: の差出人で、env の ORCA_ は 0" "$(wpost ctx_t281 "$WA1") $(wapn) [$(grep 'orchestration approve' "$WD/orca-calls")]" "200 1 [orchestration approve --dispatch ctx_t281 --prompt $WA1 --reason Allowed by the user from rmv. --from run:run_t281 --json | ORCA_=0]"
+: > "$WD/orca-calls"
+check "t3 worker: dispatchId が食い違うと 409、approve 0 回" "$(wpost ctx_t999 "$WA1") $(grep -c '仕事が変わった' "$TMP/wbody") $(wapn)" "409 1 0"
+check "t4 worker: 知らせの無い approvalId は 409、approve 0 回" "$(wpost ctx_t281 "$WA2") $(grep -c 'この許可が無い' "$TMP/wbody") $(wapn)" "409 1 0"
+ib "e,$WA1,10" "s,$WA1,12,allow"
+check "t5 worker: 答えの知らせがあると 409、approve 0 回" "$(wpost ctx_t281 "$WA1") $(grep -c 'もう答えが出ている' "$TMP/wbody") $(wapn)" "409 1 0"
+ib "e,$WA1,10"
+touch "$WD/fail-worker-list"; W6A="$(wpost ctx_t281 "$WA1")"; rm "$WD/fail-worker-list"
+touch "$WD/fail-inbox"; W6B="$(wpost ctx_t281 "$WA1")"; rm "$WD/fail-inbox"
+check "t6 worker: worker-list か inbox が失敗すると 503、approve 0 回" "$W6A $W6B $(wapn)" "503 503 0"
+touch "$WD/slow-inbox"; W7="$(wpost ctx_t281 "$WA1")"; rm "$WD/slow-inbox"
+check "t7 worker: inbox が時間切れなら 503、approve 0 回" "$W7 $(wapn)" "503 0"
+ib "e,$WA1,10,person"; wnew
+check "t8 worker: personOnly の知らせは行に personOnly が付き、押すと 409 で PC の Orca の案内、approve 0 回" "$(wap) $(wpost ctx_t281 "$WA1") $(grep -c 'PC の Orca で' "$TMP/wbody") $(wapn)" "('ctx_t281', '$WA1', 'Bash', 'git push origin t281', True, 0, None) 409 1 0"
+ib "e,$WA1,10"
+echo '{"ok":false,"error":{"code":"approval_requires_person","message":"Only a person can allow x, from Orca or the worker itself."}}' > "$WD/approve.json"
+check "t9 worker: Orca の設定が OFF の断りは 409 と ON の案内" "$(wpost ctx_t281 "$WA1") $(grep -c 'を ON にすると rmv から押せる' "$TMP/wbody")" "409 1"
+echo '{"ok":false,"error":{"code":"approval_requires_person","message":"The worker'"'"'s agent lets only a person approve x, so it stays with the user."}}' > "$WD/approve.json"
+check "t10 worker: 人しか押せない断り (文の頭が違う) は 409 と PC の Orca の案内 (ON は勧めない)" "$(wpost ctx_t281 "$WA1") $(grep -c 'PC の Orca で' "$TMP/wbody") $(grep -c ' ON ' "$TMP/wbody")" "409 1 0"
+echo "$OKAP" > "$WD/approve.json"; touch "$WD/slow-approve"
+check "t11 worker: approve が時間切れなら 504" "$(wpost ctx_t281 "$WA1") $(grep -c '返事が来ない' "$TMP/wbody")" "504 1"
+rm "$WD/slow-approve"; : > "$WD/orca-calls"
+check "t12 worker: Origin が外なら 403、orca を 1 回も呼ばない" "$(wpost ctx_t281 "$WA1" https://evil.example) $(wc -l < "$WD/orca-calls" | tr -d ' ')" "403 0"
+ib "e,$WA1,10" "e,$WA2,9"; wnew
+check "t14 worker: 開いた許可が 2 件なら sequence の小さい方を札にし、more は 1" "$(wap)" "('ctx_t281', '$WA2', 'Bash', 'git push origin t281', False, 1, None)"
+ib "e,$WA1,10,other"; : > "$WD/orca-calls"
+check "t15 worker: 別の作業役の知らせ (handle が違う) なら 409、approve 0 回" "$(wpost ctx_t281 "$WA1") $(wapn)" "409 0"
+ib "s,$WA1,12,allow"; wnew
+check "t16 worker: 答えた後 (allow の答えと記録がある) は行の approval が answered" "$(wap)" "(None, None, None, None, None, None, True)"
+ib "s,$WA1,12,allow,2020-01-01T00:00:00Z"; wnew
+check "t16 worker: 記録より前の答え (前の許可の allow) は数えない" "$(wap)" "None"
+ib "s,$WA1,12,deny"; wnew
+check "t17 worker: Deny の後は answered を付けない" "$(wap)" "None"
+rm -f "$WS/perm/$WH.json"; : > "$WD/orca-calls"; curl -s -o /dev/null "$BW/history"
+check "t13 worker: 作業役の許可待ちの記録が無ければ /history で inbox を呼ばない" "$(grep -c 'orchestration inbox' "$WD/orca-calls")" "0"
 
 echo "checked $N cases ($FAIL failed)"
 [ "$FAIL" -eq 0 ]

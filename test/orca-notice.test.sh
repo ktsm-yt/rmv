@@ -61,6 +61,9 @@ elif a[:2] == ["orchestration", "inbox"]: # 頼んだ会話を引く。inbox_fai
     m = f.get("inbox", {}).get(chat, []); ok({"messages": m, "count": len(m)})
 elif a[:2] == ["orchestration", "worker-list"]: ok({"workers": []})
 elif a[:2] == ["agent", "list"]: ok({"agents": []})
+elif a[:2] == ["terminal", "send"]: # 端末に打った字を残す (許可の y がどの端末に届いたかを見る、item 276)
+    with (d / "sends").open("a") as c: c.write(json.dumps(a) + "\\n")
+    ok({"terminals": f["terminals"]}) # 応答は今までの else と同じ
 else: ok({"terminals": f["terminals"]})
 '''); stub.chmod(0o700)
     put()
@@ -246,26 +249,31 @@ else: ok({"terminals": f["terminals"]})
                 def until(js, sec=8): # 画面は 2 秒ごとに読む
                     try: g.wait_for_function(js, timeout=sec * 1000); return True
                     except Exception: return False
-                def tap(k): # k 番の item の行を押す (スマホ 1 列は下の欄を開いてから)
+                def tap(k): # k 番の item の行を押す (スマホ 1 列は下の欄を開いてから。畳んだ知らせは開いてから)
                     openp()
+                    if g.evaluate("document.querySelector('#tstat [data-more]')?.textContent.startsWith('▼') ?? false"): g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400)
                     try: g.locator(f'[data-note="botitem-{UID(k)}"]').click(timeout=2000); g.wait_for_timeout(500); return True
                     except Exception: return False
                 has = lambda t: f"document.querySelector('#reply').innerText.includes({json.dumps(t)})"
                 row = lambda k: f"""document.querySelector('[data-note="botitem-{UID(k)}"]')"""
                 off = lambda: g.evaluate("[csend.disabled, ctext.disabled, document.querySelector('#cattach').disabled, [...document.querySelectorAll('#cact .q, #cact .cpick')].every((e) => e.disabled), document.querySelectorAll('#reply [data-pin]').length === 0]")
                 g.goto(url); until(has("表示中の返事"))
-                one = mob and w < 720 # スマホ 1 列は知らせを 1 行に畳み、下の欄を閉じている間は出さない。欄を開いてから下の項目を見る
+                one = mob and w < 720 # どの幅も知らせを 1 行に畳む (item 283)。列は判断待ち 3 件までを畳まずに上へ出す (item 292)。スマホ 1 列は下の欄を閉じている間は出さない。欄を開いてから下の項目を見る
+                fold = "Bot の知らせ 2 件" if one else "Bot の知らせ 1 件"
+                ok = until(f"document.querySelector('#tstat [data-more]')?.textContent.includes('{fold}') && document.querySelectorAll('[data-note]').length === {0 if one else 1} && {'true' if one else '!!' + row(21)}", 12)
+                check(at + (f"知らせを『{fold}』の 1 行に畳む" if one else f"判断待ちは畳まずに出し、完了だけ『{fold}』の 1 行に畳む"), ok, g.evaluate("document.querySelector('#tstat').textContent"))
+                if not one: check(at + "判断待ちの行は畳んだ行の上", g.evaluate(f"{row(21)}.compareDocumentPosition(document.querySelector('[data-more]')) === Node.DOCUMENT_POSITION_FOLLOWING"))
+                em = g.evaluate("document.querySelector('#tstat [data-more] em')?.textContent ?? null")
+                check(at + ("1 列の畳んだ行は今のまま (判断待ちの数を足さない)" if one else "判断待ちを全部外に出せた時は、畳んだ行に判断待ちの数を出さない"), em is None, em)
                 if one:
-                    ok = until("document.querySelector('#tstat [data-more]')?.textContent.includes('Bot の知らせ 2 件') && !document.querySelector('[data-note]')", 12)
-                    check(at + "スマホ 1 列は知らせを『Bot の知らせ 2 件』の 1 行に畳む", ok, g.evaluate("document.querySelector('#tstat').textContent"))
                     d = g.evaluate(CLOSED)
                     check(at + "下の欄を閉じている間は知らせの行を出さず、下は帯だけ (隙間も残さない)、帯の『待ち』に未読の 2 件が入ったまま", d["notes"] == 0 and not d["tstat"] and d["gap"] <= 1 and d["wait"] >= 2, d)
                     if shots: g.screenshot(path=f"{shots}/1-closed.png")
                     openp(); ok = until("document.querySelector('#tstat [data-more]')?.checkVisibility()", 4)
                     check(at + "下の欄を開くと『Bot の知らせ 2 件』の行が出る", ok, g.evaluate(CLOSED))
                     if shots: g.screenshot(path=f"{shots}/2-open.png")
-                    g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400)
-                    if shots: g.screenshot(path=f"{shots}/3-open-all.png")
+                g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400)
+                if one and shots: g.screenshot(path=f"{shots}/3-open-all.png")
                 ok = until(f"!!{row(21)} && !!{row(22)}", 12)
                 check(at + "usher の会話が閉じていても、判断待ちと完了の行が出る", ok and not next((e for e in rows() if e["repo"] == "usher"), {"live": True})["live"], ok)
                 if not ok: c.close(); continue
@@ -306,15 +314,19 @@ else: ok({"terminals": f["terminals"]})
                 # 3 件を超えた時
                 for k in range(31, 45): reply(690 + k, CHAT(k), f"返事 {k}"); item(k, "needs_you" if k % 2 else "done", 700 + k, CHAT(k), question=f"問い {k}", title=f"sample: 知らせの {k} 番目の題はこのくらいの長さで 2 行に折り返す")
                 openp()
-                if one and until("document.querySelector('[data-more]')?.textContent.includes('畳む')", 12): g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400) # 開いたままなので畳んだ形に戻す
-                shown, more = (0, "Bot の知らせ 14 件") if one else (3, "ほか 11 件")
+                if until("document.querySelector('[data-more]')?.textContent.includes('畳む')", 12): g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400) # 開いたままなので畳んだ形に戻す
+                shown, more = (0, "Bot の知らせ 14 件") if one else (3, "Bot の知らせ 11 件") # 判断待ち 7・完了 7。列は判断待ち 3 件を外に出す (item 292)
                 ok = until(f"document.querySelectorAll('[data-note]').length === {shown} && document.querySelector('[data-more]')?.textContent.includes('{more}')", 12)
-                check(at + f"畳んだ分は『{more}』の行になる", ok, g.evaluate("document.querySelector('#tstat').innerText"))
+                check(at + f"畳んだ分は『{more}』の行になる" + ("" if one else "。外に出すのは判断待ち 3 件まで"), ok and (one or g.evaluate("[...document.querySelectorAll('[data-note]')].every((e) => e.textContent.includes('判断待ち'))")), g.evaluate("document.querySelector('#tstat').innerText"))
+                em = g.evaluate("document.querySelector('#tstat [data-more] em')?.textContent ?? null")
+                check(at + ("1 列の畳んだ行に判断待ちの数を足さない" if one else "外に出し切れなかった判断待ちの数を畳んだ行に出す"), em == (None if one else "判断待ち 4"), em)
                 a = g.evaluate(J); g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400); z = g.evaluate(J)
                 keep = [k for k in a if k.startswith(("#tstat [data-more]", "#cform", "#csend", "#dock", "#chead"))]
                 inview = g.evaluate("(() => { const b = document.querySelector('[data-more]').getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!e?.closest('[data-more]') && b.bottom <= innerHeight; })()")
                 check(at + "『ほか』を押すと全部出て、ボタンと送信欄・帯は動かない", sum("data-note" in k for k in z) == 14 and not (m := moved({k: a[k] for k in keep}, {k: z.get(k, [0] * 4) for k in keep})) and inview, (len(z), m[:3], inview))
                 if mob: check(at + "全部出しても返事と帯が画面に残る", (mh := g.evaluate("document.querySelector('main').getBoundingClientRect().height")) > 200 and g.evaluate("[...document.querySelectorAll('#dock > *, #csend')].filter((e) => e.checkVisibility()).every((e) => e.getBoundingClientRect().bottom <= innerHeight)"), mh)
+                if not mob: check(at + "開いても知らせは高さ 30vh までで中で送り、下の画像の一覧を潰さない", (q := g.evaluate("[document.querySelector('#tstat .notes').getBoundingClientRect().height, document.querySelector('#cmedia').getBoundingClientRect().height]"))[0] <= h * .3 + 1 and q[1] >= 150, q)
+                if not mob: check(at + "上限は知らせの箱だけに掛かり、ほかの行 (許可待ち・会話) は箱の外で画面に出たまま", (q := g.evaluate("[...document.querySelectorAll('#tstat .trow:not(.note)')].map((e) => !e.closest('.notes') && e.getBoundingClientRect().bottom <= innerHeight)")) and all(q), q)
                 if one and shots: g.screenshot(path=f"{shots}/5-open-14.png")
                 g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400); check(at + f"もう一度押すと {shown} 件に戻る", g.evaluate("document.querySelectorAll('[data-note]').length") == shown)
                 if w != 360: # 1 列のスマホは帯の『待ち N』で知らせるので、枠は PC だけ
@@ -326,7 +338,7 @@ else: ok({"terminals": f["terminals"]})
                     scene(); c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); g = c.new_page(); g.route("**/send", lambda r: r.fulfill(status=200, body="{}")); g.goto(url)
                     try:
                         g.wait_for_function(has("表示中の返事"), timeout=8000)
-                        if one: g.wait_for_selector("[data-more]", state="attached", timeout=12000); openp(); g.locator("[data-more]").click(timeout=2000)
+                        g.wait_for_selector("[data-more]", state="attached", timeout=12000); openp(); g.locator("[data-more]").click(timeout=2000)
                         g.wait_for_selector("[data-note]", timeout=12000); g.locator("#reply [data-pin]").first.click(); g.wait_for_timeout(500); g.keyboard.type("ここを直して"); g.wait_for_timeout(300)
                         tap(21); ok = until(has("色はどちらにしますか")); say(-1, sid, "sample", "1\\. 開いている間の新着です。", term); g.wait_for_timeout(4500); tap(21); g.wait_for_timeout(3000)
                         left = g.evaluate("[...document.querySelectorAll('textarea')].filter((e) => e.checkVisibility() && e.value).map((e) => e.value)")
@@ -342,7 +354,7 @@ else: ok({"terminals": f["terminals"]})
                 if pin: c.add_init_script(f"localStorage.setItem('rmx.chat.pin', JSON.stringify({{'': '{pin}'}}))")
                 g.route("**/approve", lambda r: (ap.append(r.request.post_data), r.fulfill(status=200, body="{}"))); g.goto(url)
                 try:
-                    g.wait_for_selector("[data-approve]", timeout=12000); g.wait_for_selector("[data-note]", timeout=12000)
+                    g.wait_for_selector("[data-approve]", timeout=12000); g.wait_for_selector("[data-more]", timeout=12000)
                     tap(21); until(has("色はどちらにしますか")); g.wait_for_timeout(2500); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400); n1 = len(ap)
                     g.locator("[data-approve]").click(); g.wait_for_timeout(400); n2 = len(ap)
                     perm_file("perm2") # 次の許可待ちが来た形: 押した id は 2 回目を送らない (rmv-b5d) ので、y が効くかは別の id で見る
@@ -384,6 +396,31 @@ else: ok({"terminals": f["terminals"]})
                 check("作業役の行を送り先にしても送信欄・送信・貼り付け・A/B/C などのボタンは押せない", o == [True, True, True, True], o)
             except Exception as e: check("作業役の許可待ち", False, repr(e))
             c.close(); (state / "perm/term_b.json").unlink()
+            # 作業役 (term_b を作業役に見せる) と term_a の許可待ちが 1 つずつある時、作業役の行を選んで y を押しても term_a を許可しない (item 276)。/approve は作り物にせず server まで通す
+            scene(); perm_file("perm7"); (state / "perm/term_a.json").write_text(json.dumps({"id": "perm8", "tool": "Bash", "detail": "別の端末", "ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": "term_a"}))
+            (tmp / "sends").unlink(missing_ok=True); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); ap = []
+            g.route("**/history", orca_hist); g.on("request", lambda r: r.url.endswith("/approve") and ap.append(r.post_data)); g.goto(url)
+            try:
+                g.wait_for_selector("#tstat .trow.orca", timeout=12000); g.wait_for_selector("[data-approve='term_a']", timeout=12000)
+                g.locator("#tstat .trow.orca span").click(); g.wait_for_timeout(400); to = g.evaluate("chatTo()?.session")
+                g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(1500)
+                sends = (tmp / "sends").read_text().splitlines() if (tmp / "sends").exists() else []
+                check("作業役と別の端末の許可待ちがある時、作業役の行を選んで y を押しても /approve を送らず、端末にも打たない", to == "term_b" and ap == [] and sends == [], (to, ap, sends))
+            except Exception as e: check("作業役の行を選んだ y", False, repr(e))
+            g.unroute_all(behavior="ignoreErrors"); c.close(); (state / "perm/term_b.json").unlink(); (state / "perm/term_a.json").unlink() # 送りかけの /history (orca_hist の r.fetch) が閉じた後に例外を出して試験全体を止めないように
+            # 行を押さない順番 (送り先の固定なし): 作業役の返事を開いてから許可待ちが来る。開いた時の行は perm を持たないので、今の一覧を引き直して見る (item 276 直し 1)
+            # ?s=term_b で開く形と、追従したまま (一番新しい返事が作業役) の形の 2 つ
+            for path, how in (("/?s=term_b", "?s= で開いた"), ("/", "追従したまま")):
+                scene(); (tmp / "sends").unlink(missing_ok=True); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); ap = []
+                g.route("**/history", orca_hist); g.on("request", lambda r: r.url.endswith("/approve") and ap.append(r.post_data)); g.goto(url + path)
+                try:
+                    until(has("表示中の返事")); perm_file("perm9"); (state / "perm/term_a.json").write_text(json.dumps({"id": "perm10", "tool": "Bash", "detail": "別の端末", "ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": "term_a"}))
+                    g.wait_for_selector("#tstat .trow.orca", timeout=12000); g.wait_for_selector("[data-approve='term_a']", timeout=12000)
+                    to = g.evaluate("[chatPin(), chatTo()?.session]"); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(1500)
+                    sends = (tmp / "sends").read_text().splitlines() if (tmp / "sends").exists() else []
+                    check(f"{how}作業役の返事に許可待ちが来た時 (行は押さない)、y を押しても別の端末の許可待ちを送らない", to == ["", "term_b"] and ap == [] and sends == [], (to, ap, sends))
+                except Exception as e: check(f"{how}作業役の返事での y", False, repr(e))
+                g.unroute_all(behavior="ignoreErrors"); c.close(); (state / "perm/term_b.json").unlink(missing_ok=True); (state / "perm/term_a.json").unlink(missing_ok=True)
             # スマホ 1 列で下の欄を閉じている時: 許可待ちの行は残し、知らせの行だけ出さない
             scene(); perm_file("perm5"); c = b.new_context(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True); g = c.new_page(); g.goto(url)
             try:
@@ -411,7 +448,7 @@ else: ok({"terminals": f["terminals"]})
             # 送れない返事 (Orca の外) を見ている時: 理由の行が消えて下の行が動かない
             scene(); say(1, "dddddddd", "sample-out", "1\\. 端末の外の返事です。"); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); g.goto(url)
             try:
-                g.wait_for_selector("[data-note]", timeout=12000); g.wait_for_function("cwhy.textContent.includes('送れない')", timeout=5000); g.wait_for_timeout(500); a = g.evaluate(J); g.locator("[data-note]").first.click(); g.wait_for_timeout(3000)
+                g.locator("[data-more]").click(timeout=12000); g.wait_for_selector("[data-note]", timeout=12000); g.wait_for_function("cwhy.textContent.includes('送れない')", timeout=5000); g.wait_for_timeout(500); a = g.evaluate(J); g.locator("[data-note]").first.click(); g.wait_for_timeout(3000)
                 check("送れない返事を見ていても、開いて 1px より動かない", not (m := moved(a, g.evaluate(J))) and g.evaluate("csend.disabled"), m[:3])
             except Exception as e: check("送れない返事を見ていても、開いて 1px より動かない", False, repr(e))
             # 頼んだ会話を開いている時だけ出す (item 141)。行・右の列の未読の印 (PC)・待ちの数 (スマホ) を同じ期待値で見る
@@ -427,9 +464,11 @@ else: ok({"terminals": f["terminals"]})
                     g.goto(url + (f"/?s={s}" if s else "/"))
                     if pin is not None: g.evaluate(f"localStorage.setItem('rmx.chat.pin', JSON.stringify({json.dumps({'': pin} if pin else {})}))"); g.reload() # 送り先の固定 ("" = 外す)
                     js = "[...document.querySelectorAll('#tstat [data-note]')].map((e) => e.dataset.note)"
-                    if mob: # スマホ 1 列は下の欄を開き、畳んだ 1 行を開く
-                        try: g.wait_for_selector("#tstat [data-more]", state="attached", timeout=15000); g.locator("#chead").click(timeout=2000); g.locator("#tstat [data-more]").click(timeout=2000)
-                        except Exception: pass
+                    try: # 畳んだ 1 行を開く (スマホ 1 列は先に下の欄を開く)。列で判断待ちだけの時は畳んだ行が無い (item 292)
+                        g.wait_for_selector("#tstat [data-more], #tstat [data-note]", state="attached", timeout=15000)
+                        if mob: g.locator("#chead").click(timeout=2000)
+                        g.locator("#tstat [data-more]").click(timeout=2000)
+                    except Exception: pass
                     try: g.wait_for_function(f"(() => {{ const n = {js}; return {json.dumps(sorted(NUM_INV[k] for k in want))}.every((x) => n.includes(x)); }})()", timeout=15000); g.wait_for_timeout(2500)
                     except Exception: pass
                     return state141(g)

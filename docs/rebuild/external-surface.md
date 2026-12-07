@@ -33,7 +33,7 @@
 | 起動し直しの間 | 終了を決めた後の POST は 503 `restarting` | server.ts:1079-1087 |
 | CORS | `/ext/*` だけ、許可した origin にだけ `access-control-allow-origin` を返す。他の口は付けない (Web ページから応答を読めない) | server.ts:1118-1125 |
 
-表の行 = fetch の中の `pathname` の比較 1 行ずつ (30 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 29 種)。30 は段 1 (item 209) で足した口で、出どころの行は足した後の server.ts。1〜29 の行は足す前の値。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
+表の行 = fetch の中の `pathname` の比較 1 行ずつ (31 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 30 種)。30 は段 1 (item 209)、31 は item 281 で足した口で、出どころの行はそれぞれ足した後の server.ts。14 の行は item 281 で直した値。ほかの 1〜29 の行は 30 を足す前の値。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
 
 受け口の振り分けは server.ts の fetch の中だけ (core.ts・peer-*.ts・terminal.ts・screen.ts に `pathname` `req.url` は 0 件。`Bun.serve` は server.ts に 1 つ)。
 
@@ -54,7 +54,7 @@
 | 11 | `/notice/seen` | POST | 知らせを開いた印を state/notice-seen.json に残す | 画面 | Origin | あり | server.ts:1133, noticeSeenPost() peer-orca-bot.ts:162 |
 | 12 | `/dbg` | POST | 幅の値を state/dbg.jsonl に 1 行 (`#dbg` 付きで開いた時) | 画面 | Origin、4000 字まで | なし | server.ts:1134, dbg() server.ts:478 |
 | 13 | `/switch` | POST | `/model <v>` か `/effort <v>` を打つ | 画面 (送信欄のプルダウン) | Origin、値の正規表現 | あり | server.ts:1135, switchTo() server.ts:661 |
-| 14 | `/approve` | POST | 許可待ちの端末へ `1` だけ送る (`{session, id}` の id 照合) | 画面 (許可ボタン・`y`) | Origin | あり | server.ts:1136, approve() server.ts:735 |
+| 14 | `/approve` | POST | 許可待ちの端末へ `1` だけ送る (`{session, id}` の id 照合)。Orca の作業役 (`structworker_`) には何も打たず 409 | 画面 (許可ボタン・`y`) | Origin | あり | server.ts:1339, approve() server.ts:794 |
 | 15 | `/paste` | POST | 貼った画像・動画・PDF を state/paste/ に置き、`{path}` を返す | 画面 | Origin、型 7 種、120 MB まで | あり | server.ts:1137, paste() server.ts:451 |
 | 16 | `/open` | POST | Mac でファイルを開く / Finder に出す (`{p, reveal}`) | 画面 | Origin、置き場 (`FILE_ROOTS`)、実行されうる物はエディタで開く | あり | server.ts:1138, open() server.ts:300 |
 | 17 | `/new` | POST | herdr の pane で新しい Claude を起こす (`{cwd, near}`) | 画面 (＋) | Origin、cwd は worktree 一覧にある物だけ | あり | server.ts:1139, newSession() server.ts:324 |
@@ -71,6 +71,7 @@
 | 28 | `/file` | 指定なし | `?p=<絶対パス>` のファイルを返す。html・htm・svg は `content-security-policy: sandbox allow-scripts` | 画面 (返事の中のリンク)・rmp の受信箱 (`127.0.0.1:4310/file?p=` の URL をファイルとして扱う) | 置き場 (`FILE_ROOTS`) と拡張子 (`FILE_EXT`)、`..` 不可 | あり | server.ts:1152, file() server.ts:274 |
 | 29 | `/history/<name>` | 指定なし (Codex の pane の行だけ GET) | 1 件の本文。`<name>` の形で分かれる: `codex-pane-…` / 知らせ (`botitem-…`) / 窓口役の仮の行 (`mainbot-…`) / `asking-<session>.md` (依頼文) / 普通の .md | 画面 | `name` は `NAME` (`^[\w.-]+\.md$`) | あり | server.ts:1153-1166 |
 | 30 | `/ui/<名前>` | 指定なし | 画面の部品。ui/ 直下で名前が `^[a-z0-9-]+\.(css\|js\|mjs)$` に合い、ui/ の一覧に同じ字の普通のファイルとして在る物だけ返す (`no-store`、.css は `text/css`、.js・.mjs は `text/javascript`)。ほかの名前・無いファイル・ui/ の外・ui/ の中の symlink (先を辿らない)・大文字小文字だけ違う名前は 404 | 画面 | 名前の形 (`/` と `..` を含められない) と ui/ の一覧との完全一致 | あり (test/ui-parts.test.sh) | server.ts:1105-1112, UI_PART server.ts:1081, pageVersion() server.ts:1084 |
+| 31 | `/approve-worker` | POST | Orca の作業役の許可 1 件を `orca orchestration approve --dispatch <id> --prompt <approvalId> --from run:<runId>` で通す (`{session, dispatchId, approvalId}`)。打つ前に worker-list と inbox を取り直して照らし、外れたら何も打たない (読めない 503 / 仕事・許可が合わない・答え済み・人しか押せない 409)。Orca の断りは 409・502、時間切れは 504 | 画面 (作業役の行の『Bot許可』ボタン。`y` は効かない) | Origin、session・dispatchId・approvalId の正規表現 | あり | server.ts:1340, approveWorkerReq() server.ts:823, approveWorker() peer-orca-term.ts:272 |
 
 `/history` の 1 行の項目。動いている rmv の応答 (1 回の見本、311 行、Codex の行と知らせの行は 0 件) に出た物: `name codex bot prompt ts cwd label repo head end topic askFrom next sid side terminal live session perm agent title status lastOutputAt bg asking can peer delivery`。コードで足される物: Codex の pane の行の `codexPane` `replyTurn` (server.ts:221)、窓口役の仮の行の `mainbotSlot` (peer-orca-bot.ts:301)、知らせの行の `notice: {kind, number, seen, session}` (`x-rmv-notices` 付きの時だけ、peer-orca-bot.ts:145)。行の名前の形は 6 種 (返事の .md・`asking-…`・`codex-pane-…`・`botperm-<session>.md` (Bot の許可待ち、server.ts:209)・`mainbot-…`・`botitem-…`)。dev-notes は『`codex` `codexPane` `bot` `terminal` の欄は消さない (古い画面や他の道具が読む)』と書いている。
 
@@ -143,7 +144,7 @@ README.md と docs/config.md に書いてある物だけ。
 | 知らせ | 頼んだ会話は、item を作った Bot の会話に最初に届いた依頼の最後の 1 行 `頼んだ会話: <会話の ID>` で決まる | config.md『Bot の判断待ちと完了を出す』 |
 | Codex | `RMV_CODEX_PANE_BACKENDS` の JSON の形 (`/history` のファイル名 → `{url, tokenEnv}`)、`RMV_CODEX_PANE_REPLIES` (ファイル名 → rollout のパス) | config.md『Codex の返事を…』 |
 
-文書に無く、コードにだけある環境変数: `RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_GHOSTEX_STATUS_DIR` `RMV_MONO_FONT` `RMV_LIVE_TTL_MS` `RMV_NOTICE_TTL_MS` `RMV_WT_TTL_MS` `RMV_ENTER_WAIT_MS` `RMV_ORCA_BIN` `RMV_ORCA_BOTS_DIR` `RMV_PS_BIN` `RMV_OPEN_BIN` `RMV_OSASCRIPT_BIN` `RMV_PBCOPY_BIN` `RMV_PBPASTE_BIN` (試験の差し替え口)、`RMV_MAX_FOOTPRINT_MB` `RMV_RESTART_ON_CHANGE` (launchd の起動スクリプトが既定を入れる)、旧名 `RMX_*` の写し (core.ts:2)。
+文書に無く、コードにだけある環境変数: `RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_GHOSTEX_STATUS_DIR` `RMV_MONO_FONT` `RMV_LIVE_TTL_MS` `RMV_ORCA_WAIT_MS` `RMV_NOTICE_TTL_MS` `RMV_WT_TTL_MS` `RMV_ENTER_WAIT_MS` `RMV_ORCA_BIN` `RMV_ORCA_BOTS_DIR` `RMV_PS_BIN` `RMV_OPEN_BIN` `RMV_OSASCRIPT_BIN` `RMV_PBCOPY_BIN` `RMV_PBPASTE_BIN` (試験の差し替え口)、`RMV_MAX_FOOTPRINT_MB` `RMV_RESTART_ON_CHANGE` (launchd の起動スクリプトが既定を入れる)、旧名 `RMX_*` の写し (core.ts:2)。
 
 `settings.local.example.json` について:
 - README.md・docs/config.md には名前が無い (`rg 'settings\.local\.example|example\.json' README.md docs/` の当たりは docs/dev-notes.md:15 の 1 件だけ)。

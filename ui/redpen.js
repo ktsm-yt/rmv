@@ -570,9 +570,9 @@ const pinInput = (ev) => {
   const p = k != null && drafts.get(curName())?.pins.get(k);
   if (p) { p.comment = ev.target.value; scheduleMargin(); }
 };
-// Esc (ひとこと欄): 空ならそのピンを外す / 書きかけなら欄を抜けるだけ (打った文字は消さない)。Enter だけでは改行しない (1 行欄だった頃と同じ)、Shift+Enter で改行
+// Esc (ひとこと欄): 空ならそのピンを外す / 書きかけなら欄を抜けるだけ (打った文字は消さない)。PC は Enter だけでは改行しない (1 行欄だった頃と同じ)、Shift+Enter で改行。スマホは Shift+Enter が打てないので Enter で改行 (2026-12-07 user)
 const pinKeydown = (ev) => {
-  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.target.tagName === "TEXTAREA") return ev.preventDefault();
+  if (!isMobileUA && ev.key === "Enter" && !ev.shiftKey && !ev.isComposing && ev.target.tagName === "TEXTAREA") return ev.preventDefault();
   if (ev.key !== "Escape" || ev.target.tagName !== "TEXTAREA") return;
   ev.preventDefault();
   const d = draftOf(curName()), k = ev.target.closest("[data-k]").dataset.k;

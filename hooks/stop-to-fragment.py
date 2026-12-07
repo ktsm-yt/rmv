@@ -10,6 +10,7 @@
 Orca の端末も herdr の pane も Rex の block も無い返事は記録しない。例外は Orca の Bot の返事 (~/.orca/bots の bot.json で引ける) で、history にだけ <名前>-bot.md で書く (latest.* は触らない)
 SubagentStop でも同じ script を配線する: meta に agent {type, id} を足し、history にだけ書く
   (latest.* は本体の返事を subagent の報告で上書きしないため触らない)。本文は先頭 AGENT_MAX 字まで。
+  SubagentStop ではそのサブエージェントが残した許可待ち state/perm/<key>.json も消す (drop_agent_perm)。
 本体の返事には、prompt-state.py (UserPromptSubmit) が置いた依頼文 state/prompt/<key>.json (key は session_key: herdr の pane ごと) を meta.prompt として載せ、そのファイルを消す。
 stdout には何も出さない (hook 出力は user 画面に出る)。exit 0 固定。
 """
@@ -338,6 +339,28 @@ def bg_state(data):
             pass
 
 
+def drop_agent_perm(data):
+    """SubagentStop: そのサブエージェントが残した許可待ち state/perm/<key>.json を消す (記録の agent_id が同じ時だけ。消す規則は perm-state.py と同じ)。
+    許可ダイアログの Deny では PostToolUse 等が来ず、記録は本体の Stop (agent_id 違い) でも消えないので、作業役の行に『Bot許可』が出続けた (item 276)。
+    perm-state.py を SubagentStop に配線しなくて済むよう、既に SubagentStop に配線してあるこの script で消す。本体 (agent_id なし) と別のサブエージェントの記録は残す"""
+    aid = data.get("agent_id")
+    if not aid:
+        return
+    sid = data.get("session_id")
+    handle, pane, sock = terminal_ids(sid)
+    key = session_key(handle, pane, sid, sock)
+    if not key:
+        return
+    path = os.path.join(STATE, "perm", key + ".json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            if json.load(f).get("agent_id") != aid:
+                return
+        os.remove(path)
+    except (OSError, ValueError):
+        pass
+
+
 def main():
     if not is_interactive():
         return  # 他の hook / script が起動した claude -p の返事は viewer に載せない
@@ -346,7 +369,9 @@ def main():
         # Stop の stdin は last_assistant_message / cwd / session_id を直接持つ (2026-09-28 実測)。
         # transcript は Stop 時点で最終行が未 flush のことがあるので、stdin を正、transcript を予備にする
         sub = data.get("hook_event_name") == "SubagentStop"
-        if not sub:
+        if sub:
+            drop_agent_perm(data)
+        else:
             try:
                 bg_state(data)  # 返事の有無に関わらず裏タスクの状態は更新する
             except Exception:
