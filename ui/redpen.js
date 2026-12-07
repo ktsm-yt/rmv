@@ -213,12 +213,20 @@ class SessionMap extends Map {
 }
 const sideQuotes = new SessionMap("rmx.side.quotes"); // "<親>:<番号>" → 欄の上の引用の札 { text: 送る時に頭へ付ける 1〜2 行目, label: 札の字 }。× で外す。タブを替えても枝ごとに残る
 const sideDrafts = new SessionMap("rmx.side.drafts"); // "<親>:<番号>" → サイドの欄の書きかけ。タブを替えると入れ替える (引用を入れた欄の字が別の枝へ送られないように)
+// 青い札 (rmv-pka): サイドの返事の行・『決めること』の札を押すと、その枝の欄の上に積む。"<親>:<番号>@<made>" → [{ key, label, quote, pick, comment }]
+// made (枝を作った時刻) を付けるのは、server が閉じた枝の番号を使い直すため (閉じた枝の札が同じ番号の新しい枝に出ない)。札の key = "<返事の name>#<data-pin>" (name はミリ秒つきのファイル名)
+// 札の中身 (ひとこと・選んだ札) を書き換えたら save() を呼ぶ (入れ子の中身を変えただけでは sessionStorage に書かない)
+const sidePins = new SessionMap("rmx.side.pins");
+for (const [k, v] of [...sidePins]) if (!/^[^:]+:\d+@.+$/.test(k) || !Array.isArray(v) || !v.every((p) => p && ["key", "label", "quote", "pick", "comment"].every((f) => typeof p[f] === "string"))) sidePins.delete(k); // 形の合わない物は捨てる
+const pinsKey = (b) => `${sideData.parent}:${b.n}@${b.made}`;
+const sideCur = () => sideData?.branches.find((b) => b.n === sideTab);
 let sideShown = null; // 欄に今出している書きかけの "<親>:<番号>"
 const askingPins = new Set(); // 💬 の POST の返事を待っているカード ("<行>\0<ピン>")。待つ間は押せない (二重押しで同じ文を 2 回送らない)
 let sideSending = false; // サイドの欄の送信の返事を待っている (待つ間は送信を押せない)
 let sideComposing = false; // サイドの欄で変換中 (#side を動かすと変換が切れるので、その間は動かさない)
+let sideSeq = 0; // sideLoad の番号。青い札を捨てるのは最後に出した GET の返事の時だけ (後から返った古い一覧で、新しい枝の札を消さない)
 async function sideLoad() {
-  const name = curName();
+  const name = curName(), seq = ++sideSeq;
   let d = null;
   try { const r = await fetch(`/side?name=${encodeURIComponent(name)}`, { cache: "no-store" }); d = r.ok ? await r.json() : null; } catch {}
   if (curName() !== name) return; // 遅れて返った: 別の返事へ移っていたら捨てる (移った先の読み直しが続く)
@@ -226,6 +234,7 @@ async function sideLoad() {
   if (d?.parent !== sideData?.parent) { sideTab = 0; sideErr = ""; } // 別の本筋の会話に移った: タブの列はその会話の枝に入れ替わり、メインから
   sideData = d;
   if (d) for (const m of [sideQuotes, sideDrafts]) for (const k of [...m.keys()]) if (k.startsWith(d.parent + ":") && !d.branches.some((b) => k === `${d.parent}:${b.n}`)) m.delete(k); // 止めた・消えた枝の札と書きかけは捨てる (番号を使い直しても前の物が出ない)
+  if (d && seq === sideSeq) for (const k of [...sidePins.keys()]) if (k.startsWith(d.parent + ":") && !d.branches.some((b) => k === pinsKey(b))) sidePins.delete(k); // 青い札も同じ (別の端末で閉じた枝・開き直した枝。止まった・失敗した枝は一覧に残るので × まで残す)
   if (sideTab && !d?.branches.some((b) => b.n === sideTab)) sideTab = 0;
   renderSide();
 }
@@ -246,6 +255,7 @@ function renderSide() {
   // 余白 = 重ねた時の #side の幅 (reply.css の html.wide #side: 本文の内側の幅 − (measure + 20) + 40)。#side でなく main から出す (入れ替えると #side の幅が変わる)。縦のスクロールバーの分は clientWidth / offsetWidth で除く
   const w = mainEl.getBoundingClientRect().width / z * mainEl.clientWidth / (mainEl.offsetWidth || 1) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.getPropertyValue("--measure")) + 20;
   const on = rmvScreen({ type: "side", tab: sideTab, w }).sideOn; // 重ねるか入れ替えるか (html.sswap) と side-open は ui/mode.js
+  if (sideComposing && !spanel.contains(document.activeElement)) sideComposing = false; // 変換中の欄が外れた (札を外した・送れて消えた・枝が消えた・タブを替えた): compositionend は来ない
   placeSide();
   sideOnNow = on;
   sideEl.classList.toggle("on", on);
@@ -257,7 +267,7 @@ function renderSide() {
   const mineNow = bs.some((b) => b.reply === curName()), full = !!sideData && all.length >= sideData.limit;
   // 列 = メイン | (サイドの札を横に送る箱) | ＋。入りきらない時は選んでいない札を時刻だけにし、なお入らなければ箱の中を横に送る (メインと ＋ は両端に残す)
   const tabs = (short) => `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button><span class="sl">`
-    + bs.map((b) => `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${b.replyHead}」` : "")}${b.why ? esc(" " + b.why) : ""}">${esc(short && b.n !== tab ? SIDE_LABEL.short(sideTs(b)) : SIDE_LABEL.side(sideTs(b)))}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`).join("")
+    + bs.map((b) => `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${b.replyHead}」` : "")}${b.why ? esc(" " + b.why) : ""}">${esc(short && b.n !== tab ? SIDE_LABEL.short(sideTs(b)) : SIDE_LABEL.side(sideTs(b)))}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : ""}${sidePins.get(pinsKey(b))?.length ? `<small class="bn" title="青い札 (このサイドへ送る)">${sidePins.get(pinsKey(b)).length}</small>` : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`).join("")
     + "</span>" + (sideData?.herdr ? `<button class="add" title="表示中の返事のサイドを開く (あればそこへ移る)"${(full && !mineNow) || !(sideData.canOpen || mineNow) ? " disabled" : ""}>＋</button>` : "");
   const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中の札を消さない)
   const whole = tabs(false), fitKey = whole + stabs.clientWidth;
@@ -282,22 +292,103 @@ function renderSide() {
   sidePending.set(key, pend);
   const wait = pend.filter((t) => !q.some((x) => t.startsWith(x.text))); // queue に残る文は queue の方 (理由つき) で出す
   const sm = spanel.querySelector(".sm"), prev = sm.dataset.h;
-  set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a">${renderLowLoad(m.body ?? "")}</div>`).join("")
+  // .a に返事の name (青い札の key) と札に出す時刻を書く: 字が同じで name・時刻だけ替わった時も描き直す
+  set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a" data-name="${esc(m.name ?? "")}" data-at="${esc(sideAt(b, m))}">${renderLowLoad(m.body ?? "")}</div>`).join("")
     + wait.map((t) => `<div class="q wait">${esc(t)}</div>`).join("")
     + q.map((x) => `<div class="q wait">${esc(x.text)}</div>` + (x.why ? `<p class="why">${esc(x.why)}${x.state === "sending" ? ` <button data-qa="retry" data-id="${esc(x.id)}">もう一度送る</button><button data-qa="drop" data-id="${esc(x.id)}">捨てる</button>` : ""}</p>` : "")).join("")
     + (b.state === "starting" ? `<p class="why">起動中…${q.length ? " 立ち上がったら送る" : ""}</p>` : b.state === "failed" ? `<p class="why">起動に失敗した: ${esc(b.why ?? "")}</p>` : b.state === "gone" ? `<p class="why">止まった: ${esc(b.why ?? "")}</p>` : ""));
-  if (sm.dataset.h !== prev) { // 描き直した時だけ: 札は見せるだけにし (押しても送る先が無い)、図を描き、下端へ
-    sm.querySelectorAll(".a :is(.choice, .addc)").forEach((x) => { x.tabIndex = -1; x.disabled = true; });
+  if (sm.dataset.h !== prev) { // 描き直した時だけ: 本筋と同じ錨を付け (1 回だけ。スマホの cardify を二重にしない)、図を描き、下端へ
+    sm.querySelectorAll(":scope > .a").forEach((a) => decorate(a, true));
+    sm.querySelectorAll(".a .addc").forEach((x) => { x.tabIndex = -1; x.disabled = true; }); // ひとことは青い札の欄に書く
     const nodes = sm.querySelectorAll("pre.mermaid:not([data-processed])");
     if (nodes.length) window.mermaid?.run({ nodes }).catch(() => {}); // mermaid は module で後から入る。まだなら字のまま (次に描き直した時に描く)
     sm.scrollTop = sm.scrollHeight;
   }
-  spanel.querySelector(".si button").disabled = sideSending;
-  handBtn.disabled = sideSending || !sta.value.trim() || !b.reply; // 欄が空なら押せない (本筋の送信欄と同じ)
+  // 青い札: 押した行の印・選んだ札の印・欄の上の列。札の箱は使い回し、親が違う時だけ足す (描き直しで書きかけの字・焦点・変換が切れない)
+  const bk = pinsKey(b), bpins = sidePins.get(bk) ?? [], sp = spanel.querySelector(".sp"), live = new Set();
+  sm.querySelectorAll(".a [data-pin]").forEach((row) => {
+    const p = bpins.find((x) => x.key === `${row.closest(".a").dataset.name}#${row.dataset.pin}`);
+    row.classList.toggle("pinned", !!p);
+    const cs = [...row.querySelectorAll(".choice"), ...(row.dataset.ch ? row.closest(".a").querySelectorAll(`[data-mirror="${row.dataset.ch}"] .choice`) : [])]; // 絵の組の頭の写しも元の行と同じ印
+    cs.forEach((c) => { const sel = !!p?.pick && p.pick === c.dataset.c; c.classList.toggle("on", sel); c.setAttribute("aria-pressed", String(sel)); });
+  });
+  for (const p of bpins) {
+    const n = spNode(p, bk), pk = n.querySelector(".pk"), say = p.pick ? `→ ${p.pick}` : "";
+    if (pk.textContent !== say) pk.textContent = say;
+    live.add(n);
+    if (n.parentElement !== sp) sp.append(n);
+  }
+  [...sp.children].forEach((n) => { if (!live.has(n)) n.remove(); });
+  sp.hidden = !bpins.length;
+  sideButtons();
 }
+// サイドの欄に送る物があるか: 欄の字・引用の札 (💬)・青い札のどれか。『送信』も『Hand off Main』もこれで決める
+const sideHas = (b) => !!sta.value.trim() || !!sideQuotes.get(`${sideData.parent}:${b.n}`) || !!sidePins.get(pinsKey(b))?.length;
+function sideButtons() {
+  const b = sideCur();
+  spanel.querySelector(".si button").disabled = sideSending;
+  handBtn.disabled = sideSending || !b?.reply || !sideHas(b); // 送る物が無ければ押せない (本筋の送信欄と同じ)
+}
+// 札に出す返事の時刻: 同じ枝に同じ分の返事がほかにもあれば秒まで
+const sideAt = (b, m) => { const d = new Date(m.ts), hm = hhmm(d); return b.msgs.some((x) => x !== m && (x.body ?? "").trim() && hhmm(new Date(x.ts)) === hm) ? d.toLocaleTimeString("ja-JP", { hour12: false }) : hm; };
+// 送る 1 行: 本筋の赤ペンの行 (pinLine) の頭に返事の時刻『14:02 の返事の 決めること-ⅰ「問い…」→ B ひとこと』
+const sidePinText = (p) => pinLine(p.label, p.quote, [p.pick, p.comment.trim()].filter(Boolean).join(" "));
+const sideNewPin = (row) => { const a = row.closest(".a"); return { key: `${a.dataset.name}#${row.dataset.pin}`, label: `${a.dataset.at} の返事の ${row.dataset.anchor}`, quote: cut(textOf(row), 30), pick: "", comment: "" }; }; // label は作った時に決める (送る文は押した時に見た形のまま)
+const sideUnpin = (bk, p) => { const left = (sidePins.get(bk) ?? []).filter((x) => x !== p); if (left.length) sidePins.set(bk, left); else sidePins.delete(bk); renderSide(); };
+const spNodes = new WeakMap();
+// 青い札の箱: 頭の行『14:02 2-ⅱ「引用」→ 選んだ札 ×』とひとこと欄。Enter だけでは改行しない (PC。Shift+Enter で改行)。Esc はひとことも選んだ札も無ければ外し、あれば欄を抜けるだけ
+function spNode(p, bk) {
+  let n = spNodes.get(p);
+  if (n) return n;
+  n = document.createElement("div"); n.className = "spin";
+  n.innerHTML = '<b></b><span class="qt"></span><em class="pk"></em><button type="button" title="外す">×</button><textarea rows="1" placeholder="ひとこと"></textarea>';
+  n.querySelector("b").textContent = p.label.replace(" の返事の ", " "); n.querySelector("b").title = p.label;
+  n.querySelector(".qt").textContent = `「${p.quote}」`;
+  const f = n.querySelector("textarea");
+  f.value = p.comment;
+  f.addEventListener("input", () => { p.comment = f.value; sidePins.save(); sideButtons(); });
+  f.addEventListener("keydown", (ev) => {
+    if (!isMobileUA && ev.key === "Enter" && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.isComposing) return ev.preventDefault();
+    if (ev.key !== "Escape" || ev.isComposing) return;
+    ev.preventDefault(); ev.stopPropagation(); // 外へ流さない (欄の外の Esc は本筋のピンを外す)
+    if (p.pick || p.comment.trim()) f.blur(); else sideUnpin(bk, p);
+  });
+  n.querySelector("button").addEventListener("click", () => { sideUnpin(bk, p); sta.focus({ preventScroll: true }); }); // 字があっても外す
+  spNodes.set(p, n);
+  return n;
+}
+const sideFocusPin = (p, bk) => { const f = spNode(p, bk).querySelector("textarea"); if (!f.isConnected) return; f.focus({ preventScroll: true }); f.scrollIntoView({ block: "nearest" }); f.setSelectionRange(f.value.length, f.value.length); };
+// サイドの返事の行を押す: 札が無ければ足して、そのひとこと欄に焦点。もう一度押すと、ひとことも選んだ札も無ければ外し、あれば欄に焦点を戻す (本筋の札・Esc と同じ keepPin の側)
+function sidePinRow(row) {
+  const b = sideCur();
+  if (!b || !row.dataset.pin) return;
+  const bk = pinsKey(b), all = sidePins.get(bk) ?? [], key = `${row.closest(".a").dataset.name}#${row.dataset.pin}`, p = all.find((x) => x.key === key);
+  if (p && !p.pick && !p.comment.trim()) return sideUnpin(bk, p);
+  if (p) return sideFocusPin(p, bk);
+  const np = sideNewPin(row);
+  sidePins.set(bk, [...all, np]);
+  renderSide();
+  row.scrollIntoView({ block: "nearest" }); // 札の列が増えると .sm が縮み、押した行が下に隠れる
+  sideFocusPin(np, bk);
+}
+// サイドの返事の『決めること』の札を押す (本筋の pickChoice と同じ): その行の青い札が無ければ作って選ぶ。同じ札 = 選びを外す、別の札 = 置き換え。
+// 選びもひとことも無くなったら札ごと外す。焦点は移さない (スマホでキーボードを出さない)。絵の組の頭の写しは元の行として押す
+function sidePickChoice(btn) {
+  const b = sideCur(), m = btn.closest("[data-mirror]"), row = m ? btn.closest(".a").querySelector(`.ln[data-ch="${m.dataset.mirror}"]`) : btn.closest("[data-pin]");
+  if (!b || !row?.dataset.pin) return; // 錨の無い返事では何もしない
+  const bk = pinsKey(b), key = `${row.closest(".a").dataset.name}#${row.dataset.pin}`, c = btn.dataset.c;
+  let all = sidePins.get(bk) ?? [], p = all.find((x) => x.key === key);
+  if (!p) { p = sideNewPin(row); all = [...all, p]; }
+  p.pick = p.pick === c ? "" : c;
+  if (!p.pick && !p.comment.trim()) all = all.filter((x) => x !== p);
+  if (all.length) sidePins.set(bk, all); else sidePins.delete(bk);
+  renderSide();
+}
+// 送れた後: 送る前に取った札 (同じ物) で、送っている間に字が変わっていない物だけ消す。外して作り直した札・書き換えた札は残す
+const sideDropSent = (bk, snap) => { const left = (sidePins.get(bk) ?? []).filter((p) => !snap.some(([q, s]) => q === p && JSON.stringify(p) === s)); if (left.length) sidePins.set(bk, left); else sidePins.delete(bk); };
 stabs.addEventListener("click", async (ev) => {
   const x = ev.target.closest(".x");
-  if (x) { const n = +x.dataset.x, parent = sideData.parent; if (sideTab === n) sideTab = 0; const r = await sideClose(parent, n); sideErr = r.ok ? "" : await r.text(); if (r.ok) { sideDrafts.delete(`${parent}:${n}`); if (sideShown === `${parent}:${n}`) sideShown = null; } return sideLoad(); } // 閉じた枝の書きかけは捨てる (番号を使い直しても前の字が出ない)
+  if (x) { const n = +x.dataset.x, parent = sideData.parent, b = sideData.branches.find((y) => y.n === n), bk = b && pinsKey(b); if (sideTab === n) sideTab = 0; const r = await sideClose(parent, n); sideErr = r.ok ? "" : await r.text(); if (r.ok) { sideDrafts.delete(`${parent}:${n}`); if (bk) sidePins.delete(bk); if (sideShown === `${parent}:${n}`) sideShown = null; } return sideLoad(); } // 閉じた枝の書きかけと青い札は捨てる (番号を使い直しても前の字が出ない)。made は閉じる前に控える
   const add = ev.target.closest(".add");
   if (add) {
     add.disabled = true;
@@ -326,19 +417,29 @@ spanel.addEventListener("click", async (ev) => {
     spanel.querySelector(".sw").textContent = r.ok ? "" : await r.text();
     return sideLoad();
   }
-  if (ev.target.closest(".sm")) openPathLink(ev);
+  const ch = ev.target.closest(".sm .a .choice");
+  if (ch) return sidePickChoice(ch);
+  if (!ev.target.closest(".sm") || openPathLink(ev)) return;
+  // 札の隙間・リンク・ボタン・欄・画像や動画・図の拡大と、文字の選択中は青い札にしない (本筋の返事の click と同じ除け)
+  if (ev.target.closest(".choices, a, button, input, textarea, iframe, .media, .pin, .mmzoom") || String(getSelection())) return;
+  const row = ev.target.closest(".a [data-pin]");
+  if (row) sidePinRow(row);
 });
+// サイドへ送る: 青い札の行 → 引用の札の 2 行 (💬) → 欄の字。引用と欄の字は続けて読む 1 つの問いなので、札の行はその前に置く。空の部分は入れない
 async function sideSend() {
-  const typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, sq = sideQuotes.get(key);
-  const text = sq ? (typed.trim() ? sq.text + "\n" + typed : sq.text) : typed; // 札の引用は送る時に頭へ付ける (届く文は 1〜2 行目が引用)。字が空なら引用 2 行だけ
-  if ((!typed.trim() && !sq) || !n || !parent || sideSending) return; // 字も札も無い時だけ止める
+  const b = sideCur(), typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, sq = sideQuotes.get(key);
+  if (!b || !parent || sideSending) return;
+  const bk = pinsKey(b), made = b.made, pins = sidePins.get(bk) ?? [], snap = pins.map((p) => [p, JSON.stringify(p)]);
+  const text = [...pins.map(sidePinText), sq?.text, typed.trim() ? typed : ""].filter(Boolean).join("\n");
+  if (!text) return; // 字も札も無い時だけ止める
   sideSending = true; renderSide();
   const why = spanel.querySelector(".sw");
   try {
-    const r = await sidePost("/side/send", { parent, n, text });
+    const r = await sidePost("/side/send", { parent, n, made, text }); // made: 別の端末で閉じて同じ番号で開き直された枝なら server が 409 で断る (札・引用・欄は全部残る)
     if (r.ok) {
       sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
       if (sideQuotes.get(key) === sq) sideQuotes.delete(key);
+      sideDropSent(bk, snap);
       if ((sideDrafts.get(key) ?? "") === typed) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; } // 送っている間に足した字は残す
       why.textContent = "";
     } else why.textContent = await r.text(); // 送れなかった文は欄に残す
@@ -354,20 +455,24 @@ const sideHandoffText = (b, typed) => {
   return [`【サイドから】(${hhmm(new Date(sideTs(b)))} の返事のサイド)`, typed, ...(last ? [`サイドの最後の返事 (${hhmm(new Date(last.ts))}):`, `「${last.body.trim()}」`] : [])].join("\n");
 };
 handBtn.textContent = SIDE_HANDOFF;
-handBtn.title = "欄の文とサイドの最後の返事を本筋の会話へ送り、メインのタブへ戻る";
+handBtn.title = "青い札・引用の札・欄の文とサイドの最後の返事を本筋の会話へ送り、メインのタブへ戻る";
 async function sideHandoff() {
-  const typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, b = sideData?.branches.find((x) => x.n === n);
-  if (!typed.trim() || !b?.reply || sideSending) return;
+  const b = sideCur(), typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, sq = sideQuotes.get(key);
+  if (!b?.reply || !parent || sideSending) return;
+  const bk = pinsKey(b), pins = sidePins.get(bk) ?? [], snap = pins.map((p) => [p, JSON.stringify(p)]);
+  const said = [...pins.map(sidePinText), sq?.text, typed.trim() ? typed : ""].filter(Boolean).join("\n"); // 『送信』と同じ並び
+  if (!said) return;
   sideSending = true; renderSide();
   const why = spanel.querySelector(".sw");
   try {
-    const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.reply, text: sideHandoffText(b, typed), focus: false }) });
+    const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.reply, text: sideHandoffText(b, said), focus: false }) });
     if (r.ok) {
-      sideQuotes.delete(key);
+      if (sideQuotes.get(key) === sq) sideQuotes.delete(key);
+      sideDropSent(bk, snap);
       if ((sideDrafts.get(key) ?? "") === typed) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; }
       why.textContent = "";
-      if (sideTab === n) sideTab = 0; // サイドは閉じない
-    } else why.textContent = (await r.text()) || String(r.status); // 送れなかった文は欄に残す
+      if (sideData?.parent === parent && sideCur()?.made === b.made) sideTab = 0; // 押した枝を見ている時だけメインへ (サイドは閉じない)
+    } else why.textContent = (await r.text()) || String(r.status); // 送れなかった札と文は残す
   } catch (e) { why.textContent = `送れなかった: ${e.message ?? e}`; }
   finally { sideSending = false; }
   renderSide();
@@ -398,10 +503,17 @@ async function askSide(k) {
 }
 spanel.querySelector(".si button").addEventListener("click", sideSend);
 spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button")) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
-sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); handBtn.disabled = sideSending || !sta.value.trim(); });
-sta.addEventListener("compositionstart", () => { sideComposing = true; });
-sta.addEventListener("compositionend", () => { sideComposing = false; });
-sta.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); ev.stopPropagation(); sideSend(); } }); // 外へ流さない: document の ⌘+Enter は赤ペン欄の送信 (本筋へ送る) を押す
+sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); sideButtons(); });
+// 変換中 (サイドの欄と青い札のひとこと欄) は #side を動かさない (動かすと変換が切れる)
+spanel.addEventListener("compositionstart", (ev) => { if (ev.target.matches?.("textarea")) sideComposing = true; });
+spanel.addEventListener("compositionend", () => { sideComposing = false; });
+// サイドの中の ⌘+Enter (Ctrl+Enter) は、焦点が欄でもボタンでも、変換中でも、送る物が無くても外へ流さない (document の ⌘+Enter は本筋の『送信』を押す)。
+// 送るのは焦点がサイドの欄か青い札のひとこと欄で、変換中でない時だけ
+spanel.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" || !(ev.metaKey || ev.ctrlKey)) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (!ev.isComposing && ev.target.matches?.("textarea")) sideSend();
+});
 addEventListener("resize", renderSide);
 setInterval(() => { if (sideTab || curName() !== sideFor || sideData?.branches.some((b) => b.state === "starting" || b.state === "stopping" || b.queue?.length)) sideLoad(); }, 2000); // サイドを開いている間・表示中の行が替わった時・起動中か送る文の残る枝がある間だけ読み直す
 function layoutMargin() {
@@ -475,11 +587,13 @@ function renderTray() {
 }
 const refresh = () => { applyMarks(); renderTray(); };
 
+// 赤ペンで送る 1 行『決めること-ⅰ「問い…」→ 札の字 ひとこと』。サイドの青い札 (sidePinText) も同じ形で、頭に返事の時刻が付く
+const pinLine = (anchor, quote, say) => `${anchor}「${quote}」${say ? `→ ${say}` : ""}`;
 function message(d) {
   const head = cur?.ts ? `【赤ペン】(${hhmm(new Date(cur.ts))} の返事へ)` : "【赤ペン】";
   // ピンの写真はそのピンの行の直下に 1 行 1 枚のパスで置く (クリップボードの [Image #N] ではどのピンの写真か届かない)
   // 選んだ札の字はひとことの欄に入れず、送る時にひとことの前へ付ける (『→ 札の字 ひとこと』)
-  const pins = [...d.pins].flatMap(([k, p]) => { const say = [p.pick, p.comment.trim()].filter(Boolean).join(" "); return [`${p.anchor}「${p.quote}」${say ? `→ ${say}` : ""}`, ...d.imgs.filter((i) => i.pin === k).map((i) => `  📎 ${i.path}`)]; });
+  const pins = [...d.pins].flatMap(([k, p]) => { const say = [p.pick, p.comment.trim()].filter(Boolean).join(" "); return [pinLine(p.anchor, p.quote, say), ...d.imgs.filter((i) => i.pin === k).map((i) => `  📎 ${i.path}`)]; });
   return [head, ...pins, d.free.trim()].filter(Boolean).join("\n");
 }
 
