@@ -9,7 +9,7 @@ import { squash } from "./screen.ts";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, endOf, herdrSessionName, isLocalRequest, labelOf, loadPerm, metaOf, readAsking, readBg, rexOf, sessionKey, splitTopic } from "./core.ts";
 import { rexAlive, rexCheck } from "./peer-rex.ts";
 import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneView, sidePane, sideStart, sideStop, subType } from "./peer-herdr.ts";
-import { ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
+import { approveWorker, ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerApproval, workerApprovals, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
 import { type ConfirmedCodexPane, cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, confirmedCodexPanes, currentCodexPane, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
 import { peerReply, peerSend } from "./peer-generic.ts";
 import { MAIN_BOTS, blockedBotChats, botPeer, botSend, isMainBotSlot, mainBotSlotBody, mainBotSlotSend, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
@@ -35,9 +35,10 @@ async function activeTerminalPerm(p: Perm | null): Promise<Perm | null> {
 }
 
 // Orca の作業役 (orchestration worker-start の端末、handle が structworker_)。orca terminal list に載らず、orca terminal send が届くかも確かめていない。
-// 許可は Orca で押してもらう: 行の perm に orca: true と worker (作業フォルダの名前) を付け、/approve は何も打たずに断る (item 263)
+// 行の perm に orca: true と worker (作業フォルダの名前) を付け、/approve は何も打たずに断る (item 263)。
+// Orca の知らせが読めた時は approval (札の ID と中身、または答えた印) も付け、画面は /approve-worker で通す (item 281)
 const isWorkerHandle = (h: unknown): h is string => typeof h === "string" && h.startsWith("structworker_");
-const permRow = (p: Perm | undefined | null, root: string) => p ? { id: p.id, tool: p.tool, detail: p.detail, ts: p.ts, ...(isWorkerHandle(p.terminal) && { orca: true as const, worker: root.split("/").filter(Boolean).pop() ?? "" }) } : null;
+const permRow = (p: Perm | undefined | null, root: string) => p ? { id: p.id, tool: p.tool, detail: p.detail, ts: p.ts, ...(isWorkerHandle(p.terminal) && { orca: true as const, worker: root.split("/").filter(Boolean).pop() ?? "", approval: workerApproval(p.terminal, p.ts) }) } : null;
 
 // 一覧は新しい順。hook が 200 件に切り詰めるので毎回全件読む。
 // repo 指定時は cwd の basename 完全一致 (大文字小文字は無視) だけ返す。
@@ -69,6 +70,8 @@ async function historyItems() {
       if (active) perms.set(session, active);
     }
   }
+  // 作業役の許可待ちがある時だけ Orca の知らせを読む。行を作る (permRow) より前に待つ: 初めて見る許可待ちの 1 回目から札に ID が付く
+  await workerApprovals(LIVE_TTL, [...perms.values()].flatMap((p) => (isWorkerHandle(p.terminal) ? [{ id: p.id, terminal: p.terminal }] : [])));
   const names = (await readdir(HIST, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && e.name.endsWith(".md")).map((e) => e.name).sort().reverse(); // 普通のファイルだけ (置き場の中の symlink の先を一覧・サイド・知らせに出さない)
   const items = (await Promise.all(
     names.map(async (name) => {
@@ -814,6 +817,17 @@ async function approve(req: Request): Promise<Response> {
   }
 }
 
+// POST /approve-worker {session, dispatchId, approvalId}: Orca の作業役の許可 1 件を orca orchestration approve で通す (item 281)。
+// 通すのは札に出ている ID そのものだけ。server が Orca から取り直して照らし (approveWorker)、外れたら何も打たずに断る。端末へキーを打つ道 (/approve) には落とさない。
+// 入口の守りは /approve と同じ (ORIGINS の外は本文を読む前に 403、/ext/ には開かない)。Orca の設定『Let coordinators approve worker permission prompts』が OFF なら Orca が断る
+async function approveWorkerReq(req: Request): Promise<Response> {
+  if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
+  const body = await req.json().catch(() => null);
+  const [session, dispatchId, approvalId] = [body?.session, body?.dispatchId, body?.approvalId].map((v) => (typeof v === "string" ? v : ""));
+  if (!/^structworker_[\w-]+$/.test(session) || !/^[\w-]+$/.test(dispatchId) || !/^[\w:%.-]{1,200}$/.test(approvalId)) return new Response("bad request", { status: 400 });
+  return approveWorker(session, dispatchId, approvalId);
+}
+
 // POST /speak {text}: 読み上げの声を Gemini またはローカル VOICEVOX で作り、WAV で返す (3.8 は WAV、3.1 / 2.5 は生の PCM が返るので WAV に包む)。
 // キーは env GEMINI_API_KEY → 無ければ macOS キーチェーンを毎回引く。キーはログにもレスポンスにも出さない。
 // Origin 必須は /send と同じ理由 (他サイトから有料 API を叩かせない)。
@@ -1323,6 +1337,7 @@ Bun.serve({
     if (pathname === "/dbg" && req.method === "POST") return dbg(req);
     if (pathname === "/switch" && req.method === "POST") return switchTo(req);
     if (pathname === "/approve" && req.method === "POST") return approve(req);
+    if (pathname === "/approve-worker" && req.method === "POST") return approveWorkerReq(req);
     if (pathname === "/paste" && req.method === "POST") return paste(req);
     if (pathname === "/open" && req.method === "POST") return open(req);
     if (pathname === "/new" && req.method === "POST") return newSession(req);
