@@ -99,6 +99,7 @@
 | `side-sids.txt` | 枝の sid を 1 行 1 つ (増えるだけ) | server | 一覧から枝を除く | | server.ts:937,984-986,1078 |
 | `orca-workers.json` | 作業役の端末 handle の配列 (増えるだけ) | server | Agent 側に回す判定 | | peer-orca-term.ts:45-52 |
 | `notice-seen.json` | `{since, seen: {uid: 鍵}}` | `/notice/seen` | 知らせの行 | | peer-orca-bot.ts:20-21,124 |
+| `bot-replied.json` | `{<bot id>: <返事の name>}` (窓口役の Bot ごとに、rmv から返した時のその Bot の一番新しい返事) | `/send` (窓口役の Bot の返事の行へ送って ok の時) | `/history` の `owed` (見出しの 💡) | 空として扱う (読めない時は console に 1 行) | server.ts:214-237,255,643 |
 | `send.jsonl` | 送信の記録 1 行 1 件 (本文は書かない)。形は送り先で違う (端末 / `enterRetry` / Bot / 汎用 / Codex) | server | 無し (書くだけ) | | server.ts:567,585, peer-orca-bot.ts:226, peer-generic.ts:95, peer-codex.ts:268 |
 | `perm-orphan.jsonl` | 許可待ちに載せる行が無かった記録 | server | 無し | | core.ts:12, server.ts:185 |
 | `dbg.jsonl` | `{ts, ua, v}` | `/dbg` | 無し | | server.ts:484 |

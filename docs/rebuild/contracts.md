@@ -33,8 +33,9 @@ index.html は他の作業で行が動くので、関数名を添える。
 | codex-stop.py (Codex の Stop) | `history/<ts(マイクロ秒)>-<thread>-<乱数>.md` + `.json` | cwd, session_id (= thread), ts, name, terminal (null), herdr_pane (null), herdr_socket (null), herdr_label (null), herdr_tab (null), agent_kind ("codex") | 対話の会話 (rollout の 1 行目で確かめる) の返事のたび (codex-stop.py:39-57)。prune は Claude と同じ |
 | peer-generic.ts `peerReply` (POST /peer/<名前>/reply) | `history/<ts>-peer.<名前>.<id>-bot.md` + `.json` | ts, peer {name, chat, id} | 合言葉の合う返事のたび (peer-generic.ts:64-77)。同じ id の記録が今あれば書かない。prune は呼ばない |
 | peer-orca-bot.ts | `notice-seen.json` / `send.jsonl` | {since, seen {uid: 鍵}} / 送った記録 | Bot の返事は書かない (書くのは stop-to-fragment.py)。知らせを開いた時 (peer-orca-bot.ts:162-174) と送った時 (:226) |
+| server.ts (POST /send) | `bot-replied.json` | {<窓口役の bot id (小文字)>: 返した時のその Bot の一番新しい返事の name} | 窓口役の Bot の返事の行へ送って ok の時だけ (server.ts:643)。前の値より古い name では上書きしない。読むのは `/history` の `owed` (💡、server.ts:255) |
 
-`state/` に書くが出来事の型の外に置く物 (server とつなぎ役の作業記録): `send.jsonl`・`perm-orphan.jsonl`・`paste/`・`side.json`・`side-sids.txt`・`orca-workers.json`・`notice-seen.json`・`dbg.jsonl`・`config.last-good.json`。`ctx/<sid>.json` は statusline が書く (rmv の外)。
+`state/` に書くが出来事の型の外に置く物 (server とつなぎ役の作業記録): `send.jsonl`・`perm-orphan.jsonl`・`paste/`・`side.json`・`side-sids.txt`・`orca-workers.json`・`notice-seen.json`・`bot-replied.json`・`dbg.jsonl`・`config.last-good.json`。`ctx/<sid>.json` は statusline が書く (rmv の外)。
 
 ### a-2. 出来事の型 (下書き)
 

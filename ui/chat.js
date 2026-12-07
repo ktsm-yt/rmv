@@ -107,6 +107,28 @@ const chatTo = () => {
   const next = list[idx];
   return cur && (shownName === cur.name || (shownName === next?.name && next.session === cur.session && next.sid === cur.sid)) ? cur : null;
 };
+// 窓口役の Bot が owner に返事を求めている印 (server の owed = その Bot の一番新しい返事が『終了: NG (返事待ち…)』で、rmv から返していない。item 296)。
+// 見出しに『時刻 💡 出だし…』を出す。送り先がその返事の会話で、名前に同じ時刻が入っている時は時刻を省く (見出しの時刻と重ねない)
+const cbulb = document.getElementById("cbulb");
+function renderBulb(to, lbl) {
+  const o = all.filter((e) => e.owed).sort((x, y) => tsOf(y) - tsOf(x))[0]; // ponytail: 窓口役が 2 つ以上で両方点いたら新しい方だけ。増えたら件数を足す
+  cbulb.hidden = !o;
+  cbulb.dataset.s = o?.session ?? "";
+  if (!o) return;
+  const t = o.ts ? hhmm(new Date(o.ts)) : "";
+  const cto = document.getElementById("cto"); // 名前の時刻が『…』で切れて見えない時は、💡 の側で出す
+  cbulb.querySelector("time").textContent = to?.session === o.session && lbl?.includes(t) && cto.scrollWidth <= cto.clientWidth ? "" : t;
+  cbulb.querySelector("span").textContent = (o.head || "").replace(/^(?:\s*(?:\d+\\?[.)](?=\s)|[#>*•-]+|[🟢🟡🔴🟠🔵⚪⚫]\uFE0F?))+\s*/u, ""); // 頭の番号『1\.』と記号 (色丸・#) は落とす。見たいのは『見回りの…』
+  cbulb.title = `${o.bot} ${t} の返事が返事待ち: ${o.head || ""} (押すと開く)`;
+}
+// 押すと、送り先の一覧のその Bot の 🤖 の行を押した時と同じ (その Bot の一番新しい会話を送り先にする)。見出しの開閉には伝えない
+cbulb.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  const s = cbulb.dataset.s;
+  if (!s) return;
+  rmvScreen({ type: "pick", same: s === chatPin() });
+  pickChip(s);
+});
 function renderChat() {
   const to = chatTo(), pane = to?.codexPane ? to : null;
   const pin = chatPin();
@@ -126,6 +148,7 @@ function renderChat() {
   if (!to?.notice) { loadMedia(pane ? null : to); loadNow(pane ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
   const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : to ? (to.codex ? "Codex · " : "") + (chipLabels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
   document.getElementById("cto").textContent = (isMobileUA ? "" : "→ ") + (lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)"); // スマホは名前に幅を回す (左の ▲▼ と点が送り先の印)
+  renderBulb(to, lbl);
   const why = pane ? (codexPaneReady(pane) ? "" : "Codexが入力できる状態になるまで待ってください")
     : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "📌 の会話の返事が一覧に無い (送れない)" : "表示中の返事が無い (送れない)")
     : !canOf(to).send ? (to.session?.startsWith("structworker_") ? "Orca の作業役へは rmv から送れない (Orca で送る)" : pin ? "📌 の会話は Orca / herdr 外の端末 (送れない)" : "この返事は Orca / herdr 外の端末 (送れない)") : "";
