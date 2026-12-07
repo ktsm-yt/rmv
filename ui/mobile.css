@@ -151,7 +151,7 @@
   html.mob #cchips .chip i { margin: 0; }
   html.mob #cchips .chip b { overflow: hidden; text-overflow: ellipsis; }
   html.mob #cchips .chip span { grid-column: 2 / -1; font-size: 12px; color: var(--muted); }
-  html.mob #cchips .chip.mbot span { color: inherit; opacity: .7; }
+  html.mob #cchips .chip:is(.on, .mbot) span { color: inherit; opacity: .7; }
   html.mob #cchips .chip .task { grid-column: 1 / -1; max-height: 30vh; overflow: auto; padding-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
   /* 許可待ちの行 */
   html.mob #tstat { gap: 6px; font-size: 13px; color: var(--fg); }
