@@ -186,6 +186,7 @@
   #stabs .add { padding: 4px 10px; }
   #stabs .add:disabled { opacity: .35; cursor: default; }
   #stabs small { margin-left: 6px; padding: 1px 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1 sans-serif; vertical-align: 1px; } /* 行の高さを札の字より高くしない (数が付いた時にタブの列が伸びると、中・狭い幅で返事が下がる) */
+  #stabs small.bn { background: var(--link); color: var(--bg); } /* サイドのタブの青い数 = 青い札の数 (このサイドへ送る) */
   #stabs .st, #spanel .why, #snote .why { color: var(--yellow); }
   #stabs .st { margin-left: 4px; font-size: 11px; }
   #snote { padding: 6px 10px; font-size: 12px; line-height: 1.6; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
@@ -201,25 +202,45 @@
   #spanel .a :is(th, td) { white-space: nowrap; padding: 4px 8px; }
   #spanel .a .blk:not(.nonum) { grid-template-columns: 1.8em 1fr; gap: 0 8px; padding-left: 6px; }
   #spanel .a .num { width: 1.6em; height: 1.6em; font-size: 13px; }
-  #spanel .choice { pointer-events: none; cursor: default; }
-  #spanel .addc { display: none; } /* 『決めること』の札は見せるだけ (サイドの枝に答えを送る口は無い) */
-  #spanel .sq { display: flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; padding: 2px 4px 2px 8px; font-size: 13px; color: var(--fg); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 6px; }
+  #spanel .addc { display: none; } /* サイドの『決めること』の札は押すと青い札に入る。ひとことは青い札の欄に書くので『＋ ひとこと』は出さない */
+  /* サイドへ行く物は青 (--link)、本筋へ行く物は赤 (rmv-pka)。サイドの返事の行・札の押した印も青 */
+  #spanel .a :is(.blk, .ln.item, .para, tr).pinable:hover { background: color-mix(in srgb, var(--link) 8%, transparent); }
+  #spanel .a .blk.pinned { border-left-color: var(--link); background: color-mix(in srgb, var(--link) 7%, transparent); }
+  #spanel .a .blk.pinned > .num { background: var(--link); color: var(--bg); }
+  #spanel .a .ln.item.pinned { border-left-color: var(--link); }
+  #spanel .a .para.pinned { box-shadow: inset 3px 0 var(--link); }
+  #spanel .a tr.pinned > td:first-child { box-shadow: inset 3px 0 0 var(--link); }
+  #spanel .a .pic.pinned { border-color: var(--link); box-shadow: inset 0 0 0 1px var(--link); }
+  #spanel .choice:hover { border-color: color-mix(in srgb, var(--link) 55%, var(--line)); }
+  #spanel .choice.on { border-color: var(--link); background: color-mix(in srgb, var(--link) 18%, var(--panel)); color: var(--fg); }
+  /* 青い札の列 (欄の上、引用の札の上)。札ごとに頭の行『14:02 2-ⅱ「引用」→ 札 ×』とひとこと欄 */
+  #spanel .sp { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; }
+  #spanel .sp[hidden] { display: none; }
+  #spanel .spin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 2px 6px; align-items: center; padding: 4px 8px; font-size: 13px; line-height: 1.4; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--link); border-radius: 8px; }
+  #spanel .spin b { color: var(--link); white-space: nowrap; font-weight: 600; }
+  #spanel .spin .qt { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #spanel .spin .pk { color: var(--link); font-style: normal; font-weight: 700; white-space: nowrap; }
+  #spanel .spin textarea { grid-column: 1 / -1; flex: none; min-height: 1.9em; max-height: 30vh; resize: vertical; padding: 2px 6px; }
+  #spanel .spin button { font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; padding: 0 4px; }
+  #spanel .spin button:hover { color: var(--link); }
+  #spanel .sq { display: flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; padding: 2px 4px 2px 8px; font-size: 13px; color: var(--fg); border: 1px solid var(--line); border-left: 3px solid var(--link); border-radius: 6px; }
   #spanel .sq[hidden] { display: none; }
   #spanel .sq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #spanel .sq button { font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; padding: 0 4px; }
-  #spanel .sho { display: flex; justify-content: flex-end; } /* 『Hand off Main』は『送信』の真上・右寄せ。枠だけの青で、赤く塗った『送信』と分ける */
-  #spanel .sho button { font: inherit; font-size: 13px; color: var(--link); background: none; border: 1px solid currentColor; border-radius: 6px; padding: 1px 10px; cursor: pointer; }
+  #spanel .sho { display: flex; justify-content: flex-end; } /* 『Hand off Main』は『送信』の真上・右寄せ。本筋へ送るので枠だけの赤で、青く塗った『送信』(サイドへ送る) と分ける */
+  #spanel .sho button { font: inherit; font-size: 13px; color: var(--red); background: none; border: 1px solid currentColor; border-radius: 6px; padding: 1px 10px; cursor: pointer; }
   #spanel .sho button:disabled { opacity: .4; cursor: default; }
   #spanel .si { display: flex; gap: 8px; align-items: flex-end; }
   #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
-  #spanel .si button { font: inherit; color: #fff; background: var(--red); border: 1px solid var(--red); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  #spanel .si button { font: inherit; font-weight: 600; color: var(--bg); background: var(--link); border: 1px solid var(--link); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  #spanel .si button:disabled { opacity: .45; cursor: default; }
   :is(html:not(.wide), html.sswap) #side { display: block; max-width: var(--measure); margin: 0 0 8px; } /* 中・狭い幅・スマホ: 帯の下に置き、サイドを見ている間は返事の場所を入れ替える */
   :is(html:not(.wide), html.sswap) #sbox { height: auto; pointer-events: auto; }
   :is(html:not(.wide), html.sswap) #spanel { flex: none; min-height: 55vh; }
   :is(html:not(.wide), html.sswap) body.side-open #reply { display: none; }
   :is(html:not(.wide), html.sswap) body.side-open #tray { position: static; } /* サイドを見ている間は赤ペンの欄を下に貼り付けず、サイドの欄の後ろに並べる (貼り付くとサイドの欄の下半分と送信を隠した)。メインに戻ると今までどおり貼り付く */
   html.narrow body.side-open #ask { display: none; } /* #ask はタブの列の下なので、隠しても列は動かない。中の幅の #ask は貼り付く帯の中なので残す */
-  html.mob #spanel textarea { font-size: 16px; } /* 16px 未満だと焦点で画面が拡大される */
+  html.mob #spanel textarea { font-size: 16px; } /* 青い札のひとこと欄も */ /* 16px 未満だと焦点で画面が拡大される */
   body.side-open #margin { visibility: hidden; } /* サイドを見ている間、余白のカードは隠すだけ (位置の計算はメインのまま。赤ペンを付けるとメインに戻る) */
   html.wide #margin { position: absolute; top: 0; left: calc(56px + var(--measure) + 20px); right: 16px; pointer-events: none; }
   html.wide #margin .pin { position: absolute; left: 0; right: 0; pointer-events: auto; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 4px; padding: 2px 6px; font-size: 13px; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }

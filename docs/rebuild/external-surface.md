@@ -60,7 +60,7 @@
 | 17 | `/new` | POST | herdr の pane で新しい Claude を起こす (`{cwd, near}`) | 画面 (＋) | Origin、cwd は worktree 一覧にある物だけ | あり | server.ts:1139, newSession() server.ts:324 |
 | 18 | `/side` | 指定なし | `?name=` の親の枝の一覧・上限・herdr が動いているか | 画面 | `name` は `NAME` | あり | server.ts:1140, sideGet() server.ts:996 |
 | 19 | `/side/open` | POST | 枝を 1 本起こす | 画面 | Origin | あり | server.ts:1141, sideOpen() server.ts:1014 |
-| 20 | `/side/send` | POST | 枝の pane へ送る | 画面 | Origin | あり | server.ts:1142, sideSend() server.ts:1041 |
+| 20 | `/side/send` | POST | 枝の pane へ送る。体は `{parent, n, made?, text}` で、made が枝と違えば 409 | 画面 | Origin | あり | server.ts:1403, sideSend() server.ts:1268 |
 | 21 | `/side/close` | POST | 枝を止める | 画面 | Origin | あり | server.ts:1143, sideClose() server.ts:1059 |
 | 22 | `/worktrees` | 指定なし | 新規の候補フォルダ。応答ヘッダ `x-rmv-fixed` | 画面 | なし | あり | server.ts:1144, worktrees() peer-orca-term.ts:26 |
 | 23 | `/speak` | POST | 読み上げの WAV (Gemini か VOICEVOX) | 画面 | Origin、4000 字まで | あり | server.ts:1145, speak() server.ts:781 |
