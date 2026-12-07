@@ -149,6 +149,16 @@
   #cctx { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
   #cctx.warn { color: var(--yellow); } #cctx.crit { color: var(--red); }
   #cctx:empty { display: none; }
+  /* 窓口役の Bot が返事を求めている印 (item 296)。名前より先にこの部品が縮み、💡 の字は縮めない (縮むのは出だしだけ) */
+  #cbulb { flex: 0 1000 auto; min-width: 0; display: flex; align-items: baseline; gap: 4px; margin: 0; padding: 0 2px; border: 0; background: none; color: var(--fg); font: inherit; font-size: 12px; white-space: nowrap; overflow: hidden; cursor: pointer; }
+  #cbulb[hidden] { display: none !important; } /* スマホの帯の『#chead > * { display: block }』より強く */
+  #cbulb > time { flex: none; color: #e5a50a; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #cbulb > time:empty { display: none; }
+  #cbulb > b { flex: none; font-weight: normal; }
+  #cbulb > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #chead:has(> #cbulb:not([hidden])) > #cto { flex: 1 1 auto; } /* 基準 0 のままだと名前の方が 0 幅に潰れる */
+  html.wide #chead:has(> #cbulb:not([hidden])) > #cto { flex: 0 0 auto; max-width: calc(100% - 124px); } /* 広い幅: 名前は縮めない (1px 未満でも縮むと『…』で字が落ちる)。長い名前だけ、三角と『時刻 💡 出だしの頭』の分 (約 90px) を残して省略する */
+  #chead:has(> #cbulb:not([hidden])) > #cctx { display: none; } /* 点いている間は文脈量が場所を譲る (広い幅でも。残すと長い名前の時に 💡 が押し出される) */
   #cattach { display: none; flex: none; order: -1; margin-right: auto; font: inherit; line-height: 1.6; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
   #cattach:disabled { opacity: .35; cursor: default; }
   html.narrow #cattach { display: block; } /* 左端 (送信と反対側) に固定。スマホは貼り付けが無いので写真から選ぶ */
@@ -173,7 +183,10 @@
   #cmsg .queue-accepted { color: var(--green); }
   #cwhy:empty, #cmsg:empty { display: none; }
   body.chat-closed #chat { padding: 12px 4px; }
-  body.chat-closed #chat > :not(#chead), body.chat-closed #chead > :not(#ctoggle) { display: none; }
+  body.chat-closed #chat > :not(#chead), body.chat-closed #chead > :not(#ctoggle, #cbulb) { display: none; }
+  /* 広い幅で畳んだ 32px の列: 💡 だけを ◀ の下に出す (横並びだと ◀ の右で切れる)。時刻と出だしは title で読める */
+  html.wide body.chat-closed #chead { flex-direction: column; align-items: flex-start; }
+  html.wide body.chat-closed #cbulb > :not(b) { display: none; }
   /* スマホ: 畳んでも送り先を出し、バー全体 (細い 1 行) を押して開閉する。小さい開閉の三角だけだと指で外す */
   html.narrow #chead { cursor: pointer; min-height: 32px; }
   html.narrow #chead:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); border-radius: 6px; } /* 行全体が押せることを見せる */
@@ -213,6 +226,7 @@
     #ctoggle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40px; height: 100%; border: 0; background: none; }
     #cto { flex: 0 1 auto; max-width: calc(50% - 24px); } /* 長い送り先名は真ん中の三角の手前で省略する */
     #cctx { margin-left: auto; }
+    #cbulb { margin-left: auto; max-width: calc(50% - 24px); } /* 帯の右半分 (真ん中の ▲▼ の下に潜らない)。点いている間は文脈量が場所を譲る */
     #ctoggle::before { content: "▲"; }
     body.chat-closed #ctoggle::before { content: "▼"; }
     /* 狭い幅: 左に縦長の欄、右にボタン列、送信は列の一番下 (幅より高さが欲しい / 送信が段の間に浮いていた、2026-10-03 user) */

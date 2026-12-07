@@ -12,7 +12,7 @@ import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newIn
 import { approveWorker, ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerApproval, workerApprovals, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
 import { type ConfirmedCodexPane, cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, confirmedCodexPanes, currentCodexPane, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
 import { peerReply, peerSend } from "./peer-generic.ts";
-import { MAIN_BOTS, blockedBotChats, botPeer, botRowSend, isMainBotSlot, mainBotSlotBody, mainBotSlotSend, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
+import { MAIN_BOTS, blockedBotChats, botPeer, botRowSend, isBotUuid, isMainBotSlot, mainBotSlotBody, mainBotSlotSend, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
 const SIPS = "/usr/bin/sips"; // 貼った画像の縮小 (macOS 標準)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
 const MONO_FONT = process.env.RMV_MONO_FONT || `${process.env.HOME}/Library/Fonts/HackGenConsole-Regular.ttf`; // スマホに配る等幅フォント (罫線図用)。テストの差し替え口
@@ -208,6 +208,34 @@ async function historyItems() {
   for (const e of own) if (workers.has(e.session)) e.sub = "worker";
   return { items, curSid, replySid, asking, askSid, botPerms, live: terms || agents || named ? "ok" : "unknown" };
 }
+// 窓口役の Bot が owner に返事を求めている印 💡 (item 296)。Bot ごとの一番新しい返事が『終了: NG (返事待ち…)』(end "ng") で、rmv から返していなければ、その返事に owed を付ける。
+// state/bot-replied.json = { <bot id (小文字)>: 返した時のその Bot の一番新しい返事の name }。name は時刻がミリ秒まで並ぶので、同じ秒の返事も見分けられる。
+// 書くのは窓口役の返事の行へ /send が ok で返った時だけ (502・504 = 届いていない・届いたか不明では書かない)。Orca で直に返した時は rmv に見えず、Bot の次の返事の締めで決まる
+const BOT_REPLIED = `${STATE}/bot-replied.json`;
+const botReplied: Record<string, string> = await Bun.file(BOT_REPLIED).json().then(
+  (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : (console.error("bot-replied.json: 形が違うので空として扱う"), {})),
+  (e) => { if (existsSync(BOT_REPLIED)) console.error("bot-replied.json: 読めないので空として扱う:", String(e)); return {}; }); // 無い (入れた直後) は黙って空
+// 判定の対象: 窓口役の Bot の Orca の記録 (汎用の口の相手・窓口役でない Bot・subagent は外す)。鍵は小文字の bot id
+const owedKey = (e: { botId: string | null; sub: string | null; agent: unknown }) => (e.botId && isBotUuid(e.botId) && e.sub === null && !e.agent ? e.botId : null);
+// 送信を受けた時点の、その Bot の一番新しい返事の name (送っている間に届いた返事は、これより新しいので 💡 が残る)
+async function latestBotReply(id: string): Promise<string | null> {
+  for (const n of (await readdir(HIST).catch(() => [] as string[])).filter((n) => n.endsWith("-bot.md")).sort().reverse()) {
+    const m = await Bun.file(`${HIST}/${n.slice(0, -3)}.json`).json().catch(() => null);
+    if (!m?.peer && typeof m?.orca_bot?.id === "string" && m.orca_bot.id.toLowerCase() === id) return n;
+  }
+  return null;
+}
+let repliedWrite: Promise<unknown> = Promise.resolve(); // 1 本ずつ書き、別の名前に書いてから置き換える (notice-seen.json と同じ)
+function markReplied(id: string, name: string): Promise<void> {
+  const p = repliedWrite.catch(() => {}).then(async () => {
+    if ((botReplied[id] ?? "") >= name) return; // 前の値より古い name では上書きしない
+    botReplied[id] = name;
+    await Bun.write(BOT_REPLIED + ".tmp", JSON.stringify(botReplied));
+    await rename(BOT_REPLIED + ".tmp", BOT_REPLIED);
+  });
+  repliedWrite = p;
+  return p.catch((e) => console.error("bot-replied.json: 書けなかった (送信は届いている):", String(e)));
+}
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Claude Code の会話 (herdr / Orca の端末) は全部の操作が効く。端末の無い会話 (Orca / herdr の外) は送れない
 // 汎用の相手の行は送信欄と赤ペンで文字だけ送れる (送るコマンドに本文を渡す)。数字キー・画像・モデルは出さない
 const genericPeer = (e: { bot?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: e.bot, delivery: "command" });
@@ -224,7 +252,14 @@ async function history(repo: string | null, withNotices: boolean): Promise<Respo
       perm: { id: p.id, tool: p.tool, detail: p.detail, ts: p.ts } });
   }
   // sub は出口でだけ agent にする (上の集計は sub を本体の返事として数える: 端末ごとの最新の返事・今のセッションの判定が pane ごとに要る)
-  const replies = items.map(({ root, sub, botChat, botId, ...e }) => ({ ...e, agent: sub ? { type: sub, id: e.session } : e.agent, asking: (e.name.startsWith("asking-") || curSid.get(e.session) === replySid.get(e.session) ? asking.get(e.session) : null) ?? null })); // 次のセッションの依頼は前のセッションの返事に付けない
+  const owed = new Set<string>(), seenBot = new Set<string>();
+  for (const e of items) { // items は新しい順。Bot ごとに一番新しい返事だけを見る
+    const id = owedKey(e);
+    if (!id || seenBot.has(id)) continue;
+    seenBot.add(id);
+    if (e.end === "ng" && e.name > (botReplied[id] ?? "")) owed.add(e.name);
+  }
+  const replies = items.map(({ root, sub, botChat, botId, ...e }) => ({ ...e, ...(owed.has(e.name) ? { owed: true } : {}), agent: sub ? { type: sub, id: e.session } : e.agent, asking: (e.name.startsWith("asking-") || curSid.get(e.session) === replySid.get(e.session) ? asking.get(e.session) : null) ?? null })); // 次のセッションの依頼は前のセッションの返事に付けない
   // 本文のある履歴には混ぜず、viewer の一覧だけに出す。/sessions・/ext/deliver の Codex の宛先はこの行でなく confirmedCodexPanes (RMV_CODEX_PANE_BACKENDS を設定した pane だけ) から作る。
   const livePanes = await Promise.all(panes.map(async (p) => {
     const session = `codex-pane-${p.pane.replace(":", "-")}-${p.terminal}`;
@@ -643,7 +678,12 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
     if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
     if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
     opt.extendCodexTimeout?.();
-    return botRowSend(name, meta, text, images, req.signal);
+    const id = String(meta.orca_bot.id ?? "").toLowerCase();
+    const isMain = isBotUuid(id) && (MAIN_BOTS.has(id) || MAIN_BOTS.has(String(meta.orca_bot.name ?? "").toLowerCase()));
+    const last = isMain ? await latestBotReply(id) : null; // 💡 を消す印は、送信を受けた時点の一番新しい返事まで
+    const r = await botRowSend(name, meta, text, images, req.signal);
+    if (r.ok && last) await markReplied(id, last);
+    return r;
   }
   let pane = herdrPaneOf(meta);
   let sock = herdrSockOf(meta);
