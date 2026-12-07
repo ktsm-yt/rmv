@@ -19,6 +19,21 @@ const chatPin = () => {
   const p = chatPins[REPO.toLowerCase()] ?? "";
   return p && all.some((e) => e.session === p) && !all.some((e) => e.session === p && (e.live || e.codex || (e.bot && inMode(e)))) ? "" : p;
 };
+// 📌 の会話が一覧から丸ごと消えたら (返事の記録が直近 200 件の外に出た等) 📌 を外して追従に戻す。poll が一覧を受け取った直後に呼ぶ (item 284)。
+// 一覧の行は rmv の返事・依頼の記録から作るので、/history が返れば有無を判断できる。ただし Codex の pane と窓口役の仮の行は
+// herdr・Orca の一覧から作り、その一覧が取れないだけでも消えるので外さない。返事を書く途中 (依頼の記録を消してから返事を書くまで) の
+// 一瞬の不在で外さないよう、2 回続けて無い時だけ外す
+let pinMiss = new Set();
+function dropGonePins() {
+  if (liveState !== "ok" || !all.some((e) => !e.codexPane && !e.mainbotSlot)) { pinMiss = new Set(); return; } // 生死が取れない・記録の行が 1 つも無い時は判断しない
+  const miss = new Set(Object.values(chatPins).filter((s) => !/^(codex-pane-|mainbot-)/.test(s) && ![...all, ...sideRows].some((e) => e.session === s)));
+  const gone = [...miss].filter((s) => pinMiss.has(s));
+  pinMiss = miss;
+  if (!gone.length) return;
+  for (const [k, s] of Object.entries(chatPins)) if (gone.includes(s)) delete chatPins[k];
+  try { localStorage.setItem("rmx.chat.pin", JSON.stringify(chatPins)); } catch {}
+  if (gone.includes(SESS)) { SESS = ""; setParam("s", ""); } // 📌 を押した時に表示も同じ会話へ絞っている。残すと表示中の返事が無く送れない
+}
 // 右下: 送り先セッションで使った mermaid 図 + 画像・PDF (server の /media)。返事が変わった時だけ取り直す。押すと図・画像は全画面、PDF は別タブ
 const cmedia = document.getElementById("cmedia");
 let mediaFor, mmSeq = 0;
