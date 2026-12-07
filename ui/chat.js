@@ -36,18 +36,36 @@ function dropGonePins() {
 }
 // 右下: 送り先セッションで使った mermaid 図 + 画像・PDF (server の /media)。返事が変わった時だけ取り直す。押すと図・画像は全画面、PDF は別タブ
 const cmedia = document.getElementById("cmedia");
-let mediaFor, mmSeq = 0;
-// 図は返事の本文にしか無いので、同じセッションの本体の返事 (新しい順、直近 30 件) から ```mermaid を拾って描く (同じ図は 1 枚)
-// ponytail: 送り先が変わるたびに最大 30 本 fetch + 描画。重くなったら server 側で抜き出して memo する
-async function sessionDiagrams(to) {
+let mediaFor, mediaSeq = 0, mediaHtml = null, mmSeq = 0;
+// 送り先を ↑↓ で替えるたびに返事を取り直して図を描き直すと WKWebView (Float) が止まるので、返事の図の code と描いた図を覚えて使い回す (item 298)。
+// 返事の記録 (時刻で始まる名前) は hook が 1 回書くだけで本文が変わらないので名前で覚える。依頼文の仮の行 (asking-)・窓口役の Bot の行 (mainbot-) は
+// server が毎回本文を作るので覚えない。図の配色は起動時に 1 回決まる (render.js) ので、図は code だけで覚える。どちらも Promise で覚え、取得中・描画中の分を重ねない
+// ponytail: 上限 400 件を超えたら一番長く使っていない物から捨てる。12 会話 × 返事 30 本・20 会話 × 図 20 枚が収まる数
+const mdMemo = new Map(), svgMemo = new Map();
+const memo = (m, k, make) => {
+  const v = m.has(k) ? m.get(k) : make();
+  m.delete(k); m.set(k, v);
+  if (m.size > 400) m.delete(m.keys().next().value);
+  return v;
+};
+const replyCodes = (name) => fetch(`/history/${encodeURIComponent(name)}`).then((r) => r.ok ? r.text() : Promise.reject())
+  .then((t) => [...t.matchAll(/^```mermaid[^\n]*\n([\s\S]*?)^```/gm)].map((m) => m[1]));
+// 図は返事の本文にしか無いので、同じセッションの本体の返事 (新しい順、直近 30 件) から ```mermaid を拾って描く (同じ図は 1 枚)。
+// 描く前に送り先が替わっていたら (alive が false) 残りは描かずに null を返す
+async function sessionDiagrams(to, alive) {
+  if (!window.mermaid) return []; // CDN の mermaid が届かない時は図だけ無しで、画像の一覧は出す (描けなかった印は覚えない。後で届けば描く)
   const es = all.filter((e) => e.session === to.session && !e.agent).slice(0, 30);
-  const texts = await Promise.all(es.map((e) => fetch(`/history/${encodeURIComponent(e.name)}`).then((r) => r.text()).catch(() => "")));
+  const codes = await Promise.all(es.map((e) => (/^\d{8}T\d{6}/.test(e.name)
+    ? memo(mdMemo, e.name, () => replyCodes(e.name).catch(() => { mdMemo.delete(e.name); return []; })) // 取れなかった分は覚えず、次に取り直す
+    : replyCodes(e.name).catch(() => []))));
   const byCode = new Map(); // 図の code → 出た時刻 (es は新しい順なので最初に見た = 最新)
-  texts.forEach((t, i) => { for (const m of t.matchAll(/^```mermaid[^\n]*\n([\s\S]*?)^```/gm)) if (!byCode.has(m[1])) byCode.set(m[1], Date.parse(es[i].ts) || 0); });
+  codes.forEach((cs, i) => { for (const c of cs) if (!byCode.has(c)) byCode.set(c, Date.parse(es[i].ts) || 0); });
   const items = [];
   for (const [code, t] of [...byCode].slice(0, 20)) {
+    if (!svgMemo.has(code) && !alive()) return null;
     const id = `mmg${++mmSeq}`;
-    try { items.push({ svg: (await mermaid.render(id, code)).svg, t }); } catch { document.getElementById("d" + id)?.remove(); } // 壊れた図は飛ばす
+    const svg = await memo(svgMemo, code, () => mermaid.render(id, code).then((r) => r.svg, () => { document.getElementById("d" + id)?.remove(); return null; })); // 壊れた図は飛ばす (null で覚える)
+    if (svg) items.push({ svg, t });
   }
   return items;
 }
@@ -55,21 +73,25 @@ async function loadMedia(to) {
   const name = to?.name ?? null;
   if (name === mediaFor) return;
   mediaFor = name;
+  const seq = ++mediaSeq, alive = () => seq === mediaSeq; // 名前でなく通し番号で見る (A→B→A と続けて押すと 1 本目と 3 本目の名前が同じ)
+  await new Promise((r) => setTimeout(r, 250)); // ↑↓ を続けて押している間は作らず、送り先が落ち着いてから作る
+  if (!alive()) return;
   let list = [], svgs = [];
   try {
     if (name) [list, svgs] = await Promise.all([
       !canOf(to).media ? [] : fetch("/media?name=" + encodeURIComponent(name)).then((r) => r.json()),
-      sessionDiagrams(to),
+      sessionDiagrams(to, alive),
     ]);
   } catch {}
-  if (mediaFor !== name) return; // 取っている間に送り先が変わった
+  if (!alive() || !svgs) return; // 取っている間に送り先が変わった
   // 図と画像・PDF を、セッションで出た順 (新しい順) に混ぜる。時刻が同じ・無い (0) 時は図が先 (sort は安定)
   const cards = [...svgs.map(({ svg, t }) => ({ t, html: `<button class="mt mm" title="mermaid 図">${svg}</button>` })), ...list.map(({ p, t }) => {
     const u = "/file?p=" + encodeURIComponent(p), n = esc(p.split("/").pop());
     return { t, html: /\.pdf$/i.test(p) ? `<a class="mt pdf" href="${u}" target="_blank" title="${esc(p)}"><b>PDF</b><span>${n}</span></a>`
       : `<button class="mt" title="${esc(p)}"><img src="${u}" alt="${n}" loading="lazy"></button>` };
   })];
-  cmedia.innerHTML = cards.sort((a, b) => b.t - a.t).map((c) => c.html).join("");
+  const html = cards.sort((a, b) => b.t - a.t).map((c) => c.html).join("");
+  if (html !== mediaHtml) cmedia.innerHTML = mediaHtml = html; // 図も画像も増えない返事が来た時は、一覧を作り直さない (画像を入れ直すと止まる)
 }
 cmedia.addEventListener("click", (ev) => {
   const t = ev.target.closest("button.mt")?.querySelector(":scope > img, :scope > svg");
