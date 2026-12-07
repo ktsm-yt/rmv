@@ -201,7 +201,7 @@ export function blockedBotChats(): Promise<Set<string> | null> {
   return chats.finally(() => { entry.at = Date.now(); });
 }
 
-function isBotUuid(value: unknown): value is string {
+export function isBotUuid(value: unknown): value is string {
   return typeof value === "string" && value.length === 36 && EXT_SID.test(value.toLowerCase());
 }
 
