@@ -193,15 +193,17 @@ with sync_playwright() as p:
     check("段ごとのピンの引用は前と同じ字 (組の頭の題・写しの札を入れず、札は『1-A: 説明』+ ファイル名の形)", pg.evaluate(QUOTE) == MAIN_QUOTE, pg.evaluate(QUOTE))
     check("組の頭: 対になる問い 1・2・3 だけ『問い N: 題』と札の写し (『決めること』に行の無い問い 9 には出ない)",
           pg.evaluate(HEADS) == ["問い 1: 送信欄|1-A 一覧を畳む,1-B 開いたまま,1-C 三つ目", "問い 2: 帯|2-A 一,2-B 二,2-C 三,2-D 四,2-E 五,2-F 六", "問い 3: 同じ|3-A 一,3-B 二"], pg.evaluate(HEADS))
-    check("説明の『1-A:』の行 (次が文)・共通の絵・ⅰ ⅱ の報告の絵・『A:』の段・空白のパスの行は組に入らず今の形 (.ln と .media。空白のパスは今も 1 行のリンクと絵)",
+    check("説明の『1-A:』の行 (次が文)・共通の絵・『A:』の段・空白のパスの行は組に入らず今の形 (.ln と .media。空白のパスは今も 1 行のリンクと絵)。ⅰ ⅱ の報告の絵は選択肢の組には入らず、返事の絵の札 (.rpic) の中で説明 → ファイル名 → 絵の順 (item 302)",
           pg.evaluate("""() => { const t = (s) => [...document.querySelectorAll('#reply .ln')].find((l) => l.textContent.startsWith(s));
             const nm = (l) => l && !l.closest('.pics') && !l.closest('.qhd');
-            return [nm(t('1-A: 説明の行')), nm(t('共通: 今の帯')) && !!t('common.png')?.closest('.para')?.nextElementSibling?.matches('.media'), nm(t('ⅰ 報告 1')) && !!t('r1.png')?.nextElementSibling?.matches('.media'),
+            return [nm(t('1-A: 説明の行')), nm(t('共通: 今の帯')) && !!t('common.png')?.closest('.para')?.nextElementSibling?.matches('.media'), nm(t('ⅰ 報告 1')) && !!t('ⅰ 報告 1').closest('.rpics > .rpic') && !!t('r1.png')?.nextElementSibling?.matches('.media'),
               !!document.querySelector('#reply .blk.alpha .media'), nm(t('2-G: 空白の入ったパス')), document.querySelectorAll('#reply .media:not(.pic .media)').length]; }""") == [True, True, True, True, True, 5],
           pg.evaluate("""() => { const t = (s) => [...document.querySelectorAll('#reply .ln')].find((l) => l.textContent.startsWith(s));
             const nm = (l) => l && !l.closest('.pics') && !l.closest('.qhd');
-            return [nm(t('1-A: 説明の行')), nm(t('共通: 今の帯')) && !!t('common.png')?.closest('.para')?.nextElementSibling?.matches('.media'), nm(t('ⅰ 報告 1')) && !!t('r1.png')?.nextElementSibling?.matches('.media'),
+            return [nm(t('1-A: 説明の行')), nm(t('共通: 今の帯')) && !!t('common.png')?.closest('.para')?.nextElementSibling?.matches('.media'), nm(t('ⅰ 報告 1')) && !!t('ⅰ 報告 1').closest('.rpics > .rpic') && !!t('r1.png')?.nextElementSibling?.matches('.media'),
               !!document.querySelector('#reply .blk.alpha .media'), nm(t('2-G: 空白の入ったパス')), document.querySelectorAll('#reply .media:not(.pic .media)').length]; }"""))
+    RP = "() => [...document.querySelectorAll('#reply .rpics')].map((g) => { const cs = [...g.children].map((c) => c.getBoundingClientRect()); return [g.children.length, new Set(cs.map((r) => Math.round(r.left))).size, new Set(cs.map((r) => Math.round(r.top))).size]; })"
+    check("返事の絵の札 (item 302): 『ⅰ 報告 1』『ⅱ 報告 2』は 1 つの格子に 2 列 1 段", pg.evaluate(RP) == [[2, 2, 1]], pg.evaluate(RP))
     check("絵なしの札は絵の代わりに点線の枠", pg.evaluate("(() => { const c = document.querySelector('#reply .pic[data-k=\"2-F\"]'); return !c.querySelector('img') && !!c.querySelector('.nopic'); })()"))
     tops = pg.evaluate("[...document.querySelectorAll('#reply .pics[data-q=\"1\"] .pic img')].map((i) => i.getBoundingClientRect().top)")
     check("PC 1400: 問い 1 の 3 枚が 1 行に並び、絵の上端の差が 1px 以内", pg.evaluate(COLS, "1") == [3, 1] and max(tops) - min(tops) <= 1, [pg.evaluate(COLS, "1"), tops])
@@ -269,6 +271,11 @@ with sync_playwright() as p:
     pg.evaluate(SHOW, mix)
     got = [pg.evaluate("[...document.querySelectorAll('#reply .pics')].map((g) => g.dataset.q)"), pg.evaluate(HEADS)]
     check("『決めること』の行の記号が問い 1 と 2 で混ざると、1 にも 2 にも組の頭を出さない (揃った問い 3 には出す)", got == [["1", "2", "3"], ["問い 3: 三|3-A 五,3-B 六"]], got)
+    nonum = f"冒頭の文。\nⅰ 前 (一)\n{img}/r1.png\nⅱ 後 (一)\n{img}/r2.png\n後ろの段落。\n\nもう一つ。\n\n1\\. 段\n本文\n"
+    got = pg.evaluate("async (md) => { await show(md, null); return [!!document.querySelector('#reply .rpics'), [...document.querySelectorAll('#reply [data-anchor]')].map((x) => x.dataset.anchor)]; }", nonum)
+    check("錨の無い段に返事の絵の札が 2 つ: 格子にしても錨の列は origin/main 731e885 と同じ (ファイル名の行が『段落N』を数えたまま)", got == [True, ["段落 1", "ⅰ", "段落 2", "ⅱ", "段落 3", "段落 4", "段落 5", "1"]], got)
+    got = pg.evaluate("async (md) => { await show(md, null); return [document.querySelectorAll('#reply .rpics').length, [...document.querySelectorAll('#reply .media')].map((m) => m.children.length)]; }", f"1\\. 段\n\nⅰ 説明\n{img}/r1.png\nⅱ {img}/r2.png\nⅲ 説明 2\n{img}/a.png\n")
+    check("『ⅰ 説明』+ パスの次の行が『ⅱ /b.png』(番号 + パスだけ) なら札にせず前の形 (2 枚が 1 つの .media)", got == [0, [2, 1]], got)
     c.close()
     for w, cols in [(360, 2), (820, 3)]:
         c, pg, _ = ctx(b, w, 800, mobile=True)
@@ -276,6 +283,16 @@ with sync_playwright() as p:
         if w == 360:
             pg.locator(f'{MIR} .choice[data-c="1-A 一覧を畳む"]').click(); pg.wait_for_timeout(300)
             check("Fold 360: 写しの札を押しても印だけ (ひとことの欄を出さず、入力欄に焦点が移らない)", pg.evaluate(ON) == [["1-A 一覧を畳む"], ["1-A 一覧を畳む"]] and not pg.evaluate("!!document.activeElement?.matches('textarea, input')"), pg.evaluate(ON))
+        c.close()
+    four = f"1\\. 前と後 2 組。\n\nⅰ 前 (一)\n{img}/r1.png\nⅱ 後 (一)\n{img}/r2.png\nⅲ 前 (二)\n{img}/a.png\nⅳ 後 (二)\n{img}/b.png\n"
+    for w in (624, 821):
+        c, pg, _ = ctx(b, w, 800, mobile=True)
+        pg.evaluate("async (md) => { await show(md, null); }", four); pg.wait_for_timeout(300)
+        got = pg.evaluate(RP)
+        check(f"Fold {w} (Android): 返事の絵の札 4 つは 2 列 × 2 段", got == [[4, 2, 2]], got)
+        MC = "async (md) => { await show(md, null); await new Promise((r) => setTimeout(r, 200)); return [...document.querySelectorAll('#reply .media')].map((m) => { const cs = [...m.children].map((c) => c.getBoundingClientRect()); return [new Set(cs.map((r) => Math.round(r.left))).size, new Set(cs.map((r) => Math.round(r.top))).size]; }); }"
+        got = [pg.evaluate(MC, f"1\\. 段\n\n{img}/r1.png\n{img}/r2.png\n{img}/a.png\n"), pg.evaluate(MC, f"1\\. 段\n\n{img}/r1.png\n{img}/r2.png\n{img}/a.png\n{img}/b.png\n")]
+        check(f"Fold {w} (Android): パスだけの行が 3 行なら 3 列 1 段、4 行なら 2 列 × 2 段 (狭い幅の 1 列に戻らない)", got == [[[3, 1]], [[2, 2]]], got)
         c.close()
     b.close()
 print("FAIL" if fail else "PASS", f"{fail} failed")

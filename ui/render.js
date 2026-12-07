@@ -133,6 +133,8 @@ function picsHTML(g, dec) {
   };
   return `<div class="qset">${head}<div class="pics" data-q="${esc(g.q)}">${g.cards.map(card).join("")}</div></div>`;
 }
+// 返事の絵の札 (renderLowLoad の『ⅰ 説明』+ パス) を格子に包む。1 つだけなら包まず前の形のまま
+const rpicsHTML = (rp) => rp.length > 1 ? `<div class="rpics">${rp.map((h) => `<div class="rpic">${h}</div>`).join("")}</div>` : rp[0];
 // 行頭の 🔴🟡🟢 (段の左の帯の色を決める丸) を span.pd に包む。帯と同じ色の丸は CSS で見せない (reply.css)。textContent には残す (引用・読み上げの字は今と同じ)
 // 帯と違う色の丸 (1 つの段に 🔴 と 🟢 の行がある時の 🟢) は帯に出ないので見せたまま
 const priLead = (md) => { const p = PRI.find(([e]) => md.startsWith(e)); return p ? `<span class="pd" data-c="${p[1]}">${p[0]}</span>${marked.parseInline(md.slice(p[0].length))}` : marked.parseInline(md); };
@@ -185,6 +187,26 @@ function renderLowLoad(md) {
         continue;
       }
     }
+    // 返事の絵の札 (item 302): 字下げ 0 の『ⅰ 説明』の次の行がパスだけ (画像・動画・音声。空白入り・.html 等が混ざれば札にしない) の物。
+    // 空行なしで 2 つ以上続けば 1 つの格子 (.rpics) に横に並べる。札の中の字の順は前の形と同じ (説明の行 → ファイル名の行 → 絵)。『決めること』の段の行は札の選択肢なので対象外
+    if (ind === 0 && ROMAN.test(t) && !media.length && t.replace(/^[ⅰ-ⅿ]+\s*/, "") && !(!cur?.num && cur?.label === "決めること")) {
+      let j = i, imgs = [], fn = "";
+      for (let n; j + 1 < lines.length && (n = lines[j + 1].trim()) && !n.replace(RAWPATH, "").trim(); j++) {
+        const p = linkPaths(n, true);
+        if (p.media.length !== n.match(RAWPATH).length) { imgs = []; break; }
+        if (!imgs.length) fn = `<div class="ln" style="--ind:${lines[j + 1].length - lines[j + 1].trimStart().length}">${priLead(p.md)}</div>`;
+        imgs.push(...p.media);
+      }
+      // 続く行が『ⅱ /b.png』(番号 + パスだけ) なら、前の形ではその絵も同じ .media に入っていた。札にせず前の形のまま
+      const nx = lines[j + 1]?.trim() ?? "";
+      if (nx.match(RAWPATH) && !nx.replace(RAWPATH, "").replace(ROMAN, "").trim()) imgs = [];
+      if (imgs.length) {
+        i = j;
+        const card = `<div class="ln item" data-item="${t.match(ROMAN)[0]}" style="--ind:0">${marked.parseInline(lt)}</div>${fn}${mediaHTML(imgs)}`, last = cur?.html.at(-1);
+        if (last?.rp) last.rp.push(card); else push({ rp: [card] });
+        continue;
+      }
+    }
     // 行頭 "A:" / "A：" (英大文字 1 字 + コロン) の段も番号段落と同じく独立したピン対象にする (表の下の 案 A〜D の理由段が直前の "3." に吸収されていた)
     const m = ind === 0 && (raw.match(/^(\d+)\\?\.\s+(.*)$/) ?? raw.match(/^([A-Z])[:：]\s*(.*)$/));
     // 太字だけの行・# 見出しも段の区切りにする (番号段落を使わない返事でも段ごとにピンが付く)
@@ -215,7 +237,7 @@ function renderLowLoad(md) {
   for (const g of groups) g.only = groups.filter((x) => x.q === g.q).length === 1;
   const body = blocks.map((b) => {
     const pri = PRI.map(([, c]) => c).find((c) => b.pri.has(c)); // 赤 > 黄 > 緑
-    return `<section class="blk${b.num ? "" : " nonum"}${/^[A-Z]$/.test(b.num ?? "") ? " alpha" : ""}${pri ? " pri-" + pri : ""}"${b.label ? ` data-label="${esc(b.label)}"` : ""}><div class="num">${esc(b.num ?? "")}</div><div class="body">${b.html.map((x) => typeof x === "string" ? x : picsHTML(x, dec)).join("")}</div></section>`;
+    return `<section class="blk${b.num ? "" : " nonum"}${/^[A-Z]$/.test(b.num ?? "") ? " alpha" : ""}${pri ? " pri-" + pri : ""}"${b.label ? ` data-label="${esc(b.label)}"` : ""}><div class="num">${esc(b.num ?? "")}</div><div class="body">${b.html.map((x) => typeof x === "string" ? x : x.rp ? rpicsHTML(x.rp) : picsHTML(x, dec)).join("")}</div></section>`;
   }).join("");
   return body + (foot.length ? `<div class="foot">${foot.join("")}</div>` : "");
 }
