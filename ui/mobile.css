@@ -192,7 +192,7 @@
   /* ＋ の一覧: 下の帯のすぐ上 (下端は --vvh から測る。fixed の bottom は下に置いたアドレスバーに隠れる) */
   html.mob #newpop { top: calc(var(--vvh, 100dvh) - 62px); right: 8px; left: auto; transform: translateY(-100%); max-height: calc(var(--vvh, 100dvh) - 80px); }
   /* 開いた画面 (html.split = スマホで幅 MOB_SPLIT_MIN 以上): 左に返事、右に列。下の帯は出さず、送信欄は出したまま。
-     右の列は上から 返事待ちの数・＋・☰ / 許可待ち・Bot の知らせ (1 行に畳む) / 送り先の一覧 (上の chip の代わり) / 画像の一覧 (幅 900px 以上) / 送り先 1 行 / 定型キー / 入力欄 / モデル・エフォート / 📎・送信。
+     右の列は上から 返事待ちの数・＋・☰ / 許可待ち・Bot の知らせ (判断待ち 3 件まで + 残りを 1 行に畳む) / 送り先の一覧 (上の chip の代わり) / 画像の一覧 (幅 900px 以上) / 送り先 1 行 / 定型キー / 入力欄 / モデル・エフォート / 📎・送信。
      入力中 (html.kbd) は数の行と一覧を隠して入力欄を伸ばす。赤ペン中は列ごと赤ペン欄に入れ替える (送信欄と積むと、キーボードが出た時にピンの行が画面の外へ押し出された、2026-11-13 user の実機) */
   html.mob.split body { grid-template-columns: minmax(0, 1fr) clamp(224px, 38%, 320px); grid-template-rows: minmax(0, 1fr); }
   html.mob.split #chat { grid-column: 2; grid-row: 1; max-height: none; padding: 8px; border-top: 0; border-left: 1px solid var(--line); }
@@ -220,6 +220,6 @@
   /* 横向き・タブレット: 使った画像と PDF の一覧を残す (幅 900px 以上では今までも出ていた)。置き場は送信欄の上で、送り先の一覧の下 (item 283: 送信欄の下に置くと送信ボタンが上へ押し上げられた)。
      送信欄は縮めず、高さが足りない時は画像の一覧 (96px まで) → 知らせの順に縮んで中で送る (畳んだ 1 行を先に削らない) */
   @media (min-width: 900px) { html.mob.split:not(.kbd) #cmedia:not(:empty) { display: grid; flex: 0 4 28%; min-height: 96px; order: -1; } }
-  html.mob.split #tstat:has([data-note]), html.mob.split.kbd #tstat:has(.more) { flex: 0 1 auto; min-height: 0; } /* 縮むのは知らせを開いた時と入力中だけ。畳んだ 1 行は削らない */
+  html.mob.split #tstat:has([data-note]), html.mob.split.kbd #tstat:has(.more) { flex: 0 1 auto; min-height: 0; } /* 縮むのは知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292) と入力中だけ。畳んだ 1 行だけの時は削らない */
   html.mob.split #newpop { top: 60px; transform: none; max-height: calc(var(--vvh, 100dvh) - 76px); }
   .foot { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }

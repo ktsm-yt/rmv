@@ -258,11 +258,13 @@ else: ok({"terminals": f["terminals"]})
                 row = lambda k: f"""document.querySelector('[data-note="botitem-{UID(k)}"]')"""
                 off = lambda: g.evaluate("[csend.disabled, ctext.disabled, document.querySelector('#cattach').disabled, [...document.querySelectorAll('#cact .q, #cact .cpick')].every((e) => e.disabled), document.querySelectorAll('#reply [data-pin]').length === 0]")
                 g.goto(url); until(has("表示中の返事"))
-                one = mob and w < 720 # どの幅も知らせを 1 行に畳む (item 283)。スマホ 1 列は下の欄を閉じている間は出さない。欄を開いてから下の項目を見る
-                ok = until("document.querySelector('#tstat [data-more]')?.textContent.includes('Bot の知らせ 2 件') && !document.querySelector('[data-note]')", 12)
-                check(at + "知らせを『Bot の知らせ 2 件』の 1 行に畳む", ok, g.evaluate("document.querySelector('#tstat').textContent"))
+                one = mob and w < 720 # どの幅も知らせを 1 行に畳む (item 283)。列は判断待ち 3 件までを畳まずに上へ出す (item 292)。スマホ 1 列は下の欄を閉じている間は出さない。欄を開いてから下の項目を見る
+                fold = "Bot の知らせ 2 件" if one else "Bot の知らせ 1 件"
+                ok = until(f"document.querySelector('#tstat [data-more]')?.textContent.includes('{fold}') && document.querySelectorAll('[data-note]').length === {0 if one else 1} && {'true' if one else '!!' + row(21)}", 12)
+                check(at + (f"知らせを『{fold}』の 1 行に畳む" if one else f"判断待ちは畳まずに出し、完了だけ『{fold}』の 1 行に畳む"), ok, g.evaluate("document.querySelector('#tstat').textContent"))
+                if not one: check(at + "判断待ちの行は畳んだ行の上", g.evaluate(f"{row(21)}.compareDocumentPosition(document.querySelector('[data-more]')) === Node.DOCUMENT_POSITION_FOLLOWING"))
                 em = g.evaluate("document.querySelector('#tstat [data-more] em')?.textContent ?? null")
-                check(at + ("1 列の畳んだ行は今のまま (判断待ちの数を足さない)" if one else "畳んだ行に未読の判断待ちの数が出る (完了の未読は数えない)"), em == (None if one else "判断待ち 1"), em)
+                check(at + ("1 列の畳んだ行は今のまま (判断待ちの数を足さない)" if one else "判断待ちを全部外に出せた時は、畳んだ行に判断待ちの数を出さない"), em is None, em)
                 if one:
                     d = g.evaluate(CLOSED)
                     check(at + "下の欄を閉じている間は知らせの行を出さず、下は帯だけ (隙間も残さない)、帯の『待ち』に未読の 2 件が入ったまま", d["notes"] == 0 and not d["tstat"] and d["gap"] <= 1 and d["wait"] >= 2, d)
@@ -313,9 +315,11 @@ else: ok({"terminals": f["terminals"]})
                 for k in range(31, 45): reply(690 + k, CHAT(k), f"返事 {k}"); item(k, "needs_you" if k % 2 else "done", 700 + k, CHAT(k), question=f"問い {k}", title=f"sample: 知らせの {k} 番目の題はこのくらいの長さで 2 行に折り返す")
                 openp()
                 if until("document.querySelector('[data-more]')?.textContent.includes('畳む')", 12): g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400) # 開いたままなので畳んだ形に戻す
-                shown, more = 0, "Bot の知らせ 14 件"
+                shown, more = (0, "Bot の知らせ 14 件") if one else (3, "Bot の知らせ 11 件") # 判断待ち 7・完了 7。列は判断待ち 3 件を外に出す (item 292)
                 ok = until(f"document.querySelectorAll('[data-note]').length === {shown} && document.querySelector('[data-more]')?.textContent.includes('{more}')", 12)
-                check(at + f"畳んだ分は『{more}』の行になる", ok, g.evaluate("document.querySelector('#tstat').innerText"))
+                check(at + f"畳んだ分は『{more}』の行になる" + ("" if one else "。外に出すのは判断待ち 3 件まで"), ok and (one or g.evaluate("[...document.querySelectorAll('[data-note]')].every((e) => e.textContent.includes('判断待ち'))")), g.evaluate("document.querySelector('#tstat').innerText"))
+                em = g.evaluate("document.querySelector('#tstat [data-more] em')?.textContent ?? null")
+                check(at + ("1 列の畳んだ行に判断待ちの数を足さない" if one else "外に出し切れなかった判断待ちの数を畳んだ行に出す"), em == (None if one else "判断待ち 4"), em)
                 a = g.evaluate(J); g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400); z = g.evaluate(J)
                 keep = [k for k in a if k.startswith(("#tstat [data-more]", "#cform", "#csend", "#dock", "#chead"))]
                 inview = g.evaluate("(() => { const b = document.querySelector('[data-more]').getBoundingClientRect(), e = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!e?.closest('[data-more]') && b.bottom <= innerHeight; })()")
@@ -460,8 +464,8 @@ else: ok({"terminals": f["terminals"]})
                     g.goto(url + (f"/?s={s}" if s else "/"))
                     if pin is not None: g.evaluate(f"localStorage.setItem('rmx.chat.pin', JSON.stringify({json.dumps({'': pin} if pin else {})}))"); g.reload() # 送り先の固定 ("" = 外す)
                     js = "[...document.querySelectorAll('#tstat [data-note]')].map((e) => e.dataset.note)"
-                    try: # 畳んだ 1 行を開く (スマホ 1 列は先に下の欄を開く)
-                        g.wait_for_selector("#tstat [data-more]", state="attached", timeout=15000)
+                    try: # 畳んだ 1 行を開く (スマホ 1 列は先に下の欄を開く)。列で判断待ちだけの時は畳んだ行が無い (item 292)
+                        g.wait_for_selector("#tstat [data-more], #tstat [data-note]", state="attached", timeout=15000)
                         if mob: g.locator("#chead").click(timeout=2000)
                         g.locator("#tstat [data-more]").click(timeout=2000)
                     except Exception: pass

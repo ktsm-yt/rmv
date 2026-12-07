@@ -420,13 +420,14 @@ with sync_playwright() as p:
     check("1 列・会話 8 つ: 開いた直後に送り先が 3 件見え、4 件目は切れている。一覧の中だけがスクロールし、返事・送信欄・ページは動かない", g0["n"] >= 4 and g0["full"] == 3 and g0["cut"] and g0["more"] and g1["st"] > 0 and [g1[k] for k in ("main", "chat", "win")] == [g0[k] for k in ("main", "chat", "win")], (g0, g1))
     pg.context.close()
 
-    # ---- 段 3b: 2 列で Bot の知らせ 20 件と画像の一覧がある時も、送信ボタンと入力欄は列の一番下 (item 283)。知らせは 1 行に畳み、開いても画像の一覧は 96px 以上残る
+    # ---- 段 3b: 2 列で Bot の知らせ 20 件と画像の一覧がある時も、送信ボタンと入力欄は列の一番下 (item 283)。知らせは判断待ち 3 件を外に出して残りを 1 行に畳み (item 292)、開いても画像の一覧は 96px 以上残る
     SENDB = "(() => { const s = T.r('#csend'), c = T.r('#chat'), m = T.r('#cmedia'), t = T.r('#ctext'); return { send: s, chat: c, media: m, ok: !!s && !!t && s.b <= innerHeight + 0.5 && s.b >= c.b - 8.5 && t.b <= s.t, notes: document.querySelectorAll('#tstat [data-note]').length }; })()"
     for (w, h, kh) in ((1000, 700, 420), (820, 900, 505)):
         pg = page(b, w, h, notes=True)
         pg.wait_for_selector("#tstat [data-more]", timeout=10000); pg.wait_for_timeout(300)
         g = pg.evaluate(SENDB)
-        check(f"{w}×{h} 知らせ 20 件: 畳んだ 1 行だけ出て、送信は列の一番下", g["ok"] and g["notes"] == 0, g)
+        check(f"{w}×{h} 知らせ 20 件: 判断待ち 3 件と畳んだ 1 行が出て、送信は列の一番下", g["ok"] and g["notes"] == 3, g)
+        if w == 1000: shot(pg, "3b-notes-folded")
         pg.locator("#tstat [data-more]").tap(); pg.wait_for_timeout(400); g = pg.evaluate(SENDB)
         check(f"{w}×{h} 知らせ 20 件を開く: 送信は列の一番下のまま" + ("、画像の一覧は 96px 以上残る" if w >= 900 else ""), g["ok"] and g["notes"] == 20 and (w < 900 or (g["media"] and g["media"]["b"] - g["media"]["t"] >= 95.5)), g)
         if w == 1000: shot(pg, "3b-notes-open")
