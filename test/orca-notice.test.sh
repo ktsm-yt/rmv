@@ -398,7 +398,7 @@ else: ok({"terminals": f["terminals"]})
                 sends = (tmp / "sends").read_text().splitlines() if (tmp / "sends").exists() else []
                 check("作業役と別の端末の許可待ちがある時、作業役の行を選んで y を押しても /approve を送らず、端末にも打たない", to == "term_b" and ap == [] and sends == [], (to, ap, sends))
             except Exception as e: check("作業役の行を選んだ y", False, repr(e))
-            c.close(); (state / "perm/term_b.json").unlink(); (state / "perm/term_a.json").unlink()
+            g.unroute_all(behavior="ignoreErrors"); c.close(); (state / "perm/term_b.json").unlink(); (state / "perm/term_a.json").unlink() # 送りかけの /history (orca_hist の r.fetch) が閉じた後に例外を出して試験全体を止めないように
             # 行を押さない順番 (送り先の固定なし): 作業役の返事を開いてから許可待ちが来る。開いた時の行は perm を持たないので、今の一覧を引き直して見る (item 276 直し 1)
             # ?s=term_b で開く形と、追従したまま (一番新しい返事が作業役) の形の 2 つ
             for path, how in (("/?s=term_b", "?s= で開いた"), ("/", "追従したまま")):
@@ -411,7 +411,7 @@ else: ok({"terminals": f["terminals"]})
                     sends = (tmp / "sends").read_text().splitlines() if (tmp / "sends").exists() else []
                     check(f"{how}作業役の返事に許可待ちが来た時 (行は押さない)、y を押しても別の端末の許可待ちを送らない", to == ["", "term_b"] and ap == [] and sends == [], (to, ap, sends))
                 except Exception as e: check(f"{how}作業役の返事での y", False, repr(e))
-                c.close(); (state / "perm/term_b.json").unlink(missing_ok=True); (state / "perm/term_a.json").unlink(missing_ok=True)
+                g.unroute_all(behavior="ignoreErrors"); c.close(); (state / "perm/term_b.json").unlink(missing_ok=True); (state / "perm/term_a.json").unlink(missing_ok=True)
             # スマホ 1 列で下の欄を閉じている時: 許可待ちの行は残し、知らせの行だけ出さない
             scene(); perm_file("perm5"); c = b.new_context(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True); g = c.new_page(); g.goto(url)
             try:
