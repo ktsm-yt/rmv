@@ -159,3 +159,138 @@ export async function resolveTerminal(meta: { terminal: string; cwd?: unknown },
 export function ccSessionsDir(env: string): string {
   return process.env.RMV_SESSIONS_DIR || `${envOf(env, "CLAUDE_CONFIG_DIR") || process.env.CLAUDE_CONFIG_DIR || `${homedir()}/.claude`}/sessions`;
 }
+
+// Orca の作業役の許可を rmv から通す (item 281)。札は Orca の知らせ (Run の受け箱の escalation) から作り、hook の記録 (state/perm) からは ID を取らない。
+// 読む口は worker-list と inbox の 2 つ。どちらも 1 回 ORCA_WAIT まで待ち、過ぎたら子を kill する。inbox は読むだけで既読の印を付けない (Orca の getInbox は SELECT だけ)
+const ORCA_WAIT = Number(process.env.RMV_ORCA_WAIT_MS ?? 5000); // env は試験で時間切れを早く起こす用。approve はこの 2 倍
+type OrcaOut = { timeout: true } | { timeout: false; code: number; out: string; err: string };
+async function orcaRun(args: string[], wait: number): Promise<OrcaOut> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // loadWorkers と同じ: ORCA_* があると答えがその端末の Run に絞られるので外し、cwd からも推定されないよう / で呼ぶ
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("ORCA_")));
+    const p = Bun.spawn([ORCA, ...args], { cwd: "/", env, stdout: "pipe", stderr: "pipe" });
+    const r = await Promise.race([
+      Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]),
+      new Promise<null>((resolve) => { timer = setTimeout(() => { p.kill(); resolve(null); }, wait); }),
+    ]);
+    return r ? { timeout: false, out: r[0], err: r[1], code: r[2] } : { timeout: true };
+  } catch (e) {
+    return { timeout: false, code: -1, out: "", err: String(e) };
+  } finally { clearTimeout(timer); }
+}
+// 読めた JSON の result。読めない (時間切れ・exit 0 以外・壊れた JSON・ok でない) は null
+async function orcaRead(args: string[]): Promise<Record<string, unknown> | null> {
+  const r = await orcaRun(args, ORCA_WAIT);
+  if (r.timeout || r.code !== 0) return null;
+  try { const j = JSON.parse(r.out); return j?.ok === true && j.result && typeof j.result === "object" ? j.result : null; } catch { return null; }
+}
+// 作業役の今の仕事: worker-list で dispatchStatus が dispatched の行がちょうど 1 つの時だけ (同じ handle の前の dispatch の行が残る事がある)
+type Dispatch = { dispatchId: string; runId: string };
+const dispatchOf = (workers: unknown[], handle: string): Dispatch | null => {
+  const rows = workers.filter((w: any) => w?.agentTerminalHandle === handle && w?.dispatchStatus === "dispatched") as any[];
+  return rows.length === 1 && typeof rows[0].dispatchId === "string" && typeof rows[0].runId === "string" ? { dispatchId: rows[0].dispatchId, runId: rows[0].runId } : null;
+};
+const readWorkers = async () => { const r = await orcaRead(["orchestration", "worker-list", "--limit", "100", "--full", "--json"]); return Array.isArray(r?.workers) ? (r.workers as unknown[]) : null; };
+// payload は JSON の文字列。null の行 (作業役へ送った『Allowed: …』のメール等) と壊れた行は飛ばす
+type Approval = { approvalId: string; state?: string; worker?: { handle?: string; dispatchId?: string }; summary?: { tool?: string; detail?: string }; allowedActions?: unknown; personOnly?: boolean; outcome?: { decision?: string } };
+type Note = { type: string; seq: number; at: number; approval: Approval };
+const readInbox = async (runId: string): Promise<Note[] | null> => {
+  const r = await orcaRead(["orchestration", "inbox", "--run", runId, "--limit", "200", "--full", "--json"]);
+  if (!Array.isArray(r?.messages)) return null;
+  return (r.messages as any[]).flatMap((m) => {
+    try {
+      const a = JSON.parse(m?.payload)?.approval;
+      return typeof a?.approvalId === "string" ? [{ type: String(m.type), seq: Number(m.sequence) || 0, at: Date.parse(m.created_at) || 0, approval: a }] : [];
+    } catch { return []; }
+  });
+};
+const mine = (a: Approval, handle: string, d: Dispatch) => a.worker?.handle === handle && a.worker?.dispatchId === d.dispatchId;
+// 札に出す文: hook (hooks/perm-state.py の summarize) と同じ規則で detail (JSON) から 1 つ取り出して 120 字。JSON でなければそのまま
+const DETAIL_KEY: Record<string, string> = { Bash: "command", Edit: "file_path", Write: "file_path", Read: "file_path", NotebookEdit: "file_path", WebFetch: "url" };
+function summarize(tool: string, detail: string): string {
+  let v: unknown = detail;
+  try {
+    const ti = JSON.parse(detail);
+    if (ti && typeof ti === "object") { v = ti[DETAIL_KEY[tool] ?? ""]; if (typeof v !== "string") v = Object.values(ti).find((x) => typeof x === "string") ?? ""; }
+  } catch {}
+  return String(v).replace(/\s+/g, " ").trim().slice(0, 120);
+}
+const canAllow = (a: Approval) => a.personOnly !== true && Array.isArray(a.allowedActions) && a.allowedActions.includes("allow");
+// 一覧の行に付ける形。open = まだ答えの無い許可 (古い順)、allowedAt = この仕事で allow と答えた時刻 (Orca の created_at、秒まで)
+export type WorkerApproval = { dispatchId: string; approvalId: string; tool: string; detail: string; personOnly: boolean; more: number } | { answered: true };
+type Seen = { dispatchId: string; open: Approval[]; allowedAt: number[] };
+async function readApprovals(handles: string[]): Promise<Map<string, Seen>> {
+  const out = new Map<string, Seen>();
+  const workers = await readWorkers();
+  if (!workers) return out;
+  const ds = new Map(handles.flatMap((h) => { const d = dispatchOf(workers, h); return d ? [[h, d] as const] : []; }));
+  const inbox = new Map(await Promise.all([...new Set([...ds.values()].map((d) => d.runId))].map(async (r) => [r, await readInbox(r)] as const)));
+  for (const [h, d] of ds) {
+    const notes = inbox.get(d.runId);
+    if (!notes) continue;
+    const answered = new Set(notes.filter((n) => n.type === "status").map((n) => n.approval.approvalId));
+    const open = notes.filter((n) => n.type === "escalation" && mine(n.approval, h, d) && !answered.has(n.approval.approvalId)).sort((a, b) => a.seq - b.seq).map((n) => n.approval);
+    const allowedAt = notes.filter((n) => n.type === "status" && mine(n.approval, h, d) && n.approval.state === "answered" && n.approval.outcome?.decision === "allow").map((n) => n.at);
+    out.set(h, { dispatchId: d.dispatchId, open, allowedAt });
+  }
+  return out;
+}
+// /history 用。結果は maxAge だけ持ち、同時の呼び出しは 1 本にまとめる (loadWorkers と同じ形)。待つのは初めて見る許可待ち (perm の id) がある時だけ。
+// それ以外は手元の結果で返して裏で取り直す (Orca が止まっても一覧が止まるのは初めの 1 回の ORCA_WAIT まで)
+let approvalsNow = new Map<string, Seen>();
+const approvalAsked = new Set<string>();
+let approvalsCall: { at: number; busy: boolean; done: Promise<void> } | null = null;
+function loadApprovals(maxAge: number, handles: string[]): Promise<void> {
+  if (approvalsCall && (approvalsCall.busy || Date.now() - approvalsCall.at < maxAge)) return approvalsCall.done;
+  const call = { at: Date.now(), busy: true, done: Promise.resolve() };
+  call.done = readApprovals(handles).then((m) => { approvalsNow = m; }).finally(() => { call.busy = false; });
+  return (approvalsCall = call).done;
+}
+export async function workerApprovals(maxAge: number, perms: { id: string; terminal: string }[]): Promise<void> {
+  if (!perms.length) return; // 作業役の許可待ちの記録が無ければ orca を呼ばない
+  const unseen = perms.some((p) => !approvalAsked.has(p.id));
+  const p = loadApprovals(unseen ? 0 : maxAge, [...new Set(perms.map((x) => x.terminal))]);
+  if (unseen) { await p; for (const x of perms) approvalAsked.add(x.id); }
+}
+// 行の perm.approval。開いた許可があれば古い方を札に。無くて、記録 (ts) の後に allow と答えていれば answered (tool が終わるまで『許可済み』のまま)。どちらも無ければ null (今の札)
+export function workerApproval(handle: string, ts: string): WorkerApproval | null {
+  const s = approvalsNow.get(handle);
+  if (!s) return null;
+  const a = s.open[0];
+  if (a) {
+    const tool = a.summary?.tool ?? "";
+    return { dispatchId: s.dispatchId, approvalId: a.approvalId, tool, detail: summarize(tool, a.summary?.detail ?? ""), personOnly: !canAllow(a), more: s.open.length - 1 };
+  }
+  const since = Math.floor(Date.parse(ts) / 1000) * 1000; // created_at は秒まで。記録と同じ秒の答えも数える
+  return s.allowedAt.some((t) => t >= since) ? { answered: true } : null;
+}
+// 押された時: キャッシュを使わず取り直して照らし、札の 1 件だけを approve する。どれかが外れたら orca approve を打たない
+const ON_HINT = "Orca の設定『Let coordinators approve worker permission prompts』を ON にすると rmv から押せる (Orca の設定 → Orchestration)";
+const PERSON = "この許可は人しか押せない。PC の Orca で押して";
+const text = (body: string, status: number) => new Response(body, { status });
+export async function approveWorker(handle: string, dispatchId: string, approvalId: string): Promise<Response> {
+  const workers = await readWorkers();
+  if (!workers) return text("Orca から読めない", 503);
+  const d = dispatchOf(workers, handle);
+  if (!d || d.dispatchId !== dispatchId) return text("作業役の仕事が変わった", 409);
+  const notes = await readInbox(d.runId);
+  if (!notes) return text("Orca から読めない", 503);
+  const a = notes.find((n) => n.type === "escalation" && n.approval.approvalId === approvalId && mine(n.approval, handle, d))?.approval;
+  if (!a) return text("Orca にこの許可が無い", 409);
+  if (notes.some((n) => n.type === "status" && n.approval.approvalId === approvalId)) return text("もう答えが出ている", 409);
+  if (!canAllow(a)) return text(PERSON, 409);
+  const r = await orcaRun(["orchestration", "approve", "--dispatch", dispatchId, "--prompt", approvalId, "--reason", "Allowed by the user from rmv.", "--from", `run:${d.runId}`, "--json"], ORCA_WAIT * 2);
+  // approve が Orca に届いた後に切れた恐れがある。押し直すと照らしの『もう答えが出ている』で止まる
+  if (r.timeout) return text("Orca の返事が来ない。Orca で通ったか見て", 504);
+  let j: any = null;
+  try { j = JSON.parse(r.out); } catch {}
+  if (r.code === 0 && j?.ok === true) { approvalsCall = null; return Response.json(j.result ?? {}); } // 次の一覧は取り直す (押せるボタンのまま返さない)
+  // 断りは標準出力の {ok:false, error:{code, message}}。設定 OFF と人しか押せない許可は code が同じなので文の頭で分ける (Orca の文が変われば ON を勧めない側に倒れる)
+  const code = j?.error?.code, msg = String(j?.error?.message ?? "");
+  if (code === "approval_requires_person") return text(msg.startsWith("Only a person can allow") ? ON_HINT : PERSON, 409);
+  if (code === "approval_not_open") return text("もう答えが出ている", 409);
+  if (code === "dispatch_inactive") return text("作業役がもう動いていない", 409);
+  if (code === "approval_refused") return text("Orca が作業役の会話を読めなかった。押し直して", 502);
+  return text((msg || r.err.trim() || r.out.trim() || `orca exit ${r.code}`).slice(0, 200), 502);
+}
