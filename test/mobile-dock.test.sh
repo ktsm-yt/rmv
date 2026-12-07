@@ -425,6 +425,7 @@ with sync_playwright() as p:
     for (w, h, kh) in ((1000, 700, 420), (820, 900, 505)):
         pg = page(b, w, h, notes=True)
         pg.wait_for_selector("#tstat [data-more]", timeout=10000); pg.wait_for_timeout(300)
+        pg.wait_for_function("document.querySelector('#cmedia').children.length", timeout=10000)  # 画像の一覧は送り先が 250ms 落ち着いてから作る (item 298)
         g = pg.evaluate(SENDB)
         check(f"{w}×{h} 知らせ 20 件: 判断待ち 3 件と畳んだ 1 行が出て、送信は列の一番下", g["ok"] and g["notes"] == 3, g)
         if w == 1000: shot(pg, "3b-notes-folded")
@@ -438,6 +439,7 @@ with sync_playwright() as p:
     # ---- 段 3: 開いた画面は左右 2 列 (820×900 = 実機に近い値、720×860 = 境目ちょうど、1000×700 = 横向き・タブレット)
     for (w, h) in ((720, 860), (820, 900), (1000, 700)):
         pg = page(b, w, h)
+        pg.wait_for_function("document.querySelector('#cmedia').children.length", timeout=10000)  # 画像の一覧は送り先が 250ms 落ち着いてから作る (item 298)
         g = pg.evaluate("({ side: T.SIDE(), main: T.r('main'), chat: T.r('#chat'), reply: T.r('#reply').w, ctext: T.inView('#ctext'), send: T.inView('#csend'), proj: T.r('#proj'), over: document.documentElement.scrollWidth - innerWidth, small: T.small(), room: T.selRoom(), ctx: T.inView('#cctx'), wait: document.querySelector('#chat').innerText.includes('待ち 1'), media: T.r('#cmedia'), send2: T.r('#csend') })")
         check(f"{w}×{h}: 左に返事・右に列が並び、送信欄は出たまま (帯は無し、横にはみ出さない)", g["side"] and g["ctext"] and g["send"] and g["proj"] is None and g["over"] <= 0 and g["reply"] >= 340, g)
         check(f"{w}×{h}: 右の列に返事待ちの数と文脈量、モデル・エフォートの名前は切れず、押せる物は 44px 以上", g["wait"] and g["ctx"] and min(g["room"]) >= 20 and not g["small"], g)
