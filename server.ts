@@ -12,7 +12,7 @@ import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newIn
 import { approveWorker, ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerApproval, workerApprovals, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
 import { type ConfirmedCodexPane, cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, confirmedCodexPanes, currentCodexPane, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
 import { peerReply, peerSend } from "./peer-generic.ts";
-import { MAIN_BOTS, blockedBotChats, botPeer, botSend, isMainBotSlot, mainBotSlotBody, mainBotSlotSend, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
+import { MAIN_BOTS, blockedBotChats, botPeer, botRowSend, isMainBotSlot, mainBotSlotBody, mainBotSlotSend, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
 const SIPS = "/usr/bin/sips"; // 貼った画像の縮小 (macOS 標準)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
 const MONO_FONT = process.env.RMV_MONO_FONT || `${process.env.HOME}/Library/Fonts/HackGenConsole-Regular.ttf`; // スマホに配る等幅フォント (罫線図用)。テストの差し替え口
@@ -601,7 +601,7 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
     if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
     if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
     opt.extendCodexTimeout?.();
-    return botSend(name, meta.orca_bot, text, images);
+    return botRowSend(name, meta, text, images, req.signal);
   }
   let pane = herdrPaneOf(meta);
   let sock = herdrSockOf(meta);
