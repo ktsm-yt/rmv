@@ -241,7 +241,7 @@ export async function sideStart(parentPane: string, sock: string | null, cmd: st
   if (r.code !== 0) return close(`枝の起動に失敗: ${r.err?.trim() || r.code}`);
 }
 // 枝の pane の今: gone = pane が無い・別の tab や端末に替わった (理由付き)、claude = Claude が居る、shell = pane はあるが Claude が居ない、unknown = herdr に聞けない。
-// idle = herdr の agent_status が idle (入力待ち)。起動を待って送る文 (server.ts の flushQueue) は、claude かつ idle の時だけ打つ (許可・信頼のダイアログに打たない)
+// idle = herdr の agent_status が idle か done (入力待ち。作業を終えた focus されていない pane = --no-focus で作る枝は done と返る見込み。ui/chat.js の codexPaneReady と同じ扱い)。起動を待って送る文 (server.ts の flushQueue) は、claude かつ idle の時だけ打つ (許可・信頼のダイアログに打たない)
 // 端末 (terminal_id) も見る: herdr を起こし直すと pane・tab の番号は使い回され、user が新しく開いた会話が同じ番号になる (2026-11-29 本物の herdr 0.9.5 で確認。違うのは terminal_id だけ)
 export async function sidePane(pane: string, tab: string, term: string | null, sock: string | null): Promise<{ s: "claude" | "shell" | "unknown"; idle?: boolean } | { s: "gone"; why: string }> {
   try {
@@ -250,7 +250,7 @@ export async function sidePane(pane: string, tab: string, term: string | null, s
     const p = JSON.parse(r.out)?.result?.pane;
     if (p?.tab_id !== tab) return { s: "gone", why: "pane が別の tab に替わった" };
     if (!term || p?.terminal_id !== term) return { s: "gone", why: "pane が別の端末に替わった" };
-    return { s: p?.agent === "claude" ? "claude" : "shell", idle: p?.agent_status === "idle" };
+    return { s: p?.agent === "claude" ? "claude" : "shell", idle: p?.agent_status === "idle" || p?.agent_status === "done" };
   } catch { return { s: "unknown" }; }
 }
 // 枝を止める: Claude が入力待ちなら /exit を打ち、居なくなるのを 5 秒まで待ってから tab を閉じる。閉じられなければ理由を投げる (記録は stopping のまま残り、次に片付ける)
