@@ -130,6 +130,32 @@ with sync_playwright() as p:
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('絵と動画と音声')", timeout=10000); pg.wait_for_timeout(2500)
     pg.locator('#reply [data-anchor="1"] .head').click(); pg.wait_for_timeout(300)
     check("R-054: 下書き (赤ペン 1 つ) がある間は、x-rmv-page が変わっても読み直さない", pg.locator("#reply .pinned").count() == 1 and not reloads("test-v3"), pg.evaluate("(() => { try { return [window.__keep, drafts.size]; } catch { return '読み直し中'; } })()"))
+    # rmv-y1t: 数えるのは中身のある下書きだけ。下書きで見送った版は覚えず、外した後の次の確かめで読み直す
+    def reloaded():
+        try: pg.wait_for_function("window.__keep === undefined", timeout=6000); return True
+        except Exception: return False
+    def back():  # 読み直さなかった時 (落ちた時) は読み込み直し、前の項の入れ物を次の項に持ち越さない
+        if pg.evaluate("window.__keep === 1"): pg.reload()
+        pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('絵と動画と音声')", timeout=10000); pg.wait_for_timeout(2500)
+    def unpin():
+        pg.evaluate("document.activeElement?.blur()"); pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    pg.evaluate("window.__keep = 1"); unpin()
+    check("R-054: 下書きで読み直しを見送った後に赤ペンを Esc で外すと、次の版を待たずに読み直す", reloaded(), pg.evaluate("(() => { try { return [window.__keep, drafts.size, pageVer]; } catch { return '読み直し中'; } })()"))
+    back()
+    pg.locator('#reply [data-anchor="1"] .head').click(); pg.wait_for_timeout(300); unpin()
+    check("R-054: 赤ペンを付けて Esc で外した後 (空の入れ物が残る) は、x-rmv-page が変わると読み直す", pg.locator("#reply .pinned").count() == 0 and reloads("test-v4"), pg.evaluate("(() => { try { return [window.__keep, drafts.size]; } catch { return '読み直し中'; } })()"))
+    back()
+    pg.locator("#reply").dispatch_event("click"); pg.wait_for_timeout(300)  # 段・行の外 (返事の欄そのもの) を押す
+    check("R-054: ピンを付けずに返事をクリックしただけの画面は、x-rmv-page が変わると読み直す", pg.locator("#reply .pinned").count() == 0 and reloads("test-v5"), pg.evaluate("(() => { try { return [window.__keep, drafts.size]; } catch { return '読み直し中'; } })()"))
+    back()
+    sent = []
+    def on_send(route): sent.append(route.request.post_data); route.fulfill(status=200, body="ok")
+    pg.route("**/send", on_send)
+    pg.locator('#reply [data-anchor="1"] .head').click(); pg.wait_for_timeout(300); unpin()
+    pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(800)
+    pg.unroute("**/send")
+    check("赤ペンを Esc で全部外した後の Cmd+Enter は送らない (欄が隠れていても #send を押すので、頭の 1 行だけの赤ペンが出ていた)", sent == [], sent)
+    pg.locator('#reply [data-anchor="1"] .head').click(); pg.wait_for_timeout(300)  # 下の R-060 は赤ペン 1 つの欄を使う
 
     # R-060: 赤ペン欄と余白のひとこと欄は中身の行数 (改行も折り返しも) に合わせて伸びる (上で付けた赤ペン 1 つの欄)。横のバーを出さない所は見ていない (overflow-x を外しても scrollWidth が変わらず、見分けられなかった)
     def grow(sel):

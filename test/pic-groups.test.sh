@@ -250,6 +250,14 @@ with sync_playwright() as p:
     c02 = "9-A: 絵なし\nあとの文\n\n次の段落。\n\nさらに次。\n\n1\\. 段\n"
     got = [pg.evaluate(SHOW, c01), pg.evaluate(SHOW, c02)]
     check("錨の無い段で『N-X: 絵なし』の次に空行なしで行が続いても、組の外の『段落N』は前と同じ (c01・c02)", got == [["段落 1", "段落 3", "段落 4", "1"], ["段落 1", "段落 2", "段落 3", "1"]], got)
+    # rmv-hjc 形 (3): 札が段落を数えない絵なしの札 (前の札に空行なしで続く 9-B) の次の行にも、前の形と同じ『段落N』の錨を付けてピンを付けられる (c21)
+    c21 = "冒頭。\n\n9-A: 絵なし\n9-B: 絵なし\nあとの文\n\n次の段落。\n\n1\\. 段\n"
+    got = pg.evaluate(SHOW, c21)
+    ln = pg.locator("#reply .ln", has_text="あとの文").first.bounding_box()
+    pg.mouse.click(ln["x"] + 8, ln["y"] + ln["height"] / 2); pg.wait_for_timeout(300)
+    pin = pg.evaluate("[...document.querySelectorAll('#reply .pinned')].map((x) => [x.dataset.anchor, textOf(x).trim()])")
+    check("絵なしの札が段落を数えない時も、次の行に錨『段落 2』が付き、その行だけにピンを付けられる (c21)", got == ["段落 1", "段落 2", "段落 3", "1"] and pin == [["段落 2", "あとの文"]], [got, pin])
+    pg.evaluate("drafts.clear()")
     # rmv-292: 今の 2 つの返事に足すと上の期待値が全部ずれるので、show() で 1 通ずつ描いて見る
     ind = f"1\\. 段\n\n  1-A: 字下げ\n  {img}/a.png\n\n1-B: 字下げなし\n{img}/b.png\n"
     pg.evaluate(SHOW, ind)
