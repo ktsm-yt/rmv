@@ -1,6 +1,6 @@
 // 実験 A: 固定シェル (index.html) + AI 断片 (state/latest.html, state/history/) を配る最小サーバ。Bun 専用、依存なし。
 // ponytail: 127.0.0.1 固定・認証なし。上限 = 単一ユーザのローカル実験。他の端末からは tailscale serve 等の中継 + RMV_ORIGINS で開く (docs/config.md)。他人に見せる段階で認証を足す。
-import { appendFile, lstat, readdir, realpath, rename, stat, truncate } from "node:fs/promises";
+import { appendFile, lstat, mkdir, readdir, realpath, rename, stat, truncate, unlink } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { extname, normalize } from "node:path";
 import { homedir } from "node:os";
@@ -354,7 +354,47 @@ async function inReplies(p: string): Promise<boolean> {
 }
 const FILE_EXT = new Set("png jpg jpeg gif webp svg mp4 mov webm m4a mp3 wav html htm pdf txt json".split(" "));
 const FILE_TYPE: Record<string, string> = { svg: "image/svg+xml", txt: TEXT["content-type"], mov: "video/quicktime" };
-async function file(p: string | null): Promise<Response> {
+// thumb=1: 右下の一覧用の縮小版 (短い辺 400px の png。スマホの 2 列の枠 約 386 画素でも引き伸ばさない)。原寸を小さい枠に出すと、↑↓ で一覧を作り直すたびに WKWebView が画像を展開し直して止まる (item 299)。
+// 守りは原寸と同じ (下の file() で全部通った後にだけ作る・返す)。縮小版がまだ無い・縮めない (400px 以下・1 億画素超)・作れなかった物は原寸を返す。
+// 縮小版は作り終えるのを待たずに裏で作る (1 度に 1 つ)。待つと縮小版を待つ画像の取得がブラウザの同じ相手への接続を埋め、返事の本文の取得が最大 3 秒待たされた
+// ponytail: 置き場は足すだけで消さない (上限 = 一覧に出た画像の数。手元のデータで 102 枚・7.8MB)。溜まったら mtime の古い物から消す口を足す
+const THUMB = `${STATE}/thumb`, THUMB_EDGE = 400, THUMB_MAX_PX = 1e8, THUMB_EXT = new Set(["png", "jpg", "jpeg", "webp"]);
+const THUMB_SIPS = process.env.RMV_THUMB_SIPS || SIPS; // テストの差し替え口 (失敗・時間切れを起こす偽の sips)
+const noThumb = new Set<string>(), thumbMaking = new Set<string>();
+let thumbLine: Promise<unknown> = Promise.resolve();
+async function sipsOut(args: string[], what: string, real: string): Promise<string | null> {
+  const p = Bun.spawn([THUMB_SIPS, ...args], { stdout: "pipe", stderr: "ignore", timeout: 10_000 });
+  const code = await p.exited; // 時間切れは Bun が止める (exitCode は null か非 0)
+  if (code === 0) return await new Response(p.stdout).text();
+  console.error(`thumb: ${what}に失敗 (${p.signalCode ?? `exit ${code}`}) ${real}`);
+  return null;
+}
+async function makeThumb(real: string, key: string, out: string): Promise<string | null> {
+  const tmp = `${out}.${process.pid}.tmp`;
+  try {
+    const g = await sipsOut(["-g", "pixelWidth", "-g", "pixelHeight", real], "縦横を測るの", real);
+    const w = Number(g?.match(/pixelWidth: (\d+)/)?.[1]), h = Number(g?.match(/pixelHeight: (\d+)/)?.[1]);
+    if (!w || !h) { if (g !== null) console.error(`thumb: 縦横が読めない ${real}`); return null; }
+    if (Math.min(w, h) <= THUMB_EDGE || w * h > THUMB_MAX_PX) { noThumb.add(key); return null; }
+    await mkdir(THUMB, { recursive: true });
+    if ((await sipsOut(["-s", "format", "png", w < h ? "--resampleWidth" : "--resampleHeight", String(THUMB_EDGE), real, "--out", tmp], "縮めるの", real)) === null) return null;
+    if (!((await stat(tmp).catch(() => null))?.size)) { console.error(`thumb: 縮小版が空 ${real}`); return null; }
+    await rename(tmp, out);
+    return out;
+  } finally { await unlink(tmp).catch(() => {}); }
+}
+// 作り済みならそのパス。無ければ裏で作り始めて (作っている途中なら何もせず) null を返す
+async function thumbOf(real: string): Promise<string | null> {
+  const st = await stat(real).catch(() => null);
+  if (!st) return null;
+  const key = `${new Bun.CryptoHasher("sha1").update(real).digest("hex")}-${st.mtimeMs}-${st.size}`, out = `${THUMB}/${key}.png`;
+  if (await Bun.file(out).exists()) return out;
+  if (noThumb.has(key) || thumbMaking.has(key)) return null;
+  thumbMaking.add(key);
+  thumbLine = thumbLine.then(() => makeThumb(real, key, out)).catch(() => null).finally(() => thumbMaking.delete(key));
+  return null;
+}
+async function file(p: string | null, thumb = false): Promise<Response> {
   if (!p) return new Response("missing p", { status: 400 });
   const path = normalize(p);
   if (p.split("/").includes("..") || !FILE_ROOTS.some((r) => path.startsWith(r))) return new Response("forbidden path", { status: 403 });
@@ -365,6 +405,8 @@ async function file(p: string | null): Promise<Response> {
   if (!real || !REAL_ROOTS.some((r) => real.startsWith(r))) return new Response("not found", { status: 404 });
   const f = Bun.file(real); // 確かめた本当のパスを開く。型と CSP は今までどおり頼まれたパスの名前で決める
   if (!(await f.exists())) return new Response("not found", { status: 404 });
+  const t = thumb && THUMB_EXT.has(ext) ? await thumbOf(real) : null;
+  if (t) return new Response(Bun.file(t), { headers: { "content-type": "image/png", "cache-control": "no-store" } });
   const headers: Record<string, string> = { "content-type": FILE_TYPE[ext] ?? Bun.file(path).type, "cache-control": "no-store" };
   // 生成 html は別 origin 扱いの sandbox で開く: 同一 origin だとそのページの script から POST /send (端末へのキー入力) を叩ける
   if (ext === "html" || ext === "htm" || ext === "svg") headers["content-security-policy"] = "sandbox allow-scripts";
@@ -1411,7 +1453,7 @@ Bun.serve({
     // GET /keys: 数字キー 1〜0 の送る文 (既定は index.html の KEYS_DEFAULT) を手元で上書きする ({"6": "/cf down"})。state/ は公開しないので個人のコマンドを書ける
     // config.json に keys があればそれだけを返す (keys.json とキーごとに混ぜない: "" と models の意味が 2 つのファイルで分かれるため)。無ければ今どおり state/keys.json
     if (pathname === "/keys") { if (CONFIG.keys) return Response.json(CONFIG.keys); const f = Bun.file(`${STATE}/keys.json`); return (await f.exists()) ? new Response(f, { headers: { "content-type": "application/json" } }) : Response.json({}); }
-    if (pathname === "/file") return file(searchParams.get("p"));
+    if (pathname === "/file") return file(searchParams.get("p"), searchParams.get("thumb") === "1");
     const m = pathname.match(/^\/history\/(.+)$/);
     if (m && NAME.test(m[1])) {
       const codexPane = codexPaneFromName(m[1]);

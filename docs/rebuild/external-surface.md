@@ -145,7 +145,7 @@ README.md と docs/config.md に書いてある物だけ。
 | 知らせ | 頼んだ会話は、item を作った Bot の会話に最初に届いた依頼の最後の 1 行 `頼んだ会話: <会話の ID>` で決まる | config.md『Bot の判断待ちと完了を出す』 |
 | Codex | `RMV_CODEX_PANE_BACKENDS` の JSON の形 (`/history` のファイル名 → `{url, tokenEnv}`)、`RMV_CODEX_PANE_REPLIES` (ファイル名 → rollout のパス) | config.md『Codex の返事を…』 |
 
-文書に無く、コードにだけある環境変数: `RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_GHOSTEX_STATUS_DIR` `RMV_MONO_FONT` `RMV_LIVE_TTL_MS` `RMV_ORCA_WAIT_MS` `RMV_NOTICE_TTL_MS` `RMV_WT_TTL_MS` `RMV_ENTER_WAIT_MS` `RMV_ORCA_BIN` `RMV_ORCA_BOTS_DIR` `RMV_PS_BIN` `RMV_OPEN_BIN` `RMV_OSASCRIPT_BIN` `RMV_PBCOPY_BIN` `RMV_PBPASTE_BIN` (試験の差し替え口)、`RMV_MAX_FOOTPRINT_MB` `RMV_RESTART_ON_CHANGE` (launchd の起動スクリプトが既定を入れる)、旧名 `RMX_*` の写し (core.ts:2)。
+文書に無く、コードにだけある環境変数: `RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_GHOSTEX_STATUS_DIR` `RMV_MONO_FONT` `RMV_LIVE_TTL_MS` `RMV_ORCA_WAIT_MS` `RMV_NOTICE_TTL_MS` `RMV_WT_TTL_MS` `RMV_ENTER_WAIT_MS` `RMV_ORCA_BIN` `RMV_ORCA_BOTS_DIR` `RMV_PS_BIN` `RMV_OPEN_BIN` `RMV_OSASCRIPT_BIN` `RMV_PBCOPY_BIN` `RMV_PBPASTE_BIN` `RMV_THUMB_SIPS` (試験の差し替え口)、`RMV_MAX_FOOTPRINT_MB` `RMV_RESTART_ON_CHANGE` (launchd の起動スクリプトが既定を入れる)、旧名 `RMX_*` の写し (core.ts:2)。
 
 `settings.local.example.json` について:
 - README.md・docs/config.md には名前が無い (`rg 'settings\.local\.example|example\.json' README.md docs/` の当たりは docs/dev-notes.md:15 の 1 件だけ)。
