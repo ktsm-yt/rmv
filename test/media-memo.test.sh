@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 右下の図と画像の一覧: 送り先を替えるたびに返事を取り直して図を描き直すと Float が止まった (item 298)。
 # 2 回目に開いた会話は図を描かず返事も取り直さない / 新しい返事が来たらその 1 本だけ取る / 続けて押して通り過ぎた会話の図は描かない
+# 一覧の画像は縮小版 (thumb=1) を頼み、押して開く全画面は原寸 (item 299)
 # 実行: bash rmv/test/media-memo.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<旧版> で FAIL = negative control
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -78,6 +79,12 @@ with sync_playwright() as p:
     try: pg2.wait_for_function("cmedia.querySelectorAll('img').length === 1", timeout=8000); ok = True
     except Exception: ok = False
     check("mermaid が届かない時も、図のある会話の画像の一覧は出る", ok, pg2.evaluate("cmedia.innerHTML")[:200])
+    # 一覧の画像は縮小版 (thumb=1)、押して開く全画面は原寸 (item 299)
+    src = pg2.evaluate("cmedia.querySelector('img')?.getAttribute('src') ?? ''")
+    pg2.click("#cmedia button.mt")
+    try: pg2.wait_for_selector("#mmzoom svg image", timeout=5000); zsrc = pg2.evaluate("document.querySelector('#mmzoom svg image').getAttribute('href')")
+    except Exception: zsrc = None
+    check("一覧の画像は縮小版を頼み、全画面は同じパスの原寸を開く", src.endswith("&thumb=1") and (zsrc or "").endswith(src.removesuffix("&thumb=1")) and "thumb" not in zsrc, [src, zsrc])
     b.close()
 print("PASS" if fail == 0 else f"{fail} FAIL")
 sys.exit(1 if fail else 0)

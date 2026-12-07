@@ -326,7 +326,7 @@ function zoomGallery(i) {
   if (zoomSet[zoomAt].tagName !== "IMG") return openZoom(zoomSet[zoomAt]); // mermaid 図
   const im = new Image();
   im.onload = () => zoomSet && zoomImage(im); // 読み込みの間に閉じた (× ・戻る) なら開き直さない
-  im.src = zoomSet[zoomAt].src;
+  im.src = zoomSet[zoomAt].dataset.full || zoomSet[zoomAt].src; // 右下の一覧の img は縮小版なので原寸 (data-full) を開く
 }
 const closeZoom = () => { zoom.hidden = true; zoom.querySelector("svg")?.remove(); zoomSet = null; };
 // スマホ用の ◀ ✕ ▶: ◀ ▶ はギャラリー (zoomSet) の時だけ、端では薄くして押せなくする
