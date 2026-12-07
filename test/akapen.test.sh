@@ -409,7 +409,7 @@ printf '{"models": ["sonnet[1m]", "opus[1m]"]}' > "$STATE/keys.json"
 check "keys: models が /keys で返り、ページ側 (renderKeys) が候補の置き換えに読む" "$(curl -s "$BASE/keys" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)["models"]))') $(page | grep -c 'Array.isArray(m.models)')" "sonnet[1m],opus[1m] 1"
 rm -f "$STATE/keys.json"
 check "keys: keys.json 無し → {}" "$(curl -s "$BASE/keys")" "{}"
-check "page: context 使用量は送信欄の見出しの右" "$(curl -s "$BASE/" | grep -c '<span id="cto"></span><button id="cbulb" hidden><time></time><b>💡</b><span></span></button><span id="cctx"></span></div>')" 1
+check "page: context 使用量は送信欄の見出しの右" "$(curl -s "$BASE/" | grep -c '<span id="cto"></span><span id="cctx"></span></div>')" 1
 check "send: 別 Origin → 403" "$(post "https://evil.example" "$(body "$WITH" x)")" 403
 check "send: 別ポートの 127.0.0.1 → 403" "$(post "http://127.0.0.1:1" "$(body "$WITH" x)")" 403
 check "send: Origin なし → 403" "$(post - "$(body "$WITH" x)")" 403
