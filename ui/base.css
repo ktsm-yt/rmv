@@ -113,6 +113,9 @@
   html:not(.mob) body.chat-closed #ctoggle.unread { box-shadow: 0 0 0 2px #e5a50a; }
   html:not(.mob) body.chat-closed #ctoggle.perm { box-shadow: 0 0 0 2px #e01b24; color: #e01b24; } /* 許可待ち: 黄色の行の後に置き、両方ある時は赤 (item 277) */
   #tstat button { flex: none; font-size: 11px; padding: 0 8px; line-height: 18px; }
+  #tstat .trow.orca button { border: 1px solid #e01b24; border-radius: 4px; } /* 作業役の『Bot許可』ボタン (item 281): 今の札と同じ赤い枠 */
+  #tstat .trow.orca small { flex: none; font-size: 11px; }
+  #tstat .werr { color: var(--red); padding-left: 9px; overflow-wrap: anywhere; } /* 『Bot許可』を断られた理由 (行のすぐ下に 1 行) */
   #tstat .trow.orca em { flex: none; font-size: 11px; font-style: normal; padding: 0 8px; line-height: 18px; border: 1px solid #e01b24; border-radius: 4px; } /* 作業役の許可待ち: ボタンでなく『Bot許可』の札 (item 263) */
   #cchips .chip i.idle, #tstat i.idle { border: 2px solid var(--line); }
   #cchips .chip i.ng, #tstat i.ng { background: #e5a50a; box-shadow: 0 0 0 3px rgb(229 165 10 / .25); } /* 返事が要る (終了: NG) = 入力待ちと同じ黄の点 */

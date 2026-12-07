@@ -232,7 +232,7 @@ RMV_EXT_ORIGINS=chrome-extension://kgdkanfbaiakfcncpfdllehhenoplheg
 ### herdr / Orca / Rex と組む
 
 - **herdr**: Orca 無しで herdr だけの時も、Orca の端末の中で herdr を使っている時も、herdr の pane で動く Claude が一覧に出て、赤ペン・許可ボタン・新規セッションがその pane に直接届きます。pane が閉じていたり Claude が居なければ、別の pane には送らずエラーにします (`brew install herdr` の端末版の `herdr` コマンドが必要。app 版 (`hc`) では動きません。PATH に無い場所なら `RMV_HERDR_BIN=<パス>` を、hook 用に Claude Code の環境 (`~/.claude/settings.json` の `env` か、claude を起動するシェル) と、常駐の server 用に `state/env` の 2 か所へ書きます。hook 側が無いと返事に pane 名が付かず、server 側が無いと pane へ送れません)。
-- **Orca**: フローティングブラウザに rmv を開き、`cmd+J` で出し入れします。赤ペンと許可ボタンは Orca の端末へ届きます。
+- **Orca**: フローティングブラウザに rmv を開き、`cmd+J` で出し入れします。赤ペンと許可ボタンは Orca の端末へ届きます。Orca の作業役 (Orca の Bot が渡した Worker) の許可待ちは、Orca の設定『Let coordinators approve worker permission prompts』を ON にすると、行の『Bot許可』ボタンで通せます。
 - **Rex**: Rex (端末アプリ) の中で動く Claude も一覧に出て、赤ペン・札・入力欄から送れます。許可ボタン・モデルの切り替え・外部ツールからの送りは Rex の会話では使えません。
 - 細かい挙動 (pane ごとの一覧・題名・生死の取り方) は [docs/config.md](docs/config.md) にあります。
 
