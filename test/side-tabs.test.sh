@@ -511,6 +511,22 @@ with sync_playwright() as p:
     while log().count("send-text wS:p3") == k0 and time.time() - t0 < 8: time.sleep(0.2)
     pg.wait_for_timeout(800)  # 2 回目が来ないのも見る。打った文の次の行は偽 herdr の次の呼び出し (引用の後に何も続かない)
     check("字が空・札ありで送ると、引用 2 行だけが 1 回届く", len(sides) == 1 and re.fullmatch(r"【サイドで聞く】10:04 の返事の 1\n「[^\n]+」", sides[0]) is not None and log().count("send-text wS:p3") == k0 + 1 and re.search("send-text wS:p3 " + re.escape(sides[0]) + r"\n([a-z]+ |$)", log()) is not None, (sides, log().count("send-text wS:p3") - k0))
+    # rmv-2kz 案 A: 札と欄の書きかけは同じタブの読み直しで戻る (💬 のタブを押すと出る)。送った後に読み直すと札は戻らない
+    def reload4():  # 読み直すと一番新しい返事・メインのタブに戻るので、10:04 の返事へ移って 10:04 の枝のタブを押す
+        pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_timeout(1500)
+        if "返事 4" not in pg.evaluate("document.querySelector('#reply').innerText"): go(pg, "返事 4")
+        n4 = next(x["n"] for x in branches() if x["reply"].startswith("20261129-100400"))
+        pg.locator(f"#stabs button[data-n='{n4}']").click(); pg.wait_for_timeout(800)
+        return pg.evaluate("[(() => { const c = document.querySelector('#spanel .sq'); return c.hidden ? '' : c.innerText; })(), document.querySelector('#spanel textarea').value]")
+    pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
+    ask(pg, "1"); pg.wait_for_timeout(800); pg.keyboard.type("読み直す前の書きかけ")
+    got = reload4()
+    check("読み直した後に 💬 のタブを押すと、札と欄の書きかけが戻る", got[0].startswith("10:04 の返事の 1 「") and got[1] == "読み直す前の書きかけ", got)
+    pg.locator("#spanel .si button").click()
+    check("戻った札と書きかけで送ると、引用 2 行と字が届く", waitlog("」\n読み直す前の書きかけ"))
+    pg.wait_for_timeout(800)
+    got = reload4()
+    check("送った後に読み直すと、札も書きかけも戻らない", got == ["", ""], got)
     # ＋ で 10:03・10:02・10:01 のサイド → 5 本
     for i in (3, 2, 1):
         go(pg, f"返事 {i}"); pg.locator("#stabs .add").click()
