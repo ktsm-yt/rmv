@@ -50,7 +50,7 @@
 | 7 | `/ext/*` | OPTIONS | 事前確認に 204 (`allow-methods: POST`) | rmp の拡張機能 | Origin が `EXT_ORIGINS` | あり | server.ts:1114-1119 |
 | 8 | `/ext/deliver` | POST | 本文 `{sid, ticket}` だけ。端末へ `/rmp <ticket>` + Enter を打つ。Codex の会話は `codex queue` に積む。200 `{ok, via}` (`via` = `herdr`/`orca`/`codex`)。他の `/ext/*`・他の method は 404 | rmp の拡張機能 (`{}` を送って 400 が返るかで opt-in を探る) | Origin が `EXT_ORIGINS`。本文のキーは sid・ticket だけ | あり | server.ts:1120, extDeliver() server.ts:602 |
 | 9 | `/peer/<name>/reply` | POST | 汎用の口の相手の返事を state/history に書く | 汎用の口の相手 | 合言葉 (`x-rmv-token` = `tokenEnv` の値)。Origin は見ない (中継越しも受ける) | あり | server.ts:1128-1129, peerReply() peer-generic.ts:54 |
-| 10 | `/send` | POST | 本文・画像を送る (端末 / Codex / Bot / 窓口役の仮の行 / 汎用の口の相手) | 画面 (赤ペン・チャット欄・数字キー) | Origin。`name` は `NAME`、画像は state/paste/ の名前だけ | あり | server.ts:1130, send() server.ts:488 |
+| 10 | `/send` | POST | 本文・画像を送る (端末 / Codex / Bot / 窓口役の仮の行 / 汎用の口の相手) | 画面 (赤ペン・チャット欄・数字キー・サイドの『Hand off Main』) | Origin。`name` は `NAME`、画像は state/paste/ の名前だけ | あり | server.ts:1130, send() server.ts:488 |
 | 11 | `/notice/seen` | POST | 知らせを開いた印を state/notice-seen.json に残す | 画面 | Origin | あり | server.ts:1133, noticeSeenPost() peer-orca-bot.ts:162 |
 | 12 | `/dbg` | POST | 幅の値を state/dbg.jsonl に 1 行 (`#dbg` 付きで開いた時) | 画面 | Origin、4000 字まで | なし | server.ts:1134, dbg() server.ts:478 |
 | 13 | `/switch` | POST | `/model <v>` か `/effort <v>` を打つ | 画面 (送信欄のプルダウン) | Origin、値の正規表現 | あり | server.ts:1135, switchTo() server.ts:661 |
