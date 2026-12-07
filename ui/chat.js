@@ -285,7 +285,7 @@ tstat.addEventListener("click", async (ev) => {
   }
   tstatHtml = null; renderTstat(tstatList);
 });
-// 作業役の『Bot許可』: 札の ID をそのまま送る。押した直後は行ごと薄くし、断り・時間切れ・通信の失敗は元に戻して理由を行の下と #cmsg に出す (item 281)
+// 作業役の『Bot許可』: 札の ID をそのまま送る。押した直後は行ごと薄くし、断り・時間切れ・通信の失敗は元に戻して理由を行の下に出す (item 281)
 // server の待ちは最大 20 秒 (読む 5 + 5、approve 10) なので、画面は 30 秒で切る (server より先に切らない)
 async function approveWorker(b) {
   const { workerApprove: session, dispatch: dispatchId, approval: approvalId } = b.dataset, key = approveKey(session, approvalId);
