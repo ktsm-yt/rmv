@@ -226,11 +226,14 @@ async function poll() {
   try {
     const hr = await fetch("/history", { cache: "no-store", headers: { "x-rmv-notices": "1" } });
     // index.html が更新されたら読み直す (サーバー再起動では開いたままの画面は変わらない、2026-09-29 実害)。赤ペンの下書き中は消さない
+    // 下書きは中身 (ピン・ひとこと・写真) のある物だけ数える (Esc で外した後・返事をクリックしただけの空の入れ物で止まっていた、rmv-y1t)。
+    // 下書きで見送った時は覚えている版を進めない: 送り終えた・消した後の次の確かめで読み直す (進めると次に部品が変わるまで読み直さなかった)
     const page = hr.headers.get("x-rmv-page");
     if (page) {
       const savedChat = [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim());
-      if (pageVer && page !== pageVer && !drafts.size && !savedChat && !busy()) return location.reload();
-      pageVer = page;
+      const held = [...drafts.keys()].some(hasDraft) || savedChat;
+      if (pageVer && page !== pageVer && !held && !busy()) return location.reload();
+      if (!held) pageVer = page;
     }
     liveState = hr.headers.get("x-rmv-live");
     document.getElementById("liveerr").hidden = liveState !== "unknown"; // herdr・Orca の一覧が取れない (入っていない・止まっている) と画面で気づけるように
