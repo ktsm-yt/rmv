@@ -706,16 +706,18 @@ with sync_playwright() as p:
         check("P6 空のサイドの欄の ⌘+Enter は、どの pane にも送らない", sent_p("wS:p1") == a0 and sent_p("wS:p2") == s0 and pg.evaluate(TABS).split("|")[0] == m0, (sent_p("wS:p1") - a0, sent_p("wS:p2") - s0))
     blk("P6", p6)
     def p7():  # P7: 送るのが遅い間に書き換えた札は残り、同じ札を二重に送らない
-        pg.evaluate("(() => { const f = window.__f = window.fetch; window.fetch = (u, o) => String(u).includes('/side/send') ? new Promise((r) => setTimeout(r, 1500)).then(() => f(u, o)) : f(u, o); })()")
+        # /side/send は試験が放すまで止める (時間で待たない)。呼ばれた数も数える
+        pg.evaluate("(() => { const f = window.__f = window.fetch; window.__n = 0; window.fetch = (u, o) => String(u).includes('/side/send') ? (window.__n++, new Promise((r) => { window.__rel = r; }).then(() => f(u, o))) : f(u, o); })()")
         row("表 A").click(); pg.wait_for_timeout(200); pg.keyboard.type("元の字"); CH("B").click(); pg.wait_for_timeout(200)
         n0, s0 = len(sides), log().count("send-text wS:p2 ")
-        pg.locator(SB).click(); pg.wait_for_timeout(150)
+        pg.locator(SB).click(); pg.wait_for_function("window.__n === 1", timeout=5000)
         pg.locator(SPIN).first.locator("textarea").fill("書き換えた字")
         pg.locator(SPIN).nth(1).locator("button").click(); pg.wait_for_timeout(100); CH("B").click(); pg.wait_for_timeout(100)  # 外して同じ行・同じ字で作り直す
         dis = pg.locator(SB).is_disabled()
-        pg.locator(STA).click(); pg.keyboard.press("Meta+Enter")
-        pg.wait_for_timeout(2600)
-        check("P7 送っている間は『送信』が押せず、⌘+Enter でも二重に送らない (1 通)", dis and len(sides) == n0 + 1 and log().count("send-text wS:p2 ") == s0 + 1 and "」→ 元の字\n" in sides[-1] + "\n", (dis, sides[n0:], log().count("send-text wS:p2 ") - s0))
+        pg.locator(STA).click(); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(300)
+        calls = pg.evaluate("window.__n"); pg.evaluate("window.__rel()")
+        pg.wait_for_function("!document.querySelector('#spanel .si button').disabled", timeout=5000); pg.wait_for_timeout(800)
+        check("P7 送っている間は『送信』が押せず、⌘+Enter でも二重に送らない (1 通)", dis and calls == 1 and len(sides) == n0 + 1 and log().count("send-text wS:p2 ") == s0 + 1 and "」→ 元の字\n" in sides[-1] + "\n", (dis, sides[n0:], log().count("send-text wS:p2 ") - s0))
         check("P7 書き換えた札と作り直した札は残る", chips() == [[f"{AT} の返事の 表 A", "", "書き換えた字"], [f"{AT} の返事の 決めること-ⅰ", "→ B", ""]], chips())
         pg.evaluate("window.fetch = window.__f")
         unpin_all()
