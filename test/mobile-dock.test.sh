@@ -151,7 +151,8 @@ def more_hist(route): # 会話を 8 つにする (見本は 3 つ): 一番古い
     items += [{**old, "session": f"{n}{n}{n}{n}{n}{n}{n}{n}"[:8] + "-x", "repo": f"more{i}", "cwd": f"/tmp/rmv-fixture/more{i}", "root": f"/tmp/rmv-fixture/more{i}", "name": old["name"]} for i, n in enumerate("dehij")]
     route.fulfill(response=r, body=json.dumps(items))
 def with_notes(route): # Bot の知らせを 20 件足す (判断待ち 4 件・完了 16 件)
-    r = route.fetch(); items = r.json()
+    try: r = route.fetch(); items = r.json()
+    except Exception: return # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の page() に例外を持ち越さない
     items += [{"name": f"botitem-u{k}.k.md", "session": f"botitem-u{k}", "bot": "Manager", "repo": "Manager", "head": f"見本の知らせ {k} の題はこのくらいの長さで折り返す", "ts": "2026-11-13T03:00:00+09:00", "live": False, "terminal": False, "agent": None, "perm": None, "asking": None, "notice": {"kind": "ask" if k < 4 else "done", "seen": k > 1, "session": None}} for k in range(20)]
     route.fulfill(response=r, body=json.dumps(items))
 def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None, more=False, notes=False):
