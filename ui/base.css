@@ -157,8 +157,12 @@
   #cbulb > b { flex: none; font-weight: normal; }
   #cbulb > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #chead:has(> #cbulb:not([hidden])) > #cto { flex: 1 1 auto; } /* 基準 0 のままだと名前の方が 0 幅に潰れる */
-  html.wide #chead:has(> #cbulb:not([hidden])) > #cto { flex: 0 0 auto; max-width: calc(100% - 124px); } /* 広い幅: 名前は縮めない (1px 未満でも縮むと『…』で字が落ちる)。長い名前だけ、三角と『時刻 💡 出だしの頭』の分 (約 90px) を残して省略する */
-  #chead:has(> #cbulb:not([hidden])) > #cctx { display: none; } /* 点いている間は文脈量が場所を譲る (広い幅でも。残すと長い名前の時に 💡 が押し出される) */
+  /* 広い幅・開いた欄: 場所が足りない時に縮む順は ① 出だし (最後は『時刻 💡』だけ) → ② 名前 → 文脈量は縮めない (警告の色を見せる)。
+     出だしは幅 0 を基準に余った場所だけへ伸びる (💡 の部品の基準 = 時刻と 💡 の字)。部品は縮めないので 💡 は押し出されない */
+  html.wide body:not(.chat-closed) #chead:has(> #cbulb:not([hidden])) > #cto { flex: 0 1 auto; }
+  html.wide body:not(.chat-closed) #cbulb { flex: 1 0 auto; }
+  html.wide body:not(.chat-closed) #cbulb > span { flex: 1 1 0; width: 0; }
+  html:not(.wide) #chead:has(> #cbulb:not([hidden])) > #cctx { display: none; } /* 900px 未満: 点いている間は文脈量が場所を譲る */
   #cattach { display: none; flex: none; order: -1; margin-right: auto; font: inherit; line-height: 1.6; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
   #cattach:disabled { opacity: .35; cursor: default; }
   html.narrow #cattach { display: block; } /* 左端 (送信と反対側) に固定。スマホは貼り付けが無いので写真から選ぶ */
