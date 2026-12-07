@@ -117,6 +117,14 @@ if argv[:2] == ["orchestration", "worker-list"]:
 if argv[:2] == ["terminal", "list"]:
     print('{"ok":true,"result":{"terminals":[]}}')
     sys.exit(0)
+if argv[:2] == ["bot", "chats"]:  # chats.json が無い = 読めない
+    with (directory / "chats.log").open("a") as f:
+        f.write(json.dumps(argv) + "\n")
+    chats = directory / "chats.json"
+    if not chats.exists():
+        sys.exit(1)
+    print(chats.read_text())
+    sys.exit(0)
 with (directory / "calls.jsonl").open("a") as f:
     f.write(json.dumps({"argv": argv, "stdin": sys.stdin.read() if argv[-2:] == ["--body-file", "-"] else "", "orca_env": sorted(k for k in __import__("os").environ if k.startswith("ORCA_"))}) + "\n")
 mode = directory / "mode"
@@ -318,6 +326,58 @@ with sync_playwright() as p:
             assert response[0] == 504 and "届いたか不明" in response[1], response
             assert len(records()) == before + 2, records()
             print("ok   /send: 終了コード 1 は 502、30 秒の時間切れは 504。再送しない", flush=True)
+
+            # Look around の回 (Orca が読むだけにする会話) の返事の行は、その Bot の Home の会話へ回す (item 295)
+            mode.unlink()
+            look_chat = "1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b"
+            home_chat = "2c3d4e5f-6071-4829-9bac-1d2e3f4a5b6c"
+            look = hist / "20261122T000000001-look-bot.md"
+            look.write_text("Look around の返事", encoding="utf-8")
+            look_meta = {**meta, "name": look.name, "session_title": "Look around", "orca_bot": {**meta["orca_bot"], "chat": look_chat}}
+            write_json(look.with_suffix(".json"), look_meta)
+            listed = lambda *chats: write_json(tmp / "chats.json", {"ok": True, "result": {"chats": [{"id": c, "title": t, "home": h, "closed": False, "lastActivityAt": 1} for c, t, h in chats]}})
+            listed((chat, "作業の会話", False), (home_chat, "Home", True))
+            chats_log = tmp / "chats.log"
+            asked = lambda: chats_log.read_text().count("\n") if chats_log.exists() else 0
+            note = f"(この文は Manager の会話『Look around』の返事への返事です。その会話は読むだけなので Home に送りました。元の返事: {hist}/{look.name})"
+            home_args = [*args[:5], home_chat, *args[6:]]
+            def send_look(text, **options):
+                return http("/send", {"name": look.name, "text": text, **options})
+            response = send_look("A")
+            assert response[0] == 200 and json.loads(response[1]).get("home") is True, response
+            assert records()[-1] == {"argv": [*home_args, "--subject=A", *B], "stdin": f"A\n{note}{S}", "orca_env": []}, records()[-1]
+            response = send_look("", images=[str(attachment)])
+            assert response[0] == 200, response
+            assert records()[-1] == {"argv": [*home_args, "--subject=画像", *B], "stdin": f"{note}\n{attachment}{S}", "orca_env": []}, records()[-1]
+            audit = json.loads((state / "send.jsonl").read_text().splitlines()[-1])
+            assert {k: audit.get(k) for k in ("name", "chat", "home", "from")} == {"name": look.name, "chat": home_chat, "home": True, "from": look_chat}, audit
+            print("ok   /send: Look around の返事の行は Home の会話へ、元の文・案内の 1 行・結びの順で送る", flush=True)
+
+            def plain(why):  # 今までどおり行の会話へ送る (案内の 1 行なし、home の印なし)
+                response = send_look("A")
+                assert response[0] == 200 and "home" not in json.loads(response[1]), (why, response)
+                assert records()[-1] == {"argv": [*args[:5], look_meta["orca_bot"]["chat"], *args[6:], "--subject=A", *B], "stdin": S[1:], "orca_env": []}, (why, records()[-1])
+                assert "home" not in json.loads((state / "send.jsonl").read_text().splitlines()[-1]), why
+            listed((look_chat, "Look around", False), (home_chat, "Home", True))
+            plain("行の会話が一覧にある")
+            listed((chat, "作業の会話", False), (home_chat, "Home", False))
+            plain("一覧に Home が無い")
+            listed()
+            plain("一覧が空")
+            (tmp / "chats.json").unlink()
+            plain("一覧が読めない")
+            listed((chat, "作業の会話", False), (home_chat, "Home", True))
+            n = asked()
+            write_json(look.with_suffix(".json"), {**look_meta, "session_title": "留守中の見回り"})
+            plain("題が Look around でない")
+            assert asked() == n, "題が違う行で一覧を読んだ"
+            write_json(look.with_suffix(".json"), {**look_meta, "orca_bot": {**look_meta["orca_bot"], "chat": "invalid"}})
+            before = len(records())
+            response = send_look("A")
+            assert response[0] == 409 and len(records()) == before and asked() == n, response
+            look.unlink()
+            look.with_suffix(".json").unlink()
+            print("ok   /send: 題・一覧の有無・Home の有無・一覧が読めないのどれかが欠けたら今までどおり。宛先が UUID でなければ 409", flush=True)
         except BaseException:
             log.seek(0)
             print(log.read(), file=sys.stderr)
