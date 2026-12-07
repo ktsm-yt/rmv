@@ -142,7 +142,7 @@ function renderChat() {
     : (isMobileUA ? mobRow : row)(e);
   // 許可待ちはプロジェクトの絞り込みと 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
   const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
-  // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。普段は 1 行に畳み、押すと出す (noteRows)
+  // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。普段は 1 行に畳み、押すと出す。列では判断待ち 3 件までは畳まない (noteRows)
   const notes = shownNotes().sort((x, y) => (x.notice.kind !== "ask") - (y.notice.kind !== "ask") || tsOf(y) - tsOf(x));
   document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen)); // 右の列を畳んでいても気づけるように
   document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
@@ -194,15 +194,20 @@ document.addEventListener("visibilitychange", onVis); onVis(); // 裏のタブ�
 const ago = (t) => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return m > 60 ? `${Math.floor(m / 60)} 時間` : `${m} 分`; }; // 最後の出力からの経過
 const askText = (e) => e.asking.waiting ? "待機中" : "依頼: " + e.asking.prompt.replace(/\s+/g, " ").slice(0, 60); // 返事待ちの依頼の 1 行 (起動直後で依頼が無ければ『待機中』)
 const bgSum = (bg) => [...bg.reduce((m, t) => m.set(t.type, (m.get(t.type) ?? 0) + 1), new Map()).entries()].map(([k, n]) => `${k} ${n}`).join(" "); // 裏で走っている物を種類ごとに数える ("shell 1 subagent 1")
-// 知らせの行。どの幅も普段は全部を『▼ Bot の知らせ N 件』の 1 行に畳み、押すと開く・もう一度押すと畳む。読み込み直すと畳んだ形に戻る (noteMore は持ち越さない)
+// 知らせの行。普段は『▼ Bot の知らせ N 件』の 1 行に畳み、押すと開く・もう一度押すと畳む。読み込み直すと畳んだ形に戻る (noteMore は持ち越さない)
 // スマホの 1 列から始めた (返事の下 1/3 を取っていた、2026-11-27 user)。PC と 2 列も揃えた (3 件 +『ほか』が画像の一覧まで食い込んでいた、2026-12-07 user「普段は隠しておいたほうがうれしい」、item 283)
-// 畳んだ行は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので知らせの先頭、スマホの 1 列は下の帯に付くので最後
-// 列は畳んだ行に未読の判断待ちの数を出す (1 列は帯の『待ち N』で知らせるので、行は今のまま)
+// 畳んだ行は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので外に出した判断待ちのすぐ下 (無ければ知らせの先頭)、スマホの 1 列は下の帯に付くので最後
+// 列は判断待ちを ASK_OUT 件まで畳まずに畳んだ行の上へ出す (2026-12-07 user「判断待ちが2つ3つあるんだったら、判断待ちの分は表示してもいいかもね。畳まずに」、item 292)。
+// 未読・既読を問わない: 判断待ちは答えると item が動いて行が消える (peer-orca-bot.ts loadNotices は needs_you だけ取る) ので、残っている物は待ち。
+// 外に出し切れずに畳んだ側へ入った判断待ちがあれば、畳んだ行に数を出す。畳む物が無ければ畳んだ行は出さない。1 列は帯の『待ち N』で知らせるので今のまま全部を畳む
+const ASK_OUT = 3;
+const oneCol = () => isMobileUA && !document.documentElement.classList.contains("split");
 const noteRows = (notes) => {
   if (!notes.length) return notes;
-  const one = isMobileUA && !document.documentElement.classList.contains("split");
-  const rest = noteMore ? notes : [], more = { name: "botitem-more", rest: notes.length, ask: one ? 0 : notes.filter((e) => e.notice.kind === "ask" && !e.notice.seen).length };
-  return one ? [...rest, more] : [more, ...rest];
+  const one = oneCol(), out = one ? [] : notes.filter((e) => e.notice.kind === "ask").slice(0, ASK_OUT), folded = notes.slice(out.length); // notes は判断待ちが先頭
+  if (!folded.length) return out;
+  const rest = noteMore ? folded : [], more = { name: "botitem-more", rest: folded.length, ask: one ? 0 : folded.filter((e) => e.notice.kind === "ask").length };
+  return one ? [...rest, more] : [...out, more, ...rest];
 };
 const NOTE = { ask: ["ng", "判断待ち"], done: ["ok", "完了"], canceled: ["idle", "取り下げ"] };
 const noteRow = (e) => {

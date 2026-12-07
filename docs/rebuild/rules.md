@@ -62,7 +62,7 @@
 | R-043 | 送り先の 5 枠は、窓口役の Bot の会話が多くても稼働中の端末の chip を押し出さない。窓口役の Bot は会話がいくつあっても Bot ごとに 1 個 (一番新しい会話) | ui/chat.js `renderChat` / docs/dev-notes.md:33 | 画面 | bot-chips.test.sh | なし |
 | R-044 | 窓口役の Bot の札は塗りつぶしの紫 + 🤖 にし、同じ名前の repo の札と見分ける。選んでいる時は紫のまま外に黒の輪 | ui/reply.css `.chip.mbot` | 画面 | なし (目で見る: 同じ名前の repo の札と見分けられるかが規則の目的で、色の値を写す試験は CSS を写すだけになる) | なし |
 | R-045 | 狭い幅の進行状況 (送信の下) には、作業中・許可待ち・裏で待ち・作業待ち・返事が要る の端末だけ出し、依頼文は既定で畳む (行を押すと開く) | index.html `#tstat` / ui/base.css `#tstat .trow` | 画面 | end-wait.test.sh | なし |
-| R-046 | どの幅でも、Bot の知らせを全部 1 行に畳み、押すと開き、もう一度押すと畳む。スマホの 1 列では、下の欄を閉じている間と赤ペン中は、その行も出さない (許可待ちの行は残す。未読の数は帯の『待ち N』)。PC と 2 列は畳んだ行に未読の判断待ちの数を出し、開いた時は画面の高さの 30% までで中で送る | ui/chat.js `noteRows` / ui/base.css `#tstat .note.more` / ui/mobile.css `#tstat .note` | 画面 | orca-notice.test.sh / mobile-dock.test.sh | なし |
+| R-046 | Bot の知らせは普段 1 行に畳み、押すと開き、もう一度押すと畳む。スマホの 1 列は全部を畳み、下の欄を閉じている間と赤ペン中は、その行も出さない (許可待ちの行は残す。未読の数は帯の『待ち N』)。PC と 2 列は判断待ちを 3 件まで畳まずに畳んだ行の上へ出し、畳む物が無ければ畳んだ行は出さない。畳んだ側に入った判断待ちの数を畳んだ行に出し、開いた時は知らせ全体を画面の高さの 30% までにして残りを中で送る | ui/chat.js `noteRows` / ui/base.css `#tstat .note.more` / ui/mobile.css `#tstat .note` | 画面 | orca-notice.test.sh / mobile-dock.test.sh | なし |
 | R-047 | 上の帯 (stamp) は herdr の pane 名があれば先頭に出す (Codex の pane・知らせの行は別の並び) | ui/render.js `show` (`#stamp`) / docs/dev-notes.md:8 (`label`) | 画面 | なし (見送り: 試験が重い / 上限、12-05) | akapen.test.sh は `/history` に label が載る所までで、帯に出る所は見ていない |
 | R-048 | 話題が帯に入りきらない時は、帯のすぐ下の行 (`#topic`) に全文を出す。話題が無い時は行も空きも作らない | index.html `#topic` | 画面 | topic-band.test.sh | なし |
 | R-049 | 依頼文の無い返事には、同じ会話の 1 つ前の依頼を薄く出す。同じ pane の次の会話では出さない | ui/render.js `show` / server.ts:150 | 画面 | topic-band.test.sh | なし |
