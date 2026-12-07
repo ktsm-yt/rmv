@@ -1264,7 +1264,7 @@ const findBranch = (s: Side, body: Record<string, unknown>) => {
   const b = typeof body.parent === "string" ? s[body.parent]?.find((x) => x.n === body.n) : undefined;
   return b ?? new Response("その枝は記録に無い", { status: 409 });
 };
-// POST /side/send {parent, n, text}: 枝の pane へ送る。動いている枝にはすぐ打つ (idle は見ない)。起動中・queue に文が残っている間は queue に積む (今も同じ枝が居る時だけ)
+// POST /side/send {parent, n, made?, text}: 枝の pane へ送る。made が枝と違えば 409。動いている枝にはすぐ打つ (idle は見ない)。起動中・queue に文が残っている間は queue に積む (今も同じ枝が居る時だけ)
 async function sideSend(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
@@ -1273,6 +1273,8 @@ async function sideSend(req: Request): Promise<Response> {
   return withSide(async (s) => {
     const b = findBranch(s, body);
     if (b instanceof Response) return b;
+    // made (枝を作った時刻) を付けて来た時は、同じ番号でも作り直した枝なら送らない (古い画面の青い札が、閉じて開き直した別の枝へ行かないように)。無い体は今のまま
+    if (typeof body.made === "string" && body.made !== b.made) return new Response("その枝は閉じて開き直された", { status: 409 });
     return sideDeliver(b, s, body.parent as string, text, false);
   });
 }
