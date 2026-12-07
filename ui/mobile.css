@@ -33,6 +33,11 @@
   html.mob :is(#cbar, #dock) > #chead > #dwait { grid-area: w; font-size: 11px; line-height: 1.2; white-space: nowrap; }
   html.mob :is(#cbar, #dock) > #chead > #dwait::after { content: none; }
   html.mob :is(#cbar, #dock) > #chead > :is(#cctx, #dwait):empty { display: none; }
+  /* 窓口役の Bot が返事を求めている印 (item 296): 帯の 2 段目の左 (文脈量の場所) に『💡出だし…』。時刻は省く (360px で 💡 が先に切れる)。帯の高さを変えない (押す的は帯全体のまま) */
+  html.mob #cbulb { min-width: 0; min-height: 0; }
+  html.mob :is(#cbar, #dock) > #chead > #cbulb { grid-area: c; display: flex; width: auto; max-width: none; margin: 0; padding: 0; font-size: 11px; line-height: 1.2; }
+  html.mob :is(#cbar, #dock) > #chead > #cbulb > time { display: none; }
+  html.mob :is(#cbar, #dock) > #chead:has(> #cbulb:not([hidden])) > #cctx { display: none; }
   html.mob #cbar > #csend { order: 1; margin-left: 0; }
   /* 1 列: 送り先の部品は帯でも送信欄の最下段でも同じ幅・同じ位置 (開いて閉じる間に指を動かさない、2026-11-13 user)。
      最下段の他の部品の幅を決め打ちし (モデル 44 / エフォート 44 / 📎 44 / 送信 56 = 帯の ◀ 44 / ▶ 44 / 空き / ☰ 56 と同じ)、送り先は残り全部を右寄せ。
