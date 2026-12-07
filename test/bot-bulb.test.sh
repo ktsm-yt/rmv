@@ -208,7 +208,8 @@ with sync_playwright() as pw:
             check("PC 広い幅: 💡 の返事の会話を送り先にすると、名前に時刻が入っていれば 💡 の時刻を省く", ("20:12" in g2["ctoText"]) == (g2["time"] == "") and g2["seen"], (g2["ctoText"], g2["time"]))
         if (w, mobile) == (600, False) and not open_:
             # 押すと 🤖 の行と同じ: 送り先がその Bot の一番新しい会話になる。見出しの開閉 (narrow は帯全体で開閉) は動かない
-            pg.locator("#cbulb").click(); pg.wait_for_timeout(800)
+            try: pg.locator("#cbulb").click(timeout=3000); pg.wait_for_timeout(800)
+            except Exception: pass  # 旧版 (💡 が無い) は下の check で落とす
             r = pg.evaluate("({ pin: JSON.parse(localStorage.getItem('rmx.chat.pin') || '{}')[''], closed: document.body.classList.contains('chat-closed'), s: new URL(location).searchParams.get('s'), cto: document.querySelector('#cto').textContent })")
             check("narrow・畳んだ: 💡 を押すと送り先が Usher の一番新しい会話になり、欄は開かない", bool(r["pin"]) and r["pin"] != "term_a" and r["closed"] and r["s"] == r["pin"] and "Usher" in r["cto"], r)
         pg.context.close()
