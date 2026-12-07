@@ -52,10 +52,9 @@
   /* 画像はカード (明るい面 + 角丸 + 薄い枠 + 余白) に載せる */
   :is(#reply, #spanel .a) img { max-width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
   :is(#reply, #spanel .a) .media { margin: 4px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
-  /* 2 つ以上 → 2 列の格子 (幅 < 700px は 1 列)。拡大はクリック */
-  :is(#reply, #spanel .a) .media:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  /* 2 つ以上 → 格子。列の数は選択肢の絵の組 (.pics) と同じ決め方 (1 枚 140px 以上・最大 3 列、幅だけで決まる。item 302)。4 枚ちょうどは 2 列 (下の .rpics と同じ規則)。拡大はクリック */
+  :is(#reply, #spanel .a) .media:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(140px, calc((100% - 20px) / 3)), 1fr)); align-items: start; }
   :is(#reply, #spanel .a) .media:has(> :nth-child(2)) > :is(img, video) { width: 100%; height: auto; object-fit: contain; }
-  :where(html.narrow) :is(#reply, #spanel .a) .media:has(> :nth-child(2)) { grid-template-columns: 1fr; }
   #reply .media img { cursor: zoom-in; }
   :is(#reply, #spanel .a) .media img, :is(#reply, #spanel .a) .media video { max-width: 100%; max-height: 60vh; }
   :is(#reply, #spanel .a) .media video { border-radius: 8px; border: 1px solid var(--line); }
@@ -79,6 +78,18 @@
   :is(#reply, #spanel .a) .pic .media > * + * { margin-top: 6px; }
   :is(#reply, #spanel .a) .pic .nopic { min-height: 80px; display: grid; place-items: center; border: 1.5px dashed var(--line); border-radius: 6px; }
   :is(#reply, #spanel .a) .pic .nopic::before { content: "絵なし"; font-size: 13px; color: var(--muted); }
+  /* 返事の絵の札 (item 302、render.js の rpicsHTML): 『ⅰ 説明』の次の行に絵のパス、が空行なしで 2 つ以上続いた物を横に並べる。列の決め方は .pics と同じ。
+     札の中は説明 → ファイル名 → 絵 (前の形と同じ字の順)。subgrid で説明の行数が違っても絵の上端をそろえる */
+  :is(#reply, #spanel .a) .rpics { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(140px, calc((100% - 20px) / 3)), 1fr)); gap: 8px 10px; margin: 6px 0 12px; }
+  :is(#reply, #spanel .a) .rpic { display: grid; grid-template-rows: subgrid; grid-row: span 3; gap: 4px; padding: 6px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  :is(#reply, #spanel .a) .rpic > * { min-width: 0; }
+  :is(#reply, #spanel .a) .rpic .ln.item { margin-left: 0; font-size: 13px; line-height: 1.45; }
+  :is(#reply, #spanel .a) .rpic .ln:not(.item) { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is(#reply, #spanel .a) .rpic .media { margin: 0; display: block; }
+  :is(#reply, #spanel .a) .rpic .media > :is(img, video) { display: block; width: 100%; height: auto; object-fit: contain; }
+  :is(#reply, #spanel .a) .rpic .media > * + * { margin-top: 6px; }
+  /* 4 枚ちょうどは 2 列 × 2 段 (前・後 × 2 組が『前 後 前 / 後』に割れない)。選択肢の絵の .pics には当てない */
+  :is(#reply, #spanel .a) :is(.media, .rpics):has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @font-face { font-family: "rmv-mono"; src: url(/font/mono) format("truetype"); font-display: swap; }
   :is(#reply, #spanel .a) pre { line-height: 1.25; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; overflow-x: auto; }
   :is(#reply, #spanel .a) pre, :is(#reply, #spanel .a) pre code { font-family: "UDEV Gothic", "HackGen Console", "rmv-mono", ui-monospace, Menlo, monospace; font-size: 14px; } /* 無印 = 半角:全角 1:2。35 版は 3:5 で罫線図がズレる。rmv-mono = Mac のフォントを配る (スマホ用、Mac はローカルが先で取りに行かない) */
