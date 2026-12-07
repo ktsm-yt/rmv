@@ -75,7 +75,8 @@ function decorate(el, paras) {
   if (paras) el.querySelectorAll(".blk").forEach((b) => {
     const a = b.dataset.anchor;
     let paragraph, k = 1;
-    for (const line of b.querySelectorAll(":scope > .body > .ln:not(.item):not(.head), :scope > .body .pic")) {
+    // 返事の絵の札 (.rpic、render.js) の中のファイル名の行も、包む前と同じく数える (錨の無い段の『段落N』を今と同じにする)
+    for (const line of b.querySelectorAll(":scope > .body > .ln:not(.item):not(.head), :scope > .body > .rpics > .rpic > .ln:not(.item), :scope > .body .pic")) {
       // 選択肢の絵の札 (rmv-k7u): 札ごとに錨 <段>-<記号>。札の前の形で段落を 1 つ数えていた所 (data-np、render.js) では数えを進め、組の外の『段落N』を今と同じ名前にする
       if (line.classList.contains("pic")) { if ("np" in line.dataset) { ++k; if (!a) ++n; } paragraph = null; line.dataset.anchor = a ? `${a}-${line.dataset.k}` : line.dataset.k; continue; }
       const prev = line.previousElementSibling;
