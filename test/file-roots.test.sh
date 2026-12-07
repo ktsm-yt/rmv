@@ -76,7 +76,7 @@ trap stop EXIT
 file() { code "$B/file?p=$(enc "$1")"; }
 thumb() { code "$B/file?p=$(enc "$1")&thumb=1"; }
 # thumb=1 の応答の形: png は縦横 (IHDR)、それ以外は content-type
-shape() { local g; g="$(mktemp "$TMP/got.XXXX")"; curl -s "$B/file?p=$(enc "$1")&thumb=1" -o "$g" -w '%{content_type}' > "$g.ct"; python3 -c 'import sys; b = open(sys.argv[1], "rb").read(); print(f"{int.from_bytes(b[16:20], \"big\")}x{int.from_bytes(b[20:24], \"big\")}" if b[:4] == b"\x89PNG" else open(sys.argv[2]).read())' "$g" "$g.ct"; }
+shape() { local g; g="$(mktemp "$TMP/got.XXXX")"; curl -s "$B/file?p=$(enc "$1")&thumb=1" -o "$g" -w '%{content_type}' > "$g.ct"; python3 -c 'import struct, sys; b = open(sys.argv[1], "rb").read(); print("%dx%d" % struct.unpack(">II", b[16:24]) if b[:4] == b"\x89PNG" else open(sys.argv[2]).read())' "$g" "$g.ct"; }
 calls() { grep -c -- "$1.*$2" "$SIPSLOG"; } # calls <-g|--resample> <名前>: 偽の sips が呼ばれた回数
 start
 
