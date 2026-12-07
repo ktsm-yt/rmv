@@ -498,6 +498,19 @@ with sync_playwright() as p:
     pg.locator("#spanel .sq button").click()
     pg.keyboard.type("札なし"); pg.locator("#spanel .si button").click()
     check("× で札を外して送ると、引用は付かない", waitlog("send-text wS:p3 札なし"))  # 引用が付けば文の頭は【サイドで聞く】になる
+    # rmv-60u 案 B: 字が空でも札があれば引用 2 行だけを送る。字も札も無ければ送らない
+    sides = []
+    pg.on("request", lambda r: sides.append(json.loads(r.post_data)["text"]) if r.url.endswith("/side/send") and r.method == "POST" else None)
+    pg.wait_for_timeout(800); k0 = log().count("send-text wS:p3")
+    pg.locator("#spanel textarea").fill(""); pg.locator("#spanel .si button").click(); pg.wait_for_timeout(800)
+    check("字も札も無い時は送らない", sides == [] and log().count("send-text wS:p3") == k0, (sides, k0))
+    pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
+    ask(pg, "1"); pg.wait_for_timeout(800)
+    pg.locator("#spanel .si button").click()
+    t0 = time.time()
+    while log().count("send-text wS:p3") == k0 and time.time() - t0 < 8: time.sleep(0.2)
+    pg.wait_for_timeout(800)  # 2 回目が来ないのも見る。打った文の次の行は偽 herdr の次の呼び出し (引用の後に何も続かない)
+    check("字が空・札ありで送ると、引用 2 行だけが 1 回届く", len(sides) == 1 and re.fullmatch(r"【サイドで聞く】10:04 の返事の 1\n「[^\n]+」", sides[0]) is not None and log().count("send-text wS:p3") == k0 + 1 and re.search("send-text wS:p3 " + re.escape(sides[0]) + r"\n([a-z]+ |$)", log()) is not None, (sides, log().count("send-text wS:p3") - k0))
     # ＋ で 10:03・10:02・10:01 のサイド → 5 本
     for i in (3, 2, 1):
         go(pg, f"返事 {i}"); pg.locator("#stabs .add").click()

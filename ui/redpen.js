@@ -320,8 +320,8 @@ spanel.addEventListener("click", async (ev) => {
 });
 async function sideSend() {
   const typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, sq = sideQuotes.get(key);
-  const text = sq ? sq.text + "\n" + typed : typed; // 札の引用は送る時に頭へ付ける (届く文は 1〜2 行目が引用)
-  if (!typed.trim() || !n || !parent || sideSending) return;
+  const text = sq ? (typed.trim() ? sq.text + "\n" + typed : sq.text) : typed; // 札の引用は送る時に頭へ付ける (届く文は 1〜2 行目が引用)。字が空なら引用 2 行だけ
+  if ((!typed.trim() && !sq) || !n || !parent || sideSending) return; // 字も札も無い時だけ止める
   sideSending = true; renderSide();
   const why = spanel.querySelector(".sw");
   try {
