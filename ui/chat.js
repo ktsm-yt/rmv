@@ -111,7 +111,7 @@ function renderChat() {
   // スマホ: 送り先の一覧は 1 回だけ出す。下の状態行に出していた物は一覧の行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
   const mobRow = (e) => {
     const { st, bg } = e.live ? stOf(e) : { st: "dead" };
-    const sub = (e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + (e.head || "")) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
+    const sub = (e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.approval?.tool || e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + (e.head || "")) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
     const ask = openAsk.has(e.session) && (e.asking?.prompt ?? e.prompt);
     return `${dot(e, st)}<b>${esc(mark(e) + (chipLabels.get(e.session) ?? (e.repo || "?")))}</b>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
   };
@@ -154,6 +154,7 @@ let tstatHtml = null, tstatList = [];
 // 許可ボタンを押した許可待ち (鍵 = session と perm.id) → "sending" / "done"。DOM の外に持つ: 応答の前に描き直されても、押せる『許可』に戻して同じ許可を送り直さない (rmv-b5d)
 // "done" は『端末へ 1 を送れた』印で、端末が受け取った印ではない。行は次の一覧の更新で許可待ちが無くなった時に消える。ページを開いている間は戻さない
 const approving = new Map(), approveKey = (session, id) => `${session}\n${id}`;
+const workerErr = new Map(); // 作業役の『Bot許可』を断られた理由 (鍵は approving と同じ、id = Orca の approvalId)。行の下に 1 行出し、次に押すか行が消えたら消す (item 281)
 const openAsk = new Set(); // 依頼文を開いている端末 (再描画しても開いたまま)
 // 端末の状態 1 語: perm 許可待ち / busy 作業中 / wait 入力待ち / idle 静か / bg 裏で待ち / hold 作業待ち (裏で走っている物なし) / ok 閉じてよい / ng 返事が要る。下の一覧と上の chip の時刻色で共用 (2026-10-25 user: 上でも稼働中を見分けたい)
 function stOf(e) {
@@ -222,6 +223,7 @@ function onNote(ev) {
 }
 function renderTstat(list) {
   tstatList = list;
+  const errShown = new Set();
   const rows = list.map((e) => {
     if (e.name.startsWith("botitem-")) return noteRow(e);
     if (e.name.startsWith("botperm-") && e.perm) return `<div class="trow perm bot-perm" title="Orca の ${esc(e.bot)} の会話を開いて許可する"><i class="perm"></i><span>${esc(e.bot)} が許可待ち: ${esc(e.perm.tool)} ${esc(e.perm.detail)}</span></div>`;
@@ -231,11 +233,23 @@ function renderTstat(list) {
     const ask = e.asking?.prompt ?? e.prompt; // 返事待ちの依頼、無ければ最新の返事を引き出した依頼
     // 押した後は行ごと薄くし、ボタンを押せなくする (押せたかが分からなかった、2026-12-01 user「このボタン押したときのUIの反応がない。」)
     const ap = perm && approving.get(approveKey(e.session, perm.id));
-    // Orca の作業役 (perm.orca) は rmv から許可を通せない (Orca に口が無い)。『許可』ボタンを出さず (y も押す相手が無い)、『Bot許可』の札を出す。押す場所が Orca である事は title と /approve の 409 に残す (item 263)
-    if (perm?.orca) return `<div class="trow perm orca" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="Orca の作業役の許可待ち。許可は Orca で押す (rmv からは通せない)"><i class="perm"></i><span>作業役 ${esc(perm.worker || e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><em>Bot許可</em></div>`;
+    // Orca の作業役 (perm.orca) で Orca の知らせがまだ無い・読めない行は、『許可』ボタンを出さず (y も押す相手が無い)、『Bot許可』の札を出す。押す場所が Orca である事は title と /approve の 409 に残す (item 263)
+    if (perm?.orca && !perm.approval) return `<div class="trow perm orca" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="Orca の作業役の許可待ち。許可は Orca で押す (rmv からは通せない)"><i class="perm"></i><span>作業役 ${esc(perm.worker || e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><em>Bot許可</em></div>`;
+    // Orca の知らせが読めた作業役の行 (item 281): 札の ID を data に持たせ /approve-worker で通す。data-approve を付けないので y には拾われない。
+    // 答えた後 (answered) は tool が終わって記録が消えるまで『許可済み』のまま薄くする。人しか押せない許可はボタンにしない
+    if (perm?.orca) {
+      const a = perm.approval, worker = `作業役 ${esc(perm.worker || e.repo || "?")}`, attrs = `data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}"`;
+      if (a.answered) return `<div class="trow perm orca sent" ${attrs} title="Orca の作業役の許可を通した"><i class="perm"></i><span>${worker} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button disabled>許可済み</button></div>`;
+      const what = `${worker} · ${esc(a.tool)} 許可待ち${a.more ? ` · ほか ${a.more} 件` : ""} · ${esc(a.detail)}`;
+      if (a.personOnly) return `<div class="trow perm orca" ${attrs} title="この許可は人しか押せない。PC の Orca で押す"><i class="perm"></i><span>${what}</span><small>人しか押せない · PC の Orca で</small><em>Bot許可</em></div>`;
+      const key = approveKey(e.session, a.approvalId), wap = approving.get(key), err = workerErr.get(key);
+      if (err) errShown.add(key);
+      return `<div class="trow perm orca${wap ? " sent" : ""}" ${attrs} title="Orca の作業役の許可待ち。Bot許可 で通す"><i class="perm"></i><span>${what}</span><button data-worker-approve="${esc(e.session)}" data-dispatch="${esc(a.dispatchId)}" data-approval="${esc(a.approvalId)}"${wap ? ` disabled>${wap === "done" ? "許可済み" : "許可中…"}` : ` title="この許可 1 回だけを Orca で通す">Bot許可`}</button></div>` + (err ? `<div class="werr">${esc(err)}</div>` : "");
+    }
     if (perm) return `<div class="trow perm${ap ? " sent" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="許可待ち"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button data-approve="${esc(e.session)}" data-id="${esc(perm.id)}"${ap ? ` disabled>${ap === "done" ? "許可済み" : "許可中…"}` : ` title="許可する (y)">許可<sup>y</sup>`}</button></div>`;
     return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane ? agentTag(e) : "") + (e.head || ""))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
   });
+  for (const k of workerErr.keys()) if (!errShown.has(k)) workerErr.delete(k); // 行が消えた断りは忘れる
   // 知らせの行は 1 つの箱にまとめる。PC では開いた時の高さの上限をこの箱だけに掛け、後ろの会話の行を上限の中に巻き込まない (item 283)。スマホは display: contents で今までどおり
   const ni = list.findIndex((e) => e.name.startsWith("botitem-")), nn = list.filter((e) => e.name.startsWith("botitem-")).length;
   if (nn) rows.splice(ni, nn, `<div class="notes">${rows.slice(ni, ni + nn).join("")}</div>`);
@@ -247,6 +261,8 @@ function renderTstat(list) {
 }
 tstat.addEventListener("click", async (ev) => {
   if (onNote(ev)) return;
+  const w = ev.target.closest("[data-worker-approve]");
+  if (w) return approveWorker(w); // 行の押下 (送り先の切り替え) は起こさない
   const b = ev.target.closest("[data-approve]");
   if (!b) {
     const r = ev.target.closest("[data-s]");
@@ -274,6 +290,25 @@ tstat.addEventListener("click", async (ev) => {
   }
   tstatHtml = null; renderTstat(tstatList);
 });
+// 作業役の『Bot許可』: 札の ID をそのまま送る。押した直後は行ごと薄くし、断り・時間切れ・通信の失敗は元に戻して理由を行の下に出す (item 281)
+// server の待ちは最大 20 秒 (読む 5 + 5、approve 10) なので、画面は 30 秒で切る (server より先に切らない)
+async function approveWorker(b) {
+  const { workerApprove: session, dispatch: dispatchId, approval: approvalId } = b.dataset, key = approveKey(session, approvalId);
+  if (approving.has(key)) return;
+  approving.set(key, "sending");
+  workerErr.delete(key);
+  tstatHtml = null; renderTstat(tstatList);
+  try {
+    const r = await fetch("/approve-worker", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session, dispatchId, approvalId }), signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error((await r.text()) || String(r.status));
+    approving.set(key, "done");
+  } catch (e) {
+    approving.delete(key);
+    const why = e.name === "TimeoutError" ? "rmv の返事が来ない。Orca で通ったか見て" : e.message ?? String(e);
+    workerErr.set(key, why); // 断りは行のすぐ下の 1 回だけに出す (#cmsg にも書くとスマホで同じ文が 2 回並ぶ)
+  }
+  tstatHtml = null; renderTstat(tstatList);
+}
 cchips.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-s]");
   if (!b) return;
