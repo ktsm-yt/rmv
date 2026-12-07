@@ -150,7 +150,11 @@ def more_hist(route): # 会話を 8 つにする (見本は 3 つ): 一番古い
     r = route.fetch(); items = r.json(); old = items[-1]
     items += [{**old, "session": f"{n}{n}{n}{n}{n}{n}{n}{n}"[:8] + "-x", "repo": f"more{i}", "cwd": f"/tmp/rmv-fixture/more{i}", "root": f"/tmp/rmv-fixture/more{i}", "name": old["name"]} for i, n in enumerate("dehij")]
     route.fulfill(response=r, body=json.dumps(items))
-def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None, more=False):
+def with_notes(route): # Bot の知らせを 20 件足す (判断待ち 4 件・完了 16 件)
+    r = route.fetch(); items = r.json()
+    items += [{"name": f"botitem-u{k}.k.md", "session": f"botitem-u{k}", "bot": "Manager", "repo": "Manager", "head": f"見本の知らせ {k} の題はこのくらいの長さで折り返す", "ts": "2026-11-13T03:00:00+09:00", "live": False, "terminal": False, "agent": None, "perm": None, "asking": None, "notice": {"kind": "ask" if k < 4 else "done", "seen": k > 1, "session": None}} for k in range(20)]
+    route.fulfill(response=r, body=json.dumps(items))
+def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None, more=False, notes=False):
     c = b.new_context(viewport={"width": w, "height": h}, user_agent=ua, has_touch=mobile, is_mobile=mobile, device_scale_factor=2)
     c.add_init_script(LIB + init)
     pg = c.new_page()
@@ -161,6 +165,7 @@ def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None, more
     pg.route(re.compile(r"/media\?"), lambda r: r.fulfill(status=200, body=json.dumps([{"p": "/tmp/rmv-fixture/shot.png", "t": 1}]), content_type="application/json"))
     if dead: pg.route(re.compile(r"/history$"), live_ok)
     if more: pg.route(re.compile(r"/history$"), more_hist)
+    if notes: pg.route(re.compile(r"/history$"), with_notes)
     if start: pg.goto(start)  # 戻る操作の試験: rmv の前のページ
     pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply table') && document.querySelector('#reply pre')", timeout=10000)
@@ -414,13 +419,27 @@ with sync_playwright() as p:
     check("1 列・会話 8 つ: 開いた直後に送り先が 3 件見え、4 件目は切れている。一覧の中だけがスクロールし、返事・送信欄・ページは動かない", g0["n"] >= 4 and g0["full"] == 3 and g0["cut"] and g0["more"] and g1["st"] > 0 and [g1[k] for k in ("main", "chat", "win")] == [g0[k] for k in ("main", "chat", "win")], (g0, g1))
     pg.context.close()
 
+    # ---- 段 3b: 2 列で Bot の知らせ 20 件と画像の一覧がある時も、送信ボタンと入力欄は列の一番下 (item 283)。知らせは 1 行に畳み、開いても画像の一覧は 96px 以上残る
+    SENDB = "(() => { const s = T.r('#csend'), c = T.r('#chat'), m = T.r('#cmedia'), t = T.r('#ctext'); return { send: s, chat: c, media: m, ok: !!s && !!t && s.b <= innerHeight + 0.5 && s.b >= c.b - 8.5 && t.b <= s.t, notes: document.querySelectorAll('#tstat [data-note]').length }; })()"
+    for (w, h, kh) in ((1000, 700, 420), (820, 900, 505)):
+        pg = page(b, w, h, notes=True)
+        pg.wait_for_selector("#tstat [data-more]", timeout=10000); pg.wait_for_timeout(300)
+        g = pg.evaluate(SENDB)
+        check(f"{w}×{h} 知らせ 20 件: 畳んだ 1 行だけ出て、送信は列の一番下", g["ok"] and g["notes"] == 0, g)
+        pg.locator("#tstat [data-more]").tap(); pg.wait_for_timeout(400); g = pg.evaluate(SENDB)
+        check(f"{w}×{h} 知らせ 20 件を開く: 送信は列の一番下のまま" + ("、画像の一覧は 96px 以上残る" if w >= 900 else ""), g["ok"] and g["notes"] == 20 and (w < 900 or (g["media"] and g["media"]["b"] - g["media"]["t"] >= 95.5)), g)
+        if w == 1000: shot(pg, "3b-notes-open")
+        pg.locator("#ctext").focus(); resize(pg, w, kh); pg.wait_for_timeout(400); g = pg.evaluate(SENDB)
+        check(f"{w}×{kh} 知らせを開いたまま入力欄に焦点: 送信ボタンは画面の中で列の一番下", g["ok"] and pg.evaluate("document.documentElement.classList.contains('kbd')"), g)
+        pg.context.close()
+
     # ---- 段 3: 開いた画面は左右 2 列 (820×900 = 実機に近い値、720×860 = 境目ちょうど、1000×700 = 横向き・タブレット)
     for (w, h) in ((720, 860), (820, 900), (1000, 700)):
         pg = page(b, w, h)
         g = pg.evaluate("({ side: T.SIDE(), main: T.r('main'), chat: T.r('#chat'), reply: T.r('#reply').w, ctext: T.inView('#ctext'), send: T.inView('#csend'), proj: T.r('#proj'), over: document.documentElement.scrollWidth - innerWidth, small: T.small(), room: T.selRoom(), ctx: T.inView('#cctx'), wait: document.querySelector('#chat').innerText.includes('待ち 1'), media: T.r('#cmedia'), send2: T.r('#csend') })")
         check(f"{w}×{h}: 左に返事・右に列が並び、送信欄は出たまま (帯は無し、横にはみ出さない)", g["side"] and g["ctext"] and g["send"] and g["proj"] is None and g["over"] <= 0 and g["reply"] >= 340, g)
         check(f"{w}×{h}: 右の列に返事待ちの数と文脈量、モデル・エフォートの名前は切れず、押せる物は 44px 以上", g["wait"] and g["ctx"] and min(g["room"]) >= 20 and not g["small"], g)
-        if w == 1000: check("1000×700: 使った画像の一覧は列の下に残る (幅 900px 以上)", g["media"] and g["media"]["t"] >= g["send2"]["b"] - 1 and g["media"]["b"] <= h + 0.5, g)
+        if w == 1000: check("1000×700: 使った画像の一覧は送信欄の上に残り、送信ボタンは列の一番下 (幅 900px 以上、item 283)", g["media"] and g["media"]["b"] <= g["send2"]["t"] and g["send2"]["b"] >= h - 8.5 and g["send2"]["b"] <= h + 0.5, g)
         else: check(f"{w}×{h}: 幅 900px 未満では画像の一覧は出さない (今までどおり)", g["media"] is None, g)
         if w == 820:
             shot(pg, "3a-open-read")

@@ -126,7 +126,7 @@ function renderChat() {
     : (isMobileUA ? mobRow : row)(e);
   // 許可待ちはプロジェクトの絞り込みと 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
   const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
-  // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。3 件を超えた分は『ほか』を押すと出す (スマホの返事を隠さない)
+  // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。普段は 1 行に畳み、押すと出す (noteRows)
   const notes = shownNotes().sort((x, y) => (x.notice.kind !== "ask") - (y.notice.kind !== "ask") || tsOf(y) - tsOf(x));
   document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen)); // 右の列を畳んでいても気づけるように
   document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
@@ -177,18 +177,19 @@ document.addEventListener("visibilitychange", onVis); onVis(); // 裏のタブ�
 const ago = (t) => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return m > 60 ? `${Math.floor(m / 60)} 時間` : `${m} 分`; }; // 最後の出力からの経過
 const askText = (e) => e.asking.waiting ? "待機中" : "依頼: " + e.asking.prompt.replace(/\s+/g, " ").slice(0, 60); // 返事待ちの依頼の 1 行 (起動直後で依頼が無ければ『待機中』)
 const bgSum = (bg) => [...bg.reduce((m, t) => m.set(t.type, (m.get(t.type) ?? 0) + 1), new Map()).entries()].map(([k, n]) => `${k} ${n}`).join(" "); // 裏で走っている物を種類ごとに数える ("shell 1 subagent 1")
-// 知らせの行。3 件を超えた分は『ほか』に畳む。『ほか』は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので 4 行目、スマホの 1 列は下の帯に付くので最後
-// スマホの 1 列は全部を 1 行に畳み、押すと開く (3 件と『ほか』で返事の下 1/3 を取っていた、2026-11-27 user)
-const NOTE_MAX = 3;
+// 知らせの行。どの幅も普段は全部を『▼ Bot の知らせ N 件』の 1 行に畳み、押すと開く・もう一度押すと畳む。読み込み直すと畳んだ形に戻る (noteMore は持ち越さない)
+// スマホの 1 列から始めた (返事の下 1/3 を取っていた、2026-11-27 user)。PC と 2 列も揃えた (3 件 +『ほか』が画像の一覧まで食い込んでいた、2026-12-07 user「普段は隠しておいたほうがうれしい」、item 283)
+// 畳んだ行は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので知らせの先頭、スマホの 1 列は下の帯に付くので最後
+// 列は畳んだ行に未読の判断待ちの数を出す (1 列は帯の『待ち N』で知らせるので、行は今のまま)
 const noteRows = (notes) => {
-  const one = isMobileUA && !document.documentElement.classList.contains("split"), max = one ? 0 : NOTE_MAX;
-  if (notes.length <= max) return notes;
-  const rest = noteMore ? notes.slice(max) : [], more = { name: "botitem-more", rest: notes.length - max, all: !max };
-  return [...notes.slice(0, max), ...(one ? [...rest, more] : [more, ...rest])];
+  if (!notes.length) return notes;
+  const one = isMobileUA && !document.documentElement.classList.contains("split");
+  const rest = noteMore ? notes : [], more = { name: "botitem-more", rest: notes.length, ask: one ? 0 : notes.filter((e) => e.notice.kind === "ask" && !e.notice.seen).length };
+  return one ? [...rest, more] : [more, ...rest];
 };
 const NOTE = { ask: ["ng", "判断待ち"], done: ["ok", "完了"], canceled: ["idle", "取り下げ"] };
 const noteRow = (e) => {
-  if (e.name === "botitem-more") return `<div class="trow note more" data-more="1"><span>${noteMore ? (e.all ? "▲ 畳む" : "▲ 減らす") : e.all ? `▼ Bot の知らせ ${e.rest} 件` : `▼ ほか ${e.rest} 件`}</span></div>`;
+  if (e.name === "botitem-more") return `<div class="trow note more" data-more="1"><span>${noteMore ? "▲ 畳む" : `▼ Bot の知らせ ${e.rest} 件`}</span>${e.ask ? `<em><i class="ng"></i>判断待ち ${e.ask}</em>` : ""}</div>`;
   const [dot, word] = NOTE[e.notice.kind], on = e.session === SESS;
   const bold = (tag, t) => `<${tag} data-t="${esc(t)}"><b>${esc(t)}</b></${tag}>`;
   return `<div class="trow note${e.notice.seen ? "" : " new"}${on ? " on" : ""}" data-note="${esc(e.session)}" title="${esc(e.bot)} の返事を開く${on ? " / もう一度押すと戻る" : ""}"><i class="${dot}"></i>${bold("span", `${e.bot} ${word}: ${e.head}`)}${bold("time", ago(tsOf(e)))}</div>`;
