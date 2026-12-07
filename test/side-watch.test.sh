@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # サイドの枝の見張り (server 側、rmv-1m6): 届いたか分からない文の案内の字・終わった枝への 💬 は 1 回目で gone と書き 2 回目で新しい枝・
-# 見張りは自分の枝だけを herdr に聞く・動いている枝は 45 秒を過ぎても入力待ちになったら画面を読み直さずに届く、を見る。
+# 見張りは自分の枝だけを herdr に聞く・動いている枝は 45 秒を過ぎても入力待ち (idle・done) になったら画面を読み直さずに届く、を見る。
 # 偽の herdr は side-tabs.test.sh の写し。RMV_SERVER で旧実装に当てる negative control 用
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -141,6 +141,12 @@ setpane "$AP" idle
 for _ in $(seq 40); do [ "$(grep -c "send-text $AP" "$HLOG")" -gt 0 ] && break; sleep 0.2; done
 check "見張り: 入力待ちになったら画面を読み直さずに 1 回届く" "$(grep -c "send-text $AP 作業中の枝への問い" "$HLOG")" 1
 
+# herdr は作業を終えた focus されていない pane (枝は裏の tab) を done と返す: done も入力待ちとして届く
+setpane "$AP" working
+check "POST /side/ask: もう一度作業中の枝へ積む" "$(post /side/ask "$(js $MAIN "done の枝への問い")"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["queued"])' "$TMP/body")" "200 True"
+setpane "$AP" done
+for _ in $(seq 40); do [ "$(grep -c "send-text $AP done の枝への問い" "$HLOG")" -gt 0 ] && break; sleep 0.2; done
+check "見張り: done (作業を終えた裏の枝) になったら画面を読み直さずに 1 回届く" "$(grep -c "send-text $AP done の枝への問い" "$HLOG")" 1
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
 [ "$FAIL" = 0 ] && rm -rf "$TMP" || { echo "log: $TMP/server.log"; tail -20 "$TMP/server.log"; }
 [ "$FAIL" = 0 ]
