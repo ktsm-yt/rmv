@@ -111,6 +111,12 @@
   #tstat .note :is(span, time) { display: grid; } #tstat .note :is(span, time)::after { content: attr(data-t); visibility: hidden; font-weight: 700; }
   #tstat .note b, #tstat .note :is(span, time)::after { grid-area: 1 / 1; min-width: 0; } #tstat .note b { font-weight: inherit; }
   #tstat .note span > b, #tstat .note span::after { white-space: normal; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  /* 畳んだ 1 行 (item 283): 列では右端に未読の判断待ちの数を黄の点と太字で出す。開くと知らせは高さ 30vh までにして中で送り、下の画像の一覧を潰さない。▲ は先頭に貼り付け、送っても同じ所で畳める */
+  #tstat .note.more em { flex: none; display: flex; align-items: center; gap: 6px; font-style: normal; font-weight: 700; color: var(--fg); } #tstat .note.more em i { margin: 0; }
+  #tstat .notes { display: contents; } /* 知らせの行の箱 (chat.js renderTstat)。スマホでは箱が無いのと同じ */
+  html:not(.mob) #tstat .notes { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* PC: 開いた知らせは 30vh までで中で送る。上限は知らせの箱だけで、許可待ちと会話の行は外に残す。行の高さは中身どおり (auto のままだと上限の中で行が潰れて重なる) */
+  html.mob.split #tstat:has([data-note]) { grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* スマホ 2 列: 会話の行は無い (isMobileUA) ので欄ごと上限を掛ける。許可待ちは先頭なので上に残る */
+  :is(html:not(.mob), html.split) #tstat .note.more { position: sticky; top: 0; z-index: 1; background: var(--bg); }
   html:not(.mob) body.chat-closed #ctoggle.unread { box-shadow: 0 0 0 2px #e5a50a; }
   html:not(.mob) body.chat-closed #ctoggle.perm { box-shadow: 0 0 0 2px #e01b24; color: #e01b24; } /* 許可待ち: 黄色の行の後に置き、両方ある時は赤 (item 277) */
   #tstat button { flex: none; font-size: 11px; padding: 0 8px; line-height: 18px; }

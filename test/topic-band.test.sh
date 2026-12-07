@@ -174,7 +174,9 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             # 会話の切り替え: 話題のある返事から移り、戻る
             pg.set_viewport_size({"width": 1280, "height": 800})
             for label, sel, text in (("返事待ち", '#chips [data-s="term_wait"]', "返事待ちの依頼"), ("許可待ち", '#chips [data-s="term_perm"]', "許可待ちの依頼"), ("知らせ", "#tstat .trow.note[data-note]", "見本の知らせ"), ("Codex の pane", '#chips [data-s="codex-pane-wF-pC-term_c"]', "待機中")):
-                go("note2"); a = where(); pg.click(sel); ok = until("(t) => document.getElementById('reply').innerText.includes(t)", text); pg.wait_for_timeout(200)
+                go("note2"); a = where()
+                if label == "知らせ" and not pg.locator(sel).count(): pg.click("#tstat [data-more]") # 知らせは普段 1 行に畳んである (item 283)
+                pg.click(sel); ok = until("(t) => document.getElementById('reply').innerText.includes(t)", text); pg.wait_for_timeout(200)
                 check(f"切り替え: {label}では前の話題が残らない", a == [False, True] and ok and where() == [False, False] and "二案" not in stamp(), (a, ok, where(), stamp()))
             # 同じ返事を見たまま: 幅・拡大・送信済・件数の桁
             go("own"); a = [where()]
