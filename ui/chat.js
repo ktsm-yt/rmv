@@ -88,7 +88,7 @@ async function loadMedia(to) {
   const cards = [...svgs.map(({ svg, t }) => ({ t, html: `<button class="mt mm" title="mermaid 図">${svg}</button>` })), ...list.map(({ p, t }) => {
     const u = "/file?p=" + encodeURIComponent(p), n = esc(p.split("/").pop());
     return { t, html: /\.pdf$/i.test(p) ? `<a class="mt pdf" href="${u}" target="_blank" title="${esc(p)}"><b>PDF</b><span>${n}</span></a>`
-      : `<button class="mt" title="${esc(p)}"><img src="${u}" alt="${n}" loading="lazy"></button>` };
+      : `<button class="mt" title="${esc(p)}"><img src="${u}&thumb=1" data-full="${u}" alt="${n}" loading="lazy"></button>` }; // 一覧は縮小版、全画面は原寸 (item 299)
   })];
   const html = cards.sort((a, b) => b.t - a.t).map((c) => c.html).join("");
   if (html !== mediaHtml) cmedia.innerHTML = mediaHtml = html; // 図も画像も増えない返事が来た時は、一覧を作り直さない (画像を入れ直すと止まる)
