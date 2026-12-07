@@ -1290,6 +1290,23 @@ check "worker: /send は 409 で偽の orca に terminal send が 0 回 (同じ�
 rm -f "$WD/terms"
 wdead
 check "worker: 作業役が居ない時は 30 分を過ぎた記録を出さない (行は稼働中でなく perm なし)" "$(wrow)" "(False, None)"
+# --- item 276: サブエージェントの許可を Orca で Deny すると PostToolUse 等が来ず、本体の Stop (agent_id 違い) でも記録が消えない。SubagentStop (stop-to-fragment.py) で消す ---
+wlive
+sstop() { printf '{"hook_event_name":"SubagentStop","session_id":"sess-1","cwd":"/x","agent_id":"%s","agent_type":"general-purpose","last_assistant_message":"済み"}' "$1" | ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli RMV_STATE_DIR="$WS" python3 "$HOOK"; }
+wrec() { [ -f "$WS/perm/$WH.json" ] && field "$WS/perm/$WH.json" agent_id || echo 無し; }
+wperms() { curl -s "$BW/history" | python3 -c "import json,sys; print(sum(1 for e in json.load(sys.stdin) if e['session']==sys.argv[1] and e['perm']))" "$WH"; } # 作業役の行のうち許可待ちが付いた数 (SubagentStop が返事の行を足すので、先頭の行だけでなく全部を見る)
+PEV_AGENT=sub-a pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
+pev "$WS" Stop Bash '{}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
+check "worker: サブエージェントの許可待ちは本体の Stop では消えない (前提)" "$(wrec)" "sub-a"
+sstop sub-a
+check "worker: そのサブエージェントの SubagentStop で記録が消え、作業役のどの行にも札が出ない" "$(wrec) $(wperms)" "無し 0"
+PEV_AGENT=sub-b pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
+sstop sub-c
+check "worker: 別のサブエージェントの SubagentStop では消さない" "$(wrec)" "sub-b"
+rm -f "$WS/perm/$WH.json"
+pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
+sstop sub-c
+check "worker: 本体 (agent_id なし) の許可待ちはサブエージェントの SubagentStop で消さない" "$(wrec)" "null"
 
 echo "checked $N cases ($FAIL failed)"
 [ "$FAIL" -eq 0 ]
