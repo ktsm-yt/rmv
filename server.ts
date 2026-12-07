@@ -319,12 +319,13 @@ async function inReplies(p: string): Promise<boolean> {
 }
 const FILE_EXT = new Set("png jpg jpeg gif webp svg mp4 mov webm m4a mp3 wav html htm pdf txt json".split(" "));
 const FILE_TYPE: Record<string, string> = { svg: "image/svg+xml", txt: TEXT["content-type"], mov: "video/quicktime" };
-// thumb=1: 右下の一覧用の縮小版 (短い辺 300px の png)。原寸を小さい枠に出すと、↑↓ で一覧を作り直すたびに WKWebView が画像を展開し直して止まる (item 299。原寸 0.74 秒 → 縮小 0.11 秒)。
-// 守りは原寸と同じ (下の file() で全部通った後にだけ作る・返す)。縮めない (300px 以下・1 億画素超) と覚えた物、作れなかった物は原寸を返す。作るのは 1 度に 1 つ
+// thumb=1: 右下の一覧用の縮小版 (短い辺 400px の png。スマホの 2 列の枠 約 386 画素でも引き伸ばさない)。原寸を小さい枠に出すと、↑↓ で一覧を作り直すたびに WKWebView が画像を展開し直して止まる (item 299)。
+// 守りは原寸と同じ (下の file() で全部通った後にだけ作る・返す)。縮小版がまだ無い・縮めない (400px 以下・1 億画素超)・作れなかった物は原寸を返す。
+// 縮小版は作り終えるのを待たずに裏で作る (1 度に 1 つ)。待つと縮小版を待つ画像の取得がブラウザの同じ相手への接続を埋め、返事の本文の取得が最大 3 秒待たされた
 // ponytail: 置き場は足すだけで消さない (上限 = 一覧に出た画像の数。142 枚で 6.6MB)。溜まったら mtime の古い物から消す口を足す
-const THUMB = `${STATE}/thumb`, THUMB_EDGE = 300, THUMB_MAX_PX = 1e8, THUMB_EXT = new Set(["png", "jpg", "jpeg", "webp"]);
+const THUMB = `${STATE}/thumb`, THUMB_EDGE = 400, THUMB_MAX_PX = 1e8, THUMB_EXT = new Set(["png", "jpg", "jpeg", "webp"]);
 const THUMB_SIPS = process.env.RMV_THUMB_SIPS || SIPS; // テストの差し替え口 (失敗・時間切れを起こす偽の sips)
-const noThumb = new Set<string>(), thumbMaking = new Map<string, Promise<string | null>>();
+const noThumb = new Set<string>(), thumbMaking = new Set<string>();
 let thumbLine: Promise<unknown> = Promise.resolve();
 async function sipsOut(args: string[], what: string, real: string): Promise<string | null> {
   const p = Bun.spawn([THUMB_SIPS, ...args], { stdout: "pipe", stderr: "ignore", timeout: 10_000 });
@@ -347,18 +348,16 @@ async function makeThumb(real: string, key: string, out: string): Promise<string
     return out;
   } finally { await unlink(tmp).catch(() => {}); }
 }
+// 作り済みならそのパス。無ければ裏で作り始めて (作っている途中なら何もせず) null を返す
 async function thumbOf(real: string): Promise<string | null> {
   const st = await stat(real).catch(() => null);
   if (!st) return null;
   const key = `${new Bun.CryptoHasher("sha1").update(real).digest("hex")}-${st.mtimeMs}-${st.size}`, out = `${THUMB}/${key}.png`;
   if (await Bun.file(out).exists()) return out;
-  if (noThumb.has(key)) return null;
-  let p = thumbMaking.get(key);
-  if (!p) {
-    p = thumbLine.then(() => makeThumb(real, key, out)).catch(() => null).finally(() => thumbMaking.delete(key));
-    thumbMaking.set(key, p); thumbLine = p;
-  }
-  return p;
+  if (noThumb.has(key) || thumbMaking.has(key)) return null;
+  thumbMaking.add(key);
+  thumbLine = thumbLine.then(() => makeThumb(real, key, out)).catch(() => null).finally(() => thumbMaking.delete(key));
+  return null;
 }
 async function file(p: string | null, thumb = false): Promise<Response> {
   if (!p) return new Response("missing p", { status: 400 });

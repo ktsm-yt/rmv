@@ -5,8 +5,8 @@
 #   (2) /file: 起動し直した後も、右下の一覧に出たパスを /media を取り直さずに出せる
 #   (3) 置き場の外のファイル・置き場の一覧に無い名前は返さない (/file・/history/<name>・返事待ちの記録・ui/・一覧)
 #   (4) /skills: 一覧の会話の cwd の skill だけを出す
-#   (5) /file?thumb=1 (右下の一覧の縮小版、item 299): 短い辺 300px の png を返し、2 回目は sips を呼ばない。守りは原寸と同じ (作る時も作り済みを返す時も)。
-#       縮めない画像 (300px 以下・gif・1 億画素超) と、sips の失敗・時間切れの画像は原寸を返し、失敗・時間切れの画像は次の要求でまた試す。sips は偽物 (呼び出しを記録して本物に渡す) に差し替える
+#   (5) /file?thumb=1 (右下の一覧の縮小版、item 299): 初めは待たずに原寸を返して裏で短い辺 400px の png を作り、作り終えた後は縮小版を返す。2 回目は sips を呼ばない。守りは原寸と同じ (作る時も作り済みを返す時も)。
+#       縮めない画像 (400px 以下・gif・1 億画素超) と、sips の失敗・時間切れの画像は原寸を返し、失敗・時間切れの画像は次の要求でまた試す。sips は偽物 (呼び出しを記録して本物に渡す) に差し替える
 # 実行: bash test/file-roots.test.sh   (bun / curl / python3 / git が要る)。RMV_SERVER=<path> で server.ts を差し替えられる (直す前の版に当てる対照用)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,7 +27,7 @@ echo "<p>page</p>" > "$H/pics/page.html"; ln -s page.html "$H/pics/alias.png"
 # (5) 縮小版を作る本物の画像 (1x1 の png を sips で引き伸ばす)。huge・slow・flaky は偽の sips が縦横の測定で巨大・時間切れ・1 回だけ失敗にする
 python3 -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))' "$TMP/one.png"
 mkdir -p "$H/th"
-sips -z 600 800 "$TMP/one.png" --out "$H/th/wide.png" >/dev/null; sips -s format jpeg -z 900 400 "$TMP/one.png" --out "$H/th/tall.jpg" >/dev/null
+sips -z 600 800 "$TMP/one.png" --out "$H/th/wide.png" >/dev/null; sips -s format jpeg -z 1000 500 "$TMP/one.png" --out "$H/th/tall.jpg" >/dev/null
 sips -z 200 200 "$TMP/one.png" --out "$H/th/small.png" >/dev/null; sips -s format gif -z 600 800 "$TMP/one.png" --out "$H/th/anim.gif" >/dev/null
 for f in huge slow flaky next gone; do cp "$H/th/wide.png" "$H/th/$f.png"; done
 MARK="$TMP/mark"; mkdir -p "$MARK"; SIPSLOG="$TMP/sips.log"; : > "$SIPSLOG"
@@ -78,6 +78,9 @@ thumb() { code "$B/file?p=$(enc "$1")&thumb=1"; }
 # thumb=1 の応答の形: png は縦横 (IHDR)、それ以外は content-type
 shape() { local g; g="$(mktemp "$TMP/got.XXXX")"; curl -s "$B/file?p=$(enc "$1")&thumb=1" -o "$g" -w '%{content_type}' > "$g.ct"; python3 -c 'import struct, sys; b = open(sys.argv[1], "rb").read(); print("%dx%d" % struct.unpack(">II", b[16:24]) if b[:4] == b"\x89PNG" else open(sys.argv[2]).read())' "$g" "$g.ct"; }
 calls() { grep -c -- "$1.*$2" "$SIPSLOG"; } # calls <-g|--resample> <名前>: 偽の sips が呼ばれた回数
+# 裏で作り終えるのを待つ (最大 15 秒): until_shape <パス> <待つ形> / until_calls <-g|--resample> <名前> <回数>
+until_shape() { local w; for _ in $(seq 1 75); do w="$(shape "$1")"; [ "$w" = "$2" ] && break; sleep 0.2; done; echo "$w"; }
+until_calls() { for _ in $(seq 1 75); do [ "$(calls "$1" "$2")" = "$3" ] && break; sleep 0.2; done; calls "$1" "$2"; }
 start
 
 # (1) 出たパスは 200、出ていないパスは 404
@@ -114,35 +117,35 @@ rm "$STATE/history"; mv "$STATE/history.real" "$STATE/history"
 check "(4) 一覧の会話の cwd の skill を出す" "$(curl -s "$B/skills?cwd=$(enc "$TMP/repo-a")" | grep -c 'desc-repo-a')" 1
 check "(4) 一覧に無い cwd の skill は出さない" "$(curl -s "$B/skills?cwd=$(enc "$TMP/repo-b")" | grep -c 'desc-repo-b')" 0
 
-# (5) /file?thumb=1
-check "(5) 横長の png: 短い辺 300 の縮小版" "$(shape "$H/th/wide.png")" 400x300
-check "(5) 縦長の jpg: 短い辺 300 の png" "$(shape "$H/th/tall.jpg")" 300x675
-check "(5) 作り済みを 2 回目に頼む: 縮小版" "$(shape "$H/th/wide.png")" 400x300
-check "(5) 作り済みを 2 回目に頼む: sips を呼ばない" "$(calls -g wide.png)/$(calls --resample wide.png)" 1/1
+# (5) /file?thumb=1。縮小版は裏で作るので、初めて頼んだ時は原寸が返り、作り終えた後に頼むと縮小版が返る
+T0=$SECONDS
+check "(5) 縮小版がまだ無い: 待たずに原寸" "$(shape "$H/th/wide.png") $(( SECONDS - T0 < 2 ))" "800x600 1"
+check "(5) 横長の png: 作り終えたら短い辺 400 の縮小版" "$(until_shape "$H/th/wide.png" 533x400)" 533x400
+shape "$H/th/tall.jpg" >/dev/null
+check "(5) 縦長の jpg: 短い辺 400 の png" "$(until_shape "$H/th/tall.jpg" 400x800)" 400x800
+check "(5) 作り済みを 2 回目に頼む: sips を呼ばない" "$(shape "$H/th/wide.png") $(calls -g wide.png)/$(calls --resample wide.png)" "533x400 1/1"
 check "(5) thumb なしは原寸" "$(curl -s "$B/file?p=$(enc "$H/th/wide.png")" | python3 -c 'import sys; b = sys.stdin.buffer.read(); print(int.from_bytes(b[16:20], "big"))')" 800
-check "(5) 300px 以下は原寸" "$(shape "$H/th/small.png")" 200x200
-check "(5) 300px 以下を 2 回目に頼む: 縦横を測り直さない" "$(shape "$H/th/small.png") $(calls -g small.png)" "200x200 1"
+check "(5) 400px 以下は原寸" "$(shape "$H/th/small.png") $(until_calls -g small.png 1)" "200x200 1"
+check "(5) 400px 以下を 2 回目に頼む: 縦横を測り直さない" "$(shape "$H/th/small.png") $(calls -g small.png)" "200x200 1"
 check "(5) gif は縮めず原寸の gif" "$(shape "$H/th/anim.gif") $(calls '' anim.gif)" "image/gif 0"
-check "(5) 1 億画素超は原寸・縮める sips を呼ばない" "$(shape "$H/th/huge.png") $(calls -g huge.png) $(calls --resample huge.png)" "800x600 1 0"
+check "(5) 1 億画素超は原寸" "$(shape "$H/th/huge.png") $(until_calls -g huge.png 1)" "800x600 1"
+check "(5) 1 億画素超は 2 回目も原寸・縮める sips を呼ばない" "$(shape "$H/th/huge.png") $(calls -g huge.png) $(calls --resample huge.png)" "800x600 1 0"
 touch "$MARK/flaky"
-check "(5) 縦横の測定に失敗: 原寸" "$(shape "$H/th/flaky.png")" 800x600
-check "(5) 失敗した画像は次の要求で縮小版" "$(shape "$H/th/flaky.png") $(calls -g flaky.png)" "400x300 2"
+check "(5) 縦横の測定に 1 回失敗した画像も、次の要求でまた試して縮小版" "$(shape "$H/th/flaky.png") $(until_shape "$H/th/flaky.png" 533x400) $(calls -g flaky.png)" "800x600 533x400 2"
 touch "$MARK/slow"
 T0=$SECONDS
-shape "$H/th/slow.png" > "$TMP/slow1" & SLOW=$!
-sleep 0.5
-check "(5) 時間切れの画像の後ろに並んだ別の画像は縮小版になる" "$(shape "$H/th/next.png")" 400x300
-wait "$SLOW"
-check "(5) 時間切れの画像は 10 秒で原寸" "$(cat "$TMP/slow1") $(( SECONDS - T0 < 20 ))" "800x600 1"
-check "(5) 時間切れの画像は次の要求でまた試し縮小版" "$(shape "$H/th/slow.png") $(calls -g slow.png)" "400x300 2"
+check "(5) 時間切れになる画像も待たずに原寸" "$(shape "$H/th/slow.png") $(shape "$H/th/next.png") $(( SECONDS - T0 < 2 ))" "800x600 800x600 1"
+check "(5) 時間切れの画像の後ろに並んだ別の画像は縮小版になる" "$(until_shape "$H/th/next.png" 533x400) $(( SECONDS - T0 >= 9 ))" "533x400 1"
+check "(5) 時間切れの画像は次の要求でまた試し縮小版" "$(shape "$H/th/slow.png") $(until_shape "$H/th/slow.png" 533x400) $(calls -g slow.png)" "800x600 533x400 2"
 check "(5) 守り: 返事に出ていないパスは thumb でも 404" "$(thumb "$H/th/nowhere.png")" 404
 check "(5) 守り: 置き場の外は thumb でも 403" "$(thumb /etc/x.png)" 403
 check "(5) 守り: symlink の先が置き場の外なら thumb でも 404" "$(thumb "$H/pics/hosts.png")" 404
-check "(5) 一覧に出た gone.png: 縮小版を作る" "$(shape "$H/th/gone.png")" 400x300
+shape "$H/th/gone.png" >/dev/null
+check "(5) 一覧に出た gone.png: 縮小版を作る" "$(until_shape "$H/th/gone.png" 533x400)" 533x400
 stop
 rm "$STATE/history/$N3.md" "$STATE/history/$N3.json"
 start
-check "(5) 起動し直した後も作り済みを返す" "$(shape "$H/th/wide.png") $(calls -g wide.png)" "400x300 1"
+check "(5) 起動し直した後も作り済みを返す" "$(shape "$H/th/wide.png") $(calls -g wide.png)" "533x400 1"
 check "(5) 守り: 返事から消えたパスは、縮小版が残っていても 404" "$(thumb "$H/th/gone.png") $(ls "$STATE/thumb" | grep -c .)" "404 6"
 
 stop; trap - EXIT
