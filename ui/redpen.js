@@ -199,7 +199,7 @@ const SIDE_LABEL = { rm: "メイン", side: (ts) => "💬 " + hhmm(new Date(ts))
 const sideTs = (b) => b.replyTs ?? b.made;
 const sideClose = (parent, n) => sidePost("/side/close", { parent, n }); // タブの × : 押したらすぐ、その枝だけを止める (確かめを足すならここ 1 か所)
 const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel"), sta = spanel.querySelector("textarea");
+const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel"), sta = spanel.querySelector("textarea"), handBtn = spanel.querySelector(".sho button");
 let sideData = null, sideTab = 0, sideFor = null, sideErr = "", sideFit = {}, sideOnNow = false; // sideTab 0 = メイン。sideFor = 最後に読んだ時の表示中の行
 const sidePending = new Map(); // "<親>:<番号>" → この画面から送ったが、まだ返事の記録に出ていない文 (欄に自分の吹き出しとして出しておく。queue にある間は queue の方で出す)
 const sideQuotes = new Map(); // "<親>:<番号>" → 欄の上の引用の札 { text: 送る時に頭へ付ける 1〜2 行目, label: 札の字 }。× で外す。タブを替えても枝ごとに残る
@@ -283,6 +283,7 @@ function renderSide() {
     sm.scrollTop = sm.scrollHeight;
   }
   spanel.querySelector(".si button").disabled = sideSending;
+  handBtn.disabled = sideSending || !sta.value.trim() || !b.reply; // 欄が空なら押せない (本筋の送信欄と同じ)
 }
 stabs.addEventListener("click", async (ev) => {
   const x = ev.target.closest(".x");
@@ -335,6 +336,33 @@ async function sideSend() {
   finally { sideSending = false; }
   sideLoad();
 }
+// 『Hand off Main』: 欄の文とサイドの最後の返事の全文 (切らない) を、枝を起こした本筋の返事の行 (b.reply) へ本筋の送信と同じ /send で送り、メインのタブへ移る。
+// 送り先は curName() でなく b.reply (古い行を表示中でも親そのものへ届く)。返事がまだ無い枝は欄の文だけ。送れなければ移らず、欄の文を残して理由を出す
+const SIDE_HANDOFF = "Hand off Main"; // ボタンの字 (替えるならここ 1 か所)
+const sideHandoffText = (b, typed) => {
+  const last = b.msgs.findLast((m) => (m.body ?? "").trim()); // msgs は古い順
+  return [`【サイドから】(${hhmm(new Date(sideTs(b)))} の返事のサイド)`, typed, ...(last ? [`サイドの最後の返事 (${hhmm(new Date(last.ts))}):`, `「${last.body.trim()}」`] : [])].join("\n");
+};
+handBtn.textContent = SIDE_HANDOFF;
+handBtn.title = "欄の文とサイドの最後の返事を本筋の会話へ送り、メインのタブへ戻る";
+async function sideHandoff() {
+  const typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, b = sideData?.branches.find((x) => x.n === n);
+  if (!typed.trim() || !b?.reply || sideSending) return;
+  sideSending = true; renderSide();
+  const why = spanel.querySelector(".sw");
+  try {
+    const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.reply, text: sideHandoffText(b, typed), focus: false }) });
+    if (r.ok) {
+      sideQuotes.delete(key);
+      if ((sideDrafts.get(key) ?? "") === typed) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; }
+      why.textContent = "";
+      if (sideTab === n) sideTab = 0; // サイドは閉じない
+    } else why.textContent = (await r.text()) || String(r.status); // 送れなかった文は欄に残す
+  } catch (e) { why.textContent = `送れなかった: ${e.message ?? e}`; }
+  finally { sideSending = false; }
+  renderSide();
+}
+handBtn.addEventListener("click", sideHandoff);
 // サイドで聞く文: 1 行目 = どの返事のどこか / 2 行目 = 指した行の全文 / 3 行目 = 選んだ札とひとこと / 📎 = そのピンの写真のパス (1 行 1 枚)
 const sideMessage = (p, k, d) => [`【サイドで聞く】${cur?.ts ? `${hhmm(new Date(cur.ts))} の返事の ` : ""}${p.anchor}`, `「${p.full ?? p.quote}」`, [p.pick, p.comment.trim()].filter(Boolean).join(" "),
   ...d.imgs.filter((i) => i.pin === k && i.path).map((i) => `📎 ${i.path}`)].filter(Boolean).join("\n");
@@ -360,7 +388,7 @@ async function askSide(k) {
 }
 spanel.querySelector(".si button").addEventListener("click", sideSend);
 spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button")) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
-sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); });
+sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); handBtn.disabled = sideSending || !sta.value.trim(); });
 sta.addEventListener("compositionstart", () => { sideComposing = true; });
 sta.addEventListener("compositionend", () => { sideComposing = false; });
 sta.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); ev.stopPropagation(); sideSend(); } }); // 外へ流さない: document の ⌘+Enter は赤ペン欄の送信 (本筋へ送る) を押す

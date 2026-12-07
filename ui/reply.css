@@ -196,6 +196,9 @@
   #spanel .sq[hidden] { display: none; }
   #spanel .sq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #spanel .sq button { font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; padding: 0 4px; }
+  #spanel .sho { display: flex; justify-content: flex-end; } /* 『Hand off Main』は『送信』の真上・右寄せ。枠だけの青で、赤く塗った『送信』と分ける */
+  #spanel .sho button { font: inherit; font-size: 13px; color: var(--link); background: none; border: 1px solid currentColor; border-radius: 6px; padding: 1px 10px; cursor: pointer; }
+  #spanel .sho button:disabled { opacity: .4; cursor: default; }
   #spanel .si { display: flex; gap: 8px; align-items: flex-end; }
   #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
   #spanel .si button { font: inherit; color: #fff; background: var(--red); border: 1px solid var(--red); border-radius: 6px; padding: 2px 10px; cursor: pointer; }

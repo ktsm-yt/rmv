@@ -205,6 +205,7 @@
 | R-176 | 赤ペンの写真は、ピンと全体で合わせて 10 枚まで。11 枚目は断る | index.html:2363 / docs/dev-notes.md:10 | 送信 | pin-attach.test.sh | なし |
 | R-177 | 入力欄で Cmd+Enter (Ctrl+Enter) を押すと送信する。変換中は送らない | index.html:1443 / docs/dev-notes.md:32 | 送信 | codex-chat.test.sh / side-tabs.test.sh | なし |
 | R-178 | Orca・herdr の外で出た返事 (端末も Bot も Codex も無い行) は送れないとし、送信の説明に『コピーして貼って』と出す。server も端末の無い行への送信は 409 | index.html:1793 (`send.title`) / docs/dev-notes.md:32 | 送信 | akapen.test.sh | なし |
+| R-201 | サイドの欄の『Hand off Main』は、欄の文とサイドの最後の返事の全文 (切らない) を、枝を起こした本筋の返事の行 (`reply`) へ `/send` (`focus: false`) で送り、送れたらメインのタブへ移る (サイドは閉じない)。欄が空なら押せない。返事がまだ無い枝は欄の文だけ。送れなければ移らず欄の文を残して理由を出す | ui/redpen.js `sideHandoff` / ui/redpen.js `SIDE_HANDOFF` | 送信 | side-tabs.test.sh | なし |
 
 ## 6. その他
 
