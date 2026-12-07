@@ -53,6 +53,7 @@ const replyCodes = (name) => fetch(`/history/${encodeURIComponent(name)}`).then(
 // 図は返事の本文にしか無いので、同じセッションの本体の返事 (新しい順、直近 30 件) から ```mermaid を拾って描く (同じ図は 1 枚)。
 // 描く前に送り先が替わっていたら (alive が false) 残りは描かずに null を返す
 async function sessionDiagrams(to, alive) {
+  if (!window.mermaid) return []; // CDN の mermaid が届かない時は図だけ無しで、画像の一覧は出す (描けなかった印は覚えない。後で届けば描く)
   const es = all.filter((e) => e.session === to.session && !e.agent).slice(0, 30);
   const codes = await Promise.all(es.map((e) => (/^\d{8}T\d{6}/.test(e.name)
     ? memo(mdMemo, e.name, () => replyCodes(e.name).catch(() => { mdMemo.delete(e.name); return []; })) // 取れなかった分は覚えず、次に取り直す
