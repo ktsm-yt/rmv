@@ -202,8 +202,15 @@ const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "conte
 const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel"), sta = spanel.querySelector("textarea"), handBtn = spanel.querySelector(".sho button");
 let sideData = null, sideTab = 0, sideFor = null, sideErr = "", sideFit = {}, sideOnNow = false; // sideTab 0 = メイン。sideFor = 最後に読んだ時の表示中の行
 const sidePending = new Map(); // "<親>:<番号>" → この画面から送ったが、まだ返事の記録に出ていない文 (欄に自分の吹き出しとして出しておく。queue にある間は queue の方で出す)
-const sideQuotes = new Map(); // "<親>:<番号>" → 欄の上の引用の札 { text: 送る時に頭へ付ける 1〜2 行目, label: 札の字 }。× で外す。タブを替えても枝ごとに残る
-const sideDrafts = new Map(); // "<親>:<番号>" → サイドの欄の書きかけ。タブを替えると入れ替える (引用を入れた欄の字が別の枝へ送られないように)
+// 札と欄の書きかけは sessionStorage にも持つ (同じタブで読み直すと戻る。閉じたタブ・別の端末には残らない)。書き込めない時は画面のメモリだけで動く
+class SessionMap extends Map {
+  constructor(k) { let init = []; try { init = JSON.parse(sessionStorage.getItem(k)) ?? []; } catch {} super(init); this.k = k; }
+  set(a, b) { super.set(a, b); this.save(); return this; }
+  delete(a) { const r = super.delete(a); this.save(); return r; }
+  save() { if (this.k) try { sessionStorage.setItem(this.k, JSON.stringify([...this])); } catch {} } // super(init) の中の set では this.k がまだ無いので書かない
+}
+const sideQuotes = new SessionMap("rmx.side.quotes"); // "<親>:<番号>" → 欄の上の引用の札 { text: 送る時に頭へ付ける 1〜2 行目, label: 札の字 }。× で外す。タブを替えても枝ごとに残る
+const sideDrafts = new SessionMap("rmx.side.drafts"); // "<親>:<番号>" → サイドの欄の書きかけ。タブを替えると入れ替える (引用を入れた欄の字が別の枝へ送られないように)
 let sideShown = null; // 欄に今出している書きかけの "<親>:<番号>"
 const askingPins = new Set(); // 💬 の POST の返事を待っているカード ("<行>\0<ピン>")。待つ間は押せない (二重押しで同じ文を 2 回送らない)
 let sideSending = false; // サイドの欄の送信の返事を待っている (待つ間は送信を押せない)
@@ -216,6 +223,7 @@ async function sideLoad() {
   sideFor = name;
   if (d?.parent !== sideData?.parent) { sideTab = 0; sideErr = ""; } // 別の本筋の会話に移った: タブの列はその会話の枝に入れ替わり、メインから
   sideData = d;
+  if (d) for (const m of [sideQuotes, sideDrafts]) for (const k of [...m.keys()]) if (k.startsWith(d.parent + ":") && !d.branches.some((b) => k === `${d.parent}:${b.n}`)) m.delete(k); // 止めた・消えた枝の札と書きかけは捨てる (番号を使い直しても前の物が出ない)
   if (sideTab && !d?.branches.some((b) => b.n === sideTab)) sideTab = 0;
   renderSide();
 }
