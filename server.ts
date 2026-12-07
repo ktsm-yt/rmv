@@ -322,7 +322,7 @@ const FILE_TYPE: Record<string, string> = { svg: "image/svg+xml", txt: TEXT["con
 // thumb=1: 右下の一覧用の縮小版 (短い辺 400px の png。スマホの 2 列の枠 約 386 画素でも引き伸ばさない)。原寸を小さい枠に出すと、↑↓ で一覧を作り直すたびに WKWebView が画像を展開し直して止まる (item 299)。
 // 守りは原寸と同じ (下の file() で全部通った後にだけ作る・返す)。縮小版がまだ無い・縮めない (400px 以下・1 億画素超)・作れなかった物は原寸を返す。
 // 縮小版は作り終えるのを待たずに裏で作る (1 度に 1 つ)。待つと縮小版を待つ画像の取得がブラウザの同じ相手への接続を埋め、返事の本文の取得が最大 3 秒待たされた
-// ponytail: 置き場は足すだけで消さない (上限 = 一覧に出た画像の数。142 枚で 6.6MB)。溜まったら mtime の古い物から消す口を足す
+// ponytail: 置き場は足すだけで消さない (上限 = 一覧に出た画像の数。手元のデータで 102 枚・7.8MB)。溜まったら mtime の古い物から消す口を足す
 const THUMB = `${STATE}/thumb`, THUMB_EDGE = 400, THUMB_MAX_PX = 1e8, THUMB_EXT = new Set(["png", "jpg", "jpeg", "webp"]);
 const THUMB_SIPS = process.env.RMV_THUMB_SIPS || SIPS; // テストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const noThumb = new Set<string>(), thumbMaking = new Set<string>();
