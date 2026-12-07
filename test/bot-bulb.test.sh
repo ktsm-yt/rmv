@@ -201,7 +201,7 @@ with sync_playwright() as pw:
         if g1["wide"] and g1["closed"]: want = ("", "")
         elif g1["mob"] and not g1["split"]: want = ("", "見回り")
         else: want = ("20:12", "見回り")
-        check(f"{name}: 中身の並び ({'💡 だけ' if want == ('', '') else '💡出だし…' if not want[0] else '時刻 💡 出だし…'})", g1["time"] == want[0] and (want[1] in g1["span"] if want[1] else g1["span"] == ""), (g1["time"], g1["span"]))
+        check(f"{name}: 中身の並び ({'💡 だけ' if want == ('', '') else '💡出だし…' if not want[0] else '時刻 💡 出だし…'}、出だしは頭の『1\\.』を落とす)", g1["time"] == want[0] and (g1["span"].startswith(want[1]) if want[1] else g1["span"] == ""), (g1["time"], g1["span"]))
         b = g1["bulb"]; widths.append(f"{name} ({w}px): 💡の部品 {b and round(b['w'])}px / 名前 {g1['cto'] and round(g1['cto']['w'])}px")
         if (w, mobile) == (1440, False) and open_:
             # 送り先が Usher のその会話で、名前に同じ時刻が入っている時は時刻を省く
@@ -214,6 +214,20 @@ with sync_playwright() as pw:
             except Exception: pass  # 旧版 (💡 が無い) は下の check で落とす
             r = pg.evaluate("({ pin: JSON.parse(localStorage.getItem('rmx.chat.pin') || '{}')[''], closed: document.body.classList.contains('chat-closed'), s: new URL(location).searchParams.get('s'), cto: document.querySelector('#cto').textContent })")
             check("narrow・畳んだ: 💡 を押すと送り先が Usher の一番新しい会話になり、欄は開かない", bool(r["pin"]) and r["pin"] != "term_a" and r["closed"] and r["s"] == r["pin"] and "Usher" in r["cto"], r)
+        pg.context.close()
+    # 広い幅・開いた欄で、文脈量が出ていて名前が長い時 (上限で『…』になる長さを含む) も、💡 と出だしの頭が見える。
+    # 文脈量と名前は、その場で欄に字を入れて作る (Claude の会話・長い repo 名の state を作らずに、同じ並びを作る)
+    LONGJS = """([to, ctx]) => { document.querySelector('#cto').textContent = to; const c = document.querySelector('#cctx'); c.textContent = ctx;
+      const b = document.querySelector('#cbulb'); if (!b) return { wide: document.documentElement.classList.contains('wide'), seen: false, head: 0, time: '', bulb: 0 }; // 旧版 (💡 が無い) は落とす
+      const g = b.querySelector('b').getBoundingClientRect(), hit = document.elementFromPoint(g.left + g.width / 2, g.top + g.height / 2), sp = b.querySelector('span'), tm = b.querySelector('time');
+      return { wide: document.documentElement.classList.contains('wide'), seen: !!hit && b.contains(hit), head: sp.checkVisibility() ? sp.getBoundingClientRect().width : 0, time: tm.checkVisibility() ? tm.textContent : '', bulb: b.getBoundingClientRect().width }; }"""
+    for w in (1440, 1280, 960):
+        pg = page(w, 900, True, False, pin="term_a")
+        flip(pg, True)
+        for to in ("→ 📌 dev-harness 20:03", "→ 📌 a-very-long-repository-name-for-probe 20:03"):
+            r = pg.evaluate(LONGJS, [to, "85k / 200k"])
+            check(f"広い幅・開いた ({w}px)・文脈量あり・名前『{to[4:20]}…』: 時刻・💡・出だしの頭が見える", r["wide"] and r["seen"] and r["time"] == "20:12" and r["head"] >= 12, r)
+            widths.append(f"広い幅・開いた ({w}px)・文脈量あり・名前『{to[4:]}』: 💡の部品 {round(r['bulb'])}px / 出だし {round(r['head'])}px")
         pg.context.close()
     # スマホ 1 列: 360px・『待ち N』が出ている・帯に『送信』(赤ペンのピンを畳んだ) が出ている一番狭い状態と、開いた送信欄の最下段
     pg = page(360, 860, False, True, pin="term_a")

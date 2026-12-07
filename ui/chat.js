@@ -96,7 +96,7 @@ function renderBulb(to, lbl) {
   const t = o.ts ? hhmm(new Date(o.ts)) : "";
   const cto = document.getElementById("cto"); // 名前の時刻が『…』で切れて見えない時は、💡 の側で出す
   cbulb.querySelector("time").textContent = to?.session === o.session && lbl?.includes(t) && cto.scrollWidth <= cto.clientWidth ? "" : t;
-  cbulb.querySelector("span").textContent = o.head || "";
+  cbulb.querySelector("span").textContent = (o.head || "").replace(/^(?:\s*(?:\d+\\?[.)](?=\s)|[#>*•-]+|[🟢🟡🔴🟠🔵⚪⚫]\uFE0F?))+\s*/u, ""); // 頭の番号『1\.』と記号 (色丸・#) は落とす。見たいのは『見回りの…』
   cbulb.title = `${o.bot} ${t} の返事が返事待ち: ${o.head || ""} (押すと開く)`;
 }
 // 押すと、送り先の一覧のその Bot の 🤖 の行を押した時と同じ (その Bot の一番新しい会話を送り先にする)。見出しの開閉には伝えない
