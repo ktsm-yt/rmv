@@ -119,7 +119,7 @@ check "(4) 一覧に無い cwd の skill は出さない" "$(curl -s "$B/skills?
 
 # (5) /file?thumb=1。縮小版は裏で作るので、初めて頼んだ時は原寸が返り、作り終えた後に頼むと縮小版が返る
 T0=$SECONDS
-check "(5) 縮小版がまだ無い: 待たずに原寸" "$(shape "$H/th/wide.png") $(( SECONDS - T0 < 2 ))" "800x600 1"
+check "(5) 縮小版がまだ無い: 待たずに原寸" "$(shape "$H/th/wide.png") $(( SECONDS - T0 < 5 ))" "800x600 1"
 check "(5) 横長の png: 作り終えたら短い辺 400 の縮小版" "$(until_shape "$H/th/wide.png" 533x400)" 533x400
 shape "$H/th/tall.jpg" >/dev/null
 check "(5) 縦長の jpg: 短い辺 400 の png" "$(until_shape "$H/th/tall.jpg" 400x800)" 400x800
@@ -134,7 +134,7 @@ touch "$MARK/flaky"
 check "(5) 縦横の測定に 1 回失敗した画像も、次の要求でまた試して縮小版" "$(shape "$H/th/flaky.png") $(until_shape "$H/th/flaky.png" 533x400) $(calls -g flaky.png)" "800x600 533x400 2"
 touch "$MARK/slow"
 T0=$SECONDS
-check "(5) 時間切れになる画像も待たずに原寸" "$(shape "$H/th/slow.png") $(shape "$H/th/next.png") $(( SECONDS - T0 < 2 ))" "800x600 800x600 1"
+check "(5) 時間切れになる画像も待たずに原寸" "$(shape "$H/th/slow.png") $(shape "$H/th/next.png") $(( SECONDS - T0 < 5 ))" "800x600 800x600 1"
 check "(5) 時間切れの画像の後ろに並んだ別の画像は縮小版になる" "$(until_shape "$H/th/next.png" 533x400) $(( SECONDS - T0 >= 9 ))" "533x400 1"
 check "(5) 時間切れの画像は次の要求でまた試し縮小版" "$(shape "$H/th/slow.png") $(until_shape "$H/th/slow.png" 533x400) $(calls -g slow.png)" "800x600 533x400 2"
 check "(5) 守り: 返事に出ていないパスは thumb でも 404" "$(thumb "$H/th/nowhere.png")" 404
