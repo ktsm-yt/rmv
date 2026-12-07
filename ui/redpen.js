@@ -82,12 +82,13 @@ function decorate(el, paras) {
       const prev = line.previousElementSibling;
       if (paragraph && prev === paragraph) { paragraph.append(line); continue; }
       paragraph = null;
-      // 錨の無い段で絵なしの札のすぐ後 (空行なし) の行は、前の形ではその札の段落の続き: 番号を進めない (札が段落を数えていなければ錨も付けない)
+      // 錨の無い段で絵なしの札のすぐ後 (空行なし) の行は、前の形ではその札の段落の続き: 番号を進めず、その段落の名前を付ける。
+      // 札が段落を数えていない時 (前の札・前の行に空行なしで続く札) も同じ名前にする (錨が無く、その行だけにピンを付けられなかった、rmv-hjc)
       const tail = !a && prev?.matches(".qset") && prev.querySelector(".pic:last-child > .nopic");
       if (tail) {
         paragraph = document.createElement("div");
         paragraph.className = "para";
-        if ("np" in tail.parentElement.dataset) paragraph.dataset.anchor = `段落 ${n}`;
+        paragraph.dataset.anchor = `段落 ${n || ++n}`;
         line.before(paragraph);
         paragraph.append(line);
         continue;
@@ -647,7 +648,7 @@ const noteDraftState = (d) => JSON.stringify([[...d.pins], d.free, d.imgs]);
 document.getElementById("send").onclick = async () => {
   const say = document.getElementById("akmsg");
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
-  if (!canSendNotes() || !d || sendingNotes.has(n)) return;
+  if (!canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (ピンを全部外した後) は送らない。欄が隠れていても Cmd+Enter は #send を押す
   if (!canOf(cur).images && d.imgs.length) { say.textContent = "Codex には画像を送れません。画像を外してから送ってください"; return; }
   const before = noteDraftState(d);
   const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(d), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // ピンの写真は本文のパスの行で送る
