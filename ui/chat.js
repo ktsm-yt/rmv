@@ -179,9 +179,9 @@ document.addEventListener("visibilitychange", onVis); onVis(); // 裏のタブ�
 const ago = (t) => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000)); return m > 60 ? `${Math.floor(m / 60)} 時間` : `${m} 分`; }; // 最後の出力からの経過
 const askText = (e) => e.asking.waiting ? "待機中" : "依頼: " + e.asking.prompt.replace(/\s+/g, " ").slice(0, 60); // 返事待ちの依頼の 1 行 (起動直後で依頼が無ければ『待機中』)
 const bgSum = (bg) => [...bg.reduce((m, t) => m.set(t.type, (m.get(t.type) ?? 0) + 1), new Map()).entries()].map(([k, n]) => `${k} ${n}`).join(" "); // 裏で走っている物を種類ごとに数える ("shell 1 subagent 1")
-// 知らせの行。どの幅も普段は全部を『▼ Bot の知らせ N 件』の 1 行に畳み、押すと開く・もう一度押すと畳む。読み込み直すと畳んだ形に戻る (noteMore は持ち越さない)
+// 知らせの行。普段は『▼ Bot の知らせ N 件』の 1 行に畳み、押すと開く・もう一度押すと畳む。読み込み直すと畳んだ形に戻る (noteMore は持ち越さない)
 // スマホの 1 列から始めた (返事の下 1/3 を取っていた、2026-11-27 user)。PC と 2 列も揃えた (3 件 +『ほか』が画像の一覧まで食い込んでいた、2026-12-07 user「普段は隠しておいたほうがうれしい」、item 283)
-// 畳んだ行は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので知らせの先頭、スマホの 1 列は下の帯に付くので最後
+// 畳んだ行は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので外に出した判断待ちのすぐ下 (無ければ知らせの先頭)、スマホの 1 列は下の帯に付くので最後
 // 列は判断待ちを ASK_OUT 件まで畳まずに畳んだ行の上へ出す (2026-12-07 user「判断待ちが2つ3つあるんだったら、判断待ちの分は表示してもいいかもね。畳まずに」、item 292)。
 // 未読・既読を問わない: 判断待ちは答えると item が動いて行が消える (peer-orca-bot.ts loadNotices は needs_you だけ取る) ので、残っている物は待ち。
 // 外に出し切れずに畳んだ側へ入った判断待ちがあれば、畳んだ行に数を出す。畳む物が無ければ畳んだ行は出さない。1 列は帯の『待ち N』で知らせるので今のまま全部を畳む
@@ -256,10 +256,8 @@ function renderTstat(list) {
   });
   for (const k of workerErr.keys()) if (!errShown.has(k)) workerErr.delete(k); // 行が消えた断りは忘れる
   // 知らせの行は 1 つの箱にまとめる。PC では開いた時の高さの上限をこの箱だけに掛け、後ろの会話の行を上限の中に巻き込まない (item 283)。スマホは display: contents で今までどおり
-  // 畳んだ行と開いた残りは中の箱 (.fold) に入れ、PC ではそこだけを送る。列で外に出した判断待ち (畳んだ行の上) は送らずに残し、sticky の畳んだ行の下に隠れない (item 292)
-  const ni = list.findIndex((e) => e.name.startsWith("botitem-")), nn = list.filter((e) => e.name.startsWith("botitem-")).length, nf = list.findIndex((e) => e.name === "botitem-more" || oneCol() && e.name.startsWith("botitem-"));
-  if (nf >= 0) rows.splice(nf, ni + nn - nf, `<div class="fold">${rows.slice(nf, ni + nn).join("")}</div>`);
-  if (nn) rows.splice(ni, nf >= 0 ? nf - ni + 1 : nn, `<div class="notes">${rows.slice(ni, nf >= 0 ? nf + 1 : ni + nn).join("")}</div>`);
+  const ni = list.findIndex((e) => e.name.startsWith("botitem-")), nn = list.filter((e) => e.name.startsWith("botitem-")).length;
+  if (nn) rows.splice(ni, nn, `<div class="notes">${rows.slice(ni, ni + nn).join("")}</div>`);
   const html = rows.join("");
   if (html === tstatHtml) return; // chip と同じ: 同じ内容なら書き直さない
   tstatHtml = html;
