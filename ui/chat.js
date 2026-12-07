@@ -292,17 +292,14 @@ async function approveWorker(b) {
   approving.set(key, "sending");
   workerErr.delete(key);
   tstatHtml = null; renderTstat(tstatList);
-  const say = document.getElementById("cmsg");
   try {
     const r = await fetch("/approve-worker", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session, dispatchId, approvalId }), signal: AbortSignal.timeout(30000) });
     if (!r.ok) throw new Error((await r.text()) || String(r.status));
     approving.set(key, "done");
-    say.textContent = "";
   } catch (e) {
     approving.delete(key);
     const why = e.name === "TimeoutError" ? "rmv の返事が来ない。Orca で通ったか見て" : e.message ?? String(e);
-    workerErr.set(key, why);
-    say.textContent = why;
+    workerErr.set(key, why); // 断りは行のすぐ下の 1 回だけに出す (#cmsg にも書くとスマホで同じ文が 2 回並ぶ)
   }
   tstatHtml = null; renderTstat(tstatList);
 }
