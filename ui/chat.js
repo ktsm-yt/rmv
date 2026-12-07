@@ -94,7 +94,8 @@ function renderBulb(to, lbl) {
   cbulb.dataset.s = o?.session ?? "";
   if (!o) return;
   const t = o.ts ? hhmm(new Date(o.ts)) : "";
-  cbulb.querySelector("time").textContent = to?.session === o.session && lbl?.includes(t) ? "" : t;
+  const cto = document.getElementById("cto"); // 名前の時刻が『…』で切れて見えない時は、💡 の側で出す
+  cbulb.querySelector("time").textContent = to?.session === o.session && lbl?.includes(t) && cto.scrollWidth <= cto.clientWidth ? "" : t;
   cbulb.querySelector("span").textContent = o.head || "";
   cbulb.title = `${o.bot} ${t} の返事が返事待ち: ${o.head || ""} (押すと開く)`;
 }

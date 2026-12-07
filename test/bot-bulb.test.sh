@@ -145,7 +145,7 @@ GEO = """() => { const r = (s) => { const e = document.querySelector(s); if (!e 
   const bulb = document.querySelector('#cbulb'), glyph = bulb?.querySelector('b'), g = glyph && glyph.checkVisibility() ? glyph.getBoundingClientRect() : null;
   const hit = g ? document.elementFromPoint(g.left + g.width / 2, g.top + g.height / 2) : null;
   const cto = document.querySelector('#cto');
-  return { bulb: r('#cbulb'), seen: !!(hit && bulb.contains(hit)), toggle: r('#ctoggle'), cto: r('#cto'), ctoScroll: cto?.scrollWidth ?? 0, ctoText: cto?.textContent ?? '', chead: r('#chead'), chat: r('#chat'), dock: r('#dock'),
+  return { bulb: r('#cbulb'), seen: !!(hit && bulb.contains(hit)), toggle: r('#ctoggle'), cto: r('#cto'), ctoScroll: cto?.scrollWidth ?? 0, ctoCut: !!cto && cto.checkVisibility() && (() => { const x = document.createRange(); x.selectNodeContents(cto); const b = cto.getBoundingClientRect(), cs = getComputedStyle(cto); return x.getBoundingClientRect().width > b.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + 0.01; })(), ctoText: cto?.textContent ?? '', chead: r('#chead'), chat: r('#chat'), dock: r('#dock'),
     time: bulb?.querySelector('time')?.checkVisibility() ? bulb.querySelector('time').textContent : '', span: bulb?.querySelector('span')?.checkVisibility() ? bulb.querySelector('span').textContent : '',
     closed: document.body.classList.contains('chat-closed'), wide: document.documentElement.classList.contains('wide'), narrow: document.documentElement.classList.contains('narrow'),
     mob: document.documentElement.classList.contains('mob'), split: document.documentElement.classList.contains('split'), dsend: document.body.classList.contains('dsend'), wait: document.querySelector('#dwait')?.innerText ?? '' }; }"""
@@ -172,6 +172,7 @@ with sync_playwright() as pw:
         return pg.evaluate(GEO)
     # 配置: (名前, 幅, 高さ, 開く, スマホ, 確かめる状態)
     cases = [("PC 広い幅・開いた", 1440, 900, True, False, lambda g: g["wide"] and not g["closed"]),
+             ("PC 広い幅・開いた・狭め", 1280, 760, True, False, lambda g: g["wide"] and not g["closed"]),
              ("PC 広い幅・畳んだ (32px の列)", 1440, 900, False, False, lambda g: g["wide"] and g["closed"]),
              ("PC 中くらいの幅・開いた", 800, 900, True, False, lambda g: not g["wide"] and not g["narrow"] and not g["closed"]),
              ("PC 中くらいの幅・畳んだ", 800, 900, False, False, lambda g: not g["wide"] and not g["narrow"] and g["closed"]),
@@ -195,6 +196,7 @@ with sync_playwright() as pw:
         check(f"{name}: 点く前と後で、三角・名前の左端が 1px 以内、見出し・欄の高さが " + ("列の中で 💡 の分だけ伸びる (欄の高さは同じ)" if g1["wide"] and g1["closed"] else "💡 の 1 行分 (19px 以内) だけ伸びる" if mid_closed else "1px 以内"),
               near(g0["toggle"], g1["toggle"], "l") and near(g0["toggle"], g1["toggle"], "t") and (g0["cto"] is None or near(g0["cto"], g1["cto"], "l")) and ok_h and (g0["dock"] is None or near(g0["dock"], g1["dock"], "h")),
               {k: (g0[k], g1[k]) for k in ("toggle", "cto", "chead", "chat", "dock")})
+        check(f"{name}: 点く前に収まっていた名前は、点いても『…』で切れない", g0["cto"] is None or g0["ctoCut"] or not g1["ctoCut"], (g0["cto"], g1["cto"], g1["ctoScroll"]))
         check(f"{name}: 名前が潰れない", g0["cto"] is None or (g1["cto"] and g1["cto"]["w"] + 1 >= min(g1["ctoScroll"], g0["cto"]["w"])), (g0["cto"], g1["cto"], g1["ctoScroll"]))
         if g1["wide"] and g1["closed"]: want = ("", "")
         elif g1["mob"] and not g1["split"]: want = ("", "見回り")

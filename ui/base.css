@@ -157,6 +157,7 @@
   #cbulb > b { flex: none; font-weight: normal; }
   #cbulb > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #chead:has(> #cbulb:not([hidden])) > #cto { flex: 1 1 auto; } /* 基準 0 のままだと名前の方が 0 幅に潰れる */
+  html.wide #chead:has(> #cbulb:not([hidden])) > #cto { flex: 0 0 auto; max-width: calc(100% - 96px); } /* 広い幅: 名前は縮めない (1px 未満でも縮むと『…』で字が落ちる)。長い名前だけ、三角と 💡・時刻の分 (約 60px) を残して省略する */
   #cattach { display: none; flex: none; order: -1; margin-right: auto; font: inherit; line-height: 1.6; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
   #cattach:disabled { opacity: .35; cursor: default; }
   html.narrow #cattach { display: block; } /* 左端 (送信と反対側) に固定。スマホは貼り付けが無いので写真から選ぶ */
