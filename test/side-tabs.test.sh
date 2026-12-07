@@ -461,10 +461,40 @@ with sync_playwright() as p:
     reply("20261129-110200-side", B, "wS:p2", "| 案 | 内容 | 手軽さ | 効果 | 戻せる | 恒久 | Tier | 理由 |\n|---|---|---|---|---|---|---|---|\n| A | 濃い見出し | ■■■■□ | ■■■■■ | ○ | ○ | S | 暗い背景で読める |\n\n1\\. 見出しの地を濃くする。\n\nⅰ 手間は少ない\n\n**決めること**\nⅰ 見出しの色: A / B (推奨)\n", "表で比べて")
     pg.wait_for_function("document.querySelector('#spanel .sm .tbl')", timeout=6000)
     width(360); pg.wait_for_timeout(300)
-    fit = pg.evaluate("(() => { const t = document.querySelector('#spanel .tbl'), sp = document.getElementById('spanel'); return [t.scrollWidth > t.clientWidth, sp.scrollWidth <= sp.clientWidth, !!document.querySelector('#spanel .a .blk .num'), [...document.querySelectorAll('#spanel .a .choice')].map((c) => c.disabled && c.tabIndex === -1)]; })()")
-    check("サイドの返事は本筋と同じ整形 (表・番号の段・札)、余白 360px で表だけ横に送り欄ははみ出さない", fit[0] and fit[1] and fit[2] and len(fit[3]) == 2 and all(fit[3]), fit)
+    fit = pg.evaluate("(() => { const t = document.querySelector('#spanel .tbl'), sp = document.getElementById('spanel'); return [t.scrollWidth > t.clientWidth, sp.scrollWidth <= sp.clientWidth, !!document.querySelector('#spanel .a .blk .num'), [...document.querySelectorAll('#spanel .a .choice')].map((c) => !c.disabled && getComputedStyle(c).pointerEvents !== 'none'), [...document.querySelectorAll('#spanel .a .addc')].map((c) => getComputedStyle(c).display)]; })()")
+    check("サイドの返事は本筋と同じ整形 (表・番号の段・札)、余白 360px で表だけ横に送り欄ははみ出さない。札は押せて『＋ ひとこと』は出ない (item 259)", fit[0] and fit[1] and fit[2] and len(fit[3]) == 2 and all(fit[3]) and fit[4] == ["none"], fit)
     if shots: pg.screenshot(path=f"{shots}/side-format-360.png")
     width(560)
+    # サイドの返事の札 (item 259): 押すと欄の末尾に本筋の赤ペンと同じ形の 1 行が入る。送らない。同じ問いは置き換え、同じ札で外す。印は欄の字から決める
+    SV = lambda: pg.locator("#spanel textarea").input_value()
+    SON = "[...document.querySelectorAll('#spanel .a .choice.on')].map((c) => c.dataset.c).join()"
+    CH = lambda c: pg.locator(f'#spanel .a .choice[data-c="{c}"]')
+    LB = "決めること-ⅰ「ⅰ 見出しの色: A / B (推奨)」→ B"
+    pg.locator("#spanel textarea").fill("先に書いた字")
+    if shots: pg.screenshot(path=f"{shots}/chip-wide-0.png")
+    s0 = log().count("send-text wS:p2 ")
+    CH("B").click(); pg.wait_for_timeout(200)
+    check("サイドの札: 押すと欄の末尾に『決めること-ⅰ「問い」→ 札の字』が入り、先に書いた字は残る", SV() == "先に書いた字\n" + LB and pg.evaluate(SON) == "B", (SV(), pg.evaluate(SON)))
+    if shots: pg.screenshot(path=f"{shots}/chip-wide-1.png")
+    check("サイドの札: 押しただけでは送らず、焦点も欄へ移さない", log().count("send-text wS:p2 ") == s0 and not pg.evaluate("document.activeElement === document.querySelector('#spanel textarea')"))
+    check("サイドの札: 欄に字が入ると『Hand off Main』が押せる", not pg.locator("#spanel .sho button").is_disabled())
+    CH("A").click(); pg.wait_for_timeout(200)
+    check("サイドの札: 同じ問いで別の札を押すと、その行を置き換える", SV() == "先に書いた字\n" + LB[:-1] + "A" and pg.evaluate(SON) == "A", (SV(), pg.evaluate(SON)))
+    CH("A").click(); pg.wait_for_timeout(200)
+    check("サイドの札: 同じ札をもう一度押すと印が外れ、その行を欄から消す", SV() == "先に書いた字" and pg.evaluate(SON) == "", (SV(), pg.evaluate(SON)))
+    pg.locator("#spanel textarea").fill("先に書いた字\n" + LB + " にして")
+    check("サイドの札: 欄の行を手で書き換えると印が外れる", pg.evaluate(SON) == "", pg.evaluate(SON))
+    CH("A").click(); pg.wait_for_timeout(200)
+    check("サイドの札: 手で書き換えた行は置き換えず、末尾に新しい行を足す", SV() == "先に書いた字\n" + LB + " にして\n" + LB[:-1] + "A", SV())
+    pg.locator("#spanel textarea").fill("")
+    check("サイドの札: 欄の行を手で消すと印も外れる", pg.evaluate(SON) == "", pg.evaluate(SON))
+    CH("B").click(); pg.wait_for_timeout(200)
+    pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(200); pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
+    check("サイドの札: タブを替えて戻っても欄の字と印が残る", SV() == LB and pg.evaluate(SON) == "B", (SV(), pg.evaluate(SON)))
+    pg.locator("#spanel .si button").click()
+    check("サイドの札: 『送信』で札の行がサイドの枝に届く", waitlog("send-text wS:p2 " + LB), log()[-300:])
+    pg.wait_for_function("document.querySelector('#spanel textarea').value === ''", timeout=5000)
+    check("サイドの札: 送って欄が空になると印も外れる", pg.evaluate(SON) == "", pg.evaluate(SON))
     # Hand off Main (item 258): 欄が空なら押せない。押すと枝を起こした本筋の返事の行へ /send で『欄の文 + 最後の返事の全文』が届き、メインのタブへ移る
     HB = "#spanel .sho button"
     pg.locator("#spanel textarea").fill("")
@@ -478,6 +508,9 @@ with sync_playwright() as p:
     pg.wait_for_function(f"{CUR} === '0'", timeout=5000)
     pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
     check("Hand off Main: 送れたらメインのタブへ移り、サイドは残り、欄は空", pg.evaluate(TABS).count("💬") == 1 and pg.locator("#spanel textarea").input_value() == "", pg.evaluate(TABS))
+    CH("A").click(); pg.wait_for_timeout(200); pg.locator(HB).click()
+    check("サイドの札: 『Hand off Main』で札の行が本筋に届く (item 259)", waitlog("send-text wS:p1 【サイドから】(10:05 の返事のサイド)\n" + LB[:-1] + "A\nサイドの最後の返事 ("), log()[-300:])
+    pg.wait_for_function(f"{CUR} === '0'", timeout=5000)
     # 条件 10・4: 次の返事 (10:04) のカードをひとこと空で 💬 → 新しいサイド。送らず、サイドの欄に引用が入り、そこで送ると届く
     go(pg, "返事 4")
     k0 = log().count("【サイドで聞く】10:04")
@@ -498,6 +531,12 @@ with sync_playwright() as p:
     pg.locator("#spanel .sq button").click()
     pg.keyboard.type("札なし"); pg.locator("#spanel .si button").click()
     check("× で札を外して送ると、引用は付かない", waitlog("send-text wS:p3 札なし"))  # 引用が付けば文の頭は【サイドで聞く】になる
+    # サイドの札 (item 259): 押した字はその枝の欄だけに入る。別の枝 (10:04) の欄には入らない
+    pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300); CH("B").click(); pg.wait_for_timeout(200)
+    pg.locator("#stabs button[data-n='2']").click(); pg.wait_for_timeout(300); other = SV()
+    pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
+    check("サイドの札: 別の枝の欄には入らず、戻ると押した枝の欄に残る", "決めること" not in other and SV() == LB, (other, SV()))
+    pg.locator("#spanel textarea").fill("")
     # ＋ で 10:03・10:02・10:01 のサイド → 5 本
     for i in (3, 2, 1):
         go(pg, f"返事 {i}"); pg.locator("#stabs .add").click()

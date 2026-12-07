@@ -206,6 +206,7 @@
 | R-177 | 入力欄で Cmd+Enter (Ctrl+Enter) を押すと送信する。変換中は送らない | index.html:1443 / docs/dev-notes.md:32 | 送信 | codex-chat.test.sh / side-tabs.test.sh | なし |
 | R-178 | Orca・herdr の外で出た返事 (端末も Bot も Codex も無い行) は送れないとし、送信の説明に『コピーして貼って』と出す。server も端末の無い行への送信は 409 | index.html:1793 (`send.title`) / docs/dev-notes.md:32 | 送信 | akapen.test.sh | なし |
 | R-201 | サイドの欄の『Hand off Main』は、欄の文とサイドの最後の返事の全文 (切らない) を、枝を起こした本筋の返事の行 (`reply`) へ `/send` (`focus: false`) で送り、送れたらメインのタブへ移る (サイドは閉じない)。欄が空なら押せない。返事がまだ無い枝は欄の文だけ。送れなければ移らず欄の文を残して理由を出す | ui/redpen.js `sideHandoff` / ui/redpen.js `SIDE_HANDOFF` | 送信 | side-tabs.test.sh | なし |
+| R-202 | サイドの返事の『決めること』の札 (絵の組の頭の写しを含む) は押すとその枝の欄の末尾に、本筋の赤ペンと同じ形の 1 行『決めること-ⅰ「問い…」→ 札の字』を足し、送らない・焦点を移さない。同じ問いの行が欄にあれば置き換え、同じ札をもう一度押すと消す。手で書き換えた行は置き換えず末尾に足す。札の印は欄の字から決める (送って欄が空になれば外れる)。『＋ ひとこと』は出さない。絵の札・表の行は押しても何もしない | ui/redpen.js `sidePickChoice` / ui/redpen.js `sideMarks` / ui/redpen.js `pinLine` | 画面 | side-tabs.test.sh | なし |
 
 ## 6. その他
 

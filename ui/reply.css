@@ -190,8 +190,7 @@
   #spanel .a :is(th, td) { white-space: nowrap; padding: 4px 8px; }
   #spanel .a .blk:not(.nonum) { grid-template-columns: 1.8em 1fr; gap: 0 8px; padding-left: 6px; }
   #spanel .a .num { width: 1.6em; height: 1.6em; font-size: 13px; }
-  #spanel .choice { pointer-events: none; cursor: default; }
-  #spanel .addc { display: none; } /* 『決めること』の札は見せるだけ (サイドの枝に答えを送る口は無い) */
+  #spanel .addc { display: none; } /* サイドの『決めること』の札は押すと欄に字が入る (ひとことは欄に続けて書く) ので『＋ ひとこと』は出さない */
   #spanel .sq { display: flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; padding: 2px 4px 2px 8px; font-size: 13px; color: var(--fg); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 6px; }
   #spanel .sq[hidden] { display: none; }
   #spanel .sq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

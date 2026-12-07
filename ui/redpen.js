@@ -276,14 +276,41 @@ function renderSide() {
     + wait.map((t) => `<div class="q wait">${esc(t)}</div>`).join("")
     + q.map((x) => `<div class="q wait">${esc(x.text)}</div>` + (x.why ? `<p class="why">${esc(x.why)}${x.state === "sending" ? ` <button data-qa="retry" data-id="${esc(x.id)}">もう一度送る</button><button data-qa="drop" data-id="${esc(x.id)}">捨てる</button>` : ""}</p>` : "")).join("")
     + (b.state === "starting" ? `<p class="why">起動中…${q.length ? " 立ち上がったら送る" : ""}</p>` : b.state === "failed" ? `<p class="why">起動に失敗した: ${esc(b.why ?? "")}</p>` : b.state === "gone" ? `<p class="why">止まった: ${esc(b.why ?? "")}</p>` : ""));
-  if (sm.dataset.h !== prev) { // 描き直した時だけ: 札は見せるだけにし (押しても送る先が無い)、図を描き、下端へ
-    sm.querySelectorAll(".a :is(.choice, .addc)").forEach((x) => { x.tabIndex = -1; x.disabled = true; });
+  if (sm.dataset.h !== prev) { // 描き直した時だけ: 『＋ ひとこと』は使わず (札の字は欄に入る)、図を描き、下端へ
+    sm.querySelectorAll(".a .addc").forEach((x) => { x.tabIndex = -1; x.disabled = true; });
     const nodes = sm.querySelectorAll("pre.mermaid:not([data-processed])");
     if (nodes.length) window.mermaid?.run({ nodes }).catch(() => {}); // mermaid は module で後から入る。まだなら字のまま (次に描き直した時に描く)
     sm.scrollTop = sm.scrollHeight;
   }
+  sideMarks();
   spanel.querySelector(".si button").disabled = sideSending;
   handBtn.disabled = sideSending || !sta.value.trim() || !b.reply; // 欄が空なら押せない (本筋の送信欄と同じ)
+}
+// サイドの返事の札 (item 259): 押すとその枝の欄の末尾に、本筋の赤ペンと同じ形の 1 行 (pinLine『決めること-ⅰ「問い…」→ 札の字』) を足す。送りはしない。焦点も移さない (スマホでキーボードを出さない)
+// 同じ問いの行が欄にあれば置き換え、同じ札をもう一度押すと消す。印 (.on) は欄の字から毎回決める (返事の描き直し・手で消した行と食い違わない)。
+// ponytail: 問いは錨と引用の字で見分ける。同じ枝の別の返事に同じ字の問いがあれば、両方が同じ 1 行を指す
+const sideRow = (btn) => { const m = btn.closest("[data-mirror]"); return m ? btn.closest(".a").querySelector(`.ln[data-ch="${m.dataset.mirror}"]`) : btn.closest(".ln[data-ch]"); }; // 絵の組の頭の写しは元の行 (data-ch は返事ごとの番号なので同じ .a の中で引く)
+const sidePicked = (row, lines) => {
+  const head = pinLine(`${row.closest(".blk").dataset.label}-${row.dataset.item}`, cut(textOf(row), 30), "") + "→ ", cs = [...row.querySelectorAll(".choice")].map((c) => c.dataset.c);
+  const i = lines.findIndex((l) => l.startsWith(head) && cs.includes(l.slice(head.length))); // 手で書き換えた行 (札の字のどれでもない) はその問いの行と見ない
+  return { i, pick: i < 0 ? "" : lines[i].slice(head.length), head };
+};
+function sideMarks() {
+  const lines = sta.value.split("\n");
+  spanel.querySelectorAll(".sm .a").forEach((a) => a.querySelectorAll(".ln[data-ch]").forEach((row) => {
+    const { pick } = sidePicked(row, lines);
+    [...row.querySelectorAll(".choice"), ...a.querySelectorAll(`[data-mirror="${row.dataset.ch}"] .choice`)].forEach((c) => { const on = !!pick && c.dataset.c === pick; c.classList.toggle("on", on); c.setAttribute("aria-pressed", String(on)); });
+  }));
+}
+function sidePickChoice(btn) {
+  const row = sideRow(btn), key = sideShown;
+  if (!row || !key) return;
+  const lines = sta.value ? sta.value.split("\n") : [], { i, pick, head } = sidePicked(row, lines), line = head + btn.dataset.c;
+  if (i >= 0) { if (pick === btn.dataset.c) lines.splice(i, 1); else lines[i] = line; }
+  else if (lines.at(-1) === "") lines[lines.length - 1] = line; // 改行で終わる欄は空の行に入れる
+  else lines.push(line);
+  sta.value = lines.join("\n"); sideDrafts.set(key, sta.value);
+  renderSide(); // 印と『Hand off Main』の押せる・押せない
 }
 stabs.addEventListener("click", async (ev) => {
   const x = ev.target.closest(".x");
@@ -316,6 +343,8 @@ spanel.addEventListener("click", async (ev) => {
     spanel.querySelector(".sw").textContent = r.ok ? "" : await r.text();
     return sideLoad();
   }
+  const ch = ev.target.closest(".sm .a .choice");
+  if (ch) return sidePickChoice(ch);
   if (ev.target.closest(".sm")) openPathLink(ev);
 });
 async function sideSend() {
@@ -330,6 +359,7 @@ async function sideSend() {
       sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
       if (sideQuotes.get(key) === sq) sideQuotes.delete(key);
       if ((sideDrafts.get(key) ?? "") === typed) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; } // 送っている間に足した字は残す
+      sideMarks(); // 欄が空になった: 札の印も外す (読み直しを待たない)
       why.textContent = "";
     } else why.textContent = await r.text(); // 送れなかった文は欄に残す
   } catch (e) { why.textContent = `送れなかった: ${e.message ?? e}`; }
@@ -388,7 +418,7 @@ async function askSide(k) {
 }
 spanel.querySelector(".si button").addEventListener("click", sideSend);
 spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button")) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
-sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); handBtn.disabled = sideSending || !sta.value.trim(); });
+sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); handBtn.disabled = sideSending || !sta.value.trim(); sideMarks(); });
 sta.addEventListener("compositionstart", () => { sideComposing = true; });
 sta.addEventListener("compositionend", () => { sideComposing = false; });
 sta.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); ev.stopPropagation(); sideSend(); } }); // 外へ流さない: document の ⌘+Enter は赤ペン欄の送信 (本筋へ送る) を押す
@@ -465,11 +495,13 @@ function renderTray() {
 }
 const refresh = () => { applyMarks(); renderTray(); };
 
+// 赤ペンで送る 1 行『決めること-ⅰ「問い…」→ 札の字 ひとこと』。サイドの返事の札 (sidePickChoice) も同じ形で欄に入れる
+const pinLine = (anchor, quote, say) => `${anchor}「${quote}」${say ? `→ ${say}` : ""}`;
 function message(d) {
   const head = cur?.ts ? `【赤ペン】(${hhmm(new Date(cur.ts))} の返事へ)` : "【赤ペン】";
   // ピンの写真はそのピンの行の直下に 1 行 1 枚のパスで置く (クリップボードの [Image #N] ではどのピンの写真か届かない)
   // 選んだ札の字はひとことの欄に入れず、送る時にひとことの前へ付ける (『→ 札の字 ひとこと』)
-  const pins = [...d.pins].flatMap(([k, p]) => { const say = [p.pick, p.comment.trim()].filter(Boolean).join(" "); return [`${p.anchor}「${p.quote}」${say ? `→ ${say}` : ""}`, ...d.imgs.filter((i) => i.pin === k).map((i) => `  📎 ${i.path}`)]; });
+  const pins = [...d.pins].flatMap(([k, p]) => { const say = [p.pick, p.comment.trim()].filter(Boolean).join(" "); return [pinLine(p.anchor, p.quote, say), ...d.imgs.filter((i) => i.pin === k).map((i) => `  📎 ${i.path}`)]; });
   return [head, ...pins, d.free.trim()].filter(Boolean).join("\n");
 }
 
