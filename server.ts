@@ -507,7 +507,8 @@ async function media(name: string | null): Promise<Response> {
 // ponytail: transcript は末尾 512KB だけ読む。上限 = その範囲に /model・assistant 行がある間 (無ければ settings か null に落ちる)。/effort の行形は /model と同じと仮定 (実機未確認)
 // ctx = {used, limit, pct}: used = 最後の本体 assistant 行 (isSidechain 除く) の usage の input + cache_creation + cache_read (Claude Code の used_percentage と同じく output は入れない。返事 1 つごとの値で、長い turn の間は止まる)。
 // usage.iterations がある行 (advisor を呼んだ手) は top-level が 2 回分の合計になるので、type "message" の最後の 1 つを使う (2026-12-08 実物: 合計 560,874 / 最後の message 281,254)
-// limit = auto-compact の窓 (settings の modelSettings.<model>.autoCompactWindow か autoCompactWindow、無ければ CTX_CEIL) と記録の窓の大きさ (下) の小さい方。pct = state/ctx の used_percentage (Claude Code の下の行の『ctx N%』と同じ値) があればそれ、無ければ used / limit
+// 圧縮 (type "system"・subtype "compact_boundary") の行に compactMetadata.postTokens があれば、used をその値にする。その行の後ろに写される圧縮前の assistant 行 (top-level の usage は 0、iterations に圧縮前の量) は timestamp が境界より古いので使わない。境界より新しい返事が来たらその usage に戻る (2026-12-08 実物: /compact の後も 189k・47% のまま、実際は約 3.1 万)
+// limit = auto-compact の窓 (settings の modelSettings.<model>.autoCompactWindow か autoCompactWindow、無ければ CTX_CEIL) と記録の窓の大きさ (下) の小さい方。pct = state/ctx の used_percentage (Claude Code の下の行の『ctx N%』と同じ値) があればそれ、無ければ used / limit (used が圧縮の値の時は、記録の % が圧縮前のまま残るので used / limit)
 // Claude Code の used_percentage は v2.1.336 から『入力 ÷ auto-compact の窓』(それより前は窓全体)。1M の model の既定の窓は 400K (公式 docs の model-config と statusline)
 // 窓は settings を model と同じ順で読み、最初に値のあるファイルの modelSettings.<会話の model>.autoCompactWindow (/autocompact が保存する所)、無ければそのファイルの top-level の autoCompactWindow。同じファイルでは model ごとの値が先 (公式 docs の model-config)
 // 鍵は版つきの ID (claude-opus-5-5)。本体 2.1.339 の設定の説明『The canonical model name as key also matches its dated, [1m], Bedrock and Vertex spellings』と、user の settings の modelSettings の鍵の形で確かめた (書き込む処理そのものは未読)
@@ -523,6 +524,7 @@ async function now(name: string | null): Promise<Response> {
   const meta = await metaOf(name); // 仮 entry (asking-…) は state/prompt の記録 (cwd 付き)。起動直後の表示に cwd 側の settings を使う
   const sid = String(meta?.session_id ?? "");
   let model: string | null = null, effort: string | null = null, used: number | null = null, id: string | null = null;
+  let compactAt = "", compacted = false; // 一番後ろの圧縮の時刻・used が圧縮の値か
   if (/^[\w-]+$/.test(sid)) {
     try {
       for await (const rel of new Bun.Glob(`*/${sid}.jsonl`).scan({ cwd: PROJECTS })) {
@@ -540,11 +542,14 @@ async function now(name: string | null): Promise<Response> {
             }
             if (typeof o.effort === "string") effort = o.effort;
             const u = o.message?.usage;
-            if (u && o.isSidechain !== true) {
+            if (u && o.isSidechain !== true && !(compactAt && typeof o.timestamp === "string" && o.timestamp < compactAt)) {
               const v = (Array.isArray(u.iterations) ? u.iterations.filter((x: any) => x?.type === "message").at(-1) : null) ?? u;
               const n = (v.input_tokens ?? 0) + (v.cache_creation_input_tokens ?? 0) + (v.cache_read_input_tokens ?? 0);
-              if (Number.isFinite(n) && n > 0) used = n;
+              if (Number.isFinite(n) && n > 0) { used = n; compacted = false; }
             }
+          } else if (o?.type === "system" && o.subtype === "compact_boundary" && Number(o.compactMetadata?.postTokens) > 0) {
+            used = Number(o.compactMetadata.postTokens); compacted = true;
+            if (typeof o.timestamp === "string") compactAt = o.timestamp;
           } else if (o?.type === "user" && typeof o.message?.content === "string") {
             const m = o.message.content.match(/<command-name>\/(model|effort)<\/command-name>[\s\S]*?<command-args>([^<]*)<\/command-args>/);
             const arg = m?.[2].trim();
@@ -575,7 +580,7 @@ async function now(name: string | null): Promise<Response> {
   const rec = await Bun.file(`${STATE}/ctx/${sid}.json`).json().catch(() => null);
   const size = Number(rec?.size) || Number((await Bun.file(`${GHOSTEX_STATUS}/${sid}.json`).json().catch(() => null))?.payload?.context_window?.context_window_size);
   const ceil = acw || CTX_CEIL, limit = size > 0 ? Math.min(size, ceil) : ceil;
-  const ctx = used === null ? null : { used, limit, pct: typeof rec?.used_percentage === "number" ? rec.used_percentage : used / limit * 100 };
+  const ctx = used === null ? null : { used, limit, pct: !compacted && typeof rec?.used_percentage === "number" ? rec.used_percentage : used / limit * 100 };
   return Response.json({ model, effort, ctx }, { headers: { "cache-control": "no-store" } });
 }
 
