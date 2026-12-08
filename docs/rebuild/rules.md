@@ -163,7 +163,7 @@
 | R-136 | 新規の起動に失敗したら、新設した workspace・分割した pane だけ閉じ (再利用した pane は閉じない)、Orca に落とさず 500 で理由を返す。herdr が止まっていても 500 | peer-herdr.ts `newInHerdr` / docs/dev-notes.md:44 | つなぎ役 | akapen.test.sh | なし |
 | R-137 | 新規の cwd は `/worktrees` (Orca の worktree 一覧、取れなければ herdr の pane の cwd) と完全一致する時だけ受け、他は 403 | peer-orca-term.ts `worktreePaths` / docs/dev-notes.md:44 | つなぎ役 | akapen.test.sh | なし |
 | R-138 | 送り先のモデル・エフォートは transcript の末尾 512KB の最後の `/model` `/effort` と返事の実 model から取り、無ければ settings (`settings.local.json` → `settings.json` → 利用者全体の設定)。起動時の `--model` も返事の実 model として settings より先 | server.ts `now` / test/akapen.test.sh:667 / docs/dev-notes.md:43 | つなぎ役 | akapen.test.sh | なし |
-| R-139 | 文脈の上限は state/ctx の size → statusline の記録の context_window_size → model 名が `[1m]` なら 100 万 → 20 万 の順で決め、使用量は最後の本体の返事の usage の合計 | server.ts `now` / docs/dev-notes.md:43 | つなぎ役 | akapen.test.sh | 開発メモは `[1m]` の推定だけを書き、state/ctx と statusline の記録を書いていない。気づき K-05 |
+| R-139 | 文脈の使用量は最後の本体の返事の usage の入力の合計 (input + cache の 2 つ。output は入れない。usage.iterations がある行は type が message の最後の 1 つ)。割合は state/ctx の used_percentage (Claude Code の下の行の ctx % と同じ値) を使い、無ければ auto-compact の窓 (settings の autoCompactWindow、無ければ 40 万) と記録の窓の大きさ (state/ctx の size → statusline の記録の context_window_size) の小さい方で割る。欄は最後の返事の時点の値 | server.ts `now` / ui/chat.js `showCtx` / docs/dev-notes.md:43 | つなぎ役 | akapen.test.sh | 2026-12-08 に model 名からの推定 (`[1m]` なら 100 万、それ以外 20 万) をやめた。開発メモも同じ決め方に直した (K-05 は解消) |
 | R-140 | Orca の作業役は、Bot・subagent・既に Agent 側の行を除いて Orca の端末の行がある時だけ worker-list に聞き (5 秒ごと・裏で)、初めて見る端末がある時だけ最大 2 秒待つ。herdr だけの環境では聞かない | peer-orca-term.ts `loadWorkers` / docs/dev-notes.md:18 | つなぎ役 | orca-worker.test.sh | なし |
 | R-141 | Bot の知らせは、その Bot の返事が記録に 1 件以上あるか一度 Orca を読めた時だけ聞き、15 秒より古ければ `/history` を待たせずに裏で取り直す | peer-orca-bot.ts `noticeRows` / docs/dev-notes.md:19 | つなぎ役 | orca-notice.test.sh | なし |
 | R-142 | Codex の pane は、専用の App Server で pane と会話 ID を確かめ、確かめられない時は送り先にしない | peer-codex.ts `liveCodexThread` | つなぎ役 | herdr-codex-panes.test.sh | なし |
@@ -266,7 +266,7 @@ hook の記録は 6 つの層のどれにも入りきらないので、ここに
 | K-02 | 開発メモの `/open` は『-R 無しは `.code-workspace` `.xlsx` … `.csv` `.md` だけ』と書くが、コードは書類の拡張子 (code-workspace xmind xlsx docx pptx) と NUL の無いテキスト全部を既定のアプリで開き、実行されうるテキストはエディタで開く。コードに合わせた | R-175 |
 | K-03 | test/bg-blink.test.sh の頭の注釈は裏で待ちを『黄のリング』と書くが、コードと開発メモは青のリング (2026-11-26 に色を変えた)。試験の中身は色を見ていない | R-041 |
 | K-04 | 1 列のひとこと欄は、注釈 (index.html:585) と試験の注釈 (test/mobile-dock.test.sh:456) が『ひとこと + 📎 + 送信』、試験の確かめ (test/mobile-dock.test.sh:284) が『送信は無い、送信は一番下の全体だけ』。今の確かめとコード (ui/redpen.js `pinNode` の欄・📎・× だけ) は後者 | R-099 |
-| K-05 | 開発メモの `/now` の文脈の上限は『`[1m]` なら 100 万、それ以外は 20 万の推定』だけ。コードと試験は state/ctx の size と statusline の記録を先に見る | R-139 |
+| K-05 | 開発メモの `/now` の文脈の上限は『`[1m]` なら 100 万、それ以外は 20 万の推定』だけ。コードと試験は state/ctx の size と statusline の記録を先に見る。2026-12-08 に決め方を直した時に開発メモも合わせた (解消) | R-139 |
 | K-06 | 開発メモは CDN の固定を marked と mermaid だけ挙げるが、コードは dompurify も CDN で固定して読む | R-200 |
 | K-07 | 行の目印の式 (session_key / sessionKey) と設定の型の確かめ (config_ok / parseConfig) が、hook (Python) と server (TypeScript) に 2 つずつある。どちらも注釈で『片方だけ直さない』と縛っている。段 2 の記録の形を決める時に 1 か所にできる | R-001 / R-189 |
 | K-08 | 生死 (live) は `historyItems` の中で、作る時の判定のあと R-006 → R-007 → R-008 → R-009 の順に何度も上書きされる。順に依存していて、1 本の関数にする時はこの順を試験で固定したい | R-006〜R-010 |
