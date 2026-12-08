@@ -505,10 +505,11 @@ async function media(name: string | null): Promise<Response> {
 // effort = 最後の assistant 行の "effort" と最後の /effort の引数のうち、行が後ろの方
 // /model・/effort は type:"user" で message.content が文字列の `<command-name>/model</command-name> … <command-args>X</command-args>` (CC 2.1.288 実機)
 // ponytail: transcript は末尾 512KB だけ読む。上限 = その範囲に /model・assistant 行がある間 (無ければ settings か null に落ちる)。/effort の行形は /model と同じと仮定 (実機未確認)
-// ctx = {used, limit, pct}: used = 最後の本体 assistant 行 (isSidechain 除く) の usage の input + cache_creation + cache_read + output (返事 1 つごとの値。長い turn の間は止まる)。
+// ctx = {used, limit, pct}: used = 最後の本体 assistant 行 (isSidechain 除く) の usage の input + cache_creation + cache_read (Claude Code の used_percentage と同じく output は入れない。返事 1 つごとの値で、長い turn の間は止まる)。
 // usage.iterations がある行 (advisor を呼んだ手) は top-level が 2 回分の合計になるので、type "message" の最後の 1 つを使う (2026-12-08 実物: 合計 560,874 / 最後の message 281,254)
-// limit = 記録の窓の大きさ (下) と CTX_CEIL の小さい方。pct = state/ctx の used_percentage (Claude Code の下の行の『ctx N%』と同じ値) があればそれ、無ければ used / limit
-// ponytail: CTX_CEIL は Claude Code の『ctx N%』の分母の実測 (2026-12-08: 226,874 → 57%、199,516 → 50%。自動 compaction は 36〜38 万で起きる)。CC が分母を変えたらここを直す
+// limit = auto-compact の窓 (settings の autoCompactWindow、無ければ CTX_CEIL) と記録の窓の大きさ (下) の小さい方。pct = state/ctx の used_percentage (Claude Code の下の行の『ctx N%』と同じ値) があればそれ、無ければ used / limit
+// Claude Code の used_percentage は v2.1.336 から『入力 ÷ auto-compact の窓』(それより前は窓全体)。1M の model の既定の窓は 400K (公式 docs の model-config と statusline)
+// ponytail: 窓は settings の autoCompactWindow だけ見る。modelSettings の model ごとの値・--autocompact・CLAUDE_CODE_AUTO_COMPACT_WINDOW は見ない (使い始めたら足す)
 const CTX_CEIL = 400_000;
 const GHOSTEX_STATUS = process.env.RMV_GHOSTEX_STATUS_DIR || `${process.env.HOME}/.local/state/ghostex/agent-hooks/claude-statusline`; // テストの差し替え口
 const NOW_TAIL = 512 * 1024;
@@ -536,7 +537,7 @@ async function now(name: string | null): Promise<Response> {
             const u = o.message?.usage;
             if (u && o.isSidechain !== true) {
               const v = (Array.isArray(u.iterations) ? u.iterations.filter((x: any) => x?.type === "message").at(-1) : null) ?? u;
-              const n = (v.input_tokens ?? 0) + (v.cache_creation_input_tokens ?? 0) + (v.cache_read_input_tokens ?? 0) + (v.output_tokens ?? 0);
+              const n = (v.input_tokens ?? 0) + (v.cache_creation_input_tokens ?? 0) + (v.cache_read_input_tokens ?? 0);
               if (Number.isFinite(n) && n > 0) used = n;
             }
           } else if (o?.type === "user" && typeof o.message?.content === "string") {
@@ -551,17 +552,19 @@ async function now(name: string | null): Promise<Response> {
   // settings は Claude Code と同じ順で最初に "model" のある 1 つ: <cwd>/.claude/settings.local.json → <cwd>/.claude/settings.json → ~/.claude/settings.json
   // (2026-10-28 Usher の project settings が fable、global が opus で、起動直後の返事無しの表示が opus になった)
   const cwd = typeof meta?.cwd === "string" && meta.cwd ? meta.cwd : null;
-  let s: string | null = null;
+  // autoCompactWindow も同じ順で最初の 1 つ (Orca の Bot は 300000 を置いている。2026-12-08)
+  let s: string | null = null, acw = 0;
   for (const f of [...(cwd ? [`${cwd}/.claude/settings.local.json`, `${cwd}/.claude/settings.json`] : []), CC_SETTINGS]) {
     const cfg = await Bun.file(f).json().catch(() => null);
-    if (typeof cfg?.model === "string" && cfg.model) { s = cfg.model; break; }
+    if (!s && typeof cfg?.model === "string" && cfg.model) s = cfg.model;
+    if (!acw && Number(cfg?.autoCompactWindow) > 0) acw = Number(cfg.autoCompactWindow);
   }
   if (s && (!model || (MODEL_ALIAS.includes(model) && s.startsWith(model)))) model = s;
   // 窓の大きさは state/ctx/<session_id>.json の {size} (statusline が Claude Code の context_window_size を置く) を優先し、次に Ghostex が statusline の入力を丸ごと置く <sid>.json。
-  // 記録が無い会話 (Orca の Bot は statusline を通らない) は CTX_CEIL。Ghostex の used_percentage は 2026-10 の CC の 1M 基準なので使わない
+  // 記録が無い会話 (Orca の Bot は statusline を通らない) は auto-compact の窓で割る。Ghostex の used_percentage は 2026-10 の CC の 1M 基準なので使わない
   const rec = await Bun.file(`${STATE}/ctx/${sid}.json`).json().catch(() => null);
   const size = Number(rec?.size) || Number((await Bun.file(`${GHOSTEX_STATUS}/${sid}.json`).json().catch(() => null))?.payload?.context_window?.context_window_size);
-  const limit = size > 0 ? Math.min(size, CTX_CEIL) : CTX_CEIL;
+  const ceil = acw || CTX_CEIL, limit = size > 0 ? Math.min(size, ceil) : ceil;
   const ctx = used === null ? null : { used, limit, pct: typeof rec?.used_percentage === "number" ? rec.used_percentage : used / limit * 100 };
   return Response.json({ model, effort, ctx }, { headers: { "cache-control": "no-store" } });
 }

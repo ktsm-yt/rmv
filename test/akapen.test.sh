@@ -691,25 +691,28 @@ printf '{}' > "$PROJ/.claude/settings.local.json"; printf '{}' > "$PROJ/.claude/
 check "now: project 側に model が無ければ global" "$(nowq 20000101T000000000-projcwd0.md)" "sonnet[1m] None"
 rm -f "$TMP/cc-settings.json"
 check "now: transcript も settings も無い → null null" "$(nowq 20000101T000000000-nosuch00.md)" "None None"
-# ctx: 最後の本体 assistant 行の usage 合計 (sidechain は無視)。limit は記録の窓と 40 万の小さい方、pct は state/ctx の used_percentage か used / limit
+# ctx: 最後の本体 assistant 行の usage の入力の合計 (output と sidechain は入れない)。limit は auto-compact の窓 (settings、無ければ 40 万) と記録の窓の小さい方、pct は state/ctx の used_percentage か used / limit
 usg() { printf '{"type":"assistant","isSidechain":%s,"message":{"model":"claude-opus-5-5","usage":{"input_tokens":%s,"cache_creation_input_tokens":%s,"cache_read_input_tokens":%s,"output_tokens":%s}}}\n' "$1" "$2" "$3" "$4" "$5"; }
 ctxq() { curl -s "$BASE/now?name=$1" | python3 -c 'import json,sys; c=json.load(sys.stdin)["ctx"]; print(c and (c["used"],c["limit"],round(c["pct"])))'; }
 { usg false 1 1 1 1; usg false 2 2632 264890 321; usg true 9 9 9 9; } > "$TMP/projects/-x-repo/$SID.jsonl"
-check "now ctx: 最後の本体 assistant の usage 合計 (sidechain 行は無視)・記録の無い会話 (Orca の Bot) は 40 万で割る (2026-12-08 Bot が 200k 扱いで 114% と出た)" "$(ctxq "$WITH")" "(267845, 400000, 67)"
+check "now ctx: 最後の本体 assistant の入力の合計 (output・sidechain 行は入れない)・記録も settings の窓も無い会話は 40 万で割る (2026-12-08 Bot が 200k 扱いで 114% と出た)" "$(ctxq "$WITH")" "(267524, 400000, 67)"
 { cmd model 'opus[1m]'; usg false 2 2632 264890 321; } > "$TMP/projects/-x-repo/$SID.jsonl"
-check "now ctx: model が [1m] でも 40 万で割る (Claude Code の ctx % と同じ基準)" "$(ctxq "$WITH")" "(267845, 400000, 67)"
+check "now ctx: model が [1m] でも 40 万で割る (Claude Code の ctx % と同じ基準)" "$(ctxq "$WITH")" "(267524, 400000, 67)"
 { cmd model 'opus'; usg false 2 2632 264890 321; } > "$TMP/projects/-x-repo/$SID.jsonl"
 mkdir -p "$STATE/ctx"; printf '{"size":200000}' > "$STATE/ctx/$SID.json"
-check "now ctx: state/ctx の size が 40 万より小さければそれで割る" "$(ctxq "$WITH")" "(267845, 200000, 134)"
+check "now ctx: state/ctx の size が 40 万より小さければそれで割る" "$(ctxq "$WITH")" "(267524, 200000, 134)"
+printf '{"autoCompactWindow":300000}' > "$TMP/cc-settings.json"; rm -f "$STATE/ctx/$SID.json"
+check "now ctx: settings の autoCompactWindow があればその窓で割る (Orca の Bot は 300000)" "$(ctxq "$WITH")" "(267524, 300000, 89)"
+rm -f "$TMP/cc-settings.json"
 printf '{"size":1000000,"used_percentage":57}' > "$STATE/ctx/$SID.json"
-check "now ctx: state/ctx の used_percentage があればその % (statusline の ctx N% と同じ値)" "$(ctxq "$WITH")" "(267845, 400000, 57)"
+check "now ctx: state/ctx の used_percentage があればその % (statusline の ctx N% と同じ値)" "$(ctxq "$WITH")" "(267524, 400000, 57)"
 rm -f "$STATE/ctx/$SID.json"
 mkdir -p "$TMP/ghostex"; printf '{"payload":{"context_window":{"context_window_size":200000,"used_percentage":99}}}' > "$TMP/ghostex/$SID.json"
-check "now ctx: state/ctx が無くても Ghostex の statusline 記録の context_window_size を使う (% は 1M 基準の古い値なので使わない)" "$(ctxq "$WITH")" "(267845, 200000, 134)"
+check "now ctx: state/ctx が無くても Ghostex の statusline 記録の context_window_size を使う (% は 1M 基準の古い値なので使わない)" "$(ctxq "$WITH")" "(267524, 200000, 134)"
 rm -f "$TMP/ghostex/$SID.json"
 # advisor を呼んだ手: iterations が [message, advisor_message, message] で top-level は合計 (2026-12-08 実物の形)
 printf '%s\n' '{"type":"assistant","message":{"model":"claude-opus-5-5","usage":{"input_tokens":4,"cache_creation_input_tokens":5503,"cache_read_input_tokens":555367,"output_tokens":1227,"iterations":[{"type":"message","input_tokens":2,"cache_creation_input_tokens":3869,"cache_read_input_tokens":275749,"output_tokens":74},{"type":"advisor_message","input_tokens":281419,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":10644},{"type":"message","input_tokens":2,"cache_creation_input_tokens":1634,"cache_read_input_tokens":279618,"output_tokens":1153}]}}}' > "$TMP/projects/-x-repo/$SID.jsonl"
-check "now ctx: usage.iterations がある行は type message の最後の 1 つ (advisor を呼ぶと top-level が 2 回分の合計になる)" "$(ctxq "$WITH")" "(282407, 400000, 71)"
+check "now ctx: usage.iterations がある行は type message の最後の 1 つ (advisor を呼ぶと top-level が 2 回分の合計になる)" "$(ctxq "$WITH")" "(281254, 400000, 70)"
 { cmd model 'opus'; } > "$TMP/projects/-x-repo/$SID.jsonl"
 check "now ctx: usage 行が無ければ null" "$(ctxq "$WITH")" "None"
 check "now: 不正な name → 400" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/now?name=../x.md")" 400
