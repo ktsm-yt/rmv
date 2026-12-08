@@ -1,7 +1,7 @@
 # test/ の試験を 2 段で回す。
 # PR と main への push: bun の試験と、test/nightly-only.txt に無いシェルの試験 (毎回の束)。
 #   その PR・push が変えた・足した『夜だけ』の試験も足す。
-# 夜 (03:00 JST) と手で起こした回 (workflow_dispatch): 全部。落ちた試験だけを同じ job の中で 1 回流し直し、
+# 夜 (03:17 JST) と手で起こした回 (workflow_dispatch): 全部。落ちた試験だけを同じ job の中で 1 回流し直し、
 #   最初に落ちた / 流し直しで緑 / 流し直しても赤 を job summary に書く。流し直しても赤が残った時だけ赤。
 # macOS で回す: akapen.test.sh の画像の貼り付け・縮小は sips など macOS の道具を使い、launchd も macOS のもの。
 # 画面の試験は playwright の Chromium で、marked / mermaid は CDN (jsdelivr) から読む。
@@ -12,7 +12,8 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '0 18 * * *'
+    # GitHub の文書に『毎時 0 分は混み、遅れ・落とされる事がある』とあるので 17 分にずらす (12-09 夜に 0 本だった原因は未確認)
+    - cron: '17 18 * * *'
   workflow_dispatch:
 
 permissions:
