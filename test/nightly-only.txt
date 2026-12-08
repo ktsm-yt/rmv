@@ -13,5 +13,3 @@ topic-band.test.sh
 bg-blink.test.sh
 herdr-codex-panes.test.sh
 codex-chat.test.sh
-zz-tmp-flaky.test.sh
-zz-tmp-bad.test.sh
