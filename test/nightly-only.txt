@@ -1,0 +1,15 @@
+# 夜だけ回す試験 (1 行 1 本)。ここに無い test/*.test.sh は PR と main への push で毎回回る。
+# 夜の回 (schedule) と手で起こした回 (workflow_dispatch) は、ここにある物も含めて全部回す。
+# PR と push でも、その PR・push が変えた・足した試験はここにあっても回す (.github/workflows/ci.yml)。
+orca-notice.test.sh
+self-restart.test.sh
+side-tabs.test.sh
+mobile-dock.test.sh
+rule-gaps.test.sh
+band-sticky.test.sh
+bot-bulb.test.sh
+side-watch.test.sh
+topic-band.test.sh
+bg-blink.test.sh
+herdr-codex-panes.test.sh
+codex-chat.test.sh
