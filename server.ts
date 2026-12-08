@@ -507,9 +507,13 @@ async function media(name: string | null): Promise<Response> {
 // ponytail: transcript は末尾 512KB だけ読む。上限 = その範囲に /model・assistant 行がある間 (無ければ settings か null に落ちる)。/effort の行形は /model と同じと仮定 (実機未確認)
 // ctx = {used, limit, pct}: used = 最後の本体 assistant 行 (isSidechain 除く) の usage の input + cache_creation + cache_read (Claude Code の used_percentage と同じく output は入れない。返事 1 つごとの値で、長い turn の間は止まる)。
 // usage.iterations がある行 (advisor を呼んだ手) は top-level が 2 回分の合計になるので、type "message" の最後の 1 つを使う (2026-12-08 実物: 合計 560,874 / 最後の message 281,254)
-// limit = auto-compact の窓 (settings の autoCompactWindow、無ければ CTX_CEIL) と記録の窓の大きさ (下) の小さい方。pct = state/ctx の used_percentage (Claude Code の下の行の『ctx N%』と同じ値) があればそれ、無ければ used / limit
+// limit = auto-compact の窓 (settings の modelSettings.<model>.autoCompactWindow か autoCompactWindow、無ければ CTX_CEIL) と記録の窓の大きさ (下) の小さい方。pct = state/ctx の used_percentage (Claude Code の下の行の『ctx N%』と同じ値) があればそれ、無ければ used / limit
 // Claude Code の used_percentage は v2.1.336 から『入力 ÷ auto-compact の窓』(それより前は窓全体)。1M の model の既定の窓は 400K (公式 docs の model-config と statusline)
-// ponytail: 窓は settings の autoCompactWindow だけ見る。modelSettings の model ごとの値・--autocompact・CLAUDE_CODE_AUTO_COMPACT_WINDOW は見ない (使い始めたら足す)
+// 窓は settings を model と同じ順で読み、最初に値のあるファイルの modelSettings.<会話の model>.autoCompactWindow (/autocompact が保存する所)、無ければそのファイルの top-level の autoCompactWindow。同じファイルでは model ごとの値が先 (公式 docs の model-config)
+// 鍵は版つきの ID (claude-opus-5-5)。本体 2.1.339 の設定の説明『The canonical model name as key also matches its dated, [1m], Bedrock and Vertex spellings』と、user の settings の modelSettings の鍵の形で確かめた (書き込む処理そのものは未読)
+// 会話の model は最後の本体 assistant 行の message.model (別名に寄せる前の ID)。末尾の [1m] と日付を落として完全一致で引く (claude-opus-5 と claude-opus-5-5 が並ぶので前方一致にしない)
+// 環境変数 CLAUDE_CODE_AUTO_COMPACT_WINDOW と起動時の --autocompact は別のプロセスの値で rmv から見えないので読まない
+// ponytail: Bedrock / Vertex の綴りは引かない。値が "auto" (model に合わせた窓) は CTX_CEIL で割る (auto の実の大きさは本体の中で、rmv から見えない)
 const CTX_CEIL = 400_000;
 const GHOSTEX_STATUS = process.env.RMV_GHOSTEX_STATUS_DIR || `${process.env.HOME}/.local/state/ghostex/agent-hooks/claude-statusline`; // テストの差し替え口
 const NOW_TAIL = 512 * 1024;
@@ -518,7 +522,7 @@ async function now(name: string | null): Promise<Response> {
   if (!name || !NAME.test(name)) return new Response("bad name", { status: 400 });
   const meta = await metaOf(name); // 仮 entry (asking-…) は state/prompt の記録 (cwd 付き)。起動直後の表示に cwd 側の settings を使う
   const sid = String(meta?.session_id ?? "");
-  let model: string | null = null, effort: string | null = null, used: number | null = null;
+  let model: string | null = null, effort: string | null = null, used: number | null = null, id: string | null = null;
   if (/^[\w-]+$/.test(sid)) {
     try {
       for await (const rel of new Bun.Glob(`*/${sid}.jsonl`).scan({ cwd: PROJECTS })) {
@@ -530,6 +534,7 @@ async function now(name: string | null): Promise<Response> {
           const o = (() => { try { return JSON.parse(line); } catch { return null; } })();
           if (o?.type === "assistant") {
             if (typeof o.message?.model === "string" && o.message.model !== "<synthetic>" && o.isSidechain !== true) {
+              id = o.message.model;
               const a = MODEL_ALIAS.find((x) => o.message.model.includes(x)) ?? o.message.model;
               if (!model?.startsWith(a)) model = a;
             }
@@ -552,12 +557,17 @@ async function now(name: string | null): Promise<Response> {
   // settings は Claude Code と同じ順で最初に "model" のある 1 つ: <cwd>/.claude/settings.local.json → <cwd>/.claude/settings.json → ~/.claude/settings.json
   // (2026-10-28 Usher の project settings が fable、global が opus で、起動直後の返事無しの表示が opus になった)
   const cwd = typeof meta?.cwd === "string" && meta.cwd ? meta.cwd : null;
-  // autoCompactWindow も同じ順で最初の 1 つ (Orca の Bot は 300000 を置いている。2026-12-08)
+  // autoCompactWindow も同じ順で最初の 1 つ (Orca の Bot は top-level に 300000 を置いている。2026-12-08)。model ごとの値は上の CTX_CEIL の注釈
   let s: string | null = null, acw = 0;
+  const canon = (m: string) => m.replace(/\[1m\]$/i, "").replace(/-\d{8}$/, "");
+  const key = canon(id ?? "");
   for (const f of [...(cwd ? [`${cwd}/.claude/settings.local.json`, `${cwd}/.claude/settings.json`] : []), CC_SETTINGS]) {
     const cfg = await Bun.file(f).json().catch(() => null);
     if (!s && typeof cfg?.model === "string" && cfg.model) s = cfg.model;
-    if (!acw && Number(cfg?.autoCompactWindow) > 0) acw = Number(cfg.autoCompactWindow);
+    if (acw) continue;
+    const per = key ? (Object.entries(cfg?.modelSettings ?? {}).find(([k]) => canon(k) === key)?.[1] as any)?.autoCompactWindow : undefined;
+    if (per === "auto") { acw = CTX_CEIL; continue; }
+    acw = Number(per) > 0 ? Number(per) : Number(cfg?.autoCompactWindow) > 0 ? Number(cfg.autoCompactWindow) : 0;
   }
   if (s && (!model || (MODEL_ALIAS.includes(model) && s.startsWith(model)))) model = s;
   // 窓の大きさは state/ctx/<session_id>.json の {size} (statusline が Claude Code の context_window_size を置く) を優先し、次に Ghostex が statusline の入力を丸ごと置く <sid>.json。
