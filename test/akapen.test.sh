@@ -721,6 +721,15 @@ rm -f "$TMP/ghostex/$SID.json"
 # advisor を呼んだ手: iterations が [message, advisor_message, message] で top-level は合計 (2026-12-08 実物の形)
 printf '%s\n' '{"type":"assistant","message":{"model":"claude-opus-5-5","usage":{"input_tokens":4,"cache_creation_input_tokens":5503,"cache_read_input_tokens":555367,"output_tokens":1227,"iterations":[{"type":"message","input_tokens":2,"cache_creation_input_tokens":3869,"cache_read_input_tokens":275749,"output_tokens":74},{"type":"advisor_message","input_tokens":281419,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":10644},{"type":"message","input_tokens":2,"cache_creation_input_tokens":1634,"cache_read_input_tokens":279618,"output_tokens":1153}]}}}' > "$TMP/projects/-x-repo/$SID.jsonl"
 check "now ctx: usage.iterations がある行は type message の最後の 1 つ (advisor を呼ぶと top-level が 2 回分の合計になる)" "$(ctxq "$WITH")" "(281254, 400000, 70)"
+# 圧縮の後: 境界の行の postTokens を使う。後ろに写る圧縮前の返事 (top-level 0・iterations に圧縮前の量、時刻は境界より古い) は使わない (2026-12-08 実物の並び。/compact の後も 189k・47% のまま出た)
+ts() { printf '{"type":"assistant","timestamp":"%s","message":{"model":"claude-fable-5-2","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0,"iterations":[{"type":"message","input_tokens":2,"cache_creation_input_tokens":%s,"cache_read_input_tokens":%s,"output_tokens":9}]}}}\n' "$1" "$2" "$3"; }
+cb() { printf '{"type":"system","subtype":"compact_boundary","timestamp":"%s","compactMetadata":{"trigger":"manual","preTokens":189851,"postTokens":%s}}\n' "$1" "$2"; }
+{ ts 2026-12-08T05:35:20.345Z 2869 186042; cb 2026-12-08T05:37:07.243Z 30684; ts 2026-12-08T05:35:20.345Z 2869 186042; } > "$TMP/projects/-x-repo/$SID.jsonl"
+printf '{"size":1000000,"used_percentage":47}' > "$STATE/ctx/$SID.json"
+check "now ctx: 圧縮の後・次の返事の前は postTokens (後ろに写った圧縮前の返事と、記録に残った圧縮前の % は使わない)" "$(ctxq "$WITH")" "(30684, 400000, 8)"
+ts 2026-12-08T05:40:00.000Z 1000 40000 >> "$TMP/projects/-x-repo/$SID.jsonl"
+check "now ctx: 圧縮の後に新しい返事が来たらその usage と記録の % に戻る" "$(ctxq "$WITH")" "(41002, 400000, 47)"
+rm -f "$STATE/ctx/$SID.json"
 { cmd model 'opus'; } > "$TMP/projects/-x-repo/$SID.jsonl"
 check "now ctx: usage 行が無ければ null" "$(ctxq "$WITH")" "None"
 check "now: 不正な name → 400" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/now?name=../x.md")" 400
