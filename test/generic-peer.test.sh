@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 汎用の口 2 つ (peer-generic.ts) の試験: 受ける口 /peer/<名前>/reply と、その行への送信が設定のコマンドに届くこと。相手は argv と標準入力をファイルに書くだけの偽の Bot。
 # 合言葉は実行のたびに作り、画面にもファイルにも書かない。値は全部作り物。state は一時領域。
-# 実行: bash test/generic-peer.test.sh   (bun / uv / playwright の chromium が要る。時間切れの確かめで 30 秒待つ)
+# 実行: bash test/generic-peer.test.sh   (bun / uv / playwright の chromium が要る。時間切れは RMV_CODEX_QUEUE_TIMEOUT_MS で 2 秒に縮めて確かめる)
 # 対照: main (受ける口が無い) の server で流すと 2 から落ちる
 set -eu
 A="${RMV_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix="rmv-peer-") as tmp:
     with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
     env = {"PATH": os.environ["PATH"], "HOME": str(tmp), "RMV_STATE_DIR": str(state), "RMV_PORT": str(port), "RMV_ORIGINS": f"https://{RELAY}", "RMV_PEER_TOKEN_FAKE": TOKEN,
-           "RMV_PROJECTS_DIR": f"{tmp}/p", "RMV_SESSIONS_DIR": f"{tmp}/s", "RMV_CC_SETTINGS": f"{tmp}/n.json", "RMV_TTS_KEYCHAIN_SERVICE": "rmv-test-none", "RMV_VOICEVOX_URL": "http://127.0.0.1:9",
+           "RMV_PROJECTS_DIR": f"{tmp}/p", "RMV_SESSIONS_DIR": f"{tmp}/s", "RMV_CC_SETTINGS": f"{tmp}/n.json", "RMV_TTS_KEYCHAIN_SERVICE": "rmv-test-none", "RMV_VOICEVOX_URL": "http://127.0.0.1:9", "RMV_CODEX_QUEUE_TIMEOUT_MS": "2000",
            **{f"RMV_{k}_BIN": str(no) for k in ("ORCA", "HERDR", "PS", "CODEX", "OPEN", "OSASCRIPT", "PBCOPY", "PBPASTE")}}
     logs = []
     proc = None
@@ -113,10 +113,10 @@ with tempfile.TemporaryDirectory(prefix="rmv-peer-") as tmp:
                 time.sleep(.1)
             check("画面: 送信欄からも偽の Bot に届く", len(delivered()) == 3 and delivered()[-1].read_text() == "送信欄から送る", len(delivered()))
             browser.close()
-        # 9 偽の Bot が 30 秒より遅れると時間切れで返り、送り直さない
+        # 9 偽の Bot が打ち切り (2 秒) より遅れると時間切れで返り、送り直さない
         (tmp / "slow").write_text(""); before = len(delivered()); t = time.time()
         st, body = send(name, "遅い送信")
-        check("時間切れは 504『届いたか分かりません』", st == 504 and "届いたか分かりません" in body and 29 < time.time() - t < 40, (st, body, round(time.time() - t)))
+        check("時間切れは 504『届いたか分かりません』", st == 504 and "届いたか分かりません" in body and 1.9 < time.time() - t < 15, (st, body, round(time.time() - t)))
         check("時間切れの後も偽の Bot に届いたのは 1 回だけ", len(delivered()) == before + 1, len(delivered()) - before)
         (tmp / "slow").unlink()
         # 8 偽の Bot を設定から外して起動し直すと、その行への送信は 409
