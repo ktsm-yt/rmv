@@ -687,6 +687,32 @@ with sync_playwright() as p:
         pg.wait_for_function("document.querySelector('#spanel .sp').hidden", timeout=5000)
         check("P11 本筋の pane には届かず、送れた札と印と欄の字が消える", sent_p("wS:p1") == a0 and pg.evaluate(SON) == "" and pg.locator(STA).input_value() == "", (sent_p("wS:p1") - a0, pg.evaluate(SON)))
     blk("P10〜P13", p10_13)
+    def p14():  # P14: 青い札のひとこと欄とサイドの欄は、字の量で縦に伸びる (欄の中を送らずに全部読める)。札 1 枚なら、書きすぎても送る箱は欄 1 つだけ (札の列は送らない)
+        F = f"{SPIN} textarea"
+        box = lambda sel: pg.evaluate("(s) => { const t = document.querySelector(s); return [t.clientHeight, t.scrollHeight]; }", sel)
+        unpin_all(); row("表 A").click(); pg.wait_for_timeout(300)
+        h0 = box(F)[0]
+        pg.locator(F).fill("\n".join(f"{i} 行目" for i in range(1, 7))); pg.wait_for_timeout(200)
+        (ch, sh), (pc, ps) = box(F), box("#spanel .sp")
+        check("P14 ひとこと欄は 6 行書くと 6 行ぶんに伸び、欄の中も札の列も送らずに全部読める", ch >= h0 * 4 and sh <= ch + 1 and ps <= pc + 1, (h0, ch, sh, pc, ps))
+        pg.locator(F).fill("折り返すだけの長い 1 行。" * 20); pg.wait_for_timeout(200)
+        ch, sh = box(F)
+        check("P14 改行の無い長い 1 行も、折り返した行数ぶんに伸びる", ch >= h0 * 2 and sh <= ch + 1, (h0, ch, sh))
+        s0 = box(STA)[0]
+        pg.locator(STA).fill("\n".join(f"{i} 行目" for i in range(1, 9))); pg.wait_for_timeout(200)
+        (ch, sh), sm, bb = box(STA), box("#spanel .sm")[0], pg.locator(SB).bounding_box()
+        check("P14 サイドの欄も 8 行書くと 8 行ぶんに伸び、返事の箱と『送信』は画面の中に残る", ch > s0 and sh <= ch + 1 and sm >= 100 and bb["y"] + bb["height"] <= 800, (s0, ch, sh, sm, bb))
+        if shots: pg.screenshot(path=f"{shots}/grow-wide.png")
+        pg.set_viewport_size({"width": 640, "height": 800}); pg.wait_for_timeout(500)  # 狭い幅: サイドが返事と入れ替わり、枠の高さは中身で決まる
+        (ch, sh), (c2, s2) = box(F), box(STA)
+        check("P14 狭い幅 (640) でも、ひとこと欄とサイドの欄は欄の中を送らずに全部読める", ch >= h0 * 2 and sh <= ch + 1 and c2 > s0 and s2 <= c2 + 1, (h0, ch, sh, s0, c2, s2))
+        if shots: pg.locator("#spanel .si").scroll_into_view_if_needed(); pg.screenshot(path=f"{shots}/grow-narrow.png")
+        pg.set_viewport_size({"width": 1700, "height": 800}); pg.wait_for_timeout(500)
+        pg.locator(F).fill("\n".join(f"{i} 行目" for i in range(1, 61))); pg.wait_for_timeout(200)
+        (ch, sh), (pc, ps) = box(F), box("#spanel .sp")
+        check("P14 札 1 枚に書きすぎた時、送る箱はひとこと欄だけ (札の列は送らない)", sh > ch and ps <= pc + 1, (ch, sh, pc, ps))
+        pg.locator(STA).fill(""); unpin_all()
+    blk("P14", p14)
     def p6():  # P6: サイドの中の ⌘+Enter は、本筋に下書きがあっても本筋の『送信』を押さない
         pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
         if not pg.evaluate("document.querySelectorAll('#margin .pin').length"): pin(pg, "7", "本筋の下書き")
