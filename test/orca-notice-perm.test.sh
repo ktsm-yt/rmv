@@ -97,7 +97,7 @@ else: ok({"terminals": f["terminals"]})
         (state / "notice-seen.json").write_text(json.dumps({"since": ms(9000), "seen": {}}))
         reply(390, CHAT(5), "返事 2"); item(2, "done", 400, CHAT(2), comment="閉じた時の一言 2", closed_by_chat=CHAT(5))
         start(); N = notes()
-        check("Origin 違い・無しは 403", bool(N) and seen(N[2], "http://evil.example") == 403 and seen(N[2], None) == 403)
+        check("Origin 違い・無しは 403", bool(N) and seen(N[2], "http://evil.example") == 403 and seen(N[2], None) == 403 and 2 in notes()) # 403 の後も未読のまま (元は orca-notice の次の『書けない時は 500 で、未読のまま残る』が拾っていた)
         # 9 画面の場面 (orca-notice.test.sh の 9 と同じ)
         def say(ago, sid, repo, body, terminal=None, prompt="見本の依頼"): # 端末の会話の返事
             t = dt.datetime.fromtimestamp(time.time() - ago).astimezone(); name = f"{t.strftime('%Y%m%dT%H%M%S000')}-{sid}.md"
