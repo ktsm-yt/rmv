@@ -44,7 +44,6 @@
 | R-030 | `/history` の全部の行の出口で、相手ごとの能力 `can` (send / keys / images / media / model / commands / alive)・`peer`・`delivery` を付ける。`can` の無い行は画面が種類から同じ値を作る | docs/dev-notes.md:9 / ui/list.js `canOf` | 会話の表 | generic-peer.test.sh / bot-perm.test.sh | なし |
 | R-031 | `/sessions` は live な本体の返事を session ごとに最新 1 件 (subagent の返事は飛ばす) で、決まった 11 個のキーだけ返す。依頼文・root・sub は出さず、ACAO も付けない | docs/dev-notes.md:8 | 会話の表 | akapen.test.sh | なし |
 | R-032 | `/sessions` の `deliverable` は、端末あり・live・許可待ちでない・blocked でない・pid ごとの記録が waiting でない時だけ真。表示用なので記録が読めない時は真に倒す | docs/dev-notes.md:8 / peer-orca-term.ts `waitingSids` | 会話の表 | ext-deliver.test.sh | なし |
-| R-033 | 外部ツール向けの一覧に、専用の App Server で会話 ID を 1 つに確かめられた Codex の pane を `agent: "codex"` で足す。同じ会話 ID が 2 つの pane に出たらどちらも出さない | docs/dev-notes.md:8 / peer-codex.ts `confirmedCodexPanes` | 会話の表 | ext-deliver-codex.test.sh | 設定 RMV_CODEX_PANE_BACKENDS がある時だけ |
 | R-034 | Low-Load の返事の締め `終了: OK / NG (…)` は末尾 300 字の最後の 1 つを見る。OK は ok。NG は、括弧に作業待ちの語があり、人の番の語が無く、末尾 1500 字に `**決めること**` `**残タスク**` の段も無い時だけ work (作業待ち)、それ以外は ng (返事が要る) | core.ts `endOf` / docs/dev-notes.md:26 | 会話の表 | end-wait.test.sh | 迷う物は人の番の側に倒す (注釈) |
 | R-035 | 端末の状態 1 語は、作業中でない (入力待ち・静か) 時だけ締めで分け、返事が要る → 裏で待ち → 作業待ち → 閉じてよい の順で決める。決めること待ちのまま裏で見張りを回している会話は『返事が要る』 | ui/chat.js `stOf` / index.html:2140 / index.html:2141 / test/end-wait.test.sh:3 / docs/dev-notes.md:26 | 会話の表 | end-wait.test.sh | なし |
 | R-036 | 作業中かどうかは、herdr の agent_status があればそれを正にし、無ければ題名の記号、記号も無ければ最後の出力が 15 秒以内かで見る | ui/chat.js `stOf` | 会話の表 | rule-gaps.test.sh | なし |
@@ -167,7 +166,7 @@
 | R-139 | 文脈の上限は state/ctx の size → statusline の記録の context_window_size → model 名が `[1m]` なら 100 万 → 20 万 の順で決め、使用量は最後の本体の返事の usage の合計 | server.ts `now` / docs/dev-notes.md:43 | つなぎ役 | akapen.test.sh | 開発メモは `[1m]` の推定だけを書き、state/ctx と statusline の記録を書いていない。気づき K-05 |
 | R-140 | Orca の作業役は、Bot・subagent・既に Agent 側の行を除いて Orca の端末の行がある時だけ worker-list に聞き (5 秒ごと・裏で)、初めて見る端末がある時だけ最大 2 秒待つ。herdr だけの環境では聞かない | peer-orca-term.ts `loadWorkers` / docs/dev-notes.md:18 | つなぎ役 | orca-worker.test.sh | なし |
 | R-141 | Bot の知らせは、その Bot の返事が記録に 1 件以上あるか一度 Orca を読めた時だけ聞き、15 秒より古ければ `/history` を待たせずに裏で取り直す | peer-orca-bot.ts `noticeRows` / docs/dev-notes.md:19 | つなぎ役 | orca-notice.test.sh | なし |
-| R-142 | Codex の pane は、専用の App Server で pane と会話 ID を確かめ、確かめられない時は送り先にしない | peer-codex.ts `confirmedCodexPanes` | つなぎ役 | ext-deliver-codex.test.sh / herdr-codex-panes.test.sh | なし |
+| R-142 | Codex の pane は、専用の App Server で pane と会話 ID を確かめ、確かめられない時は送り先にしない | peer-codex.ts `liveCodexThread` | つなぎ役 | herdr-codex-panes.test.sh | なし |
 | R-143 | Orca の CLI で状態を読む・Bot へ送る時は、子の環境から ORCA_* を外し cwd `/` で呼ぶ (知らせ・作業役の一覧・Bot への送信)。ORCA_* があると呼んだ会話の Bot に絞られるため | peer-orca-bot.ts:31 / peer-orca-bot.ts:66 | つなぎ役 | orca-worker.test.sh / orca-notice.test.sh / orca-bot.test.sh | なし |
 | R-122 | 端末の画面の入力欄は、最後の 2 本の罫線の間だけを見て、`❯` の後ろに字があれば書きかけとする。長い書きかけで上が切れ『↑ N more』が出た欄も入力欄として読む。薄字 (入力例) は書きかけにしない。欄が見つからない画面は「分からない」 | screen.ts `draftOnScreen` / screen.ts `dropDim` / test/screen.test.ts:26 | つなぎ役 | screen.test.ts | 送信の前 (Enter の確かめ・外部の合図の書きかけ判定) に使う |
 | R-123 | Codex の画面の入力欄も同じく読み、状態表示が無い・確認画面は「分からない」 | screen.ts `codexDraftOnScreen` | つなぎ役 | screen.test.ts | なし |
@@ -191,7 +190,6 @@
 | R-162 | 外部ツールの合図 (`POST /ext/deliver`) は、Origin が RMV_EXT_ORIGINS に無ければ本文を読む前に 403 (未設定なら全部 403)。本文は `{sid, ticket}` だけで、ticket は `^\d{8}-\d{6}-\d{6}$`。違えば 400 | server.ts `extDeliver` / core.ts `EXT_ORIGINS` / docs/dev-notes.md:8 | 送信 | ext-deliver.test.sh | なし |
 | R-163 | 合図の宛先の会話が今の会話でない (後から別の会話・`/clear`・`/resume`) 時は 409 `stale`、pid ごとの記録で確かめられない時は 409 `unverified` (fail closed)、許可待ち・blocked・waiting の時は 409 `permission pending`、入力欄に書きかけがある時は 409 `draft`、欄が読めない時は 409 `unverified`。どれも端末に何も打たない | server.ts `extCheck` / server.ts:725 | 送信 | ext-deliver.test.sh | なし |
 | R-164 | 合図は `/send` に `focus: false, reset: false` で渡して端末の解決ごと使い回すが、同じ cwd の別の Claude 端末への差し替えはさせない (`exact`)。閉じた端末の会話は 409 | server.ts `extDeliver` / peer-orca-term.ts `resolveTerminal` | 送信 | ext-deliver.test.sh | なし |
-| R-165 | 合図の宛先が確かめられた Codex の pane の会話なら、端末に打たず `codex queue --remote` に rmp スキルの手順書を読む文を積む。登録できたか分からない時は 504 | server.ts `extDeliverCodex` | 送信 | ext-deliver-codex.test.sh | なし |
 | R-166 | Codex の返事の行への送信は `codex queue --thread <記録の会話 UUID> --message=<本文>` に積み、端末には打たない。会話 ID が UUID でない時 409、画像付き・数字キーの reset は 400、モデル切り替え・外部の合図は 409、失敗は 502 で再送しない | peer-codex.ts `codexQueue` | 送信 | codex-queue.test.sh / codex-chat.test.sh | なし |
 | R-167 | Codex の pane (herdr) への送信は、コマンドを除く 16,000 字以内の 1 行だけ。pane が作業中・入れ替わり・書きかけ・欄が読めない・同じ pane へ送信中の時は 409、名前での当てずっぽうはしない (404) | peer-codex.ts `sendCodexPane` | 送信 | herdr-codex-panes.test.sh | なし |
 | R-168 | Bot の行への送信は Orca の Bot 宛てに本文と添付パスを標準入力で渡し、`--from rmv` を付け ORCA_* を渡さない。終了コード 1 は 502、30 秒の時間切れは 504 で、再送しない | peer-orca-bot.ts `botSend` | 送信 | orca-bot.test.sh | なし |

@@ -46,9 +46,9 @@
 | 3 | `/font/mono` | 指定なし | 等幅フォント (`RMV_MONO_FONT`)。無ければ 404 | 画面 (`@font-face`) | なし | あり | server.ts:1098 |
 | 4 | `/fragment` | 指定なし | state/latest.html の本文 (末尾の `話題:` を除く)、`last-modified` 付き | 画面 | なし | あり | server.ts:1102 |
 | 5 | `/history` | 指定なし | 一覧の JSON。`?repo=` で絞る。要求ヘッダ `x-rmv-notices` がある時だけ知らせの行を足す。応答ヘッダ `x-rmv-live` (`ok`/`unknown`)・`x-rmv-page` (画面の版 = index.html と ui/ 直下の部品の更新時刻の最大。在るファイルだけ比べる) | 画面 (2 秒ごと) | なし | あり | server.ts:1107, history() server.ts:202 |
-| 6 | `/sessions` | 指定なし | 稼働中の本体の会話を session ごとに 1 行 `{sid, session, name, cwd, label, head, title, status, ts, live, deliverable}`。確かめられた Codex の pane は `agent: "codex"` 付きで足す。`prompt` は出さない。応答ヘッダ `x-rmv-live` | rmp の受信箱・rmp の拡張機能 (サイドパネルが `session` を `?s=` に使う)・repo 外の自動の利用者 | なし (CORS なし) | あり | server.ts:1112, sessions() server.ts:247 |
+| 6 | `/sessions` | 指定なし | 稼働中の本体の会話を session ごとに 1 行 `{sid, session, name, cwd, label, head, title, status, ts, live, deliverable}`。`prompt` は出さない。応答ヘッダ `x-rmv-live` | rmp の受信箱・rmp の拡張機能 (サイドパネルが `session` を `?s=` に使う)・repo 外の自動の利用者 | なし (CORS なし) | あり | server.ts:1112, sessions() server.ts:247 |
 | 7 | `/ext/*` | OPTIONS | 事前確認に 204 (`allow-methods: POST`) | rmp の拡張機能 | Origin が `EXT_ORIGINS` | あり | server.ts:1114-1119 |
-| 8 | `/ext/deliver` | POST | 本文 `{sid, ticket}` だけ。端末へ `/rmp <ticket>` + Enter を打つ。Codex の会話は `codex queue` に積む。200 `{ok, via}` (`via` = `herdr`/`orca`/`codex`)。他の `/ext/*`・他の method は 404 | rmp の拡張機能 (`{}` を送って 400 が返るかで opt-in を探る) | Origin が `EXT_ORIGINS`。本文のキーは sid・ticket だけ | あり | server.ts:1120, extDeliver() server.ts:602 |
+| 8 | `/ext/deliver` | POST | 本文 `{sid, ticket}` だけ。端末へ `/rmp <ticket>` + Enter を打つ。200 `{ok, via}` (`via` = `herdr`/`orca`)。他の `/ext/*`・他の method は 404 | rmp の拡張機能 (`{}` を送って 400 が返るかで opt-in を探る) | Origin が `EXT_ORIGINS`。本文のキーは sid・ticket だけ | あり | server.ts:1120, extDeliver() server.ts:602 |
 | 9 | `/peer/<name>/reply` | POST | 汎用の口の相手の返事を state/history に書く | 汎用の口の相手 | 合言葉 (`x-rmv-token` = `tokenEnv` の値)。Origin は見ない (中継越しも受ける) | あり | server.ts:1128-1129, peerReply() peer-generic.ts:54 |
 | 10 | `/send` | POST | 本文・画像を送る (端末 / Codex / Bot / 窓口役の仮の行 / 汎用の口の相手) | 画面 (赤ペン・チャット欄・数字キー・サイドの『Hand off Main』) | Origin。`name` は `NAME`、画像は state/paste/ の名前だけ | あり | server.ts:1130, send() server.ts:488 |
 | 11 | `/notice/seen` | POST | 知らせを開いた印を state/notice-seen.json に残す | 画面 | Origin | あり | server.ts:1133, noticeSeenPost() peer-orca-bot.ts:162 |
@@ -157,7 +157,6 @@ README.md と docs/config.md に書いてある物だけ。
 | 出す物 | 形 | 頼っている相手 | 出どころ |
 |---|---|---|---|
 | 端末への合図 | `/rmp <ticket>` + Enter (ticket は `^\d{8}-\d{6}-\d{6}$`) | rmp (Claude Code の `/rmp`) | server.ts:601,632 |
-| Codex への合図 | rmp スキルの手順書を読む文を `codex queue` に積む | rmp | server.ts:651 |
 | Bot への送信 | `orca orchestration send --to bot:<id> --type handoff --from rmv --subject=<1 行目>`、本文の最後に結びの 1 行 (`BOT_SIGNOFF`) | Orca の Bot | peer-orca-bot.ts:208-220 |
 | 許可待ちの知らせ | `🔴 許可待ち: <repo> · <tool> · <detail>` + pane の 1 行を perm-notify のコマンドの標準入力へ | 利用者が置いた送り口 | perm-state.py:147-152 |
 
