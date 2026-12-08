@@ -512,9 +512,11 @@ async function media(name: string | null): Promise<Response> {
 // effort = 最後の assistant 行の "effort" と最後の /effort の引数のうち、行が後ろの方
 // /model・/effort は type:"user" で message.content が文字列の `<command-name>/model</command-name> … <command-args>X</command-args>` (CC 2.1.288 実機)
 // ponytail: transcript は末尾 512KB だけ読む。上限 = その範囲に /model・assistant 行がある間 (無ければ settings か null に落ちる)。/effort の行形は /model と同じと仮定 (実機未確認)
-// ctx = {used, limit}: used = 最後の本体 assistant 行 (isSidechain 除く) の usage の input + cache_creation + cache_read + output、limit = model が "[1m]" で終わるなら 1,000,000、それ以外 200,000
-// ponytail: limit は model 名からの推定。上限が変わったら CTX_LIMIT を直す。model が取れない時は 200,000 扱い (1M セッションで割合が過大に出うる)
-const CTX_LIMIT = { plain: 200_000, long: 1_000_000 };
+// ctx = {used, limit, pct}: used = 最後の本体 assistant 行 (isSidechain 除く) の usage の input + cache_creation + cache_read + output (返事 1 つごとの値。長い turn の間は止まる)。
+// usage.iterations がある行 (advisor を呼んだ手) は top-level が 2 回分の合計になるので、type "message" の最後の 1 つを使う (2026-12-08 実物: 合計 560,874 / 最後の message 281,254)
+// limit = 記録の窓の大きさ (下) と CTX_CEIL の小さい方。pct = state/ctx の used_percentage (Claude Code の下の行の『ctx N%』と同じ値) があればそれ、無ければ used / limit
+// ponytail: CTX_CEIL は Claude Code の『ctx N%』の分母の実測 (2026-12-08: 226,874 → 57%、199,516 → 50%。自動 compaction は 36〜38 万で起きる)。CC が分母を変えたらここを直す
+const CTX_CEIL = 400_000;
 const GHOSTEX_STATUS = process.env.RMV_GHOSTEX_STATUS_DIR || `${process.env.HOME}/.local/state/ghostex/agent-hooks/claude-statusline`; // テストの差し替え口
 const NOW_TAIL = 512 * 1024;
 const MODEL_ALIAS = ["opus", "sonnet", "haiku", "fable"];
@@ -540,7 +542,8 @@ async function now(name: string | null): Promise<Response> {
             if (typeof o.effort === "string") effort = o.effort;
             const u = o.message?.usage;
             if (u && o.isSidechain !== true) {
-              const n = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.output_tokens ?? 0);
+              const v = (Array.isArray(u.iterations) ? u.iterations.filter((x: any) => x?.type === "message").at(-1) : null) ?? u;
+              const n = (v.input_tokens ?? 0) + (v.cache_creation_input_tokens ?? 0) + (v.cache_read_input_tokens ?? 0) + (v.output_tokens ?? 0);
               if (Number.isFinite(n) && n > 0) used = n;
             }
           } else if (o?.type === "user" && typeof o.message?.content === "string") {
@@ -561,11 +564,12 @@ async function now(name: string | null): Promise<Response> {
     if (typeof cfg?.model === "string" && cfg.model) { s = cfg.model; break; }
   }
   if (s && (!model || (MODEL_ALIAS.includes(model) && s.startsWith(model)))) model = s;
-  // 上限は state/ctx/<session_id>.json の {size} (statusline が Claude Code の context_window_size を置く) を優先し、次に Ghostex が statusline の入力を丸ごと置く <sid>.json。無ければ model 名から推定
-  // (2026-10-20 に statusLine が Ghostex 経由の Pulse に替わり state/ctx が書かれなくなった。fable の 148k が 200k 扱いで赤くなり、204k / 1M の灰と色が逆転した)
-  const size = Number((await Bun.file(`${STATE}/ctx/${sid}.json`).json().catch(() => null))?.size)
-    || Number((await Bun.file(`${GHOSTEX_STATUS}/${sid}.json`).json().catch(() => null))?.payload?.context_window?.context_window_size);
-  const ctx = used === null ? null : { used, limit: size > 0 ? size : model?.endsWith("[1m]") ? CTX_LIMIT.long : CTX_LIMIT.plain };
+  // 窓の大きさは state/ctx/<session_id>.json の {size} (statusline が Claude Code の context_window_size を置く) を優先し、次に Ghostex が statusline の入力を丸ごと置く <sid>.json。
+  // 記録が無い会話 (Orca の Bot は statusline を通らない) は CTX_CEIL。Ghostex の used_percentage は 2026-10 の CC の 1M 基準なので使わない
+  const rec = await Bun.file(`${STATE}/ctx/${sid}.json`).json().catch(() => null);
+  const size = Number(rec?.size) || Number((await Bun.file(`${GHOSTEX_STATUS}/${sid}.json`).json().catch(() => null))?.payload?.context_window?.context_window_size);
+  const limit = size > 0 ? Math.min(size, CTX_CEIL) : CTX_CEIL;
+  const ctx = used === null ? null : { used, limit, pct: typeof rec?.used_percentage === "number" ? rec.used_percentage : used / limit * 100 };
   return Response.json({ model, effort, ctx }, { headers: { "cache-control": "no-store" } });
 }
 
