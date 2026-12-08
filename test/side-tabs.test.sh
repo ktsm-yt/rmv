@@ -277,7 +277,7 @@ with sync_playwright() as p:
     check("Hand off Main: 空で押すと頭の行と最後の返事の全文だけが本筋へ届き、間に空行が無い", handed(1) and sends[0]["text"].startswith(HEAD) and "見出しの色: A / B (推奨)」" in sends[0]["text"] and waitlog("send-text wS:p1 " + HEAD), [x["text"][:80] for x in sends])
     EMPTY = sends[0]["text"] if sends else None  # 空で押した時の本文 (語を打った時もこれと同じになる)
     # 欄に handoff main とだけ打って『送信』・⌘+Enter → ボタンを空で押したのと同じ。語はどこにも入らず、サイドへは送らない
-    for i, (w, via) in enumerate([("handoff main", "btn"), ("Hand off Main", "key"), ("handoffmain", "btn"), ("handoff main", "key"), ("Hand off Main", "btn"), ("handoffmain", "key")]):
+    for i, (w, via) in enumerate([("handoff main", "btn"), ("Hand off Main", "key"), ("handoffmain", "btn"), ("handoff main", "key"), ("Hand off Main", "btn"), ("handoffmain", "key"), ("hand-off main", "btn"), ("ハンドオフ・メイン", "key")]):
         pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
         pg.locator(STA0).click(); pg.keyboard.type(w)
         if via == "btn": pg.locator("#spanel .si button").click()
