@@ -6,7 +6,7 @@
 #   (f) 更新時刻が未来のファイルがあっても、起動し直しを繰り返さない
 #   (g) フォルダの下の .ts (lib/x.ts) の更新でも起動し直す
 #   (h) 読めないフォルダがあっても見張りが止まらない: ログに 1 行出し、server.ts の更新で起動し直す (rmv-b4u)
-# 実行: bash test/self-restart.test.sh   (bun と python3 が要る、約 2 分)。RMV_SERVER=<path> で server.ts を差し替えられる (旧実装に当てる negative control 用)
+# 実行: bash test/self-restart.test.sh   (bun と python3 が要る、約 2〜3 分)。RMV_SERVER=<path> で server.ts を差し替えられる (旧実装に当てる negative control 用)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="${RMV_SERVER:-$A/server.ts}"
@@ -80,8 +80,10 @@ pid() { cat "$TMP/pid"; }
 status() { curl -s -o /dev/null -w '%{http_code}' "$BASE/history"; }
 up() { for _ in $(seq 100); do [ "$(status)" = 200 ] && return; sleep 0.1; done; echo "server が起動しない"; cat "$LOG"; exit 1; }
 # changed <前の pid> <秒>: その秒数の間に pid が変わり /history が 200 を返せば changed、変わらなければ same
+# 秒は時計で数える ($SECONDS は整数なので -le で N 秒以上待つ)。0.1 秒 × N 回で数えると、1 回ごとの pid・status の呼び出しの分だけ CI で倍近く延びる
 changed() {
-  for _ in $(seq $(($2 * 10))); do
+  local end=$((SECONDS + $2))
+  while [ "$SECONDS" -le "$end" ]; do
     if [ "$(pid)" != "$1" ] && [ "$(status)" = 200 ]; then echo changed; return; fi
     sleep 0.1
   done

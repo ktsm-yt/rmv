@@ -173,7 +173,7 @@ Bun.serve = (options) => realServe({ ...options, fetch(req, server) {
 
     with (tmp / "server.log").open("w+") as log, subprocess.Popen(
         ["bun", "run", "--preload", str(preload), server], stdout=log, stderr=log,
-        env={**env, "RMV_ORCA_BIN": str(stub), "RMV_PORT": str(port), "RMV_EXT_ORIGINS": ext_origin, "RMV_MAIN_BOTS": " mAnAgEr ", "ORCA_AGENT_SESSION_ID": chat, "ORCA_TERMINAL_HANDLE": "term_x"},
+        env={**env, "RMV_ORCA_BIN": str(stub), "RMV_PORT": str(port), "RMV_EXT_ORIGINS": ext_origin, "RMV_MAIN_BOTS": " mAnAgEr ", "RMV_CODEX_QUEUE_TIMEOUT_MS": "2000", "ORCA_AGENT_SESSION_ID": chat, "ORCA_TERMINAL_HANDLE": "term_x"},
     ) as proc:
         try:
             for _ in range(100):
@@ -325,7 +325,7 @@ with sync_playwright() as p:
             response = send("A")
             assert response[0] == 504 and "届いたか不明" in response[1], response
             assert len(records()) == before + 2, records()
-            print("ok   /send: 終了コード 1 は 502、30 秒の時間切れは 504。再送しない", flush=True)
+            print("ok   /send: 終了コード 1 は 502、時間切れ (試験は 2 秒) は 504。再送しない", flush=True)
 
             # Look around の回 (Orca が読むだけにする会話) の返事の行は、その Bot の Home の会話へ回す (item 295)
             mode.unlink()
