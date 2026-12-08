@@ -133,6 +133,7 @@ check "send: 画像付き → 400、黙って捨てない" "$(post /send '{"name
 check "send: 数字キーの reset → 400" "$(post /send '{"name":"'"$NA"'","text":"1","reset":true}')[$(calls)]" "400[]"
 check "send: 別の origin → 403" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' -H 'content-type: application/json' --data '{"name":"'"$NA"'","text":"x"}' "$OWN/send")[$(calls)]" "403[]"
 check "switch: Codex の返事にはモデル切り替えを打たない → 409" "$(post /switch '{"name":"'"$NA"'","cmd":"model","value":"opus"}')[$(calls)]" "409[]"
+check "ext/deliver: Codex の会話には外部配送しない → 409" "$(curl -s -o "$TMP/body" -w '%{http_code}' -X POST -H "Origin: $EXT" -H 'content-type: application/json' --data '{"sid":"'"$CA"'","ticket":"20261118-100000-123456"}' "$OWN/ext/deliver")[$(calls)]" "409[]"
 echo 1 > "$TMP/cexit"
 check "send: codex queue が失敗 → 502 で理由を返す (再送しない)" "$(post /send '{"name":"'"$NA"'","text":"x"}') $(grep -c . "$TMP/ccalls") $(grep -c 'thread not found' "$TMP/body")" "502 1 1"
 rm -f "$TMP/cexit"; : > "$TMP/ccalls"
