@@ -208,7 +208,7 @@ async function historyItems() {
   for (const e of own) if (workers.has(e.session)) e.sub = "worker";
   return { items, curSid, replySid, asking, askSid, botPerms, live: terms || agents || named ? "ok" : "unknown" };
 }
-// 窓口役の Bot が owner に返事を求めている印 💡 (item 296)。Bot ごとの一番新しい返事が『終了: NG (返事待ち…)』(end "ng") で、rmv から返していなければ、その返事に owed を付ける。
+// 窓口役の Bot が owner に返事を求めている印 💡 (item 296。出すのは送り先の一覧のその Bot の紫の行だけ、ui/chat.js)。Bot ごとの一番新しい返事が『終了: NG (返事待ち…)』(end "ng") で、rmv から返していなければ、その返事に owed を付ける。
 // state/bot-replied.json = { <bot id (小文字)>: 返した時のその Bot の一番新しい返事の name }。name は時刻がミリ秒まで並ぶので、同じ秒の返事も見分けられる。
 // 書くのは窓口役の返事の行へ /send が ok で返った時だけ (502・504 = 届いていない・届いたか不明では書かない)。Orca で直に返した時は rmv に見えず、Bot の次の返事の締めで決まる
 const BOT_REPLIED = `${STATE}/bot-replied.json`;
