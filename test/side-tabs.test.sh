@@ -258,17 +258,42 @@ with sync_playwright() as p:
     check("サイドの返事は本筋と同じ整形 (表・番号の段・札)、余白 360px で表だけ横に送り欄ははみ出さない。札は押せて『＋ ひとこと』は出ない (rmv-pka)", fit[0] and fit[1] and fit[2] and len(fit[3]) == 2 and all(fit[3]) and fit[4] == ["none"], fit)
     if shots: pg.screenshot(path=f"{shots}/side-format-360.png")
     width(560)
-    # Hand off Main (item 258): 欄が空なら押せない。押すと枝を起こした本筋の返事の行へ /send で『欄の文 + 最後の返事の全文』が届き、メインのタブへ移る
-    HB = "#spanel .sho button"
-    pg.locator("#spanel textarea").fill("")
-    check("Hand off Main: 欄が空なら押せない", pg.locator(HB).is_disabled() and pg.locator(HB).text_content() == "Hand off Main")
-    sends = []
-    pg.on("request", lambda r: sends.append(json.loads(r.post_data)) if r.url.endswith("/send") and r.method == "POST" else None)
-    pg.locator("#spanel textarea").fill("Aでメインに戻して")
+    # Hand off Main (item 258・335): 返事のある枝は欄が空でも押せる。押すと枝を起こした本筋の返事の行へ /send で『頭の行 (+ 欄の文) + 最後の返事の全文』が届き、メインのタブへ移る
+    HB, STA0 = "#spanel .sho button", "#spanel .si textarea"
+    sends, ssends = [], []  # /send (本筋) と /side/send (サイド) の本文
+    pg.on("request", lambda r: sends.append(json.loads(r.post_data)) if r.url.endswith("/send") and not r.url.endswith("/side/send") and r.method == "POST" else None)
+    pg.on("request", lambda r: ssends.append(json.loads(r.post_data)["text"]) if r.url.endswith("/side/send") and r.method == "POST" else None)
+    def handed(k, t=8):  # /send が k 通になり、メインのタブへ移るまで待つ
+        end = time.time() + t
+        while len(sends) < k and time.time() < end: pg.wait_for_timeout(100)
+        try: pg.wait_for_function(f"{CUR} === '0'", timeout=3000)
+        except Exception: return False  # 移らなかった (直す前の版): 例外で止めず FAIL として数える
+        return len(sends) == k
+    pg.locator(STA0).fill("")
+    check("Hand off Main: 返事のある枝は欄・札・引用が空でも押せる", not pg.locator(HB).is_disabled() and pg.locator(HB).text_content() == "Hand off Main")
+    s0, l0 = len(ssends), log().count(" wS:p2 ")
+    pg.locator(HB).click()
+    HEAD = "【サイドから】(10:05 の返事のサイド)\nサイドの最後の返事 ("
+    check("Hand off Main: 空で押すと頭の行と最後の返事の全文だけが本筋へ届き、間に空行が無い", handed(1) and sends[0]["text"].startswith(HEAD) and "見出しの色: A / B (推奨)」" in sends[0]["text"] and waitlog("send-text wS:p1 " + HEAD), [x["text"][:80] for x in sends])
+    EMPTY = sends[0]["text"] if sends else None  # 空で押した時の本文 (語を打った時もこれと同じになる)
+    # 欄に handoff main とだけ打って『送信』・⌘+Enter → ボタンを空で押したのと同じ。語はどこにも入らず、サイドへは送らない
+    for i, (w, via) in enumerate([("handoff main", "btn"), ("Hand off Main", "key"), ("handoffmain", "btn"), ("handoff main", "key"), ("Hand off Main", "btn"), ("handoffmain", "key"), ("hand-off main", "btn"), ("ハンドオフ・メイン", "key")]):
+        pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
+        pg.locator(STA0).click(); pg.keyboard.type(w)
+        if via == "btn": pg.locator("#spanel .si button").click()
+        else: pg.keyboard.press("Meta+Enter")
+        ok = handed(i + 2)
+        pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
+        check(f"欄に『{w}』と打って{'『送信』' if via == 'btn' else ' ⌘+Enter'}: 本筋へ空で押したのと同じ本文が届き、サイドへは送らず、欄は空", ok and sends[-1]["text"] == EMPTY and len(ssends) == s0 and log().count(" wS:p2 ") == l0 and pg.locator(STA0).input_value() == "", ([x["text"][:60] for x in sends[1:]], ssends[s0:], pg.locator(STA0).input_value()))
+    # 語の後ろに文が続く形はサイドへ送り、本筋へは送らない
+    k0 = len(sends)
+    pg.locator(STA0).fill("handoff main について教えて"); pg.locator("#spanel .si button").click()
+    check("欄に『handoff main について教えて』: サイドへ届き、本筋へは送らない", waitlog("pane send-text wS:p2 handoff main について教えて") and ssends[s0:] == ["handoff main について教えて"] and len(sends) == k0 and pg.evaluate(CUR) == "1", (ssends[s0:], len(sends) - k0))
+    pg.wait_for_timeout(800)
+    pg.locator(STA0).fill("Aでメインに戻して")
     pg.locator(HB).click()
     check("Hand off Main: 本筋の pane に頭の行・欄の文・最後の返事の全文の引用が届く", waitlog("send-text wS:p1 【サイドから】(10:05 の返事のサイド)\nAでメインに戻して\nサイドの最後の返事 (") and "「| 案 | 内容 |" in log() and "見出しの色: A / B (推奨)」" in log(), log()[-400:])
-    check("Hand off Main: /send の送り先は枝の reply の行・focus は false", [(x.get("name"), x.get("focus")) for x in sends] == [("20261129-100500-main5.md", False)], sends)
-    pg.wait_for_function(f"{CUR} === '0'", timeout=5000)
+    check("Hand off Main: /send の送り先は枝の reply の行・focus は false", handed(k0 + 1) and {(x.get("name"), x.get("focus")) for x in sends} == {("20261129-100500-main5.md", False)}, sends)
     pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
     check("Hand off Main: 送れたらメインのタブへ移り、サイドは残り、欄は空", pg.evaluate(TABS).count("💬") == 1 and pg.locator("#spanel textarea").input_value() == "", pg.evaluate(TABS))
     # 条件 10・4: 次の返事 (10:04) のカードをひとこと空で 💬 → 新しいサイド。送らず、サイドの欄に引用が入り、そこで送ると届く
@@ -286,6 +311,12 @@ with sync_playwright() as p:
     check("札を付けたまま送ると、頭に引用 2 行が付いて届く", waitlog("send-text wS:p3 【サイドで聞く】10:04 の返事の 1\n「") and "」\nここ詳しく" in log())
     pg.wait_for_timeout(800)
     check("送ったら札は消える", pg.evaluate("document.querySelector('#spanel .sq').hidden"))
+    # 返事がまだ無い枝 (10:04): 欄・札・引用が全部空なら Hand off Main は押せない。欄に handoff main と打って送っても、どこにも送らず欄の字を残して理由を出す
+    check("Hand off Main: 返事の無い枝で欄・札・引用が全部空なら押せない", pg.locator(HB).is_disabled())
+    k0, s0, l1, l3 = len(sends), len(ssends), log().count(" wS:p1 "), log().count(" wS:p3 ")
+    pg.locator(STA0).fill("handoff main"); pg.locator("#spanel .si button").click(); pg.wait_for_timeout(800)
+    check("返事の無い枝で欄に handoff main: どこにも送らず、欄の字を残して理由を出す", len(sends) == k0 and len(ssends) == s0 and log().count(" wS:p1 ") == l1 and log().count(" wS:p3 ") == l3 and pg.locator(STA0).input_value() == "handoff main" and "返事がまだ無い" in pg.locator("#spanel .sw").text_content(), (len(sends) - k0, ssends[s0:], pg.locator(STA0).input_value(), pg.locator("#spanel .sw").text_content()))
+    pg.locator(STA0).fill("")
     pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
     ask(pg, "1"); pg.wait_for_timeout(800)  # カードは残る: メインへ戻って同じカードの 💬 をもう一度
     pg.locator("#spanel .sq button").click()

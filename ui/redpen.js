@@ -322,12 +322,15 @@ function renderSide() {
   sp.hidden = !bpins.length;
   sideButtons();
 }
-// サイドの欄に送る物があるか: 欄の字・引用の札 (💬)・青い札のどれか。『送信』も『Hand off Main』もこれで決める
-const sideHas = (b) => !!sta.value.trim() || !!sideQuotes.get(`${sideData.parent}:${b.n}`) || !!sidePins.get(pinsKey(b))?.length;
+// サイドの札に送る物があるか: 引用の札 (💬)・青い札のどれか (欄の字は見ない)
+const sideChips = (b) => !!sideQuotes.get(`${sideData.parent}:${b.n}`) || !!sidePins.get(pinsKey(b))?.length;
+const sideLast = (b) => b.msgs.findLast((m) => (m.body ?? "").trim()); // サイドの最後の返事 (msgs は古い順)
+// 欄を空と見なして Hand off Main できるか: 送り先 (b.reply) があり、札かサイドの返事が 1 つでもある。語を打った時もこれで決める
+const sideCanHand = (b) => !!b?.reply && (sideChips(b) || !!sideLast(b));
 function sideButtons() {
   const b = sideCur();
   spanel.querySelector(".si button").disabled = sideSending;
-  handBtn.disabled = sideSending || !b?.reply || !sideHas(b); // 送る物が無ければ押せない (本筋の送信欄と同じ)
+  handBtn.disabled = sideSending || !b?.reply || !(sta.value.trim() || sideCanHand(b)); // 欄が空でもサイドに返事があれば押せる。返事がまだ無い枝は欄の字か札が要る
 }
 // 札に出す返事の時刻: 同じ枝に同じ分の返事がほかにもあれば秒まで
 const sideAt = (b, m) => { const d = new Date(m.ts), hm = hhmm(d); return b.msgs.some((x) => x !== m && (x.body ?? "").trim() && hhmm(new Date(x.ts)) === hm) ? d.toLocaleTimeString("ja-JP", { hour12: false }) : hm; };
@@ -427,6 +430,7 @@ spanel.addEventListener("click", async (ev) => {
 });
 // サイドへ送る: 青い札の行 → 引用の札の 2 行 (💬) → 欄の字。引用と欄の字は続けて読む 1 つの問いなので、札の行はその前に置く。空の部分は入れない
 async function sideSend() {
+  if (sideHandWord(sta.value)) return sideHandoff(true); // 欄に『handoff main』とだけ打った: Hand off Main を押したのと同じ (語はどこにも送らない)
   const b = sideCur(), typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, sq = sideQuotes.get(key);
   if (!b || !parent || sideSending) return;
   const bk = pinsKey(b), made = b.made, pins = sidePins.get(bk) ?? [], snap = pins.map((p) => [p, JSON.stringify(p)]);
@@ -447,29 +451,33 @@ async function sideSend() {
   finally { sideSending = false; }
   sideLoad();
 }
-// 『Hand off Main』: 欄の文とサイドの最後の返事の全文 (切らない) を、枝を起こした本筋の返事の行 (b.reply) へ本筋の送信と同じ /send で送り、メインのタブへ移る。
-// 送り先は curName() でなく b.reply (古い行を表示中でも親そのものへ届く)。返事がまだ無い枝は欄の文だけ。送れなければ移らず、欄の文を残して理由を出す
+// 『Hand off Main』: 札・欄の文とサイドの最後の返事の全文 (切らない) を、枝を起こした本筋の返事の行 (b.reply) へ本筋の送信と同じ /send で送り、メインのタブへ移る。
+// 送り先は curName() でなく b.reply (古い行を表示中でも親そのものへ届く)。欄が空なら頭の行と最後の返事だけ。返事がまだ無い枝は札か欄の文が要る。送れなければ移らず、欄の文を残して理由を出す
 const SIDE_HANDOFF = "Hand off Main"; // ボタンの字 (替えるならここ 1 か所)
-const sideHandoffText = (b, typed) => {
-  const last = b.msgs.findLast((m) => (m.body ?? "").trim()); // msgs は古い順
-  return [`【サイドから】(${hhmm(new Date(sideTs(b)))} の返事のサイド)`, typed, ...(last ? [`サイドの最後の返事 (${hhmm(new Date(last.ts))}):`, `「${last.body.trim()}」`] : [])].join("\n");
+// 欄の全体が『handoff main』だけか: 空白・ハイフン・中黒と大文字小文字を無視し、カタカナの『ハンドオフメイン』も当てる。文の中に含むだけ・後ろに文が続く形は当てない
+const sideHandWord = (s) => /^(handoffmain|ハンドオフメイン)$/.test(s.toLowerCase().replace(/[\s\-‐・･]/g, ""));
+const sideHandoffText = (b, said) => {
+  const last = sideLast(b);
+  return [`【サイドから】(${hhmm(new Date(sideTs(b)))} の返事のサイド)`, said, ...(last ? [`サイドの最後の返事 (${hhmm(new Date(last.ts))}):`, `「${last.body.trim()}」`] : [])].filter(Boolean).join("\n"); // 欄も札も空なら空行を挟まない
 };
 handBtn.textContent = SIDE_HANDOFF;
-handBtn.title = "青い札・引用の札・欄の文とサイドの最後の返事を本筋の会話へ送り、メインのタブへ戻る";
-async function sideHandoff() {
-  const b = sideCur(), typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, sq = sideQuotes.get(key);
+handBtn.title = "青い札・引用の札・欄の文とサイドの最後の返事を本筋の会話へ送り、メインのタブへ戻る。欄が空でも押せる (欄に handoff main とだけ打って送っても同じ)";
+// word: 欄に打った語から来た時。語は本文に入れず、欄が空で押したのと同じ扱いにする。押せない枝なら、サイドへも送らず欄の字を残して理由を出す
+async function sideHandoff(word = false) {
+  const b = sideCur(), raw = sta.value, typed = word ? "" : raw, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, sq = sideQuotes.get(key);
+  const why = spanel.querySelector(".sw");
+  if (word && !sideSending && b && !sideCanHand(b)) { why.textContent = b.reply ? "サイドに返事がまだ無いので、Hand off Main で本筋へ送る物が無い" : "この枝は送り先の本筋の返事が分からないので、Hand off Main できない"; return; }
   if (!b?.reply || !parent || sideSending) return;
   const bk = pinsKey(b), pins = sidePins.get(bk) ?? [], snap = pins.map((p) => [p, JSON.stringify(p)]);
   const said = [...pins.map(sidePinText), sq?.text, typed.trim() ? typed : ""].filter(Boolean).join("\n"); // 『送信』と同じ並び
-  if (!said) return;
+  if (!said && !sideLast(b)) return; // 札も欄の字もサイドの返事も無い (押せない枝)
   sideSending = true; renderSide();
-  const why = spanel.querySelector(".sw");
   try {
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.reply, text: sideHandoffText(b, said), focus: false }) });
     if (r.ok) {
       if (sideQuotes.get(key) === sq) sideQuotes.delete(key);
       sideDropSent(bk, snap);
-      if ((sideDrafts.get(key) ?? "") === typed) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; }
+      if ((sideDrafts.get(key) ?? "") === raw) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; } // 打った語も消す。送っている間に足した字は残す
       why.textContent = "";
       if (sideData?.parent === parent && sideCur()?.made === b.made) sideTab = 0; // 押した枝を見ている時だけメインへ (サイドは閉じない)
     } else why.textContent = (await r.text()) || String(r.status); // 送れなかった札と文は残す
@@ -477,7 +485,7 @@ async function sideHandoff() {
   finally { sideSending = false; }
   renderSide();
 }
-handBtn.addEventListener("click", sideHandoff);
+handBtn.addEventListener("click", () => sideHandoff());
 // サイドで聞く文: 1 行目 = どの返事のどこか / 2 行目 = 指した行の全文 / 3 行目 = 選んだ札とひとこと / 📎 = そのピンの写真のパス (1 行 1 枚)
 const sideMessage = (p, k, d) => [`【サイドで聞く】${cur?.ts ? `${hhmm(new Date(cur.ts))} の返事の ` : ""}${p.anchor}`, `「${p.full ?? p.quote}」`, [p.pick, p.comment.trim()].filter(Boolean).join(" "),
   ...d.imgs.filter((i) => i.pin === k && i.path).map((i) => `📎 ${i.path}`)].filter(Boolean).join("\n");
