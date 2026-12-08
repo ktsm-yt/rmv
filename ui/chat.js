@@ -532,14 +532,16 @@ async function switchTo(sel) {
   fillPick(sel);
 }
 document.querySelectorAll("#cact .cpick").forEach((sel) => { fillPick(sel); sel.onchange = () => switchTo(sel); });
-// context 使用量: 「199k · 50%」(% は Claude Code の下の行の『ctx N%』と同じ基準。server の now)、30% 以上で黄・50% 以上で赤。null なら出さない
+// context 使用量: 「199k · 50%」(% は Claude Code の下の行の『ctx N%』と同じ基準。server の now)。null なら出さない
+// 色は % でなく量で決める: 量が増えて読み取りが落ちてくる目安 (% の割る数は自動の圧縮の線で、人や会話で変わるため)
+const CTX_WARN_TOKENS = 300_000, CTX_CRIT_TOKENS = 500_000;
 const cctx = document.getElementById("cctx");
 const kfmt = (n) => n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : Math.round(n / 1e3) + "k";
 function showCtx(c) {
   const ok = c && c.used >= 0 && c.limit > 0, pct = ok ? c.pct ?? c.used / c.limit * 100 : 0;
   cctx.textContent = ok ? `${kfmt(c.used)} · ${Math.round(pct)}%` : "";
-  cctx.title = ok ? `最後の返事の時点の値 (上限 ${kfmt(c.limit)} として ${pct.toFixed(1)}%)` : "";
-  cctx.className = pct >= 50 ? "crit" : pct >= 30 ? "warn" : "";
+  cctx.title = ok ? `最後の返事の時点の値\n% = 自動の圧縮が始まる線 (${kfmt(c.limit)}) までの割合 (${pct.toFixed(1)}%)\n色 = 量が増えて読み取りが落ちてくる目安 (黄 ${kfmt(CTX_WARN_TOKENS)}〜・赤 ${kfmt(CTX_CRIT_TOKENS)}〜)` : "";
+  cctx.className = !ok ? "" : c.used >= CTX_CRIT_TOKENS ? "crit" : c.used >= CTX_WARN_TOKENS ? "warn" : "";
 }
 let nowFor;
 async function loadNow(to) {
