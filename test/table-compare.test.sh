@@ -24,7 +24,6 @@ with tempfile.TemporaryDirectory(prefix="rmv-table-") as tmp:
     tool("herdr", {"agent list": json.dumps({"result": {"agents": [pane(1, "working"), pane(2, "blocked"), pane(3, "idle"), pane(4, "idle"), pane(7, "idle"), pane(8, "idle")]}}),
                    "pane list": json.dumps({"result": {"panes": [{"pane_id": "wS:p4", "label": "reviewer"}]}}), "pane get": json.dumps({"result": {"pane": {"label": "reviewer", "tab_id": "wS:t1"}}})})
     term = lambda h: {"handle": h, "connected": True, "writable": True, "worktreePath": "/w/tree", "title": f"title {h}", "lastOutputAt": 5}
-    note = lambda t, seq: {"type": t, "sequence": seq}
     tool("orca", {"terminal list": json.dumps({"result": {"terminals": [term("term_a"), term("term_b"), term("term_w")]}}),
                   "worker-list": json.dumps({"ok": True, "result": {"workers": [{"dispatchId": f"ctx_{h}", "agentTerminalHandle": h, "resource": {"terminalHandle": h, "ownershipState": "owned"}} for h in ("term_w", "structworker_a")]}})})
     tool("rex", {"process": json.dumps({"foreground": {"pid": 900}})})
