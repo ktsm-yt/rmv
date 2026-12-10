@@ -155,7 +155,7 @@ export function herdrAgents(sock: string | null, maxAge: number): Promise<Map<st
   if (hit && Date.now() - hit.at < maxAge) return hit.agents;
   const agents = (async () => {
     try {
-      // pane 名は agent list に載らないので pane list から取る (今の名前。返事の後に付け直した名前も会話チップ・ヘッダーエリアに出る)。取れない時は label を入れず、記録の名前に任せる
+      // pane 名は agent list に載らないので pane list から取る (今の名前。返事の後に付け直した名前も会話チップ・ヘッダートップに出る)。取れない時は label を入れず、記録の名前に任せる
       const [r, pl] = await Promise.all([herdrRun(["agent", "list"], sock), herdrRun(["pane", "list"], sock).catch(() => null)]);
       const list = r.code === 0 ? JSON.parse(r.out)?.result?.agents : null;
       let labels: Map<string, string | null> | null = null;

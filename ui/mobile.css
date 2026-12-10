@@ -19,7 +19,7 @@
   html.mob:not(.split) #cform { display: flex; flex-wrap: wrap; }
   html.mob:not(.split) #cact .q { flex: 1 1 auto; min-width: 32px; min-height: 32px; height: 32px; font-size: 13px; padding: 0 6px; }
   html.mob:not(.split) :is(#ctext, #cbar) { flex-basis: 100%; }
-  /* 送り先・文脈量・▼ を最下段のモデル・エフォートと送信の間に 2 段で詰める。▼ は送信から離して左に置く (押し違えて送らない)。幅が足りない端末では送信と一緒に次の行へ回る */
+  /* 送り先・文脈量・パネル展開トグルを最下段のモデル・エフォートと送信の間に 2 段で詰める。パネル展開トグルは送信から離して左に置く (押し違えて送らない)。幅が足りない端末では送信と一緒に次の行へ回る */
   html.mob #cbar { flex-wrap: wrap; }
   /* 1 列の送り先は 1 つの部品 (#chead) を、閉じたスマホ下部バーと開いた右パネルの最下段で同じ形・同じ位置に置く (切り替えで部品を変えない、2026-11-13 user)。
      左に ▲ (開く) / ▼ (閉じる)、右に 1 段目 = 状態の点と送り先、2 段目 = 文脈量と返事待ちの数 */
@@ -92,7 +92,7 @@
   html.mob body.chat-closed #chat > #dock { display: flex; }
   html.mob body.chat-closed #chat > #tstat:not(:empty) { display: grid; }
   html.mob body.chat-closed #chat > #cmsg:not(:empty) { display: block; }
-  /* 1 列で下の欄を閉じている間と赤ペン中は、Bot通知欄の行を出さない。許可ボタン・Bot許可ボタンの行は残す。欄を開けば出て、未読の数はスマホ下部バーの『待ち N』に入っている (畳んだBot通知欄でも本文エリアの下を取っていた、2026-12-05 user「この1行邪魔だわ。ひらけば見えるから隠す」)。知らせしか無い時は入れ物ごと消す (残すと #chat の間隔 6px が空く) */
+  /* 1 列で右パネルを閉じている間と赤ペン中は、Bot通知欄の行を出さない。許可ボタン・Bot許可ボタンの行は残す。右パネルを開けば出て、未読の数はスマホ下部バーの『待ち N』に入っている (畳んだBot通知欄でも本文エリアの下を取っていた、2026-12-05 user「この1行邪魔だわ。ひらけば見えるから隠す」)。知らせしか無い時は入れ物ごと消す (残すと #chat の間隔 6px が空く) */
   html.mob:not(.split) body:is(.chat-closed, .pen) #tstat .note, html.mob:not(.split) body:is(.chat-closed, .pen) #chat > #tstat:not(:has(.trow:not(.note))) { display: none; }
   html.mob body.pen #chat > :not(#tray, #tstat, #cmsg) { display: none; }
   html.mob body.pen #chat > #tray { display: flex; }
@@ -136,7 +136,7 @@
   html.mob #ddot.ok { border: 0; background: #2ec27e; }
   html.mob #ddot.busy { border-top-color: var(--fg); }
   html.mob #ddot.bg { border-color: #e5a50a; }
-  /* 開いた右パネルの 1 行目: 送り先 (押すと送信先リスト) と文脈量、右端の ▼ で畳む */
+  /* 開いた右パネルの 1 行目: 送り先 (押すと送信先リスト) と文脈量、右端のパネル展開トグルで畳む */
   html.mob #chead, html.mob #chead:hover { order: -1; flex: none; gap: 8px; min-height: 44px; padding-left: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   html.mob #cto { flex: 1 1 0; max-width: none; }
   html.mob #cto::after { content: " ▾"; color: var(--muted); }
@@ -161,20 +161,20 @@
   html.mob #tstat .trow.note.more { border: 0; }
   html.mob:not(.split) #tstat .more { position: sticky; bottom: 0; background: var(--bg); }
   html.mob #tstat:has(.more) { grid-auto-rows: max-content; max-height: calc(var(--vvh, 100dvh) * .45); overflow-y: auto; } /* 知らせを開いて長くなっても、本文エリアとスマホ下部バーを残す */
-  html.mob:not(.split) body:not(.chat-closed, .pen) #tstat:has(.more) { max-height: calc(var(--vvh, 100dvh) * .3); } /* 1 列は欄を開いている間だけ知らせが出て、送信先リストとパネル入力欄も下に並ぶので、低めで止める (.45 のままだと本文エリアが 200px を割る) */
+  html.mob:not(.split) body:not(.chat-closed, .pen) #tstat:has(.more) { max-height: calc(var(--vvh, 100dvh) * .3); } /* 1 列は右パネルを開いている間だけ知らせが出て、送信先リストとパネル入力欄も下に並ぶので、低めで止める (.45 のままだと本文エリアが 200px を割る) */
   html.mob #tstat i { margin: 0; }
   html.mob #tstat button { padding: 0 12px; font: inherit; font-size: 14px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   /* 入力中 (キーボードが出ている間) はクイックボタンと送信先リストを隠し、パネル入力欄を高くする。本文エリアを画面の上半分に残す */
   html.mob.kbd:not(.split) #cact .q, html.mob.kbd #cchips { display: none; }
   html.mob.kbd:not(.split) #ctext { min-height: 112px; }
-  /* まとめ送信枠: 下の欄の中に置く (本文エリアの末尾に貼り付けない)。行メモの段だけがスクロールし、全体メモ欄・コピー・送信は常に見える */
+  /* まとめ送信枠: 右パネルの中に置く (本文エリアの末尾に貼り付けない)。行メモの段だけがスクロールし、全体メモ欄・コピー・送信は常に見える */
   html.mob #tray { position: static; flex: 0 1 auto; flex-direction: column; gap: 6px; min-height: 0; max-width: none; margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
   html.mob #pins { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 4px; }
   html.mob #pins:empty { display: none; }
   html.mob #tray :is(#free, #fimgs, .row) { flex: none; }
   html.mob #tray textarea { font-size: 16px; }
   html.mob #tray button { border-radius: 10px; }
-  /* 1 列: 段の番号を押すと、行メモの赤メモ (まとめ送信枠と同じ部品) を段の本文の末尾に『ひとこと + 📎 + 送信』の 1 行で出す。下は普段のスマホ下部バーのまま、スマホ下部バーの『赤N』でまとめ送信枠を開く (下の欄と キーボードで刺した段が隠れた、2026-11-27 user「ピン刺した時画面占有が強くて」) */
+  /* 1 列: 段の番号を押すと、行メモの赤メモ (まとめ送信枠と同じ部品) を段の本文の末尾に『ひとこと + 📎 + 送信』の 1 行で出す。下は普段のスマホ下部バーのまま、スマホ下部バーの『赤N』でまとめ送信枠を開く (右パネルと キーボードで刺した段が隠れた、2026-11-27 user「ピン刺した時画面占有が強くて」) */
   /* スマホは選択肢ボタンを一覧の形にする: 1 行 1 選択肢・行の幅いっぱいが押せる所・左に丸印 (選んだら塗る)・行の間は細い線。選んだ行は左の赤線と薄い赤の地、入口はその行の右端に重ねる (JS が grid-row を選んだ行に合わせる。右の余白は全部の行で入口の幅だけ空け、選んでも折り返しが変わらない)。入口は選ぶまで場所を取らない (長い選択肢の下に空きを作らない) (2026-12-01 user が 3 案から一覧の形を選んだ) */
   html.mob .choices { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; margin: 4px 0 2px; }
   html.mob .choice { grid-column: 1 / -1; position: relative; display: flex; min-height: 40px; padding: 8px 7.5em 8px 36px; font-size: 15px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }

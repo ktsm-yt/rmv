@@ -4,7 +4,7 @@
   #bar button:disabled { opacity: .35; cursor: default; }
   #stamp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--fg); }
   #stamp span { font-weight: 400; } /* 話題 (無ければ自動の題名)。時刻の後ろに続ける */
-  #topic { max-width: var(--measure); margin: -14px 0 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; } /* ヘッダーエリアに入りきらない話題は、ヘッダーエリアのすぐ下に全文 (2026-11-26 user) */
+  #topic { max-width: var(--measure); margin: -14px 0 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; } /* ヘッダートップに入りきらない話題は、ヘッダートップのすぐ下に全文 (2026-11-26 user) */
   #topic[hidden] { display: none; }
   #filter { font-size: 12px; }
   /* セッション切替: 1 行・折り返さず横スクロール */

@@ -242,7 +242,7 @@ export async function sendCodexPane(req: Request, { pane, terminal }: { pane: st
 // Codex の会話の返事 (hooks/codex-stop.py が agent_kind: "codex" で記録) への赤ペン: 端末には打たず、Codex 自身のキューに積む (`codex queue`)。
 // 赤ペンの宛先は返事に保存された UUID。稼働ペインから送る時も App Server が確認した UUID と一致する必要がある。
 // 成功 = キューに積めた。Codex が実行中・承認待ちなら Codex 側で順番を待ち、読み込み済みで手が空いた会話なら Codex が次の turn を始める (2026-11-18 隔離 app-server で実測)。
-// 画像・数字キーの reset・send() の内部呼び出し (/switch と /ext/deliver が渡す exact / check) は Codex に通さない (黙って捨てずに断る)。shell を通さず argv で渡す
+// 画像・クイックボタンの reset・send() の内部呼び出し (/switch と /ext/deliver が渡す exact / check) は Codex に通さない (黙って捨てずに断る)。shell を通さず argv で渡す
 export function codexThreadChanged(): Response {
   return new Response("選んだCodexの会話が変わったか確認できません。送り先を選び直してください", { status: 409 });
 }

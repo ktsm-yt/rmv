@@ -46,9 +46,9 @@ function screenStep(c, ev, mobile) {
     case "vv": // スマホの見えている高さ。kbd = 欄に焦点があり、この幅で見た最大より 120px 以上低い (アドレスバーの出入りは 60px 前後)
       return set({ zoomed: ev.scale > 1.02, kbd: ev.h < ev.maxH - 120 && !!ev.typing });
     case "hidden": return set({ hid: !!ev.hidden }); // 隠れている間は裏で待ちの明滅を止める
-    case "chead": // #chead を押した。toggle = 右端の ▼ (#ctoggle)。狭い幅はバー全体 (#chead) が押せる
+    case "chead": // #chead を押した。toggle = 右端のパネル展開トグル (#ctoggle)。狭い幅はバー全体 (#chead) が押せる
       if (mobile && c["chat-closed"]) return set({ "chat-closed": false, "to-open": true }); // スマホ 1 列のスマホ下部バー: どこを押しても送信先リストまで開く
-      if (mobile && !ev.toggle) return c.split ? n : set({ "to-open": !c["to-open"] }); // スマホ: 行 = 送信先リストの開閉、畳むのは右端の ▼ (2 列の時は送信先リストも右パネルも出したまま)
+      if (mobile && !ev.toggle) return c.split ? n : set({ "to-open": !c["to-open"] }); // スマホ: 行 = 送信先リストの開閉、畳むのは右端のパネル展開トグル (2 列の時は送信先リストも右パネルも出したまま)
       if (!c.narrow && !ev.toggle) return n;
       return set({ "chat-closed": !c["chat-closed"], "to-open": false });
     case "dto": return c.split ? n : set({ "chat-closed": false, "to-open": true }); // スマホ下部バーの送り先: 送信先リストまで 1 回で開く (2026-11-13 user)。2 列は送信先リストが出たままなので何もしない (キーボードで押すと右パネルが崩れた)
@@ -135,7 +135,7 @@ function rmvBoot() {
   try { setPageZoom(+localStorage.getItem("rmx.zoom") || 1); } catch {}
   // スマホ: 高さを実際に見えている範囲 (キーボードと下に置いたアドレスバーを除く) に合わせる。100dvh だけでは下のアドレスバーと赤ペンの送信が重なった
   if (isMobileUA && window.visualViewport) {
-    // キーボードが出て高さが縮んだ後、書いている欄 (赤メモ・パネル入力欄) が下の欄の中で隠れていたら見える所へ送る (2026-11-13 user)
+    // キーボードが出て高さが縮んだ後、書いている欄 (赤メモ・パネル入力欄) が右パネルの中で隠れていたら見える所へ送る (2026-11-13 user)
     // 焦点 (:focus) だけで並びを変えると、送信や 📎 を押す指で焦点が外れた瞬間に並びが動く。高さで見れば、戻るボタンでキーボードだけ閉じた時にも元に戻る。焦点の出入りだけでは測り直さない
     // ピンチで拡大すると vv.height は倍率の分だけ縮む。そのまま使うと画面の高さが縮み、スマホ下部バーが画面の途中に浮いた (2026-11-15 user)。
     // 拡大分 (vv.scale) を掛け戻し、キーボードとアドレスバーの分だけを拾う。幅は拡大で動かない innerWidth で見る

@@ -217,7 +217,7 @@ export async function botSend(name: string, target: { id?: unknown; chat?: unkno
   const redirect = opt.redirect;
   // Home に回す時は必ず全文: 題名だけの形だと、受けた Bot には案内の 1 行が原文に見える
   const fullBody = redirect || images.length || lines.length > 1 || subject !== text;
-  // 本文が題名に収まる短い文 (数字キーの A など) は stdin に結びの 1 行だけ。それ以外は全文 + 画像のパス + 結びの 1 行
+  // 本文が題名に収まる短い文 (クイックボタンの A など) は stdin に結びの 1 行だけ。それ以外は全文 + 画像のパス + 結びの 1 行
   const body = [...(fullBody && text.trim() ? [text] : []), ...(redirect ? [redirect.note] : []), ...images, BOT_SIGNOFF].join("\n");
   // --from rmv: launchd の rmv には送り主の端末が無く、無いと no_active_sender_terminal で断られる (Orca 1.4.269 実測)
   const args = [ORCA, "orchestration", "send", "--to", `bot:${id}`, ...(opt.homeChat ? [] : ["--chat", chat as string]), "--type", "handoff", "--from", "rmv", `--subject=${subject}`, "--body-file", "-"];

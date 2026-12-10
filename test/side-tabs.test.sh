@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# サイド (本筋の返事 1 つについて聞く枝の会話) の画面: タブの列『メイン | 💬 時刻 × | ＋』と、カードの 💬・枝の欄・Hand off Main・狭い幅とスマホ。
+# サイドチャット (元の会話の返事 1 つについて聞く会話) の画面: サイドチャットタブ『メイン | 💬 時刻 × | ＋』と、行メモのサイドボタン・サイド入力欄・Hand off Main・狭い幅とスマホ。
 # 偽の herdr (状態を JSON に持つ) に送った文を見る。server の口 (GET /side・POST /side/open・/side/ask・/side/send・/side/close) は side-tabs-server.test.sh
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,7 +11,7 @@ export RMV_SESSIONS_DIR="$TMP/no-sessions"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
 FAIL=0
-P=11111111-1111-4111-8111-111111111111 # 本筋の会話
+P=11111111-1111-4111-8111-111111111111 # 元の会話
 
 # 偽の herdr: 状態は $HS (panes: pane_id → {tab, ws, agent, term})。pane run の cmd に FAIL があれば失敗、HOLD があれば Claude にならない (shell のまま)、SLOW があれば 2 秒かかる
 export HS="$TMP/herdr.json" HLOG="$TMP/herdr.log"
@@ -887,7 +887,7 @@ sys.exit(1 if fail else 0)
 PYEOF
 [ $? = 0 ] || FAIL=$((FAIL + 1))
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
-# ---- Rex の会話の ＋: Rex が止まっている時も、枝が 5 本ある時も押せて、理由の 1 行が出る (herdr の会話の ＋ は上の『上限 例 1〜5』)。偽の rex はいつも『server が居ない』 ----
+# ---- Rex の会話の ＋: Rex が止まっている時も、サイドチャットが 5 本ある時も押せて、理由の 1 行が出る (herdr の会話の ＋ は上の『上限 例 1〜5』)。偽の rex はいつも『server が居ない』 ----
 STATE="$TMP/state3"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
 printf '#!/bin/sh\necho "Error: no Rex server is running at /tmp/rmv-side-test/rex.sock" >&2; exit 4\n' > "$TMP/rex"; chmod +x "$TMP/rex"
 python3 - "$STATE" <<'PY'

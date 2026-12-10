@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# サイド (本筋の返事 1 つについて聞く枝の会話) の server 側: GET /side・POST /side/open・/side/ask・/side/send・/side/close。
-# 偽の herdr (状態を JSON に持つ) で、上限・番号・同じ返事の ＋ / 💬 は同じ枝・起動を待って送る・(親, 番号) の突き合わせ・Origin・止まった枝の × で pane に触らない・起動し直した後の照らし合わせ・
-# 枝の行が一覧 (/history の本筋・ワーカー)・/sessions に出ず、許可待ちの行には出ることを見る。RMV_SERVER で旧実装に当てる negative control 用
+# サイドチャット (元の会話の返事 1 つについて聞く会話) の server 側: GET /side・POST /side/open・/side/ask・/side/send・/side/close。
+# 偽の herdr (状態を JSON に持つ) で、上限・番号・同じ返事の ＋ / サイドボタンは同じサイドチャット・起動を待って送る・(親, 番号) の突き合わせ・Origin・止まったサイドチャットの × で pane に触らない・起動し直した後の照らし合わせ・
+# サイドチャットの行が一覧 (/history の元の会話・ワーカー)・/sessions に出ず、許可ボタンの行には出ることを見る。RMV_SERVER で旧実装に当てる negative control 用
 # side-tabs.test.sh から server の口だけを分けた (毎回の CI で回す小さい束。画面の試験は side-tabs.test.sh)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,8 +16,8 @@ PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); p
 BASE="http://127.0.0.1:$PORT"
 FAIL=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, got $2)"; FAIL=$((FAIL + 1)); [ -s "$HS.err" ] && tail -n 5 "$HS.err" | sed "s/^/  偽 herdr の記録 $(perl -MTime::HiRes=time -e 'printf "%.3f", time'): /"; fi; }
-P=11111111-1111-4111-8111-111111111111 # 本筋の会話
-Q=22222222-2222-4222-8222-222222222222 # 2 本目の本筋 (別の workspace)
+P=11111111-1111-4111-8111-111111111111 # 元の会話
+Q=22222222-2222-4222-8222-222222222222 # 2 本目の元の会話 (別の workspace)
 
 # 偽の herdr: 状態は $HS (panes: pane_id → {tab, ws, agent, term})。pane run の cmd に FAIL があれば失敗、HOLD があれば Claude にならない (shell のまま)、SLOW があれば 2 秒かかる
 export HS="$TMP/herdr.json" HLOG="$TMP/herdr.log"

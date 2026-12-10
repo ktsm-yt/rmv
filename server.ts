@@ -16,7 +16,7 @@ import { approveWorker, ccSessionsDir, claudeProcs, claudeTerminals, envOf, focu
 import { cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
 import { peerReply, peerSend } from "./peer-generic.ts";
 import { MAIN_BOTS, blockedBotChats, botPeer, botRowSend, isBotUuid, isMainBotSlot, mainBotSlotBody, mainBotSlotSend, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
-const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と一覧の絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
+const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
 const MONO_FONT = process.env.RMV_MONO_FONT || `${process.env.HOME}/Library/Fonts/HackGenConsole-Regular.ttf`; // スマホに配る等幅フォント (罫線図用)。テストの差し替え口
 const CC_SETTINGS = process.env.RMV_CC_SETTINGS || `${process.env.HOME}/.claude/settings.json`; // 新しいセッションの既定 model ("model" キー)。テストの差し替え口
@@ -78,16 +78,16 @@ async function historyItems() {
       if (active) perms.set(session, active);
     }
   }
-  // 作業役の許可待ちがある時だけ Orca の知らせを読む。行を作る (permRow) より前に待つ: 初めて見る許可待ちの 1 回目から札に ID が付く
+  // 作業役の許可待ちがある時だけ Orca の知らせを読む。行を作る (permRow) より前に待つ: 初めて見る許可待ちの 1 回目からBot許可ボタンに ID が付く
   await workerApprovals(LIVE_TTL, [...perms.values()].flatMap((p) => (isWorkerHandle(p.terminal) ? [{ id: p.id, terminal: p.terminal }] : [])));
-  const names = (await readdir(HIST, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && e.name.endsWith(".md")).map((e) => e.name).sort().reverse(); // 普通のファイルだけ (置き場の中の symlink の先を一覧・サイド・知らせに出さない)
+  const names = (await readdir(HIST, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && e.name.endsWith(".md")).map((e) => e.name).sort().reverse(); // 普通のファイルだけ (置き場の中の symlink の先を一覧・サイドチャット・知らせに出さない)
   const items = (await Promise.all(
     names.map(async (name) => {
       const meta = await Bun.file(`${HIST}/${name.slice(0, -3)}.json`).json().catch(() => ({}));
       const body = await Bun.file(`${HIST}/${name}`).text().catch(() => "");
       const said = splitTopic(body);
       const cwd = String(meta.cwd ?? "");
-      // repo (プロジェクト列・?repo= 絞り込み・live のグループ鍵) の基準: 端末が生きていれば Orca の worktreePath (セッション内で cd しても動かない)、無ければ cwd。cwd 自体は送信先解決と /skills 用に残す
+      // repo (サイドバー・?repo= 絞り込み・live のグループ鍵) の基準: 端末が生きていれば Orca の worktreePath (セッション内で cd しても動かない)、無ければ cwd。cwd 自体は送信先解決と /skills 用に残す
       const wt = byHandle.get(meta.terminal)?.worktreePath;
       const root = typeof wt === "string" && wt ? wt : cwd;
       // 汎用の口の相手の返事 (peer-generic.ts の peerReply が書く)。Bot と同じ行に作り、session は相手と会話から (端末も session_id も無いので sessionKey は空になる)
@@ -216,7 +216,7 @@ async function historyItems() {
   for (const e of own) if (workers.has(e.session)) e.sub = "worker";
   return { items, curSid, replySid, asking, askSid, botPerms, live: terms || agents || named ? "ok" : "unknown" };
 }
-// 窓口役の Bot が owner に返事を求めている印 💡 (item 296。出すのは送り先の一覧のその Bot の紫の行だけ、ui/chat.js)。Bot ごとの一番新しい返事が『終了: NG (返事待ち…)』(end "ng") で、rmv から返していなければ、その返事に owed を付ける。
+// 窓口役の Bot が owner に返事を求めている電球アイコン (item 296。出すのは送信先リストのその Bot の紫の行だけ、ui/chat.js)。Bot ごとの一番新しい返事が『終了: NG (返事待ち…)』(end "ng") で、rmv から返していなければ、その返事に owed を付ける。
 // state/bot-replied.json = { <bot id (小文字)>: 返した時のその Bot の一番新しい返事の name }。name は時刻がミリ秒まで並ぶので、同じ秒の返事も見分けられる。
 // 書くのは窓口役の返事の行へ /send が ok で返った時だけ (502・504 = 届いていない・届いたか不明では書かない)。Orca で直に返した時は rmv に見えず、Bot の次の返事の締めで決まる
 const BOT_REPLIED = `${STATE}/bot-replied.json`;
@@ -225,7 +225,7 @@ const botReplied: Record<string, string> = await Bun.file(BOT_REPLIED).json().th
   (e) => { if (existsSync(BOT_REPLIED)) console.error("bot-replied.json: 読めないので空として扱う:", String(e)); return {}; }); // 無い (入れた直後) は黙って空
 // 判定の対象: 窓口役の Bot の Orca の記録 (汎用の口の相手・窓口役でない Bot・subagent は外す)。鍵は小文字の bot id
 const owedKey = (e: { botId: string | null; sub: string | null; agent: unknown }) => (e.botId && isBotUuid(e.botId) && e.sub === null && !e.agent ? e.botId : null);
-// 送信を受けた時点の、その Bot の一番新しい返事の name (送っている間に届いた返事は、これより新しいので 💡 が残る)
+// 送信を受けた時点の、その Bot の一番新しい返事の name (送っている間に届いた返事は、これより新しいので電球アイコンが残る)
 async function latestBotReply(id: string): Promise<string | null> {
   for (const n of (await readdir(HIST).catch(() => [] as string[])).filter((n) => n.endsWith("-bot.md")).sort().reverse()) {
     const m = await Bun.file(`${HIST}/${n.slice(0, -3)}.json`).json().catch(() => null);
@@ -245,9 +245,9 @@ function markReplied(id: string, name: string): Promise<void> {
   return p.catch((e) => console.error("bot-replied.json: 書けなかった (送信は届いている):", String(e)));
 }
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Claude Code の会話 (herdr / Orca の端末) は全部の操作が効く。端末の無い会話 (Orca / herdr の外) は送れない
-// 汎用の相手の行は送信欄と赤ペンで文字だけ送れる (送るコマンドに本文を渡す)。数字キー・画像・モデルは出さない
+// 汎用の相手の行はパネル入力欄と赤ペンで文字だけ送れる (送るコマンドに本文を渡す)。クイックボタン・画像・モデルは出さない
 const genericPeer = (e: { bot?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: e.bot, delivery: "command" });
-// Orca の作業役 (structworker_) へは rmv から送らない (/send も断る)。送り先にしても送信欄を開かない (item 263)
+// Orca の作業役 (structworker_) へは rmv から送らない (/send も断る)。送り先にしてもパネル入力欄を開かない (item 263)
 const claudePeer = (e: { terminal?: boolean; session?: string }) => ({ can: { send: !!e.terminal && !isWorkerHandle(e.session), keys: true, images: true, media: true, model: true, commands: true, alive: true }, peer: "Claude Code", delivery: e.terminal ? "terminal" : null });
 // historyItems と同じ物を、出来事の記録 (events.ts) から作る: 読む → 相手に聞く (here.ts) → 計算する (table.ts)。載せる行の無い許可待ち (orphans) は historyItems が残すので、ここでは捨てる
 async function tableItems() {
@@ -387,7 +387,7 @@ async function sessions(): Promise<Response> {
     return fg !== null && typeof fg === "object" && fg.sessionId === sid && fg.waiting === null;
   };
   for (const e of items) { // items は新しい順
-    if (!e.live || e.agent !== null || e.side || seen.has(e.session)) continue; // サイドの枝は外部ツールの送り先に見せない
+    if (!e.live || e.agent !== null || e.side || seen.has(e.session)) continue; // サイドチャットは外部ツールの送り先に見せない
     seen.add(e.session);
     if (e.sub !== null) continue; // ワーカーかどうかは pane の今の最新の返事で決める (古い返事が pane 名の付く前の記録でも本体に戻さない)
     const sid = e.sid ?? askSid.get(e.session) ?? null;
@@ -397,11 +397,11 @@ async function sessions(): Promise<Response> {
 }
 
 // GET /file?p=<絶対パス>: 返事に出た絶対パス (スクショ・動画・生成 html 等) を viewer にそのまま出す口。
-// 返すのは、画面に出した文 (返事の本文・返事待ちの依頼・知らせ・Codex の返事・右下の一覧) に p がそのまま出ている時だけ。出ていなければ在っても無くても 404。
+// 返すのは、画面に出した文 (返事の本文・返事待ちの依頼・知らせ・Codex の返事・画像ギャラリー) に p がそのまま出ている時だけ。出ていなければ在っても無くても 404。
 // symlink は先を辿った本当のパスで root を確かめ直す。
 const FILE_ROOTS = [`${process.env.HOME}/`, "/private/tmp/", "/tmp/", "/private/var/folders/", "/var/folders/", ...(WSL ? ["/mnt/c/Users/"] : [])]; // /mnt/c/Users = Windows 側のホーム (そこで作業する人の絵)
 const REAL_ROOTS = FILE_ROOTS.map((r) => { try { return realpathSync(r).replace(/\/?$/, "/"); } catch { return r; } });
-// state に残らない文 (Codex の pane の返事・知らせ・右下の一覧) の控え。起動し直した後も、開いたままの画面の絵・動画・後で押すリンクを出せるように
+// state に残らない文 (Codex の pane の返事・知らせ・画像ギャラリー) の控え。起動し直した後も、開いたままの画面の絵・動画・後で押すリンクを出せるように
 // ponytail: 控えは足すだけ。起動時に 4MB を超えていたら空にする (上限 = その時に開いていた画面の、state に無い文の絵が 1 度出なくなる)
 const SEEN = `${STATE}/file-seen.txt`;
 if (((await stat(SEEN).catch(() => null))?.size ?? 0) > 4 * 1024 * 1024) await truncate(SEEN).catch(() => {});
@@ -435,11 +435,11 @@ async function inReplies(p: string): Promise<boolean> {
 }
 const FILE_EXT = new Set("png jpg jpeg gif webp svg mp4 mov webm m4a mp3 wav html htm pdf txt json".split(" "));
 const FILE_TYPE: Record<string, string> = { svg: "image/svg+xml", txt: TEXT["content-type"], mov: "video/quicktime" };
-// thumb=1: 右下の一覧用の縮小版 (短い辺 400px の png。スマホの 2 列の枠 約 386 画素でも引き伸ばさない)。原寸を小さい枠に出すと、↑↓ で一覧を作り直すたびに WKWebView が画像を展開し直して止まる (item 299)。
+// thumb=1: 画像ギャラリー用の縮小版 (短い辺 400px の png。スマホの 2 列の枠 約 386 画素でも引き伸ばさない)。原寸を小さい枠に出すと、↑↓ で画像ギャラリーを作り直すたびに WKWebView が画像を展開し直して止まる (item 299)。
 // 守りは原寸と同じ (下の file() で全部通った後にだけ作る・返す)。縮小版がまだ無い・縮めない (400px 以下・1 億画素超)・作れなかった物は原寸を返す。
 // Linux は sips が無いので、いつも原寸 (spawn の失敗は thumbLine の catch が受ける)。
 // 縮小版は作り終えるのを待たずに裏で作る (1 度に 1 つ)。待つと縮小版を待つ画像の取得がブラウザの同じ相手への接続を埋め、返事の本文の取得が最大 3 秒待たされた
-// ponytail: 置き場は足すだけで消さない (上限 = 一覧に出た画像の数。手元のデータで 102 枚・7.8MB)。溜まったら mtime の古い物から消す口を足す
+// ponytail: 置き場は足すだけで消さない (上限 = 画像ギャラリーに出た画像の数。手元のデータで 102 枚・7.8MB)。溜まったら mtime の古い物から消す口を足す
 const THUMB = `${STATE}/thumb`, THUMB_EDGE = 400, THUMB_MAX_PX = 1e8, THUMB_EXT = new Set(["png", "jpg", "jpeg", "webp"]);
 const noThumb = new Set<string>(), thumbMaking = new Set<string>();
 let thumbLine: Promise<unknown> = Promise.resolve();
@@ -573,7 +573,7 @@ async function newSession(req: Request): Promise<Response> {
 // t = そのパスが最後に出た時刻 (epoch ms)。transcript は該当行の "timestamp"、貼った画像は basename の Date.now() 接頭辞。取れなければ 0。
 // 画面側が t で mermaid 図と混ぜて並べる
 // 出所 = transcript に出てくる絶対パス (端末に貼った画像の source・Read したファイル・返事で示したパス)
-//   + チャット欄から貼った画像 (クリップボード経由なので transcript にパスが残らない。send が state/paste/<session_id>.txt に書く)
+//   + パネル入力欄から貼った画像 (クリップボード経由なので transcript にパスが残らない。send が state/paste/<session_id>.txt に書く)
 // ponytail: 毎回 transcript を全文なめる。上限 = 数 MB の transcript で数十 ms。重くなったら mtime で memo する。空白を含むパスは途中で切れて拾えない
 const MEDIA = /\/(?:Users|private|tmp|var|home|mnt)\/[^\s"'`<>()[\]\\]+?\.(?:png|jpe?g|gif|webp|pdf)\b/gi;
 async function media(name: string | null): Promise<Response> {
@@ -605,7 +605,7 @@ async function media(name: string | null): Promise<Response> {
     seen.add(p);
     if (!p.split("/").includes("..") && FILE_ROOTS.some((r) => p.startsWith(r)) && (await Bun.file(p).exists())) out.push({ p, t });
   }
-  for (const x of out) okPaths.add(x.p); // 右下の一覧の絵を /file で出せるように
+  for (const x of out) okPaths.add(x.p); // 画像ギャラリーの絵を /file で出せるように
   if (out.length) await keepShown(out.map((x) => x.p).join("\n"));
   return Response.json(out, { headers: { "cache-control": "no-store" } });
 }
@@ -695,7 +695,7 @@ async function now(name: string | null): Promise<Response> {
   return Response.json({ model, effort, ctx }, { headers: { "cache-control": "no-store" } });
 }
 
-// POST /paste: チャット欄に貼った画像を state/paste/ に保存し、絶対パスを返す。端末へは /send が images で貼る。
+// POST /paste: パネル入力欄に貼った画像を state/paste/ に保存し、絶対パスを返す。端末へは /send が images で貼る。
 // Origin 必須は /send と同じ理由 (他サイトからディスクに書かせない)。
 // ponytail: 古い画像は消さない。上限 = state/paste/ が貼った分だけ増える。溜まったら日数で消す掃除を足す
 // 動画・PDF と CLIP_MAX 超の画像はクリップボードに載せず、/send が保存先のパスを本文に足す (Claude Code は動画を画像にできない。67 MB の gif・15 MB の mp4 が貼れなかった、2026-10-25)
@@ -747,10 +747,10 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
   const body = await req.json().catch(() => null);
   const name = typeof body?.name === "string" ? body.name : "";
   let text = typeof body?.text === "string" ? body.text : "";
-  // チャット欄は false: viewer に留まって続けて打つので端末タブへ切り替えない。Mac の外 (スマホ = tailscale serve 経由) から送った時も切り替えない: Mac の画面を勝手に奪うため。
+  // パネル入力欄は false: viewer に留まって続けて打つので端末タブへ切り替えない。Mac の外 (スマホ = tailscale serve 経由) から送った時も切り替えない: Mac の画面を勝手に奪うため。
   // 判定は Host (クライアントの申告は信じない)。中継が Host を 127.0.0.1 に書き換えても x-forwarded-* が残る
   const focus = body?.focus !== false && isLocalRequest(req);
-  const reset = body?.reset === true; // 数字キーだけ true: 端末の入力欄を空にしてから送る
+  const reset = body?.reset === true; // クイックボタンだけ true: 端末の入力欄を空にしてから送る
   const images: unknown[] = Array.isArray(body?.images) ? body.images : [];
   if (!NAME.test(name)) return new Response("bad name", { status: 400 });
   if (images.length > 10 || !images.every((p) => typeof p === "string" && p.startsWith(`${STATE}/paste/`) && PASTED.test(p.slice(STATE.length + 7)))) return new Response("bad images", { status: 400 });
@@ -807,7 +807,7 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
     opt.extendCodexTimeout?.();
     const id = String(meta.orca_bot.id ?? "").toLowerCase();
     const isMain = isBotUuid(id) && (MAIN_BOTS.has(id) || MAIN_BOTS.has(String(meta.orca_bot.name ?? "").toLowerCase()));
-    const last = isMain ? await latestBotReply(id) : null; // 💡 を消す印は、送信を受けた時点の一番新しい返事まで
+    const last = isMain ? await latestBotReply(id) : null; // 電球アイコンを消す印は、送信を受けた時点の一番新しい返事まで
     const r = await botRowSend(name, meta, text, images, req.signal);
     if (r.ok && last) await markReplied(id, last);
     return r;
@@ -843,7 +843,7 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
     if (why) return new Response(why, { status: 502 });
     // /media 用: クリップボード経由の画像は transcript にパスが残らないので、セッションごとに控える
     if (clips.length && /^[\w-]+$/.test(String(meta.session_id ?? ""))) await appendFile(`${STATE}/paste/${meta.session_id}.txt`, clips.join("\n") + "\n");
-    // 数字キー (reset) は先に端末の入力欄を空にする: 失敗したコマンドなどが残っていると後ろにつながって効かない (2026-10-04)。
+    // クイックボタン (reset) は先に端末の入力欄を空にする: 失敗したコマンドなどが残っていると後ろにつながって効かない (2026-10-04)。
     // Ctrl+U で文字を消し、Backspace で `!` (シェル入力の状態) を外す。空の欄に送っても何も起きない (実測)。複数行の書きかけは今の行しか消えない
     if (reset) {
       const r = await typeInto(target, "\x15\x7f");
@@ -900,7 +900,7 @@ async function extDeliver(req: Request): Promise<Response> {
   return Response.json({ ok: true, via: e.session.startsWith("rex_") ? "rex" : e.session.includes("__") ? "herdr" : "orca" }, { headers: { "cache-control": "no-store" } });
 }
 
-// POST /switch {name, cmd, value}: 送信欄のプルダウンから、その返事の会話の端末へ `/model <value>` / `/effort <value>` + Enter を打つ。
+// POST /switch {name, cmd, value}: 右パネルのプルダウンから、その返事の会話の端末へ `/model <value>` / `/effort <value>` + Enter を打つ。
 // 打つ直前に /ext/deliver と同じ extCheck (今の会話か・許可待ちか・入力欄に書きかけがあるか) を通す。v0.13.0 でプルダウンを外した理由
 // (書きかけの途中に `/model …` が連結された) をここで塞ぐ。端末で別の会話に切り替わっていたら打たない (表示している会話と違う会話のモデルが変わる)
 const SWITCH: Record<string, RegExp> = { model: /^[a-z][a-z0-9.-]{0,40}(\[1m\])?$/, effort: /^(low|medium|high|xhigh|max)$/ };
@@ -1017,7 +1017,7 @@ async function approve(req: Request): Promise<Response> {
 }
 
 // POST /approve-worker {session, dispatchId, approvalId}: Orca の作業役の許可 1 件を orca orchestration approve で通す (item 281)。
-// 通すのは札に出ている ID そのものだけ。server が Orca から取り直して照らし (approveWorker)、外れたら何も打たずに断る。端末へキーを打つ道 (/approve) には落とさない。
+// 通すのはBot許可ボタンに出ている ID そのものだけ。server が Orca から取り直して照らし (approveWorker)、外れたら何も打たずに断る。端末へキーを打つ道 (/approve) には落とさない。
 // 入口の守りは /approve と同じ (ORIGINS の外は本文を読む前に 403、/ext/ には開かない)。Orca の設定『Let coordinators approve worker permission prompts』が OFF なら Orca が断る
 async function approveWorkerReq(req: Request): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
@@ -1117,7 +1117,7 @@ function pcmToWav(pcm: Buffer, rate: number): Buffer {
   return Buffer.concat([h, pcm]);
 }
 
-// GET /skills?cwd=<絶対パス>: チャット欄の "/" 補完の候補。user / project / plugin の skill と command。60 秒 memo (cwd ごと)。
+// GET /skills?cwd=<絶対パス>: パネル入力欄の "/" 補完の候補。user / project / plugin の skill と command。60 秒 memo (cwd ごと)。
 // ponytail: plugin は cache/<marketplace>/<plugin>/<version>/skills を全版なめて name で重複除去。上限 = 版が複数残っても名前が同じなら 1 件に潰れるだけ。
 const skillMemo = new Map<string, { at: number; v: { name: string; desc: string }[] }>();
 async function skills(cwd: string | null): Promise<Response> {
@@ -1156,31 +1156,31 @@ async function skills(cwd: string | null): Promise<Response> {
   return Response.json(v, { headers: { "cache-control": "no-store" } });
 }
 
-// ---- サイド: 本筋の返事 1 つについて聞く枝の会話 (画面のタブ『💬 12:13』…。12:13 = 聞いている返事の時刻) ----
-// 記録 state/side.json = { "<親の session_id>": [枝, …] }。枝は親と同じ場所に起こした Claude: herdr の裏の tab (peer-herdr.ts の sideStart) か、Rex の専用の session のタブ (peer-rex.ts の rexSideStart)。
+// ---- サイドチャット: 元の会話の返事 1 つについて聞く会話 (画面のサイドチャットタブ『💬 12:13』…。12:13 = 聞いている返事の時刻) ----
+// 記録 state/side.json = { "<親の session_id>": [サイドチャット, …] }。サイドチャットは親と同じ場所に起こした Claude: herdr の裏の tab (peer-herdr.ts の sideStart) か、Rex の専用の session のタブ (peer-rex.ts の rexSideStart)。
 // 状態: starting (起こした、Claude を待っている) / live / stopping (× の途中) / failed (起動に失敗) / gone (勝手に止まった)。
-// 枝の tab は pane・tab・端末 (terminal_id) の 3 つで見分ける。lost = その pane がもう rmv の作った tab でない (無い・番号が使い回された)。
-// × は、rmv の作った tab が残っていれば閉じる (/exit を打つのは live の枝が入力待ちの時だけ。failed・gone には何も送らない)。lost は何も送らず閉じず記録だけ消す。
-// 枝の返事は普通の記録 (state/history) に入る。一覧・追従・/sessions・/ext には出さず (side 印)、許可待ちの行には出る。
-// 枝の sid は起動時には分からないので、枝の pane から来た最初の記録の sid を書く。枝の pane で生まれた sid (/clear の後の sid も) は state/side-sids.txt にも足し、× の後もその記録を一覧に出さない。
-// 枝の外にも記録のある sid (枝の中で /resume した会話) は足さない (足すと × の後も一覧から消えたままになる)
-// Rex の枝 (rex がある枝。pane・tab は空) は block の ID で見分ける。block の ID は使い回されないので、会話 ID を覚える前・/clear の後・× の後の記録も block だけで枝と分かる (side-sids.txt に `block:<UUID>` の行も足す)。
-// 代償: 枝の中で前からある会話を /resume して続けると、枝の block で書かれた返事は × の後も一覧に出ない
-// ponytail: side-sids.txt は消さずに増える。上限 = 枝の会話 1 つ 37 バイト、Rex の枝は 1 本 43 バイトも足す
+// サイドチャットの tab は pane・tab・端末 (terminal_id) の 3 つで見分ける。lost = その pane がもう rmv の作った tab でない (無い・番号が使い回された)。
+// × は、rmv の作った tab が残っていれば閉じる (/exit を打つのは live のサイドチャットが入力待ちの時だけ。failed・gone には何も送らない)。lost は何も送らず閉じず記録だけ消す。
+// サイドチャットの返事は普通の記録 (state/history) に入る。一覧・追従・/sessions・/ext には出さず (side 印)、許可ボタンの行には出る。
+// サイドチャットの sid は起動時には分からないので、サイドチャットの pane から来た最初の記録の sid を書く。サイドチャットの pane で生まれた sid (/clear の後の sid も) は state/side-sids.txt にも足し、× の後もその記録を一覧に出さない。
+// サイドチャットの外にも記録のある sid (サイドチャットの中で /resume した会話) は足さない (足すと × の後も一覧から消えたままになる)
+// Rex のサイドチャット (rex があるサイドチャット。pane・tab は空) は block の ID で見分ける。block の ID は使い回されないので、会話 ID を覚える前・/clear の後・× の後の記録も block だけでサイドチャットと分かる (side-sids.txt に `block:<UUID>` の行も足す)。
+// 代償: サイドチャットの中で前からある会話を /resume して続けると、サイドチャットの block で書かれた返事は × の後も一覧に出ない
+// ponytail: side-sids.txt は消さずに増える。上限 = サイドチャットの会話 1 つ 37 バイト、Rex のサイドチャットは 1 本 43 バイトも足す
 const SIDE = `${STATE}/side.json`, SIDE_SIDS = `${STATE}/side-sids.txt`;
-// 全部の会話で合わせた枝の上限。数えるのは Claude が動いているか、残りうる枝 (counted)。画面はこの値を GET /side の limit で読む。
+// 全部の会話で合わせたサイドチャットの上限。数えるのは Claude が動いているか、残りうるサイドチャット (counted)。画面はこの値を GET /side の limit で読む。
 // 5 本の根拠: 動いている claude 10 個で平均 153 MB・最大 465 MB (子は数えていない)、5 本で平均約 0.8 GB。搭載 32 GB (2026-12-02 実測)。
-// 入りきらない札は、選んでいない札を時刻だけにして間を横に送る (ui/redpen.js renderSide)
+// 入りきらないサイドチャットタブは、選んでいないサイドチャットタブを時刻だけにして間を横に送る (ui/redpen.js renderSide)
 const SIDE_LIMIT = 5;
 const SIDE_FULL = `サイドが上限の${SIDE_LIMIT}本で新しく開けなかった。下の×で1つ止めると開ける。`; // 上限で断る時の文。画面 (ui/redpen.js の sideFull) もこの文をそのまま出す
 const SIDE_BOOT_MS = 30_000; // 起こしてから Claude が立ち上がるまで待つ長さ
 const SIDE_CMD = CONFIG.sideCommand ?? "claude --resume {session} --fork-session"; // {session} = 親の session_id (UUID の形を確かめてから入れる)
-// reply・replyTs = 聞いている本筋の返事の行 (/history の name) とその時刻。枝を起こす時に書き、後で変えない (無い枝 = この版より前に起こした枝。💬 の振り分けに使わない)。
-// alive = 止まった扱い (gone) だが、端末では別の会話の Claude が動いたまま (枝の中で /clear・/resume した)。× で閉じるまで上限に数える
+// reply・replyTs = 聞いている元の会話の返事の行 (/history の name) とその時刻。サイドチャットを起こす時に書き、後で変えない (無いサイドチャット = この版より前に起こしたサイドチャット。サイドボタンの振り分けに使わない)。
+// alive = 止まった扱い (gone) だが、端末では別の会話の Claude が動いたまま (サイドチャットの中で /clear・/resume した)。× で閉じるまで上限に数える
 // queue = 起動を待って送る文。wait = まだ / sending = 打っている途中か、届いたか分からない (自動では送り直さない。画面の『もう一度送る』で wait に戻す)
 type Queued = { id: string; text: string; state: "wait" | "sending"; why?: string; typed?: true }; // typed = 本文は打てて Enter だけ落ちた (欄に本文が残っている)
 type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true; alive?: true; reply?: string; replyTs?: string; queue?: Queued[]; rex?: RexBranch };
-// Rex の枝の場所。session・block が null = 起こしている途中か、作る命令の返事が無かった (rexSideFind が名札で探す)
+// Rex のサイドチャットの場所。session・block が null = 起こしている途中か、作る命令の返事が無かった (rexSideFind が名札で探す)
 type RexBranch = { server: string | null; session: string | null; block: string | null };
 type Side = Record<string, Branch[]>;
 const readSide = async (): Promise<Side> => { const s = await Bun.file(SIDE).json().catch(() => null); return s && typeof s === "object" && !Array.isArray(s) ? s : {}; };
@@ -1189,7 +1189,7 @@ async function writeSide(s: Side) {
   await Bun.write(`${SIDE}.tmp`, JSON.stringify(s, null, 1));
   await rename(`${SIDE}.tmp`, SIDE);
 }
-// side.json を読む・書くのは 1 つずつ順に (2 回続けて ＋ を押しても枝は 1 本。照らし合わせと × が重ならない)
+// side.json を読む・書くのは 1 つずつ順に (2 回続けて ＋ を押してもサイドチャットは 1 本。照らし合わせと × が重ならない)
 let sideQueue: Promise<unknown> = Promise.resolve();
 function withSide<T>(fn: (s: Side) => Promise<T>): Promise<T> {
   const run = sideQueue.then(async () => { const s = await readSide(); try { return await fn(s); } finally { await writeSide(s); } });
@@ -1199,7 +1199,7 @@ function withSide<T>(fn: (s: Side) => Promise<T>): Promise<T> {
 const rexRef = (b: Branch) => (b.rex?.block ? { block: b.rex.block, server: b.rex.server } : null);
 const rexLabel = (b: Branch) => `rmv-side-${b.n}-${Date.parse(b.made)}`; // Rex のタブの名札。番号は使い直すので、起こした時刻も入れて 1 本に決まるようにする
 const sameSock = (r: Record<string, unknown>, b: Branch) => (herdrSockOf(r) ?? null) === (b.socket ?? null);
-// 枝の pane から来た記録 (返事・依頼) を古い順に。outside = 枝の外 (別の pane・別の socket・pane の無い記録・枝を起こす前・時刻の読めない記録) に記録のある sid
+// サイドチャットの pane から来た記録 (返事・依頼) を古い順に。outside = サイドチャットの外 (別の pane・別の socket・pane の無い記録・サイドチャットを起こす前・時刻の読めない記録) に記録のある sid
 async function branchRecords(b: Branch): Promise<{ recs: { sid: string; t: number }[]; outside: Set<string> }> {
   const recs: { sid: string; t: number }[] = [], outside = new Set<string>();
   for (const dir of [HIST, PROMPT]) for (const n of (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json"))) {
@@ -1211,17 +1211,17 @@ async function branchRecords(b: Branch): Promise<{ recs: { sid: string; t: numbe
   }
   return { recs: recs.sort((x, y) => x.t - y.t), outside };
 }
-// 一覧から外す印を足す (枝の会話 ID と、Rex の枝の block)。もう在る物は足さない
+// 一覧から外す印を足す (サイドチャットの会話 ID と、Rex のサイドチャットの block)。もう在る物は足さない
 async function addSideMarks(xs: string[]) {
   const known = new Set((await Bun.file(SIDE_SIDS).text().catch(() => "")).split("\n"));
   const add = xs.filter((x) => !known.has(x));
   if (add.length) await appendFile(SIDE_SIDS, add.map((x) => x + "\n").join("")).catch(() => {});
 }
-// 呼ぶのは、その pane が rmv の作った tab (端末が同じ) と確かめた後だけ (branchNow)。使い回された pane の会話を枝にしない。
-// seen = 今その端末で開かれている会話 ID (Rex の枝だけ。記録を待たずに分かる)
+// 呼ぶのは、その pane が rmv の作った tab (端末が同じ) と確かめた後だけ (branchNow)。使い回された pane の会話をサイドチャットにしない。
+// seen = 今その端末で開かれている会話 ID (Rex のサイドチャットだけ。記録を待たずに分かる)
 async function learnSid(b: Branch, s: Side, seen?: string) {
-  // 親の sid と、枝の外にも記録のある sid (/resume で開いた前からある会話) は枝にしない (side-sids.txt は消さないので、入るとその会話が一覧から消えたままになる)
-  // ponytail: 前からあるかは rmv の記録だけで見る。state/history と state/prompt のどちらにも枝の外の記録が残っていない sid は見分けられない
+  // 親の sid と、サイドチャットの外にも記録のある sid (/resume で開いた前からある会話) はサイドチャットにしない (side-sids.txt は消さないので、入るとその会話が一覧から消えたままになる)
+  // ponytail: 前からあるかは rmv の記録だけで見る。state/history と state/prompt のどちらにもサイドチャットの外の記録が残っていない sid は見分けられない
   // (古くて記録が切られた会話を /resume した時など。その時は今までどおり side-sids.txt に入り、× の後も一覧に出ない)。直すなら transcript の作成時刻も見る
   const { recs, outside } = await branchRecords(b);
   const sids = [...new Set([...(seen ? [seen] : []), ...recs.map((r) => r.sid)])].filter((x) => EXT_SID.test(x) && !Object.hasOwn(s, x) && !outside.has(x));
@@ -1229,7 +1229,7 @@ async function learnSid(b: Branch, s: Side, seen?: string) {
   b.sid ??= sids[0];
   await addSideMarks(sids);
 }
-// その pane に今も同じ枝が居るか。gone = 居ない (理由付き)。mine = pane は rmv の作った tab のまま (× で閉じてよい)
+// その pane に今も同じサイドチャットが居るか。gone = 居ない (理由付き)。mine = pane は rmv の作った tab のまま (× で閉じてよい)
 async function branchNow(b: Branch, s: Side): Promise<"claude" | "shell" | "unknown" | { gone: string; mine: boolean }> {
   if (b.rex) return rexBranchNow(b, b.rex, s);
   if (!b.pane) return { gone: "tab を作る前に止まった", mine: false };
@@ -1240,7 +1240,7 @@ async function branchNow(b: Branch, s: Side): Promise<"claude" | "shell" | "unkn
   if (p.s === "claude" && b.sid && (await branchRecords(b)).recs.some((r) => r.sid !== b.sid)) return { gone: "pane で別の会話が開かれた", mine: true };
   return p.s;
 }
-// 同じ事を Rex の枝で。様子は warmRex が列に入る前に聞いた物を使う。会話 ID は最初に見えた物で決め、違う会話に替わったら止まった枝にする
+// 同じ事を Rex のサイドチャットで。様子は warmRex が列に入る前に聞いた物を使う。会話 ID は最初に見えた物で決め、違う会話に替わったら止まったサイドチャットにする
 async function rexBranchNow(b: Branch, rex: RexBranch, s: Side): ReturnType<typeof branchNow> {
   if (!rex.block) {
     const at = await rexSideFind(rex.server, rexLabel(b), false);
@@ -1254,24 +1254,24 @@ async function rexBranchNow(b: Branch, rex: RexBranch, s: Side): ReturnType<type
   if (!b.sid) await learnSid(b, s, p.sid);
   return p.sid === b.sid ? "claude" : { gone: "枝の中で別の会話が開かれた", mine: true };
 }
-// 枝の場所を書く (起こした直後か、名札で見つけた時だけ)。一覧から外す印は先に足す
+// サイドチャットの場所を書く (起こした直後か、名札で見つけた時だけ)。一覧から外す印は先に足す
 async function setRexPlace(rex: RexBranch, at: { session: string; block: string }, s: Side) {
   Object.assign(rex, at);
   await addSideMarks([at.block]);
   await writeSide(s);
 }
-// Rex の枝の様子を、列 (withSide) に入る前に並べて聞いておく。列の中で聞くと、固まった Rex の 2 秒を枝の数だけ順に待ち、herdr の枝の送信と × まで止まる。
-// herdr の枝だけを触る口 (× など) では呼ばない
+// Rex のサイドチャットの様子を、列 (withSide) に入る前に並べて聞いておく。列の中で聞くと、固まった Rex の 2 秒をサイドチャットの数だけ順に待ち、herdr のサイドチャットの送信と × まで止まる。
+// herdr のサイドチャットだけを触る口 (× など) では呼ばない
 async function warmRex(want: (b: Branch, parent: string) => boolean) {
   const bs = Object.entries(await readSide()).flatMap(([parent, bs]) => bs.filter((b) => b.rex && want(b, parent)));
   await Promise.all(bs.map((b) => { const r = rexRef(b); return r ? rexNow(r, 0) : rexSideFind(b.rex!.server, rexLabel(b), true); }));
 }
-const watched = (b: Branch) => b.state !== "failed" && b.state !== "gone"; // reconcileBranch が照らす枝
-// 上限に数える枝。止まった枝 (gone) は、見張りもプロセスも残らないので数えない (alive だけは Claude が動いたまま)。gone から動いている枝に戻る道は無い。
-// 人が端末で手を動かすと、止まった枝に Claude が残る形が 2 つあり、どちらも数えない: 枝の pane を別の tab へ移した (lost になる)・Claude を終えた後に同じ tab で起こし直した
-// 失敗した枝 (failed) は数える: 起動が 30 秒を過ぎて tab を閉じる時に閉じ損ねると、後から Claude が立ち上がって残りうる (閉じ損ねたかは記録していない)
+const watched = (b: Branch) => b.state !== "failed" && b.state !== "gone"; // reconcileBranch が照らすサイドチャット
+// 上限に数えるサイドチャット。止まったサイドチャット (gone) は、見張りもプロセスも残らないので数えない (alive だけは Claude が動いたまま)。gone から動いているサイドチャットに戻る道は無い。
+// 人が端末で手を動かすと、止まったサイドチャットに Claude が残る形が 2 つあり、どちらも数えない: サイドチャットの pane を別の tab へ移した (lost になる)・Claude を終えた後に同じ tab で起こし直した
+// 失敗したサイドチャット (failed) は数える: 起動が 30 秒を過ぎて tab を閉じる時に閉じ損ねると、後から Claude が立ち上がって残りうる (閉じ損ねたかは記録していない)
 const counted = (s: Side) => Object.entries(s).flatMap(([parent, bs]) => bs.filter((b) => b.state !== "gone" || b.alive).map((b) => ({ parent, b })));
-// 枝を止めて場所を閉じる。exit = Claude が入力待ちなら /exit を打ってよい。閉じられなければ投げる
+// サイドチャットを止めて場所を閉じる。exit = Claude が入力待ちなら /exit を打ってよい。閉じられなければ投げる
 async function stopBranch(b: Branch, exit: boolean) {
   if (!b.rex) return sideStop(b.pane, b.tab, b.term ?? null, b.socket, exit);
   const r = rexRef(b);
@@ -1291,7 +1291,7 @@ async function reconcileBranch(b: Branch, s: Side): Promise<boolean> {
   }
   if (typeof now === "object") markGone(b, now);
   else if (now === "claude") {
-    // Rex の枝は、立ち上がったのが分かった回には打たない (sideCommand に最初の指示文があると、それが始まる前の一瞬が入力待ちに見える)
+    // Rex のサイドチャットは、立ち上がったのが分かった回には打たない (sideCommand に最初の指示文があると、それが始まる前の一瞬が入力待ちに見える)
     const up = b.rex && b.state === "starting";
     b.state = "live";
     if (!up) await flushQueue(b, s);
@@ -1303,7 +1303,7 @@ async function reconcileBranch(b: Branch, s: Side): Promise<boolean> {
   }
   return true;
 }
-// 全部の枝を照らす (起動時・GET /side のたび)
+// 全部のサイドチャットを照らす (起動時・GET /side のたび)
 async function reconcileSide(s: Side) {
   for (const parent of Object.keys(s)) {
     const keep: Branch[] = [];
@@ -1311,7 +1311,7 @@ async function reconcileSide(s: Side) {
     s[parent] = keep;
   }
 }
-// 起動を待っていた文を送る。呼ぶのは reconcileSide の中 (= withSide の中、branchNow で同じ枝・同じ会話と確かめた直後) だけ。
+// 起動を待っていた文を送る。呼ぶのは reconcileSide の中 (= withSide の中、branchNow で同じサイドチャット・同じ会話と確かめた直後) だけ。
 // 先頭から 1 つずつ: sending にして書いてから打ち、打てたら外して書く。PC とスマホが同時に読み直しても withSide の順で 1 回だけ打つ。
 // 先頭が sending (打っている途中で落ちた・rmv を起こし直した) なら、届いたか分からないので送らず止まる (後ろも追い越さない)
 async function flushQueue(b: Branch, s: Side) {
@@ -1329,7 +1329,7 @@ async function flushQueue(b: Branch, s: Side) {
     // 本文と同じ → Enter だけ (打ち直すと同じ文が 2 つ並ぶ) / 空 → 打ち直す / 違う文・読めない → 送らずに止め、人に欄を確かめてもらう (Enter だけだと本文が届かず queue から消えた)。
     // 押すたびに読み直すので、人が欄を消せば空と読めて打ち直す。
     // ponytail: 比べるのは見えている欄の字だけ。長い本文で欄の上が切れた時・Claude Code が貼った文を [Pasted text] に畳んだ時は『違う』と読めて止まる。
-    // 画面が読めないままの間は送れない (出口は、枝の端末で欄を消してから捨てて送り直す。文はそれまで queue に残る)
+    // 画面が読めないままの間は送れない (出口は、サイドチャットの端末で欄を消してから捨てて送り直す。文はそれまで queue に残る)
     let enterOnly = false;
     if (q.typed) {
       const d = await inputText(t);
@@ -1348,10 +1348,10 @@ async function flushQueue(b: Branch, s: Side) {
     await writeSide(s);
   }
 }
-// 枝を起こした後・文を積んだ後・起動時: その枝だけを照らし合わせ、queue を流す。withSide の列は 1 回ごとに放す (待つ間に × や読み直しを止めない)。
+// サイドチャットを起こした後・文を積んだ後・起動時: そのサイドチャットだけを照らし合わせ、queue を流す。withSide の列は 1 回ごとに放す (待つ間に × や読み直しを止めない)。
 // 起動中は 500ms ごと。起動中のまま時間切れなら、文を残したまま理由を付けて止める (shell のまま 30 秒の failed が先に来たら、それが理由)。
-// 動いている枝 (作業中・許可待ち) は時間で止めず、入力待ちになるまで 2 秒ごとに見る (止めると、入力待ちになっても画面を読み直すまで届かなかった)
-// ponytail: 見張りは枝ごとに 1 本。枝は全部で SIDE_LIMIT 本までなので、herdr を呼ぶのは 1 回に枝の数ぶんまで
+// 動いているサイドチャット (作業中・許可待ち) は時間で止めず、入力待ちになるまで 2 秒ごとに見る (止めると、入力待ちになっても画面を読み直すまで届かなかった)
+// ponytail: 見張りはサイドチャットごとに 1 本。サイドチャットは全部で SIDE_LIMIT 本までなので、herdr を呼ぶのは 1 回にサイドチャットの数ぶんまで
 const booting = new Set<string>();
 function waitBoot(parent: string, n: number) {
   const k = `${parent}:${n}`;
@@ -1367,7 +1367,7 @@ function waitBoot(parent: string, n: number) {
         if (!(await reconcileBranch(b, s))) { s[parent] = s[parent].filter((x) => x !== b); return "done"; }
         if (!b.queue?.length || b.queue[0].state === "sending" || !["starting", "live"].includes(b.state)) return "done";
         if (b.state === "live") return "live";
-        // 待つ長さは枝を起こした時からも数える (× の後に同じ番号で起こした枝を、前の枝の見張りが時間切れにしない)
+        // 待つ長さはサイドチャットを起こした時からも数える (× の後に同じ番号で起こしたサイドチャットを、前のサイドチャットの見張りが時間切れにしない)
         if (Date.now() < Math.max(t0, Date.parse(b.made)) + SIDE_BOOT_MS + 15_000) return "starting";
         if (b.queue[0].state === "wait") b.queue[0].why ??= "起動後に入力待ちにならなかった";
         return "done";
@@ -1377,15 +1377,15 @@ function waitBoot(parent: string, n: number) {
     }
   })().finally(() => booting.delete(k));
 }
-// /history の行に付ける印: 記録が枝のものか (分かった枝の sid = side-sids.txt と記録に残る枝の sid、または動いている枝の pane から来た記録)。
-// Rex の枝は block で見分ける (止まった枝も。block の ID は使い回されない)。pane で見分けるのは starting・live・stopping の枝だけ。止まった枝 (gone・failed) の pane 番号は、herdr を起こし直すとほかの会話が使う
+// /history の行に付ける印: 記録がサイドチャットのものか (分かったサイドチャットの sid = side-sids.txt と記録に残るサイドチャットの sid、または動いているサイドチャットの pane から来た記録)。
+// Rex のサイドチャットは block で見分ける (止まったサイドチャットも。block の ID は使い回されない)。pane で見分けるのは starting・live・stopping のサイドチャットだけ。止まったサイドチャット (gone・failed) の pane 番号は、herdr を起こし直すとほかの会話が使う
 async function sideMarks(): Promise<(r: Record<string, unknown> | null) => boolean> {
   const bs = Object.values(await readSide()).flat();
   const sids = new Set([...(await Bun.file(SIDE_SIDS).text().catch(() => "")).split("\n"), ...bs.flatMap((b) => [b.sid, b.rex?.block])].filter((x): x is string => !!x));
   const live = bs.filter((b) => b.pane && ["starting", "live", "stopping"].includes(b.state));
   return (r) => !!r && ((typeof r.session_id === "string" && sids.has(r.session_id)) || sids.has(rexOf(r)?.block ?? "") || live.some((b) => herdrPaneOf(r) === b.pane && sameSock(r, b)));
 }
-// 本筋の行 (name) → 親 = その行の今の session_id と、その場所 (herdr の pane か Rex の block)。サイドの行・どちらでもない行は null
+// 元の会話の行 (name) → 親 = その行の今の session_id と、その場所 (herdr の pane か Rex の block)。サイドチャットの行・どちらでもない行は null
 async function sideParent(name: unknown) {
   if (typeof name !== "string" || !NAME.test(name)) return null;
   const { items, curSid, askSid } = await historyItems();
@@ -1400,7 +1400,7 @@ async function sideParent(name: unknown) {
   for (const x of items) if (x.sid && !x.side && !names.has(x.sid)) names.set(x.sid, label(x));
   return { sid, pane, rex, sock: herdrSockOf(meta), live: e.live, row: e, items, names };
 }
-// GET /side?name=<本筋の行>: その親の枝 (返事つき)・上限・上限に数える枝の一覧 (全部の会話)・親が herdr で動いているか (herdr)・親が Rex の会話か (rex)
+// GET /side?name=<元の会話の行>: その親のサイドチャット (返事つき)・上限・上限に数えるサイドチャットの一覧 (全部の会話)・親が herdr で動いているか (herdr)・親が Rex の会話か (rex)
 async function sideGet(name: string | null): Promise<Response> {
   const p = await sideParent(name);
   const herdr = p?.pane ? await herdrRun(["status", "server", "--json"], p.sock).then((r) => r.code === 0 && JSON.parse(r.out || "{}")?.running === true).catch(() => false) : false;
@@ -1410,25 +1410,25 @@ async function sideGet(name: string | null): Promise<Response> {
     const mine = p ? s[p.sid] ?? [] : [];
     const branches = await Promise.all(mine.map(async (b) => {
       const rows = b.sid ? p!.items.filter((x) => x.sid === b.sid && !x.name.startsWith("asking-")).slice(0, 10).reverse() : [];
-      // sideCommand に書いた起動の指示文は吹き出しにしない (枝の最初の依頼として記録に残る)
+      // sideCommand に書いた起動の指示文は吹き出しにしない (サイドチャットの最初の依頼として記録に残る)
       const msgs = await Promise.all(rows.map(async (x) => ({ name: x.name, ts: x.ts, prompt: x.prompt && SIDE_CMD.includes(x.prompt) ? null : x.prompt, body: splitTopic(await Bun.file(`${HIST}/${x.name}`).text().catch(() => "")).body })));
       const queue = (b.queue ?? []).map((q) => ({ id: q.id, text: q.text.slice(0, 2000), state: q.state, why: q.why ?? null }));
       return { n: b.n, state: b.state, why: b.why ?? null, sid: b.sid, reply: b.reply ?? null, replyTs: b.replyTs ?? null, made: b.made, replyHead: p!.items.find((x) => x.name === b.reply)?.head ?? "", queue, msgs };
     }));
     const all = counted(s).map(({ parent, b }) => ({ parent, parentName: p?.names.get(parent) ?? parent.slice(0, 8), n: b.n, state: b.state, ts: b.replyTs ?? b.made }));
-    // canOpen = 表示中の行から新しく枝を起こせる (herdr か Rex の本筋で、今の会話の確定した返事)。Rex は動いているかを見ない: 押した時に sideAsk が理由を返す
+    // canOpen = 表示中の行から新しくサイドチャットを起こせる (herdr か Rex の元の会話で、今の会話の確定した返事)。Rex は動いているかを見ない: 押した時に sideAsk が理由を返す
     return Response.json({ parent: p?.sid ?? null, herdr, rex: !!p?.rex, canOpen: !!p && (herdr || !!p.rex) && canAsk(p), limit: SIDE_LIMIT, branches: branches.sort((a, b) => a.n - b.n), all }, { headers: { "cache-control": "no-store" } });
   });
 }
 const sideBody = async (req: Request) => (ORIGINS.has(req.headers.get("origin") ?? "") ? (await req.json().catch(() => null)) ?? {} : null);
 const sideText = (body: Record<string, unknown>) => { const t = typeof body.text === "string" ? body.text : ""; return t.trim() && t.length <= 100000 ? t : null; };
-// 新しく枝を起こしてよい行: 今の会話の、ts のある確定した返事 (仮の asking 行は外す)
+// 新しくサイドチャットを起こしてよい行: 今の会話の、ts のある確定した返事 (仮の asking 行は外す)
 const canAsk = (p: NonNullable<Awaited<ReturnType<typeof sideParent>>>) => p.live && !!p.row.ts && !p.row.name.startsWith("asking-");
 const queueText = (b: Branch, text: string) => (b.queue ??= []).push({ id: crypto.randomUUID().slice(0, 8), text, state: "wait" });
-// POST /side/ask {name, text?}: name の返事について聞く。その返事の枝 (起動中・動いている) があればそれ、無ければ親 (name の行の今の会話) から 1 本起こす。
-// text は、枝が動いていて入力待ちで queue が空ならすぐ打ち、そうでなければ queue に積んで起動を待って送る (waitBoot)。返すのは {n, state, queued}。
-// POST /side/open {name} (＋) は text の無い /side/ask。同じ返事の枝があればその番号を返す (二重押しも withSide の順で 1 本)
-// ponytail: live でない行 (/clear の前の返事) は今の会話の枝の中だけを reply で探す。前の会話の下に残る枝は引かない
+// POST /side/ask {name, text?}: name の返事について聞く。その返事のサイドチャット (起動中・動いている) があればそれ、無ければ親 (name の行の今の会話) から 1 本起こす。
+// text は、サイドチャットが動いていて入力待ちで queue が空ならすぐ打ち、そうでなければ queue に積んで起動を待って送る (waitBoot)。返すのは {n, state, queued}。
+// POST /side/open {name} (＋) は text の無い /side/ask。同じ返事のサイドチャットがあればその番号を返す (二重押しも withSide の順で 1 本)
+// ponytail: live でない行 (/clear の前の返事) は今の会話のサイドチャットの中だけを reply で探す。前の会話の下に残るサイドチャットは引かない
 async function sideAsk(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
@@ -1436,7 +1436,7 @@ async function sideAsk(req: Request): Promise<Response> {
   if (text === null) return new Response("text must be 1..100000 chars", { status: 400 });
   const p = await sideParent(body.name);
   if (!p) return new Response("herdr か Rex で動いている本筋の会話でない", { status: 409 });
-  // 上限に届いている時は、断る前に全部の枝を照らす (最後に照らした後に止まった枝を数えたまま、空きがあるのに断らない)
+  // 上限に届いている時は、断る前に全部のサイドチャットを照らす (最後に照らした後に止まったサイドチャットを数えたまま、空きがあるのに断らない)
   const full = counted(await readSide()).length >= SIDE_LIMIT;
   // Rex には列に入る前に聞いておく (固まっていると 2 秒かかる)
   const [from] = await Promise.all([p.rex && canAsk(p) ? rexSideCwd(p.rex, p.sid) : null, warmRex((b, parent) => watched(b) && (full || (parent === p.sid && b.reply === p.row.name)))]);
@@ -1457,7 +1457,7 @@ async function sideAsk(req: Request): Promise<Response> {
       mine.push(b);
       await writeSide(s); // 起こす前に番号を取っておく
       // tab を作ったらすぐ pane・tab・端末を書く (Claude を打つ途中で rmv が落ちても、起き直した照らし合わせと × がその tab を見つけて閉じられる)
-      // herdr の tab 名は札と別 (札の文字は ui/redpen.js の SIDE_LABEL だけが持つ)
+      // herdr の tab 名はサイドチャットタブと別 (サイドチャットタブの文字は ui/redpen.js の SIDE_LABEL だけが持つ)
       const nb = b;
       const cmd = SIDE_CMD.replaceAll("{session}", p.sid);
       try {
@@ -1472,18 +1472,18 @@ async function sideAsk(req: Request): Promise<Response> {
     return sideDeliver(b, s, p.sid, text, true);
   });
 }
-// 次の枝を足す Rex の session = 同じ server の枝のうち、一番新しい枝が居る所 (消えていれば rexSideStart が作り直す)。user が同じ名前の session を持っていても、記録に無いので触らない
+// 次のサイドチャットを足す Rex の session = 同じ server のサイドチャットのうち、一番新しいサイドチャットが居る所 (消えていれば rexSideStart が作り直す)。user が同じ名前の session を持っていても、記録に無いので触らない
 const sideSession = (s: Side, server: string | null) =>
   Object.values(s).flat().filter((b) => b.rex?.session && b.rex.server === server).sort((a, b) => Date.parse(b.made) - Date.parse(a.made))[0]?.rex?.session ?? null;
-// 動いている (はずの) 枝へ text を渡す。起動中・queue に文が残っている (追い越さない)・idle を求める時に入力待ちでない → queue に積む。それ以外はすぐ打つ (今までの /side/send と同じ)。
-// Rex の枝はいつも queue に積み、打つのは flushQueue だけにする (入力待ちならすぐ打たれる)。作業中に打つと、本文と Enter の間に許可のダイアログが出た時に Enter が『はい』になる
+// 動いている (はずの) サイドチャットへ text を渡す。起動中・queue に文が残っている (追い越さない)・idle を求める時に入力待ちでない → queue に積む。それ以外はすぐ打つ (今までの /side/send と同じ)。
+// Rex のサイドチャットはいつも queue に積み、打つのは flushQueue だけにする (入力待ちならすぐ打たれる)。作業中に打つと、本文と Enter の間に許可のダイアログが出た時に Enter が『はい』になる
 async function sideDeliver(b: Branch, s: Side, parent: string, text: string, needIdle: boolean): Promise<Response> {
   if (b.state !== "starting" && b.state !== "live") return new Response(b.why ?? "止まった枝", { status: 409 });
   const p = b.pane ? await sidePane(b.pane, b.tab, b.term ?? null, b.socket) : { s: "shell" as const };
   const now = await branchNow(b, s);
   if (typeof now === "object") { markGone(b, now); return new Response(now.gone, { status: 409 }); }
   if (now === "unknown") return new Response(`${b.rex ? "Rex" : "herdr"} に聞けない`, { status: 409 });
-  // 終わった枝は gone と書いてから断る (照らし合わせと同じ形。次の 💬 はこの枝を選ばず、新しい枝を起こす)
+  // 終わったサイドチャットは gone と書いてから断る (照らし合わせと同じ形。次のサイドボタンはこのサイドチャットを選ばず、新しいサイドチャットを起こす)
   if (now === "shell" && b.state === "live") { Object.assign(b, { state: "gone", why: "Claude が終わった" }); return new Response(b.why, { status: 409 }); }
   if (now === "claude" && !b.rex) b.state = "live"; // Rex は reconcileBranch が、立ち上がった回には打たないために変える
   if (b.rex || b.state === "starting" || b.queue?.length || (needIdle && !("idle" in p && p.idle))) {
@@ -1499,7 +1499,7 @@ const findBranch = (s: Side, body: Record<string, unknown>) => {
   const b = typeof body.parent === "string" ? s[body.parent]?.find((x) => x.n === body.n) : undefined;
   return b ?? new Response("その枝は記録に無い", { status: 409 });
 };
-// POST /side/send {parent, n, made?, text}: 枝の pane へ送る。made が枝と違えば 409。動いている枝にはすぐ打つ (idle は見ない)。起動中・queue に文が残っている間は queue に積む (今も同じ枝が居る時だけ)
+// POST /side/send {parent, n, made?, text}: サイドチャットの pane へ送る。made がサイドチャットと違えば 409。動いているサイドチャットにはすぐ打つ (idle は見ない)。起動中・queue に文が残っている間は queue に積む (今も同じサイドチャットが居る時だけ)
 async function sideSend(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
@@ -1509,7 +1509,7 @@ async function sideSend(req: Request): Promise<Response> {
   return withSide(async (s) => {
     const b = findBranch(s, body);
     if (b instanceof Response) return b;
-    // made (枝を作った時刻) を付けて来た時は、同じ番号でも作り直した枝なら送らない (古い画面の青い札が、閉じて開き直した別の枝へ行かないように)。無い体は今のまま
+    // made (サイドチャットを作った時刻) を付けて来た時は、同じ番号でも作り直したサイドチャットなら送らない (古い画面の青行メモが、閉じて開き直した別のサイドチャットへ行かないように)。無い体は今のまま
     if (typeof body.made === "string" && body.made !== b.made) return new Response("その枝は閉じて開き直された", { status: 409 });
     return sideDeliver(b, s, body.parent as string, text, false);
   });
@@ -1530,17 +1530,17 @@ async function sideQueueAct(req: Request): Promise<Response> {
     return Response.json({ ok: true });
   });
 }
-// POST /side/close {parent, n}: その枝を止める (タブの ×)。Rex の枝は、block がもう無くても空になった専用の session を片付けてから消す。rmv の作った tab が残っていれば閉じる。pane がもう rmv の作った tab でなければ何も送らず閉じず記録だけ消す
+// POST /side/close {parent, n}: そのサイドチャットを止める (サイドチャットタブの ×)。Rex のサイドチャットは、block がもう無くても空になった専用の session を片付けてから消す。rmv の作った tab が残っていれば閉じる。pane がもう rmv の作った tab でなければ何も送らず閉じず記録だけ消す
 async function sideClose(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
-  await warmRex((b, parent) => parent === body.parent && b.n === body.n); // herdr の枝の × では何も聞かない
+  await warmRex((b, parent) => parent === body.parent && b.n === body.n); // herdr のサイドチャットの × では何も聞かない
   return withSide(async (s) => {
     const b = findBranch(s, body);
     if (b instanceof Response) return b;
     const drop = () => { s[body.parent as string] = s[body.parent as string].filter((x) => x !== b); return Response.json({ ok: true }); };
     if (b.lost && !b.rex) return drop();
-    const exit = watched(b); // /exit を打ってよいのは動いているはずの枝だけ (failed・gone には何も送らない)
+    const exit = watched(b); // /exit を打ってよいのは動いているはずのサイドチャットだけ (failed・gone には何も送らない)
     const now = await branchNow(b, s);
     if (typeof now === "object" && !now.mine && !b.rex) return drop();
     if (now === "unknown") return new Response(`${b.rex ? "Rex" : "herdr"} に聞けない`, { status: 502 });
@@ -1550,7 +1550,7 @@ async function sideClose(req: Request): Promise<Response> {
     catch (e) { return new Response(e instanceof Error ? e.message : String(e), { status: 502 }); }
   });
 }
-// rmv を起動し直した後の照らし合わせ。queue の残る枝は見張りを始める (sending の残りは届いたか分からないので送らない)
+// rmv を起動し直した後の照らし合わせ。queue の残るサイドチャットは見張りを始める (sending の残りは届いたか分からないので送らない)
 warmRex(watched).then(() => withSide(async (s) => { await reconcileSide(s); for (const [parent, bs] of Object.entries(s)) for (const b of bs) if (b.queue?.length) waitBoot(parent, b.n); })).catch((e) => console.error(`side.json の照らし合わせに失敗: ${e}`));
 
 // 起動し直す前に送信を切らないための数え: 処理中の POST の本数と、終了を決めたか (決めた後は新しい POST を受けない)

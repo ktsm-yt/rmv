@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ヘッダーエリアの話題 (無ければ自動の題名、入りきらない時はヘッダーエリアのすぐ下の行) と、依頼文の無い返事に出す 1 つ前の依頼の試験。Orca などは stub、state は一時領域。値は全部作り物。
+# ヘッダートップの話題 (無ければ自動の題名、入りきらない時はヘッダートップのすぐ下の行) と、依頼文の無い返事に出す 1 つ前の依頼の試験。Orca などは stub、state は一時領域。値は全部作り物。
 # 実行: bash test/topic-band.test.sh   (bun / uv / playwright の chromium が要る)
 # 対照: RMV_DIR=<旧版の木 (git archive で取り出す)> で落ちる。RMV_SERVER / RMV_HOOK で片方だけ差し替えられる
 set -eu

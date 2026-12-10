@@ -73,7 +73,7 @@
   #chat { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; padding: 12px; border-left: 1px solid var(--line); background: var(--bg); font-size: 13px; line-height: 1.5; }
   #chead { display: flex; gap: 6px; align-items: center; }
   #ctoggle { flex: none; margin: 0; font-size: 10px; color: var(--muted); }
-  /* 開閉の印は三角で状態を見せる (鉛筆では畳めると分からなかった、2026-10-25 user)。広い幅は右パネルなので ▶ で右へ畳む / ◀ で戻す */
+  /* パネル展開トグルは三角で状態を見せる (鉛筆では畳めると分からなかった、2026-10-25 user)。広い幅は右パネルなので ▶ で右へ畳む / ◀ で戻す */
   #ctoggle::before { content: "▶"; }
   body.chat-closed #ctoggle::before { content: "◀"; }
   #cto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -186,7 +186,7 @@
   #cwhy:empty, #cmsg:empty { display: none; }
   body.chat-closed #chat { padding: 12px 4px; }
   body.chat-closed #chat > :not(#chead), body.chat-closed #chead > :not(#ctoggle) { display: none; }
-  /* スマホ: 畳んでも送り先を出し、バー全体 (細い 1 行) を押して開閉する。小さい開閉の三角だけだと指で外す */
+  /* スマホ: 畳んでも送り先を出し、バー全体 (細い 1 行) を押して開閉する。小さいパネル展開トグルだけだと指で外す */
   html.narrow #chead { cursor: pointer; min-height: 32px; }
   html.narrow #chead:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); border-radius: 6px; } /* 行全体が押せることを見せる */
   html.narrow #chead:hover #ctoggle { color: var(--fg); }
@@ -223,7 +223,7 @@
     /* 本文エリアの上の帯では、同じ行の真ん中に ▲ (上へ畳む) / ▼ (開く) を置く */
     #chead { position: relative; }
     #ctoggle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40px; height: 100%; border: 0; background: none; }
-    #cto { flex: 0 1 auto; max-width: calc(50% - 24px); } /* 長い送り先名は真ん中の三角の手前で省略する */
+    #cto { flex: 0 1 auto; max-width: calc(50% - 24px); } /* 長い送り先名はパネル展開トグルの手前で省略する */
     #cctx { margin-left: auto; }
     #ctoggle::before { content: "▲"; }
     body.chat-closed #ctoggle::before { content: "▼"; }

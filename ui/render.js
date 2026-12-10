@@ -246,7 +246,7 @@ function renderLowLoad(md) {
 
 const shellArg = (arg) => /^[\w./-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'";
 
-// 話題はヘッダーエリアの時刻の後ろに出し、1px でも省略される時はヘッダーエリアのすぐ下の行に全文を出す。幅の数字で切らない (話題と repo 名の長さ・送信済の表示でも変わる)
+// 話題はヘッダートップの時刻の後ろに出し、1px でも省略される時はヘッダートップのすぐ下の行に全文を出す。幅の数字で切らない (話題と repo 名の長さ・送信済の表示でも変わる)
 function fitTopic() {
   const stamp = document.getElementById("stamp"), row = document.getElementById("topic"), topic = cur?.topic ?? "";
   stamp.querySelector("span")?.remove();
@@ -293,7 +293,7 @@ async function show(md, entry) {
   document.getElementById("ask").open = false;
   renderPrompt(entry);
   const time = entry?.ts ? new Date(entry.ts).toLocaleTimeString("ja-JP", { hour12: false }) : "";
-  // herdr の pane 名があれば先頭に出す (会話チップはあまり見ないので、いつも目に入るヘッダーエリアで会話を見分ける。2026-11-27 user)
+  // herdr の pane 名があれば先頭に出す (会話チップはあまり見ないので、いつも目に入るヘッダートップで会話を見分ける。2026-11-27 user)
   document.getElementById("stamp").textContent = entry ? agentTag(entry) + (entry.codexPane ? [entry.label, entry.repo, entry.title] : [entry.notice ? null : entry.label, entry.notice ? `item ${entry.notice.number}` : entry.repo || "?", time]).filter(Boolean).join(" · ") : "";
   cur = entry;
   fitTopic();

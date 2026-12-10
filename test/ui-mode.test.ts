@@ -86,11 +86,11 @@ test("#chead (送信欄の 1 行目)", () => {
   expect(step(one, { type: "chead", toggle: false }, true)["chat-closed"]).toBe(false);
   const open = step(one, { type: "dto" }, true);
   expect(step(open, { type: "chead", toggle: false }, true)["to-open"]).toBe(false); // 行 = 送信先リストの開閉
-  expect(step(open, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // ▼ = 畳む
+  expect(step(open, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // パネル展開トグル = 畳む
   expect(step(two, { type: "chead", toggle: false }, true)).toEqual(two); // 2 列の行は何もしない
   expect(step(two, { type: "dto" }, true)).toEqual(two); // 2 列の送り先はキーボードで押しても何もしない
-  expect(step(two, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // 2 列で隠れた ▼ を JS で押すと split + chat-closed (排他は強制しない)
-  expect(step(pc, { type: "chead", toggle: false }, false)).toEqual(pc); // 広い PC は ▼ だけ
+  expect(step(two, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // 2 列で隠れたパネル展開トグルを JS で押すと split + chat-closed (排他は強制しない)
+  expect(step(pc, { type: "chead", toggle: false }, false)).toEqual(pc); // 広い PC はパネル展開トグルだけ
   expect(step(pc, { type: "chead", toggle: true }, false)["chat-closed"]).toBe(true);
   expect(step(pcNarrow, { type: "chead", toggle: false }, false)["chat-closed"]).toBe(true); // 狭い PC はバー全体
 });
