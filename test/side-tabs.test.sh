@@ -718,6 +718,84 @@ with sync_playwright() as p:
         for f in (o + ".json", o + ".md", pf): os.path.exists(f) and os.remove(f)
         hsedit(lambda st: st["panes"].pop("wU:p1"))
     blk("P6 の続き (↑↓・←→・y)", p6c)
+    def p10():  # P6 の続き: 『Hand off Main』が送れなかった後・『＋』の後・カードの 💬 (ひとことあり) の後も、直後の ⌘+Enter を 1 回だけ止めて知らせる。焦点は動かさない (rmv-93x)。送り先は前の段の ↓ で proj に固定してある
+        o = f"{state}/history/20261129-090000-other"
+        json.dump({"cwd": "/tmp/other", "session_id": "22222222-2222-4222-8222-222222222222", "ts": "2026-11-29T09:00:00+09:00", "terminal": None, "herdr_pane": "wU:p1", "herdr_tab": "wU:t1", "prompt": "別の会話"}, open(o + ".json", "w")); open(o + ".md", "w").write("1\\. 別の会話の返事\n")
+        hsedit(lambda st: st["panes"].update({"wU:p1": {"tab": "wU:t1", "ws": "wU", "agent": "claude"}}))
+        pg.reload(); pg.wait_for_function(f"{TABS}.includes('10:05')", timeout=10000); pg.wait_for_function("document.querySelectorAll('#cchips .chip').length === 2", timeout=10000)
+        # 知らせが画面の中に出ている所 (隠れている・画面の外・帯の下は数えない)。出ていなければ空
+        said = lambda: pg.evaluate("""[['欄の中', '#spanel .sw'], ['タブの列の下', '#snote'], ['本筋の送信の横', '#akmsg']].filter(([, s]) => { const e = document.querySelector(s), r = e.getBoundingClientRect();
+          return e.textContent === 'サイドを触った直後なので送っていません。もう一度押すと送ります' && [r.top + 1, r.bottom - 1].every((y) => e.contains(document.elementFromPoint((r.left + r.right) / 2, y))); }).map(([n]) => n).join()""")
+        mains = lambda: log().count("【赤ペン】")
+        def press(): k = mains(); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(1500); return mains() - k, said()  # (本筋へ増えた通数, 知らせの場所)
+        def hold(u): pg.evaluate("(s) => { const f = window.__f = window.fetch; window.__n = 0; window.fetch = (u, o) => String(u).includes(s) ? (window.__n++, new Promise((r) => { window.__rel = r; }).then(() => f(u, o))) : f(u, o); }", u)
+        def free(): pg.evaluate("window.__rel()"); cur(); pg.evaluate("window.fetch = window.__f")
+        def cur(): pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000); pg.wait_for_timeout(500)  # サイドのタブへ切り替わるまで
+        def at(text):  # 返事を替えてメインのタブへ
+            for _ in range(8):
+                if text in pg.evaluate("document.querySelector('#reply').innerText"): break
+                pg.evaluate(f"document.getElementById('{'next' if text == '段落 30' else 'prev'}').click()"); pg.wait_for_timeout(700)
+            pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
+        def draft(a): card(pg, a).locator("textarea").fill("本筋の下書き") if card(pg, a).count() else pin(pg, a, "本筋の下書き")
+        free_act = lambda: pg.evaluate("document.activeElement?.tagName") not in ("TEXTAREA", "INPUT")  # 焦点がどの入力欄にも無い
+        def hand(d=True):  # 送れなかった『Hand off Main』
+            at("段落 30"); d and draft("7"); tab(1); pg.locator(STA).fill("渡す字"); pg.route("**/send", lambda r: r.fulfill(status=409, body="試験の断り"))
+            pg.locator("#spanel .sho button").click(); pg.wait_for_function("document.querySelector('#spanel .sw').textContent === '試験の断り'", timeout=5000); pg.wait_for_timeout(300); pg.unroute("**/send")
+        def plus(d=True, wait=False):  # サイドの無い返事で『＋』
+            at("返事 3"); d and draft("1"); wait and hold("/side/open"); pg.locator("#stabs .add").click(); pg.wait_for_function("window.__n === 1", timeout=5000) if wait else cur()
+        def shut():  # 『＋』で開いた枝を閉じる
+            n = next(x["n"] for x in branches() if x["reply"].startswith("20261129-100300")); pg.locator(f"#stabs button[data-n='{n}'] .x").click(); pg.wait_for_function(f"!{TABS}.includes('10:03')", timeout=8000)
+        def talk(a="7", wait=False):  # ひとことを書いたカードの 💬
+            at("段落 30"); draft(a); wait and hold("/side/ask"); card(pg, a).locator(".ps").click(); pg.wait_for_function("window.__n === 1", timeout=5000) if wait else cur()
+        why = lambda: pg.evaluate("document.querySelector('#spanel .sw').textContent")
+        shot = lambda n: shots and pg.screenshot(path=f"{shots}/{n}.png")
+        pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_timeout(500)
+        x, ln = next(x for x in branches() if x["reply"].startswith("20261129-100500")), "20261129-120000-side"
+        long = lambda k: reply(ln, x["sid"], x["pane"], "\n\n".join(f"{i}\\. 長い返事の段落 {i}。" + "幅 1440 で二、三行に折り返すくらいの長さの文。" * 4 for i in range(1, k + 1)) + "\n", "長い問い")
+        # 返事が中くらい (4 段落) だと、欄が後から開いた時に『送信』の横の字が画面の下へ外れる
+        long(4); at("段落 30"); tab(1); pg.wait_for_function("document.querySelector('#spanel .sm').textContent.includes('長い返事の段落 4')", timeout=8000)
+        at("段落 30"); draft("20"); hold("/side?"); card(pg, "20").locator(".ps").click(); pg.wait_for_function("sideTab > 0", timeout=5000); got = press()
+        free(); left = said(); shot("hold-talk-gap-1440"); two = press()
+        check("P6 サイドの番号だけ替わり、中身がまだ届かない一瞬に止めた知らせも (幅 1440)、届いた後に画面の中に残る。もう一度で 1 通送る", got[0] == 0 and left != "" and two == (1, ""), (got, left, two))
+        for e in (".json", ".md"): os.remove(f"{state}/history/{ln}{e}")
+        pg.set_viewport_size({"width": 1700, "height": 800}); pg.wait_for_timeout(500)
+        hand(); act = free_act(); got = press(); shot("hold-hand-1700"); two = press()
+        check("P6 『Hand off Main』が送れなかった直後の ⌘+Enter は、本筋へ送らず 1 行で知らせる。もう一度で 1 通送り、送れなかった理由の字に戻る", got == (0, "欄の中") and two == (1, "") and why() == "試験の断り", (got, two, why()))
+        plus(); act2 = free_act(); got = press(); shot("hold-plus-1700"); two = press(); shut()
+        check("P6 『＋』でサイドを開いた直後の ⌘+Enter は、本筋へ送らず 1 行で知らせる。もう一度で 1 通送る", got == (0, "欄の中") and two == (1, ""), (got, two))
+        plus(wait=True); got = press(); shot("hold-plus-wait-1700"); free(); left = said(); two = press(); shut()
+        check("P6 『＋』の返事を待つ間の ⌘+Enter も止めて知らせ、知らせはサイドが開いた後も残る", got == (0, "タブの列の下") and left != "" and two == (1, ""), (got, left, two))
+        talk(); act3 = free_act(); got = press(); shot("hold-talk-1700"); two = press()
+        check("P6 カードの 💬 (ひとことあり) の直後の ⌘+Enter は、本筋へ送らず 1 行で知らせる。もう一度で 1 通送る", got == (0, "欄の中") and two == (1, ""), (got, two))
+        talk(wait=True); got = press(); free(); left = said(); two = press()
+        check("P6 カードの 💬 の返事を待つ間の ⌘+Enter も止めて知らせ、知らせはサイドが開いた後も残る", got == (0, "タブの列の下") and left != "" and two == (1, ""), (got, left, two))
+        check("P6 3 つの道の後、焦点はどの入力欄にも無い (『Hand off Main』が送れなかった後・『＋』の後・💬 の後)", act and act2 and act3, (act, act2, act3))
+        to = "document.querySelector('#cchips .chip.on')?.textContent ?? ''"
+        hand(); c0 = pg.evaluate(to); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(700); c1 = pg.evaluate(to); pg.keyboard.press("ArrowUp"); pg.wait_for_timeout(700); c2 = pg.evaluate(to); got = press()
+        check("P6 『Hand off Main』が送れなかった後、↓↑ ですぐ会話が移り、その後の ⌘+Enter は 1 回で本筋へ 1 通送る", c1 != c0 == c2 and got == (1, ""), (c0, c1, c2, got))
+        plus(wait=True); pg.locator("#stamp").click(); free(); got = press(); shut()
+        check("P6 『＋』の返事を待つ間にクリックすると、⌘+Enter は 1 回で本筋へ 1 通送る", got == (1, ""), got)
+        talk(); pg.locator("#spanel .sh").click(); got = press()
+        check("P6 💬 の後に 1 回クリックすると、⌘+Enter は 1 回で本筋へ 1 通送る", got == (1, ""), got)
+        hand(False); got = press(); plus(False); two = press(); shut()
+        check("P6 本筋に下書きが無い時は、『Hand off Main』が送れなかった後も『＋』の後も知らせを出さない", got == (0, "") and two == (0, ""), (got, two))
+        pg.set_viewport_size({"width": 1200, "height": 800}); pg.wait_for_timeout(500)
+        talk("20", wait=True); got = press(); shot("hold-talk-wait-1200"); free(); left = said(); shot("hold-talk-after-1200"); two = press()
+        check("P6 ページを下へ送ってから押した 💬 の返事を待つ間も (幅 1200)、知らせは画面の中に出て、サイドが開いた後も残る", got == (0, "本筋の送信の横") and left != "" and two == (1, ""), (got, left, two))
+        # 幅 1440: サイドは返事と入れ替わるが、ページは 💬 を押した行まで送られたまま。サイドに長い返事があると、欄の中も『送信』の横も画面の下、タブの列の下は画面の上になる
+        x, ln = next(x for x in branches() if x["reply"].startswith("20261129-100500")), "20261129-120000-side"
+        long = lambda k: reply(ln, x["sid"], x["pane"], "\n\n".join(f"{i}\\. 長い返事の段落 {i}。" + "幅 1440 で二、三行に折り返すくらいの長さの文。" * 4 for i in range(1, k + 1)) + "\n", "長い問い")
+        long(8)
+        pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_function("document.querySelector('#spanel .sm').textContent.includes('長い返事の段落 8')", timeout=8000)
+        talk("10"); got = press(); shot("hold-talk-1440"); two = press()
+        check("P6 サイドに長い返事がある時の途中の行の 💬 の直後も (幅 1440)、知らせは画面の中に出る。もう一度で 1 通送る", got[0] == 0 and got[1] != "" and two == (1, ""), (got, two))
+        talk("10", wait=True); got = press(); free(); left = said(); pg.keyboard.press("a"); gone = said(); two = press()
+        check("P6 同じ 💬 の返事を待つ間に止めた知らせも (幅 1440)、サイドが開いた後に画面の中に残る。別のキーで消え、その後は 1 回で 1 通送る", got[0] == 0 and got[1] != "" and left != "" and gone == "" and two == (1, ""), (got, left, gone, two))
+        for e in (".json", ".md"): os.remove(f"{state}/history/{ln}{e}")
+        pg.set_viewport_size({"width": 1700, "height": 800}); pg.wait_for_timeout(300)
+        for f in (o + ".json", o + ".md"): os.remove(f)
+        hsedit(lambda st: st["panes"].pop("wU:p1"))
+    blk("P6 の続き (Hand off Main・＋・💬 の直後)", p10)
     pg.set_viewport_size({"width": 640, "height": 800}); pg.wait_for_timeout(400)
     ctx.close()
     # スマホ 1 列 (Android の Fold、360): タブの列が出る・位置が動かない・💬 が届く
@@ -736,6 +814,13 @@ with sync_playwright() as p:
         ok = waitlog(f"」→ スマホ {w}"); q.wait_for_function("document.querySelector('#spanel .sp').hidden", timeout=5000); q.wait_for_timeout(300); a2 = q.evaluate(ACT)
         check(f"スマホ ({w}): 札の欄に書いて『送信』を押した直後も、札が消えた後も、焦点は入力欄に無い", a0 == "spin" and ok and not {a1, a2} & {"spin", "sta", "TEXTAREA", "INPUT"}, (a0, a1, ok, a2))
     blk("スマホ (360) の『送信』", lambda: msend(m, 360))
+    def mplus():  # スマホは『＋』でサイドを開いても入力欄に焦点を入れない (入るとキーボードが出る)
+        for _ in range(8):
+            if "返事 3" in m.evaluate("document.querySelector('#reply').innerText"): break
+            m.evaluate("document.getElementById('prev').click()"); m.wait_for_timeout(700)
+        m.locator("#stabs .add").tap(); m.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬 10:03')", timeout=8000); m.wait_for_timeout(500); a = m.evaluate("document.activeElement?.tagName")
+        check("スマホ (360): 『＋』でサイドを開いた後も、焦点は入力欄に無い", a not in ("TEXTAREA", "INPUT"), a)
+    blk("スマホ (360) の『＋』", mplus)
     def mwide():  # Fold の開いた画面 (2 列)。幅で PC と見分けると、ここで焦点が入る
         q = b.new_context(viewport={"width": 960, "height": 821}, user_agent=UA, is_mobile=True, has_touch=True, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
         q.goto(base); q.wait_for_function(f"{TABS}.includes('10:05')", timeout=10000); q.wait_for_timeout(500)
