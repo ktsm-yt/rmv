@@ -451,6 +451,7 @@ function sideUnsay() {
   if (h.at === snote) drawSide(); else if (h.at.textContent === h.say) h.at.textContent = h.was;
 }
 function sideSay({ say, at }) {
+  if (sideTab) drawSide(); // 番号だけ替わって欄がまだ出ていない一瞬なら先に開く (後から開くと赤ペンのカードが『送信』の列へ移り、その横に出した字が画面の下へ外れる)
   for (const el of at) {
     sideUnsay();
     sideHeld = { say, at: el, was: el.textContent, tab: sideTab };

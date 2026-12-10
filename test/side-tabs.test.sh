@@ -728,7 +728,7 @@ with sync_playwright() as p:
           return e.textContent === 'サイドを触った直後なので送っていません。もう一度押すと送ります' && [r.top + 1, r.bottom - 1].every((y) => e.contains(document.elementFromPoint((r.left + r.right) / 2, y))); }).map(([n]) => n).join()""")
         mains = lambda: log().count("【赤ペン】")
         def press(): k = mains(); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(1500); return mains() - k, said()  # (本筋へ増えた通数, 知らせの場所)
-        def hold(u): pg.evaluate("(s) => { const f = window.__f = window.fetch; window.__n = 0; window.fetch = (u, o) => String(u).endsWith(s) ? (window.__n++, new Promise((r) => { window.__rel = r; }).then(() => f(u, o))) : f(u, o); }", u)
+        def hold(u): pg.evaluate("(s) => { const f = window.__f = window.fetch; window.__n = 0; window.fetch = (u, o) => String(u).includes(s) ? (window.__n++, new Promise((r) => { window.__rel = r; }).then(() => f(u, o))) : f(u, o); }", u)
         def free(): pg.evaluate("window.__rel()"); cur(); pg.evaluate("window.fetch = window.__f")
         def cur(): pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000); pg.wait_for_timeout(500)  # サイドのタブへ切り替わるまで
         def at(text):  # 返事を替えてメインのタブへ
@@ -774,12 +774,18 @@ with sync_playwright() as p:
         check("P6 ページを下へ送ってから押した 💬 の返事を待つ間も (幅 1200)、知らせは画面の中に出て、サイドが開いた後も残る", got == (0, "本筋の送信の横") and left != "" and two == (1, ""), (got, left, two))
         # 幅 1440: サイドは返事と入れ替わるが、ページは 💬 を押した行まで送られたまま。サイドに長い返事があると、欄の中も『送信』の横も画面の下、タブの列の下は画面の上になる
         x, ln = next(x for x in branches() if x["reply"].startswith("20261129-100500")), "20261129-120000-side"
-        reply(ln, x["sid"], x["pane"], "\n\n".join(f"{i}\\. 長い返事の段落 {i}。" + "幅 1440 で二、三行に折り返すくらいの長さの文。" * 4 for i in range(1, 9)) + "\n", "長い問い")
+        long = lambda k: reply(ln, x["sid"], x["pane"], "\n\n".join(f"{i}\\. 長い返事の段落 {i}。" + "幅 1440 で二、三行に折り返すくらいの長さの文。" * 4 for i in range(1, k + 1)) + "\n", "長い問い")
+        long(8)
         pg.set_viewport_size({"width": 1440, "height": 900}); pg.wait_for_function("document.querySelector('#spanel .sm').textContent.includes('長い返事の段落 8')", timeout=8000)
         talk("10"); got = press(); shot("hold-talk-1440"); two = press()
         check("P6 サイドに長い返事がある時の途中の行の 💬 の直後も (幅 1440)、知らせは画面の中に出る。もう一度で 1 通送る", got[0] == 0 and got[1] != "" and two == (1, ""), (got, two))
         talk("10", wait=True); got = press(); free(); left = said(); pg.keyboard.press("a"); gone = said(); two = press()
         check("P6 同じ 💬 の返事を待つ間に止めた知らせも (幅 1440)、サイドが開いた後に画面の中に残る。別のキーで消え、その後は 1 回で 1 通送る", got[0] == 0 and got[1] != "" and left != "" and gone == "" and two == (1, ""), (got, left, gone, two))
+        # 返事が中くらい (4 段落) だと、欄が後から開いた時に『送信』の横の字が画面の下へ外れる
+        long(4); pg.wait_for_function("!document.querySelector('#spanel .sm').textContent.includes('長い返事の段落 5')", timeout=8000)
+        at("段落 30"); draft("20"); hold("/side?"); card(pg, "20").locator(".ps").click(); pg.wait_for_function("sideTab > 0", timeout=5000); got = press()
+        free(); left = said(); shot("hold-talk-gap-1440"); two = press()
+        check("P6 サイドの番号だけ替わり、中身がまだ届かない一瞬に止めた知らせも (幅 1440)、届いた後に画面の中に残る。もう一度で 1 通送る", got[0] == 0 and left != "" and two == (1, ""), (got, left, two))
         for e in (".json", ".md"): os.remove(f"{state}/history/{ln}{e}")
         pg.set_viewport_size({"width": 1700, "height": 800}); pg.wait_for_timeout(300)
         for f in (o + ".json", o + ".md"): os.remove(f)
