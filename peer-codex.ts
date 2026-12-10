@@ -19,7 +19,7 @@ export function codexPaneFromName(name: string): CodexPaneRef | null {
   const pane = parts[1] + ":" + parts[2], terminal = parts[3];
   return codexPaneRef(pane, terminal) ? { pane, terminal } : null;
 }
-type CodexPane = { pane: string; terminal: string; label: string; repo: string; cwd: string; status: string };
+type CodexPane = { pane: string; terminal: string; label: string; repo: string; status: string };
 function codexPaneRef(pane: unknown, terminal: unknown): pane is string {
   return typeof pane === "string" && pane.length <= 64 && CODEX_PANE_ID.test(pane) && !/\s/.test(pane)
     && typeof terminal === "string" && terminal.length <= 100 && PANE_TERMINAL_ID.test(terminal) && !/\s/.test(terminal);
@@ -29,7 +29,7 @@ function codexPaneInfo(p: HerdrPane | null | undefined): CodexPane | null {
   const label = typeof p.label === "string" ? p.label.trim() : "";
   const cwd = typeof p.cwd === "string" ? p.cwd : "";
   const repo = cwd.split("/").filter(Boolean).at(-1) ?? "";
-  return { pane: p.pane_id, terminal: String(p.terminal_id), label: label || p.pane_id, repo, cwd, status: typeof p.agent_status === "string" ? p.agent_status : "unknown" };
+  return { pane: p.pane_id, terminal: String(p.terminal_id), label: label || p.pane_id, repo, status: typeof p.agent_status === "string" ? p.agent_status : "unknown" };
 }
 let codexPaneCache: { at: number; panes: Promise<CodexPane[] | null> } | null = null;
 export async function liveCodexPanes(): Promise<CodexPane[]> {
@@ -39,7 +39,7 @@ export async function liveCodexPanes(): Promise<CodexPane[]> {
   }
   return (await codexPaneCache.panes) ?? [];
 }
-export async function currentCodexPane(pane: string, terminal: string): Promise<CodexPane | null> {
+async function currentCodexPane(pane: string, terminal: string): Promise<CodexPane | null> {
   const r = await herdrRun(["pane", "get", pane]);
   const p = r.code === 0 ? codexPaneInfo(JSON.parse(r.out)?.result?.pane) : null;
   return p?.pane === pane && p.terminal === terminal ? p : null;
