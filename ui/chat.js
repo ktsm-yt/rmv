@@ -172,8 +172,9 @@ function renderChat() {
   const notes = shownNotes().sort((x, y) => (x.notice.kind !== "ask") - (y.notice.kind !== "ask") || tsOf(y) - tsOf(x));
   document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen)); // 右の列を畳んでいても気づけるように
   document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
-  const alerts = [...perms, ...botPerms, ...noteRows(notes)];
-  renderTstat(isMobileUA ? alerts : [...alerts, ...shown.filter((e) => e.live && !perms.some((p) => p.session === e.session))]);
+  // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot の知らせより大事なので先に置く (item 355)
+  const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
+  renderTstat([...perms, ...botPerms, ...live, ...noteRows(notes)]);
   if (isMobileUA) { // 下の帯: 送り先の名前と状態の点、返事を待っているセッションの数 (閉じていても分かるように)
     const sts = [...new Map([...perms, ...chipEntries.values()].filter((e) => e.live).map((e) => [e.session, stOf(e).st])).values()];
     const wait = botPerms.length + shownNotes().filter((e) => !e.notice.seen).length + sts.filter((x) => x === "ng" || x === "wait" || x === "perm").length, run = sts.filter((x) => x === "busy" || x === "bg" || x === "hold").length;
@@ -296,7 +297,7 @@ function renderTstat(list) {
     return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane ? agentTag(e) : "") + (e.head || ""))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
   });
   for (const k of workerErr.keys()) if (!errShown.has(k)) workerErr.delete(k); // 行が消えた断りは忘れる
-  // 知らせの行は 1 つの箱にまとめる。PC では開いた時の高さの上限をこの箱だけに掛け、後ろの会話の行を上限の中に巻き込まない (item 283)。スマホは display: contents で今までどおり
+  // 知らせの行は 1 つの箱にまとめる。PC では開いた時の高さの上限をこの箱だけに掛け、前の許可待ちと会話の行を上限の中に巻き込まない (item 283)。スマホは display: contents で今までどおり
   const ni = list.findIndex((e) => e.name.startsWith("botitem-")), nn = list.filter((e) => e.name.startsWith("botitem-")).length;
   if (nn) rows.splice(ni, nn, `<div class="notes">${rows.slice(ni, ni + nn).join("")}</div>`);
   const html = rows.join("");
