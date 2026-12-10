@@ -133,6 +133,7 @@ curl.exe -s -o NUL -w "%{http_code}" http://localhost:4310/
 最後に、毎日の使い方を伝えます。
 
 - 始める時は、デスクトップの『rmv』を押して `claude` と打つ。**いつもの PowerShell で `claude` を起動した会話は、rmv に出ない**
+- ブラウザの rmv では、送信は `Ctrl+Enter`、画像の貼り付けは `Ctrl+V`（Mac の ⌘ は Ctrl に読み替える）。`Ctrl+N` はブラウザの新しいウィンドウが開くので、新しい会話は右端の一覧の `＋` から始める
 - Windows 側の Claude Code の設定と過去の会話は、WSL の側には出てこない
 - 新しい作業フォルダは Linux の中（`~/` の下）に作ると速い。Windows の `C:\Users\<名前>\…` は、Linux からは `/mnt/c/Users/<名前>/…` で開ける
 
