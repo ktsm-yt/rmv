@@ -18,22 +18,28 @@ printf '%s\n' \
   '/Users/i/a.md。' \
   '見て /Users/i/a.md と /Users/i/b.md' \
   '/Users/i/a.md と /Users/i/b.md' \
+  '/home/u/a.md と /mnt/c/Users/u/b.md' \
   '' '```' "$FILE" '```' >> "$STATE/latest.html"
 
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
-RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_ORCA_BIN=/usr/bin/true bun "$A/server.ts" > "$TMP/server.log" 2>&1 &
+# 同じ返事を、Mac の rmv と Linux の rmv (/home と /mnt もリンクにする) の 2 つで見る
+PORT2="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+LINUX="http://127.0.0.1:$PORT2"
+RMV_PLATFORM=darwin RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_ORCA_BIN=/usr/bin/true bun "$A/server.ts" > "$TMP/server.log" 2>&1 &
 SV=$!
-trap 'kill "$SV" 2>/dev/null || true' EXIT
-curl -fsS --retry 5 --retry-connrefused --retry-delay 1 "$BASE/fragment" >/dev/null 2>"$TMP/curl.log"
+RMV_PLATFORM=linux RMV_STATE_DIR="$STATE" RMV_PORT="$PORT2" RMV_ORCA_BIN=/usr/bin/true bun "$A/server.ts" > "$TMP/server2.log" 2>&1 &
+SV2=$!
+trap 'kill "$SV" "$SV2" 2>/dev/null || true' EXIT
+for b in "$BASE" "$LINUX"; do curl -fsS --retry 5 --retry-connrefused --retry-delay 1 "$b/fragment" >/dev/null 2>"$TMP/curl.log"; done
 
-uv run --with playwright python - "$BASE" "$FILE" <<'PY'
+uv run --with playwright python - "$BASE" "$FILE" "$LINUX" <<'PY'
 import sys
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright
 
-base, path = sys.argv[1:]
+base, path, linux = sys.argv[1:]
 with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page()
@@ -55,6 +61,7 @@ with sync_playwright() as p:
         ("a.md。", ["/Users/i/a.md"]),
         ("見て a.md と b.md", ["/Users/i/a.md", "/Users/i/b.md"]),
         ("a.md と b.md", ["/Users/i/a.md", "/Users/i/b.md"]),
+        ("/home/u/a.md と /mnt/c/Users/u/b.md", []),
     ]
     failures = []
     for i, (text, paths) in enumerate(expected, start=1):
@@ -82,5 +89,12 @@ with sync_playwright() as p:
     assert response.status == 200, response.status
     assert opened.value.locator("h1").inner_text() == "rmv path link fixture"
     print(f"ok: clicked /file -> HTTP {response.status}, p={decoded[0]}")
+
+    page.goto(linux)
+    prose = page.locator("#reply .ln").nth(len(expected))
+    prose.wait_for()
+    destinations = prose.locator("a").evaluate_all("(links) => links.map(a => a.dataset.open ?? a.getAttribute('href'))")
+    assert (prose.inner_text(), destinations) == ("a.md と b.md", ["/home/u/a.md", "/mnt/c/Users/u/b.md"]), (prose.inner_text(), destinations)
+    print("ok: /home and /mnt become links when rmv runs on Linux")
     browser.close()
 PY
