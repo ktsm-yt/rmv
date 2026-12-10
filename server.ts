@@ -6,7 +6,10 @@ import { extname, normalize } from "node:path";
 import { homedir } from "node:os";
 import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
 import { squash } from "./screen.ts";
-import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, endOf, herdrSessionName, isLocalRequest, labelOf, loadPerm, metaOf, readAsking, readBg, rexOf, sessionKey, splitTopic } from "./core.ts";
+import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, REX_ANSWERS, STATE, type SendTarget, TEXT, endOf, herdrSessionName, isLocalRequest, isWorkerHandle, labelOf, loadPerm, metaOf, readAsking, readBg, rexOf, sessionKey, splitTopic } from "./core.ts";
+import { readState } from "./events.ts";
+import { askPeers } from "./here.ts";
+import { buildTable } from "./table.ts";
 import { rexAlive, rexAsks, rexCheck, rexNow, rexSend } from "./peer-rex.ts";
 import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneView, sidePane, sideStart, sideStop, subType } from "./peer-herdr.ts";
 import { approveWorker, ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerApproval, workerApprovals, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
@@ -27,8 +30,6 @@ async function readPerm(session: string): Promise<Perm | null> {
   return activeTerminalPerm(await loadPerm(session));
 }
 // Rex は PERM_TTL の前でも、その block の Claude が今その会話で許可を待っている時だけ有効にする (Esc で断ると hook が走らず記録が残る)。rex が答えない時は PERM_TTL で切る。
-// 質問と計画の承認は出さない: 選択肢の 1 が『許可』でない。計画の承認は pid の記録も "permission prompt" なので tool の名前で外す
-const REX_ANSWERS = new Set(["AskUserQuestion", "ExitPlanMode"]);
 async function activeTerminalPerm(p: Perm | null): Promise<Perm | null> {
   if (!p || p.orca_bot) return null;
   const fresh = Date.now() - Date.parse(p.ts) < PERM_TTL;
@@ -45,10 +46,6 @@ async function activeTerminalPerm(p: Perm | null): Promise<Perm | null> {
   return herdrPaneOf(p) && (await herdrAgents(herdrSockOf(p), LIVE_TTL))?.get(p.herdr_pane)?.status === "blocked" ? p : null;
 }
 
-// Orca の作業役 (orchestration worker-start の端末、handle が structworker_)。orca terminal list に載らず、orca terminal send が届くかも確かめていない。
-// 行の perm に orca: true と worker (作業フォルダの名前) を付け、/approve は何も打たずに断る (item 263)。
-// Orca の知らせが読めた時は approval (札の ID と中身、または答えた印) も付け、画面は /approve-worker で通す (item 281)
-const isWorkerHandle = (h: unknown): h is string => typeof h === "string" && h.startsWith("structworker_");
 const permRow = (p: Perm | undefined | null, root: string) => p ? { id: p.id, tool: p.tool, detail: p.detail, ts: p.ts, ...(isWorkerHandle(p.terminal) && { orca: true as const, worker: root.split("/").filter(Boolean).pop() ?? "", approval: workerApproval(p.terminal, p.ts) }) } : null;
 
 // 一覧は新しい順。hook が 200 件に切り詰めるので毎回全件読む。
@@ -252,6 +249,80 @@ function markReplied(id: string, name: string): Promise<void> {
 const genericPeer = (e: { bot?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: e.bot, delivery: "command" });
 // Orca の作業役 (structworker_) へは rmv から送らない (/send も断る)。送り先にしても送信欄を開かない (item 263)
 const claudePeer = (e: { terminal?: boolean; session?: string }) => ({ can: { send: !!e.terminal && !isWorkerHandle(e.session), keys: true, images: true, media: true, model: true, commands: true, alive: true }, peer: "Claude Code", delivery: e.terminal ? "terminal" : null });
+// historyItems と同じ物を、出来事の記録 (events.ts) から作る: 読む → 相手に聞く (here.ts) → 計算する (table.ts)。載せる行の無い許可待ち (orphans) は historyItems が残すので、ここでは捨てる
+async function tableItems() {
+  const state = await readState();
+  const { input, botPerms, live } = await askPeers(state, sideMarks(), Date.now());
+  const { orphans: _, ...table } = buildTable(input);
+  return { state, list: { ...table, botPerms, live } };
+}
+
+// ---- historyItems と tableItems の突き合わせ。RMV_TABLE_COMPARE (間隔、ミリ秒) がある時だけ、/history に答えた後に動く。一覧を tableItems に切り替えたら消す ----
+const COMPARE_MS = Number(process.env.RMV_TABLE_COMPARE), COMPARE_FILE = `${STATE}/table-compare.json`;
+type List = Awaited<ReturnType<typeof historyItems>>;
+type Row = List["items"][number];
+// 会話の ID・名前・フォルダ名・題・依頼文・本文は残さない。値は形 (null・true・string など) だけ。python3 -m json.tool で読むので字は英字にする
+type Compare = {
+  started: string; compared: number; held: number; failed: number; // held = 前後 2 回の historyItems が違い、比べなかった回
+  seen: Record<string, number>; // 行の種類 → 見た回数
+  diffs: { row: string; field: string; old: string; new: string; count: number; first: string; last: string }[];
+  holes: Record<string, { now: number; max: number }>; badLines: number; eventBytes: Record<string, number>;
+};
+const rowKind = (e: Row) => {
+  const gen = "gen" in e && e.gen, codex = "codex" in e && e.codex;
+  const by = gen ? "peer" : codex ? "codex" : e.bot ? (e.sub ? "bot" : "main-bot") : e.session.startsWith("rex_") ? "rex" : e.session.includes("__") ? "herdr"
+    : e.sub === "worker" || isWorkerHandle(e.session) ? "worker" : e.session.startsWith("term_") ? "orca" : "none";
+  return `${by}/${e.name.startsWith("asking-") ? "asking" : e.agent ? "subagent" : "reply"}`;
+};
+const shapeOf = (v: unknown) => (v === undefined ? "absent" : v === null || typeof v === "boolean" ? String(v) : Array.isArray(v) ? "array" : typeof v);
+// 違う項目の名前と、前後の値の形。入れ子は 1 段だけ中の項目名まで出す (配列の番号は出さない)
+function fieldDiffs(old: unknown, now: unknown, field = ""): { field: string; old: string; new: string }[] {
+  if (Bun.deepEquals(old, now)) return [];
+  const both = [old, now].every((v) => v !== null && typeof v === "object") && Array.isArray(old) === Array.isArray(now);
+  if (!both || field.includes(".")) return [{ field, old: shapeOf(old), new: shapeOf(now) }];
+  const [a, b] = [old, now] as Record<string, unknown>[], inner = (k: string) => (Array.isArray(old) ? `${field}[]` : field ? `${field}.${k}` : k);
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => fieldDiffs(a[k], b[k], inner(k)));
+}
+const PERM_FIELDS = ["id", "tool", "detail", "ts", "session_id", "cwd", "terminal", "herdr_pane", "herdr_socket", "rex_block", "rex_server"] as const;
+const botPermRow = (p: Perm) => ({ ...Object.fromEntries(PERM_FIELDS.map((k) => [k, p[k] ?? null])), bot: p.orca_bot?.name, chat: p.orca_bot?.chat });
+function listDiffs(old: List, now: Awaited<ReturnType<typeof tableItems>>["list"]): { row: string; field: string; old: string; new: string }[] {
+  const was = new Map(old.items.map((e) => [e.name, e] as const)), is = new Map(now.items.map((e) => [e.name, e] as const));
+  const out = [...was].flatMap(([name, e]) => (is.has(name) ? fieldDiffs(e, is.get(name)) : [{ field: "(row)", old: "object", new: "absent" }]).map((d) => ({ row: rowKind(e), ...d })));
+  for (const [name, e] of is) if (!was.has(name)) out.push({ row: rowKind(e as Row), field: "(row)", old: "absent", new: "object" });
+  const maps: [string, Map<string, unknown>, Map<string, unknown>][] = [["curSid", old.curSid, now.curSid], ["replySid", old.replySid, now.replySid], ["asking", old.asking, now.asking], ["askSid", old.askSid, now.askSid],
+    ["botPerms", new Map([...old.botPerms].map(([k, p]) => [k, botPermRow(p)])), new Map([...now.botPerms].map(([k, p]) => [k, botPermRow(p)]))]];
+  for (const [field, a, b] of maps) for (const k of new Set([...a.keys(), ...b.keys()])) out.push(...fieldDiffs(a.get(k), b.get(k), field).map((d) => ({ row: "-", ...d })));
+  const orders: [string, Iterable<string>, Iterable<string>][] = [["(order)", was.keys(), is.keys()], ["botPerms(order)", old.botPerms.keys(), now.botPerms.keys()]];
+  for (const [field, a, b] of orders) { const x = [...a], y = [...b]; if (x.length === y.length && !Bun.deepEquals(x, y) && Bun.deepEquals(x.toSorted(), y.toSorted())) out.push({ row: "-", field, old: "array", new: "array" }); }
+  return old.live === now.live ? out : [...out, { row: "-", field: "live", old: old.live, new: now.live }];
+}
+let comparing = false, comparedAt = 0;
+async function compareTable(): Promise<void> {
+  if (comparing || Date.now() - comparedAt < COMPARE_MS) return;
+  comparing = true;
+  try {
+    const at = new Date().toISOString();
+    const c: Compare = await Bun.file(COMPARE_FILE).json().catch(() => null) ?? { started: at, compared: 0, held: 0, failed: 0, seen: {}, diffs: [], holes: {}, badLines: 0, eventBytes: {} };
+    try {
+      const old = await historyItems(), { state, list } = await tableItems();
+      if (!Bun.deepEquals(old, await historyItems())) c.held++; // 作っている間に入力が変わった。次の回に比べる
+      else {
+        c.compared++;
+        for (const e of old.items) for (const k of [rowKind(e), ...(e.perm ? ["+perm"] : []), ...(e.bg ? ["+bg"] : []), ...(e.side ? ["+side"] : [])]) c.seen[k] = (c.seen[k] ?? 0) + 1;
+        for (const d of listDiffs(old, list)) {
+          const same = c.diffs.find((x) => x.row === d.row && x.field === d.field && x.old === d.old && x.new === d.new);
+          if (same) { same.count++; same.last = at; } else c.diffs.push({ ...d, count: 1, first: at, last: at });
+        }
+      }
+      c.holes = Object.fromEntries(Object.entries(state.holes).map(([k, n]) => [k, { now: n, max: Math.max(n, c.holes[k]?.max ?? 0) }]));
+      c.badLines = state.bad;
+      c.eventBytes = { ...c.eventBytes, ...state.days };
+    } catch (e) { c.failed++; console.error("table-compare:", e); }
+    await Bun.write(`${COMPARE_FILE}.tmp`, JSON.stringify(c));
+    await rename(`${COMPARE_FILE}.tmp`, COMPARE_FILE);
+  } catch (e) { console.error("table-compare:", e); } finally { comparing = false; comparedAt = Date.now(); }
+}
+
 async function history(repo: string | null, withNotices: boolean): Promise<Response> {
   const [{ items, curSid, replySid, asking, askSid, botPerms, live }, panes] = await Promise.all([historyItems(), liveCodexPanes()]);
   const blocked = botPerms.size ? await blockedBotChats() : null;
@@ -1431,6 +1502,7 @@ Bun.serve({
     if (pathname === "/history") {
       const r = await history(searchParams.get("repo"), req.headers.has("x-rmv-notices")); // 知らせの行を分けて扱える viewer だけが付ける (古い画面や他の道具の一覧に混ぜない)
       r.headers.set("x-rmv-page", String(await pageVersion())); // 開きっぱなしの viewer が新しい index.html・部品に気づくための版
+      if (COMPARE_MS > 0) setTimeout(compareTable, 0);
       return r;
     }
     if (pathname === "/sessions") return sessions();

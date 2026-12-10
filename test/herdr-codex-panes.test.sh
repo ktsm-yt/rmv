@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # 履歴のない RMV で、Herdr の pane list だけから Codex の稼働表示を更新する。
+# 規則 (docs/rebuild/rules.md): R-025 Codex の pane の行
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"

@@ -18,7 +18,7 @@ export async function loadPerm(session: string): Promise<Perm | null> {
 }
 export const PROMPT = `${STATE}/prompt`; // hooks/prompt-state.py が送った依頼文を <session>.json に置く。返事の保存時に stop hook が消す
 // hooks/session-wait.py は起動直後の依頼なし session を同じ場所に {prompt: "", waiting: true} で置く (依頼で上書き・返事で消える)。ファイルの掃除も同じ長さ (片方だけ直さない)
-const WAIT_TTL = 24 * 3600_000;
+export const WAIT_TTL = 24 * 3600_000;
 const BG = `${STATE}/bg`; // hooks/stop-to-fragment.py が Stop の background_tasks (裏で走る shell / monitor / subagent) を <session>.json に置く。全部終わると消す
 type BgTask = { type: string; description: string };
 // 裏で走っている物の一覧。無い・壊れている・別の session_id (pane の使い回し) ・TTL 切れ (hook が走らず取り残された分) は null
@@ -162,3 +162,9 @@ export type Term = { handle?: string; worktreePath?: string; connected?: boolean
 export const LIVE_TTL = Number(process.env.RMV_LIVE_TTL_MS ?? 5000); // env はテストでキャッシュを切る用
 export type SendTarget = { meta: Record<string, unknown>; pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null };
 export const EXT_SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/; // Claude Code の session_id (小文字の UUID)
+// Orca の作業役 (orchestration worker-start の端末、handle が structworker_)。orca terminal list に載らず、orca terminal send が届くかも確かめていない。
+// 行の perm に orca: true と worker (作業フォルダの名前) を付け、/approve は何も打たずに断る (item 263)。
+// Orca の知らせが読めた時は approval (札の ID と中身、または答えた印) も付け、画面は /approve-worker で通す (item 281)
+export const isWorkerHandle = (h: unknown): h is string => typeof h === "string" && h.startsWith("structworker_");
+// Rex の許可待ちのうち、許可待ちとして出さない物 (質問と計画の承認): 選択肢の 1 が『許可』でない。計画の承認は pid の記録も "permission prompt" なので tool の名前で外す
+export const REX_ANSWERS = new Set(["AskUserQuestion", "ExitPlanMode"]);
