@@ -36,6 +36,7 @@ with sync_playwright() as p:
         t.value = '書きかけ';
         t.dispatchEvent(new Event('input', { bubbles: true }));
         t.focus();
+        if (document.activeElement !== t) throw new Error('パネル入力欄に焦点が入らない');
     }""")
     pg.keyboard.press("Escape")
     active = pg.evaluate("document.activeElement?.id")
