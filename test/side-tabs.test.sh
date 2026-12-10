@@ -151,6 +151,8 @@ with sync_playwright() as p:
     pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000)
     pg.wait_for_function(ON, timeout=5000)
+    try: pg.wait_for_function(f"{TABS} === 'メイン|＋'", timeout=5000)  # ＋ は /side の返事が着いてから出る (ON はその前に付く)
+    except Exception: pass  # 出なければ下の 360px の行が赤になり、列の字が出る
     delta = 1700 - pg.evaluate(SW)
     def width(w):
         pg.set_viewport_size({"width": int(w + delta), "height": 800}); pg.wait_for_timeout(250)
@@ -613,15 +615,26 @@ with sync_playwright() as p:
         tab(b4["n"]); pg.wait_for_function("document.querySelector('#spanel .sm').innerText.includes('10:04 の枝の返事')", timeout=6000)
         row("1", pg.locator("#spanel .sm > .a").last).click(); pg.wait_for_timeout(200); pg.keyboard.type("捨てる札")
         check("P4 別の枝にも札を置ける (タブに 1)", pg.locator(f"#stabs button[data-n='{b4['n']}'] small.bn").text_content() == "1")
-        pg.locator(f"#stabs button[data-n='{b4['n']}'] .x").click(); pg.wait_for_function(f"!{TABS}.includes('10:04')", timeout=5000)
-        keys = pg.evaluate("Object.keys(JSON.parse(sessionStorage.getItem('rmx.side.pins') || '{}'))")
-        check("P4 × で閉じた枝の札は捨てる (sessionStorage にも残らない)", not [k for k in keys if f":{b4['n']}@" in k], keys)
+        pins = lambda: [k for k, _ in pg.evaluate("JSON.parse(sessionStorage.getItem('rmx.side.pins') || '[]')")]  # 保存は組の配列 [["<親>:<番号>@<made>", 札], …]
+        k4, had = f"{P}:{b4['n']}@{b4['made']}", pins()
+        # × の後の /side を放すまで止める (着くと一覧の掃除も同じ札を消すので、× の分だけを見る)
+        pg.evaluate("(() => { const f = window.fetch; let shut = false; window.fetch = (u, o) => u === '/side/close' ? f(u, o).then((r) => { shut = true; return r; }) : shut && u.startsWith('/side?') ? new Promise((r) => { window.__go = () => { window.fetch = f; r(); }; }).then(() => f(u, o)) : f(u, o); })()")
+        pg.locator(f"#stabs button[data-n='{b4['n']}'] .x").click(); pg.wait_for_function("!!window.__go", timeout=5000)
+        check("P4 × で閉じた枝の札は捨てる (sessionStorage にも残らない)", k4 in had and k4 not in pins(), (k4, had, pins()))
+        pg.evaluate("window.__go()"); pg.wait_for_function(f"!{TABS}.includes('10:04')", timeout=5000)
         for _ in range(6):
             if "返事 4" in pg.evaluate("document.querySelector('#reply').innerText"): break
             pg.evaluate("document.getElementById('prev').click()"); pg.wait_for_timeout(700)
         pg.locator("#stabs .add").click(); pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬 10:04')", timeout=8000); pg.wait_for_timeout(500)
         nb = next(x for x in branches() if x["reply"].startswith("20261129-100400"))
         check("P4 同じ番号で開き直した枝に前の札は出ない", nb["n"] == b4["n"] and nb["made"] != b4["made"] and pg.locator(SPIN).count() == 0 and pg.locator(f"#stabs button[data-n='{nb['n']}'] small.bn").count() == 0, (nb, chips()))
+        # 画面の外で閉じた枝 (× を通らない): 2 秒ごとの読み直しの掃除が札を捨てる
+        reply("20261129-110700-side4", "b0000000-0000-4000-8000-0000000000dd", nb["pane"], "1\\. 開き直した枝の返事\n", "問い")
+        pg.wait_for_function("document.querySelector('#spanel .sm').innerText.includes('開き直した枝の返事')", timeout=6000)
+        row("1", pg.locator("#spanel .sm > .a").last).click(); pg.wait_for_timeout(200); pg.keyboard.type("掃除される札")
+        kb, had = f"{P}:{nb['n']}@{nb['made']}", pins()
+        ctx.request.post(base + "/side/close", headers={"origin": base}, data={"parent": P, "n": nb["n"]}); pg.wait_for_function(f"!{TABS}.includes('10:04')", timeout=8000)
+        check("P4 画面の外で閉じた枝の札も捨てる (sessionStorage にも残らない)", kb in had and kb not in pins(), (kb, had, pins()))
         for _ in range(6):
             if "返事 5" in pg.evaluate("document.querySelector('#reply').innerText"): break
             pg.evaluate("document.getElementById('next').click()"); pg.wait_for_timeout(700)
