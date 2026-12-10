@@ -430,14 +430,31 @@ spanel.addEventListener("click", async (ev) => {
   const row = ev.target.closest(".a [data-pin]");
   if (row) sidePinRow(row);
 });
-// サイドへ送る: 青い札の行 → 引用の札の 2 行 (💬) → 欄の字。引用と欄の字は続けて読む 1 つの問いなので、札の行はその前に置く。空の部分は入れない
-async function sideSend() {
+// 『送信』のボタンで送った後は、焦点がどの欄にも無く (↑↓ ですぐ会話を移れるように、欄へは移さない)、続けて押した ⌘+Enter が本筋の下書きを送る。
+// そこで、ほかのキーかクリックが来るまでの間の ⌘+Enter を 1 回だけ止めて、サイドの知らせの行 (.sw) に出す。印は送る時に付ける (送っている間と、送れなかった時も止まる)
+const SIDE_HELD = "サイドの送信の直後なので送っていません。もう一度押すと送ります", sideWhy = spanel.querySelector(".sw");
+let sideJustSent = false, sideWhyWas = ""; // sideWhyWas = 知らせを出す前の字 (送れなかった理由)。知らせが消えたら戻す
+for (const t of ["keydown", "pointerdown", "click"]) document.addEventListener(t, (ev) => { // capture: 途中で止められるキーも拾う
+  if (ev.repeat || ["Meta", "Control", "Shift", "Alt"].includes(ev.key)) return; // 修飾キーだけの打鍵と押しっぱなしは操作に数えない
+  if (t !== "pointerdown" && sideWhy.textContent === SIDE_HELD) sideWhy.textContent = sideWhyWas; // 押し下げた時に消すと下の行がずれて、そのクリックが外れる
+  if (!(ev.key === "Enter" && (ev.metaKey || ev.ctrlKey))) sideJustSent = false;
+}, true);
+// ui/list.js の ⌘+Enter が本筋の『送信』を押す手前で呼ぶ。止めたら true。送れる下書きが無い時は止めない (『もう一度押すと送ります』が嘘になる)
+function sideHold() {
+  const hold = sideJustSent && hasDraft(curName()) && !document.getElementById("send").disabled;
+  sideJustSent = false;
+  if (hold) { sideWhyWas = sideWhy.textContent; sideWhy.textContent = SIDE_HELD; }
+  return hold;
+}
+// サイドへ送る: 青い札の行 → 引用の札の 2 行 (💬) → 欄の字。引用と欄の字は続けて読む 1 つの問いなので、札の行はその前に置く。空の部分は入れない。button = 『送信』のボタンから来た時
+async function sideSend(button = false) {
   if (sideHandWord(sta.value)) return sideHandoff(true); // 欄に『handoff main』とだけ打った: Hand off Main を押したのと同じ (語はどこにも送らない)
   const b = sideCur(), typed = sta.value, n = sideTab, parent = sideData?.parent, key = `${parent}:${n}`, sq = sideQuotes.get(key);
   if (!b || !parent || sideSending) return;
   const bk = pinsKey(b), made = b.made, pins = sidePins.get(bk) ?? [], snap = pins.map((p) => [p, JSON.stringify(p)]);
   const text = [...pins.map(sidePinText), sq?.text, typed.trim() ? typed : ""].filter(Boolean).join("\n");
   if (!text) return; // 字も札も無い時だけ止める
+  if (button) sideJustSent = true;
   sideSending = true; renderSide();
   const why = spanel.querySelector(".sw");
   try {
@@ -447,7 +464,7 @@ async function sideSend() {
       if (sideQuotes.get(key) === sq) sideQuotes.delete(key);
       sideDropSent(bk, snap);
       if ((sideDrafts.get(key) ?? "") === typed) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; } // 送っている間に足した字は残す
-      why.textContent = "";
+      if (why.textContent === SIDE_HELD) sideWhyWas = ""; else why.textContent = ""; // 送っている間に止めた知らせは残す
     } else why.textContent = await r.text(); // 送れなかった文は欄に残す
   } catch (e) { why.textContent = `送れなかった: ${e.message ?? e}`; }
   finally { sideSending = false; }
@@ -511,7 +528,7 @@ async function askSide(k) {
   await sideLoad();
   if (!say && sideTab === j.n && !spanel.hidden) { sta.focus(); sta.setSelectionRange(sta.value.length, sta.value.length); }
 }
-spanel.querySelector(".si button").addEventListener("click", sideSend);
+spanel.querySelector(".si button").addEventListener("click", () => sideSend(true));
 spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button")) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
 sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); sideButtons(); });
 // 変換中 (サイドの欄と青い札のひとこと欄) は #side を動かさない (動かすと変換が切れる)
