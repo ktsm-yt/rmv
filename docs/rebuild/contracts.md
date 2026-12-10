@@ -366,7 +366,7 @@ Orca と herdr の外の Claude の返事は今は記録されない (a-1) の�
 | server.ts | `extCheck` (:689-730) | herdr と Orca | Claude のプロセスの環境変数 (HERDR_PANE_ID・HERDR_SOCKET_PATH・ORCA_TERMINAL_HANDLE) で端末を見分け、herdr の blocked を見る |
 | server.ts | `approve` (:735-758) | herdr と Orca | herdr は herdrSend、Orca は Orca CLI を直に起こす |
 | server.ts | `extDeliver` (:634) | herdr と Orca と Rex | 応答の via を session の頭の `rex_` と `__` で決める |
-| server.ts | サイド (`sideGet` ほか :888-1077) | herdr | 枝は herdr の tab だけ |
+| server.ts | サイド (`sideGet` ほか、`SIDE` から下) | herdr と Rex | 枝は herdr の tab か Rex の block (`b.rex`)。起こす・見る・打つ・閉じるを server.ts の中で分けている |
 | hooks/stop-to-fragment.py | `terminal_ids` / `pane_info` / `session_key` | herdr と Orca | 環境変数から端末と pane を読み、herdr CLI で pane の名前と tab を引く |
 | hooks/perm-state.py | `notify` | herdr | herdr CLI で pane の名前を引いて、外へ知らせるか決める |
 

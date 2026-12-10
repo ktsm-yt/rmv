@@ -58,7 +58,7 @@
 | 15 | `/paste` | POST | 貼った画像・動画・PDF を state/paste/ に置き、`{path}` を返す | 画面 | Origin、型 7 種、120 MB まで | あり | server.ts:1137, paste() server.ts:451 |
 | 16 | `/open` | POST | Mac でファイルを開く / Finder に出す (`{p, reveal}`) | 画面 | Origin、置き場 (`FILE_ROOTS`)、実行されうる物はエディタで開く | あり | server.ts:1138, open() server.ts:300 |
 | 17 | `/new` | POST | herdr の pane で新しい Claude を起こす (`{cwd, near}`) | 画面 (＋) | Origin、cwd は worktree 一覧にある物だけ | あり | server.ts:1139, newSession() server.ts:324 |
-| 18 | `/side` | 指定なし | `?name=` の親の枝の一覧・上限・herdr が動いているか | 画面 | `name` は `NAME` | あり | server.ts:1140, sideGet() server.ts:996 |
+| 18 | `/side` | 指定なし | `?name=` の親の枝の一覧・上限・`herdr` (親が herdr の会話で、herdr が動いている)・`rex` (親が Rex の会話)。親が居ない時はどちらも false | 画面 | `name` は `NAME` | あり | server.ts `/side`・`sideGet` |
 | 19 | `/side/open` | POST | 枝を 1 本起こす | 画面 | Origin | あり | server.ts:1141, sideOpen() server.ts:1014 |
 | 20 | `/side/send` | POST | 枝の pane へ送る。体は `{parent, n, made?, text}` で、made が枝と違えば 409 | 画面 | Origin | あり | server.ts:1403, sideSend() server.ts:1268 |
 | 21 | `/side/close` | POST | 枝を止める | 画面 | Origin | あり | server.ts:1143, sideClose() server.ts:1059 |
@@ -95,8 +95,8 @@
 | `ctx/<sid>.json` | `{size}` (Claude Code の context の窓の大きさ) | statusline (rmv の中に書き手は無い) | `/now` | | server.ts:434-436 |
 | `paste/<ms>-<8 桁>.<ext>` | 貼った画像・動画・PDF | `/paste` | `/send` (`images`)・`/media` | | server.ts:457,499 |
 | `paste/<sid>.txt` | 貼った物のパス (1 行 1 つ、増えるだけ) | `/send` | `/media` | | server.ts:577,365 |
-| `side.json` | `{"<親の sid>": [枝 {n, pane, socket, tab, term, sid, state, made, why, lost}]}` | `/side/*`・起動時の照らし合わせ | `/side` `/history` `/sessions` | | server.ts:889-908 |
-| `side-sids.txt` | 枝の sid を 1 行 1 つ (増えるだけ) | server | 一覧から枝を除く | | server.ts:937,984-986,1078 |
+| `side.json` | `{"<親の sid>": [枝 {n, pane, socket, tab, term, sid, state, made, why, lost, reply, replyTs, queue, rex}]}`。`rex` は Rex の枝だけに在る `{server, session, block}` で、その時 `pane`・`tab` は空 | `/side/*`・起動時の照らし合わせ | `/side` `/history` `/sessions` | | server.ts `SIDE`・`readSide`・`writeSide` |
+| `side-sids.txt` | 枝の sid を 1 行 1 つ。Rex の枝は `block:<UUID>` の行も足す (増えるだけ) | server | 一覧から枝を除く | | server.ts `SIDE_SIDS`・`addSideMarks`・`learnSid`・`sideMarks` |
 | `orca-workers.json` | 作業役の端末 handle の配列 (増えるだけ) | server | Agent 側に回す判定 | | peer-orca-term.ts:45-52 |
 | `notice-seen.json` | `{since, seen: {uid: 鍵}}` | `/notice/seen` | 知らせの行 | | peer-orca-bot.ts:20-21,124 |
 | `bot-replied.json` | `{<bot id>: <返事の name>}` (窓口役の Bot ごとに、rmv から返した時のその Bot の一番新しい返事) | `/send` (窓口役の Bot の返事の行へ送って ok の時) | `/history` の `owed` (送り先の一覧の紫の行の 💡) | 空として扱う (読めない時は console に 1 行) | server.ts:214-237,255,643 |
