@@ -210,7 +210,11 @@ with sync_playwright() as p:
     expect(page.locator("#cwhy")).to_have_text("")
     expect(page.locator("#csend")).to_be_enabled()
     # 生死が取れない時 (x-rmv-live: unknown) は外さない。『📌 (返事なし)』の行を押すと外れる (rmv-crd)
-    page.route("**/history", lambda route: (lambda r: route.fulfill(response=r, headers={**r.headers, "x-rmv-live": "unknown"}))(route.fetch()))
+    def unknown(route):
+        try: r = route.fetch()
+        except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
+        route.fulfill(response=r, headers={**r.headers, "x-rmv-live": "unknown"})
+    page.route("**/history", unknown)
     page.evaluate("localStorage.setItem('rmx.chat.pin', JSON.stringify({ '': 'gone-session' }))")
     page.reload()
     expect(ghost).to_have_text("📌 (返事なし)")

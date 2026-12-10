@@ -37,7 +37,8 @@ def check(label, cond, got=""):
     fail += 0 if cond else 1
 def history(busy): # 全部の端末を『入力待ち + 裏で shell が走っている』= 裏で待ちにする。busy=True なら 1 つ目だけ作業中
     def f(route):
-        r = route.fetch(); items = r.json()
+        try: r = route.fetch(); items = r.json()
+        except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
         for k, e in enumerate(items):
             e.update(live=True, status="working" if busy and k == 0 else "idle", bg=[{"type": "shell", "status": "running", "description": "sleep 240"}])
             e.pop("title", None); e.pop("lastOutputAt", None); e.pop("end", None)

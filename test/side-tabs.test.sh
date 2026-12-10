@@ -196,8 +196,11 @@ with sync_playwright() as p:
     check("メインの札にカードの枚数", pg.evaluate(TABS) == "メイン1|＋", pg.evaluate(TABS))
     pg.locator('#margin .pin button[data-x]').click(); pg.wait_for_timeout(200)
     # herdr が止まっている: メインだけ
-    open(hs + ".down", "w").close(); pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_timeout(500)
-    check("herdr が止まっている時は『メイン』だけ", pg.evaluate(TABS) == "メイン", pg.evaluate(TABS))
+    open(hs + ".down", "w").close(); pg.reload(); pg.wait_for_function(ON, timeout=5000)
+    try: pg.wait_for_function("sideData?.herdr === false", timeout=5000)  # 列は /side の返事の前も『メイン』なので、止まっているという返事が画面に入ってから読む
+    except Exception: pass  # 来なければ下の行が赤になり、返事の値と列の字が出る
+    got = pg.evaluate(f"[sideData?.herdr, {TABS}]")
+    check("herdr が止まっている時は『メイン』だけ", got == [False, "メイン"], got)
     if shots: pg.screenshot(path=f"{shots}/herdr-down.png")
     os.remove(hs + ".down"); pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function(f"{TABS} === 'メイン|＋'", timeout=5000)
     # 条件 1・7 (広い幅): 表の行に赤ペン → ひとこと → 💬 の 2 手。サイドが無いので起こし、立ち上がったら押し直しなしで行の全文とひとことが届く
