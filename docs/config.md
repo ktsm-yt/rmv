@@ -25,7 +25,7 @@ rmv は起動の時に 1 回読むので、書き換えたら rmv を起動し�
 | `workerLabels` | 『Agent』に回す herdr の pane 名の配列 | なし | pane 名では回さない |
 | `permNotifyLabels` | 許可待ちを外へ知らせる herdr の pane 名の配列 (`state/perm-notify` を置いた時) | なし | herdr の pane の許可待ちを全部知らせる |
 | `keys` | 数字キーの割り当て (下の『キーの割り当て』と同じ形) | なし | `state/keys.json` |
-| `editorApp` | スクリプトを開くアプリ | `RMV_EDITOR_APP` | `Visual Studio Code` |
+| `editorApp` | スクリプトを開くアプリ (WSL では exe のパス。例 `/mnt/c/Windows/System32/notepad.exe`) | `RMV_EDITOR_APP` | `Visual Studio Code` (WSL はメモ帳) |
 | `newCommand` | ＋ で herdr の pane に起こすコマンド | `RMV_NEW_CMD` | `claude` |
 | `sideCommand` | 余白のタブの ＋ で、本筋の会話を枝分けして、herdr の裏の tab か Rex の専用の session (`rmv-side`) に起こすコマンド。`{session}` が本筋の会話の ID に置き換わる。Rex では最後の命令が `claude` の形で書く (`cd … ; claude …` はよい。`claude … ; 何か` のように後ろに続けると、Claude が立ち上がったと分からず 30 秒で失敗になる) | なし | `claude --resume {session} --fork-session` |
 | `ttsProvider` `ttsKeychainService` `ttsModel` `ttsVoice` `ttsStyle` `voicevoxUrl` `voicevoxSpeaker` | 読み上げの声 (下の『読み上げの声』) | `RMV_TTS_PROVIDER` `RMV_TTS_KEYCHAIN_SERVICE` `RMV_TTS_MODEL` `RMV_TTS_VOICE` `RMV_TTS_STYLE` `RMV_VOICEVOX_URL` `RMV_VOICEVOX_SPEAKER` | 下の節のとおり |
@@ -141,7 +141,7 @@ tailscale serve --bg 4310                # https://<Mac の名前>.<tailnet>.ts.
 RMV_ORIGINS=https://<Mac の名前>.<tailnet>.ts.net bun run server.ts
 ```
 
-launchd で常駐させている時は、`RMV_ORIGINS=…` の行を `state/env` に書けば起動スクリプトが読みます。
+launchd で常駐させている時は、`RMV_ORIGINS=…` の行を `state/env` に書けば起動スクリプトが読みます (WSL の systemd でも同じ)。
 外部ツールに端末へ合図を送らせる `RMV_EXT_ORIGINS` も同じ `state/env` に書けます (README の「外部ツールとつなぐ」)。
 届くのは同じ Tailscale につながった端末だけです。
 返事の中のファイルを開くボタンは、押した端末には出ず、Mac の画面で開きます。
@@ -340,6 +340,7 @@ RMV_EXT_ORIGINS=chrome-extension://<拡張の ID>
 画像・動画・PDF などは、ホーム配下と一時ディレクトリにあればページの中に表示します。
 `.md` や `.code-workspace` などは読まずに、Mac の既定アプリで開きます。
 スクリプト (`.sh` `.py`、実行ビット付き、`#!` 始まり) は実行させないよう、`RMV_EDITOR_APP` (config.json の `editorApp`、既定 `Visual Studio Code`) で開きます。
+WSL では、Windows のいつものアプリで開くのは `.md` `.txt` `.csv` `.json` と Office・XMind の書類・`.code-workspace` だけで、ほかの文字のファイルは全部 `editorApp` (既定はメモ帳) で開きます。
 
 ## ポート
 

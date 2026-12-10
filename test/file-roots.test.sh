@@ -27,9 +27,11 @@ echo "<p>page</p>" > "$H/pics/page.html"; ln -s page.html "$H/pics/alias.png"
 # (5) 縮小版を作る本物の画像 (1x1 の png を sips で引き伸ばす)。huge・slow・flaky は偽の sips が縦横の測定で巨大・時間切れ・1 回だけ失敗にする
 python3 -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))' "$TMP/one.png"
 mkdir -p "$H/th"
+if command -v sips > /dev/null; then
 sips -z 600 800 "$TMP/one.png" --out "$H/th/wide.png" >/dev/null; sips -s format jpeg -z 1000 500 "$TMP/one.png" --out "$H/th/tall.jpg" >/dev/null
 sips -z 200 200 "$TMP/one.png" --out "$H/th/small.png" >/dev/null; sips -s format gif -z 600 800 "$TMP/one.png" --out "$H/th/anim.gif" >/dev/null
 for f in huge slow flaky next gone; do cp "$H/th/wide.png" "$H/th/$f.png"; done
+fi
 MARK="$TMP/mark"; mkdir -p "$MARK"; SIPSLOG="$TMP/sips.log"; : > "$SIPSLOG"
 cat > "$TMP/sips" <<EOF
 #!/bin/bash
@@ -117,6 +119,9 @@ rm "$STATE/history"; mv "$STATE/history.real" "$STATE/history"
 check "(4) 一覧の会話の cwd の skill を出す" "$(curl -s "$B/skills?cwd=$(enc "$TMP/repo-a")" | grep -c 'desc-repo-a')" 1
 check "(4) 一覧に無い cwd の skill は出さない" "$(curl -s "$B/skills?cwd=$(enc "$TMP/repo-b")" | grep -c 'desc-repo-b')" 0
 
+finish() { stop; trap - EXIT; find "$TMP" -depth -delete; echo "$CASES 件中 FAIL $FAIL"; [ "$FAIL" = 0 ]; }
+command -v sips > /dev/null || { echo "skip (5) 縮小版 (sips が無い。sips の無い OS で原寸を返す事は wsl.test.sh)"; finish; exit; }
+
 # (5) /file?thumb=1。縮小版は裏で作るので、初めて頼んだ時は原寸が返り、作り終えた後に頼むと縮小版が返る
 T0=$SECONDS
 check "(5) 縮小版がまだ無い: 待たずに原寸" "$(shape "$H/th/wide.png") $(( SECONDS - T0 < 5 ))" "800x600 1"
@@ -148,7 +153,4 @@ start
 check "(5) 起動し直した後も作り済みを返す" "$(shape "$H/th/wide.png") $(calls -g wide.png)" "533x400 1"
 check "(5) 守り: 返事から消えたパスは、縮小版が残っていても 404" "$(thumb "$H/th/gone.png") $(ls "$STATE/thumb" | grep -c .)" "404 6"
 
-stop; trap - EXIT
-find "$TMP" -depth -delete
-echo "$CASES 件中 FAIL $FAIL"
-[ "$FAIL" = 0 ]
+finish

@@ -258,7 +258,9 @@ def terminal_ids(session_id):
         if not peer:
             return env
         # 生死は ps に任せる (終了済みの pid は exit 1)。テストは server と同じ RMV_PS_BIN で stub に差し替える
-        p = subprocess.run([os.environ.get("RMV_PS_BIN") or "ps", "-Eww", "-o", "command=", "-p", str(int(peer["pid"]))],
+        # 環境変数も出す印は Mac が -E、Linux は頭に - の無い e (peer-orca-term.ts の PS_ENV と同じ。片方だけ直さない)
+        ps_env = "-Eww" if (os.environ.get("RMV_PLATFORM") or sys.platform) == "darwin" else "eww"
+        p = subprocess.run([os.environ.get("RMV_PS_BIN") or "ps", ps_env, "-o", "command=", "-p", str(int(peer["pid"]))],
                            capture_output=True, text=True, timeout=2)
         # 相手が claude の時だけ使う: 消え残った sessions/<pid>.json の pid が素のシェルに再利用されていると、赤ペンの文がコマンドとして走る
         ok = p.returncode == 0 and re.match(r"\S*claude", p.stdout.lstrip())
