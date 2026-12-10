@@ -458,9 +458,10 @@ for x in $R0 $R1; do post /side/open "{\"name\":\"$x\"}" > /dev/null; done
 N0=$(rlines)
 check "Rex 例 3: herdr の枝 3 本と Rex の枝 2 本がある時は、理由を返して開かない" "$(side $R2 '(len(d["all"]), d["canOpen"])') $(post /side/open "{\"name\":\"$R2\"}") $(cat "$TMP/body") $(side $R2 'len(d["all"])') $(rlog '"new" in a' "$N0")" "(5, True) 409 枝は全部で 5 本まで。止めてから開く 5 0"
 
-# 例 5: 固まった Rex の枝 2 本があっても、herdr の枝の × は待たない。画面の読み直し (GET /side) が Rex を待っている最中に押す
+# 例 5: 固まった Rex の枝 2 本があっても、herdr の枝の × は待たない。画面の読み直し (GET /side) が枝の様子を Rex に聞いている最中に押す
+# (行の名前を付けずに読む: 付けると一覧を作る方が先に Rex を 2 秒待ち、枝の様子を聞く前に × が終わってしまう)
 side $R0 'd' > /dev/null; sleep 5.2; rsedit 's["hang"]=1'
-side $R0 'd' > /dev/null & GP=$!; sleep 0.5
+side "" 'd' > /dev/null & GP=$!; sleep 0.5
 T0=$(python3 -c 'import time; print(time.time())'); C="$(post /side/close "{\"parent\":\"$P\",\"n\":3}")"
 check "Rex 例 5: 固まった Rex の枝があっても、herdr の枝の × は 1.5 秒以内に終わる" "$C $(python3 -c 'import sys,time; d=time.time()-float(sys.argv[1]); print("1.5 秒以内" if d < 1.5 else f"{d:.1f} 秒")' "$T0")" "200 1.5 秒以内"
 wait $GP
