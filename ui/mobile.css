@@ -195,8 +195,8 @@
   /* ＋ の一覧: スマホ下部バーのすぐ上 (下端は --vvh から測る。fixed の bottom は下に置いたアドレスバーに隠れる) */
   html.mob #newpop { top: calc(var(--vvh, 100dvh) - 62px); right: 8px; left: auto; transform: translateY(-100%); max-height: calc(var(--vvh, 100dvh) - 80px); }
   /* 開いた画面 (html.split = スマホで幅 MOB_SPLIT_MIN 以上): 左に本文エリア、右に列。スマホ下部バーは出さず、右パネルは出したまま。
-     右パネルは上から 返事待ちの数・＋・ハンバーガーメニュー / 許可待ち・Bot通知欄 (判断待ち 3 件まで + 残りを 1 行に畳む) / 送信先リスト (上の chip の代わり) / 画像ギャラリー (幅 900px 以上) / 送り先 1 行 / クイックボタン / パネル入力欄 / モデル・エフォート / 📎・送信。
-     入力中 (html.kbd) は数の行と送信先リストを隠してパネル入力欄を伸ばす。赤ペン中は列ごとまとめ送信枠に入れ替える (右パネルと積むと、キーボードが出た時に行メモの行が画面の外へ押し出された、2026-11-13 user の実機) */
+     右パネルは上から 返事待ちの数・＋・ハンバーガーメニュー / 許可待ち・Bot通知欄 (判断待ち 3 件まで + 残りを 1 行に畳む) / 送信先リスト (上の chip の代わり) / 画像ギャラリー (幅 900px 以上) / 送り先 1 行 / クイックボタン / パネル入力欄 / モデル・エフォート・📎・送信。
+     入力中 (html.kbd) は数の行と送信先リストを隠してパネル入力欄を伸ばし、モデル・エフォートと 📎・送信は 2 行に分ける。赤ペン中は列ごとまとめ送信枠に入れ替える (右パネルと積むと、キーボードが出た時に行メモの行が画面の外へ押し出された、2026-11-13 user の実機) */
   html.mob.split body { grid-template-columns: minmax(0, 1fr) clamp(224px, 38%, 320px); grid-template-rows: minmax(0, 1fr); }
   html.mob.split #chat { grid-column: 2; grid-row: 1; max-height: none; padding: 8px; border-top: 0; border-left: 1px solid var(--line); }
   html.mob.split body.pen #chat { max-height: none; border-top: 0; border-left: 3px solid var(--red); }
@@ -209,20 +209,26 @@
   html.mob.split #dwait::after, html.mob.split #cto::after { content: none; }
   html.mob.split #dwait span { display: inline; }
   html.mob.split #dock :is(#newbtn, #ptoggle) { order: 2; }
-  /* :not(.to-open) は上の html.mob body:not(.to-open) #cchips (display: none) より強くするため。2 列では to-open は付かない */
-  html.mob.split body:not(.to-open) #cchips { display: grid; flex: 1 1 0; min-height: 0; max-height: none; order: -1; align-content: start; }
+  /* :not(.to-open) は上の html.mob body:not(.to-open) #cchips (display: none) より強くするため。2 列では to-open は付かない。
+     147px = 3 行ぶん (行 45px × 3 + 間 6px × 2)。横向きは画像ギャラリーも出るので、この高さを先に取らないと 0 まで縮んで会話が 1 行も見えなかった (2026-12-11 user)。行の高さは 1 列と同じく中身どおり (auto のままだと、溢れた時に開いた依頼文の全文が 2 行目に重なる) */
+  html.mob.split body:not(.to-open) #cchips { display: grid; flex: 1 1 147px; min-height: 0; max-height: none; order: -1; align-content: start; grid-auto-rows: max-content; }
   html.mob.split #chead { order: 0; padding-right: 12px; }
-  /* パネル入力欄の行だけが伸びるように行を決め打ちする: クイックボタンは最大 10 個 = 4 行、その下にパネル入力欄、最下段 */
-  html.mob.split #cform { flex: none; grid-template-rows: repeat(4, auto) minmax(84px, 1fr) auto; }
+  /* 行を決め打ちする: クイックボタンは最大 10 個 = 4 行、その下にパネル入力欄、最下段。ふだんのパネル入力欄は 2 行ぶん (字 24px × 2 + 余白と枠 14px) で止め、3 行目からは中で送る。伸びるのは入力中だけ。
+     クイックボタンは 36px、最下段は 1 行に詰めて、空いた高さを送信先リストに回す (2026-12-11 user) */
+  html.mob.split #cform { flex: none; grid-template-rows: repeat(4, auto) 62px auto; }
   html.mob.split.kbd #cform { flex: 1 1 auto; grid-template-rows: repeat(4, auto) minmax(60px, 1fr) auto; } /* 縮めるのはパネル入力欄の伸びた分まで (min-height は既定の中身の高さ)。それより低い時は知らせの方が縮む (item 283: 知らせを開いたまま入力すると送信ボタンが下へはみ出した) */
   html.mob.split #cact .q { font-size: 13px; padding: 0 2px; }
   html.mob.split #ctext { grid-row: 5; min-height: 0; max-height: none; }
   html.mob.split #cbar { grid-row: 6; flex-wrap: wrap; }
-  html.mob.split #cact .cpick { order: -2; flex: 1 1 45%; min-width: 0; } /* モデルとエフォートで 1 行、その下に 📎 と送信 */
+  html.mob.split:not(.kbd) #cact .q { height: 36px; min-height: 36px; }
+  html.mob.split:not(.kbd) #cbar { flex-wrap: nowrap; }
+  html.mob.split #cact .cpick { order: -2; flex: 1 1 45%; min-width: 0; } /* 入力中はモデルとエフォートで 1 行、その下に 📎 と送信 */
+  html.mob.split:not(.kbd) #cact .cpick { flex-basis: 0; }
   html.mob.split #tray { margin-top: auto; }
   /* 横向き・タブレット: 使った画像と PDF の画像ギャラリーを残す (幅 900px 以上では今までも出ていた)。置き場はパネル入力欄の上で、送信先リストの下 (item 283: パネル入力欄の下に置くと送信ボタンが上へ押し上げられた)。
-     パネル入力欄は縮めず、高さが足りない時は画像ギャラリー (96px まで) → 知らせの順に縮んで中で送る (畳んだBot通知欄を先に削らない) */
-  @media (min-width: 900px) { html.mob.split:not(.kbd) #cmedia:not(:empty) { display: grid; flex: 0 4 28%; min-height: 96px; order: -1; } }
+     パネル入力欄は縮めず、高さが足りない時は画像ギャラリー → 送信先リストと知らせの順に縮んで中で送る (畳んだBot通知欄を先に削らない。1000 は画像ギャラリーが縮みきるまで送信先リストを 3 行に保つための重み)。
+     Bot通知欄を開いた時 (『▼ Bot の知らせ』の行の後ろに知らせが並ぶ) だけは、画像ギャラリーを 96px 残す */
+  @media (min-width: 900px) { html.mob.split:not(.kbd) #cmedia:not(:empty) { display: grid; flex: 0 1000 28%; order: -1; } html.mob.split:not(.kbd) #chat:has([data-more] ~ [data-note]) #cmedia { min-height: 96px; } }
   html.mob.split #tstat:has([data-note]), html.mob.split.kbd #tstat:has(.more) { flex: 0 1 auto; min-height: 0; } /* 縮むのは知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292) と入力中だけ。『▼ Bot の知らせ N 件』の行だけの時は削らない */
   html.mob.split #newpop { top: 60px; transform: none; max-height: calc(var(--vvh, 100dvh) - 76px); }
   .foot { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }
