@@ -45,7 +45,8 @@ def main():
         return
     prompt = re.sub(r"</?pasted_content[^>]*>", "", prompt)  # 貼り付けの目印タグ (id 付き) は表示に要らない
     pane = frag.pane_info(herdr_pane, herdr_socket)
-    rec = {"prompt": prompt.strip()[:PROMPT_MAX], "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+    now = datetime.now().astimezone()
+    rec = {"prompt": prompt.strip()[:PROMPT_MAX], "ts": now.isoformat(timespec="seconds"),
            "session_id": data.get("session_id"), "cwd": data.get("cwd"),  # cwd: 返事ゼロの新セッションを server が repo 列に置く用
            "terminal": handle, "herdr_pane": herdr_pane, "herdr_socket": herdr_socket, "herdr_label": pane["label"], "herdr_tab": pane["tab"]}  # 同上: 仮 entry の端末・pane を key から割り戻さず記録から読む
     if rex_block:  # Rex の block の送り先 (Rex の時だけ足す。stop-to-fragment.py の rex_ids)
@@ -59,6 +60,10 @@ def main():
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(rec, f, ensure_ascii=False)
     os.replace(path + ".tmp", path)
+    try:
+        frag.event("prompt", now, key, rec, text=rec["prompt"])
+    except Exception:
+        pass  # 出来事が書けなくても元の動きは変えない
 
 
 if __name__ == "__main__":

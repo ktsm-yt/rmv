@@ -11,6 +11,7 @@ Orca の端末も herdr の pane も Rex の block も無い返事は記録し�
 SubagentStop でも同じ script を配線する: meta に agent {type, id} を足し、history にだけ書く
   (latest.* は本体の返事を subagent の報告で上書きしないため触らない)。本文は先頭 AGENT_MAX 字まで。
   SubagentStop ではそのサブエージェントが残した許可待ち state/perm/<key>.json も消す (drop_agent_perm)。
+hook 5 本は、今のファイルを書いた・消した後に、同じ事を出来事としても state/events/<日付>.jsonl に 1 行足す (event)。
 本体の返事には、prompt-state.py (UserPromptSubmit) が置いた依頼文 state/prompt/<key>.json (key は session_key: herdr の pane ごと) を meta.prompt として載せ、そのファイルを消す。
 stdout には何も出さない (hook 出力は user 画面に出る)。exit 0 固定。
 """
@@ -24,7 +25,7 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # RMV_STATE_DIR はテストが本物の rmv/state を触らないための上書き口
 STATE = os.environ.get("RMV_STATE_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state")
@@ -35,6 +36,8 @@ KEEP_PER_BOT = 5  # 100 件の外でも Bot ごと (汎用の口の相手ごと)
 BOT_SUFFIX = "-bot.md"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE | re.ASCII)
 AGENT_MAX = 4000  # subagent の報告は長いので切る
+EVENT_DAYS = 7  # 出来事の記録を残す日数。events.ts と同じ (片方だけ直さない)
+PLACE_REF = ("terminal", "herdr_pane", "herdr_socket", "herdr_label", "herdr_tab", "rex_block", "rex_server")
 TITLE_TAIL = 256 * 1024  # 会話記録の末尾だけ読む (題名の行は末尾の近くに繰り返し書かれる。全部読むと 95MB で 0.2 秒)
 
 
@@ -88,6 +91,41 @@ def write(path, s):
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(s)
     os.replace(tmp, path)
+
+
+def event(kind, now, key, meta, **more):
+    """出来事を state/events/<書いた日>.jsonl に 1 行足す。型は events.ts の RmvEvent (片方だけ直さない)。
+    呼ぶのは今のファイルを書いた・消した後。now はそのファイルの ts と同じ値、key は行のまとめ目印 (session_key)、meta は今のファイルと同じ名前の項目を持つ dict。
+    書けなくても何も出さない (欠けた分は、読む側が今のファイルから補う)。ほかの hook から呼ぶ時は、この file だけ古くても元の動きが変わらないよう、呼ぶ側でも try に入れる。
+    改行 + JSON + 改行を 1 回の write で足す: 同時に書いても混ざらず、途中で切れた行があっても次の行は読める"""
+    try:
+        bot, sid = meta.get("orca_bot"), meta.get("session_id") or None
+        row = {"v": 1, "at": now.isoformat(timespec="milliseconds"), "wrote": time.time() * 1000,
+               "conv": {"by": "orca-bot" if bot else meta.get("agent_kind") or "claude", "id": bot["chat"] if bot else sid or "", "session": sid,
+                        "who": {"id": bot["id"], "name": bot["name"]} if bot else None},
+               "place": {"key": key, "cwd": meta.get("cwd"), "ref": {k: meta[k] for k in PLACE_REF if k in meta}},
+               "kind": kind, **more}
+        line = ("\n" + json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")
+        events = os.path.join(STATE, "events")
+        os.makedirs(events, exist_ok=True)
+        today = datetime.now()
+        path = os.path.join(events, today.strftime("%Y-%m-%d") + ".jsonl")
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+        try:
+            fd, first = os.open(path, flags | os.O_EXCL, 0o600), True  # 依頼文が入るので本人だけが読める
+        except FileExistsError:
+            fd, first = os.open(path, flags, 0o600), False
+        try:
+            os.write(fd, line)
+        finally:
+            os.close(fd)
+        if first:  # 古い日の掃除は、その日の最初の 1 行を書いた時だけ
+            oldest = (today - timedelta(days=EVENT_DAYS)).strftime("%Y-%m-%d")
+            for n in os.listdir(events):
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}\.jsonl", n) and n[:10] < oldest:
+                    os.remove(os.path.join(events, n))
+    except Exception:
+        pass
 
 
 def prune():
@@ -316,27 +354,37 @@ def bg_state(data):
     hook が走らなかった分 (強制終了) は 24 時間で掃除する。pane の使い回しは server が session_id で見分ける。"""
     sid = str(data.get("session_id") or "")
     terminal, pane, sock = terminal_ids(sid)
-    key = session_key(terminal, pane, sid, sock, rex_ids(terminal, pane, sid, data.get("transcript_path"))[0])
+    rex_block, rex_server = rex_ids(terminal, pane, sid, data.get("transcript_path"))
+    key = session_key(terminal, pane, sid, sock, rex_block)
     if not key:
         return
     tasks = [{"id": t.get("id"), "type": t.get("type"), "description": str(t.get("description") or t.get("command") or "")[:120]}
              for t in (data.get("background_tasks") or []) if isinstance(t, dict) and t.get("status") == "running"]
+    now = datetime.now().astimezone()
+
+    def log():  # main の try の中で呼ばれる。今のファイルの操作を終えた後にだけ呼ぶ
+        event("bg", now, key, {"session_id": sid, "cwd": data.get("cwd"), "terminal": terminal, "herdr_pane": pane, "herdr_socket": sock,
+                               "rex_block": rex_block, "rex_server": rex_server,
+                               "orca_bot": None if terminal or pane else orca_bot(data.get("transcript_path"))}, tasks=tasks)
+
     bg = os.path.join(STATE, "bg")
     path = os.path.join(bg, key + ".json")
     if not tasks:
         try:
             os.remove(path)
         except OSError:
-            pass
+            return
+        log()
         return
     os.makedirs(bg, exist_ok=True)
-    write(path, json.dumps({"tasks": tasks, "ts": datetime.now().astimezone().isoformat(timespec="seconds"), "session_id": sid}, ensure_ascii=False))
+    write(path, json.dumps({"tasks": tasks, "ts": now.isoformat(timespec="seconds"), "session_id": sid}, ensure_ascii=False))
     for n in os.listdir(bg):
         try:
             if n.endswith(".json") and time.time() - os.path.getmtime(os.path.join(bg, n)) > 24 * 3600:
                 os.remove(os.path.join(bg, n))
         except OSError:
             pass
+    log()
 
 
 def drop_agent_perm(data):
@@ -354,11 +402,13 @@ def drop_agent_perm(data):
     path = os.path.join(STATE, "perm", key + ".json")
     try:
         with open(path, encoding="utf-8") as f:
-            if json.load(f).get("agent_id") != aid:
+            rec = json.load(f)
+            if rec.get("agent_id") != aid:
                 return
         os.remove(path)
     except (OSError, ValueError):
-        pass
+        return
+    event("perm-clear", datetime.now().astimezone(), key, rec, id=rec.get("id"), by="SubagentStop")
 
 
 def main():
@@ -414,15 +464,17 @@ def main():
                 "terminal": terminal, "herdr_pane": herdr_pane, "herdr_socket": herdr_socket, "herdr_label": pane["label"], "herdr_tab": pane["tab"]}
         if rex_block:  # Rex の時だけ足す (Orca・herdr・Bot の記録の形は変えない)
             meta.update(rex_block=rex_block, rex_server=rex_server)
+        key = session_key(terminal, herdr_pane, sid, herdr_socket, rex_block)
         if sub:
             meta["agent"] = {"type": data.get("agent_type"), "id": data.get("agent_id")}
         else:  # 本体の返事には prompt-state.py が置いた依頼文を載せて、ファイルは消す
             title = session_title(data.get("transcript_path"))
             if title:
                 meta["session_title"] = title
-            pf = os.path.join(STATE, "prompt", session_key(terminal, herdr_pane, sid, herdr_socket, rex_block) + ".json")
+            pf = os.path.join(STATE, "prompt", key + ".json")
             if bot and text.rstrip().splitlines()[-1].strip() == "NO_REPLY":
                 os.unlink(pf)
+                event("reply-none", now, key, dict(meta, orca_bot=bot))
                 return
             try:
                 with open(pf, encoding="utf-8") as f:
@@ -434,6 +486,7 @@ def main():
             except (OSError, ValueError, AttributeError):
                 pass  # 依頼文が無い返事 (自動通知が起こした turn 等) は prompt を載せない
         os.makedirs(HIST, exist_ok=True)
+        reply = {"record": name, "prompt": meta.get("prompt"), "title": meta.get("session_title"), "sub": meta.get("agent")}
         if bot:
             meta["orca_bot"] = bot
             write(os.path.join(HIST, name[:-3] + ".json"), json.dumps(meta, ensure_ascii=False))
@@ -443,14 +496,16 @@ def main():
             except FileNotFoundError:
                 pass
             prune()
+            event("reply", now, key, meta, **reply)
             return
-        meta = json.dumps(meta, ensure_ascii=False)
+        dump = json.dumps(meta, ensure_ascii=False)
         write(os.path.join(HIST, name), text)
-        write(os.path.join(HIST, name[:-3] + ".json"), meta)
+        write(os.path.join(HIST, name[:-3] + ".json"), dump)
         if not sub:
             write(os.path.join(STATE, "latest.html"), text)
-            write(os.path.join(STATE, "latest.json"), meta)
+            write(os.path.join(STATE, "latest.json"), dump)
         prune()
+        event("reply", now, key, meta, **reply)
     except Exception:
         pass  # hook の失敗で会話を止めない
 
