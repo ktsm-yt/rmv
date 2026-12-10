@@ -339,7 +339,7 @@ else: print("{}")
 
         # 許可のダイアログの画面 (2.1.341 の全画面から写した形: 空白の一部が ESC[1C、複数行の Bash の行頭は薄字の │、パスは OSC 8 のリンク)
         def dialog(title, head, body, yes=" ❯\x1b[1C1. Yes"):
-            (tmp / "screen").write_text("\n".join(["⏺ \x1b[1C前の返事", "  ╌╌╌", "─" * 40, "\x1b[1C" + title, *(" " + h for h in head), "", "╌" * 40, *body, "╌" * 40, "",
+            (tmp / "screen").write_text("\n".join(["⏺ \x1b[1C前の返事", "  ╌╌╌", "─" * 80, "\x1b[1C" + title, *(" " + h for h in head), "", "╌" * 40, *body, "╌" * 40, "",
                 "\x1b[1CDo\x1b[1Cyou\x1b[1Cwant\x1b[1Cto\x1b[1Cproceed?", yes, "\x1b[3C2. Yes,\x1b[1Cand\x1b[1Cswitch\x1b[1Cto\x1b[1Cauto\x1b[1Cmode", "  \x1b[1C3. No", "", "\x1b[1Ctab to amend · esc to cancel"]))
 
         def approve(pid=None):
@@ -407,7 +407,7 @@ else: print("{}")
             st, body = approve()
             check(f"照らし: {name} → 409 で打たない", st == 409 and not typed(), [st, body, typed()])
         dialog("Bash command", ["Create a file"], [" touch a.txt"])
-        (tmp / "screen").write_text((tmp / "screen").read_text().split("─" * 40)[1])
+        (tmp / "screen").write_text((tmp / "screen").read_text().split("─" * 80)[1])
         st, body = approve()
         check("照らし: ダイアログの頭が画面の上に切れて罫線が無い → 409 で打たない", st == 409 and not typed(), [st, body, typed()])
         # 許可待ちが重なった画面 (2.1.341 から写した題)。画面は先の 1 つ、記録は後の 1 つ (別の worktree の同じ相対パス) なので、中身が合っても押さない

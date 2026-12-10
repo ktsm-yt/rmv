@@ -89,6 +89,8 @@ export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" 
   const first = raw.slice(top + 1).map((l) => dropDim(l.replace(/\x1b\[[\d;:]*m/g, ""))).find((l) => squash(l)) ?? "";
   const [, title, n, m] = first.match(/^(.*?)(?:\s(\d+) of (\d+))?\s*$/)!;
   if (n !== m || /\d/.test(title)) return false;
+  // 題の右に `  N of M ` の幅が余っていないと、重なっていても数が出ない (狭い端末)。12 = 数が 2 桁ずつの時の幅 + 1。右端の案内 `ctrl+x r to report` は数より先に消えるので、余りに数える
+  if (!n && (lines[top] ?? "").trim().length - Bun.stringWidth(title.replace(/\s+ctrl\+x r to report.*$/, "")) < 12) return false;
   if (top < 0 || dots.length !== 2 || !PERM_TITLE[perm.tool]?.test(squash(title))) return false;
   // 計画の承認 (`1. Yes, and use auto mode`) と質問は、この行が無いので外れる
   if (!box.slice(dots[1] + 1).some((l) => /^❯?1\.Yes$/.test(l))) return false;
