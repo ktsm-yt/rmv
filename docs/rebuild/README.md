@@ -74,8 +74,8 @@ flowchart LR
 
 | 所 | 文書 | コード |
 |---|---|---|
-| docs/dev-notes.md の `/paste` | png / jpeg / gif、20 MB まで | mp4・mov・webm・pdf も受け、120 MB まで (server.ts:446-449) |
-| docs/dev-notes.md の `/open` | 既定のアプリで開く拡張子に .csv .md | 書類 5 種と NUL の無いテキスト全部 (server.ts:288-321) |
+| docs/dev-notes.md の `/paste` | png / jpeg / gif、20 MB まで | mp4・mov・webm・pdf も受け、120 MB まで (server.ts `PASTE_EXT`・`PASTE_MAX`) |
+| docs/dev-notes.md の `/open` | 既定のアプリで開く拡張子に .csv .md | 書類 5 種と NUL の無いテキスト全部 (server.ts `DEFAULT_APP_EXT`・`EXEC_EXT`・`open`) |
 | docs/dev-notes.md・docs/config.md の 2 列の幅 | 600px 以上 | 720 (ui/mode.js `MOB_SPLIT_MIN`) |
 | docs/dev-notes.md の hook の配線 | `settings.local.example.json` を写す | そのファイルは repo に無い |
 | docs/dev-notes.md の `latest.json` の項目 | 4 項目 | 返事の記録と同じ項目を全部書く |
