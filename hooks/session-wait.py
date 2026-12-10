@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Claude Code SessionStart hook: 起動したばかりで依頼も返事も無い対話 session を state/prompt/<key>.json に「待機中」で置く ({prompt: "", waiting: true, ts, session_id, cwd, terminal, herdr_pane, herdr_socket})。
-置き場と形は prompt-state.py と同じ (key = stop-to-fragment.py の session_key)。server の /history がこれを仮の entry にして一覧に『待機中』で出し、チャット欄から最初の依頼を送れる。
+置き場と形は prompt-state.py と同じ (key = stop-to-fragment.py の session_key)。server の /history がこれを仮の entry にして一覧に『待機中』で出し、パネル入力欄から最初の依頼を送れる。
   prompt-state.py が依頼を置くと同じファイルを上書きし、stop-to-fragment.py が返事を保存する時にこのファイルを消す (待機中は meta.prompt に載せない)
 置くのは source=startup の時だけ (resume / clear / compact は既に履歴がある session なので重複させない)。非対話 (判定は stop-to-fragment.py の is_interactive が正本) は置かない。
 端末が閉じて Claude が終わった分は server の live 判定 (herdr agent list / orca terminal list) で一覧から消える。ファイルは起動のたびに WAIT_TTL を過ぎた待機中を掃除して溜めない。

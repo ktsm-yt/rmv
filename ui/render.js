@@ -101,8 +101,8 @@ const ROMAN = /^[ⅰ-ⅿ]/;
 const LETTER_ITEM = /^(?:[-+*]\s+)?(?:\*\*)?(?:\(([A-Za-z])\)|([A-Za-z])(?:\\?\.|[)）:：．、]))(?:\*\*)?(?=\s|$|[^\x00-\x7F])/;
 const PRI = [["🔴", "red"], ["🟡", "yellow"], ["🟢", "green"]];
 // 決まり (README・low-load.md と同じ 1 行): 『決めること』の ⅰ〜 の行で選ばせる時は『問い: 選択肢 / 選択肢 (推奨)』と書く。rmv は最後の『: 』より後ろを前後に空白のある『 / 』で切り、2 つ以上に分かれた行だけを押せる札にする。選択肢の中に『: 』と『 / 』を書かず、最後の選択肢の後ろに文を続けず、推奨は選択肢の末尾の『 (推奨)』だけで示す。
-// 細目: 『: 』= 半角コロン + 半角空白 (11:30・https:// は当たらない)、『 / 』= 前後とも半角空白 1 つ以上 (docs/a.png・A/B は当たらない)、空の選択肢があれば札にしない。
-// 返り値: null (札にしない) か { head: 最後の『: 』までの元の字, choices: [{ text: 札の字, rec: 推奨か, sep: 後ろの『 / 』の元の字 }] }。head + 各 (text + (rec ? " (推奨)" : "") + sep) = 元の行
+// 細目: 『: 』= 半角コロン + 半角空白 (11:30・https:// は当たらない)、『 / 』= 前後とも半角空白 1 つ以上 (docs/a.png・A/B は当たらない)、空の選択肢があれば選択肢ボタンにしない。
+// 返り値: null (選択肢ボタンにしない) か { head: 最後の『: 』までの元の字, choices: [{ text: 選択肢ボタンの字, rec: 推奨か, sep: 後ろの『 / 』の元の字 }] }。head + 各 (text + (rec ? " (推奨)" : "") + sep) = 元の行
 function splitChoices(t) {
   const s = t.replace(/^[ⅰ-ⅿ]+\s*/, ""), i = s.lastIndexOf(": ");
   if (i < 0) return null;
@@ -116,13 +116,13 @@ function splitChoices(t) {
 }
 const chipsHTML = (ch) => ch.choices.map((c, i) => `<button type="button" class="choice${c.rec ? " rec" : ""}" data-c="${esc(c.text)}" style="grid-row:${i + 1}">${esc(c.text)}${c.rec ? '<span class="rs"> (推奨)</span>' : ""}</button>${c.sep ? `<span class="sep">${esc(c.sep)}</span>` : ""}`).join("");
 const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span class="choices">${chipsHTML(ch)}<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span>`;
-// 選択肢の絵 (rmv-k7u。決まりは README の『選択肢の絵の組』): 字下げ 0 の『N-X: 説明』の行で、次の行がパスだけ (画像・動画・音声) か、字が『絵なし』だけの物を札にし、
-// 同じ N の札を 1 つの組 (.pics) に横に並べる (間の空行はまたぐ)。それ以外の『N-X:』の行 (説明の文) は今のまま
+// 選択肢の絵 (rmv-k7u。決まりは README の『選択肢の絵の組』): 字下げ 0 の『N-X: 説明』の行で、次の行がパスだけ (画像・動画・音声) か、字が『絵なし』だけの物を比較カードにし、
+// 同じ N の比較カードを 1 つの組 (.pics) に横に並べる (間の空行はまたぐ)。それ以外の『N-X:』の行 (説明の文) は今のまま
 const PICK = /^(\d+)-([A-Z])[:：]\s*(.*)$/;
 const PICK_KEY = /^(\d+-[A-Z])(?=\s|$)/; // 『決めること』の選択肢の頭の記号 (『1-A 一覧を畳む』の 1-A)
-// 組の頭 (『問い N: <決めることの行の題>』と札の写し) と札の推奨の印は、返事を読み終えてから付ける (『決めること』は返事の末尾にある)。
-// 札の template.was = 前の形の行 (『1-A: 説明』と最初のパスの行)。段ごとのピンの引用を前と同じ字にする (redpen.js の textOf)
-// dec = 『決めること』の札にした行 ({ ch, id })。id は行の data-ch、写しの札は data-mirror で同じ行を指す (押した時の印・送る文は元の行のもの、redpen.js)
+// 組の頭 (『問い N: <決めることの行の題>』と選択肢ボタンの写し) と比較カードの推奨の印は、返事を読み終えてから付ける (『決めること』は返事の末尾にある)。
+// 比較カードの template.was = 前の形の行 (『1-A: 説明』と最初のパスの行)。段ごとの行メモの引用を前と同じ字にする (redpen.js の textOf)
+// dec = 選択肢ボタンにした行 ({ ch, id })。id は行の data-ch、写しの選択肢ボタンは data-mirror で同じ行を指す (押した時の行バッジ・送る文は元の行のもの、redpen.js)
 function picsHTML(g, dec) {
   const rec = new Map(); // 記号 → 推奨か。同じ記号が 2 つ以上の選択肢に出て推奨が食い違えば印を出さない
   for (const { ch } of dec) for (const c of ch.choices) { const k = c.text.match(PICK_KEY)?.[1]; if (k) rec.set(k, rec.has(k) && rec.get(k) !== c.rec ? null : c.rec); }
@@ -135,17 +135,17 @@ function picsHTML(g, dec) {
   };
   return `<div class="qset">${head}<div class="pics" data-q="${esc(g.q)}">${g.cards.map(card).join("")}</div></div>`;
 }
-// 返事の絵の札 (renderLowLoad の『ⅰ 説明』+ パス) を格子に包む。1 つだけなら包まず前の形のまま
+// 報告カード (renderLowLoad の『ⅰ 説明』+ パス) を格子に包む。1 つだけなら包まず前の形のまま
 const rpicsHTML = (rp) => rp.length > 1 ? `<div class="rpics">${rp.map((h) => `<div class="rpic">${h}</div>`).join("")}</div>` : rp[0];
-// 行頭の 🔴🟡🟢 (段の左の帯の色を決める丸) を span.pd に包む。帯と同じ色の丸は CSS で見せない (reply.css)。textContent には残す (引用・読み上げの字は今と同じ)
-// 帯と違う色の丸 (1 つの段に 🔴 と 🟢 の行がある時の 🟢) は帯に出ないので見せたまま
+// 行頭の 🔴🟡🟢 (色の帯の色を決める丸) を span.pd に包む。色の帯と同じ色の丸は CSS で見せない (reply.css)。textContent には残す (引用・読み上げの字は今と同じ)
+// 色の帯と違う色の丸 (1 つの段に 🔴 と 🟢 の行がある時の 🟢) は色の帯に出ないので見せたまま
 const priLead = (md) => { const p = PRI.find(([e]) => md.startsWith(e)); return p ? `<span class="pd" data-c="${p[1]}">${p[0]}</span>${marked.parseInline(md.slice(p[0].length))}` : marked.parseInline(md); };
 function renderLowLoad(md) {
   const lines = md.replace(/\r\n?/g, "\n").split("\n");
   const blocks = [];
   const foot = [];
   let cur = null;
-  const groups = [], dec = []; // 絵の組と『決めること』の札の行 (picsHTML が返事の終わりに使う)
+  const groups = [], dec = []; // 比較カードと選択肢ボタンの行 (picsHTML が返事の終わりに使う)
   const open = (num, label = null) => { cur = { num, label, html: [], pri: new Set() }; blocks.push(cur); };
   const push = (h) => { if (!cur) open(null); cur.html.push(h); };
   for (let i = 0; i < lines.length; i++) {
@@ -173,15 +173,15 @@ function renderLowLoad(md) {
     if (pk) {
       const imgs = [];
       let j = i, mixed = false, was = `<div class="ln">${priLead(lt)}</div>`;
-      // パスの行に絵でないパス (.html 等) が混ざる時は札にしない (リンクを消さない。Reviewer 2026-12-02 高 2)
+      // パスの行に絵でないパス (.html 等) が混ざる時は比較カードにしない (リンクを消さない。Reviewer 2026-12-02 高 2)
       for (let n; j + 1 < lines.length && (n = lines[j + 1].trim()) && !n.replace(RAWPATH, "").trim(); j++) { const p = linkPaths(n, true).media; if (!p.length) break; if (p.length !== n.match(RAWPATH).length) { mixed = true; break; } if (!imgs.length && !media.length) was += `<div class="ln">${priLead(linkPaths(n, true).md)}</div>`; imgs.push(...p); }
       if (!mixed && (imgs.length || pk[3].trim() === "絵なし")) {
         i = j;
         let k = cur ? cur.html.length - 1 : -1;
         while (k >= 0 && cur.html[k] === '<div class="gap"></div>') k--;
         const g = k >= 0 && cur.html[k].q === pk[1] ? cur.html[k] : null, gap = !!cur && k < cur.html.length - 1, last = cur?.html[k];
-        // np: 札の前の形なら赤ペンの段落を 1 つ数えていた所 (redpen.js の decorate が組の外の『段落N』の番号を今と同じにするのに使う)
-        // 錨の無い段で前の札が絵なし (空行なし) なら、前の形では同じ段落の続きだった (Reviewer 2026-12-02 高 3)
+        // np: 比較カードの前の形なら赤ペンの段落を 1 つ数えていた所 (redpen.js の decorate が組の外の『段落N』の番号を今と同じにするのに使う)
+        // 錨の無い段で前の比較カードが絵なし (空行なし) なら、前の形では同じ段落の続きだった (Reviewer 2026-12-02 高 3)
         const np = cur?.num || cur?.label ? gap : gap || (g ? g.cards.at(-1).imgs.length > 0 : !(typeof last === "string" && last.startsWith('<div class="ln" ')));
         const c = { key: `${pk[1]}-${pk[2]}`, text: pk[3], imgs, np, was };
         if (g) { cur.html.splice(k + 1); g.cards.push(c); }
@@ -189,8 +189,8 @@ function renderLowLoad(md) {
         continue;
       }
     }
-    // 返事の絵の札 (item 302): 字下げ 0 の『ⅰ 説明』の次の行がパスだけ (画像・動画・音声。空白入り・.html 等が混ざれば札にしない) の物。
-    // 空行なしで 2 つ以上続けば 1 つの格子 (.rpics) に横に並べる。札の中の字の順は前の形と同じ (説明の行 → ファイル名の行 → 絵)。『決めること』の段の行は札の選択肢なので対象外
+    // 報告カード (item 302): 字下げ 0 の『ⅰ 説明』の次の行がパスだけ (画像・動画・音声。空白入り・.html 等が混ざれば報告カードにしない) の物。
+    // 空行なしで 2 つ以上続けば 1 つの格子 (.rpics) に横に並べる。報告カードの中の字の順は前の形と同じ (説明の行 → ファイル名の行 → 絵)。『決めること』の段の行は選択肢ボタンの選択肢なので対象外
     if (ind === 0 && ROMAN.test(t) && !media.length && t.replace(/^[ⅰ-ⅿ]+\s*/, "") && !(!cur?.num && cur?.label === "決めること")) {
       let j = i, imgs = [], fn = "";
       for (let n; j + 1 < lines.length && (n = lines[j + 1].trim()) && !n.replace(RAWPATH, "").trim(); j++) {
@@ -199,7 +199,7 @@ function renderLowLoad(md) {
         if (!imgs.length) fn = `<div class="ln" style="--ind:${lines[j + 1].length - lines[j + 1].trimStart().length}">${priLead(p.md)}</div>`;
         imgs.push(...p.media);
       }
-      // 続く行が『ⅱ /b.png』(番号 + パスだけ) なら、前の形ではその絵も同じ .media に入っていた。札にせず前の形のまま
+      // 続く行が『ⅱ /b.png』(番号 + パスだけ) なら、前の形ではその絵も同じ .media に入っていた。報告カードにせず前の形のまま
       const nx = lines[j + 1]?.trim() ?? "";
       if (nx.match(RAWPATH) && !nx.replace(RAWPATH, "").replace(ROMAN, "").trim()) imgs = [];
       if (imgs.length) {
@@ -209,10 +209,10 @@ function renderLowLoad(md) {
         continue;
       }
     }
-    // 行頭 "A:" / "A：" (英大文字 1 字 + コロン) の段も番号段落と同じく独立したピン対象にする (表の下の 案 A〜D の理由段が直前の "3." に吸収されていた)
+    // 行頭 "A:" / "A：" (英大文字 1 字 + コロン) の段も番号段落と同じく独立した行メモ対象にする (表の下の 案 A〜D の理由段が直前の "3." に吸収されていた)
     const m = ind === 0 && (raw.match(/^(\d+)\\?\.\s+(.*)$/) ?? raw.match(/^([A-Z])[:：]\s*(.*)$/));
-    // 太字だけの行・# 見出しも段の区切りにする (番号段落を使わない返事でも段ごとにピンが付く)
-    // 『**決めること** (user がすべき意思決定)』のように、決めること・残タスクの太字の後ろに括弧の説明が続く行も同じ段の区切りにする (出力スタイルの雛形がこの形で、札が出ない返事があった)
+    // 太字だけの行・# 見出しも段の区切りにする (番号段落を使わない返事でも段ごとに行メモが付く)
+    // 『**決めること** (user がすべき意思決定)』のように、決めること・残タスクの太字の後ろに括弧の説明が続く行も同じ段の区切りにする (出力スタイルの雛形がこの形で、選択肢ボタンが出ない返事があった)
     const hp = !m && ind === 0 && t.match(/^\*\*(決めること|残タスク)\*\*\s+[(（].*[)）]$/);
     const h = !m && ind === 0 && (t.match(/^\*\*(.+)\*\*$/) ?? hp ?? t.match(/^#{1,6}\s+(.+)$/));
     // パスだけの行 (「ⅱ /b.png」等) が画像の直後に続いたら、行を出さずに前の格子へ足す (画像 1・2・3 を 1 つの格子に)
@@ -228,7 +228,7 @@ function renderLowLoad(md) {
     else {
       const letter = t.match(LETTER_ITEM);
       const item = t.match(ROMAN)?.[0] ?? letter?.[1] ?? letter?.[2];
-      const ch = ROMAN.test(t) && !cur?.num && cur?.label === "決めること" && splitChoices(t); // 札は『決めること』の段の ⅰ〜 の行だけ (残タスク・番号段落・英字の項目は今のまま)
+      const ch = ROMAN.test(t) && !cur?.num && cur?.label === "決めること" && splitChoices(t); // 選択肢ボタンは『決めること』の段の ⅰ〜 の行だけ (残タスク・番号段落・英字の項目は今のまま)
       if (ch) dec.push({ ch, id: dec.length });
       push(`<div class="ln${item ? " item" : ""}"${item ? ` data-item="${item}"` : ""}${ch ? ` data-ch="${dec.length - 1}"` : ""} style="--ind:${ind}">${ch ? choicesHTML(ch) : item ? marked.parseInline(lt) : priLead(lt)}</div>`);
     }
@@ -246,7 +246,7 @@ function renderLowLoad(md) {
 
 const shellArg = (arg) => /^[\w./-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'";
 
-// 話題は帯の時刻の後ろに出し、1px でも省略される時は帯のすぐ下の行に全文を出す。幅の数字で切らない (話題と repo 名の長さ・送信済の表示でも変わる)
+// 話題はヘッダーエリアの時刻の後ろに出し、1px でも省略される時はヘッダーエリアのすぐ下の行に全文を出す。幅の数字で切らない (話題と repo 名の長さ・送信済の表示でも変わる)
 function fitTopic() {
   const stamp = document.getElementById("stamp"), row = document.getElementById("topic"), topic = cur?.topic ?? "";
   stamp.querySelector("span")?.remove();
@@ -293,17 +293,17 @@ async function show(md, entry) {
   document.getElementById("ask").open = false;
   renderPrompt(entry);
   const time = entry?.ts ? new Date(entry.ts).toLocaleTimeString("ja-JP", { hour12: false }) : "";
-  // herdr の pane 名があれば先頭に出す (札はあまり見ないので、いつも目に入る帯で会話を見分ける。2026-11-27 user)
+  // herdr の pane 名があれば先頭に出す (会話チップはあまり見ないので、いつも目に入るヘッダーエリアで会話を見分ける。2026-11-27 user)
   document.getElementById("stamp").textContent = entry ? agentTag(entry) + (entry.codexPane ? [entry.label, entry.repo, entry.title] : [entry.notice ? null : entry.label, entry.notice ? `item ${entry.notice.number}` : entry.repo || "?", time]).filter(Boolean).join(" · ") : "";
   cur = entry;
   fitTopic();
   renderChat();
   document.getElementById("sent").textContent = "";
   document.getElementById("akmsg").textContent = sendingNotes.has(curName()) ? "送信中…" : "";
-  if (!entry?.notice) decorate(el, !entry?.codexPane); // Codex の状態表示 (待機中・作業中) は返事でないので段落の印を付けない
+  if (!entry?.notice) decorate(el, !entry?.codexPane); // Codex の状態表示 (待機中・作業中) は返事でないので段落の行バッジを付けない
   fitPre();
   refresh();
   try { await window.mermaid?.run({ nodes: el.querySelectorAll("pre.mermaid") }); }
-  finally { if (!entry?.notice) decorateDiagrams(el); refresh(); scheduleMargin(); } // 図のノードは描画後にしか無い。同じ返事の描き直しでもピンの赤枠を戻す
+  finally { if (!entry?.notice) decorateDiagrams(el); refresh(); scheduleMargin(); } // 図のノードは描画後にしか無い。同じ返事の描き直しでも行メモの赤枠を戻す
 }
 

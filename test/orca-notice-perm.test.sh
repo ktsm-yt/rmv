@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# orca-notice.test.sh から、許可まわり (知らせを開いている間は y で許可しない・許可中・409・Bot許可・作業役の行の y) と /notice/seen の Origin 403 だけを分けた (毎回の CI で回す小さい束)。
+# orca-notice.test.sh から、許可まわり (知らせを開いている間は y で許可しない・許可中・409・Bot許可ボタン・作業役の行の y) と /notice/seen の Origin 403 だけを分けた (毎回の CI で回す小さい束)。
 # 準備 (Orca の stub・server の起こし方・場面) は orca-notice.test.sh と同じ。知らせの行・画面の確かめは orca-notice.test.sh
 # 実行: bash test/orca-notice-perm.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> でスマホ 1 列の許可待ちがある時の画面を png に残す)
 # 対照: RMV_SERVER=<旧 server.ts> で server の項目、RMV_DIR=<旧 index.html を置いた dir> で画面の項目が落ちる

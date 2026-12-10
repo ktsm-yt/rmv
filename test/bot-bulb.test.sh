@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 窓口役の Bot (RMV_MAIN_BOTS) の一番新しい返事が『終了: NG (返事待ち…)』で、rmv から返していない時だけ、送り先の一覧のその Bot の紫の行に 💡 を出す (item 296)。
-# 出すのは紫の行の時刻の後ろだけ (スマホの行は 2 行目の頭)。送信欄の見出し・下の帯・ほかの行には出さない (2026-12-08 user「Usher Botの赤枠のあたりにだけ💡がつけばいい」。v0.38.0〜0.38.3 は見出しに出していた)。
+# 窓口役の Bot (RMV_MAIN_BOTS) の一番新しい返事が『終了: NG (返事待ち…)』で、rmv から返していない時だけ、送信先リストのその Bot の紫の行に電球アイコンを出す (item 296)。
+# 出すのは紫の行の時刻の後ろだけ (スマホの行は 2 行目の頭)。右パネルの見出し・スマホ下部バー・ほかの行には出さない (2026-12-08 user「Usher Botの赤枠のあたりにだけ💡がつけばいい」。v0.38.0〜0.38.3 は見出しに出していた)。
 # server の判定 (/history の owed・state/bot-replied.json) と、PC・narrow・スマホ・Fold の各配置で見える / 見えない・周りが動かない事を見る。
 # 本物の state・~/.orca/bots・Orca は見ない (RMV_STATE_DIR と RMV_ORCA_BOTS_DIR を一時領域へ、orca / ps は stub)。
 #   RMV_DIR=<dir> で server.ts + ui の置き場を差し替えられる (v0.38.3 に当てると『紫の行に点く』『見出しに無い』が FAIL = negative control)

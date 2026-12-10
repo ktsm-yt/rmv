@@ -3,7 +3,7 @@
 # どの OS で流しても同じ道を見る: RMV_PLATFORM で wsl / linux / darwin の rmv を 1 つずつ起こす。explorer.exe・メモ帳・wslpath・orca・osascript は stub で、本物の端末・Windows・クリップボードには触れない。
 #   (1) WSL の /open: Windows が実行しうる型が explorer.exe (既定アプリ) に渡らない。メモ帳が閉じられるのを待たない
 #   (2) ただの Linux の /open は理由を付けて 501
-#   (3) 貼った画像: 縮めず、クリップボードに載せず、パスを本文の末尾に足して送る。右下の一覧 (/media) に出る。縮小版は原寸で代える
+#   (3) 貼った画像: 縮めず、クリップボードに載せず、パスを本文の末尾に足して送る。画像ギャラリー (/media) に出る。縮小版は原寸で代える
 #   (4) /mnt/c/Users/ を開けるのは WSL だけ
 # 実行: bash test/wsl.test.sh   (bun / curl / python3 が要る)。RMV_SERVER=<path> で server.ts を差し替えられる (直す前の版に当てる対照用)
 set -u
@@ -110,7 +110,7 @@ check "(3) 縮めずそのまま置く" "$(cmp -s "$PIC" "$TMP/big.png" && echo 
 check "(3) 画像と本文を送る: 200" "$(post /send "{\"name\":\"$N.md\",\"text\":\"これ見て\",\"images\":[\"$PIC\"],\"focus\":false}")" 200
 check "(3) 打つのは本文 + 画像のパス + Enter だけ (Ctrl+V も osascript も無い)" "$(tr '\r\026' 'RV' < "$TMP/typed" | tr '\n' '|') $([ -e "$TMP/osa.log" ] && echo osa || echo no-osa)" "これ見て|$PIC|R| no-osa"
 check "(3) 画像だけでも送れる" "$(: > "$TMP/typed"; post /send "{\"name\":\"$N.md\",\"text\":\"\",\"images\":[\"$PIC\"],\"focus\":false}") $(head -1 "$TMP/typed")" "200 $PIC"
-# 本文のパスは Claude の会話の記録 (transcript) に残るので、控え (state/paste/<session_id>.txt) が無くても一覧に出る
+# 本文のパスは Claude の会話の記録 (transcript) に残るので、控え (state/paste/<session_id>.txt) が無くても画像ギャラリーに出る
 python3 -c 'import json,sys; print(json.dumps({"type":"user","timestamp":"2026-12-10T00:00:00Z","message":{"content":"これ見て\n"+sys.argv[1]}}, ensure_ascii=False))' "$PIC" > "$TMP/projects/p/$SID.jsonl"
 check "(3) 右下の一覧に、送った画像が 1 つだけ出る" "$(curl -s "$BASE/media?name=$N.md" | python3 -c 'import json,sys; print(*[x["p"] for x in json.load(sys.stdin)])') $([ -e "$STATE/paste/$SID.txt" ] && echo 控えあり || echo 控えなし)" "$PIC 控えなし"
 for _ in 1 2 3; do curl -s -o "$TMP/thumb" -G --data-urlencode "p=$PIC" "$BASE/file?thumb=1"; sleep 0.2; done

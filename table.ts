@@ -12,7 +12,7 @@ export type Here = {
   sendable: boolean; // 送り先を持つ (行の terminal)
   group: string | null; // Agent 側に出す名前 (行の sub)
   spot: string | null; // 同じ場所を別の鍵で記録した物をまとめる印。まとめない場所は null
-  side: boolean; // サイドの枝の記録
+  side: boolean; // サイドチャットの記録
   rowable: boolean; // 仮の行を作ってよい記録か
   permExtra: object | null; // 許可待ちに足す、相手に固有の項目
   extra: object; // 行にそのまま写す、相手に固有の項目 (計算では見ない)

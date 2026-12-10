@@ -73,7 +73,7 @@ check "hook(SubagentStop): 一時 worktree の cwd は親 repo に寄せる" "$(
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["last_assistant_message"]="x"*5000; print(json.dumps(d))' "$SUBFIX" > "$TMP/sub-long.json"
 RMV_STATE_DIR="$TMP/sub-long" python3 "$HOOK" < "$TMP/sub-long.json"
 check "hook(SubagentStop): 4000 字超は先頭 4000 字 + (以下略)" "$(python3 -c 'import sys,glob; t=open(glob.glob(sys.argv[1]+"/history/*.md")[0]).read(); print(t.startswith("x"*4000) and not t.startswith("x"*4001), t.endswith("(以下略)"))' "$TMP/sub-long")" "True True"
-# 履歴は 200 件残す (プロジェクト列から静かな repo が落ちないため、hooks/stop-to-fragment.py の KEEP)。古い 205 件を置いて 1 回書く
+# 履歴は 200 件残す (サイドバーから静かな repo が落ちないため、hooks/stop-to-fragment.py の KEEP)。古い 205 件を置いて 1 回書く
 KS="$TMP/keep"
 mkdir -p "$KS/history"
 for i in $(seq 0 204); do n="$(printf '19990101T000000%03d-dummy' "$i")"; : > "$KS/history/$n.md"; echo '{}' > "$KS/history/$n.json"; done
@@ -316,7 +316,7 @@ check "/history: subagent entry は agent.type、本体は null" "$(agent "$SUB"
 sess() { curl -s "$BASE/history" | python3 -c "import json,sys; print([e.get('session') for e in json.load(sys.stdin) if e['name']==sys.argv[1]][0])" "$1"; }
 check "/history: session = terminal handle (terminal あり)" "$(sess "$WITH")" term_test
 check "/history: session = session_id (terminal なし)" "$(sess "$WITHOUT")" abcd1234-ef56-7890-aaaa-bbbbccccdddd
-# live = terminal handle が今の orca terminal list にある (プロジェクト列で終了した repo を隠す)。RMV_LIVE_TTL_MS=0 でキャッシュを切っている
+# live = terminal handle が今の orca terminal list にある (サイドバーで終了した repo を隠す)。RMV_LIVE_TTL_MS=0 でキャッシュを切っている
 # lives → "<WITH の live> <WITHOUT の live> <x-rmv-live>"
 lives() { curl -s -D "$TMP/hhead" -o "$TMP/hist" "$BASE/history"; python3 -c "import json,sys; d={e['name']:e.get('live') for e in json.load(open(sys.argv[1]))}; print(d['$WITH'], d['$WITHOUT'], end=' ')" "$TMP/hist"; grep -i '^x-rmv-live:' "$TMP/hhead" | cut -d: -f2 | tr -d ' \r'; echo; }
 check "/history: list に handle あり → live true、terminal なし → false、header ok" "$(lives)" "True False ok"
@@ -432,7 +432,7 @@ check "send: orca 非 0 終了 → 502" "$(post "$GOOD" "$(body "$WITH" x)")" 50
 check "send: 502 では switch を呼ばない (send 1 回だけ)" "$(calls)" "terminal send term_test,"
 case "$(cat "$TMP/body")" in *"stub boom"*) ok "send: 502 に stderr を含む" ;; *) ng "send: 502 本文に stderr が無い: $(cat "$TMP/body")" ;; esac
 rm -f "$TMP/fail"
-# チャット欄は focus:false で送る (viewer に留まる) → switch を呼ばない。赤ペン (focus 省略) は従来通り switch する
+# パネル入力欄は focus:false で送る (viewer に留まる) → switch を呼ばない。赤ペン (focus 省略) は従来通り switch する
 : > "$TMP/calls"
 check "send: focus:false → 200、send だけで switch しない" "$(post "$GOOD" "{\"name\":\"$WITH\",\"text\":\"x\",\"focus\":false}") $(calls)" "200 terminal send term_test,terminal send term_test,"
 : > "$TMP/calls"
@@ -444,7 +444,7 @@ postfrom() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: ap
 check "send: Host が tailnet (focus 省略) → send だけで switch しない" "$(postfrom -H "Origin: $TSO" -H 'Host: mac.tailtest.ts.net') $(calls)" "200 terminal send term_test,terminal send term_test,"
 : > "$TMP/calls"
 check "send: Host は 127.0.0.1 でも x-forwarded-for があれば switch しない" "$(postfrom -H "Origin: $GOOD" -H 'X-Forwarded-For: 100.64.0.2') $(calls)" "200 terminal send term_test,terminal send term_test,"
-# 数字キーは reset:true: 先に Ctrl+U + Backspace で端末の入力欄を空にしてから本文 → Enter。省略時は送らない
+# クイックボタンは reset:true: 先に Ctrl+U + Backspace で端末の入力欄を空にしてから本文 → Enter。省略時は送らない
 : > "$TMP/calls"; : > "$TMP/argv"
 check "send: reset:true → 入力欄を空にする送信が本文の前に 1 回増える" "$(post "$GOOD" "{\"name\":\"$WITH\",\"text\":\"/exit\",\"focus\":false,\"reset\":true}") $(calls)" "200 terminal send term_test,terminal send term_test,terminal send term_test,"
 check "send: reset の 1 回目は Ctrl+U + Backspace、2 回目が本文" "$(grep -c $'^\x15\x7f$' "$TMP/argv") $(grep -n -x -e $'\x15\x7f' -e /exit "$TMP/argv" | cut -d: -f2 | tr '\n' ' ')" "1 "$'\x15\x7f'" /exit "
@@ -515,7 +515,7 @@ printf 'ttf-bytes' > "$TMP/mono.ttf"
 check "font: /font/mono はファイルがあれば 200 + font/ttf + 長い cache + 中身" "$(curl -s -D "$TMP/fh" -o "$TMP/fb" -w '%{http_code}' "$BASE/font/mono") $(grep -ic '^content-type: font/ttf' "$TMP/fh") $(grep -ic '^cache-control:.*max-age=2592000' "$TMP/fh") $(cat "$TMP/fb")" "200 1 1 ttf-bytes"
 check "host: 127.0.0.1 以外の Host (DNS rebinding) → 403" "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: rebind:$PORT" "$BASE/history")" 403
 
-# --- /paste: チャット欄の画像貼り付け ---
+# --- /paste: パネル入力欄の画像貼り付け ---
 printf '\x89PNG\r\n\x1a\nfake' > "$TMP/p.png"
 pst() { local o=(); [ "$1" != "-" ] && o=(-H "Origin: $1"); curl -s -o "$TMP/body" -w '%{http_code}' -X POST "${o[@]}" -H "content-type: $2" --data-binary "@$3" "$BASE/paste"; }
 check "paste: 正しい Origin + png → 200" "$(pst "$GOOD" image/png "$TMP/p.png")" 200
@@ -976,7 +976,7 @@ agentlist "$(ag w5:p1 '◑ 作業A')" "$(ag w5:p2 '✳ 待ちB')"
 check "herdr title: pane 付き entry の題名は herdr の pane から (Orca の共有端末の題名ではない)" "$(fld "$PPA" title) $(fld "$PPB" title)" "◑ 作業A ✳ 待ちB"
 check "herdr title: herdr に出力時刻は無いので共有端末の lastOutputAt は載せない" "$(fld "$PPA" lastOutputAt)" None
 check "herdr live: herdr に居る pane は live" "$(fld "$PPA" live) $(fld "$PPB" live)" "True True"
-# pane 名 (札に出す): herdr の pane list の今の名前を返事の記録より優先する。名前を消した pane は記録に古い名前があっても null。pane list が取れない時は記録の名前
+# pane 名 (会話チップに出す): herdr の pane list の今の名前を返事の記録より優先する。名前を消した pane は記録に古い名前があっても null。pane list が取れない時は記録の名前
 cp "$STATE/history/${PPB%.md}.json" "$TMP/ppb-meta.bak"
 python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["herdr_label"]="古い名前"; json.dump(d,open(p,"w"),ensure_ascii=False)' "$STATE/history/${PPB%.md}.json"
 printf '{"result":{"panes":[{"pane_id":"w5:p1","label":"名前A"},{"pane_id":"w5:p2"}]}}' > "$TMP/hpanes"
@@ -1123,7 +1123,7 @@ check "page: 状態行に許可ボタン (data-approve) の描画がある" "$(p
 check "page: y キー (KeyY) で許可ボタンを押す処理がある" "$(page | grep -c 'ev.code === "KeyY"')" 1
 check "page: チャット欄とひとこと欄にドラッグした画像を添付する処理がある" "$(page | grep -cE '^(ctext|document\.getElementById\("free"\))\.addEventListener\("drop", \(ev\) => (add(Chat)?Images\(droppedImages\(ev\)|attachNote\(\{ n: curName\(\), d: draftOf\(curName\(\)\) \}, droppedImages\(ev\)\))')" 2
 
-# --- index.html: 表の下の "A:" 〜 "D:" の段が、直前の番号段落 "3." に吸収されずそれぞれ独立したピン (section.blk) になる ---
+# --- index.html: 表の下の "A:" 〜 "D:" の段が、直前の番号段落 "3." に吸収されずそれぞれ独立した行メモ (section.blk) になる ---
 # renderLowLoad だけ index.html から切り出し、marked 等は素通しの stub で評価する (ブラウザ不要)
 cat > "$TMP/pins.md" <<'MD'
 3\. 案の一覧です。
@@ -1179,7 +1179,7 @@ console.log(["dead", "alive", "gone", "codex"].map(pin).join(","));
 TS
 check "page: 終了した端末への送り先固定は外れ、稼働中と Codex の固定は残る" "$(bun run "$TMP/chatpin.ts" "$A/ui/chat.js" 2>&1)" ",alive,gone,codex"
 
-# 案表の『これにする』(採用) は廃止 (2026-11-22 user: 表の行をピン留めして赤ペンで選ぶ)。前の版の書きかけに choices が残っていても読み飛ばし、送る文に「採用:」を出さない
+# 案表の『これにする』(採用) は廃止 (2026-11-22 user: 表の行を行メモを付けて赤ペンで選ぶ)。前の版の書きかけに choices が残っていても読み飛ばし、送る文に「採用:」を出さない
 cat > "$TMP/picks.ts" <<'TS'
 import { readFileSync } from "node:fs";
 const html = readFileSync(process.argv[2], "utf8");

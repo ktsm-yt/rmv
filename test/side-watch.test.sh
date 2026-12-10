@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# サイドの枝の見張り (server 側、rmv-1m6): 届いたか分からない文の案内の字・終わった枝への 💬 は 1 回目で gone と書き 2 回目で新しい枝・
-# 見張りは自分の枝だけを herdr に聞く・動いている枝は 45 秒を過ぎても入力待ち (idle・done) になったら画面を読み直さずに届く、を見る。
+# サイドチャットの見張り (server 側、rmv-1m6): 届いたか分からない文の案内の字・終わったサイドチャットへのサイドボタンは 1 回目で gone と書き 2 回目で新しいサイドチャット・
+# 見張りは自分のサイドチャットだけを herdr に聞く・動いているサイドチャットは 45 秒を過ぎても入力待ち (idle・done) になったら画面を読み直さずに届く、を見る。
 # 偽の herdr は side-tabs.test.sh の写し。RMV_SERVER で旧実装に当てる negative control 用
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -15,8 +15,8 @@ PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); p
 BASE="http://127.0.0.1:$PORT"
 FAIL=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, got $2)"; FAIL=$((FAIL + 1)); [ -s "$HS.err" ] && tail -n 5 "$HS.err" | sed "s/^/  偽 herdr の記録 $(perl -MTime::HiRes=time -e 'printf "%.3f", time'): /"; fi; }
-P=11111111-1111-4111-8111-111111111111 # 本筋の会話
-Q=22222222-2222-4222-8222-222222222222 # 2 本目の本筋 (別の workspace)
+P=11111111-1111-4111-8111-111111111111 # 元の会話
+Q=22222222-2222-4222-8222-222222222222 # 2 本目の元の会話 (別の workspace)
 
 # 偽の herdr: 状態は $HS (panes: pane_id → {tab, ws, agent, term})。pane run の cmd に FAIL があれば失敗、HOLD があれば Claude にならない (shell のまま)、SLOW があれば 2 秒かかる
 export HS="$TMP/herdr.json" HLOG="$TMP/herdr.log"

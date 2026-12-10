@@ -3,7 +3,7 @@
 //   状態: rexAlive・rexNow
 //   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)
 //   できること: server.ts の claudePeer をそのまま使う
-//   サイド (枝): rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)
+//   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)
 // terminal.ts を import しない (terminal.ts がこれを import する。循環させない)。peer-orca-term.ts も同じ理由で import しない
 import { homedir } from "node:os";
 import { relative } from "node:path";
@@ -150,8 +150,8 @@ export async function rexAlive(r: RexRef): Promise<boolean> {
   return fg === "unknown" || (fg !== null && fg !== "gone");
 }
 
-// ---- サイド (本筋の会話を枝分けした会話) を Rex の専用の session に起こす・見る・止める。どこに何本あるか (state/side.json) は server.ts が持ち、ここは rex を叩くだけ ----
-// 枝は SIDE_SESSION という名前の session にまとめる (user の session のタブの並びを増やさない)。同じ名前の session は 2 つ作れて、名前で指すと当たらないので、足す・閉じるのは ID だけでする。
+// ---- サイドチャット (元の会話を枝分けした会話) を Rex の専用の session に起こす・見る・止める。どこに何本あるか (state/side.json) は server.ts が持ち、ここは rex を叩くだけ ----
+// サイドチャットは SIDE_SESSION という名前の session にまとめる (user の session のタブの並びを増やさない)。同じ名前の session は 2 つ作れて、名前で指すと当たらないので、足す・閉じるのは ID だけでする。
 // `-b` を付けない rex はこの rexTop を通る物だけ: new・window new・block close・block ls・kill・ls・window ls
 const SIDE_SESSION = "rmv-side";
 const REX_ID = /^(session|block):[0-9a-f-]{36}$/;
@@ -162,7 +162,7 @@ const rexDown = (run: Run | null) => !run || /no Rex server is running/.test(run
 const REX_DOWN = "Rex が動いていない。Rex を開いてから ＋ を押す";
 export type RexPlace = { session: string; block: string };
 
-// 枝を起こす前の確かめ: 本筋の block の前面が、今もその会話 (sid) の Claude か。枝はその Claude と同じ作業フォルダで起こす (--resume が親の会話を探す所)
+// サイドチャットを起こす前の確かめ: 元の会話の block の前面が、今もその会話 (sid) の Claude か。サイドチャットはその Claude と同じ作業フォルダで起こす (--resume が親の会話を探す所)
 export async function rexSideCwd(r: RexRef, sid: string): Promise<{ cwd: string } | { why: string }> {
   const run = await rexProcess(r, "2s"), fg = await readForeground(run);
   if (fg === "unknown") return { why: rexDown(run) ? REX_DOWN : "Rex が 2 秒答えないので開けない" };
@@ -171,9 +171,9 @@ export async function rexSideCwd(r: RexRef, sid: string): Promise<{ cwd: string 
   return fg.cwd ? { cwd: fg.cwd } : { why: "本筋の Rex の端末の作業フォルダが読めない" };
 }
 
-// 枝を起こす。session があれば裏のタブとして足し (今見ている画面は変えない)、無い・消えていれば作る。label = タブの名札 (作りかけを rexSideFind で探す鍵)。
+// サイドチャットを起こす。session があれば裏のタブとして足し (今見ている画面は変えない)、無い・消えていれば作る。label = タブの名札 (作りかけを rexSideFind で探す鍵)。
 // 場所が分かったらすぐ onPlace に渡す。時間切れ・返事が読めない時は、Rex の側ではできているかもしれないので、場所を渡さずに黙って戻る (次の照らし合わせが名札で探す)。
-// zsh -c: `cd … ; claude …` の形でも最後の claude が前面になる (sh -c だと sh が前面のまま)。--interactive: ~/.zshrc の環境変数を本筋の会話と同じに入れる (代償は起動が約 1.5 秒遅い)
+// zsh -c: `cd … ; claude …` の形でも最後の claude が前面になる (sh -c だと sh が前面のまま)。--interactive: ~/.zshrc の環境変数を元の会話と同じに入れる (代償は起動が約 1.5 秒遅い)
 export async function rexSideStart(server: string | null, session: string | null, label: string, cwd: string, cmd: string, onPlace: (p: RexPlace) => Promise<void>): Promise<void> {
   const tail = ["-c", cwd, "--interactive", "--json", "--", "/bin/zsh", "-c", cmd];
   let at = idOf(session), run = at && (await rexTop(server, ["window", "new", label, "-s", at, "--focus=false", ...tail], "5s"));
@@ -188,7 +188,7 @@ export async function rexSideStart(server: string | null, session: string | null
   await rexRun({ server, block }, ["block", "call", "resize", '{"columns":120,"rows":50}'], { timeout: "2s" }).catch(() => null); // 既定の 80×24 だと、幅が要る許可の確かめ (permOnScreen) が通りにくい
 }
 
-// 作りかけの枝を名札で探す (起こす途中で rmv が落ちた・作る命令が時間切れになった)。null = 無い / "unknown" = Rex が答えない・1 つに決まらない (触らない)。
+// 作りかけのサイドチャットを名札で探す (起こす途中で rmv が落ちた・作る命令が時間切れになった)。null = 無い / "unknown" = Rex が答えない・1 つに決まらない (触らない)。
 // 覚える時間は rexSideNow と同じ (結果でなく Promise を覚えるのは rexNow と同じ理由)
 const found = new Map<string, { at: number; p: Promise<RexPlace | null | "unknown"> }>();
 export function rexSideFind(server: string | null, label: string, fresh: boolean): Promise<RexPlace | null | "unknown"> {
@@ -213,9 +213,9 @@ async function findPlace(server: string | null, label: string): Promise<RexPlace
   return hits.length > 1 ? "unknown" : hits[0] ?? null;
 }
 
-// 枝の block の今 (peer-herdr.ts の sidePane と同じ 4 つ)。idle = 入力待ち (記録の status が "idle" の時だけ。起動の直後の null は入力待ちと読まない)。
+// サイドチャットの block の今 (peer-herdr.ts の sidePane と同じ 4 つ)。idle = 入力待ち (記録の status が "idle" の時だけ。起動の直後の null は入力待ちと読まない)。
 // draft = 入力欄の書きかけ ("" = 空 / null = 読めない。許可・質問・/resume の一覧・信頼のダイアログの間は読めない)。読むのは fresh の時だけ。
-// fresh でない時は SIDE_TTL の間、覚えた様子を使う: 枝は server.ts の 1 本の列で順に照らすので、固まった Rex (2 秒で打ち切り) を列の中で待つと herdr の枝まで止まる。
+// fresh でない時は SIDE_TTL の間、覚えた様子を使う: サイドチャットは server.ts の 1 本の列で順に照らすので、固まった Rex (2 秒で打ち切り) を列の中で待つと herdr のサイドチャットまで止まる。
 // 列に入る前に fresh で聞いておき、列の中では聞き直さない。5 秒 = 打ち切りの 2 秒 + 列を待つ 3 秒
 const SIDE_TTL = 5000;
 export type RexSide = { s: "claude"; sid: string; idle: boolean; draft: string | null } | { s: "shell" | "gone" | "unknown" };
@@ -227,7 +227,7 @@ export async function rexSideNow(r: RexRef, fresh: boolean): Promise<RexSide> {
   return { s: "claude", sid: fg.sessionId, idle: fg.status === "idle", draft: screen === null ? null : rexDraft(screen) };
 }
 
-// 枝を止める: 入力待ちで欄が空で、会話も同じ (sid) 時だけ /exit を打ち、居なくなるのを 5 秒まで待つ。それ以外 (sid が null・答え待ち・作業中・書きかけ・読めない) は何も打たない。
+// サイドチャットを止める: 入力待ちで欄が空で、会話も同じ (sid) 時だけ /exit を打ち、居なくなるのを 5 秒まで待つ。それ以外 (sid が null・答え待ち・作業中・書きかけ・読めない) は何も打たない。
 // その後 block を閉じ (もう無ければ済み)、専用の session が空になっていれば消す。閉じられなければ理由を投げる (記録は stopping のまま残り、次に片付ける)
 export async function rexSideStop(r: RexRef, session: string, sid: string | null): Promise<void> {
   const p = sid ? await rexSideNow(r, true) : null;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # docs/rebuild/rules.md で試験が無かった画面の規則のうち、幅で変わる物 (rmv-e0g。どれを足すかは Manager 2026-12-05 が決めた)。
-#   R-078 開閉の印: 広い幅の右の列は ▶ で畳む / ◀ で戻す、上の帯 (900px 未満) は ▲ で畳む / ▼ で開く
-#   R-082 赤ペン欄の 📎 (#fattach) は細い幅 (700px 未満) とスマホだけ。広い PC と中の幅には出さない
+#   R-078 開閉の印: 広い幅の右パネルは ▶ で畳む / ◀ で戻す、上の帯 (900px 未満) は ▲ で畳む / ▼ で開く
+#   R-082 まとめ送信枠の 📎 (#fattach) は細い幅 (700px 未満) とスマホだけ。広い PC と中の幅には出さない
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。
 # 実行: bash test/rule-gaps-widths.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<写し> で別の版に当てられる (壊した写しで赤を見る用)
 set -u

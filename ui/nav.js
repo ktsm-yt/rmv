@@ -21,7 +21,7 @@ function renderChips() {
   // 既定は live なセッションだけ (終了したものは #pdead で出す)。選択中は live でなくても出す (消えると迷子)
   const shown = ss.filter((e) => !isMainBot(e) && (e.live || !canOf(e).alive || showDead || e.session === SESS)); // Codex と Bot の返事は live にならないが終了扱いで隠さない
   const note = noteSession(SESS) && botNotes.find((e) => e.session === SESS);
-  // 窓口役の Bot は『最新』のすぐ隣に Bot ごとに 1 個。押すと一番新しい会話を開く (選んだ後に次の会話が来たら光が外れ、もう一度押すとそちらへ移る)
+  // Botチップは『最新』のすぐ隣に Bot ごとに 1 個。押すと一番新しい会話を開く (選んだ後に次の会話が来たら光が外れ、もう一度押すとそちらへ移る)
   const bots = mainBots(ss).map((e) => chipBtn(e.session, e.session === SESS, `🤖 ${esc(e.bot)} Bot${e.ts ? ` <time>${esc(hhmm(new Date(e.ts)))}</time>` : ""}`, `${e.bot} の一番新しい返事を開く`, true, null, " mbot")).join("");
   let html = ss.length || SESS ? chip("", "最新", "最後に返事したセッションを追う") + bots + shown.map((e) => chipBtn(e.session, e.session === SESS, rcDot + esc(label(e)), `${e.repo} / ${e.session}`, true, e.repo)).join("") : "";
   if (SESS && !seen.has(SESS)) html += chip(SESS, note ? `${note.bot} item ${note.notice.number}` : "選択中 (返事なし)", SESS); // 履歴から消えたセッションを URL で指している
@@ -29,14 +29,14 @@ function renderChips() {
   chipsHtml = html;
   const box = document.getElementById("chips");
   box.innerHTML = html;
-  // 選択中の chip が見えるよう帯だけを横に動かす。scrollIntoView は本文 (main) まで縦に動かし、新着で chip が描き直されるたびに読んでいた位置が上へ飛んだ (2026-10-18 user)
+  // 選択中の chip が見えるよう会話チップの並びだけを横に動かす。scrollIntoView は本文 (main) まで縦に動かし、新着で chip が描き直されるたびに読んでいた位置が上へ飛んだ (2026-10-18 user)
   const on = box.querySelector(".on")?.getBoundingClientRect(), bb = box.getBoundingClientRect();
   if (on) box.scrollLeft += Math.min(0, on.left - bb.left) || Math.max(0, on.right - bb.right);
 }
 document.getElementById("chips").addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-s]");
   if (!b) return;
-  if (!b.dataset.s) return pickChip(""); // 『最新』は送り先の固定も外す (『追従』の行を無くした代わり、rmv-crd)。会話の札は固定を変えない
+  if (!b.dataset.s) return pickChip(""); // 『最新』は送り先の固定も外す (『追従』の行を無くした代わり、rmv-crd)。会話チップは固定を変えない
   SESS = b.dataset.s;
   setParam("s", SESS);
   await reselect();
@@ -50,7 +50,7 @@ async function reselect(name) {
   await showIdx(Math.max(0, name ? list.findIndex((e) => e.name === name) : 0));
 }
 
-// プロジェクト列: all を repo ごとにまとめ、最後に返事した順に 1 行ずつ。先頭の「メイン」= 本体の返事を repo で絞らない。
+// サイドバー: all を repo ごとにまとめ、最後に返事した順に 1 行ずつ。先頭の「メイン」= 本体の返事を repo で絞らない。
 // 未読 = そのプロジェクトを最後に選んで見た時より新しい返事がある。lastSeen (repo 小文字 → ts ms) を localStorage "rmx.seen" に持つ。
 const tsOf = (e) => Date.parse(e?.ts ?? "") || 0;
 let lastSeen = null;
@@ -82,7 +82,7 @@ function renderProjects() {
     const dead = judged && !alive.has(k) && k !== sel; // 選んでいる repo は隠さない (消えると迷子)
     if (dead) { hidden++; hiddenUnread ||= dot; }
     if (dead && !showDead) return "";
-    unread ||= dot; // ☰ の赤は表示中の repo だけで数える
+    unread ||= dot; // ハンバーガーメニューの赤は表示中の repo だけで数える
     return `<button class="prow${k === sel ? " on" : ""}${dead ? " dead" : ""}" data-r="${esc(e.repo)}" title="${esc(e.repo)}"><span class="pn" style="--rc:${repoColor(e.repo)}">${dot ? '<i class="dot" title="未読"></i>' : ""}<b>${rcDot}${esc(e.repo || "?")}</b><time>${e.ts ? hhmm(new Date(e.ts)) : ""}</time></span><span class="ph">${esc(cut(agentTag(e) + (e.head ?? ""), 30))}</span></button>`;
   });
   if (sel && !latest.has(sel)) rows.push(`<button class="prow on" data-r="${esc(REPO)}"><span class="pn"><b>${esc(REPO)}</b></span><span class="ph">返事なし</span></button>`); // URL が履歴に無い repo を指している
@@ -107,7 +107,7 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
   if (!b) return;
   REPO = b.dataset.r;
   SESS = ""; // セッションはプロジェクトをまたがない
-  if ("m" in b.dataset) { MODE = b.dataset.m; setParam("mode", b.dataset.m); } // タブ = モード切り替え + repo 絞り込み解除
+  if ("m" in b.dataset) { MODE = b.dataset.m; setParam("mode", b.dataset.m); } // サイドバータブ = モード切り替え + repo 絞り込み解除
   setParam("repo", REPO);
   setParam("s", "");
   renderFilter();
@@ -118,7 +118,7 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
 // 列の開閉。狭い幅では毎回畳んだ状態から始め、覚えるのは広い幅での選択だけ。
 document.getElementById("ptoggle").onclick = () => { rmvScreen({ type: "ptoggle" }); };
 document.getElementById("pside").onclick = () => { rmvScreen({ type: "pside" }); };
-if (isMobileUA) document.addEventListener("click", (ev) => { if (!ev.composedPath().some((n) => n.id === "proj" || n.id === "ptoggle")) rmvScreen({ type: "outside" }); }); // スマホ: 重ねた一覧は外を押すと閉じる (『終了したものも表示』は押すと描き直されて DOM から外れるので、closest でなく通った経路で見る)
+if (isMobileUA) document.addEventListener("click", (ev) => { if (!ev.composedPath().some((n) => n.id === "proj" || n.id === "ptoggle")) rmvScreen({ type: "outside" }); }); // スマホ: 重ねたサイドバーは外を押すと閉じる (『終了したものも表示』は押すと描き直されて DOM から外れるので、closest でなく通った経路で見る)
 renderFilter();
 
 // ＋ 新規: GET /worktrees の path を一覧にし、行を押したら即 POST /new (許可する cwd の判定は server だけ)。
@@ -164,7 +164,7 @@ newpop.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-cwd]");
   if (!b) return;
   const say = document.getElementById("cmsg");
-  // 押したらすぐ一覧と列を閉じる。/new は Claude の起動完了まで返らない (数秒) ので、待ってから閉じると開いたままに見えた (2026-11-11 user)。成否は送信欄の下に出す
+  // 押したらすぐ一覧と列を閉じる。/new は Claude の起動完了まで返らない (数秒) ので、待ってから閉じると開いたままに見えた (2026-11-11 user)。成否はパネル入力欄の下に出す
   const body = JSON.stringify({ cwd: b.dataset.cwd, near: chatTo()?.terminal ? chatTo().session : undefined }); // near = 送り先の pane (同じ session の socket で分割する)
   closeNew();
   rmvScreen({ type: "new-pick" });
@@ -180,7 +180,7 @@ document.addEventListener("keydown", (ev) => { if (ev.code === "Escape" && !newp
 
 // スマホ: ブラウザの戻る (ジェスチャー) = Esc。開いている物の数だけ履歴に印 { rmv: n } を積み、戻る 1 回で上から 1 つ閉じる (前のページへ出て書きかけが消えた、2026-11-27 user)。
 // 積むのは開く操作の中 (操作なしで積んだ印は Chrome・Gecko が戻るで飛ばす)。× や外を押して閉じた後の余りの印はそのまま使い、何も開いていない所へ戻ったら印を全部飛ばして前のページへ。PC では積まない
-// 深さ = 図の拡大 + ＋ + ☰ + 赤ペン + 1 列の送信欄。赤ペンは、2 列 = 開いた赤ペン欄のピンの数、1 列 = 段の下の欄 (ピン) の数 + 『赤N』で開いた赤ペン欄
+// 深さ = 図の拡大 + ＋ + ハンバーガーメニュー + 赤ペン + 1 列の右パネル。赤ペンは、2 列 = 開いたまとめ送信枠の行メモの数、1 列 = 段の下の行メモの数 + 『赤N』で開いたまとめ送信枠
 const backDepth = () => {
   const b = document.body.classList, one = !document.documentElement.classList.contains("split"), pins = drafts.get(curName())?.pins.size ?? 0;
   return !zoom.hidden + !newpop.hidden + !b.contains("proj-closed") + (one ? pins + b.contains("pen") : b.contains("pen") ? pins : 0) + (one && !b.contains("chat-closed"));
@@ -205,28 +205,28 @@ if (isMobileUA) {
     if (!zoom.hidden) closeZoom();
     else if (!newpop.hidden) closeNew();
     else if (!b.contains("proj-closed")) rmvScreen({ type: "back-proj" });
-    else if (b.contains("pen") && !document.documentElement.classList.contains("split")) { penFold = true; document.activeElement?.blur(); refresh(); } // 1 列: 『赤N』で開いた赤ペン欄を畳んで段の下の欄に戻す (▼ と同じ)
-    else if (b.contains("pen")) dropPin(); // ひとことのあるピンでは止まり、下の backSync が印を 1 つ積み直す
+    else if (b.contains("pen") && !document.documentElement.classList.contains("split")) { penFold = true; document.activeElement?.blur(); refresh(); } // 1 列: 『赤N』で開いたまとめ送信枠を畳んで段の下の行メモに戻す (▼ と同じ)
+    else if (b.contains("pen")) dropPin(); // ひとことのある行メモでは止まり、下の backSync が印を 1 つ積み直す
     else if (!b.contains("chat-closed") && !document.documentElement.classList.contains("split")) rmvScreen({ type: "back-chat" });
-    else dropPin(); // 1 列: 段の下の欄を新しいピンから 1 つずつ外す (赤ペン欄と同じく、ひとことか写真のあるピンで止まる)
+    else dropPin(); // 1 列: 段の下の行メモを新しい物から 1 つずつ外す (まとめ送信枠と同じく、ひとことか写真のある行メモで止まる)
     backSync();
   });
 }
 
 let fragMod; // 未読み込み = undefined。latest.html が無い時の null とも区別して、空の画面も 1 回は描く
-// 入力中 = 右の欄か、カーソルのある入力欄に文字がある。この間は画面を差し替えない (送信後も右の欄にカーソルが残るので、空なら追従を止めない)
+// 入力中 = 右のパネル入力欄か、カーソルのある入力欄に文字がある。この間は画面を差し替えない (送信後も右のパネル入力欄にカーソルが残るので、空なら追従を止めない)
 const typing = () => { const a = document.activeElement; return !!ctext.value.trim() || (!!a?.matches?.("textarea, input") && !!a.value.trim()); };
 // 読んでいる途中 = 本文を下へスクロールしている。入力中と同じく差し替え・読み直しを止め、一番上に戻ったら追従を再開する (2026-10-18 user: 新着が来るたびに読んでいた返事が新着に替わり、一番上に戻されたように見えた)
 const busy = () => typing() || mainEl.scrollTop > 0;
-// 帯の高さを main の scroll-padding-top に渡す (PageDown・Space で帯の下の行を飛ばさない)。class ではなく style の変数なので ui/mode.js の決まりの外
+// ヘッダーエリアの高さを main の scroll-padding-top に渡す (PageDown・Space でヘッダーエリアの下の行を飛ばさない)。class ではなく style の変数なので ui/mode.js の決まりの外
 new ResizeObserver(() => mainEl.style.setProperty("--bandh", `${document.getElementById("band").offsetHeight}px`)).observe(document.getElementById("band"));
-// PC の幅で、下へ読んでいる途中に帯の依頼の行を開いたら一番上へ戻し、開いた依頼文を見せる (開いている間は帯が流れるので、戻さないと開いた物が画面の外に出る。2026-12-01 user 1-B)。狭い幅・スマホは今のまま
+// PC の幅で、下へ読んでいる途中にヘッダーエリアの依頼の行を開いたら一番上へ戻し、開いた依頼文を見せる (開いている間はヘッダーエリアが流れるので、戻さないと開いた物が画面の外に出る。2026-12-01 user 1-B)。狭い幅・スマホは今のまま
 document.getElementById("ask").addEventListener("toggle", (ev) => { if (ev.target.open && !document.documentElement.classList.contains("narrow")) mainEl.scrollTop = 0; });
 async function poll() {
   try {
     const hr = await fetch("/history", { cache: "no-store", headers: { "x-rmv-notices": "1" } });
     // index.html が更新されたら読み直す (サーバー再起動では開いたままの画面は変わらない、2026-09-29 実害)。赤ペンの下書き中は消さない
-    // 下書きは中身 (ピン・ひとこと・写真) のある物だけ数える (Esc で外した後・返事をクリックしただけの空の入れ物で止まっていた、rmv-y1t)。
+    // 下書きは中身 (行メモ・ひとこと・写真) のある物だけ数える (Esc で外した後・返事をクリックしただけの空の入れ物で止まっていた、rmv-y1t)。
     // 下書きで見送った時は覚えている版を進めない: 送り終えた・消した後の次の確かめで読み直す (進めると次に部品が変わるまで読み直さなかった)
     const page = hr.headers.get("x-rmv-page");
     if (page) {
@@ -241,7 +241,7 @@ async function poll() {
     botPerms = rows.filter((e) => e.name.startsWith("botperm-"));
     const notes = rows.filter((e) => e.name.startsWith("botitem-"));
     botNotes = [...notes, ...botNotes.filter((e) => e.session === SESS && !notes.some((n) => n.session === SESS))];
-    sideRows = rows.filter((e) => e.side); // サイドの枝の行: 一覧・追従には出さず、許可待ちの行にだけ出す
+    sideRows = rows.filter((e) => e.side); // サイドチャットの行: 一覧・追従には出さず、許可ボタンの行にだけ出す
     all = rows.filter((e) => !e.side && !e.name.startsWith("botperm-") && !e.name.startsWith("botitem-"));
     if (hr.ok) dropGonePins();
     // 選んでいた repo が履歴から消えたら (repo の決め方が変わった・古い URL 等) すべてに戻す。空の画面で止めない
@@ -260,7 +260,7 @@ async function poll() {
     }
     // 入力中・読んでいる途中でも、表示中と同じセッションの新着には切り替える (2026-10-22 user: 止めたかったのは他セッションの新着だけ)
     const sameSess = !!list[idx]?.session && next[0]?.session === list[idx].session;
-    const keep = following && !hasDraft(shownName) && (!busy() || sameSess) ? null : list[idx]?.name; // 書きかけの赤ペン・入力中・読んでいる途中は新着で差し替えない (2026-10-16 user: 右の欄で返事を書いている最中に別の返事へ切り替わり、一番上に戻されたように見えた)
+    const keep = following && !hasDraft(shownName) && (!busy() || sameSess) ? null : list[idx]?.name; // 書きかけの赤ペン・入力中・読んでいる途中は新着で差し替えない (2026-10-16 user: 右のパネル入力欄で返事を書いている最中に別の返事へ切り替わり、一番上に戻されたように見えた)
     list = next;
     if (keep) {
       const j = list.findIndex((e) => e.name === keep);
