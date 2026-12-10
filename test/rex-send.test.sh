@@ -338,8 +338,8 @@ else: print("{}")
             return [c["stdin"] if c["stdin"] is not None else c["args"][c["args"].index("send-key") + 1:c["args"].index("-b")] for c in sends(calls())]
 
         # 許可のダイアログの画面 (2.1.341 の全画面から写した形: 空白の一部が ESC[1C、複数行の Bash の行頭は薄字の │、パスは OSC 8 のリンク)
-        def dialog(title, head, body, yes=" ❯\x1b[1C1. Yes"):
-            (tmp / "screen").write_text("\n".join(["⏺ \x1b[1C前の返事", "  ╌╌╌", "─" * 80, "\x1b[1C" + title, *(" " + h for h in head), "", "╌" * 40, *body, "╌" * 40, "",
+        def dialog(title, head, body, yes=" ❯\x1b[1C1. Yes", width=80):
+            (tmp / "screen").write_text("\n".join(["⏺ \x1b[1C前の返事", "  ╌╌╌", "─" * width, "\x1b[1C" + title, *(" " + h for h in head), "", "╌" * 40, *body, "╌" * 40, "",
                 "\x1b[1CDo\x1b[1Cyou\x1b[1Cwant\x1b[1Cto\x1b[1Cproceed?", yes, "\x1b[3C2. Yes,\x1b[1Cand\x1b[1Cswitch\x1b[1Cto\x1b[1Cauto\x1b[1Cmode", "  \x1b[1C3. No", "", "\x1b[1Ctab to amend · esc to cancel"]))
 
         def approve(pid=None):
@@ -417,6 +417,10 @@ else: print("{}")
             dialog(title, ["a.txt"], [" 1 -a", " 1 +b"])
             st, body = approve()
             check(f"照らし: {name} は、中身が記録と合って {want}", st == want and typed() == (["1"] if want == 200 else []), [st, body, typed()])
+        # 幅 45 の端末: 題の右に余りが無く、重なっていても数が出ない (実物で確認)
+        dialog("Edit file · from the general-purpose agent", ["a.txt"], [" 1 -a", " 1 +b"], width=45)
+        st, body = approve()
+        check("照らし: 題の右に `N of M` が出る余りが無い狭い端末は、中身が記録と合っても 409 で打たない", st == 409 and "画面と違う" in body and not typed(), [st, body, typed()])
         ask("mcp__x__y", {"q": "touch a.txt"})
         dialog("Bash command", ["x"], [" touch a.txt"])
         st, body = approve()
