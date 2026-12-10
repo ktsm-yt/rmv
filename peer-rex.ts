@@ -85,12 +85,12 @@ export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" 
   const top = lines.findLastIndex((l) => /^\s*─{3}/.test(l));
   const box = lines.slice(top + 1).map(squash).filter(Boolean); // 空行は画面の高さで増減する
   const dots = box.flatMap((l, i) => (/^╌{3}/.test(l) ? [i] : []));
-  // 許可待ちが重なると、画面は先の 1 つ (題の右端に `1 of 2`)、記録は後の 1 つになる。相対パスやコマンドの文が同じだと別の作業フォルダの物でも中身が合うので、最後の 1 つ (N = M) まで合わせない。数が読めない形も合わせない (薄字でも落とさずに読む)
-  const first = raw.slice(top + 1).map((l) => dropDim(l.replace(/\x1b\[[\d;:]*m/g, ""))).find((l) => squash(l)) ?? "";
-  const [, title, n, m] = first.match(/^(.*?)(?:\s(\d+) of (\d+))?\s*$/)!;
-  if (n !== m || /\d/.test(title)) return false;
+  // 許可待ちが重なると、題の右端に `1 of 2` が出て、画面は先の 1 つ、記録は後の 1 つになる。相対パスやコマンドの文が同じだと別の作業フォルダの物でも中身が合う。
+  // `2 of 2` も後の 1 つとは限らない (後の agent を止めると、画面は先の 1 つのまま数だけ変わり、記録は止めた方が残る)。なので題に数字があれば、数の読み方によらず合わせない (薄字でも落とさずに読む)
+  const title = (raw.slice(top + 1).map((l) => dropDim(l.replace(/\x1b\[[\d;:]*m/g, ""))).find((l) => squash(l)) ?? "").trimEnd();
+  if (/\d/.test(title)) return false;
   // 題の右に `  N of M ` の幅が余っていないと、重なっていても数が出ない (狭い端末)。12 = 数が 2 桁ずつの時の幅 + 1。右端の案内 `ctrl+x r to report` は数より先に消えるので、余りに数える
-  if (!n && (lines[top] ?? "").trim().length - Bun.stringWidth(title.replace(/\s+ctrl\+x r to report.*$/, "")) < 12) return false;
+  if ((lines[top] ?? "").trim().length - Bun.stringWidth(title.replace(/\s+ctrl\+x r to report.*$/, "")) < 12) return false;
   if (top < 0 || dots.length !== 2 || !PERM_TITLE[perm.tool]?.test(squash(title))) return false;
   // 計画の承認 (`1. Yes, and use auto mode`) と質問は、この行が無いので外れる
   if (!box.slice(dots[1] + 1).some((l) => /^❯?1\.Yes$/.test(l))) return false;
