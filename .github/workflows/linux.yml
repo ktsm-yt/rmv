@@ -1,0 +1,59 @@
+# PR と main への push で、毎回の束を Linux (WSL の Ubuntu と同じ道具) でも回す。
+# ci.yml (macOS) と分けてあるのは、docs だけの変更で Mac の実行機を起こさないため。こちらは docs だけの変更でも回る
+# (docs を読む試験がある: test/rules-linked.test.ts)。
+name: linux
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# 古い回を取り消すのは PR だけ。group の頭は ci.yml と別の字にする (同じだと 2 つの workflow が互いを取り消す)
+concurrency:
+  group: linux-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # 毎回の束から、Mac にしか無い物の試験 (test/mac-only.txt) を除いて回す。飛ばした物は本数と名前を job summary に出す
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v6
+      - name: playwright の Chromium
+        run: uv run --with playwright python -m playwright install --with-deps chromium
+      - name: bun の試験 (本物の ps で環境変数を読む ps-env.test.ts もここ)
+        run: bun test test/
+      - name: シェルの試験 (1 本ずつ、飛ばした物と落ちた物を最後にまとめて出す)
+        shell: bash
+        run: |
+          names() { sed 's/#.*//' "$1" | tr -d ' \t' | sed '/^$/d'; }
+          mac=$(names test/mac-only.txt); night=$(names test/nightly-only.txt)
+          for t in $mac; do [ -f "test/$t" ] || { echo "::error::test/mac-only.txt の $t が test/ に無い"; exit 1; }; done
+          tests=(); skip_mac=(); skip_night=()
+          for t in test/*.test.sh; do
+            if grep -qxF "${t#test/}" <<<"$mac"; then skip_mac+=("${t#test/}")
+            elif grep -qxF "${t#test/}" <<<"$night"; then skip_night+=("${t#test/}")
+            else tests+=("$t"); fi
+          done
+          if [ ${#tests[@]} -eq 0 ]; then echo "::error::回す試験が 0 本"; exit 1; fi
+
+          failed=(); log="$RUNNER_TEMP/tests.log"
+          for t in "${tests[@]}"; do
+            echo "::group::$t"
+            if bash "$t" 2>&1 | tee -a "$log"; then echo "ok: $t"; else failed+=("$t"); fi
+            echo "::endgroup::"
+          done
+          {
+            echo "## Linux で回した試験 ${#tests[@]} 本 (赤 ${#failed[@]} 本: ${failed[*]})"
+            echo "- Mac にしか無い物の試験で飛ばした ${#skip_mac[@]} 本: ${skip_mac[*]}"
+            echo "- 夜だけの試験で飛ばした ${#skip_night[@]} 本: ${skip_night[*]}"
+            echo "- 試験の中で飛ばした所 $(grep -c '^skip' "$log" || true) 件:"
+            grep '^skip' "$log" | sed 's/^/  - /' || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          [ ${#failed[@]} -eq 0 ]
