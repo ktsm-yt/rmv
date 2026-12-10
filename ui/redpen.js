@@ -318,7 +318,9 @@ function renderSide() {
     live.add(n);
     if (n.parentElement !== sp) sp.append(n);
   }
-  [...sp.children].forEach((n) => { if (!live.has(n)) n.remove(); });
+  const gone = [...sp.children].filter((n) => !live.has(n)), had = gone.some((n) => n.contains(document.activeElement));
+  gone.forEach((n) => n.remove());
+  if (had) sta.focus({ preventScroll: true }); // 焦点のあった箱が消えると焦点は body に落ち、次の ⌘+Enter が本筋の『送信』を押す。送っている間に別の所へ移った焦点は奪わない
   sp.hidden = !bpins.length;
   sideButtons();
 }
@@ -339,7 +341,7 @@ const sidePinText = (p) => pinLine(p.label, p.quote, [p.pick, p.comment.trim()].
 const sideNewPin = (row) => { const a = row.closest(".a"); return { key: `${a.dataset.name}#${row.dataset.pin}`, label: `${a.dataset.at} の返事の ${row.dataset.anchor}`, quote: cut(textOf(row), 30), pick: "", comment: "" }; }; // label は作った時に決める (送る文は押した時に見た形のまま)
 const sideUnpin = (bk, p) => { const left = (sidePins.get(bk) ?? []).filter((x) => x !== p); if (left.length) sidePins.set(bk, left); else sidePins.delete(bk); renderSide(); };
 const spNodes = new WeakMap();
-// 青い札の箱: 頭の行『14:02 2-ⅱ「引用」→ 選んだ札 ×』とひとこと欄。Enter だけでは改行しない (PC。Shift+Enter で改行)。Esc はひとことも選んだ札も無ければ外し、あれば欄を抜けるだけ
+// 青い札の箱: 頭の行『14:02 2-ⅱ「引用」→ 選んだ札 ×』とひとこと欄。Enter だけでは改行しない (PC。Shift+Enter で改行)。Esc はひとことも選んだ札も無ければ外し、あれば札を残してサイドの欄へ移る (body に落とすと次の ⌘+Enter が本筋の『送信』を押す)
 function spNode(p, bk) {
   let n = spNodes.get(p);
   if (n) return n;
@@ -354,7 +356,7 @@ function spNode(p, bk) {
     if (!isMobileUA && ev.key === "Enter" && !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.isComposing) return ev.preventDefault();
     if (ev.key !== "Escape" || ev.isComposing) return;
     ev.preventDefault(); ev.stopPropagation(); // 外へ流さない (欄の外の Esc は本筋のピンを外す)
-    if (p.pick || p.comment.trim()) f.blur(); else sideUnpin(bk, p);
+    if (p.pick || p.comment.trim()) sta.focus({ preventScroll: true }); else sideUnpin(bk, p);
   });
   n.querySelector("button").addEventListener("click", () => { sideUnpin(bk, p); sta.focus({ preventScroll: true }); }); // 字があっても外す
   spNodes.set(p, n);
