@@ -76,7 +76,8 @@ def put(t, sid, repo, body, agent=""):
 # /history の応答の書き換え: page = x-rmv-page の値 (None なら元のまま)、dead = live を外す repo (x-rmv-live を ok にする)
 R = {"page": None, "dead": set()}
 def hist(route):
-    r = route.fetch(); h = dict(r.headers); body = r.text()
+    try: r = route.fetch(); h = dict(r.headers); body = r.text()
+    except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の new_context() に例外を持ち越さない
     if R["page"] is not None: h["x-rmv-page"] = R["page"]
     if R["dead"]:
         es = json.loads(body)
