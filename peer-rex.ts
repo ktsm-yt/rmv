@@ -80,11 +80,16 @@ export async function rexAsks(r: RexRef, perm: Perm): Promise<Response | null> {
 const PERM_TITLE: Record<string, RegExp> = { Bash: /^Bashcommand(·|$)/, Edit: /^Editfile(·|$)/, Write: /^(Create|Overwrite)file(·|$)/, Read: /^Readfile(·|$)/, NotebookEdit: /^Editnotebook(·|$)/, WebFetch: /^Fetch(·|$)/ };
 const DETAIL_MAX = 120;
 export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" | "cwd">): boolean {
-  const lines = screen.split("\n").map(dropDim);
+  const raw = screen.split("\n").map((l) => l.replace(/\x1b\[\d*C/g, " ")); // 空白の一部はカーソル移動で書かれている
+  const lines = raw.map(dropDim);
   const top = lines.findLastIndex((l) => /^\s*─{3}/.test(l));
   const box = lines.slice(top + 1).map(squash).filter(Boolean); // 空行は画面の高さで増減する
   const dots = box.flatMap((l, i) => (/^╌{3}/.test(l) ? [i] : []));
-  if (top < 0 || dots.length !== 2 || !PERM_TITLE[perm.tool]?.test(box[0])) return false;
+  // 許可待ちが重なると、画面は先の 1 つ (題の右端に `1 of 2`)、記録は後の 1 つになる。相対パスやコマンドの文が同じだと別の作業フォルダの物でも中身が合うので、最後の 1 つ (N = M) まで合わせない。数が読めない形も合わせない (薄字でも落とさずに読む)
+  const first = raw.slice(top + 1).map((l) => dropDim(l.replace(/\x1b\[[\d;:]*m/g, ""))).find((l) => squash(l)) ?? "";
+  const [, title, n, m] = first.match(/^(.*?)(?:\s(\d+) of (\d+))?\s*$/)!;
+  if (n !== m || /\d/.test(title)) return false;
+  if (top < 0 || dots.length !== 2 || !PERM_TITLE[perm.tool]?.test(squash(title))) return false;
   // 計画の承認 (`1. Yes, and use auto mode`) と質問は、この行が無いので外れる
   if (!box.slice(dots[1] + 1).some((l) => /^❯?1\.Yes$/.test(l))) return false;
   const want = squash(perm.detail), cut = [...perm.detail].length >= DETAIL_MAX;

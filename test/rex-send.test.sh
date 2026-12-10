@@ -410,6 +410,13 @@ else: print("{}")
         (tmp / "screen").write_text((tmp / "screen").read_text().split("─" * 40)[1])
         st, body = approve()
         check("照らし: ダイアログの頭が画面の上に切れて罫線が無い → 409 で打たない", st == 409 and not typed(), [st, body, typed()])
+        # 許可待ちが重なった画面 (2.1.341 から写した題)。画面は先の 1 つ、記録は後の 1 つ (別の worktree の同じ相対パス) なので、中身が合っても押さない
+        hint = "\x1b[1Cfrom\x1b[1Cthe\x1b[1Cgeneral-purpose\x1b[1Cagent\x1b[23C\x1b[38;2;153;153;153mctrl+x r to report unwanted prompt · "
+        for name, title, want in (("subagent 2 本の `1 of 2`", "Edit file ·" + hint + "1 of 2\x1b[0m", 409), ("本体が画面・subagent が記録の `1 of 2`", "Edit file\x1b[93C\x1b[38;2;153;153;153m1 of 2\x1b[0m", 409), ("最後の 1 つ `2 of 2`", "Edit file ·" + hint + "2 of 2\x1b[0m", 200)):
+            ask("Edit", {"file_path": "/x/repo/wt-b/a.txt"}, cwd="/x/repo/wt-b")
+            dialog(title, ["a.txt"], [" 1 -a", " 1 +b"])
+            st, body = approve()
+            check(f"照らし: {name} は、中身が記録と合って {want}", st == want and typed() == (["1"] if want == 200 else []), [st, body, typed()])
         ask("mcp__x__y", {"q": "touch a.txt"})
         dialog("Bash command", ["x"], [" touch a.txt"])
         st, body = approve()
