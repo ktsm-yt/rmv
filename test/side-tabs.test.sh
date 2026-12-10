@@ -363,13 +363,39 @@ with sync_playwright() as p:
     check("＋: 表示中の返事のサイドを開く (5 本)", len(branches()) == 5, branches())
     pg.locator("#stabs .add").click(); pg.wait_for_timeout(800)
     check("＋: サイドがある返事では増やさずそこへ移る", len(branches()) == 5 and pg.evaluate("document.querySelector('#stabs .cur')?.textContent").startswith("💬 10:01"))
-    # 条件 9: 6 本目は案内
-    go(pg, "返事 0")
-    check("上限 5 本: ＋ が押せない", pg.evaluate("document.querySelector('#stabs .add').disabled"))
-    check("上限 5 本: 理由と枝の一覧 (× 付き) が出る", pg.evaluate("document.querySelectorAll('#snote button[data-p]').length") == 5 and "5 本まで" in pg.evaluate("document.getElementById('snote').innerText"))
-    pin(pg, "1", "6 本目"); card(pg, "1").locator(".ps").dispatch_event("click"); pg.wait_for_timeout(800)  # 余白のカードは上限の一覧の下になるので、押す動きだけ送る
-    check("上限 5 本: 💬 は理由を出し、カードは残る", "5 本まで" in pg.evaluate("document.getElementById('snote').innerText") and card(pg, "1").count() == 1 and len(branches()) == 5 and "6 本目" not in log())
+    # 上限 5 本。止まった枝は数えない: 5 本のうち 4 本を止まった枝に書き換えて、枝の無い返事を開く (後で元に戻す)
+    FULL = "サイドが上限の5本で新しく開けなかった。下の×で1つ止めると開ける。"
+    def note(want=None):  # 注意書き (文・一覧の数・『閉じる』の数)。出ていなければ None。want = 出る (True)・消える (False) のを 6 秒まで待つ
+        for _ in range(60):
+            if want is None or pg.evaluate("!document.getElementById('snote').hidden") == want: break
+            pg.wait_for_timeout(100)
+        return pg.evaluate("(() => { const n = document.getElementById('snote'); return n.hidden ? null : [n.querySelector('.why').textContent, n.querySelectorAll('button[data-p]').length, n.querySelectorAll('button[data-off]').length]; })()")
+    plus = lambda: pg.locator("#stabs .add").click()
+    def opened(t):  # t の返事のサイドへ切り替わったか (来なければ例外で止めず FAIL として数える)
+        try: pg.wait_for_function(f"document.querySelector('#stabs .cur')?.textContent.startsWith('💬 {t}')", timeout=6000)
+        except Exception: return False
+        return True
+    def to(i): pg.evaluate(f"showIdx(list.findIndex((e) => e.name === '20261129-10{i:02d}00-main{i}.md'))"); pg.wait_for_function(f"document.querySelector('#reply')?.innerText.includes('返事 {i}')", timeout=8000); pg.wait_for_function("sideFor === curName()", timeout=8000); pg.wait_for_timeout(600)
+    def put(text, gone):  # side.json を書き換えて 10:00 の返事へ。前の読み直しの途中の server が古い中身を書き戻すことがあるので、止まった枝の数が画面に出るまで書き直す
+        for _ in range(5):
+            open(f"{state}/side.json", "w").write(text); to(1); to(0)
+            if pg.evaluate(TABS).count("止まった") == gone: return
+    pg.locator("#stabs button[data-n='0']").click()
+    five = open(f"{state}/side.json").read(); st = json.loads(five)
+    for x in st[P][1:]: x.update(state="gone", why="Claude が終わった")
+    put(json.dumps(st), 4); n0 = note(); plus(); ok = opened("10:00")
+    check("上限 例 1: 止まった枝 4 本・動いている枝 1 本なら、注意書きは出ず、＋ で枝が開く。止まった枝のタブは残る", ok and n0 is None and note() is None and len(branches()) == 6 and pg.evaluate(TABS).count("止まった") == 4, (n0, note(), pg.evaluate(TABS)))
+    pg.locator("#stabs .cur .x").click(); pg.wait_for_function(f"!{TABS}.includes('10:00')", timeout=5000)
+    put(five, 0); pin(pg, "1", "6 本目")
+    free = "(() => { const r = document.querySelector('#margin .pin').getBoundingClientRect(); return [0.1, 0.5, 0.9].every((y) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height * y)?.closest('.pin')); })()"  # カードの上・中・下が何にも隠れていない
+    check("上限 例 2: 動いている枝が 5 本でも、返事を開いただけでは注意書きを出さず、上の行のカードが読める。＋ は押せる", note() is None and pg.evaluate(free) and not pg.locator("#stabs .add").is_disabled(), (note(), pg.evaluate(free)))
+    plus(); n1 = note(True); plus(); n2 = note(False); plus(); n3 = note(True); pg.locator("#snote button[data-off]").click(); n4 = note(False)
+    check("上限 例 3: ＋ を押すと開かずに注意書きと 5 本の一覧 (× 付き)。もう一度 ＋ か『閉じる』で消える", n1 == n3 == [FULL, 5, 1] and n2 is n4 is None and len(branches()) == 5, (n1, n2, n3, n4))
+    talk = lambda: card(pg, "1").locator(".ps").click()
+    talk(); n1 = note(True); left = card(pg, "1").count()
     if shots: pg.screenshot(path=f"{shots}/side5.png")
+    pg.locator("#snote button[data-off]").click(); n2 = note(False); talk(); n3 = note(True); to(1); n4 = note(); to(0); n5 = note()
+    check("上限 例 5: 💬 でも同じ注意書きと一覧が出て、カードは残る。『閉じる』か別の返事へ移ると消える", n1 == n3 == [FULL, 5, 1] and n2 is n4 is n5 is None and left == 1 and len(branches()) == 5 and "6 本目" not in log(), (n1, n2, n3, n4, n5, left))
     width(360); pg.locator("#stabs .sl button").first.click(); pg.wait_for_timeout(400)
     t = pg.evaluate(TABS).split("|")
     check("余白 360px で 5 本: 選んでいない札は時刻だけ、メインと ＋ は両端", t[0].startswith("メイン") and t[-1] == "＋" and t[1] == "💬 10:01×" and t[2:-1] == ["10:02×", "10:03×", "10:04×", "10:05×"], t)
@@ -382,6 +408,11 @@ with sync_playwright() as p:
     pg.wait_for_function(f"!{TABS}.includes('10:03')", timeout=5000)
     check("× : 確かめずにその枝だけ止まる (tab を閉じる)", "tab close wS:t4" in log() and len(branches()) == 4, pg.evaluate(TABS))
     check("× の後は ＋ がまた使える", not pg.evaluate("document.querySelector('#stabs .add').disabled"))
+    pg.locator("#stabs button[data-n='0']").click(); plus(); pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬 10:00')", timeout=6000)  # 10:00 を足して 5 本に戻し、枝の無い 10:03 で
+    to(3); plus(); n1 = note(True); n0 = next(x["n"] for x in branches() if x["reply"].startswith("20261129-100000")); pg.locator(f"#snote button[data-n='{n0}']").click()
+    n2 = note(False); left = len(branches()); plus(); ok = opened("10:03")
+    check("上限 例 4: 一覧の × で 1 本止めると注意書きが消え、＋ で枝が開く", ok and n1 == [FULL, 5, 1] and n2 is note() is None and left == 4 and len(branches()) == 5, (n1, n2, note(), left))
+    pg.locator("#stabs .cur .x").click(); pg.wait_for_function(f"!{TABS}.includes('10:03')", timeout=5000)
     # 起動し直した後: 時刻の順に戻り、メインが開いている
     pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function(f"{TABS}.includes('10:01')", timeout=5000)
     check("読み込み直すとタブが時刻の順に戻り、メインが開いている", re.fullmatch(r"メイン\d*\|💬 10:01×\|💬 10:02×\|💬 10:04×\|💬 10:05×\|＋", pg.evaluate(TABS)) is not None and pg.evaluate(CUR) == "0", pg.evaluate(TABS))
@@ -812,7 +843,7 @@ sys.exit(1 if fail else 0)
 PYEOF
 [ $? = 0 ] || FAIL=$((FAIL + 1))
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
-# ---- Rex の会話の ＋: Rex が止まっている時も、枝が 5 本ある時も押せて、理由の 1 行が出る (herdr の会話の ＋ は上のとおり今のまま)。偽の rex はいつも『server が居ない』 ----
+# ---- Rex の会話の ＋: Rex が止まっている時も、枝が 5 本ある時も押せて、理由の 1 行が出る (herdr の会話の ＋ は上の『上限 例 1〜5』)。偽の rex はいつも『server が居ない』 ----
 STATE="$TMP/state3"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
 printf '#!/bin/sh\necho "Error: no Rex server is running at /tmp/rmv-side-test/rex.sock" >&2; exit 4\n' > "$TMP/rex"; chmod +x "$TMP/rex"
 python3 - "$STATE" <<'PY'
@@ -847,8 +878,8 @@ with sync_playwright() as p:
     pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
     pg.goto(base)
     press("Rex の会話: Rex が止まっている時も ＋ を押せて、理由が出る。その後ももう一度押せる", "Rex が動いていない。Rex を開いてから ＋ を押す", "rex-down")
-    json.dump({"11111111-1111-4111-8111-111111111111": [{"n": n, "pane": f"wS:p{n + 1}", "tab": f"wS:t{n + 1}", "socket": None, "sid": None, "state": "gone", "made": "2026-12-10T01:00:00.000Z", "why": "Claude が終わった"} for n in range(1, 6)]}, open(f"{state}/side.json", "w"))
-    press("Rex の会話: 枝が 5 本ある時も ＋ を押せて、理由が出る。その後ももう一度押せる", "枝は全部で 5 本まで。止めてから開く", "rex-limit")
+    json.dump({"11111111-1111-4111-8111-111111111111": [{"n": n, "pane": f"wS:p{n + 1}", "tab": f"wS:t{n + 1}", "socket": None, "sid": None, "state": "failed", "made": "2026-12-10T01:00:00.000Z", "why": "起動に失敗"} for n in range(1, 6)]}, open(f"{state}/side.json", "w"))
+    press("Rex の会話: 枝が 5 本ある時も ＋ を押せて、理由が出る。その後ももう一度押せる", "サイドが上限の5本で新しく開けなかった。下の×で1つ止めると開ける。", "rex-limit")
     b.close()
 sys.exit(1 if fail else 0)
 PYEOF

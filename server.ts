@@ -1144,16 +1144,18 @@ async function skills(cwd: string | null): Promise<Response> {
 // 代償: 枝の中で前からある会話を /resume して続けると、枝の block で書かれた返事は × の後も一覧に出ない
 // ponytail: side-sids.txt は消さずに増える。上限 = 枝の会話 1 つ 37 バイト、Rex の枝は 1 本 43 バイトも足す
 const SIDE = `${STATE}/side.json`, SIDE_SIDS = `${STATE}/side-sids.txt`;
-// 全部の会話で合わせた枝の上限。記録に残っている枝 (止まった・失敗した枝も × で消すまで) を数える。画面はこの値を GET /side の limit で読む。
+// 全部の会話で合わせた枝の上限。数えるのは Claude が動いているか、残りうる枝 (counted)。画面はこの値を GET /side の limit で読む。
 // 5 本の根拠: 動いている claude 10 個で平均 153 MB・最大 465 MB (子は数えていない)、5 本で平均約 0.8 GB。搭載 32 GB (2026-12-02 実測)。
 // 入りきらない札は、選んでいない札を時刻だけにして間を横に送る (ui/redpen.js renderSide)
 const SIDE_LIMIT = 5;
+const SIDE_FULL = `サイドが上限の${SIDE_LIMIT}本で新しく開けなかった。下の×で1つ止めると開ける。`; // 上限で断る時の文。画面 (ui/redpen.js の sideFull) もこの文をそのまま出す
 const SIDE_BOOT_MS = 30_000; // 起こしてから Claude が立ち上がるまで待つ長さ
 const SIDE_CMD = CONFIG.sideCommand ?? "claude --resume {session} --fork-session"; // {session} = 親の session_id (UUID の形を確かめてから入れる)
 // reply・replyTs = 聞いている本筋の返事の行 (/history の name) とその時刻。枝を起こす時に書き、後で変えない (無い枝 = この版より前に起こした枝。💬 の振り分けに使わない)。
+// alive = 止まった扱い (gone) だが、端末では別の会話の Claude が動いたまま (枝の中で /clear・/resume した)。× で閉じるまで上限に数える
 // queue = 起動を待って送る文。wait = まだ / sending = 打っている途中か、届いたか分からない (自動では送り直さない。画面の『もう一度送る』で wait に戻す)
 type Queued = { id: string; text: string; state: "wait" | "sending"; why?: string; typed?: true }; // typed = 本文は打てて Enter だけ落ちた (欄に本文が残っている)
-type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true; reply?: string; replyTs?: string; queue?: Queued[]; rex?: RexBranch };
+type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true; alive?: true; reply?: string; replyTs?: string; queue?: Queued[]; rex?: RexBranch };
 // Rex の枝の場所。session・block が null = 起こしている途中か、作る命令の返事が無かった (rexSideFind が名札で探す)
 type RexBranch = { server: string | null; session: string | null; block: string | null };
 type Side = Record<string, Branch[]>;
@@ -1241,6 +1243,9 @@ async function warmRex(want: (b: Branch, parent: string) => boolean) {
   await Promise.all(bs.map((b) => { const r = rexRef(b); return r ? rexNow(r, 0) : rexSideFind(b.rex!.server, rexLabel(b), true); }));
 }
 const watched = (b: Branch) => b.state !== "failed" && b.state !== "gone"; // reconcileBranch が照らす枝
+// 上限に数える枝。止まった枝 (gone) は、見張りもプロセスも残らないので数えない (alive だけは Claude が動いたまま)。gone から動いている枝に戻る道は無い。
+// 失敗した枝 (failed) は数える: 起動が 30 秒を過ぎて tab を閉じる時に閉じ損ねると、後から Claude が立ち上がって残りうる (閉じ損ねたかは記録していない)
+const counted = (s: Side) => Object.entries(s).flatMap(([parent, bs]) => bs.filter((b) => b.state !== "gone" || b.alive).map((b) => ({ parent, b })));
 // 枝を止めて場所を閉じる。exit = Claude が入力待ちなら /exit を打ってよい。閉じられなければ投げる
 async function stopBranch(b: Branch, exit: boolean) {
   if (!b.rex) return sideStop(b.pane, b.tab, b.term ?? null, b.socket, exit);
@@ -1249,7 +1254,7 @@ async function stopBranch(b: Branch, exit: boolean) {
   await rexSideStop(r, b.rex.session ?? "", exit ? b.sid : null);
   await addSideMarks([r.block]); // 起こした時に足せていなければここで (この後 side.json から消える)
 }
-const markGone = (b: Branch, now: { gone: string; mine: boolean }) => Object.assign(b, { state: "gone", why: now.gone }, now.mine ? {} : { lost: true });
+const markGone = (b: Branch, now: { gone: string; mine: boolean }) => Object.assign(b, { state: "gone", why: now.gone }, now.mine ? { alive: true } : { lost: true });
 // 1 本を herdr か Rex と照らして状態を直す。false = 記録から外す (stopping の片付けが済んだ)
 async function reconcileBranch(b: Branch, s: Side): Promise<boolean> {
   if (!watched(b)) return true;
@@ -1370,7 +1375,7 @@ async function sideParent(name: unknown) {
   for (const x of items) if (x.sid && !x.side && !names.has(x.sid)) names.set(x.sid, label(x));
   return { sid, pane, rex, sock: herdrSockOf(meta), live: e.live, row: e, items, names };
 }
-// GET /side?name=<本筋の行>: その親の枝 (返事つき)・上限・全部の枝の一覧・親が herdr で動いているか (herdr)・親が Rex の会話か (rex)
+// GET /side?name=<本筋の行>: その親の枝 (返事つき)・上限・上限に数える枝の一覧 (全部の会話)・親が herdr で動いているか (herdr)・親が Rex の会話か (rex)
 async function sideGet(name: string | null): Promise<Response> {
   const p = await sideParent(name);
   const herdr = p?.pane ? await herdrRun(["status", "server", "--json"], p.sock).then((r) => r.code === 0 && JSON.parse(r.out || "{}")?.running === true).catch(() => false) : false;
@@ -1385,7 +1390,7 @@ async function sideGet(name: string | null): Promise<Response> {
       const queue = (b.queue ?? []).map((q) => ({ id: q.id, text: q.text.slice(0, 2000), state: q.state, why: q.why ?? null }));
       return { n: b.n, state: b.state, why: b.why ?? null, sid: b.sid, reply: b.reply ?? null, replyTs: b.replyTs ?? null, made: b.made, replyHead: p!.items.find((x) => x.name === b.reply)?.head ?? "", queue, msgs };
     }));
-    const all = Object.entries(s).flatMap(([parent, bs]) => bs.map((b) => ({ parent, parentName: p?.names.get(parent) ?? parent.slice(0, 8), n: b.n, state: b.state, ts: b.replyTs ?? b.made })));
+    const all = counted(s).map(({ parent, b }) => ({ parent, parentName: p?.names.get(parent) ?? parent.slice(0, 8), n: b.n, state: b.state, ts: b.replyTs ?? b.made }));
     // canOpen = 表示中の行から新しく枝を起こせる (herdr か Rex の本筋で、今の会話の確定した返事)。Rex は動いているかを見ない: 押した時に sideAsk が理由を返す
     return Response.json({ parent: p?.sid ?? null, herdr, rex: !!p?.rex, canOpen: !!p && (herdr || !!p.rex) && canAsk(p), limit: SIDE_LIMIT, branches: branches.sort((a, b) => a.n - b.n), all }, { headers: { "cache-control": "no-store" } });
   });
@@ -1406,14 +1411,17 @@ async function sideAsk(req: Request): Promise<Response> {
   if (text === null) return new Response("text must be 1..100000 chars", { status: 400 });
   const p = await sideParent(body.name);
   if (!p) return new Response("herdr か Rex で動いている本筋の会話でない", { status: 409 });
+  // 上限に届いている時は、断る前に全部の枝を照らす (最後に照らした後に止まった枝を数えたまま、空きがあるのに断らない)
+  const full = counted(await readSide()).length >= SIDE_LIMIT;
   // Rex には列に入る前に聞いておく (固まっていると 2 秒かかる)
-  const [from] = await Promise.all([p.rex && canAsk(p) ? rexSideCwd(p.rex, p.sid) : null, warmRex((b, parent) => parent === p.sid && b.reply === p.row.name)]);
+  const [from] = await Promise.all([p.rex && canAsk(p) ? rexSideCwd(p.rex, p.sid) : null, warmRex((b, parent) => watched(b) && (full || (parent === p.sid && b.reply === p.row.name)))]);
   return withSide(async (s) => {
+    if (full) await reconcileSide(s);
     const mine = (s[p.sid] ??= []);
     let b = mine.find((x) => x.reply === p.row.name && (x.state === "starting" || x.state === "live")) ?? (canAsk(p) ? undefined : mine.find((x) => x.reply === p.row.name));
     if (!b) {
       if (!canAsk(p)) return new Response("herdr か Rex で動いている本筋の会話の返事でない", { status: 409 });
-      if (Object.values(s).flat().length >= SIDE_LIMIT) return new Response(`枝は全部で ${SIDE_LIMIT} 本まで。止めてから開く`, { status: 409 });
+      if (counted(s).length >= SIDE_LIMIT) return new Response(SIDE_FULL, { status: 409, headers: { "x-rmv-side-limit": String(SIDE_LIMIT) } }); // 画面はこのヘッダで、ほかの理由と見分けて一覧を添える
       if (from && "why" in from) return new Response(from.why, { status: 409 }); // 番号を取る前に。herdr へ代わりに開かない
       const st = from ? null : await herdrRun(["status", "server", "--json"], p.sock).catch(() => null);
       if (!from && (st?.code !== 0 || JSON.parse(st.out || "{}")?.running !== true)) return new Response("herdr server が動いていない", { status: 409 }); // 番号を取る前に
