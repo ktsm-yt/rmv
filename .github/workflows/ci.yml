@@ -23,10 +23,11 @@ on:
 permissions:
   contents: read
 
-# 古い回を取り消すのは PR だけ。push と夜は回ごとに別の group にして、取り消しも待ちの置き換えも起こさない
+# 古い回を取り消すのは PR の 1 試行目 (新しい push) だけ。流し直し (rerun-unacquired.yml と手) は、新しい回を取り消さず後ろに並ぶ。
+# push と夜は回ごとに別の group にして、取り消しも待ちの置き換えも起こさない
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 jobs:
   test:
