@@ -1,6 +1,6 @@
 # rmv の外から使われている面 (作り替えで壊してはいけない約束)
 
-基点: 444395d (2026-12-01 の main)。行番号はこの時点。
+基点: 444395d (2026-12-01 の main)。場所は行番号でなく `ファイル 名前` で指す (名前は今のコードにある物)。行番号が残るのは `docs/dev-notes.md:N` のような md の行だけで、基点の時点の行。
 
 作り替え (方向 B) の前に、rmv の外の相手が頼っている形を並べる。直す案はここでは書かず、5. の気づきに残す。
 
@@ -25,15 +25,15 @@
 
 | 守り | 中身 | 出どころ |
 |---|---|---|
-| 待ち受け | `127.0.0.1` だけ、port は `RMV_PORT` (既定 4310) | server.ts:1090-1091, core.ts:125 |
-| Host の照合 | Host が `HOSTS` (= `ORIGINS` の host 部) に無ければ全部の口で 403 `forbidden host` (DNS rebinding 対策) | server.ts:1095, core.ts:128 |
-| `ORIGINS` | `http://127.0.0.1:<port>` `http://localhost:<port>` と `RMV_ORIGINS` (カンマ区切り、中継の origin) | core.ts:127 |
-| `EXT_ORIGINS` | `RMV_EXT_ORIGINS` (カンマ区切り)。`/ext/*` だけに効く。`ORIGINS` にも `HOSTS` にも混ぜない。未設定なら `/ext/*` は全部 403 | core.ts:131 |
-| `isLocalRequest` | 守りではない。`/send` で端末タブへ切り替えるか (`focus`) を決めるだけ (Host が 127.0.0.1 / localhost で `x-forwarded-*` が無い) | core.ts:134-137, server.ts:495 |
-| 起動し直しの間 | 終了を決めた後の POST は 503 `restarting` | server.ts:1079-1087 |
-| CORS | `/ext/*` だけ、許可した origin にだけ `access-control-allow-origin` を返す。他の口は付けない (Web ページから応答を読めない) | server.ts:1118-1125 |
+| 待ち受け | `127.0.0.1` だけ、port は `RMV_PORT` (既定 4310) | server.ts の `Bun.serve` の `hostname`, core.ts `PORT` |
+| Host の照合 | Host が `HOSTS` (= `ORIGINS` の host 部) に無ければ全部の口で 403 `forbidden host` (DNS rebinding 対策) | server.ts の fetch の頭の `HOSTS.has`, core.ts `HOSTS` |
+| `ORIGINS` | `http://127.0.0.1:<port>` `http://localhost:<port>` と `RMV_ORIGINS` (カンマ区切り、中継の origin) | core.ts `ORIGINS` |
+| `EXT_ORIGINS` | `RMV_EXT_ORIGINS` (カンマ区切り)。`/ext/*` だけに効く。`ORIGINS` にも `HOSTS` にも混ぜない。未設定なら `/ext/*` は全部 403 | core.ts `EXT_ORIGINS` |
+| `isLocalRequest` | 守りではない。`/send` で端末タブへ切り替えるか (`focus`) を決めるだけ (Host が 127.0.0.1 / localhost で `x-forwarded-*` が無い) | core.ts `isLocalRequest`, server.ts `send` の中の `focus` |
+| 起動し直しの間 | 終了を決めた後の POST は 503 `restarting` | server.ts `leaving`・`countPosts` |
+| CORS | `/ext/*` だけ、許可した origin にだけ `access-control-allow-origin` を返す。他の口は付けない (Web ページから応答を読めない) | server.ts `/ext/` の受け口の中の `cors` |
 
-表の行 = fetch の中の `pathname` の比較 1 行ずつ (31 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 30 種)。30 は段 1 (item 209)、31 は item 281 で足した口で、出どころの行はそれぞれ足した後の server.ts。14 の行は item 281 で直した値。ほかの 1〜29 の行は 30 を足す前の値。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
+表の行 = fetch の中の `pathname` の比較 1 行ずつ (31 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 30 種)。30 は段 1 (item 209)、31 は item 281 で足した口。出どころは、受け口の道 (server.ts の fetch の中で比べる字) と、そこから呼ぶ関数の名前。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
 
 受け口の振り分けは server.ts の fetch の中だけ (core.ts・peer-*.ts・terminal.ts・screen.ts に `pathname` `req.url` は 0 件。`Bun.serve` は server.ts に 1 つ)。
 
@@ -41,74 +41,74 @@
 
 | # | path | method | 何をする | 使い手 | 守り (Host の他) | 試験 | 出どころ |
 |---|---|---|---|---|---|---|---|
-| 1 | `/` | 指定なし | index.html を返す (`no-store`) | 画面・float・rmp の拡張機能 (iframe、`?s=<session>` か `?repo=<フォルダ名>` を付ける) | なし | あり | server.ts:1096 |
-| 2 | `/favicon.png` | 指定なし | アイコン | 画面 | なし | あり | server.ts:1097 |
-| 3 | `/font/mono` | 指定なし | 等幅フォント (`RMV_MONO_FONT`)。無ければ 404 | 画面 (`@font-face`) | なし | あり | server.ts:1098 |
-| 4 | `/fragment` | 指定なし | state/latest.html の本文 (末尾の `話題:` を除く)、`last-modified` 付き | 画面 | なし | あり | server.ts:1102 |
-| 5 | `/history` | 指定なし | 一覧の JSON。`?repo=` で絞る。要求ヘッダ `x-rmv-notices` がある時だけ知らせの行を足す。応答ヘッダ `x-rmv-live` (`ok`/`unknown`)・`x-rmv-page` (画面の版 = index.html と ui/ 直下の部品の更新時刻の最大。在るファイルだけ比べる) | 画面 (2 秒ごと) | なし | あり | server.ts:1107, history() server.ts:202 |
-| 6 | `/sessions` | 指定なし | 稼働中の本体の会話を session ごとに 1 行 `{sid, session, name, cwd, label, head, title, status, ts, live, deliverable}`。`prompt` は出さない。応答ヘッダ `x-rmv-live` | rmp の受信箱・rmp の拡張機能 (サイドパネルが `session` を `?s=` に使う)・repo 外の自動の利用者 | なし (CORS なし) | あり | server.ts:1112, sessions() server.ts:247 |
-| 7 | `/ext/*` | OPTIONS | 事前確認に 204 (`allow-methods: POST`) | rmp の拡張機能 | Origin が `EXT_ORIGINS` | あり | server.ts:1114-1119 |
-| 8 | `/ext/deliver` | POST | 本文 `{sid, ticket}` だけ。端末へ `/rmp <ticket>` + Enter を打つ。200 `{ok, via}` (`via` = `herdr`/`orca`/`rex`)。他の `/ext/*`・他の method は 404 | rmp の拡張機能 (`{}` を送って 400 が返るかで opt-in を探る) | Origin が `EXT_ORIGINS`。本文のキーは sid・ticket だけ | あり | server.ts:1120, extDeliver() server.ts:602 |
-| 9 | `/peer/<name>/reply` | POST | 汎用の口の相手の返事を state/history に書く | 汎用の口の相手 | 合言葉 (`x-rmv-token` = `tokenEnv` の値)。Origin は見ない (中継越しも受ける) | あり | server.ts:1128-1129, peerReply() peer-generic.ts:54 |
-| 10 | `/send` | POST | 本文・画像を送る (端末 / Codex / Bot / 窓口役の仮の行 / 汎用の口の相手) | 画面 (赤ペン・チャット欄・数字キー・サイドの『Hand off Main』) | Origin。`name` は `NAME`、画像は state/paste/ の名前だけ | あり | server.ts:1130, send() server.ts:488 |
-| 11 | `/notice/seen` | POST | 知らせを開いた印を state/notice-seen.json に残す | 画面 | Origin | あり | server.ts:1133, noticeSeenPost() peer-orca-bot.ts:162 |
-| 12 | `/dbg` | POST | 幅の値を state/dbg.jsonl に 1 行 (`#dbg` 付きで開いた時) | 画面 | Origin、4000 字まで | なし | server.ts:1134, dbg() server.ts:478 |
-| 13 | `/switch` | POST | `/model <v>` か `/effort <v>` を打つ | 画面 (送信欄のプルダウン) | Origin、値の正規表現 | あり | server.ts:1135, switchTo() server.ts:661 |
-| 14 | `/approve` | POST | 許可待ちの端末へ `1` だけ送る (`{session, id}` の id 照合)。Orca の作業役 (`structworker_`) には何も打たず 409 | 画面 (許可ボタン・`y`) | Origin | あり | server.ts:1339, approve() server.ts:794 |
-| 15 | `/paste` | POST | 貼った画像・動画・PDF を state/paste/ に置き、`{path}` を返す | 画面 | Origin、型 7 種、120 MB まで | あり | server.ts:1137, paste() server.ts:451 |
-| 16 | `/open` | POST | Mac でファイルを開く / Finder に出す (`{p, reveal}`) | 画面 | Origin、置き場 (`FILE_ROOTS`)、実行されうる物はエディタで開く | あり | server.ts:1138, open() server.ts:300 |
-| 17 | `/new` | POST | herdr の pane で新しい Claude を起こす (`{cwd, near}`) | 画面 (＋) | Origin、cwd は worktree 一覧にある物だけ | あり | server.ts:1139, newSession() server.ts:324 |
+| 1 | `/` | 指定なし | index.html を返す (`no-store`) | 画面・float・rmp の拡張機能 (iframe、`?s=<session>` か `?repo=<フォルダ名>` を付ける) | なし | あり | server.ts `/` |
+| 2 | `/favicon.png` | 指定なし | アイコン | 画面 | なし | あり | server.ts `/favicon.png` |
+| 3 | `/font/mono` | 指定なし | 等幅フォント (`RMV_MONO_FONT`)。無ければ 404 | 画面 (`@font-face`) | なし | あり | server.ts `/font/mono` |
+| 4 | `/fragment` | 指定なし | state/latest.html の本文 (末尾の `話題:` を除く)、`last-modified` 付き | 画面 | なし | あり | server.ts `/fragment` |
+| 5 | `/history` | 指定なし | 一覧の JSON。`?repo=` で絞る。要求ヘッダ `x-rmv-notices` がある時だけ知らせの行を足す。応答ヘッダ `x-rmv-live` (`ok`/`unknown`)・`x-rmv-page` (画面の版 = index.html と ui/ 直下の部品の更新時刻の最大。在るファイルだけ比べる) | 画面 (2 秒ごと) | なし | あり | server.ts `/history`・`history` |
+| 6 | `/sessions` | 指定なし | 稼働中の本体の会話を session ごとに 1 行 `{sid, session, name, cwd, label, head, title, status, ts, live, deliverable}`。`prompt` は出さない。応答ヘッダ `x-rmv-live` | rmp の受信箱・rmp の拡張機能 (サイドパネルが `session` を `?s=` に使う)・repo 外の自動の利用者 | なし (CORS なし) | あり | server.ts `/sessions`・`sessions` |
+| 7 | `/ext/*` | OPTIONS | 事前確認に 204 (`allow-methods: POST`) | rmp の拡張機能 | Origin が `EXT_ORIGINS` | あり | server.ts `/ext/` の受け口の中の `"OPTIONS"` |
+| 8 | `/ext/deliver` | POST | 本文 `{sid, ticket}` だけ。端末へ `/rmp <ticket>` + Enter を打つ。200 `{ok, via}` (`via` = `herdr`/`orca`/`rex`)。他の `/ext/*`・他の method は 404 | rmp の拡張機能 (`{}` を送って 400 が返るかで opt-in を探る) | Origin が `EXT_ORIGINS`。本文のキーは sid・ticket だけ | あり | server.ts `/ext/deliver`・`extDeliver` |
+| 9 | `/peer/<name>/reply` | POST | 汎用の口の相手の返事を state/history に書く | 汎用の口の相手 | 合言葉 (`x-rmv-token` = `tokenEnv` の値)。Origin は見ない (中継越しも受ける) | あり | server.ts の fetch の中の `peerReply(req, peer[1])`, peer-generic.ts `peerReply` |
+| 10 | `/send` | POST | 本文・画像を送る (端末 / Codex / Bot / 窓口役の仮の行 / 汎用の口の相手) | 画面 (赤ペン・チャット欄・数字キー・サイドの『Hand off Main』) | Origin。`name` は `NAME`、画像は state/paste/ の名前だけ | あり | server.ts `/send`・`send` |
+| 11 | `/notice/seen` | POST | 知らせを開いた印を state/notice-seen.json に残す | 画面 | Origin | あり | server.ts `/notice/seen`, peer-orca-bot.ts `noticeSeenPost` |
+| 12 | `/dbg` | POST | 幅の値を state/dbg.jsonl に 1 行 (`#dbg` 付きで開いた時) | 画面 | Origin、4000 字まで | なし | server.ts `/dbg`・`dbg` |
+| 13 | `/switch` | POST | `/model <v>` か `/effort <v>` を打つ | 画面 (送信欄のプルダウン) | Origin、値の正規表現 | あり | server.ts `/switch`・`switchTo` |
+| 14 | `/approve` | POST | 許可待ちの端末へ `1` だけ送る (`{session, id}` の id 照合)。Orca の作業役 (`structworker_`) には何も打たず 409 | 画面 (許可ボタン・`y`) | Origin | あり | server.ts `/approve`・`approve` |
+| 15 | `/paste` | POST | 貼った画像・動画・PDF を state/paste/ に置き、`{path}` を返す | 画面 | Origin、型 7 種、120 MB まで | あり | server.ts `/paste`・`paste` |
+| 16 | `/open` | POST | Mac でファイルを開く / Finder に出す (`{p, reveal}`) | 画面 | Origin、置き場 (`FILE_ROOTS`)、実行されうる物はエディタで開く | あり | server.ts `/open`・`open` |
+| 17 | `/new` | POST | herdr の pane で新しい Claude を起こす (`{cwd, near}`) | 画面 (＋) | Origin、cwd は worktree 一覧にある物だけ | あり | server.ts `/new`・`newSession` |
 | 18 | `/side` | 指定なし | `?name=` の親の枝の一覧・上限・`herdr` (親が herdr の会話で、herdr が動いている)・`rex` (親が Rex の会話)。親が居ない時はどちらも false | 画面 | `name` は `NAME` | あり | server.ts `/side`・`sideGet` |
-| 19 | `/side/open` | POST | 枝を 1 本起こす | 画面 | Origin | あり | server.ts:1141, sideOpen() server.ts:1014 |
-| 20 | `/side/send` | POST | 枝の pane へ送る。体は `{parent, n, made?, text}` で、made が枝と違えば 409 | 画面 | Origin | あり | server.ts:1403, sideSend() server.ts:1268 |
-| 21 | `/side/close` | POST | 枝を止める | 画面 | Origin | あり | server.ts:1143, sideClose() server.ts:1059 |
-| 22 | `/worktrees` | 指定なし | 新規の候補フォルダ。応答ヘッダ `x-rmv-fixed` | 画面 | なし | あり | server.ts:1144, worktrees() peer-orca-term.ts:26 |
-| 23 | `/speak` | POST | 読み上げの WAV (Gemini か VOICEVOX) | 画面 | Origin、4000 字まで | あり | server.ts:1145, speak() server.ts:781 |
-| 24 | `/media` | 指定なし | `?name=` の会話で使った画像・PDF `[{p, t}]` (60 件まで) | 画面 | `name` は `NAME` | あり | server.ts:1146, media() server.ts:347 |
-| 25 | `/now` | 指定なし | `?name=` の会話の `{model, effort, ctx}` | 画面 | `name` は `NAME` | あり | server.ts:1147, now() server.ts:391 |
-| 26 | `/skills` | 指定なし | `?cwd=` の `/` 補完の候補 | 画面 | なし | なし | server.ts:1148, skills() server.ts:853 |
-| 27 | `/keys` | 指定なし | 数字キーの上書き (config.json の `keys` があればそれだけ、無ければ state/keys.json、どちらも無ければ `{}`) | 画面 | なし | あり | server.ts:1151 |
-| 28 | `/file` | 指定なし | `?p=<絶対パス>` のファイルを返す。html・htm・svg は `content-security-policy: sandbox allow-scripts` | 画面 (返事の中のリンク)・rmp の受信箱 (`127.0.0.1:4310/file?p=` の URL をファイルとして扱う) | 置き場 (`FILE_ROOTS`) と拡張子 (`FILE_EXT`)、`..` 不可 | あり | server.ts:1152, file() server.ts:274 |
-| 29 | `/history/<name>` | 指定なし (Codex の pane の行だけ GET) | 1 件の本文。`<name>` の形で分かれる: `codex-pane-…` / 知らせ (`botitem-…`) / 窓口役の仮の行 (`mainbot-…`) / `asking-<session>.md` (依頼文) / 普通の .md | 画面 | `name` は `NAME` (`^[\w.-]+\.md$`) | あり | server.ts:1153-1166 |
-| 30 | `/ui/<名前>` | 指定なし | 画面の部品。ui/ 直下で名前が `^[a-z0-9-]+\.(css\|js\|mjs)$` に合い、ui/ の一覧に同じ字の普通のファイルとして在る物だけ返す (`no-store`、.css は `text/css`、.js・.mjs は `text/javascript`)。ほかの名前・無いファイル・ui/ の外・ui/ の中の symlink (先を辿らない)・大文字小文字だけ違う名前は 404 | 画面 | 名前の形 (`/` と `..` を含められない) と ui/ の一覧との完全一致 | あり (test/ui-parts.test.sh) | server.ts:1105-1112, UI_PART server.ts:1081, pageVersion() server.ts:1084 |
-| 31 | `/approve-worker` | POST | Orca の作業役の許可 1 件を `orca orchestration approve --dispatch <id> --prompt <approvalId> --from run:<runId>` で通す (`{session, dispatchId, approvalId}`)。打つ前に worker-list と inbox を取り直して照らし、外れたら何も打たない (読めない 503 / 仕事・許可が合わない・答え済み・人しか押せない 409)。Orca の断りは 409・502、時間切れは 504 | 画面 (作業役の行の『Bot許可』ボタン。`y` は効かない) | Origin、session・dispatchId・approvalId の正規表現 | あり | server.ts:1340, approveWorkerReq() server.ts:823, approveWorker() peer-orca-term.ts:272 |
+| 19 | `/side/open` | POST | 枝を 1 本起こす | 画面 | Origin | あり | server.ts `/side/open`・`sideAsk` |
+| 20 | `/side/send` | POST | 枝の pane へ送る。体は `{parent, n, made?, text}` で、made が枝と違えば 409 | 画面 | Origin | あり | server.ts `/side/send`・`sideSend` |
+| 21 | `/side/close` | POST | 枝を止める | 画面 | Origin | あり | server.ts `/side/close`・`sideClose` |
+| 22 | `/worktrees` | 指定なし | 新規の候補フォルダ。応答ヘッダ `x-rmv-fixed` | 画面 | なし | あり | server.ts `/worktrees`, peer-orca-term.ts `worktrees` |
+| 23 | `/speak` | POST | 読み上げの WAV (Gemini か VOICEVOX) | 画面 | Origin、4000 字まで | あり | server.ts `/speak`・`speak` |
+| 24 | `/media` | 指定なし | `?name=` の会話で使った画像・PDF `[{p, t}]` (60 件まで) | 画面 | `name` は `NAME` | あり | server.ts `/media`・`media` |
+| 25 | `/now` | 指定なし | `?name=` の会話の `{model, effort, ctx}` | 画面 | `name` は `NAME` | あり | server.ts `/now`・`now` |
+| 26 | `/skills` | 指定なし | `?cwd=` の `/` 補完の候補 | 画面 | なし | なし | server.ts `/skills`・`skills` |
+| 27 | `/keys` | 指定なし | 数字キーの上書き (config.json の `keys` があればそれだけ、無ければ state/keys.json、どちらも無ければ `{}`) | 画面 | なし | あり | server.ts `/keys` |
+| 28 | `/file` | 指定なし | `?p=<絶対パス>` のファイルを返す。html・htm・svg は `content-security-policy: sandbox allow-scripts` | 画面 (返事の中のリンク)・rmp の受信箱 (`127.0.0.1:4310/file?p=` の URL をファイルとして扱う) | 置き場 (`FILE_ROOTS`) と拡張子 (`FILE_EXT`)、`..` 不可 | あり | server.ts `/file`・`file` |
+| 29 | `/history/<name>` | 指定なし (Codex の pane の行だけ GET) | 1 件の本文。`<name>` の形で分かれる: `codex-pane-…` / 知らせ (`botitem-…`) / 窓口役の仮の行 (`mainbot-…`) / `asking-<session>.md` (依頼文) / 普通の .md | 画面 | `name` は `NAME` (`^[\w.-]+\.md$`) | あり | server.ts の fetch の中の `NAME.test(m[1])` から下の、形で分ける所 |
+| 30 | `/ui/<名前>` | 指定なし | 画面の部品。ui/ 直下で名前が `^[a-z0-9-]+\.(css\|js\|mjs)$` に合い、ui/ の一覧に同じ字の普通のファイルとして在る物だけ返す (`no-store`、.css は `text/css`、.js・.mjs は `text/javascript`)。ほかの名前・無いファイル・ui/ の外・ui/ の中の symlink (先を辿らない)・大文字小文字だけ違う名前は 404 | 画面 | 名前の形 (`/` と `..` を含められない) と ui/ の一覧との完全一致 | あり (test/ui-parts.test.sh) | server.ts `UI_PART`・`listedFile`・`pageVersion` |
+| 31 | `/approve-worker` | POST | Orca の作業役の許可 1 件を `orca orchestration approve --dispatch <id> --prompt <approvalId> --from run:<runId>` で通す (`{session, dispatchId, approvalId}`)。打つ前に worker-list と inbox を取り直して照らし、外れたら何も打たない (読めない 503 / 仕事・許可が合わない・答え済み・人しか押せない 409)。Orca の断りは 409・502、時間切れは 504 | 画面 (作業役の行の『Bot許可』ボタン。`y` は効かない) | Origin、session・dispatchId・approvalId の正規表現 | あり | server.ts `/approve-worker`・`approveWorkerReq`, peer-orca-term.ts `approveWorker` |
 
-`/history` の 1 行の項目。動いている rmv の応答 (1 回の見本、311 行、Codex の行と知らせの行は 0 件) に出た物: `name codex bot prompt ts cwd label repo head end topic askFrom next sid side terminal live session perm agent title status lastOutputAt bg asking can peer delivery`。コードで足される物: Codex の pane の行の `codexPane` `replyTurn` (server.ts:221)、窓口役の仮の行の `mainbotSlot` (peer-orca-bot.ts:301)、知らせの行の `notice: {kind, number, seen, session}` (`x-rmv-notices` 付きの時だけ、peer-orca-bot.ts:145)。行の名前の形は 6 種 (返事の .md・`asking-…`・`codex-pane-…`・`botperm-<session>.md` (Bot の許可待ち、server.ts:209)・`mainbot-…`・`botitem-…`)。dev-notes は『`codex` `codexPane` `bot` `terminal` の欄は消さない (古い画面や他の道具が読む)』と書いている。
+`/history` の 1 行の項目。動いている rmv の応答 (1 回の見本、311 行、Codex の行と知らせの行は 0 件) に出た物: `name codex bot prompt ts cwd label repo head end topic askFrom next sid side terminal live session perm agent title status lastOutputAt bg asking can peer delivery`。コードで足される物: Codex の pane の行の `codexPane` `replyTurn` (server.ts `history` の中の `livePanes`)、窓口役の仮の行の `mainbotSlot` (peer-orca-bot.ts `mainBotSlots`)、知らせの行の `notice: {kind, number, seen, session}` (`x-rmv-notices` 付きの時だけ、peer-orca-bot.ts `noticeRows`)。行の名前の形は 6 種 (返事の .md・`asking-…`・`codex-pane-…`・`botperm-<session>.md` (Bot の許可待ち、server.ts `history` の中の `botAlerts`)・`mainbot-…`・`botitem-…`)。dev-notes は『`codex` `codexPane` `bot` `terminal` の欄は消さない (古い画面や他の道具が読む)』と書いている。
 
 `/ext/deliver` の 409 の本文の頭 (rmp の拡張機能がこの語で分ける): `stale` / `permission pending` / `draft` / `unverified` / それ以外 (`session not live` 等)。他に 400・403・404 (`unknown session`)・499 (`aborted`)・502・504。README の『端末へ合図を送る』節が約束している。
 
 ## 2. state/ の下のファイル
 
-置き場は `RMV_STATE_DIR`、無ければ `<rmv の置き場>/state` (core.ts:6)。hooks も同じ式で、自分のファイルの 1 つ上の `state` を使う (stop-to-fragment.py:26 ほか)。
+置き場は `RMV_STATE_DIR`、無ければ `<rmv の置き場>/state` (core.ts `STATE`)。hooks も同じ式で、自分のファイルの 1 つ上の `state` を使う (stop-to-fragment.py `STATE` ほか)。
 
 | 置き場 | 形 | 書く | 読む (中) | 読む (外) | 出どころ |
 |---|---|---|---|---|---|
-| `history/<name>.md` | 返事の markdown そのまま。名前: 本体 `<YYYYMMDDTHHMMSSmmm>-<sid 先頭 8>.md`、Bot は末尾 `-bot.md`、Codex は `<時刻 μs>-<sid>-<uuid>.md`、汎用の口は `<時刻>-peer.<name>.<id>-bot.md` | stop-to-fragment.py (Stop・SubagentStop)・codex-stop.py・`/peer/<name>/reply` | `/history` `/history/<name>` `/media` | foyer の runner (meta の `name` から本文を読む) | stop-to-fragment.py:326-327,365-373, codex-stop.py:49-56, peer-generic.ts:65-72 |
-| `history/<name>.json` | meta。本体 `{cwd, session_id, ts, name, terminal, herdr_pane, herdr_socket, herdr_label, herdr_tab}` + `prompt` `session_title` / subagent は `agent: {type, id}` / Bot は `orca_bot: {id, name, chat, home}` / Codex は `agent_kind: "codex"` で terminal 等は null / 汎用の口は `{ts, peer: {name, chat, id}}` だけ | 同上 | 同上 | foyer の runner (`herdr_pane` と `prompt` が一致し、送った後に書かれた物を探す) | stop-to-fragment.py:340-363, codex-stop.py:50-52, peer-generic.ts:71 |
-| (history の数) | 本体 200 件、Bot (`-bot.md`) は 100 件 + Bot ごとに新しい 5 件 | stop-to-fragment.py の prune | | | stop-to-fragment.py:28-30 |
-| `latest.html` | 最後の本体の返事の markdown | stop-to-fragment.py (Stop のみ) | `/fragment` | 見つからない | stop-to-fragment.py:376, core.ts:7 |
-| `latest.json` | 最後の本体の返事の meta (history の .json と同じ) | stop-to-fragment.py (Stop のみ) | 無し (*.ts・index.html とも) | 見つからない | stop-to-fragment.py:377 |
-| `perm/<key>.json` | 許可待ちの間だけ `{id, tool, detail, ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id}` (+ Bot は `orca_bot`) | perm-state.py (PermissionRequest で置き、他の出来事で消す) | `/history` `/approve` `/ext/deliver` | foyer の runner (`herdr_pane` とファイルの更新時刻) | perm-state.py:28,56-80, core.ts:10-16 |
-| `perm-notify` | 1 行目 = シェルのコマンド。許可待ちの文面を標準入力に渡す | 利用者 | perm-state.py | foyer の runner (1 行目を同じ送り口に使う) | perm-state.py:128-152 |
-| `prompt/<key>.json` | 依頼 `{prompt, ts, session_id, …}` / 起動直後 `{prompt: "", waiting: true, ts, session_id, cwd, terminal, herdr_pane, herdr_socket}` | prompt-state.py・session-wait.py (置く)、stop-to-fragment.py (消す) | `/history` (返事待ち・仮の行) `/history/asking-…` `/now` | 見つからない | prompt-state.py:23, session-wait.py:23, stop-to-fragment.py:348, core.ts:18-35 |
-| `bg/<key>.json` | `{tasks: [{id, type, description}], ts, session_id}` | stop-to-fragment.py (Stop の `background_tasks`) | `/history` の `bg` | 見つからない | stop-to-fragment.py:269-290, core.ts:21-27 |
-| `ctx/<sid>.json` | `{size}` (Claude Code の context の窓の大きさ) | statusline (rmv の中に書き手は無い) | `/now` | | server.ts:434-436 |
-| `paste/<ms>-<8 桁>.<ext>` | 貼った画像・動画・PDF | `/paste` | `/send` (`images`)・`/media` | | server.ts:457,499 |
-| `paste/<sid>.txt` | 貼った物のパス (1 行 1 つ、増えるだけ) | `/send` | `/media` | | server.ts:577,365 |
+| `history/<name>.md` | 返事の markdown そのまま。名前: 本体 `<YYYYMMDDTHHMMSSmmm>-<sid 先頭 8>.md`、Bot は末尾 `-bot.md`、Codex は `<時刻 μs>-<sid>-<uuid>.md`、汎用の口は `<時刻>-peer.<name>.<id>-bot.md` | stop-to-fragment.py (Stop・SubagentStop)・codex-stop.py・`/peer/<name>/reply` | `/history` `/history/<name>` `/media` | foyer の runner (meta の `name` から本文を読む) | stop-to-fragment.py `main` の中の `write(os.path.join(HIST, name), text)`, codex-stop.py `main` の中の `name`, peer-generic.ts `peerReply` |
+| `history/<name>.json` | meta。本体 `{cwd, session_id, ts, name, terminal, herdr_pane, herdr_socket, herdr_label, herdr_tab}` + `prompt` `session_title` / subagent は `agent: {type, id}` / Bot は `orca_bot: {id, name, chat, home}` / Codex は `agent_kind: "codex"` で terminal 等は null / 汎用の口は `{ts, peer: {name, chat, id}}` だけ | 同上 | 同上 | foyer の runner (`herdr_pane` と `prompt` が一致し、送った後に書かれた物を探す) | stop-to-fragment.py `main` の中の `meta`, codex-stop.py `main` の中の `meta`, peer-generic.ts `peerReply` の中の `put(json` |
+| (history の数) | 本体 200 件、Bot (`-bot.md`) は 100 件 + Bot ごとに新しい 5 件 | stop-to-fragment.py の prune | | | stop-to-fragment.py `KEEP`・`KEEP_BOTS`・`KEEP_PER_BOT` |
+| `latest.html` | 最後の本体の返事の markdown | stop-to-fragment.py (Stop のみ) | `/fragment` | 見つからない | stop-to-fragment.py `main` の中の `latest.html`, core.ts `FRAGMENT` |
+| `latest.json` | 最後の本体の返事の meta (history の .json と同じ) | stop-to-fragment.py (Stop のみ) | 無し (*.ts・index.html とも) | 見つからない | stop-to-fragment.py `main` の中の `latest.json` |
+| `perm/<key>.json` | 許可待ちの間だけ `{id, tool, detail, ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id}` (+ Bot は `orca_bot`) | perm-state.py (PermissionRequest で置き、他の出来事で消す)、stop-to-fragment.py (SubagentStop で、記録の `agent_id` が終わったサブエージェントと同じ時だけ消す。本体と別のサブエージェントの記録は残す) | `/history` `/approve` `/ext/deliver` | foyer の runner (`herdr_pane` とファイルの更新時刻) | perm-state.py `PERM`・`main`, stop-to-fragment.py `drop_agent_perm`, core.ts `PERM`・`PERM_TTL`・`loadPerm` |
+| `perm-notify` | 1 行目 = シェルのコマンド。許可待ちの文面を標準入力に渡す | 利用者 | perm-state.py | foyer の runner (1 行目を同じ送り口に使う) | perm-state.py `notify` |
+| `prompt/<key>.json` | 依頼 `{prompt, ts, session_id, …}` / 起動直後 `{prompt: "", waiting: true, ts, session_id, cwd, terminal, herdr_pane, herdr_socket}` | prompt-state.py・session-wait.py (置く)、stop-to-fragment.py (消す) | `/history` (返事待ち・仮の行) `/history/asking-…` `/now` | 見つからない | prompt-state.py `PROMPT`, session-wait.py `PROMPT`, stop-to-fragment.py `main` の中の `pf`, core.ts `PROMPT`・`WAIT_TTL`・`readAsking` |
+| `bg/<key>.json` | `{tasks: [{id, type, description}], ts, session_id}` | stop-to-fragment.py (Stop の `background_tasks`) | `/history` の `bg` | 見つからない | stop-to-fragment.py `bg_state`, core.ts `BG`・`readBg` |
+| `ctx/<sid>.json` | `{size}` (Claude Code の context の窓の大きさ) | statusline (rmv の中に書き手は無い) | `/now` | | server.ts `now` の中の `/ctx/` を読む所 |
+| `paste/<ms>-<8 桁>.<ext>` | 貼った画像・動画・PDF | `/paste` | `/send` (`images`)・`/media` | | server.ts `paste`・`send` の中の `PASTED` |
+| `paste/<sid>.txt` | 貼った物のパス (1 行 1 つ、増えるだけ) | `/send` | `/media` | | server.ts `send` の中の `clips`、`media` の中の `MEDIA` |
 | `side.json` | `{"<親の sid>": [枝 {n, pane, socket, tab, term, sid, state, made, why, lost, reply, replyTs, queue, rex}]}`。`rex` は Rex の枝だけに在る `{server, session, block}` で、その時 `pane`・`tab` は空 | `/side/*`・起動時の照らし合わせ | `/side` `/history` `/sessions` | | server.ts `SIDE`・`readSide`・`writeSide` |
 | `side-sids.txt` | 枝の sid を 1 行 1 つ。Rex の枝は `block:<UUID>` の行も足す (増えるだけ) | server | 一覧から枝を除く | | server.ts `SIDE_SIDS`・`addSideMarks`・`learnSid`・`sideMarks` |
-| `orca-workers.json` | 作業役の端末 handle の配列 (増えるだけ) | server | Agent 側に回す判定 | | peer-orca-term.ts:45-52 |
-| `notice-seen.json` | `{since, seen: {uid: 鍵}}` | `/notice/seen` | 知らせの行 | | peer-orca-bot.ts:20-21,124 |
-| `bot-replied.json` | `{<bot id>: <返事の name>}` (窓口役の Bot ごとに、rmv から返した時のその Bot の一番新しい返事) | `/send` (窓口役の Bot の返事の行へ送って ok の時) | `/history` の `owed` (送り先の一覧の紫の行の 💡) | 空として扱う (読めない時は console に 1 行) | server.ts:214-237,255,643 |
-| `send.jsonl` | 送信の記録 1 行 1 件 (本文は書かない)。形は送り先で違う (端末 / `enterRetry` / Bot / 汎用 / Codex) | server | 無し (書くだけ) | | server.ts:567,585, peer-orca-bot.ts:226, peer-generic.ts:95, peer-codex.ts:268 |
-| `perm-orphan.jsonl` | 許可待ちに載せる行が無かった記録 | server | 無し | | core.ts:12, server.ts:185 |
-| `dbg.jsonl` | `{ts, ua, v}` | `/dbg` | 無し | | server.ts:484 |
-| `keys.json` | `{"<数字>": "<送る文>", "models": [...]}` | 利用者 | `/keys` | | server.ts:1151 |
-| `config.json` | 設定 1 枚 (docs/config.md) | 利用者 | 起動時に 1 回 (core.ts)・perm-state.py は許可待ちのたび (`permNotifyLabels`) | | core.ts:86-123, perm-state.py:110-125 |
-| `config.last-good.json` | 前に読めた config.json の控え | server (読めた時) | server・perm-state.py (config.json が読めない時) | | core.ts:108-116, perm-state.py:113 |
-| `env` | `KEY=VALUE` の行 (環境変数) | 利用者 | launchd の起動スクリプトが読み込む (server は直接読まない) | | launchd/harness-rmv:6 |
+| `orca-workers.json` | 作業役の端末 handle の配列 (増えるだけ) | server | Agent 側に回す判定 | | peer-orca-term.ts `WORKERS`・`savedWorkers` |
+| `notice-seen.json` | `{since, seen: {uid: 鍵}}` | `/notice/seen` | 知らせの行 | | peer-orca-bot.ts `NOTICE_SEEN`・`saveSeen` |
+| `bot-replied.json` | `{<bot id>: <返事の name>}` (窓口役の Bot ごとに、rmv から返した時のその Bot の一番新しい返事) | `/send` (窓口役の Bot の返事の行へ送って ok の時) | `/history` の `owed` (送り先の一覧の紫の行の 💡) | 空として扱う (読めない時は console に 1 行) | server.ts `BOT_REPLIED`・`markReplied`、`history` の中の `owed`、`send` の中の `markReplied` |
+| `send.jsonl` | 送信の記録 1 行 1 件 (本文は書かない)。形は送り先で違う (端末 / `enterRetry` / Bot / 汎用 / Codex) | server | 無し (書くだけ) | | server.ts `send` の中の `send.jsonl`・`enterRetry`, peer-orca-bot.ts `botSend`, peer-generic.ts `peerSend`, peer-codex.ts `codexQueue` |
+| `perm-orphan.jsonl` | 許可待ちに載せる行が無かった記録 | server | 無し | | core.ts `PERM_ORPHAN`, server.ts `historyItems` の中の `PERM_ORPHAN` |
+| `dbg.jsonl` | `{ts, ua, v}` | `/dbg` | 無し | | server.ts `dbg` |
+| `keys.json` | `{"<数字>": "<送る文>", "models": [...]}` | 利用者 | `/keys` | | server.ts `/keys` |
+| `config.json` | 設定 1 枚 (docs/config.md) | 利用者 | 起動時に 1 回 (core.ts)・perm-state.py は許可待ちのたび (`permNotifyLabels`) | | core.ts `CONFIG_TYPES`・`parseConfig`・`loadConfig`, perm-state.py `notify_labels` |
+| `config.last-good.json` | 前に読めた config.json の控え | server (読めた時) | server・perm-state.py (config.json が読めない時) | | core.ts `loadConfig` の中の `config.last-good.json`, perm-state.py `notify_labels` の中の `config.last-good.json` |
+| `env` | `KEY=VALUE` の行 (環境変数) | 利用者 | launchd の起動スクリプトが読み込む (server は直接読まない) | | launchd/harness-rmv の `state/env` を読む所 |
 
-`<key>` (perm・prompt・bg のファイル名) = `/history` の `session` と同じ式: 端末 handle、herdr の pane があれば `<handle>__<pane>` (`:` は `-`)、名前付きの herdr session は末尾に `__<名前>`、どちらも無ければ session_id (core.ts:36-38,67-73、stop-to-fragment.py の `session_key`)。
+`<key>` (perm・prompt・bg のファイル名) = `/history` の `session` と同じ式: 端末 handle、herdr の pane があれば `<handle>__<pane>` (`:` は `-`)、名前付きの herdr session は末尾に `__<名前>`、どちらも無ければ session_id (core.ts `paneKey`・`herdrSessionName`・`sessionKey`、stop-to-fragment.py の `session_key`)。
 
 ## 3. hook の配線
 
@@ -117,7 +117,7 @@
 | hook | 呼ばれる前提の出来事 (文書の約束) | 書いてある所 | すること |
 |---|---|---|---|
 | stop-to-fragment.py | `Stop` (必須)・`SubagentStop` (任意) | README『セットアップ』2 | history に返事を積む。Stop だけ latest.* と bg を書き、prompt を消す |
-| perm-state.py | `PermissionRequest`・`PostToolUse`・`Stop`・`UserPromptSubmit` | docs/config.md『許可ボタンを使う』 | PermissionRequest で perm を置き、他の出来事で消す。perm-notify があれば外へ知らせる |
+| perm-state.py | `PermissionRequest`・`PostToolUse`・`PostToolUseFailure`・`Stop`・`UserPromptSubmit` | docs/config.md『許可ボタンを使う』 | PermissionRequest で perm を置き、他の出来事で消す。perm-notify があれば外へ知らせる |
 | prompt-state.py | `UserPromptSubmit` | docs/config.md『依頼文を返事の上に出す』 | prompt に依頼文を置く |
 | session-wait.py | `SessionStart` (`"matcher": "startup"`) | docs/config.md『依頼文を返事の上に出す』 | prompt に待機中を置く (コードも `source` が `startup` の時だけ) |
 | codex-stop.py | Codex の hooks.json の `Stop` (timeout 10) | docs/config.md『Codex の返事を載せて…』 | history に Codex の返事を積む (`agent_kind: "codex"`) |
@@ -125,7 +125,7 @@
 - `Stop` は stop-to-fragment.py と perm-state.py を同じ配列に並べる約束 (別の `Stop` を書くと上書き、docs/config.md)。
 - hook が使う stdin の項目 (`data.get` を機械的に拾った): 共通 `hook_event_name` `session_id` `cwd` `transcript_path` / stop-to-fragment.py: `last_assistant_message` `background_tasks` `agent_type` `agent_id` `agent_transcript_path` / perm-state.py: `tool_name` `tool_input` `agent_id` / prompt-state.py: `prompt` / session-wait.py: `source` (`hook_event_name` `transcript_path` は使わない) / codex-stop.py: `last_assistant_message`。
 - hook が使う環境変数: `ORCA_TERMINAL_HANDLE` `ORCA_AGENT_SESSION_ID` `ORCA_STRUCTURED_SESSION` `HERDR_ENV` `HERDR_PANE_ID` `HERDR_SOCKET_PATH` `CLAUDE_CODE_ENTRYPOINT` `CLAUDE_CONFIG_DIR` (どの端末・pane・Bot の会話か、対話かの見分け、stop-to-fragment.py)、`RMV_STATE_DIR` (全部)、`RMV_HERDR_BIN` (perm-state.py・stop-to-fragment.py)、`RMV_PS_BIN` `RMV_SESSIONS_DIR` `RMV_ORCA_BOTS_DIR` (stop-to-fragment.py)、旧名 `RMX_*` の写し。
-- perm-state.py・prompt-state.py・session-wait.py・codex-stop.py は、同じ置き場の `stop-to-fragment.py` をファイル名で読み込んで `session_key` などを使う (perm-state.py:35 ほか)。
+- perm-state.py・prompt-state.py・session-wait.py・codex-stop.py は、同じ置き場の `stop-to-fragment.py` をファイル名で読み込んで `session_key` などを使う (perm-state.py `fragment` ほか)。
 
 ## 4. public の利用者に約束している面
 
@@ -145,7 +145,7 @@ README.md と docs/config.md に書いてある物だけ。
 | 知らせ | 頼んだ会話は、item を作った Bot の会話に最初に届いた依頼の最後の 1 行 `頼んだ会話: <会話の ID>` で決まる | config.md『Bot の判断待ちと完了を出す』 |
 | Codex | `RMV_CODEX_PANE_BACKENDS` の JSON の形 (`/history` のファイル名 → `{url, tokenEnv}`)、`RMV_CODEX_PANE_REPLIES` (ファイル名 → rollout のパス) | config.md『Codex の返事を…』 |
 
-文書に無く、コードにだけある環境変数: `RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_GHOSTEX_STATUS_DIR` `RMV_MONO_FONT` `RMV_LIVE_TTL_MS` `RMV_ORCA_WAIT_MS` `RMV_NOTICE_TTL_MS` `RMV_WT_TTL_MS` `RMV_ENTER_WAIT_MS` `RMV_ORCA_BIN` `RMV_ORCA_BOTS_DIR` `RMV_PS_BIN` `RMV_OPEN_BIN` `RMV_OSASCRIPT_BIN` `RMV_PBCOPY_BIN` `RMV_PBPASTE_BIN` `RMV_THUMB_SIPS` (試験の差し替え口)、`RMV_MAX_FOOTPRINT_MB` `RMV_RESTART_ON_CHANGE` (launchd の起動スクリプトが既定を入れる)、旧名 `RMX_*` の写し (core.ts:2)。
+文書に無く、コードにだけある環境変数: `RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_GHOSTEX_STATUS_DIR` `RMV_MONO_FONT` `RMV_LIVE_TTL_MS` `RMV_ORCA_WAIT_MS` `RMV_NOTICE_TTL_MS` `RMV_WT_TTL_MS` `RMV_ENTER_WAIT_MS` `RMV_ORCA_BIN` `RMV_ORCA_BOTS_DIR` `RMV_PS_BIN` `RMV_OPEN_BIN` `RMV_OSASCRIPT_BIN` `RMV_PBCOPY_BIN` `RMV_PBPASTE_BIN` `RMV_THUMB_SIPS` (試験の差し替え口)、`RMV_MAX_FOOTPRINT_MB` `RMV_RESTART_ON_CHANGE` (launchd の起動スクリプトが既定を入れる)、旧名 `RMX_*` の写し (core.ts の頭の `RMX_` を読み替える所)。
 
 `settings.local.example.json` について:
 - README.md・docs/config.md には名前が無い (`rg 'settings\.local\.example|example\.json' README.md docs/` の当たりは docs/dev-notes.md:15 の 1 件だけ)。
@@ -156,9 +156,9 @@ README.md と docs/config.md に書いてある物だけ。
 
 | 出す物 | 形 | 頼っている相手 | 出どころ |
 |---|---|---|---|
-| 端末への合図 | `/rmp <ticket>` + Enter (ticket は `^\d{8}-\d{6}-\d{6}$`) | rmp (Claude Code の `/rmp`) | server.ts:601,632 |
-| Bot への送信 | `orca orchestration send --to bot:<id> --type handoff --from rmv --subject=<1 行目>`、本文の最後に結びの 1 行 (`BOT_SIGNOFF`) | Orca の Bot | peer-orca-bot.ts:208-220 |
-| 許可待ちの知らせ | `🔴 許可待ち: <repo> · <tool> · <detail>` + pane の 1 行を perm-notify のコマンドの標準入力へ | 利用者が置いた送り口 | perm-state.py:147-152 |
+| 端末への合図 | `/rmp <ticket>` + Enter (ticket は `^\d{8}-\d{6}-\d{6}$`) | rmp (Claude Code の `/rmp`) | server.ts `EXT_TICKET`・`extDeliver` |
+| Bot への送信 | `orca orchestration send --to bot:<id> --type handoff --from rmv --subject=<1 行目>`、本文の最後に結びの 1 行 (`BOT_SIGNOFF`) | Orca の Bot | peer-orca-bot.ts `BOT_SIGNOFF`・`botSend` |
+| 許可待ちの知らせ | `🔴 許可待ち: <repo> · <tool> · <detail>` + pane の 1 行を perm-notify のコマンドの標準入力へ | 利用者が置いた送り口 | perm-state.py `notify` の中の `msg` |
 
 rmv が読みに行く外の物 (参考、1 行): orca と herdr の CLI、`ps`、Claude Code の transcript (`RMV_PROJECTS_DIR`)・pid ごとの記録 (`RMV_SESSIONS_DIR`)・settings.json の `model`、statusline の別の置き場 (`RMV_GHOSTEX_STATUS_DIR`)、Orca の Bot の置き場 (`RMV_ORCA_BOTS_DIR`)。
 
@@ -172,17 +172,17 @@ rmv が読みに行く外の物 (参考、1 行): orca と herdr の CLI、`ps`�
 - rmp のサイドパネルは `?s=<session>` と `?repo=<フォルダ名>` で画面を開く。画面の URL の引数 (`s` `repo` `mode`、index.html の `params.get`) は文書に無い。
 - `x-rmv-live` は README に、`x-rmv-page` `x-rmv-fixed` `x-rmv-notices` はコードにだけある。409 の頭の語は README にある。
 - hooks は自分の置き場から state/ を決め、他の hook は `stop-to-fragment.py` をファイル名で読む。hooks/ の名前・置き場を変えると、利用者の hook 設定も書き直しになる。
-- 起動し直しの見張りはフォルダの下の `*.ts` も見る (`test/`・`state/`・`node_modules/`・`.` で始まるフォルダを除く) (server.ts:1208-1210、rmv-jyk で直した。直す前は直下の `*.ts` と `launchd/harness-rmv` だけで、コードをフォルダに分けると常駐中の自動の起動し直しが黙って効かなくなっていた)。
+- 起動し直しの見張りはフォルダの下の `*.ts` も見る (`test/`・`state/`・`node_modules/`・`.` で始まるフォルダを除く) (server.ts `readSources`、rmv-jyk で直した。直す前は直下の `*.ts` と `launchd/harness-rmv` だけで、コードをフォルダに分けると常駐中の自動の起動し直しが黙って効かなくなっていた)。
 - 文書に無い差し替え用の環境変数 (`RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_ORCA_BIN` など) で server.ts を起こす script が rmv の外にもある。名前を変えると外れる。
 - `latest.json` は書く物はあるが、rmv の中にも、探した範囲の外にも読む物が無い。
 - `/skills` と `/dbg` には試験が無い。
-- `/sessions` の行の項目と `/ext/deliver` の判定は `historyItems()` を共有している (server.ts:39)。一覧の作り方を変えると、外の 2 つの口も一緒に変わる。
+- `/sessions` の行の項目と `/ext/deliver` の判定は `historyItems()` を共有している (server.ts `historyItems`)。一覧の作り方を変えると、外の 2 つの口も一緒に変わる。
 
 文書とコードの食い違い (コードが今の動き):
 - docs/dev-notes.md:15 の `settings.local.example.json` は無い。配線先も『対象 repo の `.claude/settings.local.json`』で、README の『Claude Code の settings.json』と違う。
-- docs/dev-notes.md の `/paste` は『png / jpeg / gif、20 MB まで』。コードは png・jpeg・gif・mp4・mov・webm・pdf の 7 種で 120 MB まで (server.ts:446-449)。
-- docs/dev-notes.md の `/open` は『`-R` 無しは `.code-workspace` `.xlsx` … `.csv` `.md` だけ』。コードは `code-workspace xmind xlsx docx pptx` と、先頭 8KB に NUL が無いテキスト全部。実行されうる物はエディタで開く (server.ts:288-321)。
+- docs/dev-notes.md の `/paste` は『png / jpeg / gif、20 MB まで』。コードは png・jpeg・gif・mp4・mov・webm・pdf の 7 種で 120 MB まで (server.ts `PASTE_EXT`・`PASTE_MAX`)。
+- docs/dev-notes.md の `/open` は『`-R` 無しは `.code-workspace` `.xlsx` … `.csv` `.md` だけ』。コードは `code-workspace xmind xlsx docx pptx` と、先頭 8KB に NUL が無いテキスト全部。実行されうる物はエディタで開く (server.ts `DEFAULT_APP_EXT`・`EXEC_EXT`・`open`)。
 - docs/dev-notes.md の `latest.json` は `cwd session_id ts terminal`。コードは history の meta と同じ項目を全部書く。
-- docs/config.md『チャット欄の表示』は『表示するだけで、切り替えは Orca か端末で行います』。README と `POST /switch` (server.ts:657-672) はプルダウンで切り替えられる。
-- README『注意』は『直近 200 件』。Bot の返事は別枠で 100 件 + Bot ごとに 5 件 (stop-to-fragment.py:28-30。docs/config.md の『HTTP で受ける口』には 100 件とある)。
-- perm-state.py の冒頭の説明は消す出来事に `PostToolUseFailure` を挙げるが、docs/config.md の配線の例には無い。コードは PermissionRequest 以外のどの出来事でも消すので、配線すれば効く。
+- docs/config.md『チャット欄の表示』は『表示するだけで、切り替えは Orca か端末で行います』。README と `POST /switch` (server.ts `SWITCH`・`switchTo`) はプルダウンで切り替えられる。
+- README『注意』は『直近 200 件』。Bot の返事は別枠で 100 件 + Bot ごとに 5 件 (stop-to-fragment.py `KEEP`・`KEEP_BOTS`・`KEEP_PER_BOT`。docs/config.md の『HTTP で受ける口』には 100 件とある)。
+- 食い違いは無くなった: perm-state.py の冒頭の説明が消す出来事に挙げる `PostToolUseFailure` は、今は README と docs/config.md『許可ボタンを使う』の配線にもある。外すと、許可した道具が失敗した時、許可待ちの印は次の出来事 (次の道具の `PostToolUse` か `Stop`) まで残る。
