@@ -168,6 +168,18 @@ with sync_playwright() as p:
     expect(page3.locator(f'#cchips .chip.on[data-s="{pin}"]')).to_have_count(1)
     print("ok   例 4: 📌 の会話は、動いている会話が 11 件あっても一覧に出る", flush=True)
 
+    # PC の狭い幅 (送信欄が上の帯): 一覧と会話の行は低い高さで止まり、中で送れる。下の返事の欄が残る
+    live(20)
+    ctx4 = br.new_context(viewport={"width": 820, "height": 900})
+    ctx4.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
+    page4 = ctx4.new_page(); page4.goto(base)
+    expect(page4.locator("#cchips .chip")).to_have_count(20, timeout=SLOW)
+    n = page4.evaluate("""() => { const c = document.getElementById('cchips'), l = document.querySelector('#tstat .lives');
+      return { wide: document.documentElement.classList.contains('wide'), chipsH: c.clientHeight, chipsAll: c.scrollHeight, livesH: l ? l.clientHeight : 0, main: document.querySelector('main').getBoundingClientRect().height, send: document.getElementById('csend').getBoundingClientRect().bottom, h: innerHeight } }""")
+    assert not n["wide"] and n["chipsH"] <= 175 and n["chipsAll"] > n["chipsH"] and n["livesH"] <= 113 and n["main"] >= 300 and n["send"] <= n["h"], n
+    shot(page4, "narrow-20")
+    print(f"ok   狭い幅 (820): 20 件でも一覧は {n['chipsH']}px で止まって中で送り、下の返事の欄が {round(n['main'])}px 残る", flush=True)
+
     # スマホは今までどおり新しい順に 12 件
     live(20)
     mob = br.new_context(viewport={"width": 400, "height": 800}, user_agent="Mozilla/5.0 (Linux; Android 14; SM-F946B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36", has_touch=True, is_mobile=True)
@@ -182,5 +194,5 @@ with sync_playwright() as p:
     assert pm.locator("#tstat .lives").count() == 0 or pm.locator("#tstat .lives").evaluate("e => getComputedStyle(e).display") == "contents"
     print("ok   例 5: スマホは動いている会話が 20 件でも一覧は 12 件のまま", flush=True)
     br.close()
-print("checked 8 cases")
+print("checked 9 cases")
 PY
