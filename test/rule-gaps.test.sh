@@ -73,8 +73,8 @@ def check(label, cond, got=""):
     fail += 0 if cond else 1
 def put(t, sid, repo, body, agent=""):
     subprocess.run(["bash", "-c", 'put "$@"', "put", t, sid, repo, agent], input=body, text=True, check=True)
-# /history の応答の書き換え: page = x-rmv-page の値 (None なら元のまま)、dead = live を外す repo (x-rmv-live を ok にする)
-R = {"page": None, "dead": set()}
+# /history の応答の書き換え: page = x-rmv-page の値 (None なら元のまま)、dead = live を外す repo (x-rmv-live を ok にする)。expl2 = その返事の入った一覧を画面へ返したか
+R = {"page": None, "dead": set(), "expl2": False}
 def hist(route):
     try: r = route.fetch(); h = dict(r.headers); body = r.text()
     except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の new_context() に例外を持ち越さない
@@ -86,6 +86,7 @@ def hist(route):
         body = json.dumps(es); h["x-rmv-live"] = "ok"
     h.pop("content-length", None)
     route.fulfill(status=r.status, headers=h, body=body)
+    R["expl2"] |= "-expl2.md" in body
 def reply(pg): return pg.evaluate("document.querySelector('#reply').innerText")
 with sync_playwright() as p:
     b = p.chromium.launch()
@@ -138,8 +139,12 @@ with sync_playwright() as p:
     dot = lambda r: pg.evaluate("(r) => !!document.querySelector(`#plist .prow[data-r='${r}'] .dot`)", r)
     unread = lambda: pg.evaluate("document.getElementById('ptoggle').classList.contains('unread')")
     check("R-064: 初めて開いた時は全部既読 (赤点なし)", pg.locator("#plist .dot").count() == 0 and not unread(), pg.locator("#plist .dot").count())
-    put("103000", "expl2", "beta", "また調べた", "Explore"); pg.wait_for_timeout(3500)
-    check("R-106: subagent の新しい返事では赤点を付けない", not dot("beta") and not unread(), [dot("beta"), unread()])
+    put("103000", "expl2", "beta", "また調べた", "Explore")
+    for _ in range(80):  # 新しい返事が画面へ届くまで (上限 8 秒)。届かなければ下の行が赤になる
+        if R["expl2"]: break
+        pg.wait_for_timeout(100)
+    pg.wait_for_timeout(500)  # 届いた一覧を描き終わる分
+    check("R-106: subagent の新しい返事では赤点を付けない", R["expl2"] and not dot("beta") and not unread(), [R["expl2"], dot("beta"), unread()])
     put("104000", "beta1", "beta", "ベータの新しい返事"); pg.wait_for_timeout(3500)
     check("R-064: 選んでいない repo に本体の新しい返事が来ると、その行に赤点、☰ も赤", dot("beta") and unread(), [dot("beta"), unread()])
     pg.locator("#plist .prow[data-r='beta']").click(); pg.wait_for_timeout(1500)
