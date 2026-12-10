@@ -3,6 +3,7 @@
 # 実行: bash test/orca-notice.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> でスマホ 1 列の閉じた時・開いた時の画面を png に残す)
 # 許可まわりと /notice/seen の Origin 403 は orca-notice-perm.test.sh
 # 対照: RMV_SERVER=<旧 server.ts> で server の項目、RMV_DIR=<旧 index.html を置いた dir> で画面の項目が落ちる
+# 規則 (docs/rebuild/rules.md): R-022 Bot の判断待ち・完了の知らせの行
 set -eu
 A="${RMV_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 uv run --quiet --with playwright python - "$A" <<'PY'

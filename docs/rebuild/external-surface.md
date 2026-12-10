@@ -111,6 +111,7 @@
 | `env` | `KEY=VALUE` の行 (環境変数) | 利用者 | launchd の起動スクリプトが読み込む (server は直接読まない) | | launchd/harness-rmv の `state/env` を読む所 |
 | `thumb/<sha1>-<更新時刻>-<大きさ>.png` | `/file?thumb=1` の縮小版 (短い辺 400px。増えるだけ) | `/file` | `/file` | | server.ts `THUMB`・`thumbOf` |
 | `file-seen.txt` | 画面に出した文のうち state に残らない物の控え (起動時に 4MB を超えていたら空にする) | server | `/file` (返事に出たパスかを見る) | | server.ts `SEEN`・`keepShown`・`inReplies` |
+| `events/<YYYY-MM-DD>.jsonl` | 出来事の記録。1 行 1 件、足すだけ。形は contracts.md の (a)。依頼文も入るので自分だけが読める権限 (0600)。7 日前の分まで残し、その日の最初の 1 行を書く時に古い日を消す | stop-to-fragment.py・codex-stop.py・prompt-state.py・session-wait.py・perm-state.py・`/peer/<name>/reply` | 会話の表 (今は `/history` の一覧との突き合わせだけ。一覧はまだ上の今のファイルから作る) | | stop-to-fragment.py `event`・`EVENT_DAYS`, events.ts `appendEvent`・`readState`, server.ts `tableItems`・`compareTable` |
 
 `<key>` (perm・prompt・bg のファイル名) = `/history` の `session` と同じ式: 端末 handle、herdr の pane があれば `<handle>__<pane>` (`:` は `-`)、名前付きの herdr session は末尾に `__<名前>`、どちらも無ければ session_id (core.ts `paneKey`・`herdrSessionName`・`sessionKey`、stop-to-fragment.py の `session_key`)。
 

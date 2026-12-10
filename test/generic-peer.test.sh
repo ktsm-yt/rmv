@@ -3,6 +3,7 @@
 # 合言葉は実行のたびに作り、画面にもファイルにも書かない。値は全部作り物。state は一時領域。
 # 実行: bash test/generic-peer.test.sh   (bun / uv / playwright の chromium が要る。時間切れは RMV_CODEX_QUEUE_TIMEOUT_MS で 2 秒に縮めて確かめる)
 # 対照: main (受ける口が無い) の server で流すと 2 から落ちる
+# 規則 (docs/rebuild/rules.md): R-030 相手ごとの能力 (can・peer・delivery)
 set -eu
 A="${RMV_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 uv run --quiet --with playwright python - "$A" <<'PY'

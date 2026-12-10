@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Orca は stub、state は一時領域。RMV_SERVER で旧版に差し替えて対照試験を行う。
+# 規則 (docs/rebuild/rules.md): R-023 Bot の許可待ちの行
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
 python3 - "$A" <<'PY'
