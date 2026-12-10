@@ -725,7 +725,7 @@ with sync_playwright() as p:
         pg.reload(); pg.wait_for_function(f"{TABS}.includes('10:05')", timeout=10000); pg.wait_for_function("document.querySelectorAll('#cchips .chip').length === 2", timeout=10000)
         # 知らせが画面の中に出ている所 (隠れている・画面の外・帯の下は数えない)。出ていなければ空
         said = lambda: pg.evaluate("""[['欄の中', '#spanel .sw'], ['タブの列の下', '#snote'], ['本筋の送信の横', '#akmsg']].filter(([, s]) => { const e = document.querySelector(s), r = e.getBoundingClientRect();
-          return e.textContent === 'サイドを触った直後なので送っていません。もう一度押すと送ります' && [r.top + 1, r.bottom - 1].every((y) => e.contains(document.elementFromPoint(r.left + 4, y))); }).map(([n]) => n).join()""")
+          return e.textContent === 'サイドを触った直後なので送っていません。もう一度押すと送ります' && [r.top + 1, r.bottom - 1].every((y) => e.contains(document.elementFromPoint((r.left + r.right) / 2, y))); }).map(([n]) => n).join()""")
         mains = lambda: log().count("【赤ペン】")
         def press(): k = mains(); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(1500); return mains() - k, said()  # (本筋へ増えた通数, 知らせの場所)
         def hold(u): pg.evaluate("(s) => { const f = window.__f = window.fetch; window.__n = 0; window.fetch = (u, o) => String(u).endsWith(s) ? (window.__n++, new Promise((r) => { window.__rel = r; }).then(() => f(u, o))) : f(u, o); }", u)

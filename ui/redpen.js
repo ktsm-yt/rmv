@@ -455,7 +455,7 @@ function sideSay({ say, at }) {
     sideHeld = { say, at: el, was: el.textContent, tab: sideTab };
     if (el === snote) drawSide(); else el.textContent = say;
     const r = el.getBoundingClientRect();
-    if ([r.top + 1, r.bottom - 1].every((y) => el.contains(document.elementFromPoint(r.left + 4, y)))) return; // 画面の外・隠れている・上に貼り付いた帯の下なら次の所
+    if ([r.top + 1, r.bottom - 1].every((y) => el.contains(document.elementFromPoint((r.left + r.right) / 2, y)))) return; // 画面の外・隠れている・上に貼り付いた帯の下なら次の所
   }
 }
 // 描き直しの後も 1 行を残す: 待つ間に止めてからタブが替わったら、見える所へ出し直す。ほかの字に書き換わっていたら、その字を控えて出し直す (『送信』のボタンの後は、送れなかった理由が 1 行に替わる)
