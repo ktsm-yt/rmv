@@ -26,11 +26,17 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={"width": 1200, "height": 700})
     pg.goto(base)
-    # 最初の描画 (renderChat) が送り先無しで欄を無効にし直すので、それを待ってから開ける。待たないと速い runner で fill の前に無効へ戻る
+    # 最初の描画 (renderChat) が送り先無しで欄を無効にし直すので、それを待ってから開ける。待たないと速い runner で Esc の前に無効へ戻る
     pg.wait_for_function("document.getElementById('cwhy').textContent !== ''")
-    pg.evaluate("document.body.classList.remove('chat-closed'); document.getElementById('ctext').disabled = false")  # 送り先が無いと欄は無効なので開けておく
-    pg.locator("#ctext").fill("書きかけ")
-    pg.locator("#ctext").focus()
+    # 送り先が無いと欄は無効なので開ける。字と焦点も同じ 1 回で入れる (分けると、間に描き直しが入った時に欄が無効へ戻り、字を入れる所で時間切れになる)
+    pg.evaluate("""() => {
+        document.body.classList.remove('chat-closed');
+        const t = document.getElementById('ctext');
+        t.disabled = false;
+        t.value = '書きかけ';
+        t.dispatchEvent(new Event('input', { bubbles: true }));
+        t.focus();
+    }""")
     pg.keyboard.press("Escape")
     active = pg.evaluate("document.activeElement?.id")
     check("Esc で欄を抜ける", active != "ctext", active)

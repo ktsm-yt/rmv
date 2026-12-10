@@ -1414,7 +1414,7 @@ ib "e,$WA1,10" "e,$WA2,9"; wnew
 check "t14 worker: 開いた許可が 2 件なら sequence の小さい方を札にし、more は 1" "$(wap)" "('ctx_t281', '$WA2', 'Bash', 'git push origin t281', False, 1, None)"
 ib "e,$WA1,10,other"; : > "$WD/orca-calls"
 check "t15 worker: 別の作業役の知らせ (handle が違う) なら 409、approve 0 回" "$(wpost ctx_t281 "$WA1") $(wapn)" "409 0"
-ib "s,$WA1,12,allow"; wnew
+ib "s,$WA1,12,allow,$(python3 -c 'import time; print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 2)))')"; wnew # 答えの時刻は 2 秒先にする (今の時刻だと、wnew が記録を作るまでに秒をまたいだ時に記録より前の答えになって落ちる)
 check "t16 worker: 答えた後 (allow の答えと記録がある) は行の approval が answered" "$(wap)" "(None, None, None, None, None, None, True)"
 ib "s,$WA1,12,allow,2020-01-01T00:00:00Z"; wnew
 check "t16 worker: 記録より前の答え (前の許可の allow) は数えない" "$(wap)" "None"
