@@ -747,5 +747,47 @@ sys.exit(1 if fail else 0)
 PYEOF
 [ $? = 0 ] || FAIL=$((FAIL + 1))
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+# ---- Rex の会話の ＋: Rex が止まっている時も、枝が 5 本ある時も押せて、理由の 1 行が出る (herdr の会話の ＋ は上のとおり今のまま)。偽の rex はいつも『server が居ない』 ----
+STATE="$TMP/state3"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
+printf '#!/bin/sh\necho "Error: no Rex server is running at /tmp/rmv-side-test/rex.sock" >&2; exit 4\n' > "$TMP/rex"; chmod +x "$TMP/rex"
+python3 - "$STATE" <<'PY'
+import json, sys
+name = "20261210-100000-rex"
+json.dump({"cwd": "/tmp/proj", "session_id": "33333333-3333-4333-8333-333333333333", "ts": "2026-12-10T10:00:00+09:00", "terminal": None, "rex_block": "block:00000000-0000-7000-8000-0000000000b1", "rex_server": "unix:///tmp/rmv-side-test/rex.sock", "prompt": "依頼"}, open(f"{sys.argv[1]}/history/{name}.json", "w"))
+open(f"{sys.argv[1]}/history/{name}.md", "w").write("1\\. Rex の返事の本文。\n")
+PY
+RMV_REX_BIN="$TMP/rex" start
+uv run --with playwright python - "$BASE" "$STATE" "${SHOTS:-}" <<'PYEOF'
+import json, sys
+from playwright.sync_api import sync_playwright
+base, state, shots = sys.argv[1:4]
+fail = 0
+def press(label, want, shot):
+    global fail
+    pg.reload()
+    pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('Rex の返事の本文')", timeout=10000)
+    got = "＋ が無いか、押せない"
+    try:
+        pg.locator("#stabs .add:not([disabled])").click(timeout=5000)
+        pg.wait_for_function("document.querySelector('#snote .why')?.innerText", timeout=8000)
+        got = pg.locator("#snote .why").inner_text()
+        pg.wait_for_timeout(2500)  # 2 秒ごとの読み直しの後も
+        if pg.locator("#stabs .add").is_disabled(): got += " (その後 ＋ が押せない)"
+    except Exception: pass
+    if shots: pg.screenshot(path=f"{shots}/{shot}.png")
+    print(("ok   " if got == want else "FAIL ") + label + ("" if got == want else f" (got {got})"))
+    fail += got != want
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
+    pg.goto(base)
+    press("Rex の会話: Rex が止まっている時も ＋ を押せて、理由が出る。その後ももう一度押せる", "Rex が動いていない。Rex を開いてから ＋ を押す", "rex-down")
+    json.dump({"11111111-1111-4111-8111-111111111111": [{"n": n, "pane": f"wS:p{n + 1}", "tab": f"wS:t{n + 1}", "socket": None, "sid": None, "state": "gone", "made": "2026-12-10T01:00:00.000Z", "why": "Claude が終わった"} for n in range(1, 6)]}, open(f"{state}/side.json", "w"))
+    press("Rex の会話: 枝が 5 本ある時も ＋ を押せて、理由が出る。その後ももう一度押せる", "枝は全部で 5 本まで。止めてから開く", "rex-limit")
+    b.close()
+sys.exit(1 if fail else 0)
+PYEOF
+[ $? = 0 ] || FAIL=$((FAIL + 1))
+kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
 [ "$FAIL" = 0 ] && rm -rf "$TMP" || { echo "log: $TMP/server.log"; tail -20 "$TMP/server.log"; }
 [ "$FAIL" = 0 ]

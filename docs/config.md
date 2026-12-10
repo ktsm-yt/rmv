@@ -27,7 +27,7 @@ rmv は起動の時に 1 回読むので、書き換えたら rmv を起動し�
 | `keys` | 数字キーの割り当て (下の『キーの割り当て』と同じ形) | なし | `state/keys.json` |
 | `editorApp` | スクリプトを開くアプリ | `RMV_EDITOR_APP` | `Visual Studio Code` |
 | `newCommand` | ＋ で herdr の pane に起こすコマンド | `RMV_NEW_CMD` | `claude` |
-| `sideCommand` | 余白のタブの ＋ で、本筋の会話を枝分けして herdr の裏の tab に起こすコマンド。`{session}` が本筋の会話の ID に置き換わる | なし | `claude --resume {session} --fork-session` |
+| `sideCommand` | 余白のタブの ＋ で、本筋の会話を枝分けして、herdr の裏の tab か Rex の専用の session (`rmv-side`) に起こすコマンド。`{session}` が本筋の会話の ID に置き換わる。Rex では最後の命令が `claude` の形で書く (`cd … ; claude …` はよい。`claude … ; 何か` のように後ろに続けると、Claude が立ち上がったと分からず 30 秒で失敗になる) | なし | `claude --resume {session} --fork-session` |
 | `ttsProvider` `ttsKeychainService` `ttsModel` `ttsVoice` `ttsStyle` `voicevoxUrl` `voicevoxSpeaker` | 読み上げの声 (下の『読み上げの声』) | `RMV_TTS_PROVIDER` `RMV_TTS_KEYCHAIN_SERVICE` `RMV_TTS_MODEL` `RMV_TTS_VOICE` `RMV_TTS_STYLE` `RMV_VOICEVOX_URL` `RMV_VOICEVOX_SPEAKER` | 下の節のとおり |
 | `peers` | 汎用の口の相手 (下の『HTTP で受ける口』) | なし | なし |
 
