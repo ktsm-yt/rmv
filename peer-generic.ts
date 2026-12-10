@@ -5,6 +5,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { appendFile, readdir, rename, unlink } from "node:fs/promises";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, HIST, STATE, type PeerConf } from "./core.ts";
+import { appendEvent } from "./events.ts";
 import { NOTICE_BOT } from "./peer-orca-bot.ts";
 
 // 名前・id・chat はファイル名と argv に入る。先頭を英数字に限る (argv で `-` 始まりのオプションに化けない)。`.` は区切りに使うので許さない
@@ -45,7 +46,8 @@ async function readCapped(req: Request): Promise<string | null> {
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
 function stamp(d: Date) {
   const off = -d.getTimezoneOffset(), date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-  return { file: `${date.replaceAll("-", "")}T${time.replaceAll(":", "")}${pad(d.getMilliseconds(), 3)}`, ts: `${date}T${time}${off < 0 ? "-" : "+"}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}` };
+  const ms = pad(d.getMilliseconds(), 3), zone = `${off < 0 ? "-" : "+"}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
+  return { file: `${date.replaceAll("-", "")}T${time.replaceAll(":", "")}${ms}`, ts: `${date}T${time}${zone}`, at: `${date}T${time}.${ms}${zone}` };
 }
 // 書く順: .json → .md (Bot の hook と同じ。一覧は .md を見て作る)。それぞれ一時名に書いてから置き換える
 async function put(path: string, s: string) { await Bun.write(path + ".tmp", s); await rename(path + ".tmp", path); }
@@ -65,7 +67,7 @@ export async function peerReply(req: Request, name: string): Promise<Response> {
     const tail = `-peer.${peer.name}.${id}-bot.md`; // -bot.md: prune の Bot の枠に入り、Claude の返事の枠を押し出さない
     // ponytail: 同じ id は今ある記録だけで探す。prune で消えた後の古い id の再送は新しい行になる (上限は prune の枠。困ったら受けた id の控えを持つ)
     if ((await readdir(HIST).catch(() => [] as string[])).some((n) => n.endsWith(tail))) return Response.json({ ok: true });
-    const { file, ts } = stamp(new Date());
+    const { file, ts, at } = stamp(new Date());
     const md = `${HIST}/${file}${tail}`, json = md.slice(0, -3) + ".json";
     // prompt・cwd・session_id・terminal は書かない (foyer runner は prompt の一致で返事を探すので、この記録には当たらない)
     try { await put(json, JSON.stringify({ ts, peer: { name: peer.name, chat, id } })); } catch { return new Response("history に書けない", { status: 500 }); }
@@ -73,6 +75,8 @@ export async function peerReply(req: Request, name: string): Promise<Response> {
       await unlink(json).catch(() => {});
       return new Response("history に書けない", { status: 500 });
     }
+    appendEvent({ at, conv: { by: "peer", id: chat, session: null, who: { id: peer.name, name: peer.name } }, place: { key: `peer.${peer.name}.${chat}`, cwd: null, ref: {} },
+      kind: "reply", record: file + tail, prompt: null, title: null, sub: null });
     return Response.json({ ok: true });
   });
   writing = done;

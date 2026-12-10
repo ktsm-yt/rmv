@@ -52,7 +52,8 @@ def main():
     key = frag.session_key(handle, herdr_pane, data.get("session_id"), herdr_socket, rex_block)
     if not (handle or herdr_pane or rex_block) or not key or not frag.is_interactive():
         return  # Orca の端末・herdr の pane・Rex の block のどれも無い (送り先が無い) 会話は一覧に出せても送れないので置かない
-    rec = {"prompt": "", "waiting": True, "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+    now = datetime.now().astimezone()
+    rec = {"prompt": "", "waiting": True, "ts": now.isoformat(timespec="seconds"),
            "session_id": data.get("session_id"), "cwd": data.get("cwd"), "terminal": handle, "herdr_pane": herdr_pane, "herdr_socket": herdr_socket}
     if rex_block:  # Rex の時だけ足す (prompt-state.py と同じ)
         rec.update(rex_block=rex_block, rex_server=rex_server)
@@ -62,6 +63,10 @@ def main():
         json.dump(rec, f, ensure_ascii=False)
     os.replace(path + ".tmp", path)
     prune()
+    try:
+        frag.event("start", now, key, rec)
+    except Exception:
+        pass  # 出来事が書けなくても元の動きは変えない
 
 
 if __name__ == "__main__":

@@ -57,24 +57,40 @@ def main():
         return
     path = os.path.join(PERM, key + ".json")
     if data.get("hook_event_name") != "PermissionRequest":
+        gone = None  # 消した記録 (出来事に載せる)。読めなければ None
         try:
             # 並走する別 agent (agent_id 違い) の PostToolUse / Stop では消さない。UserPromptSubmit は誰の待ちでも消す
             if data.get("hook_event_name") != "UserPromptSubmit":
                 try:
                     with open(path, encoding="utf-8") as f:
-                        if json.load(f).get("agent_id") != data.get("agent_id"):
+                        gone = json.load(f)
+                        if gone.get("agent_id") != data.get("agent_id"):
                             return
                 except ValueError:
                     pass  # 壊れたファイルは消す
+            else:
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        gone = json.load(f)
+                except Exception:
+                    pass  # 読めなくても消す
             os.remove(path)
         except FileNotFoundError:
-            pass
+            return
+        try:
+            if not isinstance(gone, dict):
+                gone = {"session_id": data.get("session_id"), "cwd": data.get("cwd"), "terminal": handle or None, "herdr_pane": herdr_pane,
+                        "herdr_socket": herdr_socket, "rex_block": rex_block, "rex_server": rex_server}
+            frag.event("perm-clear", datetime.now().astimezone(), key, gone, id=gone.get("id"), by=data.get("hook_event_name"))
+        except Exception:
+            pass  # 出来事が書けなくても元の動きは変えない
         return
     if not frag.is_interactive():
         return  # claude -p 等の許可待ちは viewer に出さない
     tool = str(data.get("tool_name") or "")
+    now = datetime.now().astimezone()
     rec = {"id": uuid.uuid4().hex[:8], "tool": tool, "detail": summarize(tool, data.get("tool_input")),
-           "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+           "ts": now.isoformat(timespec="seconds"),
            "session_id": data.get("session_id"), "cwd": data.get("cwd"), "terminal": handle or None,
            "herdr_pane": herdr_pane, "herdr_socket": herdr_socket, "agent_id": data.get("agent_id")}
     if rex_block:
@@ -88,6 +104,10 @@ def main():
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(rec, f, ensure_ascii=False)
     os.replace(tmp, path)
+    try:
+        frag.event("perm-ask", now, key, rec, id=rec["id"], tool=tool, detail=rec["detail"], agentId=rec["agent_id"])
+    except Exception:
+        pass  # 出来事が書けなくても元の動きは変えない
     notify(rec, frag)
 
 
