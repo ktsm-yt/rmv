@@ -44,7 +44,7 @@ def put(stem, meta, body):
     (h / f"{stem}.json").write_text(json.dumps(meta)); (h / f"{stem}.md").write_text(body)
 # 端末の会話 20 件 (番号が大きいほど新しい)。動いているのは先頭から nlive 件 = 古い方から
 for n in range(1, 21):
-    put(f"20261122T09{n:02d}00000-a{n:07d}", {"cwd": "/x/demo", "session_id": f"a{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T09:{n:02d}:00+09:00", "terminal": f"term_{100 + n}"}, f"端末 {n} の返事")
+    put(f"20261122T09{n:02d}00000-a{n:07d}", {"cwd": "/x/demo", "session_id": f"a{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T09:{n:02d}:00+09:00", "terminal": f"term_{100 + n}"}, f"端末 {n} の返事" + ("\n\n終了: NG (返事待ち: 決めること 1 つ)" if n <= 2 else ""))
 # Codex の会話 4 件 (動いているかを rmv が判定できない行。端末の会話より古い)
 for n in range(1, 5):
     put(f"20261122T080{n}00000-c{n:07d}", {"cwd": "/x/demo", "session_id": f"c{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T08:0{n}:00+09:00", "terminal": None, "agent_kind": "codex"}, f"Codex {n} の返事")
@@ -78,7 +78,7 @@ T = lambda n: term[f"a{n:07d}"]
 with sync_playwright() as p:
     br = p.chromium.launch()
     ctx = br.new_context(viewport={"width": 1440, "height": 800})
-    ctx.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
+    ctx.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.lives', '1')")
     page = ctx.new_page(); page.goto(base)
     chips = page.locator("#cchips .chip")
     expect(chips).to_have_count(11, timeout=SLOW)
@@ -101,7 +101,7 @@ with sync_playwright() as p:
     def fits(n):
         m = page.evaluate("""() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), c = document.getElementById('cchips'), l = document.querySelector('#tstat .lives');
           return { h: innerHeight, send: r('csend').bottom, form: r('ctext').top, tstat: r('tstat').bottom, chipsH: c.clientHeight, chipsAll: c.scrollHeight, livesH: l ? l.clientHeight : -1, livesAll: l ? l.scrollHeight : -1,
-                   rows: document.querySelectorAll('#tstat .lives .trow').length } }""")
+                   rows: document.querySelectorAll('#tstat .lives .trow:not(.lmore)').length } }""")
         assert m["form"] > 0 and m["send"] <= m["h"] and m["tstat"] <= m["h"], (n, m)
         assert m["rows"] == n, (n, m)
         return m
@@ -138,7 +138,7 @@ with sync_playwright() as p:
     # 書き直しをまたいで送り位置が残る: 一覧と下の会話の行を途中まで送ってから、端末を 1 つ減らして書き直させる
     page.evaluate("document.getElementById('cchips').scrollTop = 80; document.querySelector('#tstat .lives').scrollTop = 60")
     live(19)
-    expect(page.locator("#tstat .lives .trow")).to_have_count(19, timeout=SLOW)
+    expect(page.locator("#tstat .lives .trow:not(.lmore)")).to_have_count(19, timeout=SLOW)
     tops = page.evaluate("[document.getElementById('cchips').scrollTop, document.querySelector('#tstat .lives').scrollTop]")
     assert tops == [80, 60], tops
     print("ok   例 3: 一覧が書き直されても、一覧と下の会話の行の送り位置は先頭に戻らない", flush=True)
@@ -180,6 +180,32 @@ with sync_playwright() as p:
     shot(page4, "narrow-20")
     print(f"ok   狭い幅 (820): 20 件でも一覧は {n['chipsH']}px で止まって中で送り、下の返事の欄が {round(n['main'])}px 残る", flush=True)
 
+    assert not page4.locator("#tstat .lmore").is_visible()
+    print("ok   狭い幅 (820): 会話の行を畳む行は出ない (今までどおり作業中の行だけを出す)", flush=True)
+
+    # 広い幅: 下の一覧の会話の行は『▼ 会話 N 件』の 1 行に畳み、押すと開く。開閉は読み込み直しても残る
+    live(11)
+    ctx5 = br.new_context(viewport={"width": 1440, "height": 800})
+    ctx5.add_init_script("if (!localStorage.getItem('rmx.chat.open')) localStorage.setItem('rmx.chat.open', '1')")
+    page5 = ctx5.new_page(); page5.goto(base)
+    more, rows5 = page5.locator("#tstat .lmore"), page5.locator("#tstat .lives .trow:not(.lmore)")
+    expect(more).to_have_text("▼ 会話 11 件返事待ち 2", timeout=SLOW)
+    expect(rows5).to_have_count(11)
+    assert page5.evaluate("[...document.querySelectorAll('#tstat .lives .trow:not(.lmore)')].every((e) => !e.checkVisibility())")
+    expect(page5.locator("#cchips .chip")).to_have_count(11)
+    shot(page5, "fold")
+    more.click()
+    expect(more).to_have_text("▲ 畳む")
+    assert page5.evaluate("[...document.querySelectorAll('#tstat .lives .trow:not(.lmore)')].filter((e) => e.checkVisibility()).length") >= 5
+    shot(page5, "open")
+    page5.reload()
+    expect(more).to_have_text("▲ 畳む", timeout=SLOW)
+    more.click()
+    expect(more).to_contain_text("▼ 会話 11 件")
+    page5.reload()
+    expect(more).to_contain_text("▼ 会話 11 件", timeout=SLOW)
+    print("ok   広い幅: 会話の行は『▼ 会話 11 件』と返事待ちの数の 1 行に畳まれ、押すと開いて『▲ 畳む』になる。開閉は読み込み直しても残る。上の送り先の一覧は変わらない", flush=True)
+
     # スマホは今までどおり新しい順に 12 件
     live(20)
     mob = br.new_context(viewport={"width": 400, "height": 800}, user_agent="Mozilla/5.0 (Linux; Android 14; SM-F946B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36", has_touch=True, is_mobile=True)
@@ -194,5 +220,5 @@ with sync_playwright() as p:
     assert pm.locator("#tstat .lives").count() == 0 or pm.locator("#tstat .lives").evaluate("e => getComputedStyle(e).display") == "contents"
     print("ok   例 5: スマホは動いている会話が 20 件でも一覧は 12 件のまま", flush=True)
     br.close()
-print("checked 9 cases")
+print("checked 11 cases")
 PY
