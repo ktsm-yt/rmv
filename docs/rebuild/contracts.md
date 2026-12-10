@@ -2,7 +2,7 @@
 
 基点: 444395d (2026-12-01 の main)。行番号はこの時点。
 
-作り替え (方向 B) の土台になる型を 3 枚、TypeScript の型で下書きする。**どれも下書きで、決めていない。** 名前・形・分け方は user と決める。動くコードには型を足していない。
+作り替え (方向 B) の土台になる型を 3 枚、TypeScript の型で下書きする。**(b) と (c) は下書きで、決めていない。** 名前・形・分け方は user と決める。(a) の a-2〜a-4 は動くコード (events.ts と hooks/) に入れた形に合わせてある。
 
 - (a) 出来事の型: hook とつなぎ役が今 `state/` に書いている物を、出来事の列として書き直した形
 - (b) 一覧の行の型: 今の `/history` の 1 行の全部の項目と、行をまとめる鍵の決まり
@@ -37,86 +37,87 @@ index.html は他の作業で行が動くので、関数名を添える。
 
 `state/` に書くが出来事の型の外に置く物 (server とつなぎ役の作業記録): `send.jsonl`・`perm-orphan.jsonl`・`paste/`・`side.json`・`side-sids.txt`・`orca-workers.json`・`notice-seen.json`・`bot-replied.json`・`dbg.jsonl`・`config.last-good.json`。`ctx/<sid>.json` は statusline が書く (rmv の外)。
 
-### a-2. 出来事の型 (下書き)
+### a-2. 出来事の型
+
+動くコードに入れた形。型の正本は events.ts の `RmvEvent`、Python 側の書き手は hooks/stop-to-fragment.py の `event`。
 
 ```ts
-// 下書き。決めていない。
-
-/** 会話の鍵 (第一の単位)。相手ごとに出どころが違う */
-type ConversationId =
-  | { by: "claude"; sessionId: string }               // Claude Code の session_id
-  | { by: "codex"; thread: string }                    // Codex の thread (hook の session_id と同じ値)
-  | { by: "orca-bot"; botId: string; chat: string }    // Orca の Bot と、その会話 (chat)
-  | { by: "peer"; name: string; chat: string };        // 汎用の相手 (config の peers)
-
-/** 今いる場所。出来事の時点の属性で、鍵にはしない */
-type Place = {
-  cwd: string | null;
-  orcaTerminal: string | null;                         // Orca の端末 handle (ORCA_TERMINAL_HANDLE)
-  herdr: {
-    pane: string;                                      // HERDR_PANE_ID
-    socket: string | null;                             // 名前付き herdr session の見分け
-    label: string | null;                              // pane の名前 (その時点)
-    tab: string | null;                                // tab id (その時点)
-  } | null;
-};
-
-type EventBase = { conversation: ConversationId; at: string /* ISO 8601 */; place: Place };
-
-type RmvEvent = EventBase & (
-  | { kind: "start" }                                  // 起動した (今は source=startup だけ)
-  | { kind: "prompt"; text: string }                   // 依頼を送った
-  | { kind: "reply"; text: string;
-      subagent: { type: string; id: string | null } | null; // subagent の返事 (今の agent)
-      title: string | null;                            // 会話の題名 (今の session_title)
-      peerMessageId: string | null;                    // 汎用の相手の返事の id (同じ id は 1 回)
-      record: string }                                 // 今の記録の名前 (name)。移行の間の照らし合わせ用
-  | { kind: "reply-none" }                             // Bot が NO_REPLY で終えた
-  | { kind: "bg"; tasks: { id: string | null; type: string; description: string }[] } // 空 = 全部終わった
+type RmvEvent = {
+  v: 1;
+  at: string;       // 起きた時刻 (ミリ秒まで、時差つき)。秒で切ると今のファイルの ts と同じ
+  wrote: number;    // この行を書いた時刻 (epoch のミリ秒)。今のファイルを書き終えた後に取る
+  conv: {           // 会話 (第一の単位)
+    by: string;                 // "claude" | "codex" | "orca-bot" | "peer"。増えてよい
+    id: string;                 // Claude の session_id / Codex の thread / Bot と汎用の相手の chat
+    session: string | null;     // 記録の session_id。汎用の相手は null
+    who: { id: string; name: string } | null;  // 名前のある相手 (Bot・汎用の相手)。Claude・Codex は null
+  };
+  place: {          // その時いた場所。会話の鍵ではなく属性
+    key: string;                // 今の行のまとめ目印 (session_key)。汎用の相手は peer.<名前>.<chat>
+    cwd: string | null;
+    ref: Record<string, string | null>; // 相手に固有の宛先。名前は今のファイルの項目と同じ
+                                // (terminal・herdr_pane・herdr_socket・herdr_label・herdr_tab・rex_block・rex_server)
+  };
+} & (
+  | { kind: "start" }                        // 起動した (source=startup だけ)
+  | { kind: "prompt"; text: string }
+  | { kind: "reply"; record: string;         // history の名前 (… .md)。本文はここを読む
+      prompt: string | null;                 // その返事を引き出した依頼文 (今の meta.prompt)
+      title: string | null;                  // 会話の題名 (今の session_title)
+      sub: { type: string; id: string | null } | null }  // subagent の返事
+  | { kind: "reply-none" }                   // Bot が NO_REPLY で終えた
+  | { kind: "bg"; tasks: { id: string | null; type: string; description: string }[] }  // 空 = 全部終わった
   | { kind: "perm-ask"; id: string; tool: string; detail: string; agentId: string | null }
-  | { kind: "perm-clear"; agentId: string | null; by: string } // by = 消した hook の名前
+  | { kind: "perm-clear"; id: string | null; by: string }   // id = 消した許可待ちの id。by = hook の名前
 );
 ```
+
+置き場と書き方:
+
+- `state/events/<書いた日 YYYY-MM-DD>.jsonl` に 1 出来事 1 行。新しく作る時の権限は 0600 (依頼文が入る)。7 日より古い日のファイルは、その日の最初の 1 行を書いた書き手が消す
+- 改行 + JSON + 改行を 1 回の write で足す。途中で切れた行があっても、壊れるのはその 1 行だけ
+- 書くのは今のファイルを書いた・消した後だけ。何も変えなかった回は書かない。書けなくても何も出さず、今のファイルと hook の動きは変えない。だから出来事は欠けうる (欠けた分は今のファイルから読む)
+- perm-clear の会話と場所は、消した許可待ちの記録の物 (記録が読めない時だけ、消した hook が受けた物)
 
 ### a-3. 今の項目 → 型の対応
 
 | 今の項目 (ファイル) | 型のどこ |
 |---|---|
-| `.md` の本文 (history) | reply.text |
-| session_id (Claude) | conversation.sessionId |
-| session_id (Codex) + agent_kind "codex" | conversation = { by: "codex", thread } |
-| orca_bot.id / orca_bot.chat | conversation = { by: "orca-bot", botId, chat } |
-| peer.name / peer.chat | conversation = { by: "peer", name, chat } |
-| peer.id | reply.peerMessageId |
+| `.md` の本文 (history) | 入れない。reply.record の名前で引く |
+| session_id (Claude) | conv = { by: "claude", id, session } |
+| session_id (Codex) + agent_kind "codex" | conv = { by: "codex", id, session } |
+| orca_bot.chat / orca_bot.id・name / session_id | conv = { by: "orca-bot", id } / who / session |
+| peer.chat / peer.name | conv = { by: "peer", id } / who (id も name も相手の名前) |
 | ts | at |
+| `<key>` (prompt・perm・bg のファイル名、記録から作る行のまとめ目印) | place.key |
 | cwd | place.cwd |
-| terminal | place.orcaTerminal |
-| herdr_pane / herdr_socket / herdr_label / herdr_tab | place.herdr.pane / socket / label / tab |
+| terminal・herdr_pane・herdr_socket・herdr_label・herdr_tab・rex_block・rex_server | place.ref の同じ名前 |
 | name | reply.record |
 | session_title | reply.title |
-| agent {type, id} | reply.subagent |
+| agent {type, id} | reply.sub |
+| prompt (history の .json) | reply.prompt |
 | prompt (prompt/<key>.json) | prompt.text |
 | waiting: true (prompt/<key>.json) | kind "start" |
-| 依頼文のファイルを消す (返事の保存時) | 消さない。reply が来た事で『返事待ちでない』と分かる |
+| 依頼文のファイルを消す (返事の保存時) | 書かない。reply が来た事で『返事待ちでない』と分かる |
 | Bot の NO_REPLY | kind "reply-none" |
 | id / tool / detail / agent_id (perm/<key>.json) | perm-ask の id / tool / detail / agentId |
-| perm/<key>.json を消す | perm-clear |
+| perm/<key>.json を消す | perm-clear (id で perm-ask と結ぶ) |
 | tasks (bg/<key>.json) / ファイルを消す | bg.tasks / bg.tasks = [] |
 
 ### a-4. 今の項目で型に入らない物
 
-| 項目 | 今の使い道 | 入れない理由 (下書きの判断) |
+| 項目 | 今の使い道 | 入れない理由 |
 |---|---|---|
-| meta.prompt (history の .json) | 返事の上の依頼文・依頼文の一致で返事を探す外の道具 (foyer の runner) | prompt の出来事の写し。会話の表で結べば要らない。ただし外の道具が読んでいる |
-| orca_bot.name | 札・repo 列の名前 | 表示名。Bot の置き場から引ける |
-| orca_bot.home / Bot の cwd の置き換え | Bot の返事の cwd | 場所でなく Bot の置き場。表示に要るなら Bot の属性 |
-| Bot の session_id | 今の Bot の行のまとめ鍵 | 鍵を chat にするなら属性に落ちる (迷った所) |
+| `.md` の本文 | 返事の表示 | 外の道具が読むので history に書き続ける。2 重に持たない |
+| peer.id | 同じ id の返事を 1 回だけ受ける | 今どおり history のファイル名で弾く |
+| orca_bot.home | Bot の返事の cwd | reply の place.cwd に同じ値が入る |
 | latest.html / latest.json | `/fragment` (履歴の前の画面) | 最新の reply の写し |
-| ファイル名のミリ秒 | 並べ替え・prune の順 | ts は秒まで。at を細かくすれば要らない |
 | prune (200 / 100 / Bot ごと 5) | 置き場の上限 | 記録の持ち方の決まりで、出来事ではない |
 | perm-notify (外への知らせ) | 許可待ちを外へ送る | 出来事を受けて動く側の仕事 |
 
 ### a-5. 迷った所 (user に聞く候補)
+
+a-2 の形で決まった物: 列にして、今のファイルも並べて残す / Bot の会話の ID は chat (行のまとめは今の session_key のまま) / subagent の返事は親の会話の中の出来事 / 同じ秒の順は at のミリ秒。ほかは決まっていない。
 
 - prompt・perm・bg は今『場所ごとの今の様子』(上書き・消す) で、出来事の列ではない。列にするか、今の様子のまま別に持つか
 - 起動は `source=startup` だけ記録している。`/clear`・`/resume`・`claude --resume` は出来事にならず、server が pid ごとの記録を読んで見分けている。hook で拾うか
