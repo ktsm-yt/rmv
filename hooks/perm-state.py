@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Claude Code hook: 許可ダイアログ (permission prompt) で止まっている間だけ state/perm/<key>.json を置く。
   PermissionRequest       → 対話 session なら {id, tool, detail, ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id} を書く
+                            (Rex の block の会話だけ rex_block・rex_server も足す)
   それ以外 (PostToolUse / PostToolUseFailure / Stop / UserPromptSubmit 等) → そのファイルを消すだけ
                             (UserPromptSubmit 以外は agent_id が記録と同じ時だけ。サブエージェント並走中に
                              別 agent の tool 完了で 3 秒後に消えてボタンが出なかった実害、2026-10-10)
                             (毎ツール呼び出しで走るので is_interactive は呼ばない。ps は bg session の key 解決だけ)
-key = stop-to-fragment.py の session_key (端末 handle、herdr 配下なら handle + pane。無ければ session_id。server の item.session と同じ集合)。
+key = stop-to-fragment.py の session_key (端末 handle、herdr 配下なら handle + pane、Rex の block なら rex_<UUID>。無ければ session_id。server の item.session と同じ集合)。
 server の /history が perm を各 entry に付け、/approve が id を照合して端末へ "1" を送る。
 許可待ちを書いた時、state/perm-notify があれば外へ知らせる (notify。知らせる画面は state/config.json の permNotifyLabels)。
 stdout には何も出さない (hook 出力は user 画面に出る)。exit 0 固定。
@@ -50,7 +51,8 @@ def main():
     data = json.load(sys.stdin)
     frag = fragment()
     handle, herdr_pane, herdr_socket = frag.terminal_ids(data.get("session_id"))
-    key = frag.session_key(handle, herdr_pane, data.get("session_id"), herdr_socket)
+    rex_block, rex_server = frag.rex_ids(handle, herdr_pane, data.get("session_id"), data.get("transcript_path"))
+    key = frag.session_key(handle, herdr_pane, data.get("session_id"), herdr_socket, rex_block)
     if not key:
         return
     path = os.path.join(PERM, key + ".json")
@@ -75,6 +77,8 @@ def main():
            "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
            "session_id": data.get("session_id"), "cwd": data.get("cwd"), "terminal": handle or None,
            "herdr_pane": herdr_pane, "herdr_socket": herdr_socket, "agent_id": data.get("agent_id")}
+    if rex_block:
+        rec.update(rex_block=rex_block, rex_server=rex_server)
     if not handle and not herdr_pane:
         bot = frag.orca_bot(data.get("transcript_path"))
         if bot:

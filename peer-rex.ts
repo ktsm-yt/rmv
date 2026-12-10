@@ -1,12 +1,13 @@
 // Rex (端末アプリ) の block で動く Claude Code の会話のつなぎ役 (peer-herdr.ts と同じ『場所』の 1 つ)。docs/rebuild/contracts.md c-3 の 4 つの口の順に並べる:
 //   見つける: なし (行は hook の記録 rex_block・rex_server から作る。Rex の一覧は読まない)
-//   状態: rexAlive
-//   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck
+//   状態: rexAlive・rexNow
+//   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)
 //   できること: server.ts の claudePeer をそのまま使う
 // terminal.ts を import しない (terminal.ts がこれを import する。循環させない)。peer-orca-term.ts も同じ理由で import しない
 import { homedir } from "node:os";
-import { LIVE_TTL, type RexRef } from "./core.ts";
-import { draftTextOnScreen, dropDim } from "./screen.ts";
+import { relative } from "node:path";
+import { LIVE_TTL, type Perm, type RexRef } from "./core.ts";
+import { draftTextOnScreen, dropDim, squash } from "./screen.ts";
 
 // 呼ぶ rex: RMV_REX_BIN (テストの偽の rex もここ)。無ければ Rex の入れ場所。rex は launchd の PATH にも Rex の外の shell の PATH にも無いので絶対パスで呼ぶ。
 // 記録の REX_BIN_DIR は使わない (state のファイルから読んだパスを実行しない)
@@ -59,8 +60,48 @@ export async function rexCheck(r: RexRef, meta: Record<string, unknown>): Promis
   return null;
 }
 
+// 許可 (/approve) を押す直前の守り: 記録した許可待ちが、今その block の画面に出ている物と同じ時だけ通す。どれかが読めない・合わない時は 409 (何も打たない)。
+// 記録は hook が書いた時の物で、並走する subagent の許可・端末で先に答えた後の次の許可では、画面に出ているのが別の物になる
+export async function rexAsks(r: RexRef, perm: Perm): Promise<Response | null> {
+  const no = (why: string) => new Response(why, { status: 409 });
+  const fg = await rexNow(r, 0);
+  if (fg === "gone") return no("Rex の端末が閉じている");
+  if (fg === "unknown") return no("unverified: Rex の端末の様子が読めない");
+  if (fg === null) return no("Rex の端末で Claude が動いていない");
+  if (fg.sessionId !== perm.session_id) return no("stale: Rex で別の会話が開かれている");
+  if (fg.waiting !== "permission prompt") return no("許可待ちはもう無い");
+  const screen = await rexScreen(r);
+  return screen !== null && permOnScreen(screen, perm) ? null : no("許可待ちの中身が Rex の画面と違う。Rex で答えて");
+}
+
+// 画面の許可ダイアログが perm の物か。ダイアログ = 一番下の罫線 (───) より下で、上から 題・(パスなど)・点線 (╌╌╌)・中身・点線・問い・選択肢 (2.1.341 の全画面で見た形)。
+// 空白を除いて比べる (折り返しで空白が落ちる)。中身が同じ時だけ合う: 『入っている』で見ると、`git status` の記録が `git status --short` の画面に合う。
+// 合わない側に倒す物: 題と tool の組を見ていないツール (MCP など)・120 字で切れたパスと URL (hooks/perm-state.py の DETAIL_MAX)・ダイアログの頭が画面の上に切れて罫線が見えない時
+const PERM_TITLE: Record<string, RegExp> = { Bash: /^Bashcommand(·|$)/, Edit: /^Editfile(·|$)/, Write: /^(Create|Overwrite)file(·|$)/, Read: /^Readfile(·|$)/, NotebookEdit: /^Editnotebook(·|$)/, WebFetch: /^Fetch(·|$)/ };
+const DETAIL_MAX = 120;
+export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" | "cwd">): boolean {
+  const lines = screen.split("\n").map(dropDim);
+  const top = lines.findLastIndex((l) => /^\s*─{3}/.test(l));
+  const box = lines.slice(top + 1).map(squash).filter(Boolean); // 空行は画面の高さで増減する
+  const dots = box.flatMap((l, i) => (/^╌{3}/.test(l) ? [i] : []));
+  if (top < 0 || dots.length !== 2 || !PERM_TITLE[perm.tool]?.test(box[0])) return false;
+  // 計画の承認 (`1. Yes, and use auto mode`) と質問は、この行が無いので外れる
+  if (!box.slice(dots[1] + 1).some((l) => /^❯?1\.Yes$/.test(l))) return false;
+  const want = squash(perm.detail), cut = [...perm.detail].length >= DETAIL_MAX;
+  const head = box.slice(1, dots[0]), rows = box.slice(dots[0] + 1, dots[1]), body = rows.join("");
+  if (!want) return false;
+  if (perm.tool === "Bash") return cut ? body.startsWith(want) : body === want;
+  if (cut) return false;
+  if (perm.tool === "Read") return body.startsWith(`Read(${want}`) && /^(·[a-z]+[\d,-]+)?\)$/.test(body.slice(5 + want.length)); // 後ろは範囲 (`· lines 5-14`) だけ
+  if (perm.tool === "WebFetch") return rows[0] === `url:${want}`;
+  // 題と点線の間がパス (画面は cwd からの相対か絶対)。NotebookEdit は最後の 1 行が `Replace cell contents for cell …`
+  const shown = (perm.tool === "NotebookEdit" ? head.slice(0, -1) : head).join("");
+  return shown === want || (!!perm.cwd && shown === squash(relative(perm.cwd, perm.detail)));
+}
+
 // 前面の Claude の pid ごとの記録。null = 前面が Claude でない (shell に戻っている・記録が無い) / "gone" = block が無い (rex が exit 3) / "unknown" = rex か ps が答えない
-async function foreground(r: RexRef, timeout: string): Promise<{ sessionId: string; waiting: string | null } | null | "gone" | "unknown"> {
+type RexFg = { sessionId: string; waiting: string | null } | null | "gone" | "unknown";
+async function foreground(r: RexRef, timeout: string): Promise<RexFg> {
   const run = await rexRun(r, ["block", "call", "process"], { timeout }).catch(() => null);
   if (!run) return "unknown";
   if (run.code === 3) return "gone";
@@ -80,14 +121,19 @@ async function foreground(r: RexRef, timeout: string): Promise<{ sessionId: stri
   return rec && typeof rec.sessionId === "string" && String(rec.pid ?? pid) === String(pid) ? { sessionId: rec.sessionId, waiting: rec.status === "waiting" ? String(rec.waitingFor ?? "") : null } : null;
 }
 
-// 生きているか: 前面に Claude の記録がある時 true。block が無い・前面が Claude でない時 false。
-// rex が答えない (server 停止・2 秒で打ち切り) 時は true (Orca・herdr と同じ fail open。送る時は rexCheck が止める)。
-// server|block を鍵に LIVE_TTL 覚える。結果でなく Promise を覚える: /history は全部の行を並べて回すので、同じ block の行が N 件あっても rex は 1 回
-const alive = new Map<string, { at: number; p: Promise<boolean> }>();
-export function rexAlive(r: RexRef): Promise<boolean> {
-  const k = `${r.server ?? "-"}|${r.block}`, hit = alive.get(k);
-  if (hit && Date.now() - hit.at < LIVE_TTL) return hit.p;
-  const p = foreground(r, "2s").then((fg) => fg === "unknown" || (fg !== null && fg !== "gone"));
-  alive.set(k, { at: Date.now(), p });
+// 今の前面 (foreground)。ttl の間は覚えた物を返す (0 = 必ず読み直す。読んだ物は覚える)。2 秒で打ち切り、答えない時は "unknown"。
+// server|block を鍵に覚える。結果でなく Promise を覚える: /history は全部の行を並べて回すので、同じ block の行が N 件あっても rex は 1 回
+const now = new Map<string, { at: number; p: Promise<RexFg> }>();
+export function rexNow(r: RexRef, ttl: number): Promise<RexFg> {
+  const k = `${r.server ?? "-"}|${r.block}`, hit = now.get(k);
+  if (hit && Date.now() - hit.at < ttl) return hit.p;
+  const p = foreground(r, "2s").catch(() => "unknown" as const);
+  now.set(k, { at: Date.now(), p });
   return p;
+}
+// 生きているか: 前面に Claude の記録がある時 true。block が無い・前面が Claude でない時 false。
+// rex が答えない (server 停止・2 秒で打ち切り) 時は true (Orca・herdr と同じ fail open。送る時は rexCheck が止める)
+export async function rexAlive(r: RexRef): Promise<boolean> {
+  const fg = await rexNow(r, LIVE_TTL);
+  return fg === "unknown" || (fg !== null && fg !== "gone");
 }

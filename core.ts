@@ -11,7 +11,7 @@ export const CODEX_QUEUE_TIMEOUT = Number.isFinite(QUEUE_TIMEOUT_ENV) && QUEUE_T
 export const PERM = `${STATE}/perm`; // hooks/perm-state.py が許可待ちの間だけ <session>.json を置く
 export const PERM_TTL = 30 * 60_000; // 強制終了した端末に取り残された perm を無視する (herdr 配下は blocked の間これを過ぎても出す。readPerm)
 export const PERM_ORPHAN = `${STATE}/perm-orphan.jsonl`; // 許可待ちがあるのに画面に載せる行が無かった記録 (historyItems の末尾)
-export type Perm = { id: string; tool: string; detail: string; ts: string; terminal?: string | null; herdr_pane?: string | null; herdr_socket?: string | null; session_id?: string | null; orca_bot?: { name: string; chat: string } };
+export type Perm = { id: string; tool: string; detail: string; ts: string; terminal?: string | null; herdr_pane?: string | null; herdr_socket?: string | null; rex_block?: string | null; rex_server?: string | null; session_id?: string | null; cwd?: string | null; orca_bot?: { name: string; chat: string } };
 export async function loadPerm(session: string): Promise<Perm | null> {
   const p = await Bun.file(`${PERM}/${session}.json`).json().catch(() => null);
   return p && typeof p.id === "string" ? p : null;
