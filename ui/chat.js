@@ -11,7 +11,7 @@ const codexPaneStatus = new Map([["working", "作業中"], ["idle", "待機中"]
 // 送り先の固定: プロジェクト列の選択 (repo 小文字、"すべて" は "") → session key を localStorage "rmx.chat.pin" に。無ければ追従 (表示中の返事の端末)。
 // 固定中に送る entry = /history 一覧 (all、新しい順) でそのセッションの最新。表示中の返事が切り替わっても変わらない。
 const cchips = document.getElementById("cchips");
-let chatPins = {}, cchipsHtml = null, chipEntries = new Map();
+let chatPins = {}, cchipsHtml = null, cchipsOn = null, chipEntries = new Map();
 try { chatPins = JSON.parse(localStorage.getItem("rmx.chat.pin")) || {}; } catch {}
 // 固定先の端末が終了していたら (entry が全部 live=false) 固定を無視して追従に戻す。終了した端末へは送れないので、
 // 固定を残すと /clear や端末の開き直しの後も昨日の端末を指したまま送信が失敗する (2026-10-06 実機: Crewforce が前日 18:39 の端末に固定)
@@ -159,14 +159,19 @@ function renderChat() {
   const entries = [...chipEntries.values()].filter((e) => e.live || !canOf(e).alive || showDead || e.session === pin);
   // Bot の行は終了扱いにならないので、枠は端末の行が先に取り、Bot は余った分だけ (窓口役でない Bot の会話が増えても稼働中の端末の chip を押し出さない)
   // 窓口役の Bot は枠の外で先頭に Bot ごとに 1 行 (端末の会話が 5 つ以上あっても押し出されない)
+  // PC: 動いている端末の会話は枠の外で全部出す (新しい順に 5 件で切ると、6 件目からは送り先に選べなかった。2026-12-10 user「5件までしか入らない」)。
+  // 枠 (5) は動いていない行の歯止めに残す: 終わったか分からない会話・『終了したものも表示』の行・窓口役でない Bot は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出す。
+  // 入りきらない行は一覧の中で送る (base.css の #cchips)。スマホは今までどおり新しい順に 12 件
   const bots = mainBots(entries);
-  const cap = isMobileUA ? 12 : 5, plain = entries.filter((e) => !e.codexPane && !e.bot).slice(0, cap);
-  const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && e.bot && !isMainBot(e)).slice(0, cap - plain.length)]);
+  const cap = isMobileUA ? 12 : 5, term = entries.filter((e) => !e.codexPane && !e.bot);
+  let room = Math.max(0, cap - term.filter((e) => e.live).length);
+  const plain = isMobileUA ? term.slice(0, cap) : term.filter((e) => e.live || e.session === pin || room-- > 0);
+  const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && e.bot && !isMainBot(e)).slice(0, Math.max(0, cap - plain.length))]);
   const shown = [...entries.filter((e) => keep.has(e)), ...entries.filter((e) => e.codexPane)];
   const chipContent = (e) => e.codexPane
     ? `<i class="${stOf(e).st}"></i><span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`
     : (isMobileUA ? mobRow : row)(e);
-  // 許可待ちはプロジェクトの絞り込みと 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
+  // 許可待ちはプロジェクトの絞り込みと動いていない行の 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
   const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
   // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。普段は 1 行に畳み、押すと出す。列では判断待ち 3 件までは畳まない (noteRows)
   const notes = shownNotes().sort((x, y) => (x.notice.kind !== "ask") - (y.notice.kind !== "ask") || tsOf(y) - tsOf(x));
@@ -187,8 +192,15 @@ function renderChat() {
   if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "📌 (返事なし)", `押すと 📌 を外す: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
   if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   cchipsHtml = html;
+  const top = cchips.scrollTop;
   cchips.innerHTML = html;
   syncSpin(cchips);
+  if (isMobileUA) return;
+  // PC: 書き直すと一覧の送り位置が先頭に戻るので戻す。📌 が替わった時 (行を押した・↑↓ で移った) だけ、その行が見える所まで一覧の中を送る (毎回送ると、下の行を見ている間に引き戻される)
+  cchips.scrollTop = top;
+  const on = cchips.querySelector(".chip.on"), key = on?.dataset.s ?? null;
+  if (on && key !== cchipsOn) { const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, r.bottom - c.bottom); }
+  cchipsOn = key;
 }
 // 端末ごとの待ち状態: title 先頭 ◑◐◓◒ = 作業中 / ✳ = 入力待ち (Claude Code が tab 題名に付ける)。行を押すと chip と同じ (pickChip)
 const tstat = document.getElementById("tstat");
@@ -300,6 +312,9 @@ function renderTstat(list) {
   // 知らせの行は 1 つの箱にまとめる。PC では開いた時の高さの上限をこの箱だけに掛け、前の許可待ちと会話の行を上限の中に巻き込まない (item 283)。スマホは display: contents で今までどおり
   const ni = list.findIndex((e) => e.name.startsWith("botitem-")), nn = list.filter((e) => e.name.startsWith("botitem-")).length;
   if (nn) rows.splice(ni, nn, `<div class="notes">${rows.slice(ni, ni + nn).join("")}</div>`);
+  // 会話の行も 1 つの箱にまとめる (知らせより前に並ぶので、後ろの知らせの箱を先に畳んでから)。PC では高さの上限をこの箱に掛け、会話が多い時に下の知らせを列の外へ押し出さない。許可待ちは箱の外で先頭に残す
+  const conv = (e) => !e.perm && !e.name.startsWith("botitem-") && !e.name.startsWith("botperm-"), ci = list.findIndex(conv), cn = list.filter(conv).length;
+  if (cn) rows.splice(ci, cn, `<div class="lives">${rows.slice(ci, ci + cn).join("")}</div>`);
   const html = rows.join("");
   if (html === tstatHtml) return; // chip と同じ: 同じ内容なら書き直さない
   tstatHtml = html;
