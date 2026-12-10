@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# PC の送り先の一覧 (#cchips) は、動いている端末の会話を全部出す (新しい順に 5 件で切らない。2026-12-10 user「RMVのこの右側の欄に5件までしか入らないやつを、今すぐ直して。」)。
+# 動いていない行 (Codex の会話など) は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出る。スマホは今までどおり 12 件。
+# 会話が 20 件でも送信欄は画面の中に残り、一覧は中で送れ、↑↓ で移った行は見える所に来る。下の一覧の会話の行も箱の中で送る。
+# 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca と ps は stub。動いている端末の数は $TMP/nlive で変える)。
+# 規則 (docs/rebuild/rules.md): R-043 送り先の一覧の枠
+# 実行: bash test/chip-cap.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> で画面の絵を残す)
+#   直す前の版で落ちるのを見る: RMV_DIR=<直す前の checkout> bash test/chip-cap.test.sh
+set -eu
+A="$(cd "$(dirname "$0")/.." && pwd)"
+RMV_DIR="${RMV_DIR:-$A}"
+TMP="$(mktemp -d)"
+PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+BASE="http://127.0.0.1:$PORT"
+mkdir -p "$TMP/state/history"
+echo 11 > "$TMP/nlive"
+# stub: 端末 term_101 〜 term_(100+nlive) がつながっていて、その数だけ claude が走っている
+cat > "$TMP/orca" <<'STUB'
+#!/bin/sh
+if [ "$1 $2" = "terminal list" ]; then
+  n=$(cat "$TEST_TMP/nlive"); i=1; out=
+  while [ "$i" -le "$n" ]; do out="$out${out:+,}{\"handle\":\"term_$((100 + i))\",\"worktreePath\":\"/x/demo\",\"connected\":true,\"writable\":true}"; i=$((i + 1)); done
+  echo "{\"result\":{\"terminals\":[$out]}}"; exit 0
+fi
+if [ "$1 $2" = "terminal send" ]; then printf '%s\n' "$*" >> "$TEST_TMP/terminal"; fi
+echo '{}'
+STUB
+cat > "$TMP/ps" <<'STUB'
+#!/bin/sh
+if [ "$1" = -axo ]; then
+  n=$(cat "$TEST_TMP/nlive"); i=1
+  while [ "$i" -le "$n" ]; do echo "$((100 + i)) claude"; i=$((i + 1)); done
+else
+  for pid in "$@"; do :; done
+  echo "claude ORCA_TERMINAL_HANDLE=term_$pid"
+fi
+STUB
+chmod +x "$TMP/orca" "$TMP/ps"
+python3 - "$TMP" <<'PY'
+import json, sys
+from pathlib import Path
+h = Path(sys.argv[1]) / "state" / "history"
+def put(stem, meta, body):
+    (h / f"{stem}.json").write_text(json.dumps(meta)); (h / f"{stem}.md").write_text(body)
+# 端末の会話 20 件 (番号が大きいほど新しい)。動いているのは先頭から nlive 件 = 古い方から
+for n in range(1, 21):
+    put(f"20261122T09{n:02d}00000-a{n:07d}", {"cwd": "/x/demo", "session_id": f"a{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T09:{n:02d}:00+09:00", "terminal": f"term_{100 + n}"}, f"端末 {n} の返事")
+# Codex の会話 4 件 (動いているかを rmv が判定できない行。端末の会話より古い)
+for n in range(1, 5):
+    put(f"20261122T080{n}00000-c{n:07d}", {"cwd": "/x/demo", "session_id": f"c{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T08:0{n}:00+09:00", "terminal": None, "agent_kind": "codex"}, f"Codex {n} の返事")
+# 窓口役でない Bot の会話 3 件
+for n in range(1, 4):
+    put(f"20261122T070{n}00000-b{n:07d}-bot", {"cwd": "/x/worker", "session_id": f"b{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T07:0{n}:00+09:00", "terminal": None,
+        "orca_bot": {"id": "d1d6349c-821c-4acf-82fc-673acd8d48df", "name": "Worker", "chat": f"bdfc8e14-4270-4eec-888d-b1071f1ceb5{n}", "home": "/x/worker"}}, f"Bot の返事 {n}")
+PY
+TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false \
+  RMV_PROJECTS_DIR="$TMP/projects" RMV_SESSIONS_DIR="$TMP/sessions" RMV_CC_SETTINGS="$TMP/claude-settings.json" bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
+SV=$!
+trap 'kill "$SV" 2>/dev/null || true; wait "$SV" 2>/dev/null || true; rm -r "$TMP"' EXIT
+for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
+
+uv run --with playwright python - "$BASE" "$TMP" "${SHOTS:-}" <<'PY' || { cat "$TMP/server.log" >&2; exit 1; }
+import json, sys, time
+from pathlib import Path
+from urllib.request import urlopen
+from playwright.sync_api import expect, sync_playwright
+base, tmp, shots = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
+SLOW = 20000  # 動いている端末の数は server が数秒おぼえているので、変えた後は長めに待つ
+def live(n): (tmp / "nlive").write_text(str(n))
+def keys(page, sel="#cchips .chip"): return page.locator(sel).evaluate_all("els => els.map(e => e.dataset.s)")
+def shot(page, name):
+    if shots: page.screenshot(path=f"{shots}/{name}.png")
+hist = json.load(urlopen(base + "/history"))
+sess = lambda prefix: {e["sid"][:8]: e["session"] for e in hist if (e.get("sid") or "").startswith(prefix)}
+term, codex = sess("a"), sess("c")
+assert len(term) == 20 and len(codex) == 4, (term, codex)
+T = lambda n: term[f"a{n:07d}"]
+with sync_playwright() as p:
+    br = p.chromium.launch()
+    ctx = br.new_context(viewport={"width": 1440, "height": 800})
+    ctx.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
+    page = ctx.new_page(); page.goto(base)
+    chips = page.locator("#cchips .chip")
+    expect(chips).to_have_count(11, timeout=SLOW)
+    assert keys(page) == [T(n) for n in range(11, 0, -1)], keys(page)
+    shot(page, "pc-11")
+    print("ok   例 1: PC で動いている端末の会話が 11 件なら、送り先の一覧に 11 件とも新しい順に出る (Codex・Bot の行は余りが無いので出ない)", flush=True)
+
+    chips.nth(7).click()  # 上から 8 件目 = 端末 4
+    expect(page.locator(f'#cchips .chip.on[data-s="{T(4)}"]')).to_have_count(1)
+    expect(page.locator("#cto")).to_contain_text("📌")
+    page.locator("#ctext").fill("8 件目へ")
+    page.locator("#csend").click()
+    sent = tmp / "terminal"
+    for _ in range(50):
+        if sent.exists() and "term_104" in sent.read_text(): break
+        time.sleep(0.1)
+    assert "term_104" in sent.read_text(), sent.read_text() if sent.exists() else "(送っていない)"
+    print("ok   例 2: 6 件目より下の行を押すと、その行が塗りつぶし・見出しが 📌 になり、送った文がその端末に届く", flush=True)
+
+    def fits(n):
+        m = page.evaluate("""() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), c = document.getElementById('cchips'), l = document.querySelector('#tstat .lives');
+          return { h: innerHeight, send: r('csend').bottom, form: r('ctext').top, tstat: r('tstat').bottom, chipsH: c.clientHeight, chipsAll: c.scrollHeight, livesH: l ? l.clientHeight : -1, livesAll: l ? l.scrollHeight : -1,
+                   rows: document.querySelectorAll('#tstat .lives .trow').length } }""")
+        assert m["form"] > 0 and m["send"] <= m["h"] and m["tstat"] <= m["h"], (n, m)
+        assert m["rows"] == n, (n, m)
+        return m
+    fits(11)
+    live(20)
+    expect(chips).to_have_count(20, timeout=SLOW)
+    m = fits(20)
+    assert m["chipsAll"] > m["chipsH"] and m["livesAll"] > m["livesH"], m  # 一覧と下の会話の行は、それぞれ箱の中で送る
+    shot(page, "pc-20")
+    print(f"ok   例 3: 高さ 800px で 11 件・20 件のどちらも送信欄と『送信』が画面の中に残る。20 件では一覧 ({m['chipsH']}/{m['chipsAll']}px) と下の会話の行 ({m['livesH']}/{m['livesAll']}px) を箱の中で送る", flush=True)
+
+    inside = """() => { const c = document.getElementById('cchips'), on = c.querySelector('.chip.on'); if (!on) return null;
+      const a = on.getBoundingClientRect(), b = c.getBoundingClientRect(); return { key: on.dataset.s, ok: a.top >= b.top - 1 && a.bottom <= b.bottom + 1, top: c.scrollTop } }"""
+    page.locator("#chead").focus() if page.locator("#chead").get_attribute("tabindex") else page.evaluate("document.activeElement.blur()")
+    order = keys(page)
+    at = order.index(T(4))
+    for step in range(at + 1, 20):  # ↓ で一番下まで
+        page.keyboard.press("ArrowDown")
+        expect(page.locator(f'#cchips .chip.on[data-s="{order[step]}"]')).to_have_count(1)
+        s = page.evaluate(inside)
+        assert s["ok"], (step, s)
+    bottom = page.evaluate(inside)
+    assert bottom["top"] > 0, bottom
+    page.keyboard.press("ArrowDown")  # 端で止まる (今までどおり)
+    assert page.evaluate(inside)["key"] == order[-1]
+    for step in range(18, -1, -1):  # ↑ で一番上まで
+        page.keyboard.press("ArrowUp")
+        expect(page.locator(f'#cchips .chip.on[data-s="{order[step]}"]')).to_have_count(1)
+        s = page.evaluate(inside)
+        assert s["ok"], (step, s)
+    assert page.evaluate(inside)["top"] == 0
+    print("ok   例 3・6: ↑↓ で見えていない行へ移ると、その行が見える所まで一覧の中だけが送られる。端では止まる (20 件の端から端まで 19 回)", flush=True)
+
+    # 書き直しをまたいで送り位置が残る: 一覧と下の会話の行を途中まで送ってから、端末を 1 つ減らして書き直させる
+    page.evaluate("document.getElementById('cchips').scrollTop = 80; document.querySelector('#tstat .lives').scrollTop = 60")
+    live(19)
+    expect(page.locator("#tstat .lives .trow")).to_have_count(19, timeout=SLOW)
+    tops = page.evaluate("[document.getElementById('cchips').scrollTop, document.querySelector('#tstat .lives').scrollTop]")
+    assert tops == [80, 60], tops
+    print("ok   例 3: 一覧が書き直されても、一覧と下の会話の行の送り位置は先頭に戻らない", flush=True)
+
+    # 動いていない行の枠: 新しい画面 (📌 なし) で、動いている会話 3 件 → 3 件 + Codex 2 件 = 5 件
+    live(3)
+    ctx2 = br.new_context(viewport={"width": 1440, "height": 800})
+    ctx2.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
+    page2 = ctx2.new_page(); page2.goto(base)
+    chips2 = page2.locator("#cchips .chip")
+    expect(chips2).to_have_count(5, timeout=SLOW)
+    for _ in range(100):  # 端末の数が 3 に落ち着くまで (20 → 3 の途中の 5 件を拾わない)
+        k = keys(page2)
+        if k[:3] == [T(3), T(2), T(1)]: break
+        time.sleep(0.2)
+    assert k[:3] == [T(3), T(2), T(1)] and set(k[3:]) <= set(codex.values()) and len(k) == 5, (k, codex)
+    live(11)
+    expect(chips2).to_have_count(11, timeout=SLOW)
+    assert not set(keys(page2)) & set(codex.values()), keys(page2)
+    print("ok   例 4: 動いている会話が 3 件なら Codex の行が余りの 2 件に入って 5 件。11 件なら Codex・Bot の行は出ない", flush=True)
+
+    pin = sorted(codex.values())[0]
+    ctx3 = br.new_context(viewport={"width": 1440, "height": 800})
+    ctx3.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({'': %s}))" % json.dumps(pin))
+    page3 = ctx3.new_page(); page3.goto(base)
+    expect(page3.locator("#cchips .chip")).to_have_count(12, timeout=SLOW)
+    expect(page3.locator(f'#cchips .chip.on[data-s="{pin}"]')).to_have_count(1)
+    print("ok   例 4: 📌 の会話は、動いている会話が 11 件あっても一覧に出る", flush=True)
+
+    # スマホは今までどおり新しい順に 12 件
+    live(20)
+    mob = br.new_context(viewport={"width": 400, "height": 800}, user_agent="Mozilla/5.0 (Linux; Android 14; SM-F946B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36", has_touch=True, is_mobile=True)
+    pm = mob.new_page(); pm.goto(base)
+    for _ in range(100):
+        k = keys(pm)
+        if len(k) == 12 and k[0] == T(20): break
+        time.sleep(0.2)
+    assert len(k) == 12 and k[0] == T(20), k
+    time.sleep(2)
+    assert len(keys(pm)) == 12
+    assert pm.locator("#tstat .lives").count() == 0 or pm.locator("#tstat .lives").evaluate("e => getComputedStyle(e).display") == "contents"
+    print("ok   例 5: スマホは動いている会話が 20 件でも一覧は 12 件のまま", flush=True)
+    br.close()
+print("checked 8 cases")
+PY
