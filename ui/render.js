@@ -116,7 +116,7 @@ function splitChoices(t) {
 }
 const chipsHTML = (ch) => ch.choices.map((c, i) => `<button type="button" class="choice${c.rec ? " rec" : ""}" data-c="${esc(c.text)}" style="grid-row:${i + 1}">${esc(c.text)}${c.rec ? '<span class="rs"> (推奨)</span>' : ""}</button>${c.sep ? `<span class="sep">${esc(c.sep)}</span>` : ""}`).join("");
 const choicesHTML = (ch) => `${marked.parseInline(linkPaths(ch.head).md)}<span class="choices">${chipsHTML(ch)}<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span>`;
-// 選択肢の絵 (rmv-k7u。決まりは README の『選択肢の絵の組』): 字下げ 0 の『N-X: 説明』の行で、次の行がパスだけ (画像・動画・音声) か、字が『絵なし』だけの物を比較カードにし、
+// 選択肢の絵 (rmv-k7u。決まりは README の『比較カード』): 字下げ 0 の『N-X: 説明』の行で、次の行がパスだけ (画像・動画・音声) か、字が『絵なし』だけの物を比較カードにし、
 // 同じ N の比較カードを 1 つの組 (.pics) に横に並べる (間の空行はまたぐ)。それ以外の『N-X:』の行 (説明の文) は今のまま
 const PICK = /^(\d+)-([A-Z])[:：]\s*(.*)$/;
 const PICK_KEY = /^(\d+-[A-Z])(?=\s|$)/; // 『決めること』の選択肢の頭の記号 (『1-A 一覧を畳む』の 1-A)
