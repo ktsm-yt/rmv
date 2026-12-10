@@ -6,7 +6,7 @@ import { extname, normalize } from "node:path";
 import { homedir } from "node:os";
 import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
 import { squash } from "./screen.ts";
-import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, REX_ANSWERS, STATE, type SendTarget, TEXT, endOf, herdrSessionName, isLocalRequest, isWorkerHandle, labelOf, loadPerm, metaOf, readAsking, readBg, rexOf, sessionKey, splitTopic } from "./core.ts";
+import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, MAC, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, REX_ANSWERS, STATE, type SendTarget, TEXT, WSL, endOf, herdrSessionName, isLocalRequest, isWorkerHandle, labelOf, loadPerm, metaOf, readAsking, readBg, rexOf, sessionKey, splitTopic } from "./core.ts";
 import { readState } from "./events.ts";
 import { askPeers } from "./here.ts";
 import { buildTable } from "./table.ts";
@@ -16,7 +16,7 @@ import { approveWorker, ccSessionsDir, claudeProcs, claudeTerminals, envOf, focu
 import { cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
 import { peerReply, peerSend } from "./peer-generic.ts";
 import { MAIN_BOTS, blockedBotChats, botPeer, botRowSend, isBotUuid, isMainBotSlot, mainBotSlotBody, mainBotSlotSend, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
-const SIPS = "/usr/bin/sips"; // 貼った画像の縮小 (macOS 標準)
+const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と一覧の絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
 const MONO_FONT = process.env.RMV_MONO_FONT || `${process.env.HOME}/Library/Fonts/HackGenConsole-Regular.ttf`; // スマホに配る等幅フォント (罫線図用)。テストの差し替え口
 const CC_SETTINGS = process.env.RMV_CC_SETTINGS || `${process.env.HOME}/.claude/settings.json`; // 新しいセッションの既定 model ("model" キー)。テストの差し替え口
@@ -399,7 +399,7 @@ async function sessions(): Promise<Response> {
 // GET /file?p=<絶対パス>: 返事に出た絶対パス (スクショ・動画・生成 html 等) を viewer にそのまま出す口。
 // 返すのは、画面に出した文 (返事の本文・返事待ちの依頼・知らせ・Codex の返事・右下の一覧) に p がそのまま出ている時だけ。出ていなければ在っても無くても 404。
 // symlink は先を辿った本当のパスで root を確かめ直す。
-const FILE_ROOTS = [`${process.env.HOME}/`, "/private/tmp/", "/tmp/", "/private/var/folders/", "/var/folders/"];
+const FILE_ROOTS = [`${process.env.HOME}/`, "/private/tmp/", "/tmp/", "/private/var/folders/", "/var/folders/", ...(WSL ? ["/mnt/c/Users/"] : [])]; // /mnt/c/Users = Windows 側のホーム (そこで作業する人の絵)
 const REAL_ROOTS = FILE_ROOTS.map((r) => { try { return realpathSync(r).replace(/\/?$/, "/"); } catch { return r; } });
 // state に残らない文 (Codex の pane の返事・知らせ・右下の一覧) の控え。起動し直した後も、開いたままの画面の絵・動画・後で押すリンクを出せるように
 // ponytail: 控えは足すだけ。起動時に 4MB を超えていたら空にする (上限 = その時に開いていた画面の、state に無い文の絵が 1 度出なくなる)
@@ -437,14 +437,14 @@ const FILE_EXT = new Set("png jpg jpeg gif webp svg mp4 mov webm m4a mp3 wav htm
 const FILE_TYPE: Record<string, string> = { svg: "image/svg+xml", txt: TEXT["content-type"], mov: "video/quicktime" };
 // thumb=1: 右下の一覧用の縮小版 (短い辺 400px の png。スマホの 2 列の枠 約 386 画素でも引き伸ばさない)。原寸を小さい枠に出すと、↑↓ で一覧を作り直すたびに WKWebView が画像を展開し直して止まる (item 299)。
 // 守りは原寸と同じ (下の file() で全部通った後にだけ作る・返す)。縮小版がまだ無い・縮めない (400px 以下・1 億画素超)・作れなかった物は原寸を返す。
+// Linux は sips が無いので、いつも原寸 (spawn の失敗は thumbLine の catch が受ける)。
 // 縮小版は作り終えるのを待たずに裏で作る (1 度に 1 つ)。待つと縮小版を待つ画像の取得がブラウザの同じ相手への接続を埋め、返事の本文の取得が最大 3 秒待たされた
 // ponytail: 置き場は足すだけで消さない (上限 = 一覧に出た画像の数。手元のデータで 102 枚・7.8MB)。溜まったら mtime の古い物から消す口を足す
 const THUMB = `${STATE}/thumb`, THUMB_EDGE = 400, THUMB_MAX_PX = 1e8, THUMB_EXT = new Set(["png", "jpg", "jpeg", "webp"]);
-const THUMB_SIPS = process.env.RMV_THUMB_SIPS || SIPS; // テストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const noThumb = new Set<string>(), thumbMaking = new Set<string>();
 let thumbLine: Promise<unknown> = Promise.resolve();
 async function sipsOut(args: string[], what: string, real: string): Promise<string | null> {
-  const p = Bun.spawn([THUMB_SIPS, ...args], { stdout: "pipe", stderr: "ignore", timeout: 10_000 });
+  const p = Bun.spawn([SIPS, ...args], { stdout: "pipe", stderr: "ignore", timeout: 10_000 });
   const code = await p.exited; // 時間切れは Bun が止める (exitCode は null か非 0)
   if (code === 0) return await new Response(p.stdout).text();
   console.error(`thumb: ${what}に失敗 (${p.signalCode ?? `exit ${code}`}) ${real}`);
@@ -494,38 +494,61 @@ async function file(p: string | null, thumb = false): Promise<Response> {
   return new Response(f, { headers });
 }
 
-// POST /open {p, reveal?}: 返事中のパスを Mac で開く (reveal なら Finder に表示)。GET にしない: 任意の web ページから踏めてしまう
+// POST /open {p, reveal?}: 返事中のパスを Mac (WSL なら Windows) で開く (reveal なら Finder に表示)。GET にしない: 任意の web ページから踏めてしまう
 // 不変条件: -R 無しの open は、(1) 実行されうるファイル (EXEC_EXT / 実行ビット / "#!" 始まり) のテキストだけ `open -a <エディタ>` (開くだけで実行させない)、
 //   (2) それ以外の DEFAULT_APP_EXT の書類か、先頭 8KB に NUL が無いテキストは素の `open` (Mac の既定アプリ)。
 //   実行されうるバイナリ・一覧外のバイナリ・ディレクトリは 403: 素の `open` に任せると .app や実行ファイル (.command 等) を起動してしまうための守り。
+//   WSL は explorer.exe が素の open、EDITOR_APP (既定はメモ帳) が open -a に当たる。Windows は型だけで実行するかを決めるので、explorer.exe に渡すのは WIN_APP_EXT だけで、ほかのテキストは全部 EDITOR_APP。
+//     実行される型を並べて除く形にしない: 入れたソフトの分だけ増え (.py .ahk 等)、`x.bat.` のように末尾の . を Windows が落とす名前もあって、並べ切れない
 //   開けるかの判定は server だけが持つ (index.html に拡張子一覧は置かない)。GET /file の FILE_EXT とは別物 (そちらは中身を配信する)
-const OPEN = process.env.RMV_OPEN_BIN || "open"; // env はテストの stub 差し替え用
-const EDITOR_APP = process.env.RMV_EDITOR_APP || (CONFIG.editorApp ?? "Visual Studio Code");
+const OPEN = process.env.RMV_OPEN_BIN || (WSL ? "/mnt/c/Windows/explorer.exe" : "open"); // env はテストの stub 差し替え用
+const EDITOR_APP = process.env.RMV_EDITOR_APP || (CONFIG.editorApp ?? (WSL ? "/mnt/c/Windows/System32/notepad.exe" : "Visual Studio Code")); // WSL では exe のパス
 const DEFAULT_APP_EXT = new Set("code-workspace xmind xlsx docx pptx".split(" "));
+const WIN_APP_EXT = new Set([...DEFAULT_APP_EXT, "md", "txt", "csv", "json"]);
 const EXEC_EXT = new Set("sh bash zsh fish ksh csh command tool terminal py pyw rb pl applescript scpt workflow".split(" ")); // Mac の既定アプリが実行してしまう型
 async function head8k(path: string): Promise<Uint8Array | null> {
   try { return new Uint8Array(await Bun.file(path).slice(0, 8192).arrayBuffer()); } catch { return null; } // 読めないファイルは null
 }
+// Windows のアプリの終わりは待たない (エディタは窓を閉じるまで終わらないことがある)。explorer.exe は開けても 0 以外で終わるので、すぐに理由を書いて落ちた時だけ失敗にする
+async function openWin(path: string, how: "reveal" | "editor" | "app"): Promise<Response> {
+  try {
+    const w = Bun.spawn(["wslpath", "-w", path], { stdout: "pipe", stderr: "pipe" });
+    const [out, werr, wcode] = await Promise.all([new Response(w.stdout).text(), new Response(w.stderr).text(), w.exited]);
+    if (wcode !== 0) return new Response(`wslpath exit ${wcode}: ${werr.trim()}`, { status: 500 });
+    const win = out.replace(/\r?\n$/, "");
+    // explorer.exe は , と " を引数の区切りに読む。名前の続きを別のファイルとして開かせない
+    if (how !== "editor" && /[,"]/.test(win)) return new Response('名前に , か " が入ったファイルは Windows のエクスプローラーに渡せない', { status: 403 });
+    const p = Bun.spawn(how === "editor" ? [EDITOR_APP, win] : [OPEN, ...(how === "reveal" ? ["/select,"] : []), win], { stdout: "ignore", stderr: "pipe" });
+    const done = await Promise.race([Promise.all([new Response(p.stderr).text(), p.exited]), Bun.sleep(1500)]);
+    return done && done[1] !== 0 && done[0].trim() ? new Response(done[0].trim(), { status: 500 }) : new Response("ok");
+  } catch (e) {
+    return new Response(`Windows のアプリを呼べない: ${e}`, { status: 500 });
+  }
+}
 async function open(req: Request): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
+  if (!MAC && !WSL) return new Response("この Linux ではファイルを開けない (開けるのは Mac と WSL だけ)", { status: 501 });
   const { p, reveal } = await req.json().catch(() => ({}));
   if (typeof p !== "string" || !p) return new Response("missing p", { status: 400 });
   const path = normalize(p);
   if (p.split("/").includes("..") || !FILE_ROOTS.some((r) => path.startsWith(r))) return new Response("forbidden path", { status: 403 });
   const st = await stat(path).catch(() => null);
   if (!st) return new Response("not found", { status: 404 });
-  let args: string[];
-  if (reveal) args = ["-R", path];
+  let how: "reveal" | "editor" | "app";
+  if (reveal) how = "reveal";
   else if (!st.isFile()) return new Response("forbidden type", { status: 403 });
   else {
     const head = await head8k(path);
     const text = !!head && !head.includes(0);
     const ext = extname(path).slice(1).toLowerCase();
-    const runnable = EXEC_EXT.has(ext) || (st.mode & 0o111) !== 0 || (head?.[0] === 0x23 && head?.[1] === 0x21);
-    if (runnable) { if (!text) return new Response("forbidden type", { status: 403 }); args = ["-a", EDITOR_APP, path]; }
-    else if (DEFAULT_APP_EXT.has(ext) || text) args = [path];
+    // WSL で実行ビットを見ない: /mnt/c のファイルは全部に付いて見え、docx も開けなくなる
+    const runnable = (WSL ? !WIN_APP_EXT.has(ext) : EXEC_EXT.has(ext) || (st.mode & 0o111) !== 0) || (head?.[0] === 0x23 && head?.[1] === 0x21);
+    if (runnable) { if (!text) return new Response("forbidden type", { status: 403 }); how = "editor"; }
+    else if (DEFAULT_APP_EXT.has(ext) || text) how = "app";
     else return new Response("forbidden type", { status: 403 });
   }
+  if (WSL) return openWin(path, how);
+  const args = { reveal: ["-R", path], editor: ["-a", EDITOR_APP, path], app: [path] }[how];
   const proc = Bun.spawn([OPEN, ...args], { stdout: "ignore", stderr: "pipe" });
   const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
   return code === 0 ? new Response("ok") : new Response(err || `open exited ${code}`, { status: 500 });
@@ -552,7 +575,7 @@ async function newSession(req: Request): Promise<Response> {
 // 出所 = transcript に出てくる絶対パス (端末に貼った画像の source・Read したファイル・返事で示したパス)
 //   + チャット欄から貼った画像 (クリップボード経由なので transcript にパスが残らない。send が state/paste/<session_id>.txt に書く)
 // ponytail: 毎回 transcript を全文なめる。上限 = 数 MB の transcript で数十 ms。重くなったら mtime で memo する。空白を含むパスは途中で切れて拾えない
-const MEDIA = /\/(?:Users|private|tmp|var)\/[^\s"'`<>()[\]\\]+?\.(?:png|jpe?g|gif|webp|pdf)\b/gi;
+const MEDIA = /\/(?:Users|private|tmp|var|home|mnt)\/[^\s"'`<>()[\]\\]+?\.(?:png|jpe?g|gif|webp|pdf)\b/gi;
 async function media(name: string | null): Promise<Response> {
   if (!name || !NAME.test(name)) return new Response("bad name", { status: 400 });
   const meta = await metaOf(name); // 仮 entry (asking-…) は state/prompt の記録 (cwd 付き)。起動直後の表示に cwd 側の settings を使う
@@ -680,7 +703,8 @@ const PASTE_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "j
 const PASTED = /^\d+-[0-9a-f]{8}\.(png|jpg|gif|mp4|mov|webm|pdf)$/; // /paste が付けた名前だけ (任意ファイルをクリップボードに載せさせない)
 // ponytail: CLIP_MAX は旧い受付上限をそのまま使った。Claude Code が実際に取り込める上限は未計測。PASTE_MAX は Bun.serve の maxRequestBodySize 既定 (128 MB) の手前
 const CLIP_MAX = 20_000_000, PASTE_MAX = 120_000_000;
-const asText = (p: string) => !CLIP_CLASS[p.split(".").pop()!] || Bun.file(p).size > CLIP_MAX;
+// Mac の外は全部本文に足す: 端末に画像を載せる道 (osascript) が無い
+const asText = (p: string) => !MAC || !CLIP_CLASS[p.split(".").pop()!] || Bun.file(p).size > CLIP_MAX;
 async function paste(req: Request): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
   const ext = PASTE_EXT[req.headers.get("content-type") ?? ""];
@@ -689,7 +713,7 @@ async function paste(req: Request): Promise<Response> {
   if (!buf.byteLength || buf.byteLength > PASTE_MAX) return new Response("file must be 1 B..120 MB", { status: 413 });
   const path = `${STATE}/paste/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
   await Bun.write(path, buf); // 親 dir は Bun.write が作る
-  if (ext === "png" || ext === "jpg") await shrink(path);
+  if (MAC && (ext === "png" || ext === "jpg")) await shrink(path); // Mac の外は sips が無く、画像は端末に載せずパスで渡すので縮めない
   return Response.json({ path });
 }
 // 長い辺が MAX_EDGE を超える画像を縮める。長い辺 2000px 超の貼り付けは 8 枚中 6 枚が端末に届かなかった (2026-10-10 集計、2000px 以下は試験用を除き 27 枚中 4 枚)。
@@ -1550,7 +1574,8 @@ Bun.serve({
     const { pathname, searchParams } = new URL(req.url);
     // DNS rebinding 対策: 他サイトが自分のドメインを 127.0.0.1 に向けても Host が違うので読ませない
     if (!HOSTS.has(req.headers.get("host") ?? "")) return new Response("forbidden host", { status: 403 });
-    if (pathname === "/") return new Response(Bun.file(`${DIR}/index.html`), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }); // no-store: ブラウザが古い index.html を使い回さない
+    const index = Bun.file(`${DIR}/index.html`);
+    if (pathname === "/") return new Response(MAC ? index : (await index.text()).replace("<html ", "<html data-linux "), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }); // no-store: ブラウザが古い index.html を使い回さない
     // 部品。形が合わない名前・ui/ の外 (.. は URL が畳んだ後で ui/ に残らない) は 404。
     // ui/ の一覧に同じ字の名前の普通のファイルとして在る時だけ返す: symlink は先 (ui/ の外) を辿らず、Mac で大文字小文字だけ違う名前も通さない (listedFile)
     const ui = pathname.match(/^\/ui\/([^/]+)$/);
@@ -1636,9 +1661,10 @@ console.log(`rmx-a: http://127.0.0.1:${PORT}`);
 
 // RMV_MAX_FOOTPRINT_MB を超えたら自分で終了し、launchd (KeepAlive) に起動し直させる。env が無い時 (手で起動した時) は何もしない。
 // GPU 側の領域 (IOAccelerator) に溜まり、36 時間で 7.6GB まで膨らんだ (2026-10-05 実測)。process.memoryUsage には出ないので footprint で測る。
+// Linux に footprint は無い。メモリの上限は systemd が見る (systemd/harness-rmv.service の MemoryMax)
 // ponytail: 溜まる原因は未特定で、上限で切る対症療法。原因が分かったら外す
 const MAX_FOOTPRINT = Number(process.env.RMV_MAX_FOOTPRINT_MB) * 1024 * 1024;
-if (MAX_FOOTPRINT > 0) setInterval(async () => {
+if (MAC && MAX_FOOTPRINT > 0) setInterval(async () => {
   const p = Bun.spawn(["footprint", "-f", "bytes", String(process.pid)], { stdout: "pipe", stderr: "ignore" });
   const bytes = Number((await new Response(p.stdout).text()).match(/Footprint: (\d+) B/)?.[1] ?? 0);
   if (bytes > MAX_FOOTPRINT) {

@@ -8,6 +8,8 @@ const BODY_CLASSES = ["proj-closed", "proj-peek", "chat-closed", "to-open", "sid
 // スマホ (mobile UA) は幅に関係なく狭い幅と同じ並びにする。CSS 側は html.narrow。対応は Firefox 系・Chromium 系のスマホ表示だけ (『PC 版サイト』表示の Soul 向けの直しは 2026-11-15 に外した、user「firefox, chromium 系だけ対応にする」)
 // スマホだけの並び・大きさは html.mob で分ける。html.narrow は PC の細い幅 (サイドパネル) と共用なので、スマホ用の直しを載せると PC も変わる (2026-11-13 user)
 const isMobileUA = /Android|iPhone|iPad|Mobile/.test(navigator.userAgent);
+// 案内に書く送信のキー。受けるのはどの OS でも ⌘+Enter と Ctrl+Enter の両方で、文字だけ手元のキーボードに合わせる (rmv の動く OS でなく、ブラウザの動く OS で見る)
+const SEND_KEY = /Mac/.test(navigator.platform) ? "⌘+Enter" : "Ctrl+Enter";
 // 幅は Ctrl + の拡大率で割って測る。@media は html の zoom を見ないので、拡大すると狭いのに 3 列のままだった (2026-10-31 user、Zen のサイドバー)
 // CSS 側は html.wide (>= 900px) / html.xs (< 600px)
 const pageWidth = () => innerWidth / (+document.documentElement.style.zoom || 1);

@@ -1,4 +1,4 @@
-import { STATE, type Term } from "./core.ts";
+import { MAC, STATE, type Term } from "./core.ts";
 import { homedir } from "node:os";
 import { ORCA } from "./terminal.ts";
 import { herdrCwds, herdrOrder } from "./peer-herdr.ts";
@@ -96,6 +96,7 @@ export async function liveTerminals(maxAge: number): Promise<Term[] | null> {
 // (a) 今走っている対話 Claude の端末 handle: claude プロセスの環境変数 ORCA_TERMINAL_HANDLE の集合 (2026-09-29 実測、macOS の ps)。
 // daemon / bg-pty-host / bg-spare / claude -p は対話でないので除く。ps が失敗したら null (判定不能)。キャッシュは liveTerminals と同じ
 const PS = process.env.RMV_PS_BIN || "ps"; // env はテストの stub 差し替え用
+const PS_ENV = MAC ? "-Eww" : "eww"; // 環境変数も出す印。Linux の ps に -E は無く、頭に - の無い e がそれ (Mac の e は別の意味)。hooks/stop-to-fragment.py の terminal_ids と同じ (片方だけ直さない)
 let claudeCache: { at: number; handles: Set<string> | null; procs: { pid: string; env: string }[] | null } | null = null;
 export async function claudeTerminals(maxAge: number): Promise<Set<string> | null> {
   if (claudeCache && Date.now() - claudeCache.at < maxAge) return claudeCache.handles;
@@ -119,7 +120,7 @@ export async function waitingSids(maxAge: number): Promise<Set<string>> {
   }));
   return out;
 }
-// 今走っている対話 Claude の pid と環境変数 (ps -Eww の 1 行)。ps が失敗したら null。間に終了した pid は落とす
+// 今走っている対話 Claude の pid と環境変数 (PS_ENV を付けた ps の 1 行)。ps が失敗したら null。間に終了した pid は落とす
 export async function claudeProcs(): Promise<{ pid: string; env: string }[] | null> {
   const run = async (args: string[]) => {
     const p = Bun.spawn([PS, ...args], { stdout: "pipe", stderr: "ignore" });
@@ -133,7 +134,7 @@ export async function claudeProcs(): Promise<{ pid: string; env: string }[] | nu
     // Orca の作業役 (worker-start) は `/…/claude --output-format stream-json …` の形で動く。絶対パスの claude は env の handle が structworker_ の物だけ足す (Bot の会話など、ほかの絶対パスの claude は今までどおり数えない。item 263)
     // ponytail: 絶対パスの claude 1 つにつき ps を 1 回足す (Bot の会話が多いと増える)。重くなったら ps -Eww -axo の 1 回で全部の env を読む
     const pick = (re: RegExp) => rows.filter((m) => re.test(m![2])).map((m) => m![1]);
-    const read = (pids: string[]) => Promise.all(pids.map(async (pid) => ({ pid, env: await run(["-Eww", "-o", "command=", "-p", pid]).catch(() => null) })));
+    const read = (pids: string[]) => Promise.all(pids.map(async (pid) => ({ pid, env: await run([PS_ENV, "-o", "command=", "-p", pid]).catch(() => null) })));
     const [bare, abs] = await Promise.all([read(pick(/^claude/)), read(pick(/^\/\S*\/claude(\s|$)/))]);
     return [...bare, ...abs.filter((p) => p.env && envOf(p.env, "ORCA_TERMINAL_HANDLE")?.startsWith("structworker_"))].flatMap((p) => (p.env ? [{ pid: p.pid, env: p.env }] : []));
   } catch { return null; }

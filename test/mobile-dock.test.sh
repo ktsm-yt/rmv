@@ -717,7 +717,7 @@ with sync_playwright() as p:
     for (w, h) in ((360, 860), (1280, 800)):
         pg = page(b, w, h, ua=None, mobile=False)
         g = pg.evaluate("""() => ({ mob: document.documentElement.classList.contains('mob'), chat: T.r('#chat').t, tray: !!document.querySelector('main > #tray'), nav: !!document.querySelector('#bar > #prev'), proj: T.r('#proj')?.w ?? 0, pre: getComputedStyle(document.querySelector('#reply pre')).fontSize, tr: getComputedStyle(document.querySelector('#reply table[data-ptbl] tbody tr')).display, ph: document.querySelector('#ctext').placeholder, pt: T.r('#ptoggle')?.w })""")
-        check(f"PC {w}×{h}: スマホ用の印が付かず、帯・表・図・ボタンは元のまま", not g["mob"] and g["chat"] < 5 and g["tray"] and g["nav"] and g["proj"] >= 30 and g["pre"] == "14px" and g["tr"] == "table-row" and "⌘" in g["ph"] and g["pt"] == 24, g)
+        check(f"PC {w}×{h}: スマホ用の印が付かず、帯・表・図・ボタンは元のまま", not g["mob"] and g["chat"] < 5 and g["tray"] and g["nav"] and g["proj"] >= 30 and g["pre"] == "14px" and g["tr"] == "table-row" and "+Enter)" in g["ph"] and g["pt"] == 24, g)
         pg.context.close()
     b.close()
 print(f"scanned {n} checks, {fail} failed")
