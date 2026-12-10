@@ -461,13 +461,14 @@ function sideUnsay() {
   sideHeld = null;
   if (h.at === snote) drawSide(); else if (h.at.textContent === h.say) h.at.textContent = h.was;
 }
+// 画面の中に見えているか (画面の外・隠れている・上に貼り付いた帯の下なら false)
+const onScreen = (el) => { const r = el.getBoundingClientRect(); return [r.top + 1, r.bottom - 1].every((y) => el.contains(document.elementFromPoint((r.left + r.right) / 2, y))); };
 function sideSay({ say, at }) {
   for (const el of at) {
     sideUnsay();
     sideHeld = { say, at: el, was: el.textContent, tab: sideTab };
     if (el === snote) drawSide(); else el.textContent = say;
-    const r = el.getBoundingClientRect();
-    if ([r.top + 1, r.bottom - 1].every((y) => el.contains(document.elementFromPoint((r.left + r.right) / 2, y)))) return; // 画面の外・隠れている・上に貼り付いた帯の下なら次の所
+    if (onScreen(el)) return; // 見えなければ次の所
   }
   if (sideTab && at.length > 1) { mainEl.scrollTop = 0; sideSay({ say, at: [snote] }); } // どこも見えない: 開いたサイドを先頭へ戻して、タブの列の下に出す (💬 を押した行までページを送ったままサイドに入れ替わる幅。メインのタブを見ている間は動かさない)
 }
@@ -564,7 +565,12 @@ async function askSide(k) {
   askingPins.delete(ak);
   if (curName() !== name) return; // 遅れて返った: 別の返事へ移っていたら切り替えない
   if (r && !r.ok) await sideRefused(r, name); // 上限・起動の失敗: 理由を出し、カードは残す
-  if (!r?.ok) return sideFull ? sideLoad() : renderSide(); // 上限の一覧は今の枝で出す
+  if (!r?.ok) {
+    if (!sideFull) return renderSide();
+    await sideLoad(); // 上限の一覧は今の枝で出す
+    if (sideFull?.name === curName() && !onScreen(snote)) mainEl.scrollTop = 0; // 下の行で押すと、注意書きは本文の先頭に出て見えない幅がある: 断られた時の 1 回だけ先頭へ戻す (読み直しでは動かさない)
+    return;
+  }
   const j = await r.json(), key = `${j.parent}:${j.n}`;
   sideErr = ""; sideFull = null; sideTab = j.n;
   if (say) sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
@@ -586,7 +592,7 @@ spanel.addEventListener("keydown", (ev) => {
   if (!ev.isComposing && ev.target.matches?.("textarea")) sideSend();
 });
 addEventListener("resize", renderSide);
-setInterval(() => { if (sideTab || curName() !== sideFor || sideData?.branches.some((b) => b.state === "starting" || b.state === "stopping" || (b.state === "live" && b.queue?.length))) sideLoad(); }, 2000); // サイドを開いている間・表示中の行が替わった時・起動中の枝か、送る文の残る動いている枝がある間だけ読み直す (止まった・失敗した枝に残る文は、もう送られない)
+setInterval(() => { if (sideFull || sideTab || curName() !== sideFor || sideData?.branches.some((b) => b.state === "starting" || b.state === "stopping" || (b.state === "live" && b.queue?.length))) sideLoad(); }, 2000); // 上限の注意書きが出ている間 (ほかの端末で空きができたら消す)・サイドを開いている間・表示中の行が替わった時・起動中の枝か、送る文の残る動いている枝がある間だけ読み直す (止まった・失敗した枝に残る文は、もう送られない)
 function layoutMargin() {
   if (composingPin) { if (document.activeElement?.closest?.(".pin")) return; composingPin = false; } // 変換中の欄ごと返事が描き直されると compositionend が届かない (段の下の欄は #reply の中)。欄に焦点が無ければ変換は終わっている
   const d = drafts.get(curName()), desktop = document.documentElement.classList.contains("wide"); // wide は narrow と同時に付かない (ui/mode.js)

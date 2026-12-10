@@ -1244,6 +1244,7 @@ async function warmRex(want: (b: Branch, parent: string) => boolean) {
 }
 const watched = (b: Branch) => b.state !== "failed" && b.state !== "gone"; // reconcileBranch が照らす枝
 // 上限に数える枝。止まった枝 (gone) は、見張りもプロセスも残らないので数えない (alive だけは Claude が動いたまま)。gone から動いている枝に戻る道は無い。
+// 人が端末で手を動かすと、止まった枝に Claude が残る形が 2 つあり、どちらも数えない: 枝の pane を別の tab へ移した (lost になる)・Claude を終えた後に同じ tab で起こし直した
 // 失敗した枝 (failed) は数える: 起動が 30 秒を過ぎて tab を閉じる時に閉じ損ねると、後から Claude が立ち上がって残りうる (閉じ損ねたかは記録していない)
 const counted = (s: Side) => Object.entries(s).flatMap(([parent, bs]) => bs.filter((b) => b.state !== "gone" || b.alive).map((b) => ({ parent, b })));
 // 枝を止めて場所を閉じる。exit = Claude が入力待ちなら /exit を打ってよい。閉じられなければ投げる

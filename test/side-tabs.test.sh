@@ -396,6 +396,28 @@ with sync_playwright() as p:
     if shots: pg.screenshot(path=f"{shots}/side5.png")
     pg.locator("#snote button[data-off]").click(); n2 = note(False); talk(); n3 = note(True); to(1); n4 = note(); to(0); n5 = note()
     check("上限 例 5: 💬 でも同じ注意書きと一覧が出て、カードは残る。『閉じる』か別の返事へ移ると消える", n1 == n3 == [FULL, 5, 1] and n2 is n4 is n5 is None and left == 1 and len(branches()) == 5 and "6 本目" not in log(), (n1, n2, n3, n4, n5, left))
+    # 下の方の行の 💬 を断られた時 (30 段の返事の 25 段目): 注意書きが画面の外に出る幅では、断られた時の 1 回だけ本文を先頭へ戻して見せる
+    TOP, body0 = "document.querySelector('main').scrollTop", open(f"{state}/history/20261129-100000-main0.md").read()
+    open(f"{state}/history/20261129-100000-main0.md", "w").write(body0 + "\n" + "".join(f"{k}\\. 下の段落 {k} の本文。\n\n" for k in range(2, 31)))
+    def low(w, mob=False):  # (注意書きの文と一覧の × 5 つが画面の中に見えるか, 押す前の本文の位置, 断られた後の位置, ひとこと, 画面)
+        q = b.new_context(viewport={"width": w, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo", **({"user_agent": UA, "is_mobile": True, "has_touch": True} if mob else {})).new_page()
+        q.goto(base); q.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000); q.evaluate("showIdx(list.findIndex((e) => e.name === '20261129-100000-main0.md'))")
+        q.wait_for_function("document.querySelector('#reply')?.innerText.includes('下の段落 30') && sideFor === curName()", timeout=8000); q.wait_for_timeout(600)
+        pin(q, "25", "下の行"); talk = card(q, "25").locator(".ps"); talk.scroll_into_view_if_needed(); q.wait_for_timeout(300); y0 = q.evaluate(TOP); talk.click()
+        q.wait_for_function("!document.getElementById('snote').hidden", timeout=6000); q.wait_for_timeout(500)
+        seen = q.evaluate("[...document.querySelectorAll('#snote .why, #snote button[data-p]')].map((e) => { const r = e.getClientRects()[0]; return r.bottom <= innerHeight && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })")
+        return seen == [True] * 6, y0, q.evaluate(TOP), card(q, "25").locator("textarea").input_value(), q
+    def lows():
+        got = {w: low(w, w == 390) for w in (1512, 1440, 1366, 820, 390)}
+        check("上限: 下の行の 💬 を断られると、幅 1512・1440・1366・820・390 でも注意書きと一覧の × が画面の中に見える。ひとことは残る", all(x[0] and x[1] > 400 and x[3] == "下の行" for x in got.values()), {w: x[:4] for w, x in got.items()})
+        for x in got.values(): x[4].evaluate("document.querySelector('main').scrollTop = 500")
+        pg.wait_for_timeout(5000); y = {w: x[4].evaluate(TOP) for w, x in got.items()}; on = [x[4].evaluate("!document.getElementById('snote').hidden") for x in got.values()]
+        check("上限: その後に自分で下へ送ると、5 秒待っても先頭へ戻されない", set(y.values()) == {500} and all(on), (y, on))
+        wide = low(1700); check("上限: 注意書きが見えている幅 1700 では、本文の位置が動かない", wide[0] and wide[1] == wide[2] > 400, wide[:4])
+        for x in (*got.values(), wide): x[4].context.close()
+    try: lows()
+    except Exception as e: check("上限: 下の行の 💬", False, str(e)[:300])
+    open(f"{state}/history/20261129-100000-main0.md", "w").write(body0)
     width(360); pg.locator("#stabs .sl button").first.click(); pg.wait_for_timeout(400)
     t = pg.evaluate(TABS).split("|")
     check("余白 360px で 5 本: 選んでいない札は時刻だけ、メインと ＋ は両端", t[0].startswith("メイン") and t[-1] == "＋" and t[1] == "💬 10:01×" and t[2:-1] == ["10:02×", "10:03×", "10:04×", "10:05×"], t)
@@ -412,7 +434,9 @@ with sync_playwright() as p:
     to(3); plus(); n1 = note(True); n0 = next(x["n"] for x in branches() if x["reply"].startswith("20261129-100000")); pg.locator(f"#snote button[data-n='{n0}']").click()
     n2 = note(False); left = len(branches()); plus(); ok = opened("10:03")
     check("上限 例 4: 一覧の × で 1 本止めると注意書きが消え、＋ で枝が開く", ok and n1 == [FULL, 5, 1] and n2 is note() is None and left == 4 and len(branches()) == 5, (n1, n2, note(), left))
-    pg.locator("#stabs .cur .x").click(); pg.wait_for_function(f"!{TABS}.includes('10:03')", timeout=5000)
+    pg.locator("#stabs button[data-n='0']").click(); to(0); plus(); n1 = note(True); n0 = next(x["n"] for x in branches() if x["reply"].startswith("20261129-100300"))
+    pg.request.post(f"{base}/side/close", data={"parent": P, "n": n0}, headers={"origin": base}); n2 = note(False)  # 画面の外 (別の端末) から 10:03 の枝を閉じる
+    check("上限: メインを見ている間に別の端末で 1 本閉じると、＋ を押さなくても注意書きが消える", n1 == [FULL, 5, 1] and n2 is None and pg.evaluate(CUR) == "0" and len(branches()) == 4, (n1, n2, pg.evaluate(CUR), len(branches())))
     # 起動し直した後: 時刻の順に戻り、メインが開いている
     pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function(f"{TABS}.includes('10:01')", timeout=5000)
     check("読み込み直すとタブが時刻の順に戻り、メインが開いている", re.fullmatch(r"メイン\d*\|💬 10:01×\|💬 10:02×\|💬 10:04×\|💬 10:05×\|＋", pg.evaluate(TABS)) is not None and pg.evaluate(CUR) == "0", pg.evaluate(TABS))
