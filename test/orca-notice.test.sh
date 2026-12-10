@@ -218,6 +218,8 @@ else: ok({"terminals": f["terminals"]})
           .flatMap((q) => [...document.querySelectorAll(q)].map((e, i) => [q + i, e])).filter(([, e]) => e.checkVisibility()).map(([k, e]) => { const b = e.getBoundingClientRect(); return [k, [b.left, b.top, b.right, b.bottom]]; }))"""
         CLOSED = """(() => { const v = (q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility()), h = (q) => document.querySelector(q).getBoundingClientRect().height, cs = getComputedStyle(document.querySelector('#chat'));
           return { notes: v('#tstat .note').length, perms: v('#tstat .trow.perm').length, tstat: document.querySelector('#tstat').checkVisibility(), gap: Math.round(h('#chat') - h('#dock') - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - parseFloat(cs.borderTopWidth)), wait: +(document.querySelector('#dwait').textContent.match(/待ち\\s*(\\d+)/)?.[1] ?? 0), closed: document.body.classList.contains('chat-closed') }; })()"""
+        TILES = """(() => { const c = document.querySelector('#cmedia'), t = [...c.querySelectorAll('.mt')].map((e) => e.getBoundingClientRect()), cols = new Set(t.map((r) => r.left)).size;
+          return { shown: c.checkVisibility(), n: t.length, cols, over: c.scrollHeight - c.clientHeight, gaps: t.slice(cols).map((r, i) => r.top - t[i].bottom), skew: t.map((r) => Math.abs(r.width - r.height)), first: t[0]?.bottom, last: t.at(-1)?.bottom, box: c.getBoundingClientRect().bottom }; })()""" # 右下の画像の一覧 (#cmedia) の箱とタイル。gaps = 同じ列で上下に隣り合うタイルの間 (重なると負)
         def openp(): # スマホ 1 列で下の欄が閉じていたら、帯の送り先を押して開く (知らせの行は開いている間だけ出る)
             if g.evaluate("document.documentElement.classList.contains('mob') && !document.documentElement.classList.contains('split') && document.body.classList.contains('chat-closed')"): g.locator("#chead").click(timeout=2000); g.wait_for_timeout(300)
         def moved(a, b): return [(k, a.get(k), b.get(k)) for k in sorted(a.keys() | b.keys()) if k not in a or k not in b or max(abs(x - y) for x, y in zip(a[k], b[k])) > 1]
@@ -327,6 +329,23 @@ else: ok({"terminals": f["terminals"]})
                 if mob: check(at + "全部出しても返事と帯が画面に残る", (mh := g.evaluate("document.querySelector('main').getBoundingClientRect().height")) > 200 and g.evaluate("[...document.querySelectorAll('#dock > *, #csend')].filter((e) => e.checkVisibility()).every((e) => e.getBoundingClientRect().bottom <= innerHeight)"), mh)
                 if not mob: check(at + "開いても知らせは高さ 30vh までで中で送り、下の画像の一覧を潰さない", (q := g.evaluate("[document.querySelector('#tstat .notes').getBoundingClientRect().height, document.querySelector('#cmedia').getBoundingClientRect().height]"))[0] <= h * .3 + 1 and q[1] >= 150, q)
                 if not mob: check(at + "上限は知らせの箱だけに掛かり、ほかの行 (許可待ち・会話) は箱の外で画面に出たまま", (q := g.evaluate("[...document.querySelectorAll('#tstat .trow:not(.note)')].map((e) => !e.closest('.notes') && e.getBoundingClientRect().bottom <= innerHeight)")) and all(q), q)
+                for k, opened in () if mob else ((12, True), (4, False), (0, False)): # 画像の一覧のタイル: 枚数を替えた別の画面で見る (12 枚 = 箱に入りきらない、4 枚 = 入りきる)
+                    c2 = b.new_context(viewport={"width": w, "height": h}); g2 = c2.new_page()
+                    g2.route(re.compile(r"/media\?"), lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps([{"p": f"/tmp/x{i}.png", "t": 99 - i} for i in range(k)])))
+                    g2.route(re.compile(r"/file\?"), lambda r: r.fulfill(status=200, content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1800"/>'))
+                    with g2.expect_response(re.compile(r"/media\?")): g2.goto(url)
+                    g2.wait_for_selector("#tstat [data-more]", timeout=12000); g2.wait_for_function(f"document.querySelector('#cmedia').children.length === {k}", timeout=8000)
+                    if opened: g2.locator("#tstat [data-more]").click(timeout=2000)
+                    g2.wait_for_timeout(400); q = g2.evaluate(TILES)
+                    if opened:
+                        check(at + "知らせを開いて画像 12 枚: タイルは 2 段以上あり、中身が一覧の箱より高い", q["n"] == 12 and q["gaps"] and q["over"] > 1, q)
+                        check(at + "知らせを開いて画像 12 枚: 上下に隣り合うタイルが重ならない", q["gaps"] and min(q["gaps"]) >= 0, q)
+                        check(at + "知らせを開いて画像 12 枚: タイルは正方形", max(q["skew"]) <= 1, q)
+                        g2.locator("#cmedia").hover(); g2.mouse.wheel(0, 5000); g2.wait_for_timeout(400); q = g2.evaluate(TILES)
+                        check(at + "知らせを開いて画像 12 枚: 一覧の中で送ると最後のタイルが下端まで見える", q["last"] <= q["box"] + 1, q)
+                    elif k: check(at + "知らせを閉じて画像 4 枚 (2 段が箱に入りきる): 2〜3 列・正方形・段の間 6px のまま", 2 <= q["cols"] <= 3 and q["gaps"] and q["over"] <= 1 and max(q["skew"]) <= 1 and all(abs(x - 6) <= .5 for x in q["gaps"]), q)
+                    else: check(at + "画像 0 枚: 一覧そのものが出ない", q["n"] == 0 and not q["shown"], q)
+                    c2.close()
                 if one and shots: g.screenshot(path=f"{shots}/5-open-14.png")
                 g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400); check(at + f"もう一度押すと {shown} 件に戻る", g.evaluate("document.querySelectorAll('[data-note]').length") == shown)
                 if w != 360: # 1 列のスマホは帯の『待ち N』で知らせるので、枠は PC だけ
