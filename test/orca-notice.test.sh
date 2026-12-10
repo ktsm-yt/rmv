@@ -346,6 +346,37 @@ else: ok({"terminals": f["terminals"]})
                         g.evaluate("document.querySelector('#send').click()"); check(at + f"書きかけを送り終えれば、{who}の新着へ進む", until(has("開いている間の新着"), 6), text()[:30])
                     except Exception as e: check(at + f"書きかけの赤ペンと{who}の新着", False, repr(e))
                     c.close()
+            # 下の一覧の並び (item 355): 生きている会話 3・判断待ち 1・ほか 27 件。PC は 許可待ち → 会話の行 → 判断待ち → 畳んだ行。スマホは会話の行を出さず、許可待ち → 知らせ のまま
+            scene(); fix["terminals"].append({"handle": "term_c", "connected": True, "writable": True, "title": "✳ claude"}); say(400, "eeeeeeee", "sample-docs", "1\\. 3 つ目の会話の返事です。", "term_c")
+            for k in range(31, 57): reply(690 + k, CHAT(k), f"返事 {k}"); item(k, "done", 700 + k, CHAT(k), title=f"sample: 並びの {k} 番目の件")
+            ROWS = """[...document.querySelectorAll('#tstat .trow')].map((e) => [e.matches('.bot-perm') ? 'Bot の許可' : e.matches('.perm') ? '許可' : e.dataset.s ? '会話' : e.dataset.more ? e.textContent : e.textContent.includes('判断待ち') ? '判断待ち' : '完了', Math.round(e.getBoundingClientRect().top)])"""
+            perms = False
+            def add_perms(r): # 端末 (term_b) と Bot の許可待ちを 1 つずつ、/history の応答に足す
+                res = r.fetch(); rs = res.json(); p = {"id": "p355", "tool": "Bash", "detail": "見本", "ts": dt.datetime.now().astimezone().isoformat(timespec="seconds")}
+                if perms: rs = [{**e, "perm": p} if e["session"] == "term_b" else e for e in rs] + [{"name": "botperm-p355.md", "session": "p355", "bot": "試験 Bot", "repo": "試験 Bot", "head": "", "ts": p["ts"], "live": False, "terminal": False, "perm": p}]
+                r.fulfill(response=res, json=rs)
+            def lined(want, sec=12): # 一覧の行が want の順で、見た目も上から同じ順に並ぶまで待つ
+                for _ in range(sec * 5):
+                    r = g.evaluate(ROWS)
+                    if [k for k, _ in r] == want and all(a[1] < z[1] for a, z in zip(r, r[1:])): return True, r
+                    g.wait_for_timeout(200)
+                return False, r
+            MORE = "▼ Bot の知らせ 27 件"
+            for w, h, mob in ((360, 780, True), (820, 900, True), (1280, 800, False)):
+                at = f"並び {w} 幅: "; c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); g = c.new_page(); g.route("**/history", add_perms); perms = mob; g.goto(url)
+                try:
+                    if mob:
+                        g.wait_for_selector("#tstat .bot-perm", state="attached", timeout=12000); openp()
+                        ok, r = lined(["許可", "Bot の許可", *([] if w == 360 else ["判断待ち"]), MORE if w != 360 else "▼ Bot の知らせ 28 件"]); check(at + "許可待ち → 知らせ の順で、会話の行は出ない", ok, r)
+                        c.close(); continue
+                    ok, r = lined(["会話"] * 3 + ["判断待ち", MORE]); check(at + "会話 3 行 → 判断待ち 1 行 → 畳んだ行 の順", ok, r)
+                    a = g.evaluate(ROWS); g.locator("[data-more]").click(timeout=2000); ok, r = lined(["会話"] * 3 + ["判断待ち", "▲ 畳む"] + ["完了"] * 27, 4)
+                    check(at + "畳んだ行を押すと知らせはその下に開き、会話の行・判断待ち・畳んだ行は動かない", ok and [t for _, t in r[:5]] == [t for _, t in a], (a, r[:6], len(r)))
+                    g.locator("[data-more]").click(timeout=2000); perms = True; ok, r = lined(["許可", "Bot の許可", "会話", "会話", "判断待ち", MORE]); check(at + "許可待ち (端末と Bot) は会話の行より上", ok, r)
+                    perms = False; fix["terminals"] = []; put(); ok, r = lined(["判断待ち", MORE], 20); top = g.evaluate("[document.querySelector('#tstat').getBoundingClientRect().top, document.querySelector('#tstat').children.length]")
+                    check(at + "生きている会話が 0 なら判断待ちが一覧の先頭に来て、空きの行は出ない", ok and abs(r[0][1] - top[0]) <= 1 and top[1] == 1, (r, top))
+                except Exception as e: check(at + "途中で止まらない", False, repr(e))
+                c.close()
             # スマホ 1 列で知らせを開いたまま下の欄を閉じた時: 行は出ないが、上の『最新』で元の会話へ戻れる。赤ペン欄を開いている間も行は出ない
             scene(); c = b.new_context(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True); g = c.new_page(); g.route("**/send", lambda r: r.fulfill(status=200, body="{}")); g.goto(url)
             try:
