@@ -1,10 +1,10 @@
 # rmv の規則の一覧 (段 0)
 
-基点: 444395d (2026-12-01 の main)。行番号はこの時点。
+基点: 444395d (2026-12-01 の main)。場所は行番号でなく `ファイル 名前` で指す (名前は今のコードにある物)。行番号が残るのは `docs/dev-notes.md:N` のような md の行と、『気づき: 何度も直っている所』の表の『N 行』だけで、どちらも基点の時点の行。
 
 『こういう入力の時、こう出す』を 1 規則 1 行で並べる。今のコードがしている事をそのまま書き、直した方がよい所は『気づき』の列か末尾の『気づき』の節に置く。
 
-- 出どころ: 名前 (関数名・定数名・class 名・id) で指せる所は `ファイル 名前` で、行番号は書かない (行は他の作業で動くため)。名前の無い所だけ `ファイル:行` (注釈の行、または決まりを書いた行。上の基点の行)。基点の index.html にあった名前は、今それがある ui/ のファイルで指す。`docs/dev-notes.md:N` は開発メモの決まり。
+- 出どころ: 名前 (関数名・定数名・class 名・id) で指せる所は `ファイル 名前` で、行番号は書かない (行は他の作業で動くため)。名前の無い所は、近くの名前と『〜する所』か、注釈の文言を『』で書く。試験は、見出しか確かめている文言を『』で書く。基点の index.html にあった名前は、今それがある ui/ のファイルで指す。`docs/dev-notes.md:N` は開発メモの決まり。
 - 層: 会話の表 / 画面 / つなぎ役 / 送信 / 返事の読み取り / その他 の 6 つ。
 - 試験: 今その規則を確かめている試験のファイル名。無ければ『なし』。
 
@@ -14,14 +14,14 @@
 |---|---|---|---|---|---|
 | R-001 | 返事の記録をまとめる目印 (行の session) は、herdr の pane があれば `<端末 handle>__<pane>` (名前付き herdr session ならさらに `__<名前>`)、Orca 無しで pane だけなら handle の代わりに `herdr`、pane が無ければ端末 handle、それも無ければ session_id にする | core.ts `sessionKey` / core.ts `paneKey` / docs/dev-notes.md:7 | 会話の表 | akapen.test.sh | hook 側 (stop-to-fragment.py の session_key) と同じ式を 2 か所に持つ。片方だけ直すと食い違う |
 | R-002 | 行の repo (プロジェクト列・`?repo=`・生死のまとめの鍵) は、端末が生きていれば Orca の worktreePath の名前、無ければ cwd の名前にする。cwd 自体は元のまま残す | server.ts `historyItems` / docs/dev-notes.md:23 | 会話の表 | akapen.test.sh | なし |
-| R-003 | 端末の生死 (live) は、(a) 今走っている対話 Claude の端末 (ps の環境変数。daemon・bg-pty-host・bg-spare・`-p`・`--print` は除く) かつ (b) Orca の端末一覧 (connected かつ writable) にある、で決める。どちらも 5 秒のキャッシュ | peer-orca-term.ts `claudeTerminals` / server.ts:40 / docs/dev-notes.md:24 | 会話の表 | akapen.test.sh | なし |
-| R-004 | Orca の端末一覧が取れない時は全部の行を live にし、header `x-rmv-live: unknown` を付ける (fail open)。ps だけ失敗した時は (b) だけで決め、header は `ok` | server.ts:40 / docs/dev-notes.md:25 | 会話の表 | akapen.test.sh | なし |
+| R-003 | 端末の生死 (live) は、(a) 今走っている対話 Claude の端末 (ps の環境変数。daemon・bg-pty-host・bg-spare・`-p`・`--print` は除く) かつ (b) Orca の端末一覧 (connected かつ writable) にある、で決める。どちらも 5 秒のキャッシュ | peer-orca-term.ts `claudeTerminals` / server.ts `historyItems` (`claudeTerminals(LIVE_TTL)`) / docs/dev-notes.md:24 | 会話の表 | akapen.test.sh | なし |
+| R-004 | Orca の端末一覧が取れない時は全部の行を live にし、header `x-rmv-live: unknown` を付ける (fail open)。ps だけ失敗した時は (b) だけで決め、header は `ok` | server.ts `historyItems` (`liveTerminals(LIVE_TTL)`) / docs/dev-notes.md:25 | 会話の表 | akapen.test.sh | なし |
 | R-005 | herdr の pane の中の Claude は、ps による端末の生死の数に入れない (pane の生死は herdr の agent list で決める)。同じ端末で直に起動して終わった Claude の記録が live に残らないようにする | peer-orca-term.ts `claudeTerminals` | 会話の表 | stale-handle.test.sh | なし |
 | R-006 | 1 つの端末で順に別の repo を開いた時は、端末ごとに一番新しい本体の返事の repo だけを live に残し、それより前の repo の行は live にしない | server.ts `historyItems` / docs/dev-notes.md:24 | 会話の表 | akapen.test.sh | なし |
 | R-007 | 同じ pane で Claude を閉じて次を開いた時は、端末ごとの今のセッション (返事より新しい依頼・起動の記録があればその session_id、無ければ最新の返事の session_id) と違う session_id の行を live にしない | server.ts `historyItems` (curSid) | 会話の表 | akapen.test.sh | なし |
 | R-008 | 同じ herdr の pane が別々の Orca 端末 handle で記録されている時は、pane ごとに一番新しい記録の session だけを live に残す | server.ts `historyItems` (paneNow) | 会話の表 | stale-handle.test.sh | なし |
 | R-009 | 会話を別の pane で再開した時 (resume)、live でない前の返事は、同じ session_id が今動いている pane の行に寄せて live にする。両方の pane で live なら寄せない。herdr の pane 同士だけ寄せる | server.ts `historyItems` (liveSid) | 会話の表 | akapen.test.sh | Orca だけの端末は寄せない (送り先が移らないため) と注釈にある |
-| R-010 | 名前付き herdr session の socket が消えた時は、その返事の行を一覧に残すが live にしない。socket が在って一覧だけ取れない時と、既定の session は fail open で live | server.ts `historyItems` / server.ts:133 | 会話の表 | named-gone.test.sh | なし |
+| R-010 | 名前付き herdr session の socket が消えた時は、その返事の行を一覧に残すが live にしない。socket が在って一覧だけ取れない時と、既定の session は fail open で live | server.ts `historyItems` (`!existsSync(sock)` で仮の行を飛ばす所) | 会話の表 | named-gone.test.sh | なし |
 | R-011 | 返事がまだ 1 件も無いセッションは、依頼・起動の記録 (state/prompt、cwd 付き) だけを根拠に仮の行 `asking-<session>.md` を足す。`/history/<その名前>` は依頼文を返す | server.ts `historyItems` / docs/dev-notes.md:7 | 会話の表 | akapen.test.sh | なし |
 | R-012 | 仮の行は、cwd の無い古い形式の記録・ファイル名と中身の端末や pane が合わない記録・socket の消えた名前付き herdr session の待機中からは作らない | server.ts `historyItems` | 会話の表 | akapen.test.sh | socket が消えた待機中の除外を直接見る試験は無い (named-gone は返事の行を見る) |
 | R-013 | 起動した直後でまだ依頼が無いセッションは『待機中』の仮の行 (`asking.waiting`) にし、24 時間を過ぎた待機中は出さない | core.ts `WAIT_TTL` / core.ts `readAsking` | 会話の表 | akapen.test.sh | なし |
@@ -29,15 +29,15 @@
 | R-015 | 一覧は仮の行も含めて時刻の新しい順に並べる。仮の行を先頭に固定しない | server.ts `historyItems` | 会話の表 | akapen.test.sh | なし |
 | R-016 | 許可待ち (state/perm) は 30 分で無視する。ただし herdr の pane が blocked の間は 30 分を過ぎても出し、依頼の仮の行が期限切れでも許可待ちのために行を作る。herdr の一覧が取れない時は 30 分で切る。Rex の会話は、その block の Claude が今その会話で許可を待っている間だけ出し (30 分の前でも後でも)、rex が答えない時は 30 分で切る。質問と計画の承認は出さない | core.ts `PERM_TTL` / server.ts `activeTerminalPerm` | 会話の表 | perm-row-ttl.test.sh / rex-send.test.sh | なし |
 | R-017 | 有効な許可待ちがあるのに載せる live の行が無い時は、許可待ち 1 件につき 1 回だけ `state/perm-orphan.jsonl` に残す | server.ts `historyItems` | 会話の表 | perm-row-ttl.test.sh | なし |
-| R-018 | herdr の pane 名が設定の workerLabels にある、またはその workspace の最初の tab 以外に居る返事は sub (作業役) にし、メインに出さず Agent 側に出す。tab は記録の herdr_tab、無ければ今の agent list の tab。最初の tab しか無い workspace はメイン | peer-herdr.ts `subType` / peer-herdr.ts:7 | 会話の表 | hide-foyer.test.sh | なし |
+| R-018 | herdr の pane 名が設定の workerLabels にある、またはその workspace の最初の tab 以外に居る返事は sub (作業役) にし、メインに出さず Agent 側に出す。tab は記録の herdr_tab、無ければ今の agent list の tab。最初の tab しか無い workspace はメイン | peer-herdr.ts `subType` / peer-herdr.ts `WORKER_LABELS` | 会話の表 | hide-foyer.test.sh | なし |
 | R-019 | Orca の作業役 (worker-list で owned / released の端末) の会話は返事の行も仮の行も `sub: "worker"` にして Agent 側に出す。見た端末は state/orca-workers.json に貯め、Orca が落ちても Agent 側に残す。手がかりが取れない間に初めて見た端末はメイン | docs/dev-notes.md:18 / peer-orca-term.ts `loadWorkers` | 会話の表 | orca-worker.test.sh | なし |
-| R-020 | 窓口役の Bot (RMV_MAIN_BOTS) の返事はメイン、それ以外の Bot の返事と返事待ちは Agent 側 (`bot` と `agent` の両方を付ける。live にしない) | server.ts:85 / server.ts:144 / docs/dev-notes.md:17 | 会話の表 | orca-bot.test.sh | なし |
+| R-020 | 窓口役の Bot (RMV_MAIN_BOTS) の返事はメイン、それ以外の Bot の返事と返事待ちは Agent 側 (`bot` と `agent` の両方を付ける。live にしない) | server.ts `historyItems` (`mainBot`・`hide`) / docs/dev-notes.md:17 | 会話の表 | orca-bot.test.sh | なし |
 | R-021 | 窓口役の Bot で返事の記録が 0 件の物には、`/history` の出口でだけ仮の行 `mainbot-<id>.<会話>.md` を足す (会話 = 閉じていない一番新しい会話、0 件なら `home`、読めていなければ `unknown`)。`/sessions`・`/ext/deliver` には出さない | docs/dev-notes.md:20 | 会話の表 | mainbot-slot.test.sh | なし |
 | R-022 | Bot の判断待ち・完了の知らせは、header `x-rmv-notices` の付いた `/history` にだけ行 `botitem-…` で足す。人が閉じた物・途中経過は出さず、閉じた物は返事が載るまで (最長 2 分) 出さない。取れない間は前の行のまま | docs/dev-notes.md:19 | 会話の表 | orca-notice.test.sh | なし |
 | R-023 | Bot の許可待ちは、Orca がその会話を blocked と答えた時だけ行 `botperm-…` にする (31 分を過ぎていても出す)。blocked でない・失敗・時間切れなら出さない。同時の取得でも Orca には 1 回だけ聞く | server.ts `botAlerts` | 会話の表 | bot-perm.test.sh | なし |
 | R-024 | Codex の返事の記録 (agent_kind codex) は端末を持たないので live にせず、外部ツール向けの一覧 (`/sessions`) にも出さない | server.ts `historyItems` | 会話の表 | codex-queue.test.sh | なし |
 | R-025 | 返事の記録が無くても、herdr の pane 一覧から Codex の pane を行にして状態 (working / blocked 等) を出す | peer-codex.ts `codexPaneFromName` (行の名前 `codex-pane-<pane>-<端末>.md`) | 会話の表 | herdr-codex-panes.test.sh | なし |
-| R-026 | 裏で走っている作業 (Stop の background_tasks の running) がある会話の行には `bg` を載せる。別の session_id の取り残しは載せない | core.ts:24 / docs/dev-notes.md:26 | 会話の表 | bg-wait.test.sh | なし |
+| R-026 | 裏で走っている作業 (Stop の background_tasks の running) がある会話の行には `bg` を載せる。別の session_id の取り残しは載せない | core.ts `readBg` / docs/dev-notes.md:26 | 会話の表 | bg-wait.test.sh | なし |
 | R-027 | 依頼文の無い返事 (自動の通知で始まった返事) には、同じ session_id の 1 つ前の依頼がある返事の名前を `askFrom` で付ける。subagent と同じ pane の次の会話には付けない | server.ts `historyItems` (askedIn) | 会話の表 | topic-band.test.sh | なし |
 | R-028 | 枝 (本筋の会話を枝分けしたサイド) の会話 (枝の記録の session_id か、生きている枝の pane の記録) には印 `side` を付け、本筋・作業役の一覧と `/sessions` に出さない。× で閉じた後の返事も出さない。枝の許可待ちは行に残す | server.ts `sideMarks` | 会話の表 | side-tabs.test.sh | なし |
 | R-029 | 汎用の口の相手の返事は Bot と同じ形の行 (session = `peer.<名前>.<会話>`、端末あり・生死なし) にする | server.ts `historyItems` | 会話の表 | generic-peer.test.sh | なし |
@@ -45,7 +45,7 @@
 | R-031 | `/sessions` は live な本体の返事を session ごとに最新 1 件 (subagent の返事は飛ばす) で、決まった 11 個のキーだけ返す。依頼文・root・sub は出さず、ACAO も付けない | docs/dev-notes.md:8 | 会話の表 | akapen.test.sh | なし |
 | R-032 | `/sessions` の `deliverable` は、端末あり・live・許可待ちでない・blocked でない・pid ごとの記録が waiting でない時だけ真。表示用なので記録が読めない時は真に倒す。Rex の会話は、block の Claude の今の会話がその行の会話で、何も待っていない時だけ真にし、読めない時は偽 | docs/dev-notes.md:8 / peer-orca-term.ts `waitingSids` / server.ts `sessions` | 会話の表 | ext-deliver.test.sh / rex-send.test.sh | なし |
 | R-034 | Low-Load の返事の締め `終了: OK / NG (…)` は末尾 300 字の最後の 1 つを見る。OK は ok。NG は、括弧に作業待ちの語があり、人の番の語が無く、末尾 1500 字に `**決めること**` `**残タスク**` の段も無い時だけ work (作業待ち)、それ以外は ng (返事が要る) | core.ts `endOf` / docs/dev-notes.md:26 | 会話の表 | end-wait.test.sh | 迷う物は人の番の側に倒す (注釈) |
-| R-035 | 端末の状態 1 語は、作業中でない (入力待ち・静か) 時だけ締めで分け、返事が要る → 裏で待ち → 作業待ち → 閉じてよい の順で決める。決めること待ちのまま裏で見張りを回している会話は『返事が要る』 | ui/chat.js `stOf` / index.html:2140 / index.html:2141 / test/end-wait.test.sh:3 / docs/dev-notes.md:26 | 会話の表 | end-wait.test.sh | なし |
+| R-035 | 端末の状態 1 語は、作業中でない (入力待ち・静か) 時だけ締めで分け、返事が要る → 裏で待ち → 作業待ち → 閉じてよい の順で決める。決めること待ちのまま裏で見張りを回している会話は『返事が要る』 | ui/chat.js `stOf` / test/end-wait.test.sh の冒頭『決めること待ちと、ただの作業待ちが同じで分かりづらい』 / docs/dev-notes.md:26 | 会話の表 | end-wait.test.sh | なし |
 | R-036 | 作業中かどうかは、herdr の agent_status があればそれを正にし、無ければ題名の記号、記号も無ければ最後の出力が 15 秒以内かで見る | ui/chat.js `stOf` | 会話の表 | rule-gaps.test.sh | なし |
 | R-037 | 裏で走っている物がある会話は、作業中でなければ入力待ち・静かより先に『裏で待ち』にする (返事が要るよりは後) | ui/chat.js `stOf` | 会話の表 | end-wait.test.sh | なし |
 
@@ -55,81 +55,81 @@
 
 | ID | 規則 | 出どころ | 層 | 試験 | 気づき |
 |---|---|---|---|---|---|
-| R-040 | 状態の印は絵で出す: 作業中 = 1 秒 12 コマで回るリング、人の番 = 黄の点、静か = 薄い丸。なめらかな回転にせずコマ送りにし、印がいくつあっても同じ瞬間に描き直すよう回転の時計をそろえる | index.html:104 (`#cchips .chip i` / `#tstat i`、`syncSpin`) | 画面 | bg-blink.test.sh | 描き直しの回数 (10 秒 約 130 回) は注釈の実測で、作業中の回転だけを測る試験は無い |
-| R-041 | 裏で待ちの印は青のリングを 1 秒 12 コマで明滅させる (作業中の回転と同じ刻み・同じ瞬間)。黄 = 人の番、青 = 待つだけ。ページが隠れている間は明滅を止める | index.html:125 (`i.bg`、`@keyframes tblink`、`onVis`) / test/bg-blink.test.sh:2 / test/bg-blink.test.sh:83 | 画面 | bg-blink.test.sh | 試験の頭の注釈は『黄のリング』のまま (コードは青)。気づき K-03 |
-| R-042 | 送り先 chip の各行は 時刻 + 最新の返事の冒頭 にし、時刻の左に下の一覧と同じ丸を出し、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。窓口役の Bot は丸の代わりに 🤖 | ui/chat.js `renderChat` (`dot`) / index.html:2086 / docs/dev-notes.md:33 | 画面 | end-wait.test.sh | なし |
+| R-040 | 状態の印は絵で出す: 作業中 = 1 秒 12 コマで回るリング、人の番 = 黄の点、静か = 薄い丸。なめらかな回転にせずコマ送りにし、印がいくつあっても同じ瞬間に描き直すよう回転の時計をそろえる | ui/base.css `#cchips .chip i`・`#tstat i` / ui/chat.js `syncSpin` | 画面 | bg-blink.test.sh | 描き直しの回数 (10 秒 約 130 回) は注釈の実測で、作業中の回転だけを測る試験は無い |
+| R-041 | 裏で待ちの印は青のリングを 1 秒 12 コマで明滅させる (作業中の回転と同じ刻み・同じ瞬間)。黄 = 人の番、青 = 待つだけ。ページが隠れている間は明滅を止める | ui/base.css `i.bg`・`@keyframes tblink` / ui/chat.js `onVis` / test/bg-blink.test.sh の冒頭『裏で待ち (i.bg、黄のリング) の明滅の試験』 / test/bg-blink.test.sh『明滅は 1 秒 10 コマ以上で刻む』 | 画面 | bg-blink.test.sh | 試験の頭の注釈は『黄のリング』のまま (コードは青)。気づき K-03 |
+| R-042 | 送り先 chip の各行は 時刻 + 最新の返事の冒頭 にし、時刻の左に下の一覧と同じ丸を出し、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。窓口役の Bot は丸の代わりに 🤖 | ui/chat.js `renderChat` (`dot`) / docs/dev-notes.md:33 | 画面 | end-wait.test.sh | なし |
 | R-043 | 送り先の 5 枠は、窓口役の Bot の会話が多くても稼働中の端末の chip を押し出さない。窓口役の Bot は会話がいくつあっても Bot ごとに 1 個 (一番新しい会話) | ui/chat.js `renderChat` / docs/dev-notes.md:33 | 画面 | bot-chips.test.sh | なし |
 | R-044 | 窓口役の Bot の札は塗りつぶしの紫 + 🤖 にし、同じ名前の repo の札と見分ける。選んでいる時は紫のまま外に黒の輪 | ui/reply.css `.chip.mbot` | 画面 | なし (目で見る: 同じ名前の repo の札と見分けられるかが規則の目的で、色の値を写す試験は CSS を写すだけになる) | なし |
 | R-045 | 狭い幅の進行状況 (送信の下) には、作業中・許可待ち・裏で待ち・作業待ち・返事が要る の端末だけ出し、依頼文は既定で畳む (行を押すと開く) | index.html `#tstat` / ui/base.css `#tstat .trow` | 画面 | end-wait.test.sh | なし |
 | R-046 | Bot の知らせは普段 1 行に畳み、押すと開き、もう一度押すと畳む。スマホの 1 列は全部を畳み、下の欄を閉じている間と赤ペン中は、その行も出さない (許可待ちの行は残す。未読の数は帯の『待ち N』)。PC は上から 許可待ち → 生きている会話の行 → 知らせ の順に並べる (スマホは会話の行を出さない)。PC と 2 列は判断待ちを 3 件まで畳まずに畳んだ行の上へ出し、畳む物が無ければ畳んだ行は出さない。畳んだ側に入った判断待ちの数を畳んだ行に出し、開いた時は知らせ全体を画面の高さの 30% までにして残りを中で送る | ui/chat.js `noteRows` / ui/base.css `#tstat .note.more` / ui/mobile.css `#tstat .note` | 画面 | orca-notice.test.sh / mobile-dock.test.sh | なし |
 | R-047 | 上の帯 (stamp) は herdr の pane 名があれば先頭に出す (Codex の pane・知らせの行は別の並び) | ui/render.js `show` (`#stamp`) / docs/dev-notes.md:8 (`label`) | 画面 | なし (見送り: 試験が重い / 上限、12-05) | akapen.test.sh は `/history` に label が載る所までで、帯に出る所は見ていない |
 | R-048 | 話題が帯に入りきらない時は、帯のすぐ下の行 (`#topic`) に全文を出す。話題が無い時は行も空きも作らない | index.html `#topic` | 画面 | topic-band.test.sh | なし |
-| R-049 | 依頼文の無い返事には、同じ会話の 1 つ前の依頼を薄く出す。同じ pane の次の会話では出さない | ui/render.js `show` / server.ts:150 | 画面 | topic-band.test.sh | なし |
-| R-050 | 表示は 3 つのモードに分け混ぜない: メイン = 本体の返事 / `bots` = 窓口役でない Bot / `agents` = subagent と作業役。一覧・← →・追従・chip・送り先・プロジェクト列はモードの行だけを見る。モードは URL `?mode=` に残し localStorage には持たない (知らない値はメイン) | index.html:1038 (`MODE` / `inMode`) / docs/dev-notes.md:17 | 画面 | orca-bot.test.sh / hide-foyer.test.sh | なし |
+| R-049 | 依頼文の無い返事には、同じ会話の 1 つ前の依頼を薄く出す。同じ pane の次の会話では出さない | ui/render.js `show` / server.ts `historyItems` (`askedIn`) | 画面 | topic-band.test.sh | なし |
+| R-050 | 表示は 3 つのモードに分け混ぜない: メイン = 本体の返事 / `bots` = 窓口役でない Bot / `agents` = subagent と作業役。一覧・← →・追従・chip・送り先・プロジェクト列はモードの行だけを見る。モードは URL `?mode=` に残し localStorage には持たない (知らない値はメイン) | ui/list.js `MODE`・`inMode` / docs/dev-notes.md:17 | 画面 | orca-bot.test.sh / hide-foyer.test.sh | なし |
 | R-051 | 窓口役の Bot の仮の行は『最新』・← →・プロジェクト列に混ぜない | docs/dev-notes.md:20 | 画面 | mainbot-slot.test.sh | なし |
-| R-052 | 本文を下へスクロールして読んでいる途中・入力中・赤ペンの書きかけがある間は、新着で表示中の返事を差し替えない。一番上に戻ったら追従を再開する | index.html:2715 (`typing` / `busy`) / ui/nav.js `poll` (`keep`) / test/viewer-scroll.test.sh:3 (fa1d783 → 5ea9b0d → e84e97b。対照は 5ea9b0d~1) | 画面 | viewer-scroll.test.sh | 同じ訴えを 3 回受け、経路ごとに直した (出どころの commit) |
+| R-052 | 本文を下へスクロールして読んでいる途中・入力中・赤ペンの書きかけがある間は、新着で表示中の返事を差し替えない。一番上に戻ったら追従を再開する | ui/nav.js `typing`・`busy` / ui/nav.js `poll` (`keep`) / test/viewer-scroll.test.sh の冒頭『同じ訴えを 3 回受け』 (fa1d783 → 5ea9b0d → e84e97b。対照は 5ea9b0d~1) | 画面 | viewer-scroll.test.sh | 同じ訴えを 3 回受け、経路ごとに直した (出どころの commit) |
 | R-053 | 読んでいる途中・入力中でも、表示中と同じセッションの新着には切り替える | ui/nav.js `poll` (`sameSess`) | 画面 | viewer-scroll.test.sh | なし |
 | R-054 | 配っている index.html か ui/ の部品が新しくなったら画面を読み直す。中身 (ピン・ひとこと・写真) のある赤ペンの下書きがある間は読み直さず、その版を覚えずにおいて、送り終えた・外した後の次の確かめで読み直す | ui/nav.js `poll` (`x-rmv-page`) | 画面 | rule-gaps.test.sh / ui-parts.test.sh | なし |
 | R-055 | 選択中の chip が見えるよう、chip の帯だけを横に動かす (本文を縦に動かさない) | ui/nav.js `renderChips` | 画面 | rule-gaps.test.sh | なし |
 | R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。上の『最新』は送り先の固定を外して最新に戻す (『追従』の行は v0.34.0 で無くした) | ui/chat.js `pickChip` / ui/nav.js `#chips` の click / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh / codex-chat.test.sh | なし |
 | R-057 | 送り先の固定は repo ごとに覚える (`rmx.chat.pin`)。固定先の端末の行が全部 live でなければ固定を無視して追従に戻す。Codex の行と、今のモードの Bot の行の固定は残す | ui/chat.js `chatPin` | 画面 | akapen.test.sh | 試験は index.html に処理があるかの文字列検査 |
-| R-058 | チャット欄は送った文の履歴を持たない。送信は `focus: false` で、端末タブへ切り替えず画面に留まる | index.html:1982 (`chat` / `ctext` / `csend`) / docs/dev-notes.md:11 | 画面 | akapen.test.sh | なし |
+| R-058 | チャット欄は送った文の履歴を持たない。送信は `focus: false` で、端末タブへ切り替えず画面に留まる | ui/chat.js `chat`・`ctext`・`csend` / docs/dev-notes.md:11 | 画面 | akapen.test.sh | なし |
 | R-059 | チャット欄の入力は文字量で上へ伸びる (最小 10 行・最大 60vh)。掴んで伸ばす角は出さず、maxlength も付けない | index.html `#ctext` / docs/dev-notes.md:32 | 画面 | akapen.test.sh | なし |
-| R-060 | 赤ペン欄と余白のひとこと欄は、中身の行数 (改行も折り返しも) に合わせて下へ伸び、横のスクロールバーを出さない | index.html:347 (`#tray textarea`、`#margin textarea`) | 画面 | rule-gaps.test.sh | なし |
-| R-061 | チャット欄で Esc を押すと欄から焦点を外し、打った文字は残す | index.html:2471 (`ctext` の keydown) / test/chat-esc.test.sh:2 | 画面 | chat-esc.test.sh | なし |
-| R-062 | ＋ 新規の一覧でフォルダを押したら、/new の応答 (Claude の起動完了まで数秒) を待たずに一覧と列を閉じる。成否は送信欄の下に出す | ui/nav.js `openNew` / test/new-close.test.sh:2 | 画面 | new-close.test.sh | なし |
-| R-063 | ＋ 新規の一覧は herdr の workspace の番号順で固定し、選択中の行も先頭に移さない。同じフォルダが 2 つにあれば若い番号、どこにも当たらない path は後ろで最近の返事の順。herdr が取れなければ Orca の順 | ui/nav.js `openNew` (並び) / test/new-order.test.sh:2 | 画面 | new-order.test.sh | なし |
-| R-064 | 未読の赤点は、その repo を最後に選んだ時より新しい本体の返事があれば付ける (`rmx.seen`、初回は全部既読)。列を畳んでいても ☰ を赤くする | index.html:2542 (`lastSeen`) / docs/dev-notes.md:28 | 画面 | rule-gaps.test.sh | なし |
+| R-060 | 赤ペン欄と余白のひとこと欄は、中身の行数 (改行も折り返しも) に合わせて下へ伸び、横のスクロールバーを出さない | ui/reply.css `#tray textarea, #margin textarea` | 画面 | rule-gaps.test.sh | なし |
+| R-061 | チャット欄で Esc を押すと欄から焦点を外し、打った文字は残す | ui/chat.js `ctext` の keydown / test/chat-esc.test.sh の冒頭『Esc を押したら欄を抜け、打った文字は残ること』 | 画面 | chat-esc.test.sh | なし |
+| R-062 | ＋ 新規の一覧でフォルダを押したら、/new の応答 (Claude の起動完了まで数秒) を待たずに一覧と列を閉じる。成否は送信欄の下に出す | ui/nav.js `openNew` / test/new-close.test.sh の冒頭『を待たずに一覧と列が閉じること』 | 画面 | new-close.test.sh | なし |
+| R-063 | ＋ 新規の一覧は herdr の workspace の番号順で固定し、選択中の行も先頭に移さない。同じフォルダが 2 つにあれば若い番号、どこにも当たらない path は後ろで最近の返事の順。herdr が取れなければ Orca の順 | ui/nav.js `openNew` (並び) / test/new-order.test.sh の冒頭『herdr の workspace の番号順で固定し』 | 画面 | new-order.test.sh | なし |
+| R-064 | 未読の赤点は、その repo を最後に選んだ時より新しい本体の返事があれば付ける (`rmx.seen`、初回は全部既読)。列を畳んでいても ☰ を赤くする | ui/nav.js `lastSeen` / docs/dev-notes.md:28 | 画面 | rule-gaps.test.sh | なし |
 | R-065 | 終了した物は既定で隠す (live な行が 1 つも無い repo・live でないセッションの chip と送り先)。選択中の repo・セッション・固定中の送り先は残す。列の末尾のトグルでまとめて出す (`rmx.proj.dead`) | docs/dev-notes.md:24 / docs/dev-notes.md:25 | 画面 | mobile-dock.test.sh | なし |
 | R-066 | repo の色は repo 名の hash から決め、列と chip では名前の前の ●、送り先の行では左の線に出す | ui/list.js `repoColor` / docs/dev-notes.md:27 | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
 | R-067 | ← → は履歴の前 / 次。最新に戻ると自動追従に戻る | docs/dev-notes.md:31 | 画面 | rule-gaps.test.sh | choice-chips.test.sh が ← → を通りがかりに使うだけで、行き来そのものは見ていない |
-| R-068 | 画像の一覧と返事の本文の画像は ← → で前後へ送り、端で止める (回らない) | index.html:1337 (`zoomImage` の後のギャラリー) | 画面 | rule-gaps.test.sh / pic-groups.test.sh | なし |
+| R-068 | 画像の一覧と返事の本文の画像は ← → で前後へ送り、端で止める (回らない) | ui/list.js `zoomGallery`・`zoomSet` | 画面 | rule-gaps.test.sh / pic-groups.test.sh | なし |
 | R-069 | 全画面の図は 2 本指のスクロール (上下左右) とマウスのホイールで移動する | ui/list.js `zoomBy` 周り (wheel) | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
 | R-070 | 返事中の絶対パスの画像・動画・音声はその場に出し、押すと新しいタブ。http(s) のリンクも新しいタブ | docs/dev-notes.md:36 | 画面 | rule-gaps.test.sh / path-links.test.sh | path-links.test.sh はパスのリンク (R-120) だけで、その場の画像・動画・音声と http(s) のリンクは見ていない |
 | R-105 | 作業役・subagent・窓口役でない Bot の返事には札を付ける: 種類が worker なら『Agent: 』、他の subagent は『🤖 <種類名>: 』、Bot は『🤖 <名前>: 』。プロジェクト列の冒頭・上の帯・送り先の行に付け、セッション chip には付けない | ui/list.js `agentTag` / docs/dev-notes.md:21 | 画面 | rule-gaps.test.sh / orca-bot.test.sh | 札の文字は基点 444395d で『🤖 worker:』から『Agent:』に替えたばかり。文字を見る試験は無い |
-| R-106 | 未読の赤点は本体の返事だけで数え、表示中の repo の分だけ数える。subagent の返事では付けない | index.html:2542 (`lastSeen`) / docs/dev-notes.md:21 / docs/dev-notes.md:24 | 画面 | rule-gaps.test.sh | なし |
-| R-107 | セッション chip は返事の上に 1 行、選んでいる repo のセッションだけ出す。『最新』= 最後に返事したセッションを追い、他の chip = そのセッションに固定 (← → と追従もその中だけ)。選んだ物は URL `?s=<key>` (key = 端末 handle か session_id) に残す | index.html:1036 (`SESS`) / ui/nav.js `renderChips` / docs/dev-notes.md:30 | 画面 | bot-perm.test.sh | bot-perm.test.sh は知らせの行を押しても `?s=` が付かない事だけを見る。固定と追従は試験なし |
+| R-106 | 未読の赤点は本体の返事だけで数え、表示中の repo の分だけ数える。subagent の返事では付けない | ui/nav.js `lastSeen` / docs/dev-notes.md:21 / docs/dev-notes.md:24 | 画面 | rule-gaps.test.sh | なし |
+| R-107 | セッション chip は返事の上に 1 行、選んでいる repo のセッションだけ出す。『最新』= 最後に返事したセッションを追い、他の chip = そのセッションに固定 (← → と追従もその中だけ)。選んだ物は URL `?s=<key>` (key = 端末 handle か session_id) に残す | ui/list.js `SESS` / ui/nav.js `renderChips` / docs/dev-notes.md:30 | 画面 | bot-perm.test.sh | bot-perm.test.sh は知らせの行を押しても `?s=` が付かない事だけを見る。固定と追従は試験なし |
 | R-108 | プロジェクト列は repo ごとに最後に返事した順で『repo 名・最新の HH:MM・冒頭 30 字』を出す。repo を押すと絞り、URL `?repo=` に残す。照合は完全一致で大文字小文字を無視 | ui/list.js `inRepo` / docs/dev-notes.md:23 | 画面 | akapen.test.sh | akapen.test.sh は server の `?repo=` (worktreePath 基準) を見る。画面の並びは試験なし |
 
 ### 2-2. PC の幅・列
 
 | ID | 規則 | 出どころ | 層 | 試験 | 気づき |
 |---|---|---|---|---|---|
-| R-071 | プロジェクト列は右端に置き、既定は畳んだ ☰ の細帯。ホバーで返事の上に重ねて開き、離すと閉じる。☰ で列として開いた選択は幅 700px 以上でだけ覚える (`rmx.projR`) | index.html `#proj` / index.html:55 / docs/dev-notes.md:29 | 画面 | narrow-hover.test.sh | なし |
-| R-072 | 帯を横切るだけでは一覧を開かない。どの幅でも上の ☰ ＋ ⇆ に乗った時だけ開く。拡張のサイドパネル (iframe) の中では幅に関係なくそうする | index.html:632 `isEmbedded` / test/narrow-hover.test.sh:2 / test/narrow-hover.test.sh:79 | 画面 | narrow-hover.test.sh | なし |
-| R-073 | 幅は Ctrl + の拡大率で割って測り、並び (3 列か狭い幅か) を拡大後の幅で決める | index.html:635 (`isNarrow` の幅、`--z`) / test/narrow-hover.test.sh:93 | 画面 | narrow-hover.test.sh | なし |
-| R-074 | html の zoom を変えた時は `--z` に入れ、100dvh を割り戻して本文が枠より高くならないようにする | ui/mode.js `setPageZoom` / test/narrow-hover.test.sh:103 | 画面 | narrow-hover.test.sh | なし |
-| R-075 | 余白の赤ペンカードの位置は、測った見た目の px を拡大率で割ってから書く (拡大 0.9 / 1.2 でも行の高さに来る) | ui/redpen.js `layoutMargin` / test/margin-zoom.test.sh:3 | 画面 | margin-zoom.test.sh | なし |
+| R-071 | プロジェクト列は右端に置き、既定は畳んだ ☰ の細帯。ホバーで返事の上に重ねて開き、離すと閉じる。☰ で列として開いた選択は幅 700px 以上でだけ覚える (`rmx.projR`) | index.html `#proj` / ui/base.css `body.proj-closed.proj-peek #proj` / docs/dev-notes.md:29 | 画面 | narrow-hover.test.sh | なし |
+| R-072 | 帯を横切るだけでは一覧を開かない。どの幅でも上の ☰ ＋ ⇆ に乗った時だけ開く。拡張のサイドパネル (iframe) の中では幅に関係なくそうする | ui/mode.js `rmvBoot` / test/narrow-hover.test.sh の冒頭『右端の細帯を横切っても一覧が開かず』 / test/narrow-hover.test.sh『幅の iframe の中でも、帯を通るだけでは開かない』 | 画面 | narrow-hover.test.sh | なし |
+| R-073 | 幅は Ctrl + の拡大率で割って測り、並び (3 列か狭い幅か) を拡大後の幅で決める | ui/mode.js `pageWidth` / test/narrow-hover.test.sh『Ctrl + で拡大した時は拡大後の幅で並びを決める』 | 画面 | narrow-hover.test.sh | なし |
+| R-074 | html の zoom を変えた時は `--z` に入れ、100dvh を割り戻して本文が枠より高くならないようにする | ui/mode.js `setPageZoom` / test/narrow-hover.test.sh『割り戻さないと本文が枠より高くなり』 | 画面 | narrow-hover.test.sh | なし |
+| R-075 | 余白の赤ペンカードの位置は、測った見た目の px を拡大率で割ってから書く (拡大 0.9 / 1.2 でも行の高さに来る) | ui/redpen.js `layoutMargin` / test/margin-zoom.test.sh の冒頭『X軸がずれるんだよなぁ』 | 画面 | margin-zoom.test.sh | なし |
 | R-076 | 余白が 160px 以上ならカードは段の横、未満なら下の赤ペン欄。余白 360px 以上で枝のタブの列を出す | ui/redpen.js `layoutMargin` (160) / ui/mode.js `SIDE_MIN` (360) | 画面 | side-tabs.test.sh | なし |
 | R-077 | ⇆ で列を左に置く (`rmx.side` = left)。並びを反転し、重ねて開く向き・寄せる向きを変数で入れ替える | ui/base.css `html.proj-left` / docs/dev-notes.md:23 | 画面 | narrow-hover.test.sh | なし |
 | R-078 | 開閉の印は三角にする。広い幅の右の列は ▶ で畳む / ◀ で戻す、上の帯は ▲ ▼ | index.html `#ctoggle` / docs/dev-notes.md:34 | 画面 | rule-gaps-widths.test.sh | なし |
-| R-079 | チャット欄の置き場は CSS だけで決める: 幅 900px 以上は右の列 (300px)、未満は返事の上の帯。PC は開閉を `rmx.chat.open` に覚える (既定は開) | index.html:79 / docs/dev-notes.md:34 | 画面 | なし (見送り: 試験が重い / 上限、12-05) | narrow-hover.test.sh は広い幅の並び (返事・送信欄・列) だけで、900px の切り替えと開閉の記憶は見ていない |
+| R-079 | チャット欄の置き場は CSS だけで決める: 幅 900px 以上は右の列 (300px)、未満は返事の上の帯。PC は開閉を `rmx.chat.open` に覚える (既定は開) | ui/base.css `#chat` / docs/dev-notes.md:34 | 画面 | なし (見送り: 試験が重い / 上限、12-05) | narrow-hover.test.sh は広い幅の並び (返事・送信欄・列) だけで、900px の切り替えと開閉の記憶は見ていない |
 | R-080 | 狭い幅のチャット欄は、左に縦長の入力欄・右にボタン列、送信は列の一番下 | index.html `#cform` | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
-| R-081 | 狭い幅のボタン列は 220px までにして余りを入力欄へ回し、キーは 6 分割の格子に置き、段を両端まで埋める | index.html:219 (狭い幅の `#cact` の格子) | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
+| R-081 | 狭い幅のボタン列は 220px までにして余りを入力欄へ回し、キーは 6 分割の格子に置き、段を両端まで埋める | ui/base.css `#cact` (狭い幅の `repeat(6, minmax(0, 1fr))` の格子) | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
 | R-082 | 赤ペン欄の 📎 は、送信欄と同じく細い幅とスマホでだけ出す | index.html `#fattach` | 画面 | rule-gaps-widths.test.sh / mobile-dock.test.sh | pin-attach.test.sh はカードの 📎 を見るが、赤ペン欄の 📎 (`#fattach`) の出し分けは見ていない |
 
 ### 2-3. スマホ (mobile UA)
 
 | ID | 規則 | 出どころ | 層 | 試験 | 気づき |
 |---|---|---|---|---|---|
-| R-085 | スマホかどうかは UA で決めて `html.mob` を付け、PC の細い幅 (`html.narrow`、サイドパネルと共用) とは分ける。スマホだけの直しは `html.mob` に載せ、PC の UA では何も変えない | index.html:419 (`html.mob`) / index.html:630 (`isMobileUA`) / test/mobile-dock.test.sh:2 / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
-| R-086 | viewport-fit=cover と body 下端の safe-area の余白は使わない (下にツールバーのあるブラウザが余白を返して帯の下が空いた) | index.html:6 (meta viewport) | 画面 | rule-gaps.test.ts | なし |
-| R-087 | スマホで押せる物 (button・select・chip) は 44px 角以上。ただし 1 列の定型キーは 1 行に並べて高さ 32px・幅は字に合わせ、入らなければ 2 行目へ折り返す | index.html:436 (`#cact .q`) / index.html:419 / test/mobile-dock.test.sh:129 | 画面 | mobile-dock.test.sh | なし |
-| R-088 | 起動時に ☰ ＋ ◀ ▶ と赤ペン欄 (`#tray`) を `#chat` の中の `#dock` へ移し、`#chat` を画面の下端の欄にする。ふだんは 1 本の帯 (`chat-closed`) | index.html:752 / index.html:773 (`dock`) / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
-| R-089 | スマホのチャット欄は毎回畳んで始める (返事を先に見せる。2 列の時は出したまま)。PC は細い幅でも覚えた開閉 | index.html:683 (`chat-closed` の初期値) | 画面 | mobile-dock.test.sh | なし |
-| R-090 | 帯の送り先を 1 回押すと、送信欄と送り先の一覧まで開く。1 列の一覧は 3 件と 4 件目の頭まで見せ、残りは一覧の中でスクロールする。固定先が隠れていれば見える所まで送る | index.html:2488 (`#dto` の click) | 画面 | mobile-dock.test.sh | なし |
-| R-091 | 1 列の送り先は 1 つの部品 (`#chead`) を、閉じた帯と開いた送信欄の最下段で同じ幅・同じ位置に置く (開閉で指を動かさない)。送信欄の 1 行目 (送り先・文脈量・▼) は最下段に置く | index.html:442 (`#chead`) / index.html:455 (`#cbar > #chead`) / ui/dock.js `placeNav` | 画面 | mobile-dock.test.sh | なし |
+| R-085 | スマホかどうかは UA で決めて `html.mob` を付け、PC の細い幅 (`html.narrow`、サイドパネルと共用) とは分ける。スマホだけの直しは `html.mob` に載せ、PC の UA では何も変えない | ui/mobile.css `html.mob` / ui/mode.js `isMobileUA` / test/mobile-dock.test.sh の冒頭『スマホ (mobile UA) の画面の試験』 / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
+| R-086 | viewport-fit=cover と body 下端の safe-area の余白は使わない (下にツールバーのあるブラウザが余白を返して帯の下が空いた) | index.html の meta viewport の上の注釈 (`viewport-fit=cover`) | 画面 | rule-gaps.test.ts | なし |
+| R-087 | スマホで押せる物 (button・select・chip) は 44px 角以上。ただし 1 列の定型キーは 1 行に並べて高さ 32px・幅は字に合わせ、入らなければ 2 行目へ折り返す | ui/mobile.css `html.mob:not(.split) #cact .q`・`html.mob :is(button, select, .chip)` / test/mobile-dock.test.sh `small` | 画面 | mobile-dock.test.sh | なし |
+| R-088 | 起動時に ☰ ＋ ◀ ▶ と赤ペン欄 (`#tray`) を `#chat` の中の `#dock` へ移し、`#chat` を画面の下端の欄にする。ふだんは 1 本の帯 (`chat-closed`) | ui/dock.js `buildDock` / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
+| R-089 | スマホのチャット欄は毎回畳んで始める (返事を先に見せる。2 列の時は出したまま)。PC は細い幅でも覚えた開閉 | ui/mode.js `screenStep` (`chat-init`) | 画面 | mobile-dock.test.sh | なし |
+| R-090 | 帯の送り先を 1 回押すと、送信欄と送り先の一覧まで開く。1 列の一覧は 3 件と 4 件目の頭まで見せ、残りは一覧の中でスクロールする。固定先が隠れていれば見える所まで送る | ui/chat.js `getElementById("dto")` の click / ui/mode.js `screenStep` (`case "dto"`) | 画面 | mobile-dock.test.sh | なし |
+| R-091 | 1 列の送り先は 1 つの部品 (`#chead`) を、閉じた帯と開いた送信欄の最下段で同じ幅・同じ位置に置く (開閉で指を動かさない)。送信欄の 1 行目 (送り先・文脈量・▼) は最下段に置く | ui/mobile.css `html.mob :is(#cbar, #dock) > #chead`・`html.mob:not(.split) :is(#cbar, #dock) > #chead` / ui/dock.js `placeNav` | 画面 | mobile-dock.test.sh | なし |
 | R-092 | ◀ ▶ は、2 列の時は上の行、赤ペン中は赤ペン欄の最下段、それ以外は下の帯。1 列ではどちらも左端 | ui/dock.js `placeNav` | 画面 | mobile-dock.test.sh | なし |
-| R-093 | 送信欄を開くと ◀ ▶ の位置にモデル・エフォートが入り、📎 は帯で空いている 3 つ目の位置。入れ替えは ◀→モデル・▶→エフォート・☰→送信 の 3 組だけで、ずれは 2px 以内 | index.html:468 (`#cbar > #cattach`、`.cpick`) / test/mobile-dock.test.sh:368 | 画面 | mobile-dock.test.sh | なし |
-| R-094 | 最下段を 1 行に収めるため、モデルは頭 3 文字・エフォートは頭文字 (xhigh は xh) で出し、`[1m]` の印は出さない。送る値は元のまま。狭い端末では送り先の名前を頭の数文字まで縮める | index.html:2385 (`EFFORT_ABBR` / `pickAbbr`) / test/mobile-dock.test.sh:354 | 画面 | mobile-dock.test.sh | なし |
-| R-095 | ☰ の一覧を開いている間は ☰ をその場で一覧より手前に出し、＋ はその左に出す。一覧を閉じている間は ＋ を出さない | index.html:530 (`#dock > #newbtn`) / index.html:773 | 画面 | mobile-dock.test.sh | なし |
-| R-096 | ピンチは返事の字の大きさ (`--rf`) を変え、ページの拡大は止める。全画面の図・画像は自前のピンチ | index.html:492 (`html.mob body` の touch-action、`--rf`) / test/mobile-dock.test.sh:222 | 画面 | mobile-dock.test.sh | なし |
-| R-097 | 下の帯は見えている高さの下端に置く。ピンチの倍率で縮んだ分は掛け戻す。入力欄を使っていない時の一瞬の縮みでは動かさず、アドレスバー等で縮んだ時は待たずに動かす | index.html:699 (`fit`) / test/mobile-dock.test.sh:214 / test/mobile-dock.test.sh:231 / test/mobile-dock.test.sh:237 | 画面 | mobile-dock.test.sh | なし |
-| R-098 | キーボードが出た (`html.kbd` = 欄に焦点があり、見えている高さがその幅の最大より 120px 以上低い) 時は、書いている欄を見える所へ送る。段の下のひとこと欄は刺した段を欄の上に残し、赤ペン欄は『コピー / 送信』まで見せる。両方入らない時は欄を優先 | index.html:696 (`html.kbd`) / index.html:711 (`fit` の requestAnimationFrame) | 画面 | mobile-dock.test.sh | なし |
-| R-099 | 1 列で段の番号を押すと、ひとこと欄を段の本文の末尾に『ひとこと + 📎』の 1 行で出し、下は普段の帯のまま。帯に『赤N』、送信は一番下の全体の 1 つだけ | index.html:585 (`#reply .pin`) / ui/redpen.js `pinNode` / test/mobile-dock.test.sh:284 / test/mobile-dock.test.sh:456 | 画面 | mobile-dock.test.sh | 注釈 index.html:585 は『ひとこと + 📎 + 送信』と書くが、試験 :284 は段の欄に送信は無いと見ている。気づき K-04 |
-| R-100 | 赤ペン欄は ▼ で畳むと書いた分を残して元の帯に戻り、帯の『赤ペン N』で書きかけのまま戻る | index.html `#pfold` / test/mobile-dock.test.sh:432 | 画面 | mobile-dock.test.sh | なし |
-| R-101 | 幅 600 以上 (`MOB_SPLIT_MIN`) は左に返事・右に `#chat` の 2 列。右の列の入力中は数の行と一覧を隠して入力欄を伸ばし、赤ペン中は列ごと赤ペン欄に入れ替える (送信欄と積まない) | index.html:596 (`html.mob.split`) / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
-| R-102 | ブラウザの戻る (ジェスチャー) = Esc。開いた物の数だけ履歴に印を積み、戻る 1 回で上から 1 つ閉じる。何も開いていなければ前のページ。PC では積まない | index.html:2677 (`backDepth` / `backSync`) / test/mobile-dock.test.sh:535 | 画面 | mobile-dock.test.sh | なし |
+| R-093 | 送信欄を開くと ◀ ▶ の位置にモデル・エフォートが入り、📎 は帯で空いている 3 つ目の位置。入れ替えは ◀→モデル・▶→エフォート・☰→送信 の 3 組だけで、ずれは 2px 以内 | ui/mobile.css `#cbar > #cattach`・`.cpick` / test/mobile-dock.test.sh `SWAP` | 画面 | mobile-dock.test.sh | なし |
+| R-094 | 最下段を 1 行に収めるため、モデルは頭 3 文字・エフォートは頭文字 (xhigh は xh) で出し、`[1m]` の印は出さない。送る値は元のまま。狭い端末では送り先の名前を頭の数文字まで縮める | ui/chat.js `EFFORT_ABBR`・`pickAbbr` / test/mobile-dock.test.sh『最下段を 1 行にするのを優先し』 | 画面 | mobile-dock.test.sh | なし |
+| R-095 | ☰ の一覧を開いている間は ☰ をその場で一覧より手前に出し、＋ はその左に出す。一覧を閉じている間は ＋ を出さない | ui/mobile.css `#dock > #newbtn` / ui/dock.js `buildDock` | 画面 | mobile-dock.test.sh | なし |
+| R-096 | ピンチは返事の字の大きさ (`--rf`) を変え、ページの拡大は止める。全画面の図・画像は自前のピンチ | ui/mobile.css `html.mob body` の `touch-action`・`--rf` / test/mobile-dock.test.sh『2 本指で広げる = 返事の字だけが大きくなる』 | 画面 | mobile-dock.test.sh | なし |
+| R-097 | 下の帯は見えている高さの下端に置く。ピンチの倍率で縮んだ分は掛け戻す。入力欄を使っていない時の一瞬の縮みでは動かさず、アドレスバー等で縮んだ時は待たずに動かす | ui/mode.js `rmvBoot` (`fit`) / test/mobile-dock.test.sh『ピンチで 2 倍に拡大』『見えている高さが一瞬 4 割に縮んでも』『見えている高さが縮んだら』 | 画面 | mobile-dock.test.sh | なし |
+| R-098 | キーボードが出た (`html.kbd` = 欄に焦点があり、見えている高さがその幅の最大より 120px 以上低い) 時は、書いている欄を見える所へ送る。段の下のひとこと欄は刺した段を欄の上に残し、赤ペン欄は『コピー / 送信』まで見せる。両方入らない時は欄を優先 | ui/mode.js `screenStep` (`case "vv"` の `kbd`) / ui/mode.js `rmvBoot` (`fit` の `requestAnimationFrame`) | 画面 | mobile-dock.test.sh | なし |
+| R-099 | 1 列で段の番号を押すと、ひとこと欄を段の本文の末尾に『ひとこと + 📎』の 1 行で出し、下は普段の帯のまま。帯に『赤N』、送信は一番下の全体の 1 つだけ | ui/mobile.css `html.mob:not(.split) #reply .pin` / ui/redpen.js `pinNode` / test/mobile-dock.test.sh『段の本文の末尾にひとこと欄と 📎 が出て焦点が入る』『案 A (2026-11-27 user 採用)』 | 画面 | mobile-dock.test.sh | ui/mobile.css の注釈は『ひとこと + 📎 + 送信』と書くが、試験 test/mobile-dock.test.sh『段の本文の末尾にひとこと欄と 📎 が出て焦点が入る』は段の欄に送信は無いと見ている。気づき K-04 |
+| R-100 | 赤ペン欄は ▼ で畳むと書いた分を残して元の帯に戻り、帯の『赤ペン N』で書きかけのまま戻る | index.html `#pfold` / test/mobile-dock.test.sh『赤ペン欄を ▼ で畳むと元の帯・送信欄に戻り』 | 画面 | mobile-dock.test.sh | なし |
+| R-101 | 幅 600 以上 (`MOB_SPLIT_MIN`) は左に返事・右に `#chat` の 2 列。右の列の入力中は数の行と一覧を隠して入力欄を伸ばし、赤ペン中は列ごと赤ペン欄に入れ替える (送信欄と積まない) | ui/mobile.css `html.mob.split` / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
+| R-102 | ブラウザの戻る (ジェスチャー) = Esc。開いた物の数だけ履歴に印を積み、戻る 1 回で上から 1 つ閉じる。何も開いていなければ前のページ。PC では積まない | ui/nav.js `backDepth`・`backSync` / test/mobile-dock.test.sh『スマホの戻る操作 = Esc』 | 画面 | mobile-dock.test.sh | なし |
 | R-103 | 案表は列の役割の class と `data-th` を付けて CSS でカードにし、罫線図は字を縮めて幅に収める (9px でも収まらない行は元の大きさで横スクロール) | docs/dev-notes.md:35 (`cardify` / `fitPre`) | 画面 | mobile-dock.test.sh | なし |
 | R-104 | 下の帯の『待ち』は人の番 (返事が要る・許可待ち) だけ数える | docs/dev-notes.md:26 | 画面 | end-wait.test.sh / bot-perm.test.sh | なし |
 
@@ -138,15 +138,15 @@
 | ID | 規則 | 出どころ | 層 | 試験 | 気づき |
 |---|---|---|---|---|---|
 | R-110 | 返事は markdown 断片として受け、Low-Load の型 (`N.` 段 / `ⅰ` 項目 / 🔴🟡🟢 / 表 / mermaid / `検証:` `DECIDE:`) を CSS で毎回同じ位置に写す | ui/render.js `renderLowLoad` / docs/dev-notes.md:5 | 返事の読み取り | para-pins.test.sh | なし |
-| R-111 | 赤ペンのピンは、段・空行で区切った段落・`ⅰ` 項目・英字の項目・表の行ごとに付ける。表の下の『A:』等の段は番号段落とは別のピン。番号段落の続きの行 (空行なし) とコードブロックは段落のピンにしない | ui/redpen.js `decorate` / test/para-pins.test.sh:3 / docs/dev-notes.md:10 | 返事の読み取り | para-pins.test.sh / akapen.test.sh | なし |
-| R-112 | ピンを付けても段落の位置と高さを変えない (名前札は 1 行目の頭に入る)。赤ペンの引用は段落の文をつないだ先頭 | index.html:1601 (札の置き場) | 返事の読み取り | para-pins.test.sh | なし |
-| R-113 | 返事の末尾にセッション ID を出し、押すと `cd '<cwd>' && claude --resume <ID>` (cwd は引用符で守る) をコピーする。押しても赤ペンのピンは付けない | index.html:998 (`copyWithFeedback`) | 返事の読み取り | para-pins.test.sh | なし |
-| R-114 | 案表 (A〜E) は行をピンにして選ぶ。『これにする』と『採用:』は廃止し、前の版の書きかけに残った choices は読み飛ばす | test/akapen.test.sh:1138 / docs/dev-notes.md:10 | 返事の読み取り | akapen.test.sh | なし |
-| R-115 | 『決めること』の ⅰ〜 の行は、最後の『: 』(半角コロン + 半角空白) より後ろを前後に空白のある『 / 』で切り、2 つ以上に分かれ空の選択肢が無い時だけ押せる札にする。末尾の『 (推奨)』は推奨の印にして札の字から外す。時刻の『:』・空白の無い『/』・パスでは切らない | ui/render.js `splitChoices` / test/choice-chips.test.sh:2 | 返事の読み取り | choice-split.test.ts / choice-chips.test.sh | なし |
+| R-111 | 赤ペンのピンは、段・空行で区切った段落・`ⅰ` 項目・英字の項目・表の行ごとに付ける。表の下の『A:』等の段は番号段落とは別のピン。番号段落の続きの行 (空行なし) とコードブロックは段落のピンにしない | ui/redpen.js `decorate` / test/para-pins.test.sh の冒頭『こういう段落で赤ペンマークできないの直したいな』 / docs/dev-notes.md:10 | 返事の読み取り | para-pins.test.sh / akapen.test.sh | なし |
+| R-112 | ピンを付けても段落の位置と高さを変えない (名前札は 1 行目の頭に入る)。赤ペンの引用は段落の文をつないだ先頭 | ui/redpen.js `applyMarks` (札の置き場 `host`) | 返事の読み取り | para-pins.test.sh | なし |
+| R-113 | 返事の末尾にセッション ID を出し、押すと `cd '<cwd>' && claude --resume <ID>` (cwd は引用符で守る) をコピーする。押しても赤ペンのピンは付けない | ui/render.js `show` (`copyWithFeedback`) | 返事の読み取り | para-pins.test.sh | なし |
+| R-114 | 案表 (A〜E) は行をピンにして選ぶ。『これにする』と『採用:』は廃止し、前の版の書きかけに残った choices は読み飛ばす | test/akapen.test.sh『案表の『これにする』(採用) は廃止』 / docs/dev-notes.md:10 | 返事の読み取り | akapen.test.sh | なし |
+| R-115 | 『決めること』の ⅰ〜 の行は、最後の『: 』(半角コロン + 半角空白) より後ろを前後に空白のある『 / 』で切り、2 つ以上に分かれ空の選択肢が無い時だけ押せる札にする。末尾の『 (推奨)』は推奨の印にして札の字から外す。時刻の『:』・空白の無い『/』・パスでは切らない | ui/render.js `splitChoices` / test/choice-chips.test.sh の冒頭『選択肢を押して選べる札の試験』 | 返事の読み取り | choice-split.test.ts / choice-chips.test.sh | なし |
 | R-116 | 札は『決めること』の行だけに出し、『残タスク』・番号段落の ⅰ・英字の項目には出さない。切った片をつなぐと元の行に戻る (読み上げ・引用の字は今と同じ) | ui/render.js `splitChoices` / `choicesHTML` | 返事の読み取り | choice-chips.test.sh / choice-split.test.ts | なし |
 | R-117 | 札を押すとその行をピンにし、ひとことの頭に札の字を入れる。別の札で入れ替え、同じ札をもう一度で札の字だけ消す (字も写真も無ければピンを外す)。押してもひとこと欄に焦点を入れない | ui/redpen.js `pickChoice` | 返事の読み取り | choice-chips.test.sh | なし |
 | R-118 | 返事の末尾の `話題: …` の行は、コードブロックの外で空行を除いた末尾 6 行の中から後ろの 1 行だけを本文から外し、話題として持つ。保存した返事は生のまま。本文・読み上げ・一覧の抜粋・知らせの本文・`/fragment` に出さない | core.ts `splitTopic` (`TOPIC_TAIL`) | 返事の読み取り | topic-line.test.sh / topic-band.test.sh | なし |
-| R-119 | 話題の行が無い・空の時は、hook が保存した題名 (自動の題名、手で付けた題名が先) を話題に使う | server.ts:88 (`topic`) | 返事の読み取り | topic-band.test.sh | なし |
+| R-119 | 話題の行が無い・空の時は、hook が保存した題名 (自動の題名、手で付けた題名が先) を話題に使う | server.ts `historyItems` (`topic`) | 返事の読み取り | topic-band.test.sh | なし |
 | R-120 | 本文の行の中の絶対パスはリンクにして名前 (basename) だけを見せ、押すと開く。相対パス・`~/` はリンクにしない。コードブロックの中のパスはそのまま。空白を含む名前のパス 1 行もリンク | ui/render.js `linkPaths` | 返事の読み取り | path-links.test.sh | なし |
 | R-121 | 読み上げは本文を句点・改行で区切り、1 つ目 40 字・2 つ目 60 字・以後 80 字までのかたまりにして送る。つなぐと元の字に戻り、絵文字の片割れで切らない | ui/list.js `speakChunks` | 返事の読み取り | speak-chunks.test.ts | なし |
 
@@ -158,17 +158,17 @@
 | R-131 | herdr の pane へ送る前に pane を確かめ、閉じている・Claude が居ない時は 409 で、Orca には落とさない | peer-herdr.ts `checkHerdrPane` | つなぎ役 | akapen.test.sh | なし |
 | R-132 | 会話が別の pane に移っていたら (resume)、同じ session_id の記録がある pane のうち、その pane の最新の記録も同じ会話の物の一番新しい pane へ送る。元の pane の最新の記録が別の会話なら元の pane へは送らない。移った先にも送れなければ元の理由で止める | peer-herdr.ts `movedPane` / server.ts `send` | つなぎ役 | akapen.test.sh | 送信のたびに history と prompt の json を全部読む (注釈の ponytail) |
 | R-133 | 名前付き herdr session の記録は、送信・許可・生死のどれも名前付きの socket にだけ聞く (既定の socket には 0 回)。同じ pane id でも既定と名前付きは別の行 | core.ts `sessionKey` / core.ts `herdrSessionName` | つなぎ役 | akapen.test.sh | なし |
-| R-134 | herdr の pane の題名と状態は herdr の pane から取り (共有の Orca 端末の題名・出力時刻は載せない)、pane 名は今の pane list の名前 (取れなければ記録した名前) | server.ts:81 (`paneView`) / docs/dev-notes.md:8 | つなぎ役 | akapen.test.sh / hide-foyer.test.sh | なし |
-| R-135 | 新規の Claude は herdr の pane で起動する。pane は 同じ cwd で agent の居ない素の shell の pane → 同じ cwd の pane (near → focused → 先頭) を下に分割 → 無ければフォルダ名の workspace を新設、の順に選ぶ。別フォルダの pane は分割しない | peer-herdr.ts:97 / peer-herdr.ts `newInHerdr` / docs/dev-notes.md:44 | つなぎ役 | akapen.test.sh | なし |
+| R-134 | herdr の pane の題名と状態は herdr の pane から取り (共有の Orca 端末の題名・出力時刻は載せない)、pane 名は今の pane list の名前 (取れなければ記録した名前) | server.ts `historyItems` (`paneView`) / docs/dev-notes.md:8 | つなぎ役 | akapen.test.sh / hide-foyer.test.sh | なし |
+| R-135 | 新規の Claude は herdr の pane で起動する。pane は 同じ cwd で agent の居ない素の shell の pane → 同じ cwd の pane (near → focused → 先頭) を下に分割 → 無ければフォルダ名の workspace を新設、の順に選ぶ。別フォルダの pane は分割しない | peer-herdr.ts `NEW_CMD` の下の注釈『別フォルダの pane を分割すると』 / peer-herdr.ts `newInHerdr` / docs/dev-notes.md:44 | つなぎ役 | akapen.test.sh | なし |
 | R-136 | 新規の起動に失敗したら、新設した workspace・分割した pane だけ閉じ (再利用した pane は閉じない)、Orca に落とさず 500 で理由を返す。herdr が止まっていても 500 | peer-herdr.ts `newInHerdr` / docs/dev-notes.md:44 | つなぎ役 | akapen.test.sh | なし |
 | R-137 | 新規の cwd は `/worktrees` (Orca の worktree 一覧、取れなければ herdr の pane の cwd) と完全一致する時だけ受け、他は 403 | peer-orca-term.ts `worktreePaths` / docs/dev-notes.md:44 | つなぎ役 | akapen.test.sh | なし |
-| R-138 | 送り先のモデル・エフォートは transcript の末尾 512KB の最後の `/model` `/effort` と返事の実 model から取り、無ければ settings (`settings.local.json` → `settings.json` → 利用者全体の設定)。起動時の `--model` も返事の実 model として settings より先 | server.ts `now` / test/akapen.test.sh:667 / docs/dev-notes.md:43 | つなぎ役 | akapen.test.sh | なし |
+| R-138 | 送り先のモデル・エフォートは transcript の末尾 512KB の最後の `/model` `/effort` と返事の実 model から取り、無ければ settings (`settings.local.json` → `settings.json` → 利用者全体の設定)。起動時の `--model` も返事の実 model として settings より先 | server.ts `now` / test/akapen.test.sh『now: --model fable 起動 + settings opus → fable』 / docs/dev-notes.md:43 | つなぎ役 | akapen.test.sh | なし |
 | R-139 | 文脈の使用量は最後の本体の返事の usage の入力の合計 (input + cache の 2 つ。output は入れない。usage.iterations がある行は type が message の最後の 1 つ)。最後の本体の返事より後に圧縮の境界の行があれば、その行の圧縮後の量を使い、割合も圧縮後の量 ÷ 窓にする (次の返事が来たらその usage に戻る)。割合は state/ctx の used_percentage (Claude Code の下の行の ctx % と同じ値) を使い、無ければ auto-compact の窓 (settings の modelSettings.<会話の model>.autoCompactWindow、無ければ同じファイルの autoCompactWindow、どれも無ければ 40 万。環境変数と起動時の --autocompact は読まない) と記録の窓の大きさ (state/ctx の size → statusline の記録の context_window_size) の小さい方で割る。欄は最後の返事の時点の値。欄の色は割合でなく使用量で決める: 30 万以上で黄、50 万以上で赤 (量が増えて読み取りが落ちてくる目安。自動の圧縮の線とは別) | server.ts `now` / ui/chat.js `showCtx` (`CTX_WARN_TOKENS` / `CTX_CRIT_TOKENS`) / docs/dev-notes.md:43 | つなぎ役 | akapen.test.sh / ctx-color.test.ts | 2026-12-08 に model 名からの推定 (`[1m]` なら 100 万、それ以外 20 万) をやめた。開発メモも同じ決め方に直した (K-05 は解消)。同じ日 (v0.40.2) に色を割合 (30%・50%) から使用量に替えた。同じ日 (v0.40.4) に /autocompact が保存する model ごとの窓を読むようにした。同じ日 (v0.40.5) に圧縮の後は圧縮後の量を出すようにした |
 | R-140 | Orca の作業役は、Bot・subagent・既に Agent 側の行を除いて Orca の端末の行がある時だけ worker-list に聞き (5 秒ごと・裏で)、初めて見る端末がある時だけ最大 2 秒待つ。herdr だけの環境では聞かない | peer-orca-term.ts `loadWorkers` / docs/dev-notes.md:18 | つなぎ役 | orca-worker.test.sh | なし |
 | R-141 | Bot の知らせは、その Bot の返事が記録に 1 件以上あるか一度 Orca を読めた時だけ聞き、15 秒より古ければ `/history` を待たせずに裏で取り直す | peer-orca-bot.ts `noticeRows` / docs/dev-notes.md:19 | つなぎ役 | orca-notice.test.sh | なし |
 | R-142 | Codex の pane は、専用の App Server で pane と会話 ID を確かめ、確かめられない時は送り先にしない | peer-codex.ts `liveCodexThread` | つなぎ役 | herdr-codex-panes.test.sh | なし |
-| R-143 | Orca の CLI で状態を読む・Bot へ送る時は、子の環境から ORCA_* を外し cwd `/` で呼ぶ (知らせ・作業役の一覧・Bot への送信)。ORCA_* があると呼んだ会話の Bot に絞られるため | peer-orca-bot.ts:31 / peer-orca-bot.ts:66 | つなぎ役 | orca-worker.test.sh / orca-notice.test.sh / orca-bot.test.sh | なし |
-| R-122 | 端末の画面の入力欄は、最後の 2 本の罫線の間だけを見て、`❯` の後ろに字があれば書きかけとする。長い書きかけで上が切れ『↑ N more』が出た欄も入力欄として読む。薄字 (入力例) は書きかけにしない。欄が見つからない画面は「分からない」 | screen.ts `draftOnScreen` / screen.ts `dropDim` / test/screen.test.ts:26 | つなぎ役 | screen.test.ts | 送信の前 (Enter の確かめ・外部の合図の書きかけ判定) に使う |
+| R-143 | Orca の CLI で状態を読む・Bot へ送る時は、子の環境から ORCA_* を外し cwd `/` で呼ぶ (知らせ・作業役の一覧・Bot への送信)。ORCA_* があると呼んだ会話の Bot に絞られるため | peer-orca-bot.ts `orcaItem` / peer-orca-bot.ts `requesterOf` | つなぎ役 | orca-worker.test.sh / orca-notice.test.sh / orca-bot.test.sh | なし |
+| R-122 | 端末の画面の入力欄は、最後の 2 本の罫線の間だけを見て、`❯` の後ろに字があれば書きかけとする。長い書きかけで上が切れ『↑ N more』が出た欄も入力欄として読む。薄字 (入力例) は書きかけにしない。欄が見つからない画面は「分からない」 | screen.ts `draftOnScreen` / screen.ts `dropDim` / test/screen.test.ts『2026-11-20 実機の 20 行』 | つなぎ役 | screen.test.ts | 送信の前 (Enter の確かめ・外部の合図の書きかけ判定) に使う |
 | R-123 | Codex の画面の入力欄も同じく読み、状態表示が無い・確認画面は「分からない」 | screen.ts `codexDraftOnScreen` | つなぎ役 | screen.test.ts | なし |
 
 ## 5. 送信 (端末・相手へ届ける)
@@ -177,15 +177,15 @@
 |---|---|---|---|---|---|
 | R-150 | `/send` などの書く口は、Origin が `http://127.0.0.1:<port>`・`http://localhost:<port>`・RMV_ORIGINS の物でなければ 403 (Origin 無しも)。Host が許した物でなければ 403 (DNS rebinding) | core.ts `ORIGINS` / server.ts `send` / docs/dev-notes.md:10 | 送信 | akapen.test.sh | なし |
 | R-151 | 本文は 1〜10 万字 (画像だけなら本文なしも可)。超えたら送らず 400。依頼の記録も同じ 10 万字まで残す | server.ts `send` / hooks/prompt-state.py `PROMPT_MAX` / docs/dev-notes.md:32 | 送信 | akapen.test.sh | なし |
-| R-152 | 端末へは 本文 → Enter → 端末タブへ切り替え の順で打つ (`--enter` は使わない)。Enter は入力欄に本文が見えてから送り (最大 2 秒、読めない画面は 150ms 待って送る)、送った後も欄に残っていれば 1 回だけ送り直して `enterRetry` を残す | terminal.ts `submit` / terminal.ts:6 / server.ts:585 / docs/dev-notes.md:10 | 送信 | enter-confirm.test.sh / akapen.test.sh | なし |
+| R-152 | 端末へは 本文 → Enter → 端末タブへ切り替え の順で打つ (`--enter` は使わない)。Enter は入力欄に本文が見えてから送り (最大 2 秒、読めない画面は 150ms 待って送る)、送った後も欄に残っていれば 1 回だけ送り直して `enterRetry` を残す | terminal.ts `submit` / terminal.ts `ENTER_WAIT_MS` / server.ts `send` (`enterRetry`) / docs/dev-notes.md:10 | 送信 | enter-confirm.test.sh / akapen.test.sh | なし |
 | R-153 | `focus: false` (チャット欄) と、Mac 本体のブラウザでない要求 (Host が 127.0.0.1 / localhost でない、または x-forwarded-* がある) では端末タブへ切り替えない。切り替えの失敗は log だけ | server.ts `send` / core.ts `isLocalRequest` / docs/dev-notes.md:11 | 送信 | akapen.test.sh | なし |
-| R-154 | `reset: true` (数字キー) の時は、本文の前に Ctrl+U + Backspace を 1 回送って入力欄を空にする。チャット欄・赤ペンでは消さない | server.ts `send` / terminal.ts:27 | 送信 | akapen.test.sh | なし |
+| R-154 | `reset: true` (数字キー) の時は、本文の前に Ctrl+U + Backspace を 1 回送って入力欄を空にする。チャット欄・赤ペンでは消さない | server.ts `send` / terminal.ts `HERDR_KEYS` | 送信 | akapen.test.sh | なし |
 | R-155 | 送るたびに、どの行からどの pane / 端末へ送ったかを `state/send.jsonl` に 1 行残す (切り詰めない) | server.ts `send` | 送信 | enter-confirm.test.sh | 1 送信 約 300 バイトで年に数十 MB と注釈にある |
-| R-156 | 画像は 1 枚ずつクリップボードに載せて Ctrl+V を送り、入力欄の `[Image #N]` が増えるのを待ってから本文を打つ。画面に出なければ 502 で本文も送らない。動画・PDF・大きい画像はクリップボードに載せず、パスを本文の末尾に 1 行ずつ足す。文字のクリップボードは送った後に元へ戻す | terminal.ts `attachImages` / server.ts:571 (`clips` / `files`) / docs/dev-notes.md:12 | 送信 | akapen.test.sh | なし |
-| R-157 | `/paste` は png・jpeg・gif・mp4・mov・webm・pdf を 1 B〜120 MB で受けて `state/paste/` に置く (webp と文字は 415)。長い辺が 2000px を超える画像は 2000px に縮める | server.ts `PASTE_EXT` / server.ts:449 / server.ts `MAX_EDGE` | 送信 | akapen.test.sh / pin-attach.test.sh | 開発メモは png / jpeg / gif・20 MB のまま。気づき K-01 |
-| R-158 | 段落ピンのひとことに付けた写真は `images` に入れず、本文のそのピンの行の直下に `  📎 <絶対パス>` の行で送る。全体のひとことの写真は `images` に入れる | ui/redpen.js `message` / test/pin-attach.test.sh:2 / docs/dev-notes.md:10 / test/pin-attach.test.sh:6 (対照は 436f508) | 送信 | pin-attach.test.sh / mobile-dock.test.sh | なし |
+| R-156 | 画像は 1 枚ずつクリップボードに載せて Ctrl+V を送り、入力欄の `[Image #N]` が増えるのを待ってから本文を打つ。画面に出なければ 502 で本文も送らない。動画・PDF・大きい画像はクリップボードに載せず、パスを本文の末尾に 1 行ずつ足す。文字のクリップボードは送った後に元へ戻す | terminal.ts `attachImages` / server.ts `send` (`clips`・`files`) / docs/dev-notes.md:12 | 送信 | akapen.test.sh | なし |
+| R-157 | `/paste` は png・jpeg・gif・mp4・mov・webm・pdf を 1 B〜120 MB で受けて `state/paste/` に置く (webp と文字は 415)。長い辺が 2000px を超える画像は 2000px に縮める | server.ts `PASTE_EXT` / server.ts `PASTE_MAX` / server.ts `MAX_EDGE` | 送信 | akapen.test.sh / pin-attach.test.sh | 開発メモは png / jpeg / gif・20 MB のまま。気づき K-01 |
+| R-158 | 段落ピンのひとことに付けた写真は `images` に入れず、本文のそのピンの行の直下に `  📎 <絶対パス>` の行で送る。全体のひとことの写真は `images` に入れる | ui/redpen.js `message` / test/pin-attach.test.sh の冒頭『段落ピンのひとことに写真を添付する試験』 / docs/dev-notes.md:10 / test/pin-attach.test.sh の冒頭『旧版で FAIL を見る』 (対照は 436f508) | 送信 | pin-attach.test.sh / mobile-dock.test.sh | なし |
 | R-159 | 許可 (`/approve`) は、id が今の許可待ちと合う時だけ `1` を 1 回送り、Enter は送らない。id が違う・30 分を過ぎた時は 409 で何も送らない。許可待ちの記録は消さない (PostToolUse の hook が消す)。Rex の会話は、今の会話・許可待ち・画面に出ている中身が記録と同じ時だけ送り、合わない・読めない時は 409 で何も送らない | server.ts `approve` / server.ts `APPROVE_KEY` / peer-rex.ts `rexAsks` | 送信 | akapen.test.sh / rex-send.test.sh | なし |
-| R-160 | 送り先を Bot にしていても、y キーで端末の許可待ちを許可できる | index.html:1457 (`KeyY`) | 送信 | bot-chips.test.sh / akapen.test.sh | なし |
+| R-160 | 送り先を Bot にしていても、y キーで端末の許可待ちを許可できる | ui/list.js の keydown の `KeyY` | 送信 | bot-chips.test.sh / akapen.test.sh | なし |
 | R-161 | herdr の pane の行へは pane 宛てに 存在確認 → 本文 → 入力欄を読む → Enter と送り、Orca には本文を渡さない (Orca のタブを前に出す切り替えだけ)。herdr の送信失敗は 502 で Orca に落とさない | server.ts `send` / terminal.ts `herdrSend` | 送信 | akapen.test.sh | なし |
 | R-162 | 外部ツールの合図 (`POST /ext/deliver`) は、Origin が RMV_EXT_ORIGINS に無ければ本文を読む前に 403 (未設定なら全部 403)。本文は `{sid, ticket}` だけで、ticket は `^\d{8}-\d{6}-\d{6}$`。違えば 400 | server.ts `extDeliver` / core.ts `EXT_ORIGINS` / docs/dev-notes.md:8 | 送信 | ext-deliver.test.sh | なし |
 | R-163 | 合図の宛先の会話が今の会話でない (後から別の会話・`/clear`・`/resume`) 時は 409 `stale`、pid ごとの記録で確かめられない時は 409 `unverified` (fail closed)、許可待ち・blocked・waiting の時は 409 `permission pending`、入力欄に書きかけがある時は 409 `draft`、欄が読めない時は 409 `unverified`。どれも端末に何も打たない。Rex の会話も同じ語で断る (会話と待ちは `rexCheck`、書きかけは `extCheck`) | server.ts `extCheck` / peer-rex.ts `rexCheck` | 送信 | ext-deliver.test.sh / rex-send.test.sh | なし |
@@ -196,13 +196,13 @@
 | R-169 | 窓口役の Bot の仮の行への送信は、その場で会話を引き直し、見せた宛先と違えば 409、Orca が答えなければ 502 で送らない。`home` は `--chat` なしで送る | peer-orca-bot.ts `mainBotSlotSend` / docs/dev-notes.md:20 | 送信 | mainbot-slot.test.sh | なし |
 | R-170 | 汎用の口の相手は、合言葉が合う時だけ `POST /peer/<名前>/reply` で返事を受け (同じ id の再送は増やさない、上限超えは 413)、その行への送信は設定のコマンドに argv と標準入力で渡す。時間切れは 504、設定から外した相手は 409。合言葉はログ・履歴に出さない | peer-generic.ts `peerReply` / peer-generic.ts `peerSend` | 送信 | generic-peer.test.sh | なし |
 | R-171 | 送信欄のモデル・エフォートのプルダウンは `/send` でなく `/switch` に送り、その会話の端末へ `/model <値>` `/effort <値>` + Enter を打つ | server.ts `switchTo` | 送信 | akapen.test.sh | なし |
-| R-172 | 枝 (サイド) は 1 つの会話から上限 3 本まで、親の pane の workspace に tab を作り `claude --resume <親> --fork-session` で開く。起動中・別の親の番号・pane の中が別の会話・端末が替わった枝には送らない。閉じる時は live なら `/exit` を打って tab を閉じ、許可待ち・失敗・別の会話の枝には何も打たない | server.ts:1014 `sideOpen` / server.ts `sideSend` / server.ts `sideClose` | 送信 | side-tabs.test.sh | なし |
+| R-172 | 枝 (サイド) は 1 つの会話から上限 3 本まで、親の pane の workspace に tab を作り `claude --resume <親> --fork-session` で開く。起動中・別の親の番号・pane の中が別の会話・端末が替わった枝には送らない。閉じる時は live なら `/exit` を打って tab を閉じ、許可待ち・失敗・別の会話の枝には何も打たない | server.ts `sideAsk` / server.ts `sideSend` / server.ts `sideClose` | 送信 | side-tabs.test.sh | なし |
 | R-173 | 終了した Orca 端末の行 (端末なし) への送信は 409 で、Orca を呼ばない。Orca が失敗したら 502 で切り替えも呼ばない | server.ts `send` | 送信 | akapen.test.sh | なし |
 | R-174 | 返事中のファイル (`/file`) は root (利用者のホーム・一時領域) の下の画像・動画・音声・html・pdf・txt・json だけ出し、他は 403。html はスクリプトだけ許すサンドボックスで返す | server.ts `file` / docs/dev-notes.md:8 | 送信 | akapen.test.sh | なし |
 | R-175 | 返事中のパスを開く (`POST /open`) は、reveal なら root の下を拡張子不問で Finder に出す。reveal 無しは、実行されうるテキスト (実行ビット・`#!`・実行の拡張子) をエディタで開くだけにし、書類の拡張子と NUL の無いテキストは既定のアプリで開く。NUL を含む物・ディレクトリ・root の外は 403 | server.ts `open` / server.ts `DEFAULT_APP_EXT` | 送信 | akapen.test.sh | 開発メモの一覧 (`.csv` `.md` を含む書類の拡張子だけ) と違う。気づき K-02 |
-| R-176 | 赤ペンの写真は、ピンと全体で合わせて 10 枚まで。11 枚目は断る | index.html:2363 / docs/dev-notes.md:10 | 送信 | pin-attach.test.sh | なし |
-| R-177 | 入力欄で Cmd+Enter (Ctrl+Enter) を押すと送信する。変換中は送らない。サイドの中の Cmd+Enter (Ctrl+Enter) は、焦点が欄でもボタンでも、変換中でも、送る物が無くても外へ流さず本筋の『送信』を押さない。サイドへ送るのは焦点がサイドの欄か青い札のひとこと欄で、変換中でない時だけ。サイドの『送信』のボタンの直後は 1 回だけ止めて知らせる (R-202)。押しっぱなしの繰り返しでは本筋の『送信』を押さない | ui/list.js:425 / ui/redpen.js `spanel` の keydown / docs/dev-notes.md:32 | 送信 | codex-chat.test.sh / side-tabs.test.sh | なし |
-| R-178 | Orca・herdr の外で出た返事 (端末も Bot も Codex も無い行) は送れないとし、送信の説明に『コピーして貼って』と出す。server も端末の無い行への送信は 409 | index.html:1793 (`send.title`) / docs/dev-notes.md:32 | 送信 | akapen.test.sh | なし |
+| R-176 | 赤ペンの写真は、ピンと全体で合わせて 10 枚まで。11 枚目は断る | ui/chat.js `NOTE_IMGS_MAX` / docs/dev-notes.md:10 | 送信 | pin-attach.test.sh | なし |
+| R-177 | 入力欄で Cmd+Enter (Ctrl+Enter) を押すと送信する。変換中は送らない。サイドの中の Cmd+Enter (Ctrl+Enter) は、焦点が欄でもボタンでも、変換中でも、送る物が無くても外へ流さず本筋の『送信』を押さない。サイドへ送るのは焦点がサイドの欄か青い札のひとこと欄で、変換中でない時だけ。サイドの『送信』のボタンの直後は 1 回だけ止めて知らせる (R-202)。押しっぱなしの繰り返しでは本筋の『送信』を押さない | ui/list.js の keydown の `ev.key === "Enter"` / ui/redpen.js `spanel` の keydown / docs/dev-notes.md:32 | 送信 | codex-chat.test.sh / side-tabs.test.sh | なし |
+| R-178 | Orca・herdr の外で出た返事 (端末も Bot も Codex も無い行) は送れないとし、送信の説明に『コピーして貼って』と出す。server も端末の無い行への送信は 409 | ui/redpen.js `renderTray` (`send.title`) / docs/dev-notes.md:32 | 送信 | akapen.test.sh | なし |
 | R-201 | サイドの欄の『Hand off Main』は、青い札の行・💬 の引用の札の 2 行・欄の文 (『送信』と同じ並び) とサイドの最後の返事の全文 (切らない) を、枝を起こした本筋の返事の行 (`reply`) へ `/send` (`focus: false`) で送り、送れたらメインのタブへ移る (サイドは閉じない)。送れた青い札と引用の札は消す。欄が空でもサイドに返事が 1 つあれば押せ、その時は頭の行と最後の返事だけを空行なしで送る。返事がまだ無い枝で欄の文・引用の札・青い札のどれも無ければ押せない。欄の全体が『handoff main』だけ (空白・ハイフン・中黒・大文字小文字を無視し、『ハンドオフメイン』も含む。後ろに文が続く形は含まない) で『送信』か Cmd+Enter (Ctrl+Enter) を押すと、語は送らず欄が空で『Hand off Main』を押したのと同じにし、押せない枝ならどこにも送らず欄の字を残して理由を出す。送れなければ移らず欄の文を残して理由を出す | ui/redpen.js `sideHandoff` / ui/redpen.js `sideHandWord` / ui/redpen.js `SIDE_HANDOFF` | 送信 | side-tabs.test.sh | なし |
 | R-202 | サイドの返事の行 (本筋と同じ錨) と『決めること』の札 (絵の組の頭の写しを含む) は、押すとその枝の欄の上に青い札を積む。札は『時刻 の返事の 錨「行の頭 30 字」→ 選んだ札 ひとこと』の 1 行で送り、『送信』ではその枝へ (札の行 → 引用の札 → 欄の字)、『Hand off Main』では本筋へ届く。札は枝 (`親:番号@made`) ごとに sessionStorage `rmx.side.pins` に持ち、読み直しで戻り、タブの × で閉じた枝・一覧から消えた枝の札は捨てる。同じ行をもう一度押すと、ひとことも選んだ札も無ければ外し、あれば札の欄に焦点。同じ問いの別の札は置き換え、同じ札は選びだけ外す。札を押しても欄の字と焦点は変わらない。焦点のある札の欄が消えた時 (送れた・空で Esc) と、字か選んだ札のある札の欄で Esc を押した時 (札は残す) は、焦点をサイドの欄へ移す (body に落とすと次の Cmd+Enter が本筋の『送信』を押す)。送っている間に別の所へ移した焦点は動かさない。『送信』のボタンで送った時は、↑↓・←→・y がすぐ効くように焦点をどの欄にも移さない。代わりに、ほかのキー (修飾キーだけは除く) かクリックが来るまでの Cmd+Enter は、本筋に送れる下書きがあれば 1 回だけ止めてサイドの知らせの行に出し、もう一度押すと送る (送っている間・送れなかった時も同じ)。送っている間に書き換えた札は残す。同じ分に別の返事があれば時刻は秒まで出す。画像を押しても札はできない。『＋ ひとこと』は出さない。`/side/send` には枝の made を付け、閉じて同じ番号で開き直された枝には送らない (409、札は残る) | ui/redpen.js `sidePinRow` / ui/redpen.js `sidePickChoice` / ui/redpen.js `sideSend` / ui/redpen.js `pinLine` / server.ts `sideSend` | 画面 | side-tabs.test.sh | なし |
 
@@ -216,29 +216,29 @@ hook の記録は 6 つの層のどれにも入りきらないので、ここに
 |---|---|---|---|---|---|
 | R-180 | Stop の hook は、最後の返事を `state/latest.html`・`state/latest.json`・`state/history/<ts>-<sid8>.md` (+ `.json`) に書く。meta は `cwd` `session_id` `ts` `terminal` (Orca 外なら null)、herdr 配下なら `herdr_pane` `herdr_socket` `herdr_label` `herdr_tab` も | hooks/stop-to-fragment.py `main` / docs/dev-notes.md:7 | その他 | akapen.test.sh / hide-foyer.test.sh | なし |
 | R-181 | Orca の端末も herdr の pane も無い返事は記録しない (Bot・Codex を除く) | hooks/stop-to-fragment.py `main` | その他 | akapen.test.sh | なし |
-| R-182 | 対話でないセッション (entrypoint が sdk-cli、親が `claude -p` / `--print`) の返事・依頼・許可待ちは記録しない。entrypoint が無い・知らない値なら記録する (fail open)。bg の対話セッションは sdk-cli を継いでいても記録する | hooks/stop-to-fragment.py `is_interactive` / hooks/stop-to-fragment.py:152 | その他 | akapen.test.sh | なし |
+| R-182 | 対話でないセッション (entrypoint が sdk-cli、親が `claude -p` / `--print`) の返事・依頼・許可待ちは記録しない。entrypoint が無い・知らない値なら記録する (fail open)。bg の対話セッションは sdk-cli を継いでいても記録する | hooks/stop-to-fragment.py `is_interactive` / hooks/stop-to-fragment.py `parent_claude_args` | その他 | akapen.test.sh | なし |
 | R-183 | background セッションの記録は、bg 側の jobId と同じ parkedJobId を持つ対話プロセスの端末 handle と pane に付け替える。相手が居ない・終了済み・claude でない・記録が読めない時は自分の環境の値のまま | hooks/stop-to-fragment.py `terminal_ids` / docs/dev-notes.md:7 | その他 | akapen.test.sh | Claude Code の非公開の形式に頼る (開発メモ) |
 | R-184 | 履歴は Bot 以外を直近 200 件、Bot を直近 100 件残し、100 件の外でも Bot ごと (汎用の口の相手ごと) に新しい 5 件を残す。見分けの無い記録はその 5 件に数えない | hooks/stop-to-fragment.py `KEEP` / hooks/stop-to-fragment.py `prune` / docs/dev-notes.md:7 | その他 | orca-bot.test.sh / akapen.test.sh | なし |
-| R-185 | SubagentStop の返事は history にだけ書き (latest は本体の返事のまま)、meta に `agent: {type, id}` を足し、本文は先頭 4000 字 + (以下略)。agent_type が空の物は書かない。一時 worktree の cwd は親の repo に寄せる | hooks/stop-to-fragment.py `AGENT_MAX` / hooks/stop-to-fragment.py:329 / docs/dev-notes.md:16 | その他 | akapen.test.sh | なし |
-| R-186 | 依頼の hook は依頼文を `state/prompt/<session>.json` に 10 万字まで書き、返事に載せたら消す。自動の通知 (task-notification・system-reminder・SYSTEM NOTIFICATION・agent-message) は記録せず、貼り付けの目印タグは外す | hooks/prompt-state.py `PROMPT_MAX` / hooks/prompt-state.py `AUTO_MARKERS` / hooks/prompt-state.py:45 | その他 | akapen.test.sh | なし |
+| R-185 | SubagentStop の返事は history にだけ書き (latest は本体の返事のまま)、meta に `agent: {type, id}` を足し、本文は先頭 4000 字 + (以下略)。agent_type が空の物は書かない。一時 worktree の cwd は親の repo に寄せる | hooks/stop-to-fragment.py `AGENT_MAX` / hooks/stop-to-fragment.py `main` (返事を親の repo に寄せる所の `harness-)?worktrees`) / docs/dev-notes.md:16 | その他 | akapen.test.sh | なし |
+| R-186 | 依頼の hook は依頼文を `state/prompt/<session>.json` に 10 万字まで書き、返事に載せたら消す。自動の通知 (task-notification・system-reminder・SYSTEM NOTIFICATION・agent-message) は記録せず、貼り付けの目印タグは外す | hooks/prompt-state.py `PROMPT_MAX` / hooks/prompt-state.py `AUTO_MARKERS` / hooks/prompt-state.py `main` (`pasted_content` のタグを外す所) | その他 | akapen.test.sh | なし |
 | R-187 | 起動 (startup) の hook は待機中 (依頼が空・cwd と端末付き) を置き、resume・clear・compact・非対話・Orca 外では置かない。古い待機中は起動時に掃除する | hooks/session-wait.py `main` / hooks/session-wait.py `prune` | その他 | akapen.test.sh | なし |
 | R-188 | 許可の hook は PermissionRequest で `state/perm/<session>.json` に tool・detail・id (8 桁 hex) を書き、待っていた本人の PostToolUse・UserPromptSubmit で消す。並走する別の subagent の PostToolUse・本体の Stop では消さない | hooks/perm-state.py `main` | その他 | akapen.test.sh | なし |
 | R-189 | 許可待ちの知らせは、`state/perm-notify` (1 行目 = コマンド) がある時だけ、設定の permNotifyLabels にある pane 名の画面の許可待ちの文面をそのコマンドに渡す。permNotifyLabels を書いていなければ herdr の pane の許可待ち全部。送り終わりは待たない | hooks/perm-state.py `notify_labels` / hooks/perm-state.py `notify` | その他 | perm-notify.test.sh | 試験は『permNotifyLabels を書いていない時は全部』を見ていない |
 | R-190 | Stop の background_tasks に running がある時だけ `state/bg/<key>.json` に running の物を置き、全部終わると消す | hooks/stop-to-fragment.py `bg_state` | その他 | bg-wait.test.sh | なし |
 | R-191 | 返事の記録に会話の題名 (手で付けた題名が先、空にしたら自動の題名、改行は空白、絵文字の片割れは落とす) を残す。subagent と Codex の記録には付けない | hooks/stop-to-fragment.py `session_title` | その他 | topic-band.test.sh | なし |
-| R-192 | Bot の返事は Bot の条件を満たす時だけ `-bot.md` で記録し (cd 後も宛先を残す)、返事が `NO_REPLY` なら記録せず依頼文を消す。Bot の依頼の記録にも返事と同じ Bot の印を書く | hooks/stop-to-fragment.py `orca_bot` / hooks/stop-to-fragment.py:349 | その他 | orca-bot.test.sh | なし |
+| R-192 | Bot の返事は Bot の条件を満たす時だけ `-bot.md` で記録し (cd 後も宛先を残す)、返事が `NO_REPLY` なら記録せず依頼文を消す。Bot の依頼の記録にも返事と同じ Bot の印を書く | hooks/stop-to-fragment.py `orca_bot` / hooks/stop-to-fragment.py `main` (`NO_REPLY`) | その他 | orca-bot.test.sh | なし |
 | R-193 | Codex の hook は対話の返事だけを、端末なし・`agent_kind: codex`・session_id = 会話 UUID で記録し、Claude の latest は変えない。同時刻・同じ UUID の先頭でも失わない | hooks/codex-stop.py `interactive` / hooks/codex-stop.py `main` | その他 | codex-queue.test.sh | なし |
 
 ### 6-2. server の動かし方・ほかの口
 
 | ID | 規則 | 出どころ | 層 | 試験 | 気づき |
 |---|---|---|---|---|---|
-| R-195 | 常駐の server は、読み込んだコードが main の commit で変わったら自分で終わり (常駐の仕組みが起こし直す)、新しい中身で起きる。README だけの変更・commit 前の書きかけ・別の枝では起き直さない。更新時刻が未来のファイルがあっても繰り返さない | server.ts:1219 (`watch`) | その他 | self-restart.test.sh | なし |
-| R-196 | 終わると決めた後の書く要求は 503 `restarting` を返し、処理中の送信は最後まで返してから終わる | server.ts:1084 (`leaving`) | その他 | self-restart.test.sh | なし |
-| R-197 | 常駐の入れ直しは、旧い job を退役させてから新しい job を登録し直す | launchd/install.sh:12 / docs/dev-notes.md:38 | その他 | launchd-install.test.sh | なし |
+| R-195 | 常駐の server は、読み込んだコードが main の commit で変わったら自分で終わり (常駐の仕組みが起こし直す)、新しい中身で起きる。README だけの変更・commit 前の書きかけ・別の枝では起き直さない。更新時刻が未来のファイルがあっても繰り返さない | server.ts `watch` | その他 | self-restart.test.sh | なし |
+| R-196 | 終わると決めた後の書く要求は 503 `restarting` を返し、処理中の送信は最後まで返してから終わる | server.ts `countPosts` (`leaving`) | その他 | self-restart.test.sh | なし |
+| R-197 | 常駐の入れ直しは、旧い job を退役させてから新しい job を登録し直す | launchd/install.sh の `LEGACY_LABEL` の `launchctl bootout` / docs/dev-notes.md:38 | その他 | launchd-install.test.sh | なし |
 | R-198 | 読み上げ (`POST /speak`) は Origin を見て、キーが無ければ 503、ローカルの VOICEVOX なら query → synthesis で WAV を返す (つながらなければ 502)。知らない provider は 500 で外に送らない | server.ts `speak` | その他 | akapen.test.sh | なし |
 | R-199 | 会話の画像一覧 (`GET /media`) は、その会話の transcript に出る画像・PDF の絶対パスと貼った画像を新しい順・重複なし・実在の物だけ最大 60 件返す | server.ts `media` / docs/dev-notes.md:13 | その他 | akapen.test.sh | なし |
-| R-200 | 依存は無し。CDN の版を固定する (marked・mermaid・dompurify) | index.html:781 / index.html:784 / docs/dev-notes.md:46 | その他 | rule-gaps.test.ts | 開発メモは marked と mermaid だけを挙げ、dompurify を書いていない。気づき K-06 |
+| R-200 | 依存は無し。CDN の版を固定する (marked・mermaid・dompurify) | index.html の `marked@14.1.2` / ui/mermaid.mjs の `mermaid@11.4.1` / docs/dev-notes.md:46 | その他 | rule-gaps.test.ts | 開発メモは marked と mermaid だけを挙げ、dompurify を書いていない。気づき K-06 |
 
 ## 規則にしなかった注釈
 
@@ -265,7 +265,7 @@ hook の記録は 6 つの層のどれにも入りきらないので、ここに
 | K-01 | 開発メモの `/paste` は『png / jpeg / gif、20 MB まで』のまま。コードは mp4・mov・webm・pdf も受け、上限は 120 MB (クリップボードに載せる上限が別に 20 MB)。コードに合わせて規則を書いた | R-157 |
 | K-02 | 開発メモの `/open` は『-R 無しは `.code-workspace` `.xlsx` … `.csv` `.md` だけ』と書くが、コードは書類の拡張子 (code-workspace xmind xlsx docx pptx) と NUL の無いテキスト全部を既定のアプリで開き、実行されうるテキストはエディタで開く。コードに合わせた | R-175 |
 | K-03 | test/bg-blink.test.sh の頭の注釈は裏で待ちを『黄のリング』と書くが、コードと開発メモは青のリング (2026-11-26 に色を変えた)。試験の中身は色を見ていない | R-041 |
-| K-04 | 1 列のひとこと欄は、注釈 (index.html:585) と試験の注釈 (test/mobile-dock.test.sh:456) が『ひとこと + 📎 + 送信』、試験の確かめ (test/mobile-dock.test.sh:284) が『送信は無い、送信は一番下の全体だけ』。今の確かめとコード (ui/redpen.js `pinNode` の欄・📎・× だけ) は後者 | R-099 |
+| K-04 | 1 列のひとこと欄は、注釈 (ui/mobile.css の『ひとこと + 📎 + 送信』) と試験の注釈 (test/mobile-dock.test.sh『案 A (2026-11-27 user 採用)』) が『ひとこと + 📎 + 送信』、試験の確かめ (test/mobile-dock.test.sh『段の本文の末尾にひとこと欄と 📎 が出て焦点が入る』) が『送信は無い、送信は一番下の全体だけ』。今の確かめとコード (ui/redpen.js `pinNode` の欄・📎・× だけ) は後者 | R-099 |
 | K-05 | 開発メモの `/now` の文脈の上限は『`[1m]` なら 100 万、それ以外は 20 万の推定』だけ。コードと試験は state/ctx の size と statusline の記録を先に見る。2026-12-08 に決め方を直した時に開発メモも合わせた (解消) | R-139 |
 | K-06 | 開発メモは CDN の固定を marked と mermaid だけ挙げるが、コードは dompurify も CDN で固定して読む | R-200 |
 | K-07 | 行の目印の式 (session_key / sessionKey) と設定の型の確かめ (config_ok / parseConfig) が、hook (Python) と server (TypeScript) に 2 つずつある。どちらも注釈で『片方だけ直さない』と縛っている。段 2 の記録の形を決める時に 1 か所にできる | R-001 / R-189 |
