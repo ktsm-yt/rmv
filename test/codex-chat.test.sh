@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # 実際のパネル入力欄から /send を通す。Codex と Orca には試験用の実行ファイルだけを使う。
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"

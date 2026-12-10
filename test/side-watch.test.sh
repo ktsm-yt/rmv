@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # サイドチャットの見張り (server 側、rmv-1m6): 届いたか分からない文の案内の字・終わったサイドチャットへのサイドボタンは 1 回目で gone と書き 2 回目で新しいサイドチャット・
 # 見張りは自分のサイドチャットだけを herdr に聞く・動いているサイドチャットは 45 秒を過ぎても入力待ち (idle・done) になったら画面を読み直さずに届く、を見る。
 # 偽の herdr は side-tabs.test.sh の写し。RMV_SERVER で旧実装に当てる negative control 用

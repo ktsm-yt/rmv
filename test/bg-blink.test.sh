@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # 裏で待ち (i.bg、黄のリング) の明滅の試験 (2026-11-16 user: 待ちタスクの明滅を戻す、重くならないくらいで)。
 # 明滅はコマ送り (作業中の回転と同じ 1 秒 12 コマ) にして、毎フレーム描き直さないことを headless の描画回数 (trace の DrawFrame) で見る。
 # 実行: bash rmv/test/bg-blink.test.sh   (bun / uv / playwright の chromium が要る)

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # 履歴のない RMV で、Herdr の pane list だけから Codex の稼働表示を更新する。
 # 規則 (docs/rebuild/rules.md): R-025 Codex の pane の行
 set -eu
