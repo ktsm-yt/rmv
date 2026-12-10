@@ -1,4 +1,4 @@
-# Linux の job (.github/workflows/ci.yml の linux) では回さない試験 (1 行 1 本)。Mac にしか無い物だけを見る試験をここに書く。
+# Linux の job (.github/workflows/linux.yml) では回さない試験 (1 行 1 本)。Mac にしか無い物だけを見る試験をここに書く。
 # 一部だけ Mac の道具 (sips) が要る試験はここに書かず、その場で『skip …』と出して残りを回す。
 launchd-install.test.sh
 rex-send.test.sh
