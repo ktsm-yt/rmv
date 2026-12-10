@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
 import { squash } from "./screen.ts";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, endOf, herdrSessionName, isLocalRequest, labelOf, loadPerm, metaOf, readAsking, readBg, rexOf, sessionKey, splitTopic } from "./core.ts";
-import { rexAlive, rexCheck } from "./peer-rex.ts";
+import { rexAlive, rexAsks, rexCheck, rexNow, rexSend } from "./peer-rex.ts";
 import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneView, sidePane, sideStart, sideStop, subType } from "./peer-herdr.ts";
 import { approveWorker, ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerApproval, workerApprovals, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
 import { cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
@@ -26,9 +26,20 @@ const APPROVE_KEY = "1";
 async function readPerm(session: string): Promise<Perm | null> {
   return activeTerminalPerm(await loadPerm(session));
 }
+// Rex は PERM_TTL の前でも、その block の Claude が今その会話で許可を待っている時だけ有効にする (Esc で断ると hook が走らず記録が残る)。rex が答えない時は PERM_TTL で切る。
+// 質問と計画の承認は出さない: 選択肢の 1 が『許可』でない。計画の承認は pid の記録も "permission prompt" なので tool の名前で外す
+const REX_ANSWERS = new Set(["AskUserQuestion", "ExitPlanMode"]);
 async function activeTerminalPerm(p: Perm | null): Promise<Perm | null> {
   if (!p || p.orca_bot) return null;
-  if (Date.now() - Date.parse(p.ts) < PERM_TTL) return p;
+  const fresh = Date.now() - Date.parse(p.ts) < PERM_TTL;
+  const rex = rexOf(p);
+  if (rex) {
+    if (REX_ANSWERS.has(p.tool)) return null;
+    const fg = await rexNow(rex, fresh ? 0 : LIVE_TTL);
+    if (fg === "unknown") return fresh ? p : null;
+    return fg !== null && fg !== "gone" && fg.sessionId === p.session_id && fg.waiting === "permission prompt" ? p : null;
+  }
+  if (fresh) return p;
   // 作業役は claude が生きている間 (ps の ORCA_TERMINAL_HANDLE) PERM_TTL を過ぎても出す。ps が取れない時は PERM_TTL で切る (item 263: 待ちが 80 分続いた)
   if (isWorkerHandle(p.terminal)) return (await claudeTerminals(LIVE_TTL))?.has(p.terminal!) ? p : null;
   return herdrPaneOf(p) && (await herdrAgents(herdrSockOf(p), LIVE_TTL))?.get(p.herdr_pane)?.status === "blocked" ? p : null;
@@ -298,12 +309,18 @@ async function sessions(): Promise<Response> {
   const waiting = await waitingSids(LIVE_TTL); // historyItems の後: ps のキャッシュが温まってから読む (並べるとキャッシュが冷えている時に ps を 2 回走らせる)
   const seen = new Set<string>();
   const out = [];
+  // Rex の行: 今の会話がその行の会話で、許可・質問のどれも待っていない時だけ送れる。読めない時は送りも 409 になるので false
+  const rexReady = async (e: { name: string; session: string }, sid: string | null) => {
+    const meta = await metaOf(e.name), rex = rexOf(meta);
+    const fg = rex && sessionKey(meta) === e.session ? await rexNow(rex, LIVE_TTL) : null;
+    return fg !== null && typeof fg === "object" && fg.sessionId === sid && fg.waiting === null;
+  };
   for (const e of items) { // items は新しい順
     if (!e.live || e.agent !== null || e.side || seen.has(e.session)) continue; // サイドの枝は外部ツールの送り先に見せない
     seen.add(e.session);
     if (e.sub !== null) continue; // ワーカーかどうかは pane の今の最新の返事で決める (古い返事が pane 名の付く前の記録でも本体に戻さない)
     const sid = e.sid ?? askSid.get(e.session) ?? null;
-    out.push({ sid, session: e.session, name: e.name, cwd: e.cwd, label: e.label, head: e.head, title: e.title, status: e.status, ts: e.ts, live: e.live, deliverable: e.terminal && e.live && !e.perm && e.status !== "blocked" && !(sid && waiting.has(sid)) && !e.session.startsWith("rex_") });
+    out.push({ sid, session: e.session, name: e.name, cwd: e.cwd, label: e.label, head: e.head, title: e.title, status: e.status, ts: e.ts, live: e.live, deliverable: e.terminal && e.live && !e.perm && e.status !== "blocked" && !(sid && waiting.has(sid)) && (!e.session.startsWith("rex_") || await rexReady(e, sid)) });
   }
   return Response.json(out, { headers: { "cache-control": "no-store", "x-rmv-live": live } });
 }
@@ -775,9 +792,9 @@ async function extDeliver(req: Request): Promise<Response> {
   // Orca の端末 (herdr の pane 無し): e.live は LIVE_TTL (既定 5 秒) のキャッシュの値で、viewer の /history や /sessions で温まっている。
   // その間に端末を閉じた・Claude を終えた sid を通さないよう、打つ直前にキャッシュ無しで取り直す。取れない時 (null) は historyItems と同じく fail open。
   // さらに send には exact を渡し、「同じフォルダの別の Claude の端末」への差し替えをさせない (取り直しと送信の間に閉じても別の会話には打たない)。
-  // herdr の pane は send 側が session_id で照合する (movedPane) ので取り直さない
+  // herdr の pane は send 側が session_id で照合する (movedPane) ので取り直さない。Rex の block も send 側の rexCheck が打つ直前に読み直す
   const meta = await metaOf(e.name);
-  if (meta && !herdrPaneOf(meta)) {
+  if (meta && !herdrPaneOf(meta) && !rexOf(meta)) {
     const h = typeof meta.terminal === "string" ? meta.terminal : "";
     const [terms, claude] = await Promise.all([liveTerminals(0), claudeTerminals(0)]);
     if (!h || (terms && !terms.some((t) => t.handle === h)) || (claude && !claude.has(h))) return new Response("session not live: 端末が閉じた、またはその端末の Claude が終わった", { status: 409 });
@@ -785,7 +802,7 @@ async function extDeliver(req: Request): Promise<Response> {
   const own = `http://127.0.0.1:${PORT}`;
   const r = await send(new Request(`${own}/send`, { method: "POST", headers: { origin: own, host: `127.0.0.1:${PORT}`, "content-type": "application/json" }, body: JSON.stringify({ name: e.name, text: `/rmp ${ticket}`, focus: false, reset: false }) }), { exact: true, check: async (t) => (await extCheck(t, sid)) ?? aborted(req) });
   if (!r.ok) return r;
-  return Response.json({ ok: true, via: e.session.includes("__") ? "herdr" : "orca" }, { headers: { "cache-control": "no-store" } });
+  return Response.json({ ok: true, via: e.session.startsWith("rex_") ? "rex" : e.session.includes("__") ? "herdr" : "orca" }, { headers: { "cache-control": "no-store" } });
 }
 
 // POST /switch {name, cmd, value}: 送信欄のプルダウンから、その返事の会話の端末へ `/model <value>` / `/effort <value>` + Enter を打つ。
@@ -822,6 +839,14 @@ function aborted(req: Request): Response | null {
 //     state/perm (hooks/perm-state.py)・herdr の agent_status "blocked"・pid の記録の status "waiting" (許可待ちと質問の入力待ち) のどれかがあれば打たない
 async function extCheck(t: SendTarget, sid: string): Promise<Response | null> {
   const unverified = (why: string) => new Response(`unverified: ${why}。打ち込まない`, { status: 409 });
+  // (3) draft: 入力欄に書きかけ (履歴の呼び出しを含む) があると、続けて打った合図と Enter で `書きかけ/rmp <ticket>` が 1 つの依頼として送られる (2026-10-25 user 赤ペン)
+  const drafted = async () => {
+    const draft = await inputDraft(t);
+    if (draft === null) return unverified("端末の入力欄を読めず、書きかけがあるか確かめられない");
+    return draft ? new Response("draft: 宛先の端末の入力欄に書きかけがあるので打ち込まない (打つと書きかけと合図が 1 つの依頼で送られる)", { status: 409 }) : null;
+  };
+  // Rex: (1) と (2) は直前の rexCheck が行の会話で確かめた。ここでは行の会話が sid と同じかと、書きかけだけを見る
+  if (t.rex) return t.meta.session_id !== sid ? new Response("stale: この端末では別の会話が開かれている", { status: 409 }) : drafted();
   const procs = await claudeProcs();
   if (!procs) return unverified("ps が失敗し、端末で動いている会話を確かめられない");
   const here = procs.filter((p) => t.pane
@@ -856,11 +881,7 @@ async function extCheck(t: SendTarget, sid: string): Promise<Response | null> {
   if (t.pane && (await herdrAgents(t.sock, 0))?.get(t.pane)?.status === "blocked") return pending("入力");
   const waiting = recs.find((r) => r.status === "waiting");
   if (waiting) return pending(waiting.waitingFor === "permission prompt" ? "許可" : "入力");
-  // (3) draft: 入力欄に書きかけ (履歴の呼び出しを含む) があると、続けて打った合図と Enter で `書きかけ/rmp <ticket>` が 1 つの依頼として送られる (2026-10-25 user 赤ペン)
-  const draft = await inputDraft(t);
-  if (draft === null) return unverified("端末の入力欄を読めず、書きかけがあるか確かめられない");
-  if (draft) return new Response("draft: 宛先の端末の入力欄に書きかけがあるので打ち込まない (打つと書きかけと合図が 1 つの依頼で送られる)", { status: 409 });
-  return null;
+  return drafted();
 }
 
 // POST /approve {session, id}: 許可待ちの端末へ APPROVE_KEY だけ送って許可する。Enter は送らない (次のダイアログを連鎖で許可しないため)。
@@ -872,9 +893,17 @@ async function approve(req: Request): Promise<Response> {
   const session = typeof body?.session === "string" ? body.session : "";
   if (!/^[\w-]+$/.test(session)) return new Response("bad session", { status: 400 });
   const perm = await readPerm(session);
-  if (!perm || perm.id !== body?.id || (!perm.terminal && !perm.herdr_pane)) return new Response("許可待ちはもう無い", { status: 409 });
+  if (!perm || perm.id !== body?.id || (!perm.terminal && !perm.herdr_pane && !rexOf(perm))) return new Response("許可待ちはもう無い", { status: 409 });
   // ファイル名 (session) と中身の端末・pane が食い違う perm には送らない (旧 hook が pane を区別せずに書いた分など)
   if (sessionKey(perm) !== session) return new Response("許可待ちの送り先が一致しない", { status: 409 });
+  const rex = rexOf(perm);
+  if (rex) { // Rex: 今の会話・待ち・画面の中身が記録と同じ時だけ打つ。画面を読む間に記録が替わっていたら打たない
+    const bad = await rexAsks(rex, perm);
+    if (bad) return bad;
+    if ((await loadPerm(session))?.id !== perm.id) return new Response("許可待ちはもう無い", { status: 409 });
+    const { out, err, code } = await rexSend(rex, APPROVE_KEY).catch((e) => ({ out: "", err: String(e), code: -1 }));
+    return code !== 0 ? new Response(`rex exit ${code}: ${err.trim() || out.trim()}`, { status: 502 }) : new Response("{}", { headers: { "content-type": "application/json; charset=utf-8" } });
+  }
   if (isWorkerHandle(perm.terminal)) return new Response("Orca で押して (作業役の許可は rmv から通せない)", { status: 409 });
   if (typeof perm.herdr_pane === "string" && perm.herdr_pane) { // herdr 配下は pane に直接 (送り方は send と同じ)
     const bad = await checkHerdrPane(perm.herdr_pane, herdrSockOf(perm));

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rex (端末アプリ) の block で動く会話: hook が送り先 (REX_BLOCK・REX_SERVER) を記録し、/send が rex CLI でその block へ打ち込む。
 # 同じ block で開き直した別の会話・閉じた block・shell に戻った block へは打たない (409)。目印の無い会話は今と同じ応答。
+# 許可 (/approve) は、画面に出ている許可が記録と同じ時だけ `1` を打つ。/switch と /ext/deliver も同じ block へ打つ。
 # rex・ps・orca・herdr は偽物。RMV_SERVER / RMV_HOOKS で旧版を指定すると対照試験になる
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="rmv-rex-") as tmp:
     rexlog, orcalog, herdrlog = tmp / "rex.log", tmp / "orca.log", tmp / "herdr.log"
 
     # 偽 rex: 呼ばれた引数と標準入力を rex.log に 1 行ずつ。block の process は blocks/<block>.json (無ければ exit 3)。
-    # 入力欄は draft/<block>: send で足し、enter で空 (stuck の印があれば残す)、ctrl+u backspace で空、ctrl+v で [Image #N]。capture はその欄を罫線 2 本で囲んで返す (capture-fail の印で exit 1)
+    # 入力欄は draft/<block>: send で足し、enter で空 (stuck の印があれば残す)、ctrl+u backspace で空、ctrl+v で [Image #N]。capture はその欄を罫線 2 本で囲んで返す (capture-fail の印で exit 1)。screen があれば capture はその中身 (許可のダイアログ)
     (tmp / "rex").write_text(f"#!{sys.executable}\n" + r'''
 import json, sys
 from pathlib import Path
@@ -62,6 +63,7 @@ if "block" in argv and "process" in argv:
     print(fb.read_text()); sys.exit(0)
 if "capture" in argv:
     if (d / "capture-fail").exists(): print("Error: capture failed", file=sys.stderr); sys.exit(1)
+    if (d / "screen").exists(): print((d / "screen").read_text()); sys.exit(0)
     lines = cur.split("\n")
     print("\x1b[2m前の返事\x1b[0m\n" + "─" * 40 + "\n" + "\n".join(("❯ " if i == 0 else "  ") + l for i, l in enumerate(lines)) + "\n" + "─" * 40 + "\n  ● Haiku · \x1b[2mstatus\x1b[0m")
     sys.exit(0)
@@ -181,6 +183,26 @@ else: print("{}")
     check("目印なし: 返事は記録せず、依頼は今と同じ session_id の鍵 (rex の欄なし)",
           len(list((state / "history").glob("*.json"))) == 1 and plain.exists() and "rex_block" not in rj(plain), sorted(p.name for p in (state / "prompt").iterdir()))
 
+    PERM_A = state / "perm" / f"rex_{UUID_A}.json"
+
+    def ask(tool, tool_input, sid=SID_A, extra=None, **data):
+        hook("perm-state.py", {"hook_event_name": "PermissionRequest", "tool_name": tool, "tool_input": tool_input, "session_id": sid, "cwd": "/x/repo", "transcript_path": tp, **data}, {**REX_ENV, **(extra or {})})
+
+    for name, script, data in (("PostToolUse", "perm-state.py", {}), ("UserPromptSubmit", "perm-state.py", {}), ("SubagentStop", "stop-to-fragment.py", {"agent_id": "ag1"})):
+        ask("Bash", {"command": "touch a.txt"}, **data)
+        got = rj(PERM_A) if PERM_A.exists() else {}
+        hook(script, {"hook_event_name": name, "session_id": SID_A, "cwd": "/x/repo", "transcript_path": tp, **data}, REX_ENV)
+        check(f"hook: Rex の許可待ちを rex_<uuid> の鍵で block・server 付きで書き、{name} で消す",
+              got.get("rex_block") == BLOCK_A and got.get("rex_server") == REX_SOCK and got.get("detail") == "touch a.txt" and not PERM_A.exists(), [got, sorted(p.name for p in (state / "perm").iterdir())])
+    ask("Bash", {"command": "touch b.txt"}, sid="botsid", extra=bot_env, transcript_path=bot_tp)
+    wj(sessions / "bg.json", {"sessionId": "bgsid", "kind": "bg"})
+    ask("Bash", {"command": "touch c.txt"}, sid="bgsid")
+    (sessions / "bg.json").unlink()
+    recs = {p.name: rj(p) for p in (state / "perm").iterdir()}
+    check("hook: REX_BLOCK を継いだ Orca の Bot と claude --bg の許可待ちは、rex_ の鍵でも rex の欄付きでも書かない", not any(n.startswith("rex_") or "rex_block" in v for n, v in recs.items()), recs)
+    for p in (state / "perm").iterdir():
+        p.unlink()
+
     # ---- server の試験 ----
     claude_in(BLOCK_A, 4242, SID_A)
     with socket.socket() as s:
@@ -298,14 +320,137 @@ else: print("{}")
         check("rex_server が unix:// でない記録は Rex の行にしない (terminal false・送ると今と同じ 409)", r["terminal"] is False and st == 409 and "entry has no terminal" in body, [r, st, body])
 
         (tmp / "ps-all").write_text("4242 claude --model haiku\n")
-        (tmp / "psp" / "4242").write_text("claude --model haiku")
+        EXT = {"sid": SID_A, "ticket": "20261205-040000-000000"}
+
+        def ext():
+            return post("/ext/deliver", EXT, origin="http://ext.test")
+
+        def switch():
+            return post("/switch", {"name": reply, "cmd": "model", "value": "haiku"})
+
+        def deliverable():
+            return [x["deliverable"] for x in json.loads(urlopen(f"{own}/sessions", timeout=10).read()) if x["session"] == f"rex_{UUID_A}"]
+
+        def rec(**kw):
+            wj(sessions / "4242.json", {"pid": 4242, "sessionId": SID_A, **kw})
+
+        def typed():
+            return [c["stdin"] if c["stdin"] is not None else c["args"][c["args"].index("send-key") + 1:c["args"].index("-b")] for c in sends(calls())]
+
+        # 許可のダイアログの画面 (2.1.341 の全画面から写した形: 空白の一部が ESC[1C、複数行の Bash の行頭は薄字の │、パスは OSC 8 のリンク)
+        def dialog(title, head, body, yes=" ❯\x1b[1C1. Yes", width=80):
+            (tmp / "screen").write_text("\n".join(["⏺ \x1b[1C前の返事", "  ╌╌╌", "─" * width, "\x1b[1C" + title, *(" " + h for h in head), "", "╌" * 40, *body, "╌" * 40, "",
+                "\x1b[1CDo\x1b[1Cyou\x1b[1Cwant\x1b[1Cto\x1b[1Cproceed?", yes, "\x1b[3C2. Yes,\x1b[1Cand\x1b[1Cswitch\x1b[1Cto\x1b[1Cauto\x1b[1Cmode", "  \x1b[1C3. No", "", "\x1b[1Ctab to amend · esc to cancel"]))
+
+        def approve(pid=None):
+            rexlog.write_text("")
+            return post("/approve", {"session": f"rex_{UUID_A}", "id": pid or rj(PERM_A)["id"]})
+
+        WAIT = {"status": "waiting", "waitingFor": "permission prompt"}
+        rec()
+        check("/sessions の Rex の行は、待ちが無ければ deliverable true", deliverable() == [True], deliverable())
         rexlog.write_text("")
-        st1, b1 = post("/ext/deliver", {"sid": SID_A, "ticket": "20261205-040000-000000"}, origin="http://ext.test")
-        st2, b2 = post("/switch", {"name": reply, "cmd": "model", "value": "haiku"})
-        check("j. Rex の行への /ext/deliver と /switch は 409 で、rex に何も打たない", st1 == 409 and st2 == 409 and not sends(calls()), [st1, b1, st2, b2, sends(calls())])
-        ses = json.loads(urlopen(f"{own}/sessions", timeout=10).read())
-        rs = [x for x in ses if x["session"] == f"rex_{UUID_A}"]
-        check("/sessions の Rex の行は deliverable false (外部ツールに打てない宛先を見せない)", len(rs) == 1 and rs[0]["deliverable"] is False, ses)
+        st, body = ext()
+        check("j. /ext/deliver は 200 で via rex、合図と enter を打つ", st == 200 and json.loads(body) == {"ok": True, "via": "rex"} and typed() == ["/rmp 20261205-040000-000000", ["enter"]], [st, body, typed()])
+        rexlog.write_text("")
+        st, body = switch()
+        check("j. /switch は 200 で、コマンドと enter を打つ", st == 200 and typed() == ["/model haiku", ["enter"]], [st, body, typed()])
+
+        ask("Bash", {"command": "touch a.txt"})
+        rec(**WAIT)
+        dialog("Bash command", ["Create a file"], ["\x1b[1Ctouch a.txt"])
+        r = row(reply)
+        check("許可待ちの間は行に perm が出る", r["perm"] and r["perm"]["detail"] == "touch a.txt", r)
+        st, body = approve()
+        check("/approve は 200 で `1` だけを打つ (enter なし、記録は残す)", st == 200 and typed() == ["1"] and PERM_A.exists(), [st, body, typed()])
+        st, body = approve("00000000")
+        check("/approve: 古い id は 409 で打たない", st == 409 and not typed(), [st, body, typed()])
+        old = rj(PERM_A)
+        wj(PERM_A, {**old, "ts": "2026-12-04T04:00:00+09:00"})
+        check("30 分を過ぎた記録でも、Rex が許可待ちの間は行に perm が出る", row(reply)["perm"] is not None)
+        wj(PERM_A, old)
+        for name, kw in (("待ちが終わった", {}), ("質問の答え待ち", {"status": "waiting", "waitingFor": "input needed"})):
+            rec(**kw)
+            r, (st, body) = row(reply), approve()
+            check(f"{name}: 行に perm を出さず、/approve は 409 で打たない", r["perm"] is None and st == 409 and not typed(), [r["perm"], st, body])
+        rec(**WAIT)
+        ask("ExitPlanMode", {"plan": "touch a.txt"})
+        r, (st, body) = row(reply), approve()
+        check("計画の承認 (ExitPlanMode): 行に perm を出さず、/approve は 409 で打たない", r["perm"] is None and st == 409 and not typed(), [r["perm"], st, body])
+
+        # 画面の中身との照らし。1 つの画面に、同じ物 (200) と別の物 (409) の記録を当てる
+        link = "\x1b]8;id=1;file:///x/out/long.txt\x1b\\/x/out/long.txt\x1b[1C\x1b]8;;\x1b\\·\x1b[1Clines\x1b[1C5-14)"
+        bar = " \x1b[0m\x1b[2m│\x1b[0m "
+        long = "echo " + "あいうえお " * 30
+        shots = [
+            ("Bash", ("Bash command · from the general-purpose\x1b[1Cagent", ["Create a file"], ["\x1b[1Ctouch a.txt"]), {"command": "touch a.txt"}, [{"command": "touch a.txt --x"}, {"command": "touch a"}, {"command": "touch b.txt"}]),
+            ("Bash", ("Bash command", ["List"], [bar + "ls -a", bar + "echo \x1b[1Cdone  # 注"]), {"command": "ls -a\necho done  # 注"}, [{"command": "ls -a"}]),
+            ("Bash", ("Bash command", ["Long"], [bar + long[:60], bar + long[60:]]), {"command": long}, [{"command": "x" + long}]),
+            ("Edit", ("Edit file", ["a.txt"], [" 1 -a", " 1 +b"]), {"file_path": "/x/repo/a.txt"}, [{"file_path": "/x/repo/sub/a.txt"}, {"file_path": "/y/a.txt"}]),
+            ("Write", ("Create file", ["../out/new.txt"], ["\x1b[1C 1 hello"]), {"file_path": "/x/out/new.txt"}, [{"file_path": "/out/new.txt"}]),
+            ("Read", ("Read file", [], [" Read(" + link]), {"file_path": "/x/out/long.txt"}, [{"file_path": "/x/out/long"}, {"file_path": "/out/long.txt"}]),
+            ("NotebookEdit", ("Edit notebook", ["/x/repo/n.ipynb", "Replace cell contents for cell c1"], ["  1 -a", "  1 +b"]), {"notebook_path": "/x/repo/n.ipynb"}, [{"notebook_path": "/x/repo/m.ipynb"}]),
+            ("WebFetch", ("Fetch", ["Claude wants to fetch content from example.com"], [" url: https://example.com/a", " prompt: 題"]), {"url": "https://example.com/a"}, [{"url": "https://example.com/"}]),
+        ]
+        for tool, shot, same, others in shots:
+            dialog(*shot)
+            ask(tool, same)
+            st, body = approve()
+            check(f"照らし: {tool} の画面と記録が同じ → 200 で `1`", st == 200 and typed() == ["1"], [same, st, body, typed()])
+            for o in others:
+                ask(tool, o)
+                st, body = approve()
+                check(f"照らし: {tool} の画面に別の記録 ({str(list(o.values())[0])[:30]}) → 409 で打たない", st == 409 and "画面と違う" in body and not typed(), [st, body, typed()])
+        ask("Bash", {"command": "touch a.txt"})
+        for name, shot in (("題が別のツール", ("Edit file", ["a.txt"], [" touch a.txt"])), ("1 が `Yes` だけでない", ("Bash command", ["x"], [" touch a.txt"], " ❯ 1. Yes, and use auto mode"))):
+            dialog(*shot)
+            st, body = approve()
+            check(f"照らし: {name} → 409 で打たない", st == 409 and not typed(), [st, body, typed()])
+        dialog("Bash command", ["Create a file"], [" touch a.txt"])
+        (tmp / "screen").write_text((tmp / "screen").read_text().split("─" * 80)[1])
+        st, body = approve()
+        check("照らし: ダイアログの頭が画面の上に切れて罫線が無い → 409 で打たない", st == 409 and not typed(), [st, body, typed()])
+        # 許可待ちが重なった画面 (2.1.341 から写した題)。画面は先の 1 つ、記録は後の 1 つ (別の worktree の同じ相対パス) なので、中身が合っても押さない。`2 of 2` も、後の 1 つを止めると画面は先の 1 つのまま
+        hint = "\x1b[1Cfrom\x1b[1Cthe\x1b[1Cgeneral-purpose\x1b[1Cagent\x1b[23C\x1b[38;2;153;153;153mctrl+x r to report unwanted prompt · "
+        for name, title in (("subagent 2 本の `1 of 2`", "Edit file ·" + hint + "1 of 2\x1b[0m"), ("本体が画面・subagent が記録の `1 of 2`", "Edit file\x1b[93C\x1b[38;2;153;153;153m1 of 2\x1b[0m"), ("最後の 1 つ `2 of 2`", "Edit file ·" + hint + "2 of 2\x1b[0m")):
+            ask("Edit", {"file_path": "/x/repo/wt-b/a.txt"}, cwd="/x/repo/wt-b")
+            dialog(title, ["a.txt"], [" 1 -a", " 1 +b"])
+            st, body = approve()
+            check(f"照らし: {name} は、中身が記録と合っても 409 で打たない", st == 409 and not typed(), [st, body, typed()])
+        # 幅 45 の端末: 題の右に余りが無く、重なっていても数が出ない (実物で確認)
+        dialog("Edit file · from the general-purpose agent", ["a.txt"], [" 1 -a", " 1 +b"], width=45)
+        st, body = approve()
+        check("照らし: 題の右に `N of M` が出る余りが無い狭い端末は、中身が記録と合っても 409 で打たない", st == 409 and "画面と違う" in body and not typed(), [st, body, typed()])
+        ask("mcp__x__y", {"q": "touch a.txt"})
+        dialog("Bash command", ["x"], [" touch a.txt"])
+        st, body = approve()
+        check("照らし: 画面の形を見ていないツール (MCP) → 409 で打たない", st == 409 and not typed(), [st, body, typed()])
+
+        # 断る形を 3 つの口で見る: 409 で、send も send-key も出ない
+        ask("Bash", {"command": "touch a.txt"})
+        dialog("Bash command", ["Create a file"], [" touch a.txt"])
+        pid_ = rj(PERM_A)["id"]
+
+        def refused(name, words, paths):
+            for pn, call in paths:
+                rexlog.write_text("")
+                st, body = call()
+                check(f"{name}: {pn} は 409 で打たない", st == 409 and (pn == "/approve" or words in body) and not typed(), [st, body, typed()])
+
+        three = (("/approve", lambda: approve(pid_)), ("/switch", switch), ("/ext/deliver", ext))
+        wj(sessions / "4242.json", {"pid": 4242, "sessionId": SID_NEW, **WAIT})
+        refused("会話 ID が違う (/clear・/resume の後)", "stale", three)
+        rec(status="waiting", waitingFor="input needed")
+        refused("質問の答え待ち", "permission pending", three)
+        check("/sessions: 質問の答え待ちの間は deliverable false", deliverable() == [False], deliverable())
+        rec(**WAIT)
+        (blocks / f"{BLOCK_A}.json").rename(tmp / "a.bak")
+        refused("block が閉じた", "", three)
+        (tmp / "a.bak").rename(blocks / f"{BLOCK_A}.json")
+        (tmp / "screen").unlink(); PERM_A.unlink(); rec()
+        (draft / BLOCK_A).write_text("書きかけ")
+        refused("入力欄に書きかけ", "draft", three[1:])
+        (draft / BLOCK_A).write_text("")
 
         herdrlog.write_text("")
         st1, _ = post("/new", {"cwd": "/x/repo"})

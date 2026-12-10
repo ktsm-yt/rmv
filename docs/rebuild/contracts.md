@@ -28,7 +28,7 @@ index.html は他の作業で行が動くので、関数名を添える。
 | stop-to-fragment.py (Bot の Stop) | `history/<ts>-<sid 先頭 8>-bot.md` + `.json` | 本体と同じ meta + orca_bot {id, name, chat, home}。cwd は Bot の置き場に置き換える。terminal・herdr_* は null | Orca の Bot の会話 (端末も pane も無く、Bot の置き場が 1 つに決まる) の返事のたび (:332-371)。prune は Bot 100 件 + Bot ごと 5 件 (:94-99)。最後の行が `NO_REPLY` なら記録せず依頼文のファイルだけ消す (:349-351) |
 | prompt-state.py (UserPromptSubmit) | `prompt/<key>.json` | prompt, ts, session_id, cwd, terminal, herdr_pane, herdr_socket, herdr_label, herdr_tab, orca_bot (端末も pane も無い Bot の時だけ) | 依頼のたびに上書き (prompt-state.py:47-58)。自動の通知と対話でない会話は書かない。返事の保存で消える |
 | session-wait.py (SessionStart) | `prompt/<key>.json` | prompt (""), waiting (true), ts, session_id, cwd, terminal, herdr_pane, herdr_socket | `source=startup` の時だけ (session-wait.py:47-60)。端末も pane も無ければ書かない。依頼で上書き・返事で消える。24 時間を過ぎた待機中は起動のたびに消す (:34-42) |
-| perm-state.py (PermissionRequest) | `perm/<key>.json` | id (8 桁), tool, detail (120 字), ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id, orca_bot (端末も pane も無い Bot の時だけ) | 許可ダイアログのたび (perm-state.py:73-86)。対話でない会話は書かない |
+| perm-state.py (PermissionRequest) | `perm/<key>.json` | id (8 桁), tool, detail (120 字), ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id, rex_block・rex_server (Rex の時だけ), orca_bot (端末も pane も無い Bot の時だけ) | 許可ダイアログのたび (perm-state.py:73-86)。対話でない会話は書かない |
 | perm-state.py (PostToolUse / Stop / UserPromptSubmit ほか) | `perm/<key>.json` を消す | — | UserPromptSubmit は無条件に消す。ほかは記録の agent_id と同じ時だけ消す (:57-70) |
 | codex-stop.py (Codex の Stop) | `history/<ts(マイクロ秒)>-<thread>-<乱数>.md` + `.json` | cwd, session_id (= thread), ts, name, terminal (null), herdr_pane (null), herdr_socket (null), herdr_label (null), herdr_tab (null), agent_kind ("codex") | 対話の会話 (rollout の 1 行目で確かめる) の返事のたび (codex-stop.py:39-57)。prune は Claude と同じ |
 | peer-generic.ts `peerReply` (POST /peer/<名前>/reply) | `history/<ts>-peer.<名前>.<id>-bot.md` + `.json` | ts, peer {name, chat, id} | 合言葉の合う返事のたび (peer-generic.ts:64-77)。同じ id の記録が今あれば書かない。prune は呼ばない |
@@ -364,7 +364,7 @@ Orca と herdr の外の Claude の返事は今は記録されない (a-1) の�
 | server.ts | `send` (:551-563) | herdr と Orca | pane があれば checkHerdrPane と movedPane、無ければ resolveTerminal |
 | server.ts | `extCheck` (:689-730) | herdr と Orca | Claude のプロセスの環境変数 (HERDR_PANE_ID・HERDR_SOCKET_PATH・ORCA_TERMINAL_HANDLE) で端末を見分け、herdr の blocked を見る |
 | server.ts | `approve` (:735-758) | herdr と Orca | herdr は herdrSend、Orca は Orca CLI を直に起こす |
-| server.ts | `extDeliver` (:634) | herdr と Orca | 応答の via を session の `__` で決める |
+| server.ts | `extDeliver` (:634) | herdr と Orca と Rex | 応答の via を session の頭の `rex_` と `__` で決める |
 | server.ts | サイド (`sideGet` ほか :888-1077) | herdr | 枝は herdr の tab だけ |
 | hooks/stop-to-fragment.py | `terminal_ids` / `pane_info` / `session_key` | herdr と Orca | 環境変数から端末と pane を読み、herdr CLI で pane の名前と tab を引く |
 | hooks/perm-state.py | `notify` | herdr | herdr CLI で pane の名前を引いて、外へ知らせるか決める |
