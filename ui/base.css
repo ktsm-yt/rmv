@@ -119,6 +119,11 @@
   /* PC の狭い幅 (送信欄が返事の上の帯になる): 一覧と会話の行は今までの 5 件ぶんほどの高さで止めて中で送る (38vh・24vh まで伸ばすと、帯が伸びた分だけ下の返事の欄が縮む。会話 9 件で返事が 900px 中 227px になった)。次の行の頭を見せて、送れると分かるようにする */
   html:not(.mob, .wide) #cchips { max-height: min(38vh, 174px); }
   html:not(.mob, .wide) #tstat .lives { max-height: min(24vh, 112px); }
+  /* 広い幅 (右の列): 会話の行は『▼ 会話 N 件』の 1 行に畳み、押すと開く (chat.js renderTstat)。開いた時の『▲ 畳む』は箱の先頭に貼り付け、送っても同じ所で畳める。狭い幅とスマホは畳まない (畳む行を出さない) */
+  #tstat .lmore { display: none; }
+  html.wide:not(.mob) #tstat .lmore { display: flex; position: sticky; top: 0; z-index: 1; background: var(--bg); }
+  html.wide:not(.mob) #tstat .lives.fold > :not(.lmore) { display: none; }
+  #tstat .lmore em { flex: none; display: flex; align-items: center; gap: 6px; font-style: normal; font-weight: 700; color: var(--fg); } #tstat .lmore em i { margin: 0; }
   #tstat .notes { display: contents; } /* 知らせの行の箱 (chat.js renderTstat)。スマホでは箱が無いのと同じ */
   html:not(.mob) #tstat .notes { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* PC: 知らせは外に出した判断待ち (item 292) も含めて 30vh までで中で送る。知らせの上限はこの箱だけに掛け、許可待ちは外に残す (会話の行は別の箱 .lives)。行の高さは中身どおり (auto のままだと上限の中で行が潰れて重なる) */
   html.mob.split #tstat:has([data-note]) { grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* スマホ 2 列: 知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292)。会話の行は無い (isMobileUA) ので欄ごと上限を掛ける。許可待ちは先頭なので上に残る */
