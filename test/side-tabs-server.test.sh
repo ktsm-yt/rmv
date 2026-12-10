@@ -286,5 +286,236 @@ kill $SPID; wait $SPID 2>/dev/null
 STUB_DOWN=1 start
 check "GET /side: herdr が動いていなければ herdr=false" "$(side $MAIN 'd["herdr"]')" False
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+# ---- Rex の会話の枝: 偽の rex (状態を $RS に持つ。終了コードと JSON の形は rex 1.0.0 で測った物) で、起こす引数・打つ条件・上限・止まっている / 固まっている時・一覧に出さない印を見る ----
+RX="$TMP/rx"; export RS="$RX/rex.json" RLOG="$RX/rex.log"
+STATE="$RX/state"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt" "$RX/sessions" "$RX/psp"
+echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"}}}' > "$HS"; : > "$HLOG"; : > "$RLOG"
+RP=33333333-3333-4333-8333-333333333333 # Rex の本筋の会話
+RSOCK=unix:///tmp/rmv-side-test/rex.sock
+WORK=session:00000000-0000-7000-8000-0000000000a1 USERS=session:00000000-0000-7000-8000-0000000000a2 # user の session (本筋が居る物・枝の専用の session とたまたま同じ名前の物)
+PB=block:00000000-0000-7000-8000-0000000000b1 UB=block:00000000-0000-7000-8000-0000000000b2
+# 状態: sessions = ID → {label, windows: [{label, block}]} / blocks = block → {pid, buf (入力欄), sent (Enter で送られた文), screen (欄の代わりに見せる画面)}。boot = 起こした Claude の記録の status ("none" = 記録なし、"" = status の無い記録)
+# down = server が居ない / hang = 固まっている / newtimeout = 次に作る命令を 1 回、作った後に時間切れで返す
+python3 - "$RS" "$RX" "$WORK" "$USERS" "$PB" "$UB" "$RP" <<'PY'
+import json, sys
+rs, rx, work, users, pb, ub, rp = sys.argv[1:8]
+json.dump({"n": 100, "boot": "idle", "sessions": {work: {"label": "work", "windows": [{"label": "main", "block": pb}]}, users: {"label": "rmv-side", "windows": [{"label": "user", "block": ub}]}},
+           "blocks": {pb: {"pid": 900, "cwd": "/tmp/rex proj", "buf": "", "sent": []}, ub: {"pid": 901, "cwd": "/tmp", "buf": "", "sent": []}}}, open(rs, "w"))
+open(f"{rx}/psp/900", "w").write("claude --model haiku")
+json.dump({"pid": 900, "sessionId": rp, "status": "idle"}, open(f"{rx}/sessions/900.json", "w"))
+PY
+cat > "$RX/rex" <<'STUB'
+#!/usr/bin/env python3
+import fcntl, json, os, sys, time
+from pathlib import Path
+argv = sys.argv[1:]; rs = os.environ["RS"]; d = Path(__file__).parent
+text = sys.stdin.read() if "send" in argv and "--" not in argv else None
+lk = open(rs + ".lock", "w"); fcntl.flock(lk, fcntl.LOCK_EX); s = json.load(open(rs))
+with open(os.environ["RLOG"], "a") as f: f.write(json.dumps({"a": argv, "in": text}, ensure_ascii=False) + "\n")
+def save(): open(rs + ".tmp", "w").write(json.dumps(s)); os.replace(rs + ".tmp", rs)
+def end(code, err=""):
+    if err: print("Error: " + err, file=sys.stderr)
+    sys.exit(code)
+a = list(argv); to = 10.0
+if "--autostart=false" not in a: end(99, "autostart")
+while a and a[0].startswith("-"):
+    x = a.pop(0)
+    if x.startswith("--timeout="): to = float(x[10:].rstrip("s"))
+    if x == "-S": sock = a.pop(0)
+if s.get("down"): end(4, f"no Rex server is running at {sock}")
+if s.get("hang"): fcntl.flock(lk, fcntl.LOCK_UN); time.sleep(to); end(4, f"timed out after {to:g}s")
+S, B = s["sessions"], s["blocks"]
+def opt(k): return a[a.index(k) + 1]
+def uid(kind): s["n"] += 1; return f"{kind}:00000000-0000-7000-8000-{s['n']:012d}"
+def boot(cwd):  # block を作り、その中で Claude が立ち上がった所まで進める (新しい会話 ID を持つ)
+    b = uid("block"); pid = s["n"] + 1000
+    B[b] = {"pid": pid, "cwd": cwd, "cmd": a[a.index("--") + 1:], "buf": "", "sent": []}
+    (d / "psp" / str(pid)).write_text("claude --resume x")
+    if s["boot"] != "none": (d / "sessions" / f"{pid}.json").write_text(json.dumps({"pid": pid, "sessionId": f"b1000000-0000-4000-8000-{pid:012d}", **({"status": s["boot"]} if s["boot"] else {})}))
+    return b
+def gone(b):
+    B.pop(b)
+    for x in S.values(): x["windows"] = [w for w in x["windows"] if w["block"] != b]
+def made(out):
+    if s.pop("newtimeout", None): save(); end(4, f"timed out after {to:g}s")
+    save(); print(json.dumps(out)); sys.exit(0)
+if a[0] == "new":
+    i, b = uid("session"), boot(opt("-c")); S[i] = {"label": a[1], "windows": [{"label": opt("--window"), "block": b}]}
+    made({"session_id": i, "initial_windows": [{"window_id": "window:x", "block_ids": [b], "revision": 1}]})
+if a[:2] == ["window", "new"]:
+    if opt("-s") not in S: end(3, "session not found")
+    b = boot(opt("-c")); S[opt("-s")]["windows"].append({"label": a[2], "block": b}); made({"window_id": "window:x", "block_ids": [b]})
+if a[0] == "ls": print(json.dumps({"sessions": [{"session_id": i, "label": x["label"]} for i, x in S.items()]})); sys.exit(0)
+if a[0] == "kill":
+    if a[1] not in S: end(3, "session not found")
+    for w in S.pop(a[1])["windows"]: B.pop(w["block"])
+    save(); sys.exit(0)
+if a[1:2] == ["ls"]:
+    if opt("-s") not in S: end(3, "session not found")
+    w = S[opt("-s")]["windows"]
+    print(json.dumps({"blocks": [{"block_id": x["block"]} for x in w]} if a[0] == "block" else {"windows": [{"label": x["label"], "layers": [{"blocks": [{"block_id": x["block"]}]}]} for x in w]})); sys.exit(0)
+if a[:2] == ["block", "close"]:
+    if "-b" in a: end(2, "unknown shorthand flag: 'b' in -b")
+    if a[2] not in B: end(3, "block not found")
+    gone(a[2]); save(); sys.exit(0)
+k = opt("-b")
+if k not in B: end(3, "block not found")
+b = B[k]
+if a[:3] == ["block", "call", "process"]: print(json.dumps({"foreground": {"pid": b["pid"], "name": "2.1.336", "cwd": b.get("cwd")}}))
+elif a[0] == "capture": print(b.get("screen") or "─────\n❯ " + b["buf"].replace("\n", "\n  ") + "\n─────")
+elif a[0] == "send": b["buf"] += text; save()
+elif a[:2] == ["send-key", "enter"]:
+    t, b["buf"] = b["buf"], ""; b["sent"].append(t)
+    if t == "/exit": gone(k)  # 枝の端末は Claude が終わると閉じる
+    save()
+STUB
+cat > "$RX/ps" <<'STUB'
+#!/usr/bin/env python3
+import sys
+from pathlib import Path
+f = Path(__file__).parent / "psp" / sys.argv[-1]
+if not f.exists(): sys.exit(1)
+print(f.read_text())
+STUB
+chmod +x "$RX/rex" "$RX/ps"
+# 試験から偽 rex の状態を書き換える・読む: rsedit '<s を書き換える python の文。引数は a[0]・a[1]>' [引数…] / rs '<式>' [引数…]
+rsedit() { python3 -c 'import fcntl,json,os,sys; lk=open(sys.argv[1]+".lock","w"); fcntl.flock(lk,fcntl.LOCK_EX); s=json.load(open(sys.argv[1])); a=sys.argv[3:]; exec(sys.argv[2]); open(sys.argv[1]+".tmp","w").write(json.dumps(s)); os.replace(sys.argv[1]+".tmp",sys.argv[1])' "$RS" "$@"; }
+rs() { python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); a=sys.argv[3:]; print(eval(sys.argv[2]))' "$RS" "$@"; }
+# 偽 rex が呼ばれた記録を数える: rlog '<a (引数の列)・t (標準入力) の式>' [何行目の後から]
+rlog() { python3 -c 'import json,sys; print(sum(bool(eval(sys.argv[2], {"a": x["a"], "t": x["in"], "x": sys.argv[4:]})) for x in map(json.loads, open(sys.argv[1]).read().splitlines()[int(sys.argv[3]):])))' "$RLOG" "$1" "${2:-0}" "${@:3}"; }
+rlines() { wc -l < "$RLOG" | tr -d ' '; }
+# その Claude の記録の status を書き換える: rstat <block> <status ("" = status の無い記録)>
+rstat() { python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))["blocks"][sys.argv[3]]; f=sys.argv[2]+"/sessions/%d.json" % b["pid"]; r=json.load(open(f)); r.pop("status",None); r.update({"status": sys.argv[4]} if sys.argv[4] else {}); open(f,"w").write(json.dumps(r))' "$RS" "$RX" "$1" "$2"; }
+# Rex の記録を 1 件書く (hook の代わり): rrec <名前> <session_id> <block> [prompt か perm]
+rrec() {
+  python3 - "$STATE" "$RSOCK" "$@" <<'PY'
+import json, sys, datetime
+st, sock, name, sid, block = sys.argv[1:6]
+m = {"cwd": "/tmp/proj", "session_id": sid, "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "rex_block": block, "rex_server": sock}
+key = "rex_" + block.split(":")[1]
+if sys.argv[6:] == ["prompt"]: json.dump({**m, "prompt": "依頼 " + name}, open(f"{st}/prompt/{key}.json", "w"))
+elif sys.argv[6:] == ["perm"]: json.dump({**m, "id": "pm2", "tool": "Bash", "detail": "ls"}, open(f"{st}/perm/{key}.json", "w"))
+else: json.dump({**m, "prompt": "依頼 " + name}, open(f"{st}/history/{name}.json", "w")); open(f"{st}/history/{name}.md", "w").write(f"返事 {name}\n")
+PY
+}
+rstart() {
+  RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_EXT_ORIGINS=chrome-extension://sidetest RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN="$RX/ps" RMV_REX_BIN="$RX/rex" RMV_SESSIONS_DIR="$RX/sessions" RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 bun run "$SERVER" >> "$TMP/server.log" 2>&1 &
+  SPID=$!
+  for _ in $(seq 100); do curl -s -o /dev/null "$BASE/history" && break; sleep 0.1; done
+}
+rbr() { python3 -c 'import json,sys; b=[b for b in json.load(open(sys.argv[1]))[sys.argv[2]] if b["n"]==int(sys.argv[3])][0]; print(eval(sys.argv[4]))' "$STATE/side.json" "$RP" "$1" "$2"; } # side.json の Rex の枝 <番号> の <式>
+body() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "$TMP/body" "$1"; }
+until_() { for _ in $(seq "$1"); do [ "$(eval "$2")" = "$3" ] && break; sleep 0.2; done; } # <回数 (0.2 秒ごと)> <コマンド> <待つ値>
+TYPED='"send" in a or "send-key" in a'
+echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
+for i in 0 1 2 3 4; do rrec 20261210-10000$i-rex$i "$RP" "$PB"; rec 20261210-11000$i-main$i "$P" wS:p1 wS:t1; done
+R0=20261210-100000-rex0.md R1=20261210-100001-rex1.md R2=20261210-100002-rex2.md R3=20261210-100003-rex3.md
+rstart
+
+# 例 1: ＋・💬 で開き、入力待ちになってから 1 回だけ打ち、返事がそのタブに出る
+check "Rex GET /side: Rex の本筋から開ける (herdr は false のまま)" "$(side $R0 '(d["rex"], d["herdr"], d["canOpen"], d["parent"])')" "(True, False, True, '$RP')"
+check "Rex GET /side: herdr の本筋は今までどおり (rex は false)" "$(side 20261210-110000-main0.md '(d["rex"], d["herdr"], d["canOpen"])')" "(False, True, True)"
+rsedit 's["boot"]="busy"'
+Q1='【サイドで聞く】10:00 の返事の 表 B
+「B | 薄い見出し」
+これどうなん？'
+check "Rex 例 1: 聞く文つきで開くと、起動中で文は溜まる" "$(post /side/ask "$(python3 -c 'import json,sys; print(json.dumps({"name": sys.argv[1], "text": sys.argv[2]}))' "$R0" "$Q1")") $(body '(d["n"], d["state"], d["queued"])')" "200 (1, 'starting', True)"
+B1="$(rbr 1 'b["rex"]["block"]')" S1="$(rbr 1 'b["rex"]["session"]')"
+check "Rex 例 1: 親の server に、親の作業フォルダと会話 ID で、専用の session を作って起こす" "$(rlog 'a[:1]==["--autostart=false"] and a[2:]==["-S",x[0],"new","rmv-side","--window",x[1],"-c","/tmp/rex proj","--interactive","--json","--","/bin/zsh","-c",f"fakeclaude --resume {x[2]} --fork-session"]' 0 "$RSOCK" "rmv-side-1-$(rbr 1 'int(__import__("datetime").datetime.fromisoformat(b["made"].replace("Z","+00:00")).timestamp()*1000+0.5)')" "$RP")" 1
+sleep 3
+check "Rex 例 1: 立ち上がっても入力待ちでない間は打たない" "$(side $R0 '(d["branches"][0]["state"], len(d["branches"][0]["queue"]))') $(rlog "$TYPED")" "('live', 1) 0"
+rstat "$B1" idle
+until_ 40 'rs "len(s[\"blocks\"][a[0]][\"sent\"])" "$B1"' 1
+side $R0 'd' > /dev/null & R1P=$!; side $R0 'd' > /dev/null; wait $R1P
+check "Rex 例 1: 入力待ちになったら 1 回だけ、全文がそのまま届く" "$(rs 's["blocks"][a[0]]["sent"]==[a[1]]' "$B1" "$Q1") $(rlog '"send" in a') $(rlog 'a[-3:]==["enter","-b",x[0]]' 0 "$B1") $(side $R0 'len(d["branches"][0]["queue"])')" "True 1 1 0"
+rrec 20261210-100100-rside "$(rbr 1 'b["sid"]')" "$B1"
+check "Rex 例 1: 返事が枝のタブ (msgs) に出る" "$(side $R0 'd["branches"][0]["msgs"][-1]["body"].strip()')" "返事 20261210-100100-rside"
+check "Rex 例 1: どの呼び出しも rex を起こさず、親の server だけに聞く" "$(rlog 'a[0]!="--autostart=false" or a[a.index("-S")+1]!=x[0]' 0 "$RSOCK") $(grep -c -E 'tab create|pane run|send-text' "$HLOG")" "0 0"
+
+# 例 2: 2 本目は同じ専用の session の裏のタブ。user の session には作らない・閉じない。作る命令の返事が時間切れでも名札で拾う
+rsedit 's["boot"]="idle"'
+check "Rex 例 2: 2 本目は専用の session に裏のタブとして足す (--focus=false)" "$(post /side/open "{\"name\":\"$R1\"}") $(body 'd["n"]') $(rlog 'a[4:6]==["window","new"] and a[7:10]==["-s",x[0],"--focus=false"]' 0 "$S1") $(rlog '"new" in a')" "200 2 1 2"
+rsedit 's["newtimeout"]=1'
+check "Rex 例 2: 作る命令が時間切れでも失敗にしない" "$(post /side/open "{\"name\":\"$R2\"}") $(body '(d["n"], d["state"])') $(rbr 3 'b["rex"]["block"]')" "200 (3, 'starting') None"
+side $R0 'd' > /dev/null
+B3="$(rbr 3 'b["rex"]["block"]')"
+check "Rex 例 2: 次に見た時に、名札でその枝を見つける" "$(side $R0 '[b["state"] for b in d["branches"]]') $(rs 'len(s["sessions"][a[0]]["windows"]) == 3 and s["sessions"][a[0]]["windows"][2]["block"] == a[1]' "$S1" "$B3")" "['live', 'live', 'live'] True"
+check "Rex 例 2: 拾った枝も × で閉じられる" "$(post /side/close "{\"parent\":\"$RP\",\"n\":3}") $(rs 'a[0] in s["blocks"]' "$B3")" "200 False"
+rsedit 's["sessions"][a[0]]["windows"].append({"label":"mine","block":a[1]}); s["blocks"][a[1]]={"pid":902,"buf":"","sent":[]}' "$S1" block:00000000-0000-7000-8000-0000000000b3
+post /side/close "{\"parent\":\"$RP\",\"n\":1}" > /dev/null; post /side/close "{\"parent\":\"$RP\",\"n\":2}" > /dev/null
+check "Rex 例 2: user が専用の session に足したタブが残る時は、session を消さない" "$(rs '[w["label"] for w in s["sessions"][a[0]]["windows"]]' "$S1") $(rlog '"kill" in a')" "['mine'] 0"
+check "Rex × : 入力待ちなら /exit と Enter を打ってから閉じる" "$(rlog 't=="/exit"') $(side $R0 'len(d["all"])')" "3 0"
+post /side/open "{\"name\":\"$R0\"}" > /dev/null
+S2="$(rbr 1 'b["rex"]["session"]')"
+check "Rex 例 2: 枝が 1 本も無くなった後は、新しい専用の session を作る (名前では探さない)" "$([ "$S2" != "$S1" ] && [ "$S2" != "$USERS" ] && echo 新) $(rs 'a[0] in s["sessions"]' "$S2")" "新 True"
+post /side/close "{\"parent\":\"$RP\",\"n\":1}" > /dev/null
+check "Rex 例 2: 空になった専用の session だけを消す" "$(rs '(a[0] in s["sessions"], [len(s["sessions"][x]["windows"]) for x in a[1:]])' "$S2" "$S1" "$WORK" "$USERS") $(rlog '"kill" in a') $(rlog 'a[4:6]==["kill",x[0]]' 0 "$S2")" "(False, [1, 1, 1]) 1 1"
+check "Rex 例 2: 本筋の session を指す命令は 1 つも無く、同じ名前の user の session は一覧を読むだけ" "$(rlog 'x[0] in a' 0 "$WORK") $(rlog 'x[0] in a and a[4:6]!=["window","ls"]' 0 "$USERS")" "0 0"
+
+# 例 3: herdr の分と合わせて 5 本
+for i in 0 1 2; do post /side/open "{\"name\":\"20261210-11000$i-main$i.md\"}" > /dev/null; done
+for x in $R0 $R1; do post /side/open "{\"name\":\"$x\"}" > /dev/null; done
+N0=$(rlines)
+check "Rex 例 3: herdr の枝 3 本と Rex の枝 2 本がある時は、理由を返して開かない" "$(side $R2 '(len(d["all"]), d["canOpen"])') $(post /side/open "{\"name\":\"$R2\"}") $(cat "$TMP/body") $(side $R2 'len(d["all"])') $(rlog '"new" in a' "$N0")" "(5, True) 409 枝は全部で 5 本まで。止めてから開く 5 0"
+
+# 例 5: 固まった Rex の枝 2 本があっても、herdr の枝の × は待たない。画面の読み直し (GET /side) が Rex を待っている最中に押す
+side $R0 'd' > /dev/null; sleep 5.2; rsedit 's["hang"]=1'
+side $R0 'd' > /dev/null & GP=$!; sleep 0.5
+T0=$(python3 -c 'import time; print(time.time())'); C="$(post /side/close "{\"parent\":\"$P\",\"n\":3}")"
+check "Rex 例 5: 固まった Rex の枝があっても、herdr の枝の × は 1.5 秒以内に終わる" "$C $(python3 -c 'import sys,time; d=time.time()-float(sys.argv[1]); print("1.5 秒以内" if d < 1.5 else f"{d:.1f} 秒")' "$T0")" "200 1.5 秒以内"
+wait $GP
+
+# 例 4: Rex が答えない・止まっている時は、理由を返して開かない。herdr の方へ代わりに開かない
+H0="$(grep -c 'tab create' "$HLOG")" J0="$(shasum < "$STATE/side.json")"
+T0=$(python3 -c 'import time; print(time.time())'); C="$(post /side/open "{\"name\":\"$R2\"}") $(cat "$TMP/body")"
+check "Rex 例 4: 固まっている時は 5 秒以内に理由を返す" "$C $(python3 -c 'import sys,time; d=time.time()-float(sys.argv[1]); print("5 秒以内" if d < 5 else f"{d:.1f} 秒")' "$T0")" "409 Rex が 2 秒答えないので開けない 5 秒以内"
+check "Rex ×: 固まっている間は、Rex に聞けないと返して枝を残す" "$(post /side/close "{\"parent\":\"$RP\",\"n\":1}") $(cat "$TMP/body")" "502 Rex に聞けない"
+rsedit 's.pop("hang"); s["down"]=1'
+check "Rex 例 4: 止まっている時も ＋ は押せて (canOpen)、理由を返す" "$(side $R2 '(d["rex"], d["canOpen"])') $(post /side/open "{\"name\":\"$R2\"}") $(cat "$TMP/body")" "(True, True) 409 Rex が動いていない。Rex を開いてから ＋ を押す"
+check "Rex 例 4: 断った時に枝の記録は増えず、herdr にもタブを作らない" "$([ "$(shasum < "$STATE/side.json")" = "$J0" ] && echo 同じ) $(($(grep -c 'tab create' "$HLOG") - H0))" "同じ 0"
+rsedit 's.pop("down")'
+for n in 1 2; do post /side/close "{\"parent\":\"$RP\",\"n\":$n}" > /dev/null; post /side/close "{\"parent\":\"$P\",\"n\":$n}" > /dev/null; done
+
+# 一覧: 枝の block から来た依頼・返事は、会話 ID を覚える前・/clear の後・× の後も、本筋の一覧・/sessions・/ext に出ない。許可待ちは行に出る
+rsedit 's["boot"]="none"'
+post /side/open "{\"name\":\"$R0\"}" > /dev/null
+B4="$(rbr 1 'b["rex"]["block"]')" N1=b2000000-0000-4000-8000-000000000001 N2=b2000000-0000-4000-8000-000000000002
+rrec ask "$N1" "$B4" prompt
+check "Rex 一覧: 会話 ID を覚える前の枝の依頼も、本筋の一覧に出ない" "$(rbr 1 'b["sid"]') $(lst | grep -c "asking-rex_${B4#block:}")" "None 0"
+rm "$STATE/prompt/rex_${B4#block:}.json"
+rrec 20261210-100200-rside "$N1" "$B4"; rrec 20261210-100201-rclear "$N2" "$B4"
+hidden() { echo "$(lst | grep -c -E '100200-rside|100201-rclear') $(curl -s "$BASE/sessions" | grep -c -E "$N1|$N2") $(curl -s -X POST -H 'origin: chrome-extension://sidetest' -H 'content-type: application/json' --data "{\"sid\":\"$N2\",\"ticket\":\"20261210-100201-000001\"}" "$BASE/ext/deliver" | grep -c 'サイドの枝')"; }
+check "Rex 一覧: 枝の返事は (/clear の後の会話も) 本筋の一覧・/sessions に出ず、外部ツールからも打たない" "$(hidden)" "0 0 1"
+rrec ask "$N1" "$B4" perm
+python3 -c 'import json,sys; pid=json.load(open(sys.argv[1]))["blocks"][sys.argv[3]]["pid"]; json.dump({"pid": pid, "sessionId": sys.argv[4], "status": "waiting", "waitingFor": "permission prompt"}, open(f"{sys.argv[2]}/sessions/{pid}.json", "w"))' "$RS" "$RX" "$B4" "$N1"
+check "Rex 一覧: 枝の許可待ちは、枝の印が付いた行に出る" "$(curl -s "$BASE/history" | python3 -c 'import json,sys; print({(e.get("side"), bool(e.get("perm"))) for e in json.load(sys.stdin) if e["session"]==sys.argv[1]})' "rex_${B4#block:}")" "{(True, True)}"
+rm "$STATE/perm/rex_${B4#block:}.json"
+post /side/close "{\"parent\":\"$RP\",\"n\":1}" > /dev/null
+check "Rex 一覧: × の後も同じ" "$(side $R0 'len(d["all"])') $(hidden)" "0 0 0 1"
+check "Rex 一覧: 本筋の返事は出る" "$(lst | grep -o 'rex[0-9]' | wc -l | tr -d ' ')" 5
+
+# ダイアログ: 枝が入力待ちで入力欄も読める時のほかは、1 通目も 2 通目も何も打たない (Enter がダイアログの答えになる)。× でも打たずに閉じる
+DLG='Do you want to proceed?
+❯ 1. Yes
+  2. No'
+dialog() { # <見出し> <起こした時の status> <欄の代わりに見せる画面 ("" = 空の欄)>
+  rsedit 's["boot"]=a[0]' "$2"; local n0 b; n0=$(rlines)
+  post /side/open "{\"name\":\"$R0\"}" > /dev/null; b="$(rbr 1 'b["rex"]["block"]')"
+  [ -z "$3" ] || rsedit 's["blocks"][a[0]]["screen"]=a[1]' "$b" "$3"
+  local c1 c2; c1="$(post /side/ask "{\"name\":\"$R0\",\"text\":\"1 通目\"}")"
+  side $R0 'd' > /dev/null; side $R0 'd' > /dev/null
+  c2="$(post /side/send "{\"parent\":\"$RP\",\"n\":1,\"text\":\"2 通目\"}")"; side $R0 'd' > /dev/null
+  local q; q="$(side $R0 '[x["text"] for x in d["branches"][0]["queue"]]')"
+  check "Rex ダイアログ ($1): 溜めたまま何も打たず、× でも打たずに閉じる" "$c1 $c2 $q $(post /side/close "{\"parent\":\"$RP\",\"n\":1}") $(rs 'a[0] in s["blocks"]' "$b") $(rlog "$TYPED" "$n0")" "200 200 ['1 通目', '2 通目'] 200 False 0"
+}
+dialog "信頼の確認: 記録がまだ無い" none "$DLG"
+dialog "許可待ち" waiting "$DLG"
+dialog "質問: status は答え待ち、欄は読める" waiting ""
+dialog "起動の直後: status の無い記録" "" ""
+dialog "入力待ちの記録でも欄が読めない: /resume の一覧など" idle "Resume session
+❯ 昨日の会話
+  一昨日の会話"
+check "Rex: 最後の枝を閉じた後に、専用の session は残らない" "$(rs '[x["label"] for x in s["sessions"].values()]')" "['work', 'rmv-side', 'rmv-side']"
+kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
 [ "$FAIL" = 0 ] && rm -rf "$TMP" || { echo "log: $TMP/server.log"; tail -20 "$TMP/server.log"; }
 [ "$FAIL" = 0 ]
