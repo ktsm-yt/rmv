@@ -77,7 +77,8 @@
   #ctoggle::before { content: "▶"; }
   body.chat-closed #ctoggle::before { content: "◀"; }
   #cto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  #cchips { flex: none; display: grid; gap: 4px; padding-bottom: 2px; } /* 送り先: 直近 5 セッションを縦に積む (横並びだとどれがどれか分からない) */
+  #cchips { flex: none; display: grid; gap: 4px; padding-bottom: 2px; } /* 送り先: 動いているセッションを全部、縦に積む (横並びだとどれがどれか分からない) */
+  html:not(.mob) #cchips { grid-auto-rows: max-content; max-height: 38vh; overflow-y: auto; scrollbar-width: thin; } /* PC: 動いている会話は何件でも出すので、38vh までで止めて一覧の中で送る (下の送信欄を列の外へ押し出さない)。行の高さは中身どおり (auto のままだと上限の中で行が潰れる) */
   #cchips .chip { display: flex; gap: 8px; text-align: left; overflow: hidden; white-space: nowrap; border-radius: 6px; border-left: 3px solid var(--rc, var(--line)); }
   #cchips .chip time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
   #cchips .chip time.busy, #cchips .chip time.perm { color: var(--fg); font-weight: 700; }
@@ -113,8 +114,13 @@
   #tstat .note span > b, #tstat .note span::after { white-space: normal; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   /* 畳んだ 1 行 (item 283): 列では右端に未読の判断待ちの数を黄の点と太字で出す。開くと知らせは高さ 30vh までにして中で送り、下の画像の一覧を潰さない。▲ は先頭に貼り付け、送っても同じ所で畳める */
   #tstat .note.more em { flex: none; display: flex; align-items: center; gap: 6px; font-style: normal; font-weight: 700; color: var(--fg); } #tstat .note.more em i { margin: 0; }
+  #tstat .lives { display: contents; } /* 会話の行の箱 (chat.js renderTstat)。スマホでは箱が無いのと同じ */
+  html:not(.mob) #tstat .lives { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 24vh; overflow-y: auto; scrollbar-width: thin; } /* PC: 会話の行は 24vh までで中で送る (送り先の一覧と同じ数だけ並ぶので、上限が無いと下の知らせが列の外へ出る) */
+  /* PC の狭い幅 (送信欄が返事の上の帯になる): 一覧と会話の行は今までの 5 件ぶんほどの高さで止めて中で送る (38vh・24vh まで伸ばすと、帯が伸びた分だけ下の返事の欄が縮む。会話 9 件で返事が 900px 中 227px になった)。次の行の頭を見せて、送れると分かるようにする */
+  html:not(.mob, .wide) #cchips { max-height: min(38vh, 174px); }
+  html:not(.mob, .wide) #tstat .lives { max-height: min(24vh, 112px); }
   #tstat .notes { display: contents; } /* 知らせの行の箱 (chat.js renderTstat)。スマホでは箱が無いのと同じ */
-  html:not(.mob) #tstat .notes { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* PC: 知らせは外に出した判断待ち (item 292) も含めて 30vh までで中で送る。上限は知らせの箱だけで、許可待ちと会話の行は外に残す。行の高さは中身どおり (auto のままだと上限の中で行が潰れて重なる) */
+  html:not(.mob) #tstat .notes { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* PC: 知らせは外に出した判断待ち (item 292) も含めて 30vh までで中で送る。知らせの上限はこの箱だけに掛け、許可待ちは外に残す (会話の行は別の箱 .lives)。行の高さは中身どおり (auto のままだと上限の中で行が潰れて重なる) */
   html.mob.split #tstat:has([data-note]) { grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* スマホ 2 列: 知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292)。会話の行は無い (isMobileUA) ので欄ごと上限を掛ける。許可待ちは先頭なので上に残る */
   :is(html:not(.mob), html.split) #tstat .note.more { position: sticky; top: 0; bottom: 0; z-index: 1; background: var(--bg); } /* bottom: 高さが足りず外に出した判断待ちで箱が埋まった時も、畳んだ行は箱の下端に残す (item 292。低い PC の窓とスマホ 2 列) */
   html:not(.mob) body.chat-closed #ctoggle.unread { box-shadow: 0 0 0 2px #e5a50a; }
