@@ -151,6 +151,8 @@ with sync_playwright() as p:
     pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000)
     pg.wait_for_function(ON, timeout=5000)
+    try: pg.wait_for_function(f"{TABS} === 'メイン|＋'", timeout=5000)  # ＋ は /side の返事が着いてから出る (ON はその前に付く)
+    except Exception: pass  # 出なければ下の 360px の行が赤になり、列の字が出る
     delta = 1700 - pg.evaluate(SW)
     def width(w):
         pg.set_viewport_size({"width": int(w + delta), "height": 800}); pg.wait_for_timeout(250)
