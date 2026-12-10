@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # スマホ (mobile UA) の画面の試験 (2026-11-13 user: スマホでも使いやすく)。PC の UA では何も変わらないことも見る。
 # 本物の state・herdr・Orca・走っている Claude は見ない (RMV_STATE_DIR を一時領域へ、orca / herdr / ps は差し替え)。送信・許可・新規は押さない。
 # 実行: bash rmv/test/mobile-dock.test.sh   (bun / uv / playwright の chromium が要る。firefox は任意: あれば戻る操作の試験を firefox でも回し、無ければ SKIP)

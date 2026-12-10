@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # サイドチャット (元の会話の返事 1 つについて聞く会話) の画面: サイドチャットタブ『メイン | 💬 時刻 × | ＋』と、行メモのサイドボタン・サイド入力欄・Hand off Main・狭い幅とスマホ。
 # 偽の herdr (状態を JSON に持つ) に送った文を見る。server の口 (GET /side・POST /side/open・/side/ask・/side/send・/side/close) は side-tabs-server.test.sh
 set -u

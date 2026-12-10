@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # PC の幅 (html.narrow でない) で、返事のヘッダーエリア (#bar #topic #chips #ask を包む #band) が main の上に残ることと、
 # 依頼の行の有無で返事の 1 段目の位置が動かないこと (rmv-dfp) の試験。state は一時領域、値は全部作り物。
 # 2026-12-01 user「この部分もスクロールしない方がいい」/ 「タイトルあたりの文章量によって段の高さpx が変わるのが見てて気持ち悪い」

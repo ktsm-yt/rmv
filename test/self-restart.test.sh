@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # 常駐 server が、読み込んだコードが main で新しくなったら自分で終了し、新しい中身で起動し直すこと。
 # 一時の git repo に server 一式を写し、bash のループを launchd (KeepAlive) の代わりにする。herdr / orca / launchctl は stub で、本物の端末・常駐 server には触れない。
 #   (a) README だけの更新では起動し直さない  (b) hook を切った早送り (Orca と同じ形)  (c) git pull

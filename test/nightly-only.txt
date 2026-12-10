@@ -1,15 +1,16 @@
 # 夜だけ回す試験 (1 行 1 本)。ここに無い test/*.test.sh は PR と main への push で毎回回る。
 # 夜の回 (schedule) と手で起こした回 (workflow_dispatch) は、ここにある物も含めて全部回す。
 # PR と push でも、その PR・push が変えた・足した試験はここにあっても回す (.github/workflows/ci.yml)。
-orca-notice.test.sh
-self-restart.test.sh
-side-tabs.test.sh
-mobile-dock.test.sh
+# 軽い順に並べる。PR と push では上から順に、job の開始から 19 分まで回す (見ていない物の名前は注記に出る)。
+codex-chat.test.sh
+herdr-codex-panes.test.sh
 rule-gaps.test.sh
-band-sticky.test.sh
+bg-blink.test.sh
+topic-band.test.sh
 bot-bulb.test.sh
 side-watch.test.sh
-topic-band.test.sh
-bg-blink.test.sh
-herdr-codex-panes.test.sh
-codex-chat.test.sh
+band-sticky.test.sh
+mobile-dock.test.sh
+self-restart.test.sh
+side-tabs.test.sh
+orca-notice.test.sh
