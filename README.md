@@ -133,11 +133,39 @@ AI に画面用の HTML を作らせるのではなく、Claude Code の自動�
 
 終わったら、下の手順3（ブラウザで開いて使ってみる）へ進んでください。
 
+### Windowsで使う
+
+※WindowsのClaude Codeへ：Windowsでの導入を進める時は、[docs/windows.md](docs/windows.md)の手順に進んでください。
+
+rmvはWindowsではWSL（Windowsの中で動くLinux）の中で動きます。PowerShellで直接起動したClaude Codeの会話はrmvに出ません。
+
+#### 入れ方
+
+今使っているWindowsのClaude Codeに、Macと同じく次の一言を頼んでください。LinuxやWSLの知識は要りません。ClaudeがWSLの導入から進めます。
+
+> `https://github.com/ktsm-yt/rmv` を入れて使えるようにして
+
+途中で自分がやることは4つです（WSLを使ったことがあるPCでは1〜3は要りません）。
+
+1. 管理者の許可で「はい」を押す
+2. 再起動して同じ文をもう一度頼む（続きから進みます）
+3. Linuxのユーザー名とパスワードを決める（パスワードは打っても画面に出ません）
+4. WSLの中のClaude Codeにログインする
+
+#### 毎日の始め方
+
+デスクトップにできる「rmv」のアイコンを押すと、ブラウザでrmvが開き、黒い画面でherdrが始まります。その黒い画面に`claude`と打ってください。
+
+#### 知っておくこと
+
+- Windows側のClaude Codeの設定と過去の会話はWSL側に引き継がれません。
+- Macとの違い：画像はファイルの場所を文に足してClaudeに渡します。送信のショートカットは`Ctrl+Enter`、画像の貼り付けは`Ctrl+V`です。`Ctrl+N`はブラウザの新しいウィンドウが開くので、新しい会話は右端の一覧の`＋`から始めてください。RMV Float（専用の浮く窓）とRexはMac専用です。
+
 ### 自分でセットアップする場合
 
 #### 必要なもの
 
-- macOS
+- macOS（Windows は上の[Windowsで使う](#windowsで使う)へ）
 - [Bun](https://bun.sh)
 - python3
 - Claude Code

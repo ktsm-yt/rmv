@@ -1,0 +1,21 @@
+[Unit]
+Description=rmv (Red Marker Viewer)
+
+[Service]
+# __RMV_DIR__ / __HOME__ は systemd/install.sh が埋める
+WorkingDirectory=__RMV_DIR__
+# 頭の - = ファイルが無くても起動する。例: スマホから開く時の RMV_ORIGINS (docs/config.md「スマホなど別の端末から開く」)
+EnvironmentFile=-__RMV_DIR__/state/env
+# server のコードが手元の main で新しくなったら、server が自分で終了し、Restart=always で起動し直す
+Environment=RMV_RESTART_ON_CHANGE=1
+# server が spawn する herdr を、systemd の最小 PATH でも見つけるため
+Environment="PATH=__HOME__/.bun/bin:__HOME__/.local/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/usr/bin/env bun run "__RMV_DIR__/server.ts"
+Restart=always
+# 既定の 0.1 秒だと、続けて落ちた時に 10 秒で 5 回の上限に当たり、起動し直すのをやめてしまう
+RestartSec=3
+# 超えたら止めて起動し直す (launchd/harness-rmv の RMV_MAX_FOOTPRINT_MB の代わり)
+MemoryMax=1G
+
+[Install]
+WantedBy=default.target

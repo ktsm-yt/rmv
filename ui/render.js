@@ -32,11 +32,13 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 // 開けるかの最終判定は server だけ (拡張子一覧は持たない。403 は title に出る)
 const FILE_EXT = "png|jpe?g|gif|webp|svg|mp4|mov|webm|m4a|mp3|wav|html?|pdf|txt";
 const FILE_RE = new RegExp(`\\.(?:${FILE_EXT})$`, "i");
-const IS_ROOT = /^\/(Users|private|tmp|var)\//;
+// /home と /mnt (WSL から見た Windows のフォルダ) は rmv が Linux で動いている時だけ: Mac の rmv では開けないので、リンクにせず字のまま出す (印は server.ts が / に付ける)
+const ROOTS = "Users|private|tmp|var" + ("linux" in document.documentElement.dataset ? "|home|mnt" : "");
+const IS_ROOT = new RegExp(`^/(${ROOTS})/`);
 const MEDIA = [["img", /\.(png|jpe?g|gif|webp|svg)$/i], ["video", /\.(mp4|mov|webm)$/i], ["audio", /\.(m4a|mp3|wav)$/i]];
 // 生の絶対パス: 直前が語・"/"・`](`・< " ' = (markdown リンク/画像や HTML 属性の中) なら置換しない。末尾の "." は句点として外す
-const RAWPATH = new RegExp(`(?<![\\w/<"'=]|\\]\\()/(?:Users|private|tmp|var)/[^\\s)\\]"'<>]*\\.[A-Za-z0-9]{1,12}(?![\\w/-]|\\.\\w)`, "gi");
-const WHOLE_PATH = /^\/(?:Users|private|tmp|var)\/[^)\]"'<>`]*\.[A-Za-z0-9]{1,12}$/i;
+const RAWPATH = new RegExp(`(?<![\\w/<"'=]|\\]\\()/(?:${ROOTS})/[^\\s)\\]"'<>]*\\.[A-Za-z0-9]{1,12}(?![\\w/-]|\\.\\w)`, "gi");
+const WHOLE_PATH = new RegExp(`^/(?:${ROOTS})/[^)\\]"'<>\`]*\\.[A-Za-z0-9]{1,12}$`, "i");
 const fileURL = (p) => `/file?p=${encodeURIComponent(p)}`;
 // open 型 (/file 型以外) は navigable な URL にしない (renderer が <a href="#" data-open> にする)
 const pathHref = (p) => !FILE_RE.test(p) ? `#open:${encodeURIComponent(p)}` : fileURL(p);

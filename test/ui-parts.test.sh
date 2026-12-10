@@ -54,7 +54,7 @@ done
 # (3) 部品 1 枚だけを index.html より新しくすると版が変わる
 ver() { curl -s -D - -o /dev/null "$BASE/history" | tr -d '\r' | sed -n 's/^x-rmv-page: //Ip'; }
 v1="$(ver)"
-touch -t "$(date -v+1H +%Y%m%d%H%M.%S)" "$R/ui/t-sample.js"
+python3 -c 'import os,sys,time; t = time.time() + 3600; os.utime(sys.argv[1], (t, t))' "$R/ui/t-sample.js" # 1 時間後 (date -v は Mac だけ)
 v2="$(ver)"
 echo "x-rmv-page: $v1 → $v2"
 check "部品の更新で x-rmv-page が変わる" "$([ -n "$v1" ] && [ "$v1" != "$v2" ] && echo changed)" changed
