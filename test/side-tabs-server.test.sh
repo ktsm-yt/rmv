@@ -278,8 +278,15 @@ check "ask: 新しい枝はその返事の会話 (sid) を fork する" "$(grep 
 post /side/open '{"name":"20261129-100001-other.md"}' > /dev/null
 for i in 3 4; do post /side/open "{\"name\":\"20261129-10000$i-main$i.md\"}" > /dev/null; done
 check "POST /side/ask: 5 本までは開ける" "$(side $MAIN 'len(d["all"])')" 5
-check "POST /side/ask: 6 本目は上限の案内 (止まった枝も数える)" "$(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}') $(grep -c '5 本まで' "$TMP/body")" "409 1"
+FULL='サイドが上限の5本で新しく開けなかった。下の×で1つ止めると開ける。'
+check "POST /side/ask: 6 本目は上限の案内" "$(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}') $(cat "$TMP/body")" "409 $FULL"
 check "GET /side: 上限の一覧に聞いている返事の時刻" "$(side $MAIN 'all(x["ts"] for x in d["all"])')" True
+# 上限に数えるのは Claude が動いている (残りうる) 枝だけ。記録に sid の無い 2 本目を使い、先に枝の中で /clear した形 (止まった扱いでも Claude は動いたまま = 数える)、次に Claude が終わった形 (数えない) を見る
+C1=c1000000-0000-4000-8000-000000000001 C2=c2000000-0000-4000-8000-000000000002 CP="$(paneof 2)"
+setpane "$CP" idle; sleep 1.1; rec 20261129-100300-c1 "$C1" "$CP" "${CP/:p/:t}"; side $MAIN 'd' > /dev/null; sleep 1.1; rec 20261129-100301-c2 "$C2" "$CP" "${CP/:p/:t}"
+check "上限: 枝の中で別の会話が開かれた枝 (Claude は動いたまま) は数える" "$(side $MAIN '([b["state"] for b in d["branches"] if b["n"] == 2], len(d["all"]))') $(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}')" "(['gone'], 5) 409"
+hsedit 's["panes"][a[0]]["agent"]=None' "$AP"
+check "上限: 1 本の Claude が終わると、画面が読み直す前でも 6 本目が開く。止まった枝は一覧に入れず、タブには残す" "$(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}') $(side $MAIN '(len(d["all"]), [b["state"] for b in d["branches"] if b["n"] == 1], 1 in [x["n"] for x in d["all"] if x["parent"] == d["parent"]])')" "200 (5, ['gone'], False)"
 
 # herdr が動いていない
 kill $SPID; wait $SPID 2>/dev/null
@@ -456,7 +463,7 @@ check "Rex 例 2: 本筋の session を指す命令は 1 つも無く、同じ�
 for i in 0 1 2; do post /side/open "{\"name\":\"20261210-11000$i-main$i.md\"}" > /dev/null; done
 for x in $R0 $R1; do post /side/open "{\"name\":\"$x\"}" > /dev/null; done
 N0=$(rlines)
-check "Rex 例 3: herdr の枝 3 本と Rex の枝 2 本がある時は、理由を返して開かない" "$(side $R2 '(len(d["all"]), d["canOpen"])') $(post /side/open "{\"name\":\"$R2\"}") $(cat "$TMP/body") $(side $R2 'len(d["all"])') $(rlog '"new" in a' "$N0")" "(5, True) 409 枝は全部で 5 本まで。止めてから開く 5 0"
+check "Rex 例 3: herdr の枝 3 本と Rex の枝 2 本がある時は、理由を返して開かない" "$(side $R2 '(len(d["all"]), d["canOpen"])') $(post /side/open "{\"name\":\"$R2\"}") $(cat "$TMP/body") $(side $R2 'len(d["all"])') $(rlog '"new" in a' "$N0")" "(5, True) 409 $FULL 5 0"
 
 # 例 5: 固まった Rex の枝 2 本があっても、herdr の枝の × は待たない。画面の読み直し (GET /side) が枝の様子を Rex に聞いている最中に押す
 # (行の名前を付けずに読む: 付けると一覧を作る方が先に Rex を 2 秒待ち、枝の様子を聞く前に × が終わってしまう)
