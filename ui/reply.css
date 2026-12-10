@@ -241,7 +241,7 @@
   :is(html:not(.wide), html.sswap) body.side-open #tray { position: static; } /* サイドチャットを見ている間はまとめ送信枠を下に貼り付けず、サイドチャットの後ろに並べる (貼り付くとサイドチャットの下半分と送信を隠した)。元の会話に戻ると今までどおり貼り付く */
   html.narrow body.side-open #ask { display: none; } /* #ask はサイドチャットタブの下なので、隠しても列は動かない。中の幅の #ask は貼り付くヘッダーエリアの中なので残す */
   html.mob #spanel textarea { font-size: 16px; } /* 青行メモの青メモも */ /* 16px 未満だと焦点で画面が拡大される */
-  body.side-open #margin { visibility: hidden; } /* サイドチャットを見ている間、余白の行メモは隠すだけ (位置の計算は元の会話のまま。赤ペンを付けると元の会話に戻る) */
+  body.side-open #margin { visibility: hidden; } /* サイドチャットを見ている間、余白の行メモは隠すだけ (位置の計算は本文エリアを見ている時のまま。赤ペンを付けると元の会話に戻る) */
   html.wide #margin { position: absolute; top: 0; left: calc(56px + var(--measure) + 20px); right: 16px; pointer-events: none; }
   html.wide #margin .pin { position: absolute; left: 0; right: 0; pointer-events: auto; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 4px; padding: 2px 6px; font-size: 13px; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
   html.wide #margin .pin b { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }

@@ -21,7 +21,7 @@ const hasDraft = (n) => { const d = drafts.get(n ?? ""); return !!d && (d.pins.s
 const cut = (s, n) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + "…" : t; };
 const textOf = (el) => {
   const c = el.cloneNode(true);
-  c.querySelectorAll(".pin").forEach((x) => x.remove()); // 段の下の赤メモ (スマホ 1 列) は引用に入れない
+  c.querySelectorAll(".pin").forEach((x) => x.remove()); // 段の下の行メモ (スマホ 1 列) は引用に入れない
   if (c.classList.contains("pic")) return c.querySelector(".cap").textContent; // 比較カード: 頭の字 (『1-A 選ぶと一覧を畳む』) だけ。ファイル名は入れない
   if (c.classList.contains("para")) return [...c.children].map((line) => line.textContent).join(" ");
   // 段ごと: 比較カードは前の形の字 (頭の題・写しの選択肢ボタンは入れず、比較カードは『1-A: 説明』+ ファイル名。render.js の template.was)
@@ -714,7 +714,7 @@ function openPathLink(ev) {
 const openPin = (d, k, t, open = true) => {
   d.pins.set(k, { anchor: t.dataset.anchor, quote: cut(textOf(t), 30), full: textOf(t).replace(/\s+/g, " ").trim(), comment: "", pick: "", open }); // full = 行の全文 (サイドチャットで聞く文の 2 行目)。pick = 選んだ選択肢ボタンの字 (← → で行き来しても選択肢ボタンの印と赤メモの頭を描き直せる)。open = 赤メモを出す
   sideTab = 0; // サイドチャットを見ている間に行メモを付けたら元の会話へ (サイドチャットは残す)
-  penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) はまとめ送信枠を開く。スマホ 1 列は段の下に赤メモを出し、下は普段のスマホ下部バーのまま
+  penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) はまとめ送信枠を開く。スマホ 1 列は段の下に行メモを出し、下は普段のスマホ下部バーのまま
   rmvScreen({ type: "pin-open", penFold }); // 1 列で付けた時、右パネルを開いていたら畳んでスマホ下部バーに戻す
 };
 // 選択肢ボタンを押す: 行メモが無ければ付けて選択肢ボタンを選ぶ。別の選択肢ボタン = 入れ替え、同じ選択肢ボタン = 選択を外す。赤メモの字には触らない (選択肢ボタンの字は送る時に付ける、2026-12-01 user「ここに選択した文字列があるのがうざい」)。
@@ -731,7 +731,7 @@ function pickChoice(btn) {
 }
 // 赤メモへ焦点を移す。右の余白 (#margin) の行メモは段の上端の高さに置くので、段の上がヘッダーエリア (#band) に隠れていると行メモもヘッダーエリアの下に入る。
 // そのまま focus すると、ブラウザがヘッダーエリアの高さ (scroll-padding-top) を避けて赤メモを画面の中ほどまで寄せ、本文が最大 365px 飛んでいた (2026-12-01 item 211 の確認で実測)。
-// 余白の行メモだけ、動かさずに焦点を置き、ヘッダーエリアの下に出るぶんだけ寄せる。下のまとめ送信枠 (#tray)・段の下の赤メモ (スマホ) は今のまま
+// 余白の行メモだけ、動かさずに焦点を置き、ヘッダーエリアの下に出るぶんだけ寄せる。下のまとめ送信枠 (#tray)・段の下の行メモ (スマホ) は今のまま
 const focusNote = (f) => { if (!f.closest("#margin")) return f.focus(); f.focus({ preventScroll: true }); f.scrollIntoView({ block: "nearest" }); };
 // 『＋ ひとこと』(選択肢ボタンの行・スマホの案のカード): 赤メモを開いて書ける所に焦点を置く。開いている時にもう一度押すと、字も写真も無ければ赤メモだけ畳む (選んだ選択肢ボタン・カードは残す)。
 // 足した字か写真がある時は畳まず赤メモへ焦点を戻す (見えない字を送らない)
@@ -752,8 +752,8 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   if (add) return toggleNote(add); // 行の行メモ (下の押すたびに付け外し) より先に受ける
   const btn = ev.target.closest(".choice");
   if (btn) return pickChoice(btn);
-  if (ev.target.closest(".choices")) return; // 選択肢ボタンと選択肢ボタンの間の隙間: 何もしない (行の行メモにすると赤メモが開いてキーボードが出る)
-  if (ev.target.closest("a, input, textarea, iframe, .media, .pin")) return; // 画像・動画・音声の操作と段の下の赤メモでは行メモを付けない
+  if (ev.target.closest(".choices")) return; // 選択肢ボタンと選択肢ボタンの間の隙間: 何もしない (行に行メモを付けると赤メモが開いてキーボードが出る)
+  if (ev.target.closest("a, input, textarea, iframe, .media, .pin")) return; // 画像・動画・音声の操作と段の下の行メモの中では、新しい行メモを付けない
   const d = draftOf(curName());
   const mm = ev.target.closest("pre.mermaid");
   if (mm?.querySelector("svg") && (ev.target.closest(".mmzoom") || !ev.target.closest("svg [data-pin]"))) return openZoom(mm.querySelector("svg")); // 図の空き地 / ⤢
@@ -800,7 +800,7 @@ const pinFiles = (ev, files) => {
   ev.preventDefault();
   attachNote({ n, d, k, p }, fs);
 };
-[pinsEl, margin, document.getElementById("reply")].forEach((el) => { // #reply = スマホ 1 列の段の下の赤メモ
+[pinsEl, margin, document.getElementById("reply")].forEach((el) => { // #reply = スマホ 1 列の段の下の行メモ
   el.addEventListener("input", pinInput); el.addEventListener("keydown", pinKeydown); el.addEventListener("click", pinClick);
   el.addEventListener("paste", (ev) => pinFiles(ev, [...(ev.clipboardData?.files ?? [])]));
   el.addEventListener("drop", (ev) => pinFiles(ev, droppedImages(ev)));

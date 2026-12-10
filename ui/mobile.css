@@ -81,7 +81,7 @@
   html.mob #reply { zoom: var(--rf, 1); }
   /* 操作は下の 1 本に集める: 右端のサイドバーは出さず、#chat を画面の下端の欄にする。高さは今までどおり body の --vvh (見えている範囲) の中なので、下に置いたアドレスバーにも隠れない。
      ふだん (chat-closed) は 1 本のスマホ下部バー #dock = ◀ ▶ / 送り先 / 赤N / ハンバーガーメニュー (＋ はサイドバーの右下)。送り先を押すと送信先リストまで開く。赤ペン中 (body.pen) は同じ場所をまとめ送信枠 #tray に入れ替える (下の欄は 1 つ)。
-     許可ボタン・Bot許可ボタンの行 (#tstat) と ＋・許可の失敗 (#cmsg) は、閉じていても赤ペン中でもスマホ下部バーのすぐ上に出す */
+     『許可待ち』の行 (#tstat) と ＋・許可の失敗 (#cmsg) は、閉じていても赤ペン中でもスマホ下部バーのすぐ上に出す */
   html.mob body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   html.mob main { grid-column: 1; grid-row: 1; }
   html.mob body.proj-closed #proj, html.mob #phead { display: none; } /* サイドバーはハンバーガーメニューで本文エリアの上に重ねて開く (重ね方は狭い幅と同じ)。外を押すか行を選ぶと閉じる */
@@ -92,7 +92,7 @@
   html.mob body.chat-closed #chat > #dock { display: flex; }
   html.mob body.chat-closed #chat > #tstat:not(:empty) { display: grid; }
   html.mob body.chat-closed #chat > #cmsg:not(:empty) { display: block; }
-  /* 1 列で右パネルを閉じている間と赤ペン中は、Bot通知欄の行を出さない。許可ボタン・Bot許可ボタンの行は残す。右パネルを開けば出て、未読の数はスマホ下部バーの『待ち N』に入っている (畳んだBot通知欄でも本文エリアの下を取っていた、2026-12-05 user「この1行邪魔だわ。ひらけば見えるから隠す」)。知らせしか無い時は入れ物ごと消す (残すと #chat の間隔 6px が空く) */
+  /* 1 列で右パネルを閉じている間と赤ペン中は、Bot通知欄の行を出さない。『許可待ち』の行は残す。右パネルを開けば出て、未読の数はスマホ下部バーの『待ち N』に入っている (畳んだBot通知欄でも本文エリアの下を取っていた、2026-12-05 user「この1行邪魔だわ。ひらけば見えるから隠す」)。知らせしか無い時は入れ物ごと消す (残すと #chat の間隔 6px が空く) */
   html.mob:not(.split) body:is(.chat-closed, .pen) #tstat .note, html.mob:not(.split) body:is(.chat-closed, .pen) #chat > #tstat:not(:has(.trow:not(.note))) { display: none; }
   html.mob body.pen #chat > :not(#tray, #tstat, #cmsg) { display: none; }
   html.mob body.pen #chat > #tray { display: flex; }
@@ -154,7 +154,7 @@
   html.mob #cchips .chip em.owed { font-size: 12px; } /* 電球アイコンは 2 行目の頭 (🤖 の下) に入る。字の大きさを出だしに合わせ、点いても行の高さを変えない */
   html.mob #cchips .chip:is(.on, .mbot) span { color: inherit; opacity: .7; }
   html.mob #cchips .chip .task { grid-column: 1 / -1; max-height: 30vh; overflow: auto; padding-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  /* 許可ボタン・Bot許可ボタンの行 */
+  /* 『許可待ち』の行 */
   html.mob #tstat { gap: 6px; font-size: 13px; color: var(--fg); }
   html.mob #tstat .trow { align-items: center; padding: 3px 4px 3px 10px; border: 1px solid #e01b24; border-radius: 10px; }
   html.mob #tstat .trow.note { border-color: var(--rc); min-height: 44px; }
@@ -174,7 +174,7 @@
   html.mob #tray :is(#free, #fimgs, .row) { flex: none; }
   html.mob #tray textarea { font-size: 16px; }
   html.mob #tray button { border-radius: 10px; }
-  /* 1 列: 段の番号を押すと、行メモの赤メモ (まとめ送信枠と同じ部品) を段の本文の末尾に『ひとこと + 📎 + 送信』の 1 行で出す。下は普段のスマホ下部バーのまま、スマホ下部バーの『赤N』でまとめ送信枠を開く (右パネルと キーボードで刺した段が隠れた、2026-11-27 user「ピン刺した時画面占有が強くて」) */
+  /* 1 列: 段の番号を押すと、行メモ (まとめ送信枠の中の物と同じ部品) を段の本文の末尾に『ひとこと + 📎 + 送信』の 1 行で出す。下は普段のスマホ下部バーのまま、スマホ下部バーの『赤N』でまとめ送信枠を開く (右パネルと キーボードで刺した段が隠れた、2026-11-27 user「ピン刺した時画面占有が強くて」) */
   /* スマホは選択肢ボタンを一覧の形にする: 1 行 1 選択肢・行の幅いっぱいが押せる所・左に丸印 (選んだら塗る)・行の間は細い線。選んだ行は左の赤線と薄い赤の地、入口はその行の右端に重ねる (JS が grid-row を選んだ行に合わせる。右の余白は全部の行で入口の幅だけ空け、選んでも折り返しが変わらない)。入口は選ぶまで場所を取らない (長い選択肢の下に空きを作らない) (2026-12-01 user が 3 案から一覧の形を選んだ) */
   html.mob .choices { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; margin: 4px 0 2px; }
   html.mob .choice { grid-column: 1 / -1; position: relative; display: flex; min-height: 40px; padding: 8px 7.5em 8px 36px; font-size: 15px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
@@ -223,6 +223,6 @@
   /* 横向き・タブレット: 使った画像と PDF の画像ギャラリーを残す (幅 900px 以上では今までも出ていた)。置き場はパネル入力欄の上で、送信先リストの下 (item 283: パネル入力欄の下に置くと送信ボタンが上へ押し上げられた)。
      パネル入力欄は縮めず、高さが足りない時は画像ギャラリー (96px まで) → 知らせの順に縮んで中で送る (畳んだBot通知欄を先に削らない) */
   @media (min-width: 900px) { html.mob.split:not(.kbd) #cmedia:not(:empty) { display: grid; flex: 0 4 28%; min-height: 96px; order: -1; } }
-  html.mob.split #tstat:has([data-note]), html.mob.split.kbd #tstat:has(.more) { flex: 0 1 auto; min-height: 0; } /* 縮むのは知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292) と入力中だけ。畳んだBot通知欄だけの時は削らない */
+  html.mob.split #tstat:has([data-note]), html.mob.split.kbd #tstat:has(.more) { flex: 0 1 auto; min-height: 0; } /* 縮むのは知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292) と入力中だけ。『▼ Bot の知らせ N 件』の行だけの時は削らない */
   html.mob.split #newpop { top: 60px; transform: none; max-height: calc(var(--vvh, 100dvh) - 76px); }
   .foot { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }

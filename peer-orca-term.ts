@@ -207,7 +207,7 @@ const readInbox = async (runId: string): Promise<Note[] | null> => {
   });
 };
 const mine = (a: Approval, handle: string, d: Dispatch) => a.worker?.handle === handle && a.worker?.dispatchId === d.dispatchId;
-// Bot許可ボタンに出す文: hook (hooks/perm-state.py の summarize) と同じ規則で detail (JSON) から 1 つ取り出して 120 字。JSON でなければそのまま
+// Bot許可ボタンの行に出す文: hook (hooks/perm-state.py の summarize) と同じ規則で detail (JSON) から 1 つ取り出して 120 字。JSON でなければそのまま
 const DETAIL_KEY: Record<string, string> = { Bash: "command", Edit: "file_path", Write: "file_path", Read: "file_path", NotebookEdit: "file_path", WebFetch: "url" };
 function summarize(tool: string, detail: string): string {
   let v: unknown = detail;
