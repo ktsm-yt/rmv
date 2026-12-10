@@ -114,7 +114,7 @@
 |---|---|---|---|---|---|
 | R-085 | スマホかどうかは UA で決めて `html.mob` を付け、PC の細い幅 (`html.narrow`、サイドパネルと共用) とは分ける。スマホだけの直しは `html.mob` に載せ、PC の UA では何も変えない | ui/mobile.css `html.mob` / ui/mode.js `isMobileUA` / test/mobile-dock.test.sh の冒頭『スマホ (mobile UA) の画面の試験』 / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
 | R-086 | viewport-fit=cover と body 下端の safe-area の余白は使わない (下にツールバーのあるブラウザが余白を返して帯の下が空いた) | index.html の meta viewport の上の注釈 (`viewport-fit=cover`) | 画面 | rule-gaps.test.ts | なし |
-| R-087 | スマホで押せる物 (button・select・chip) は 44px 角以上。ただし 1 列の定型キーは 1 行に並べて高さ 32px・幅は字に合わせ、入らなければ 2 行目へ折り返す | ui/mobile.css `html.mob:not(.split) #cact .q`・`html.mob :is(button, select, .chip)` / test/mobile-dock.test.sh `small` | 画面 | mobile-dock.test.sh | なし |
+| R-087 | スマホで押せる物 (button・select・chip) は 44px 角以上。ただし定型キーは小さくし、1 列は 1 行に並べて高さ 32px・幅は字に合わせ (入らなければ 2 行目へ折り返す)、2 列は 3 列の格子のまま高さ 36px (入力中は 44px) | ui/mobile.css `html.mob:not(.split) #cact .q`・`html.mob.split:not(.kbd) #cact .q`・`html.mob :is(button, select, .chip)` / test/mobile-dock.test.sh `small` | 画面 | mobile-dock.test.sh | なし |
 | R-088 | 起動時に ☰ ＋ ◀ ▶ と赤ペン欄 (`#tray`) を `#chat` の中の `#dock` へ移し、`#chat` を画面の下端の欄にする。ふだんは 1 本の帯 (`chat-closed`) | ui/dock.js `buildDock` / docs/dev-notes.md:35 | 画面 | mobile-dock.test.sh | なし |
 | R-089 | スマホのチャット欄は毎回畳んで始める (返事を先に見せる。2 列の時は出したまま)。PC は細い幅でも覚えた開閉 | ui/mode.js `screenStep` (`chat-init`) | 画面 | mobile-dock.test.sh | なし |
 | R-090 | 帯の送り先を 1 回押すと、送信欄と送り先の一覧まで開く。1 列の一覧は 3 件と 4 件目の頭まで見せ、残りは一覧の中でスクロールする。固定先が隠れていれば見える所まで送る | ui/chat.js `getElementById("dto")` の click / ui/mode.js `screenStep` (`case "dto"`) | 画面 | mobile-dock.test.sh | なし |

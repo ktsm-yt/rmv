@@ -129,8 +129,8 @@ window.T = {
   r: (q) => { const e = typeof q === 'string' ? document.querySelector(q) : q; if (!e || !e.checkVisibility()) return null; const b = e.getBoundingClientRect(); return b.width && b.height ? { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height } : null; },
   // 画面 (0〜innerWidth × 0〜innerHeight) に全部入っているか
   inView: (q) => { const b = T.r(q); return !!b && b.l >= -0.5 && b.t >= -0.5 && b.r <= innerWidth + 0.5 && b.b <= innerHeight + 0.5; },
-  // 押せる物 (button / select / chip) のうち、描かれていて 44px に足りない物。1 列の定型キーは小さくした (32px、2026-11-27 user) ので別の試験で見る
-  small: () => [...document.querySelectorAll('button, select, .chip')].filter((e) => !e.closest('#mmzoom') && !e.matches('html.mob:not(.split) #cact .q') && e.checkVisibility()).map((e) => [e, e.getBoundingClientRect()]).filter(([, b]) => b.width && b.height && (b.width < 43.5 || b.height < 43.5)).map(([e, b]) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${e.className} ${Math.round(b.width)}x${Math.round(b.height)}`),
+  // 押せる物 (button / select / chip) のうち、描かれていて 44px に足りない物。定型キーは小さくした (1 列 32px、2026-11-27 user / 2 列の入力中でない時 36px、2026-12-11 user) ので別の試験で見る
+  small: () => [...document.querySelectorAll('button, select, .chip')].filter((e) => !e.closest('#mmzoom') && !e.matches('html.mob:not(.split) #cact .q, html.mob.split:not(.kbd) #cact .q') && e.checkVisibility()).map((e) => [e, e.getBoundingClientRect()]).filter(([, b]) => b.width && b.height && (b.width < 43.5 || b.height < 43.5)).map(([e, b]) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${e.className} ${Math.round(b.width)}x${Math.round(b.height)}`),
   // 返事の本文までスクロールして、main の枠と画面の中に見えている返事の高さ
   replyH: () => { const m = document.querySelector('main'), e = document.querySelector('#reply'); m.scrollTop += e.getBoundingClientRect().top - m.getBoundingClientRect().top; const a = e.getBoundingClientRect(), c = m.getBoundingClientRect(), t = m.querySelector('#tray:not([hidden])')?.getBoundingClientRect(); return Math.max(0, Math.min(a.bottom, c.bottom, innerHeight, t ? t.top : Infinity) - Math.max(a.top, c.top, 0)); }, // 返事の上に貼り付く赤ペン欄 (旧版) に隠れた分は数えない
   // 返事 (main) と送信欄 (#chat) が左右に並び、どちらも画面の縦いっぱい
@@ -147,11 +147,12 @@ def live_ok(route): # 生死を判定できた時の一覧: gamma を終了扱�
     except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
     for e in items: e["live"] = e["repo"] != "gamma"
     route.fulfill(response=r, headers={**r.headers, "x-rmv-live": "ok"}, body=json.dumps(items))
-def more_hist(route): # 会話を 8 つにする (見本は 3 つ): 一番古い会話を写して名前と session を替えた 5 つを後ろに足す
+def more_hist(route, note=False): # 会話を 8 つにする (見本は 3 つ): 一番古い会話を写して名前と session を替えた 5 つを後ろに足す。note = 畳んだ『▼ Bot の知らせ』の行も出す
     try: r = route.fetch(); items = r.json()
     except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
     old = items[-1]
     items += [{**old, "session": f"{n}{n}{n}{n}{n}{n}{n}{n}"[:8] + "-x", "repo": f"more{i}", "cwd": f"/tmp/rmv-fixture/more{i}", "root": f"/tmp/rmv-fixture/more{i}", "name": old["name"]} for i, n in enumerate("dehij")]
+    if note: items.append({"name": "botitem-u0.k.md", "session": "botitem-u0", "bot": "Manager", "repo": "Manager", "head": "見本の知らせ", "ts": "2026-11-13T03:00:00+09:00", "live": False, "terminal": False, "agent": None, "perm": None, "asking": None, "notice": {"kind": "done", "seen": True, "session": None}})
     route.fulfill(response=r, body=json.dumps(items))
 def with_notes(route): # Bot の知らせを 20 件足す (判断待ち 4 件・完了 16 件)
     try: r = route.fetch(); items = r.json()
@@ -168,7 +169,7 @@ def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None, more
     pg.route(re.compile(r"/now\?"), lambda r: r.fulfill(status=200, body=json.dumps({"model": "fable[1m]", "effort": "medium", "ctx": {"used": 271000, "limit": 1000000}}), content_type="application/json"))
     pg.route(re.compile(r"/media\?"), lambda r: r.fulfill(status=200, body=json.dumps([{"p": "/tmp/rmv-fixture/shot.png", "t": 1}] * media), content_type="application/json"))
     if dead: pg.route(re.compile(r"/history$"), live_ok)
-    if more: pg.route(re.compile(r"/history$"), more_hist)
+    if more: pg.route(re.compile(r"/history$"), lambda r: more_hist(r, more == "note"))
     if notes: pg.route(re.compile(r"/history$"), with_notes)
     if start: pg.goto(start)  # 戻る操作の試験: rmv の前のページ
     pg.goto(base)
@@ -485,6 +486,32 @@ with sync_playwright() as p:
             check(f"{w}×420 で入力欄に焦点: 返事は 380px 以上見える (左は縦いっぱい)", g["reply"] >= 380, g)
             check(f"{w}×420 で入力欄に焦点: 右の列は 送り先 1 行・定型キー・入力欄 (60px 以上)・送信", g["to"] and g["keys"] >= 5 and g["chips"] is None and (g["h"] or 0) >= 60 and g["send"], g)
             if w == 820: pg.evaluate("T.toTop('#reply table[data-ptbl]')"); pg.wait_for_timeout(150); shot(pg, "3c-open-keyboard")
+        pg.context.close()
+    # ---- 段 3c: 2 列の右パネルを詰めて、横向きでも送信先リストを 3 行見せる (2026-12-11 user、rmv-hj7)。会話 8 つ・畳んだ Bot の知らせ 1 行。横向きでは画像の一覧に押されて送信先リストが 0 になっていた
+    COL = """(() => { const c = document.querySelector('#cchips'), b = c.getBoundingClientRect(), rows = [...c.querySelectorAll('.chip')].map((e) => e.getBoundingClientRect()), bar = [...document.querySelectorAll('#cbar > :is(.cpick, #cattach, #csend)')].map((e) => e.getBoundingClientRect()).sort((x, y) => x.left - y.left);
+      return { n: rows.length, full: rows.filter((r) => r.height && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5).length, list: b.height, media: T.r('#cmedia')?.h ?? 0, send: T.inView('#csend'), sendB: T.r('#csend')?.b, note: !!T.r('#tstat [data-more]'), room: T.selRoom(), small: T.small(), over: document.documentElement.scrollWidth - innerWidth,
+        bar: bar.length === 4 && bar.every((r, i) => Math.abs(r.top - bar[0].top) <= 1 && (!i || r.left >= bar[i - 1].right)) && bar[3].right <= T.r('#chat').r, q: [...new Set([...document.querySelectorAll('#cact .q')].map((e) => Math.round(e.getBoundingClientRect().height)))] }; })()"""
+    TEXT = "(v) => { const t = document.querySelector('#ctext'); t.value = v; const r = [t.clientHeight, t.scrollHeight]; t.value = ''; return r; }"
+    full = {}
+    for (w, h, media) in ((1090, 670, 8), (1090, 670, 0), (800, 910, 1), (720, 860, 1), (1090, 500, 8)):
+        pg = page(b, w, h, more="note", media=media); at = f"{w}×{h} 画像 {media} 枚: "
+        if media: pg.wait_for_function("document.querySelector('#cmedia').children.length", timeout=10000)
+        else: pg.wait_for_timeout(600)
+        g = pg.evaluate(COL); full[w, h, media] = g["full"]; shot(pg, f"3e-{w}x{h}-{media}")
+        check(at + "送信は画面の中。モデル・エフォート・📎・送信は 1 行に並び、名前は切れず、横にはみ出さない", g["send"] and g["bar"] and min(g["room"]) >= 20 and g["over"] <= 0 and g["note"], g)
+        check(at + "定型キーは高さ 36px で、ほかの押せる物は 44px 以上", g["q"] == [36] and not g["small"], g)
+        two, three = pg.evaluate(TEXT, "1\n2"), pg.evaluate(TEXT, "1\n2\n3")
+        check(at + "入力欄は 2 行が丸ごと見え、3 行目からは同じ高さのまま中で送る", two[1] <= two[0] and three[1] > three[0] == two[0], (two, three))
+        if (w, h, media) == (1090, 670, 8):
+            check(at + "送信先リストの会話が 3 行丸ごと見え、画像の一覧も残る", g["n"] == 8 and g["full"] == 3 and g["media"] >= 60, g)
+            for _ in range(2): tap(pg, "#cchips .chip >> nth=1")  # 送り先にして、もう一度押すと依頼文の全文が開く
+            q = pg.evaluate("[...document.querySelectorAll('#cchips .chip')].map((e) => [e.clientHeight, e.scrollHeight, !!e.querySelector('.task')])")
+            check(at + "行を押して依頼文の全文を開いても、行の高さが中身に足りて字が重ならない", any(r[2] for r in q) and all(r[1] <= r[0] for r in q), q)
+            pg.locator("#cchips").hover(); pg.mouse.wheel(0, 5000); pg.wait_for_timeout(300); q = pg.evaluate("[T.r('#cchips .chip:last-child').b, T.r('#cchips').b]")
+            check(at + "残りの会話は送信先リストの中で送ると最後まで見える", q[0] <= q[1] + 0.5, q)
+        elif not media: check(at + "画像の一覧が無い分だけ、会話の行が多く見える", g["full"] > full[1090, 670, 8] and g["full"] >= 4 and not g["media"], (full, g))
+        elif w < 900: check(at + "会話の行は全部見える", g["full"] == g["n"] == 8, g)
+        else: check(at + "3 行ぶん取れない低さでは、画像の一覧に続いて送信先リストが縮む (1 行は見える)", 1 <= g["full"] < 3 and g["media"] < 1, g)
         pg.context.close()
     # 追加: Waterfox は閉じた Fold を幅 624 で描く (画面の倍率を 2 で扱う、2026-11-14 実測)。600 の境目では 2 列になっていた
     pg = page(b, 624, 816)
