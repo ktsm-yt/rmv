@@ -47,14 +47,15 @@ def main():
             return
         now = datetime.now().astimezone()
         name = f"{now.strftime('%Y%m%dT%H%M%S%f')}-{sid}-{uuid4().hex}.md"
-        meta = json.dumps({"cwd": data.get("cwd") or "", "session_id": sid, "ts": now.isoformat(timespec="seconds"), "name": name,
-                           "terminal": None, "herdr_pane": None, "herdr_socket": None, "herdr_label": None, "herdr_tab": None,
-                           "agent_kind": "codex"}, ensure_ascii=False)
+        meta = {"cwd": data.get("cwd") or "", "session_id": sid, "ts": now.isoformat(timespec="seconds"), "name": name,
+                "terminal": None, "herdr_pane": None, "herdr_socket": None, "herdr_label": None, "herdr_tab": None,
+                "agent_kind": "codex"}
         os.makedirs(base.HIST, exist_ok=True)
         # /history は .md を列挙するので、公開前に送り先のメタデータを用意する。
-        base.write(os.path.join(base.HIST, name[:-3] + ".json"), meta)
+        base.write(os.path.join(base.HIST, name[:-3] + ".json"), json.dumps(meta, ensure_ascii=False))
         base.write(os.path.join(base.HIST, name), text)
         base.prune()
+        base.event("reply", now, sid, meta, record=name, prompt=None, title=None, sub=None)
     except Exception:
         pass  # hook の失敗で会話を止めない
 
