@@ -223,8 +223,3 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 - split + chat-closed は利用者の操作では作れない。作るのは試験が隠れた ▼ (#ctoggle) を JS で押した時だけ (orca-notice の 2 列、ui-mode.test.ts の『#chead (送信欄の 1 行目)』)。mode.js で禁じると 2 つの試験の確かめ方も変わり、利用者に得が無いのでそのまま
 - to-open は split の時に付かないので、`html.mob.split body:not(.to-open) #cchips` (609) は常に当たる。`:not(.to-open)` は 1 列の `display: none` の規則より詳細度を上げるためにある (ui/mobile.css に注釈)
 - mobile-dock の 472 は kbd を読むが判定に使わない
-
-## 付記: 文書とコードの食い違い
-
-- docs/dev-notes.md の スマホ の項は `MOB_SPLIT_MIN` を 600 と書くが、コードは 720 (649)
-- docs/config.md『スマホなど別の端末から開く』は 2 列になる幅を 600px 以上と書くが、コードは 720

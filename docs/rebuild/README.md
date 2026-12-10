@@ -31,7 +31,7 @@ flowchart LR
 |---|---|---|
 | [rules.md](rules.md) | 規則の一覧 181 個 (1 規則 1 行) と fix の commit 120 件の仕分け | 日付つきの事故の注釈 109 行・試験 41 本を全部どれかの規則に結んだ。試験の無い規則 22。fix の 44% (53 件) が画面の層 |
 | [screen-modes.md](screen-modes.md) | 画面の型 (html / body の状態 class 19 個) と組み合わせ | 幅の型は 6 通り。型を決める所が 6 か所以上に散る。試験が見ていない組み合わせがある |
-| [external-surface.md](external-surface.md) | 外から使われている面 (HTTP の受け口 29・state/ のファイル・hook の配線・利用者に約束した設定) | 外の相手が state/ のファイルを直に読む。起動し直しの見張りは直下の `*.ts` しか見ない |
+| [external-surface.md](external-surface.md) | 外から使われている面 (HTTP の受け口・state/ のファイル・hook の配線・利用者に約束した設定) | 外の相手が state/ のファイルを直に読む。起動し直しの見張りは直下の `*.ts` しか見ない |
 | [contracts.md](contracts.md) | 土台の型 3 枚の下書き (出来事 / 一覧の行 / つなぎ役の口) | 一覧の行の項目 32。会話の鍵 (sessionKey) を通らない行が 5 種。つなぎ役の 54 の名前のうち、4 つの口に入らない物が 27 |
 | [estimate.md](estimate.md) | 段 1〜3 の大きさと順の推奨 | 3 段で 12〜24 時間・トークン 2.6 億〜6.1 億 (読み直し込み)・PR 7〜8 本。段 1 を先に推す |
 
@@ -76,12 +76,11 @@ flowchart LR
 |---|---|---|
 | docs/dev-notes.md の `/paste` | png / jpeg / gif、20 MB まで | mp4・mov・webm・pdf も受け、120 MB まで (server.ts `PASTE_EXT`・`PASTE_MAX`) |
 | docs/dev-notes.md の `/open` | 既定のアプリで開く拡張子に .csv .md | 書類 5 種と NUL の無いテキスト全部 (server.ts `DEFAULT_APP_EXT`・`EXEC_EXT`・`open`) |
-| docs/dev-notes.md・docs/config.md の 2 列の幅 | 600px 以上 | 720 (ui/mode.js `MOB_SPLIT_MIN`) |
 | docs/dev-notes.md の hook の配線 | `settings.local.example.json` を写す | そのファイルは repo に無い |
 | docs/dev-notes.md の `latest.json` の項目 | 4 項目 | 返事の記録と同じ項目を全部書く |
 | hooks/stop-to-fragment.py の冒頭の説明 | Orca の外の Claude も記録する書き方 | Orca と herdr の外の Claude の返事は記録しない |
 
-ほかの食い違いは各文書の『気づき』の節にある (rules.md K-01〜K-06、screen-modes.md 付記、external-surface.md 5 節)。
+ほかの食い違いは各文書の『気づき』の節にある (rules.md K-01〜K-06、external-surface.md 5 節)。
 
 ## 決めてほしい事
 
