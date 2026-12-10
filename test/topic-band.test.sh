@@ -146,7 +146,10 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             where = lambda: [band() is not None, line() is not None]
             ask = lambda: pg.evaluate("() => { const a = document.getElementById('ask'); return a.hidden ? null : [a.querySelector('summary').textContent, a.lastChild.textContent, getComputedStyle(a).opacity] }")
             stamp = lambda: pg.inner_text("#stamp")
-            blank = lambda q: (lambda x: q.fulfill(response=x, json=[{**e, "topic": ""} for e in x.json()]))(q.fetch())  # 同じ返事の『話題なし』
+            def blank(q):  # 同じ返事の『話題なし』
+                try: x = q.fetch(); es = x.json()
+                except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
+                q.fulfill(response=x, json=[{**e, "topic": ""} for e in es])
             for label, w, h, mob in (("pc1280", 1280, 800, 0), ("pc820", 820, 800, 0), ("pc360", 360, 800, 0), ("sp360", 360, 780, 1), ("sp555", 555, 900, 1), ("sp624", 624, 1000, 1), ("fold820", 820, 900, 1)):
                 pg = page(w, h, mob)
                 pg.route(f"{B}/history", blank); go("note2"); f0, l0, h0 = fixed(), low(), stamp()

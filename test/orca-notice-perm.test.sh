@@ -166,7 +166,8 @@ else: ok({"terminals": f["terminals"]})
             c.close(); (state / "perm/term_b.json").unlink()
             # Orca の作業役の許可待ち (perm.orca、item 263): 『許可』ボタンを出さず『Bot許可』の札と作業フォルダの名前を出す。y を押しても /approve は飛ばない。印は /history の応答に足して作る
             def orca_hist(r):
-                res = r.fetch(); rows = res.json()
+                try: res = r.fetch(); rows = res.json()
+                except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
                 for e in rows:
                     if e.get("perm") and e["session"] == "term_b": e["perm"].update(orca=True, worker="lookdown")
                     if e["session"] == "term_b" and "can" in e: e["can"]["send"] = False # サーバーは作業役 (structworker_) の行の can.send を false にする

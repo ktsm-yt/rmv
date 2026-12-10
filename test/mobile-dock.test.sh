@@ -143,11 +143,14 @@ window.T = {
 };
 """
 def live_ok(route): # 生死を判定できた時の一覧: gamma を終了扱いにする (『終了したものも表示』を出す)
-    r = route.fetch(); items = r.json()
+    try: r = route.fetch(); items = r.json()
+    except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
     for e in items: e["live"] = e["repo"] != "gamma"
     route.fulfill(response=r, headers={**r.headers, "x-rmv-live": "ok"}, body=json.dumps(items))
 def more_hist(route): # 会話を 8 つにする (見本は 3 つ): 一番古い会話を写して名前と session を替えた 5 つを後ろに足す
-    r = route.fetch(); items = r.json(); old = items[-1]
+    try: r = route.fetch(); items = r.json()
+    except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
+    old = items[-1]
     items += [{**old, "session": f"{n}{n}{n}{n}{n}{n}{n}{n}"[:8] + "-x", "repo": f"more{i}", "cwd": f"/tmp/rmv-fixture/more{i}", "root": f"/tmp/rmv-fixture/more{i}", "name": old["name"]} for i, n in enumerate("dehij")]
     route.fulfill(response=r, body=json.dumps(items))
 def with_notes(route): # Bot の知らせを 20 件足す (判断待ち 4 件・完了 16 件)

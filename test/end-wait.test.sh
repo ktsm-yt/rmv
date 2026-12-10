@@ -70,7 +70,9 @@ BG = {"askbg", "work"} # 裏で shell (見張り) が走っている会話
 SHOWN = ["ask", "askbg", "work", "worknobg", "ok"]
 def history(bg): # 画面に出す 5 つを『稼働中・入力待ち』にし、bg の会話に裏の shell を付ける。締め (end) はサーバーの値のまま
     def f(route):
-        r = route.fetch(); items = [e for e in r.json() if e.get("sid") in SHOWN]
+        try: r = route.fetch(); items = r.json()
+        except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
+        items = [e for e in items if e.get("sid") in SHOWN]
         for e in items:
             e.update(live=True, status="idle", bg=[{"type": "shell", "status": "running", "description": "orca-inbox-wait.sh"}] if e["sid"] in bg else None)
             e.pop("title", None); e.pop("lastOutputAt", None)
