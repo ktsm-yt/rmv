@@ -191,6 +191,7 @@
   html.narrow #chead:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); border-radius: 6px; } /* 行全体が押せることを見せる */
   html.narrow #chead:hover #ctoggle { color: var(--fg); }
   html.narrow body.chat-closed #chead > #cto { display: block; }
+  html:not(.wide, .narrow) body.chat-closed #chead { min-height: 24px; } /* 幅 700〜899px: 畳むとパネル展開トグルのほかが消えて行の高さが 0 になり、トグルを押せなかった。24px で、開いた時とトグルの縦の真ん中がそろう */
   :where(html.wide) {
     body { grid-template-columns: minmax(0, 1fr) 300px 200px; }
     body.proj-closed { grid-template-columns: minmax(0, 1fr) 300px 32px; }

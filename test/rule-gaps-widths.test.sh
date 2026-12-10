@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # docs/rebuild/rules.md で試験が無かった画面の規則のうち、幅で変わる物 (rmv-e0g。どれを足すかは Manager 2026-12-05 が決めた)。
 #   R-078 開閉の印: 広い幅の右の列は ▶ で畳む / ◀ で戻す、上の帯 (900px 未満) は ▲ で畳む / ▼ で開く
+#   R-078 幅 700〜899px でも、畳んだパネル展開トグルをマウスで押して右パネルを開き直せる (rmv-6jd)
 #   R-082 赤ペン欄の 📎 (#fattach) は細い幅 (700px 未満) とスマホだけ。広い PC と中の幅には出さない
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。
 # 実行: bash test/rule-gaps-widths.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<写し> で別の版に当てられる (壊した写しで赤を見る用)
@@ -51,6 +52,15 @@ with sync_playwright() as p:
             pg.evaluate("document.getElementById('ctoggle').click()"); pg.wait_for_timeout(300); seq.append(pg.evaluate(MARK))
         where = "右の列" if w >= 900 else "上の帯"
         check(f"R-078: {w}px ({where}) の開閉の印は 開 {want[0]} → 畳む {want[1]} → 開 {want[2]}", seq == want, seq)
+        c.close()
+    for w in (899, 800, 720, 700):  # 押せるかを見るので、DOM の click でなく本物の click で畳んで開く
+        c, pg = page(b, w)
+        seq = []
+        for _ in range(2):
+            try: pg.locator("#ctoggle").click(timeout=2000)
+            except Exception as e: seq.append(next((l.strip() for l in str(e).splitlines() if l.strip().startswith("- element")), str(e).splitlines()[0]))
+            pg.wait_for_timeout(300); seq.append("畳" if pg.evaluate("document.body.classList.contains('chat-closed')") else "開")
+        check(f"R-078: {w}px でパネル展開トグルをマウスで押すと右パネルを畳み、もう一度押すと開く", seq == ["畳", "開"], seq)
         c.close()
     got = {}
     for w, mobile in [(1700, False), (800, False), (650, False), (360, True)]:
