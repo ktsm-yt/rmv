@@ -348,7 +348,7 @@ def drop_agent_perm(data):
         return
     sid = data.get("session_id")
     handle, pane, sock = terminal_ids(sid)
-    key = session_key(handle, pane, sid, sock)
+    key = session_key(handle, pane, sid, sock, rex_ids(handle, pane, sid, data.get("transcript_path"))[0])
     if not key:
         return
     path = os.path.join(STATE, "perm", key + ".json")
