@@ -369,7 +369,7 @@ else: ok({"terminals": f["terminals"]})
             # 下の一覧の並び (item 355): 生きている会話 3・判断待ち 1・ほか 27 件。PC は 許可待ち → 会話の行 → 判断待ち → 畳んだ行。スマホは会話の行を出さず、許可待ち → 知らせ のまま
             scene(); fix["terminals"].append({"handle": "term_c", "connected": True, "writable": True, "title": "✳ claude"}); say(400, "eeeeeeee", "sample-docs", "1\\. 3 つ目の会話の返事です。", "term_c")
             for k in range(31, 57): reply(690 + k, CHAT(k), f"返事 {k}"); item(k, "done", 700 + k, CHAT(k), title=f"sample: 並びの {k} 番目の件")
-            ROWS = """[...document.querySelectorAll('#tstat .trow')].map((e) => [e.matches('.bot-perm') ? 'Bot の許可' : e.matches('.perm') ? '許可' : e.dataset.s ? '会話' : e.dataset.more ? e.textContent : e.textContent.includes('判断待ち') ? '判断待ち' : '完了', Math.round(e.getBoundingClientRect().top)])"""
+            ROWS = """[...document.querySelectorAll('#tstat .trow:not(.lmore)')].map((e) => [e.matches('.bot-perm') ? 'Bot の許可' : e.matches('.perm') ? '許可' : e.dataset.s ? '会話' : e.dataset.more ? e.textContent : e.textContent.includes('判断待ち') ? '判断待ち' : '完了', Math.round(e.getBoundingClientRect().top)])"""
             perms = False
             def add_perms(r): # 端末 (term_b) と Bot の許可待ちを 1 つずつ、/history の応答に足す
                 res = r.fetch(); rs = res.json(); p = {"id": "p355", "tool": "Bash", "detail": "見本", "ts": dt.datetime.now().astimezone().isoformat(timespec="seconds")}
@@ -383,7 +383,7 @@ else: ok({"terminals": f["terminals"]})
                 return False, r
             MORE = "▼ Bot の知らせ 27 件"
             for w, h, mob in ((360, 780, True), (820, 900, True), (1280, 800, False)):
-                at = f"並び {w} 幅: "; c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); g = c.new_page(); g.route("**/history", add_perms); perms = mob; g.goto(url)
+                at = f"並び {w} 幅: "; c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); c.add_init_script("localStorage.setItem('rmx.chat.lives', '1')"); g = c.new_page(); g.route("**/history", add_perms); perms = mob; g.goto(url) # 会話の行は開いた形で並びを見る (広い幅の既定は『▼ 会話 N 件』に畳む。畳む動きは chip-cap.test.sh)
                 try:
                     if mob:
                         g.wait_for_selector("#tstat .bot-perm", state="attached", timeout=12000); openp()
