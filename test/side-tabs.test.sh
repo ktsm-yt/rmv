@@ -555,9 +555,34 @@ with sync_playwright() as p:
         unpin_all(); pg.locator(STA).click(); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(1000)
         check("P6 空のサイドの欄の ⌘+Enter は、どの pane にも送らない", sent_p("wS:p1") == a0 and sent_p("wS:p2") == s0 and pg.evaluate(TABS).split("|")[0] == m0, (sent_p("wS:p1") - a0, sent_p("wS:p2") - s0))
     blk("P6", p6)
+    HOLD = "(() => { const f = window.__f = window.fetch; window.__n = 0; window.fetch = (u, o) => String(u).includes('/side/send') ? (window.__n++, new Promise((r) => { window.__rel = r; }).then(() => f(u, o))) : f(u, o); })()"  # /side/send は試験が放すまで止める (時間で待たない)。呼ばれた数も数える
+    def p6b():  # P6 の続き: 札の欄の焦点を body に落とさない (落ちると次の ⌘+Enter が本筋の下書きを送る)。落とさずサイドの欄へ移す (rmv-cmk)
+        def begin(text):  # 本筋に下書きを置き、サイドの行に札を作って字を書く。[本筋のタブの字, 本筋へ送った数, /side/send の数] を返す
+            pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
+            if not pg.evaluate("document.querySelectorAll('#margin .pin').length"): pin(pg, "7", "本筋の下書き")
+            m0 = pg.evaluate(TABS).split("|")[0]; tab(1)
+            row("表 A").click(); pg.wait_for_timeout(200); pg.keyboard.type(text)
+            return [m0, sent_p("wS:p1"), len(sides)]
+        now = lambda: [pg.evaluate(TABS).split("|")[0], sent_p("wS:p1"), len(sides)]
+        gone = lambda: pg.wait_for_function("document.querySelector('#spanel .sp').hidden", timeout=5000)
+        m, a, n = begin("道 1"); pg.keyboard.press("Meta+Enter"); ok = waitlog("」→ 道 1"); gone()
+        act = pg.evaluate(ACT); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(1500)
+        check("P6 札の欄で ⌘+Enter して札が消えた後、焦点はサイドの欄。次の ⌘+Enter は本筋にもサイドにも送らない", m != "メイン" and ok and act == "sta" and now() == [m, a, n + 1], (act, [m, a, n + 1], now()))
+        m, a, n = begin(""); pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+        act, c = pg.evaluate(ACT), chips(); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(1500)
+        check("P6 空の札の欄で Esc して札が外れた後、焦点はサイドの欄。次の ⌘+Enter は本筋にもサイドにも送らない", m != "メイン" and c == [] and act == "sta" and now() == [m, a, n], (act, c, [m, a, n], now()))
+        m, a, n = begin("道 3"); pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+        act, c = pg.evaluate(ACT), chips(); pg.keyboard.press("Meta+Enter"); ok = waitlog("」→ 道 3"); pg.wait_for_timeout(1500)
+        check("P6 字のある札の欄で Esc すると札は残り、焦点はサイドの欄。次の ⌘+Enter は札をサイドへ 1 通送り、本筋には送らない", m != "メイン" and c == [[f"{AT} の返事の 表 A", "", "道 3"]] and act == "sta" and ok and now() == [m, a, n + 1], (act, c, ok, [m, a, n + 1], now()))
+        unpin_all()
+        begin("奪わない"); pg.evaluate(HOLD); pg.keyboard.press("Meta+Enter"); pg.wait_for_function("window.__n === 1", timeout=5000)
+        pg.locator("#ctext").click(); here = "document.activeElement?.id"; act = pg.evaluate(here)
+        pg.evaluate("window.__rel()"); gone(); pg.wait_for_timeout(300)
+        check("P6 送っている間に別の欄へ移した焦点は、札が消えた後もその欄に残る", act == "ctext" and pg.evaluate(here) == "ctext", (act, pg.evaluate(here)))
+        pg.evaluate("window.fetch = window.__f")
+    blk("P6 の続き", p6b)
     def p7():  # P7: 送るのが遅い間に書き換えた札は残り、同じ札を二重に送らない
-        # /side/send は試験が放すまで止める (時間で待たない)。呼ばれた数も数える
-        pg.evaluate("(() => { const f = window.__f = window.fetch; window.__n = 0; window.fetch = (u, o) => String(u).includes('/side/send') ? (window.__n++, new Promise((r) => { window.__rel = r; }).then(() => f(u, o))) : f(u, o); })()")
+        pg.evaluate(HOLD)
         row("表 A").click(); pg.wait_for_timeout(200); pg.keyboard.type("元の字"); CH("B").click(); pg.wait_for_timeout(200)
         n0, s0 = len(sides), log().count("send-text wS:p2 ")
         pg.locator(SB).click(); pg.wait_for_function("window.__n === 1", timeout=5000)
