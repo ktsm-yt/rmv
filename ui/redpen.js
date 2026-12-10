@@ -469,6 +469,7 @@ function sideSay({ say, at }) {
     const r = el.getBoundingClientRect();
     if ([r.top + 1, r.bottom - 1].every((y) => el.contains(document.elementFromPoint((r.left + r.right) / 2, y)))) return; // 画面の外・隠れている・上に貼り付いた帯の下なら次の所
   }
+  if (sideTab && at.length > 1) { mainEl.scrollTop = 0; sideSay({ say, at: [snote] }); } // どこも見えない: 開いたサイドを先頭へ戻して、タブの列の下に出す (💬 を押した行までページを送ったままサイドに入れ替わる幅。メインのタブを見ている間は動かさない)
 }
 // 描き直しの後も 1 行を残す: 待つ間に止めてからタブが替わったら、見える所へ出し直す。ほかの字に書き換わっていたら、その字を控えて出し直す (『送信』のボタンの後は、送れなかった理由が 1 行に替わる)
 function renderSide() {
