@@ -13,12 +13,12 @@ const SEND_KEY = /Mac/.test(navigator.platform) ? "⌘+Enter" : "Ctrl+Enter";
 // 幅は Ctrl + の拡大率で割って測る。@media は html の zoom を見ないので、拡大すると狭いのに 3 列のままだった (2026-10-31 user、Zen のサイドバー)
 // CSS 側は html.wide (>= 900px) / html.xs (< 600px)
 const pageWidth = () => innerWidth / (+document.documentElement.style.zoom || 1);
-// スマホで左に返事・右に送信欄の 2 列にする幅 (html.split)。変えるのはここだけ
+// スマホで左に本文エリア・右に右パネルの 2 列にする幅 (html.split)。変えるのはここだけ
 // Fold 実機 (2026-11-14 adb で実測): 閉じた画面は Soul・Chrome 555 / Waterfox 624 (画面の倍率を 2.25 でなく 2 で扱う)、開いた画面は短い辺でも 821。
 // 600 では Waterfox の閉じた画面が 2 列になっていたので、間の 720 にする
 // ponytail: 端末の表示サイズ設定で倍率が変わると幅も動く。閉じた画面が 720 を超える設定にしたら、端末の画素数 (screen.width × devicePixelRatio) で判定する形に変える
 const MOB_SPLIT_MIN = 720;
-const SIDE_MIN = 360; // 広い幅: 余白 (ズームを掛けた後) がこの幅以上なら余白に重ねる。足りない時は中・狭い幅と同じく返事の場所と入れ替える (html.sswap)
+const SIDE_MIN = 360; // 広い幅: 余白 (ズームを掛けた後) がこの幅以上なら余白に重ねる。足りない時は中・狭い幅と同じく本文エリアと入れ替える (html.sswap)
 
 // c = 今の class ({ 名前: 真偽 })、ev = 起きた事、mobile = スマホの UA。返すのは次の class。DOM も localStorage も読まない
 // 排他は強制しない: 今のコードと同じ出来事の時だけ同じ書き換えをする (幅で毎回決め直すと、狭い幅・2 列の切り替えの時だけ畳む作りが変わる)
@@ -26,50 +26,50 @@ function screenStep(c, ev, mobile) {
   const n = { ...c }, set = (o) => Object.assign(n, o);
   switch (ev.type) {
     case "boot": // 起動時 1 回
-      return set({ mob: mobile, "proj-left": !mobile && ev.side === "left" }); // 列の左右 (⇆)。スマホは帯ごと出さないので、前に覚えた左も使わない
+      return set({ mob: mobile, "proj-left": !mobile && ev.side === "left" }); // 列の左右 (⇆)。スマホはサイドバーごと出さないので、前に覚えた左も使わない
     case "width": { // 幅 (pageWidth) を測った時: 起動時・resize・拡大率の変更
       const split = mobile && ev.w >= MOB_SPLIT_MIN;
       set({ wide: !mobile && ev.w >= 900, xs: mobile || ev.w < 600 }); // スマホは幅が広くても PC の 3 列にしない (並びは html.mob の規則だけで決める)。スマホは 2 列の時も余白を狭い幅と同じに詰める
-      if (split !== c.split) set({ split, "chat-closed": !split, "to-open": false }); // Fold の開閉: 2 列では送信欄を出したまま、1 列に戻ったら下の帯に畳む
+      if (split !== c.split) set({ split, "chat-closed": !split, "to-open": false }); // Fold の開閉: 2 列では右パネルを出したまま、1 列に戻ったらスマホ下部バーに畳む
       return n;
     }
     case "narrow": { // 列の開閉の既定。狭い幅 (< 700px) とスマホは畳む、広い幅は保存した選択 (projR、保存なしは畳む、localStorage が読めない時は開く)。起動時 (force) と狭いかが変わった時だけ
       const narrow = mobile || ev.w < 700;
       return ev.force || narrow !== c.narrow ? set({ narrow, "proj-closed": narrow || (ev.projR !== undefined && ev.projR !== "open") }) : n;
     }
-    case "chat-init": // チャット欄の開閉。スマホは毎回畳んで始める (返事を先に見せる、2026-11-11 user。畳む先は下の帯、2 列の時は出したまま)。PC は覚えた開閉 (既定は開)
+    case "chat-init": // 右パネルの開閉。スマホは毎回畳んで始める (返事を先に見せる、2026-11-11 user。畳む先はスマホ下部バー、2 列の時は出したまま)。PC は覚えた開閉 (既定は開)
       return set({ "chat-closed": mobile ? !c.split : ev.chatOpen === "0" });
-    case "pointer": // ホバー展開: ☰ ＋ ⇆ (#phead) にマウスが乗ったら開き、広がった一覧から出たら閉じる。タッチは対象外 (☰ を押す)
+    case "pointer": // ホバー展開: ハンバーガーメニュー ＋ ⇆ (#phead) にマウスが乗ったら開き、広がったサイドバーから出たら閉じる。タッチは対象外 (ハンバーガーメニューを押す)
       if (ev.mouse && ev.phead) return set({ "proj-peek": true });
       return ev.proj ? n : set({ "proj-peek": false });
     case "pointer-leave": return set({ "proj-peek": false });
     case "vv": // スマホの見えている高さ。kbd = 欄に焦点があり、この幅で見た最大より 120px 以上低い (アドレスバーの出入りは 60px 前後)
       return set({ zoomed: ev.scale > 1.02, kbd: ev.h < ev.maxH - 120 && !!ev.typing });
     case "hidden": return set({ hid: !!ev.hidden }); // 隠れている間は裏で待ちの明滅を止める
-    case "chead": // #chead を押した。toggle = 右端の ▼ (#ctoggle)。狭い幅はバー全体 (#chead) が押せる
-      if (mobile && c["chat-closed"]) return set({ "chat-closed": false, "to-open": true }); // スマホ 1 列の帯: どこを押しても送り先の一覧まで開く
-      if (mobile && !ev.toggle) return c.split ? n : set({ "to-open": !c["to-open"] }); // スマホ: 行 = 送り先の一覧の開閉、畳むのは右端の ▼ (2 列の時は一覧も送信欄も出したまま)
+    case "chead": // #chead を押した。toggle = 右端のパネル展開トグル (#ctoggle)。狭い幅はバー全体 (#chead) が押せる
+      if (mobile && c["chat-closed"]) return set({ "chat-closed": false, "to-open": true }); // スマホ 1 列のスマホ下部バー: どこを押しても送信先リストまで開く
+      if (mobile && !ev.toggle) return c.split ? n : set({ "to-open": !c["to-open"] }); // スマホ: 行 = 送信先リストの開閉、畳むのは右端のパネル展開トグル (2 列の時は送信先リストも右パネルも出したまま)
       if (!c.narrow && !ev.toggle) return n;
       return set({ "chat-closed": !c["chat-closed"], "to-open": false });
-    case "dto": return c.split ? n : set({ "chat-closed": false, "to-open": true }); // 下の帯の送り先: 送り先の一覧まで 1 回で開く (2026-11-13 user)。2 列は一覧が出たままなので何もしない (キーボードで押すと右の列が崩れた)
-    case "pick": return mobile && !ev.same && !c.split ? set({ "chat-closed": true, "to-open": false }) : n; // スマホ 1 列で送り先の一覧から別の会話を選んだ: 送信欄ごと閉じて返事を見せる (rmv-nw4)。同じ行・2 列・PC は何もしない
+    case "dto": return c.split ? n : set({ "chat-closed": false, "to-open": true }); // スマホ下部バーの送り先: 送信先リストまで 1 回で開く (2026-11-13 user)。2 列は送信先リストが出たままなので何もしない (キーボードで押すと右パネルが崩れた)
+    case "pick": return mobile && !ev.same && !c.split ? set({ "chat-closed": true, "to-open": false }) : n; // スマホ 1 列で送信先リストから別の会話を選んだ: 右パネルごと閉じて返事を見せる (rmv-nw4)。同じ行・2 列・PC は何もしない
     case "plist-row": return set({ ...(c.narrow && { "proj-closed": true }), "proj-peek": false }); // 重ねた列を閉じて返事を見せる
-    case "ptoggle": return set({ "proj-peek": false, "proj-closed": !c["proj-closed"] }); // ホバーで開いた分は ☰ で閉じる
+    case "ptoggle": return set({ "proj-peek": false, "proj-closed": !c["proj-closed"] }); // ホバーで開いた分はハンバーガーメニューで閉じる
     case "pside": return mobile ? n : set({ "proj-left": !c["proj-left"] }); // スマホは列の左右を持たない (起動時と同じ。#phead も出さない)
-    case "outside": return mobile ? set({ "proj-closed": true }) : n; // スマホ: 重ねた一覧は外を押すと閉じる
+    case "outside": return mobile ? set({ "proj-closed": true }) : n; // スマホ: 重ねたサイドバーは外を押すと閉じる
     case "newbtn": return mobile ? set({ "proj-closed": true }) : n;
     case "new-open": return set({ "new-open": true });
     case "new-close": return set({ "new-open": false });
     case "new-pick": return set({ "proj-peek": false });
     case "back-proj": return set({ "proj-closed": true }); // スマホの戻る: 開いた列を閉じる
-    case "back-chat": return set({ "chat-closed": true, "to-open": false }); // スマホの戻る: 1 列の送信欄を畳む
-    case "side": // サイドのタブ: w = 広い幅で余白に重ねた時の #side の幅 (main の幅から計算、拡大率で割った値)、tab = 見ているタブ (0 = メイン)。タブの列 (#side.on) はいつも出す
-      // 広い幅で余白 360 以上は余白に重ねる。足りない時 (sswap) と中・狭い幅・スマホは返事の場所と入れ替える。w は #side を測らない (入れ替えると #side が広がり、境目で行き来するため、item 257)
+    case "back-chat": return set({ "chat-closed": true, "to-open": false }); // スマホの戻る: 1 列の右パネルを畳む
+    case "side": // サイドチャットタブ: w = 広い幅で余白に重ねた時の #side の幅 (main の幅から計算、拡大率で割った値)、tab = 見ているサイドチャットタブ (0 = メイン)。サイドチャットタブ (#side.on) はいつも出す
+      // 広い幅で余白 360 以上は余白に重ねる。足りない時 (sswap) と中・狭い幅・スマホは本文エリアと入れ替える。w は #side を測らない (入れ替えると #side が広がり、境目で行き来するため、item 257)
       return set({ "side-open": ev.tab > 0, sideOn: true, sswap: !!c.wide && ev.w < SIDE_MIN });
-    case "margin": return set({ "rp-margin": c.wide && ev.pins > 0 && !ev.fallback }); // 広い幅でピンがあり、余白に置けなかった物 (fallback) が 0 (効く CSS は広い幅だけ。スマホ 1 列の段の下のピンでは付けない)。欄を出さないピンだけの時も、下の欄は 1 行に畳む
-    case "tray": // スマホの赤ペン欄: shown = ピンがある、penFold = 畳んでいる (帯に『赤N』)。帯の送信 (dsend) は 1 列の畳んだ間だけ
+    case "margin": return set({ "rp-margin": c.wide && ev.pins > 0 && !ev.fallback }); // 広い幅で行メモがあり、余白に置けなかった物 (fallback) が 0 (効く CSS は広い幅だけ。スマホ 1 列の段の下の行メモでは付けない)。赤メモを出さない行メモだけの時も、下のまとめ送信枠は 1 行に畳む
+    case "tray": // スマホのまとめ送信枠: shown = 行メモがある、penFold = 畳んでいる (スマホ下部バーに『赤N』)。スマホ下部バーの送信 (dsend) は 1 列の畳んだ間だけ
       return set({ pen: ev.shown && !ev.penFold, dsend: ev.shown && ev.penFold && !c.split });
-    case "pin-open": return ev.penFold ? set({ "chat-closed": true, "to-open": false }) : n; // ピンを付けた: 送信欄を開いていたら畳んで帯に戻す
+    case "pin-open": return ev.penFold ? set({ "chat-closed": true, "to-open": false }) : n; // 行メモを付けた: 右パネルを開いていたら畳んでスマホ下部バーに戻す
   }
   throw new Error(`rmvScreen: 知らない出来事 ${ev.type}`);
 }
@@ -84,7 +84,7 @@ function rmvScreen(ev) {
   const n = screenStep(c, ev, isMobileUA);
   for (const k of HTML_CLASSES) if (n[k] !== c[k]) h.toggle(k, n[k]);
   for (const k of BODY_CLASSES) if (n[k] !== c[k]) b.toggle(k, n[k]);
-  // 覚えるのは PC の操作だけ: 列の開閉は狭い幅では覚えず (毎回畳んで始める)、送信欄の開閉はスマホでは覚えない
+  // 覚えるのは PC の操作だけ: 列の開閉は狭い幅では覚えず (毎回畳んで始める)、右パネルの開閉はスマホでは覚えない
   if (ev.type === "ptoggle" && !c.narrow) saveKey("rmx.projR", n["proj-closed"] ? "closed" : "open");
   if (ev.type === "pside" && !isMobileUA) saveKey("rmx.side", n["proj-left"] ? "left" : "right");
   if (ev.type === "chead" && !isMobileUA && n["chat-closed"] !== c["chat-closed"]) saveKey("rmx.chat.open", n["chat-closed"] ? "0" : "1");
@@ -97,7 +97,7 @@ function applyWidth(force) {
   rmvScreen({ type: "width", w });
   if (split !== h.contains("split")) {
     if (navReady) placeNav();
-    document.dispatchEvent(new Event("rmx-split")); // 赤ペンの欄の置き場も替える (2 列は右の列の赤ペン欄、1 列は段の下)
+    document.dispatchEvent(new Event("rmx-split")); // 行メモの置き場も替える (2 列は右パネルのまとめ送信枠、1 列は段の下)
   }
   rmvScreen({ type: "narrow", w, force, projR: loadKey("rmx.projR") });
   if (wide !== h.contains("wide")) document.dispatchEvent(new Event("rmx-wide"));
@@ -135,9 +135,9 @@ function rmvBoot() {
   try { setPageZoom(+localStorage.getItem("rmx.zoom") || 1); } catch {}
   // スマホ: 高さを実際に見えている範囲 (キーボードと下に置いたアドレスバーを除く) に合わせる。100dvh だけでは下のアドレスバーと赤ペンの送信が重なった
   if (isMobileUA && window.visualViewport) {
-    // キーボードが出て高さが縮んだ後、書いている欄 (赤ペンのひとこと・送信欄) が下の欄の中で隠れていたら見える所へ送る (2026-11-13 user)
+    // キーボードが出て高さが縮んだ後、書いている欄 (赤メモ・パネル入力欄) が右パネルの中で隠れていたら見える所へ送る (2026-11-13 user)
     // 焦点 (:focus) だけで並びを変えると、送信や 📎 を押す指で焦点が外れた瞬間に並びが動く。高さで見れば、戻るボタンでキーボードだけ閉じた時にも元に戻る。焦点の出入りだけでは測り直さない
-    // ピンチで拡大すると vv.height は倍率の分だけ縮む。そのまま使うと画面の高さが縮み、下の帯が画面の途中に浮いた (2026-11-15 user)。
+    // ピンチで拡大すると vv.height は倍率の分だけ縮む。そのまま使うと画面の高さが縮み、スマホ下部バーが画面の途中に浮いた (2026-11-15 user)。
     // 拡大分 (vv.scale) を掛け戻し、キーボードとアドレスバーの分だけを拾う。幅は拡大で動かない innerWidth で見る
     let maxH = 0, lastW = 0;
     const fit = () => {
@@ -147,7 +147,7 @@ function rmvBoot() {
       maxH = Math.max(maxH, h);
       rmvScreen({ type: "vv", scale: vv.scale, h, maxH, typing: !!document.activeElement?.matches?.("textarea, input") });
       document.documentElement.style.setProperty("--vvh", `${h}px`);
-      requestAnimationFrame(() => { const a = document.activeElement; a?.closest?.("#reply .pin")?.scrollIntoView({ block: "nearest" }); /* 段の下のひとこと欄は 1 行ごと見える所まで返事を寄せる。nearest なので刺した段は欄の上に残り、両方入らない時は欄を優先 */ if (a?.matches?.("textarea, input") && a.closest("#chat")) { a.closest("#tray")?.querySelector(".row")?.scrollIntoView({ block: "nearest" }); a.scrollIntoView({ block: "nearest" }); } }); // 赤ペン欄は欄の下の『コピー / 送信』も見せる (欄だけ送るとボタンがキーボードの裏に残った、2026-11-13 user)。狭くて両方入らない時は書いている欄を優先
+      requestAnimationFrame(() => { const a = document.activeElement; a?.closest?.("#reply .pin")?.scrollIntoView({ block: "nearest" }); /* 段の下の行メモは 1 行ごと見える所まで本文エリアを寄せる。nearest なので刺した段は行メモの上に残り、両方入らない時は行メモを優先 */ if (a?.matches?.("textarea, input") && a.closest("#chat")) { a.closest("#tray")?.querySelector(".row")?.scrollIntoView({ block: "nearest" }); a.scrollIntoView({ block: "nearest" }); } }); // まとめ送信枠は欄の下の『コピー / 送信』も見せる (欄だけ送るとボタンがキーボードの裏に残った、2026-11-13 user)。狭くて両方入らない時は書いている欄を優先
     };
     visualViewport.addEventListener("resize", fit);
     fit();

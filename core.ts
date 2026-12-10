@@ -44,7 +44,7 @@ export const paneKey = (pane: string) => pane.replace(/:/g, "-").replace(/[^A-Za
 // 返事の締め「終了: OK / NG (…)」(Low-Load 出力スタイル)。入力待ちを『閉じてよい』『返事が要る』『作業待ち』に分けるのに使う。末尾 300 字の最後の 1 つを見る (本文中の引用より締めを正にする)
 // NG は括弧の中の語で分ける。work (作業待ち) = 裏や外の作業が終わるのを待つだけで、人の番ではない。そう言い切れる語 (END_WORK) があり、人の番の語 (END_ASK) が無い時だけ。
 // 括弧が作業待ちでも、締めの手前に『**決めること**』『**残タスク**』の段 (行頭の見出し) があれば人の番 (直近の作業待ち 132 件のうち 10 件がこの形だった)。
-// どちらにも当たらない NG は ng (返事が要る) のまま: 決めることを静かな印で出す方が、作業待ちを目立つ印で出すより困る (2026-11-26 user: 決めること待ちとただの作業待ちが同じに見える)
+// どちらにも当たらない NG は ng (返事が要る) のまま: 決めることを静かな状態アイコンで出す方が、作業待ちを目立つ状態アイコンで出すより困る (2026-11-26 user: 決めること待ちとただの作業待ちが同じに見える)
 // 括弧の頭が決まった 2 語 (直後が『: 』か閉じ括弧) なら、括弧の中はその語だけで決める: 返事待ち = ng / 結果待ち = work (後ろの文の語は見ない)。結果待ちでも決めることの段があれば ng のまま。
 // 頭の語の無い締め (古い会話・締めの型を検めない AI) は上の語の一覧で読む (2026-12-01 user: 語を足すより型を決めて検める。Low-Load の出力スタイルと締めの検めが同じ 2 語を使う)
 const END_ASK = /決めること|残タスク|判断待ち|返事待ち|回答待ち|OK 待ち|確認待ち/, END_ASK_HEAD = /^ {0,3}\*\*(決めること|残タスク)\*\*/m, END_WORK = /稼働中|完了報告待ち|結果待ち|実装中|作業中|確認中|直し中|実行中/, END_TYPED = /^\s*\((返事待ち|結果待ち)(?:: |\))/;
@@ -102,7 +102,7 @@ export const NAME = /^[\w.-]+\.md$/; // [\w.-] のみ: "/" を含まないので
 // name (… .md) の meta。asking-<session>.md (返事ゼロの仮 entry) は history に meta が無いので state/prompt の記録 (terminal・herdr_pane・cwd 付き) を使う
 export const metaOf = (name: string) => Bun.file(name.startsWith("asking-") ? `${PROMPT}/${name.slice(7, -3)}.json` : `${HIST}/${name.slice(0, -3)}.json`).json().catch(() => null);
 export const TEXT = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
-// herdr の pane 名 (hook が記録した herdr_label)。無い・空は null。/sessions と、viewer の札・帯 (/history の label) が使う
+// herdr の pane 名 (hook が記録した herdr_label)。無い・空は null。/sessions と、viewer の会話チップ・ヘッダートップ (/history の label) が使う
 export function labelOf(meta: { herdr_label?: unknown } | null | undefined): string | null {
   return typeof meta?.herdr_label === "string" && meta.herdr_label ? meta.herdr_label : null;
 }
@@ -168,7 +168,7 @@ export type SendTarget = { meta: Record<string, unknown>; pane: string | null; s
 export const EXT_SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/; // Claude Code の session_id (小文字の UUID)
 // Orca の作業役 (orchestration worker-start の端末、handle が structworker_)。orca terminal list に載らず、orca terminal send が届くかも確かめていない。
 // 行の perm に orca: true と worker (作業フォルダの名前) を付け、/approve は何も打たずに断る (item 263)。
-// Orca の知らせが読めた時は approval (札の ID と中身、または答えた印) も付け、画面は /approve-worker で通す (item 281)
+// Orca の知らせが読めた時は approval (Bot許可ボタンの ID と中身、または答えた印) も付け、画面は /approve-worker で通す (item 281)
 export const isWorkerHandle = (h: unknown): h is string => typeof h === "string" && h.startsWith("structworker_");
 // Rex の許可待ちのうち、許可待ちとして出さない物 (質問と計画の承認): 選択肢の 1 が『許可』でない。計画の承認は pid の記録も "permission prompt" なので tool の名前で外す
 export const REX_ANSWERS = new Set(["AskUserQuestion", "ExitPlanMode"]);

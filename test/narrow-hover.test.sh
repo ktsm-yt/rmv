@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 狭い幅 (サイドパネル) と幅の広いパネル (Zen のサイドバー) では右端の細帯を横切っても一覧が開かず、上の ☰ ＋ に乗った時だけ開くことの再現テスト (2026-10-25 user)。
+# 狭い幅 (サイドパネル) と幅の広いパネル (Zen のサイドバー) では右端の畳んだサイドバーを横切ってもサイドバーが開かず、上のハンバーガーメニュー ＋ に乗った時だけ開くことの再現テスト (2026-10-25 user)。
 # 広い幅も同じ (2026-11-10 右端に移した時に揃えた)。本物の state は触らない (RMV_STATE_DIR を一時領域へ)。
 # 実行: bash rmv/test/narrow-hover.test.sh   (bun / uv / playwright の chromium が要る)
 #   RMV_DIR=<dir> で index.html の置き場を差し替えられる (旧 index.html に当てると FAIL = negative control)

@@ -17,7 +17,7 @@ export type Answers = {
   gone: Set<string>; // socket の消えた名前付き herdr session
   rex: Map<string, boolean>; // block → 生きているか
   workers: ReadonlySet<string>; // Orca の作業役の端末
-  approvals: Map<string, WorkerApproval | null>; // 作業役の許可待ちの鍵 → Orca の札
+  approvals: Map<string, WorkerApproval | null>; // 作業役の許可待ちの鍵 → Orca のBot許可ボタン
   isSide: IsSide;
 };
 const rexKey = (r: RexRef) => `${r.server ?? ""}|${r.block}`;

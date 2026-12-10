@@ -1,15 +1,15 @@
 "use strict";
 // 履歴: list[0] が最新。following = 最新を見ている間は新着で自動的に差し替える。
-// all = /history の全件 (プロジェクト列のため常に絞らずに取る)、list = そのうち選択中プロジェクト (?repo=) かつセッション (?s=) の分。
+// all = /history の全件 (サイドバーのため常に絞らずに取る)、list = そのうち選択中プロジェクト (?repo=) かつセッション (?s=) の分。
 // ← → と追従は list の中だけで動く。
 let sideRows = [], all = [], list = [], idx = 0, following = true, shownName = null, showRequest = 0;
 let botPerms = [];
-// Bot の完了・判断待ちの知らせ (name が botitem-)。all に混ぜず、行を押した時だけ本文に出す。開いている分は一覧から消えても持っておく (読んでいる途中で本文が消えない)
+// Bot の完了・判断待ちの知らせ (name が botitem-)。all に混ぜず、行を押した時だけ本文に出す。開いている分は稼働リストから消えても持っておく (読んでいる途中で本文が消えない)
 let botNotes = [], noteMore = false, noteBack = { sess: "", name: null, follow: true, why: "", at: "" }; // noteBack = もう一度押した時に戻る表示 (name は前の返事を見ていた時と、書きかけの赤ペンがある時だけ)。at = 開いた時に本文に出ていた返事の session
 const noteSession = (s) => s.startsWith("botitem-");
 // 出す知らせ: 頼んだ会話 (notice.session) が開いている会話のもの + 頼んだ会話の分からないもの (閉じた・印なし・未確定 = null) + 今開いている知らせ。
 // 開いている会話 = 本文に出している返事の session (送り先の固定とは別。固定先の行を見ている会話に出さない)。知らせを開いている間は開いた時の控え (noteBack.at)
-// 行・右の列の未読の印・スマホの待ちの数は全部これで数える。scope・chatTo・openNote は元の botNotes のまま (開いた本文を消さない)
+// 行・右パネルの未読の印・スマホの待ちの数は全部これで数える。scope・chatTo・openNote は元の botNotes のまま (開いた本文を消さない)
 const shownNotes = () => {
   const at = noteSession(SESS) ? noteBack.at : list[idx]?.session ?? "";
   return botNotes.filter((e) => !e.notice.session || e.notice.session === at || e.session === SESS);
@@ -18,17 +18,17 @@ const params = new URLSearchParams(location.search);
 let SESS = params.get("s") || ""; // "" = 最新 (最後に返事したセッションを追う)
 let REPO = params.get("repo") || ""; // "" = すべて
 // モード: "" = 本体の返事だけ / "bots" = 窓口役でない Bot の返事だけ / "agents" = subagent と作業役の端末の返事だけ。混ぜない (2026-09-29 user)。
-// inRepo で落とす = 一覧・← →・追従・chip・送り先リスト・プロジェクト列がモードの entry だけを見る。?mode=bots / ?mode=agents に残す (localStorage には持たない = 開けば main)
+// inRepo で落とす = 稼働リスト・← →・追従・chip・送信先リスト・サイドバーがモードの entry だけを見る。?mode=bots / ?mode=agents に残す (localStorage には持たない = 開けば main)
 let MODE = ["bots", "agents"].includes(params.get("mode")) ? params.get("mode") : ""; // 知らない値はメイン
 const inMode = (e) => (!e.agent ? "" : e.bot ? "bots" : "agents") === MODE; // 窓口役でない Bot には server が bot と agent の両方を付ける
-const isMainBot = (e) => !!e?.bot && !e.agent; // 窓口役の Bot (RMV_MAIN_BOTS)。窓口役でない Bot には server が agent を付けて「Bot」タブに出す
+const isMainBot = (e) => !!e?.bot && !e.agent; // 窓口役の Bot (RMV_MAIN_BOTS)。窓口役でない Bot には server が agent を付けて「Bot」サイドバータブに出す
 // 行の能力 (server が /history の各行に付ける can、docs/dev-notes.md)。can の無い行は今までの種類の判定から作る: merge の直後は新しい index.html を古い server が配る間がある
 const canOf = (e) => e.can ?? { send: !!(e.terminal || e.codex), keys: !e.codex, images: !e.codex, media: !e.codex, model: !e.codex && !e.bot, commands: !e.codex && !e.bot, alive: !e.codex && !e.bot };
 // 窓口役の Bot は会話がいくつあっても Bot ごとに 1 個 (一番新しい会話) だけ出す。es は新しい順
 const mainBots = (es) => es.filter((e, i) => isMainBot(e) && es.findIndex((x) => isMainBot(x) && x.bot === e.bot) === i);
 const agentTag = (e) => (e?.bot ? `${e.agent ? "🤖 " : ""}${e.bot}: ` : e?.agent ? ((t) => t === "worker" ? "Agent: " : `🤖 ${t || "agent"}: `)(String(e.agent.type ?? "").split(":").pop()) : e?.codex ? "Codex: " : ""); // "claude-code-harness:worker" / Orca の作業役 → "Agent: "、他の種類は "🤖 Explore: " のまま
 // ponytail: repo の照合は cwd basename の完全一致 (大文字小文字は無視) だけ。上限 = 1 repo ずつ切り替えて見る用途。
-// bots = 窓口役の Bot は repo で絞っても通す (札・送り先の一覧と、Bot の会話を選んでいる時の表示。許可待ちの行と同じく絞り込みに関係なく出す。『最新』の追従には混ぜない)
+// bots = 窓口役の Bot は repo で絞っても通す (Botチップ・送信先リストと、Bot の会話を選んでいる時の表示。『許可待ち』の行と同じく絞り込みに関係なく出す。『最新』の追従には混ぜない)
 const inRepo = (es, bots = false) => es.filter((e) => inMode(e) && (!REPO || (bots && isMainBot(e)) || e.repo.toLowerCase() === REPO.toLowerCase()));
 // repo 名 → 決定的な色 (文字列 hash → hue)。照合と同じく大文字小文字は無視
 const repoColor = (r) => { let h = 0; for (const c of String(r ?? "").toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0; return `hsl(${h % 360} 55% 55%)`; };
@@ -133,7 +133,7 @@ function pickVoice() {
 }
 function readableText() {
   const c = document.getElementById("reply").cloneNode(true);
-  c.querySelectorAll("pre, table, svg, img, video, audio, iframe, button:not(.choice), .media, .cp, .pin, .qhd, .pfn").forEach((n) => n.remove()); // .pin = 段の下のひとこと欄 (スマホ 1 列)。.qhd = 絵の組の頭 (『決めること』の写し)、.pfn = 絵の札のファイル名
+  c.querySelectorAll("pre, table, svg, img, video, audio, iframe, button:not(.choice), .media, .cp, .pin, .qhd, .pfn").forEach((n) => n.remove()); // .pin = 段の下の行メモ (スマホ 1 列)。.qhd = 比較カードの頭 (『決めること』の写し)、.pfn = 比較カードのファイル名
   c.querySelectorAll(".blk, .ln, .foot, p, li, h1, h2, h3, h4, h5, h6").forEach((n) => n.after("\n")); // textContent は段落を区切らないので、切れ目に改行を入れる
   return c.textContent.replace(/\n\s*/g, "\n").trim();
 }
@@ -234,7 +234,7 @@ speakBtn.onclick = () => { if (held) held = false; else if (speaking) togglePaus
 if ("speechSynthesis" in window) { speechSynthesis.addEventListener("voiceschanged", pickVoice); pickVoice(); }
 document.getElementById("prev").onclick = older;
 document.getElementById("next").onclick = newer;
-// スマホ: 返事の上で左右にスワイプ = ◀ / ▶ (指を左へ = ▶ 次、右へ = ◀ 前。全画面の画像送りと同じ向き)。縦スクロール・横スクロールする要素・入力欄・赤ペン・拡大中は触らない
+// スマホ: 本文エリアの上で左右にスワイプ = ◀ / ▶ (指を左へ = ▶ 次、右へ = ◀ 前。全画面の画像送りと同じ向き)。縦スクロール・横スクロールする要素・入力欄・行メモ・まとめ送信枠・拡大中は触らない
 let swipe = null;
 const swipeSkip = (t) => {
   if (t.closest("input, textarea, button, select, #tray, #margin, #mmzoom, #chat, #chips, .pin")) return true;
@@ -316,7 +316,7 @@ function zoomImage(im) {
   s.append(i);
   openZoom(s);
 }
-// ギャラリー (右下) と返事の本文の画像は ← → で前後の画像へ送る (端で止まる、回らない。2026-09-30 user)。一覧の img は loading=lazy で
+// 画像ギャラリー (右下) と返事の本文の画像は ← → で前後の画像へ送る (端で止まる、回らない。2026-09-30 user)。画像ギャラリーの img は loading=lazy で
 // 未読込のことがあるので、src から読み直してから開く
 let zoomSet = null, zoomAt = 0;
 function zoomGallery(i) {
@@ -326,10 +326,10 @@ function zoomGallery(i) {
   if (zoomSet[zoomAt].tagName !== "IMG") return openZoom(zoomSet[zoomAt]); // mermaid 図
   const im = new Image();
   im.onload = () => zoomSet && zoomImage(im); // 読み込みの間に閉じた (× ・戻る) なら開き直さない
-  im.src = zoomSet[zoomAt].dataset.full || zoomSet[zoomAt].src; // 右下の一覧の img は縮小版なので原寸 (data-full) を開く
+  im.src = zoomSet[zoomAt].dataset.full || zoomSet[zoomAt].src; // 画像ギャラリーの img は縮小版なので原寸 (data-full) を開く
 }
 const closeZoom = () => { zoom.hidden = true; zoom.querySelector("svg")?.remove(); zoomSet = null; };
-// スマホ用の ◀ ✕ ▶: ◀ ▶ はギャラリー (zoomSet) の時だけ、端では薄くして押せなくする
+// スマホ用の ◀ ✕ ▶: ◀ ▶ は画像ギャラリー (zoomSet) の時だけ、端では薄くして押せなくする
 const zbar = document.getElementById("zbar");
 const zbarUpdate = () => {
   zbar.classList.toggle("solo", !zoomSet);
@@ -411,7 +411,7 @@ zoom.addEventListener("pointercancel", endPtr);
 zoom.addEventListener("dblclick", (ev) => { if (!ev.target.closest("button")) fitZoom(); });
 addEventListener("resize", () => { if (!zoom.hidden) fitZoom(); }); // 縦横比が変わるので合わせ直す
 
-// ← = 前 (古い) / → = 次 (新しい)。修飾キー無しだけ拾い、赤ペンの入力欄にいる間は拾わない。全画面の図を開いている間は Esc で閉じるだけ。
+// ← = 前 (古い) / → = 次 (新しい)。修飾キー無しだけ拾い、赤メモ・全体メモ欄にいる間は拾わない。全画面の図を開いている間は Esc で閉じるだけ。
 document.addEventListener("keydown", (ev) => {
   if (!zoom.hidden) {
     if (ev.key === "Escape") closeZoom();
@@ -426,8 +426,8 @@ document.addEventListener("keydown", (ev) => {
   if (ev.code === "KeyR" && ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.target.closest?.("input, textarea, [contenteditable]")) return togglePause(); // Shift+R = 読み上げの一時停止 / 再開 (下の修飾キー除けより前で拾う。ev.key だと Caps Lock ON で "r" になるので物理キーで見る)
   if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
   const qb = /^[0-9]$/.test(ev.key) && document.querySelector(`#cact .q[data-k="${ev.key}"]`);
-  if (qb && !qb.disabled && !ev.target.closest?.("input, textarea, [contenteditable]") && sug.hidden) { ev.preventDefault(); return qb.click(); } // 数字 1〜0 = クイック送信 (欄の外だけ。空のチャット欄でも拾うと「3」を打とうとして A が送られた、2026-09-30)
-  // ↑↓ = 送り先 chip (= 端末) を上下に移る。欄の外、または空のチャット欄で (skill 候補が出ている時は候補の移動が先)
+  if (qb && !qb.disabled && !ev.target.closest?.("input, textarea, [contenteditable]") && sug.hidden) { ev.preventDefault(); return qb.click(); } // 数字 1〜0 = クイックボタン (欄の外だけ。空のパネル入力欄でも拾うと「3」を打とうとして A が送られた、2026-09-30)
+  // ↑↓ = 送り先 chip (= 端末) を上下に移る。欄の外、または空のパネル入力欄で (skill 候補が出ている時は候補の移動が先)
   if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && sug.hidden && (ev.target === ctext ? !ctext.value : !ev.target.closest?.("input, textarea, [contenteditable]"))) {
     const cs = [...cchips.querySelectorAll(".chip")], i = cs.findIndex((c) => c.classList.contains("on")), n = cs[i + (ev.key === "ArrowDown" ? 1 : -1)];
     if (n) { ev.preventDefault(); n.click(); }
@@ -448,7 +448,7 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (ev.key === "r" && !speakBtn.hidden) return toggleSpeak(); // r = 読み上げ (他のキーと重ならない)
-  // Esc (欄の外) = 1 回ごとに新しいピンから外す。ひとことが書いてあるピンに当たったら止める (打った文字は消さない)
+  // Esc (欄の外) = 1 回ごとに新しい行メモから外す。ひとことが書いてある行メモに当たったら止める (打った文字は消さない)
   if (ev.key === "Escape") return dropPin();
   if (ev.key === "ArrowLeft") { ev.preventDefault(); older(); }
   else if (ev.key === "ArrowRight") { ev.preventDefault(); newer(); }

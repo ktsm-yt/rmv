@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# CDN の部品 (mermaid・marked・dompurify) が届かない時も、返事と上の札が出て、例外が出ず、返事の中の生 HTML の onerror が走らないこと (rmv-7u6)。
-# 直す前は、mermaid が届かないと ui/render.js が頭で止まり、返事も札も出なかった。dompurify だけが届かなくても、生 HTML を含む返事は 0 字だった。
+# CDN の部品 (mermaid・marked・dompurify) が届かない時も、返事と会話チップが出て、例外が出ず、返事の中の生 HTML の onerror が走らないこと (rmv-7u6)。
+# 直す前は、mermaid が届かないと ui/render.js が頭で止まり、返事も会話チップも出なかった。dompurify だけが届かなくても、生 HTML を含む返事は 0 字だった。
 # 届かない形は 4 つ: mermaid だけ / marked だけ / dompurify だけ / 3 つとも。CDN が『応答しない』間 (読み込みを待ち続ける) はこの試験の外。
 # 実行: bash test/cdn-missing.test.sh   (bun / uv / playwright の chromium が要る。止めない部品は本物の CDN から読む)。RMV_DIR=<旧版> で FAIL = negative control
 set -u

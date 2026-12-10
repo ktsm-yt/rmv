@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # rule-gaps.test.sh から、書きかけを消さない・誤って送らない守りだけを分けた (毎回の CI で回す小さい束)。PC の広い幅 (1700) で見る。
-#   R-054 部品が新しくなったら読み直す (下書き中は読み直さない) / 赤ペンを Esc で全部外した後の Cmd+Enter は送らない (#109)
+#   R-054 部品が新しくなったら読み直す (下書き中は読み直さない) / 行メモを Esc で全部外した後の Cmd+Enter は送らない (#109)
 #   準備 (返事の記録・画像・server の起こし方) は rule-gaps.test.sh と同じ。ほかの規則は rule-gaps.test.sh
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。x-rmv-page・x-rmv-live は page.route で /history の応答を書き換えて作る。
 # 実行: bash test/rule-gaps.test.sh   (bun / uv / playwright の chromium / pillow が要る)。RMV_DIR=<写し> で別の版に当てられる (壊した写しで赤を見る用)

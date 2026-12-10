@@ -9,7 +9,7 @@ export const NOTICE_BOT = (process.env.RMV_NOTICE_BOT ?? CONFIG.noticeBot ?? "")
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Bot の会話は手紙で送る (モデル・/ コマンドは効かない)。返事前の仮の行は端末へ打つ。許可待ち・知らせの行は送らない
 export const botPeer = (e: { name: string; terminal?: boolean }) => ({ can: { send: !!e.terminal, keys: true, images: true, media: true, model: false, commands: false, alive: false }, peer: "Orca Bot", delivery: !e.terminal ? null : e.name.startsWith("asking-") ? "terminal" : "letter" });
 
-// Orca の Bot (NOTICE_BOT) の item が「判断待ち」(needs_you) か「閉じた」(done / canceled) になった知らせ。頼んだ会話を閉じていても気づけるように、viewer の一覧にだけ出す。
+// Orca の Bot (NOTICE_BOT) の item が「判断待ち」(needs_you) か「閉じた」(done / canceled) になった知らせ。頼んだ会話を閉じていても気づけるように、viewer の稼働リストにだけ出す。
 // Bot の最後の発話では見分けない: 途中経過も『終了: NG』で締めるので、turn の 8 割が途中経過になる。
 // /history は待たせない: 今持っている分で答え、古ければ裏で取り直す (次の poll に出る)。取れない間は前の分のまま。
 // ponytail: 判断待ち 100 件・閉じた物は最後に動いた順に 30 件まで。未読の完了がそれより溜まると古い分は出ない (--cursor で続きを読めば増やせる)
@@ -217,7 +217,7 @@ export async function botSend(name: string, target: { id?: unknown; chat?: unkno
   const redirect = opt.redirect;
   // Home に回す時は必ず全文: 題名だけの形だと、受けた Bot には案内の 1 行が原文に見える
   const fullBody = redirect || images.length || lines.length > 1 || subject !== text;
-  // 本文が題名に収まる短い文 (数字キーの A など) は stdin に結びの 1 行だけ。それ以外は全文 + 画像のパス + 結びの 1 行
+  // 本文が題名に収まる短い文 (クイックボタンの A など) は stdin に結びの 1 行だけ。それ以外は全文 + 画像のパス + 結びの 1 行
   const body = [...(fullBody && text.trim() ? [text] : []), ...(redirect ? [redirect.note] : []), ...images, BOT_SIGNOFF].join("\n");
   // --from rmv: launchd の rmv には送り主の端末が無く、無いと no_active_sender_terminal で断られる (Orca 1.4.269 実測)
   const args = [ORCA, "orchestration", "send", "--to", `bot:${id}`, ...(opt.homeChat ? [] : ["--chat", chat as string]), "--type", "handoff", "--from", "rmv", `--subject=${subject}`, "--body-file", "-"];
@@ -243,7 +243,7 @@ export async function botSend(name: string, target: { id?: unknown; chat?: unkno
   }
 }
 
-// 窓口役の Bot の仮の行 (item 182)。返事の記録が 1 件も無い窓口役にも札を出す。行き先は Orca のその Bot の一番新しい開いた会話 (orca bot chats)
+// 窓口役の Bot の仮の行 (item 182)。返事の記録が 1 件も無い窓口役にもBotチップを出す。行き先は Orca のその Bot の一番新しい開いた会話 (orca bot chats)
 // 名前 = mainbot-<id>.<会話 id | home (開いた会話 0 件) | unknown (まだ読めていない)>.md。会話が替わると名前が替わり、開いたままの画面も本文を読み直す
 type BotChat = { id: string; title: string; at: number; lastSaid: string };
 const BOTS_DIR = process.env.RMV_ORCA_BOTS_DIR || `${homedir()}/.orca/bots`; // hooks/stop-to-fragment.py の orca_bot() と同じ置き場

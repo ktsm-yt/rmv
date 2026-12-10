@@ -1,4 +1,4 @@
-// 送信欄の文脈の量の色 (ui/chat.js の showCtx) の試験。色は % でなく used のトークン数で決める (黄 30 万〜・赤 50 万〜)
+// 右パネルの文脈の量の色 (ui/chat.js の showCtx) の試験。色は % でなく used のトークン数で決める (黄 30 万〜・赤 50 万〜)
 // CHAT_JS=<file> で読む chat.js を差し替えられる (旧版に当てると FAIL = negative control)
 import { expect, test } from "bun:test";
 

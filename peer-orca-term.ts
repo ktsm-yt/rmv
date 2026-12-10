@@ -161,7 +161,7 @@ export function ccSessionsDir(env: string): string {
   return process.env.RMV_SESSIONS_DIR || `${envOf(env, "CLAUDE_CONFIG_DIR") || process.env.CLAUDE_CONFIG_DIR || `${homedir()}/.claude`}/sessions`;
 }
 
-// Orca の作業役の許可を rmv から通す (item 281)。札は Orca の知らせ (Run の受け箱の escalation) から作り、hook の記録 (state/perm) からは ID を取らない。
+// Orca の作業役の許可を rmv から通す (item 281)。Bot許可ボタンは Orca の知らせ (Run の受け箱の escalation) から作り、hook の記録 (state/perm) からは ID を取らない。
 // 読む口は worker-list と inbox の 2 つ。どちらも 1 回 ORCA_WAIT まで待ち、過ぎたら子を kill する。inbox は読むだけで既読の印を付けない (Orca の getInbox は SELECT だけ)
 const ORCA_WAIT = Number(process.env.RMV_ORCA_WAIT_MS ?? 5000); // env は試験で時間切れを早く起こす用。approve はこの 2 倍
 type OrcaOut = { timeout: true } | { timeout: false; code: number; out: string; err: string };
@@ -207,7 +207,7 @@ const readInbox = async (runId: string): Promise<Note[] | null> => {
   });
 };
 const mine = (a: Approval, handle: string, d: Dispatch) => a.worker?.handle === handle && a.worker?.dispatchId === d.dispatchId;
-// 札に出す文: hook (hooks/perm-state.py の summarize) と同じ規則で detail (JSON) から 1 つ取り出して 120 字。JSON でなければそのまま
+// Bot許可ボタンの行に出す文: hook (hooks/perm-state.py の summarize) と同じ規則で detail (JSON) から 1 つ取り出して 120 字。JSON でなければそのまま
 const DETAIL_KEY: Record<string, string> = { Bash: "command", Edit: "file_path", Write: "file_path", Read: "file_path", NotebookEdit: "file_path", WebFetch: "url" };
 function summarize(tool: string, detail: string): string {
   let v: unknown = detail;
@@ -254,7 +254,7 @@ export async function workerApprovals(maxAge: number, perms: { id: string; termi
   const p = loadApprovals(unseen ? 0 : maxAge, [...new Set(perms.map((x) => x.terminal))]);
   if (unseen) { await p; for (const x of perms) approvalAsked.add(x.id); }
 }
-// 行の perm.approval。開いた許可があれば古い方を札に。無くて、記録 (ts) の後に allow と答えていれば answered (tool が終わるまで『許可済み』のまま)。どちらも無ければ null (今の札)
+// 行の perm.approval。開いた許可があれば古い方をBot許可ボタンに。無くて、記録 (ts) の後に allow と答えていれば answered (tool が終わるまで『許可済み』のまま)。どちらも無ければ null (今の札)
 export function workerApproval(handle: string, ts: string): WorkerApproval | null {
   const s = approvalsNow.get(handle);
   if (!s) return null;
@@ -266,7 +266,7 @@ export function workerApproval(handle: string, ts: string): WorkerApproval | nul
   const since = Math.floor(Date.parse(ts) / 1000) * 1000; // created_at は秒まで。記録と同じ秒の答えも数える
   return s.allowedAt.some((t) => t >= since) ? { answered: true } : null;
 }
-// 押された時: キャッシュを使わず取り直して照らし、札の 1 件だけを approve する。どれかが外れたら orca approve を打たない
+// 押された時: キャッシュを使わず取り直して照らし、Bot許可ボタンの 1 件だけを approve する。どれかが外れたら orca approve を打たない
 const ON_HINT = "Orca の設定『Let coordinators approve worker permission prompts』を ON にすると rmv から押せる (Orca の設定 → Orchestration)";
 const PERSON = "この許可は人しか押せない。PC の Orca で押して";
 const text = (body: string, status: number) => new Response(body, { status });

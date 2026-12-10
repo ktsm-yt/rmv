@@ -271,7 +271,7 @@ rm -f "$TMP/psslow"
 reset
 check "切られなければ今まで通り 200 (対照)" "$(ok1 "$(sb "$SA2" "$T")") $(typed)" "200 2"
 
-# --- POST /switch (送信欄の model / effort プルダウン): viewer の origin から。打つ直前に /ext/deliver と同じ確認 (今の会話・許可待ち・書きかけ) を通す ---
+# --- POST /switch (右パネルの model / effort プルダウン): viewer の origin から。打つ直前に /ext/deliver と同じ確認 (今の会話・許可待ち・書きかけ) を通す ---
 nm() { curl -s "http://127.0.0.1:$P1/history" | python3 -c 'import json,sys; print(next(x["name"] for x in json.load(sys.stdin) if x.get("sid")==sys.argv[1] and not x["agent"]))' "$1"; }
 sw() { curl -s -o "$TMP/body" -w '%{http_code}' -X POST -H "Origin: ${3:-http://127.0.0.1:$P1}" -H 'content-type: application/json' --data "$2" "http://127.0.0.1:$P1/switch"; }
 swb() { printf '{"name":"%s","cmd":"%s","value":"%s"}' "$1" "$2" "$3"; }

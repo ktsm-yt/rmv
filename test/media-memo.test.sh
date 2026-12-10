@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 右下の図と画像の一覧: 送り先を替えるたびに返事を取り直して図を描き直すと Float が止まった (item 298)。
+# 右下の画像ギャラリー: 送り先を替えるたびに返事を取り直して図を描き直すと Float が止まった (item 298)。
 # 2 回目に開いた会話は図を描かず返事も取り直さない / 新しい返事が来たらその 1 本だけ取る / 続けて押して通り過ぎた会話の図は描かない
-# 一覧の画像は縮小版 (thumb=1) を頼み、押して開く全画面は原寸 (item 299)
+# 画像ギャラリーの画像は縮小版 (thumb=1) を頼み、押して開く全画面は原寸 (item 299)
 # 実行: bash rmv/test/media-memo.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<旧版> で FAIL = negative control
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,7 +24,7 @@ put 20261207T100100000-aaaaaaaa pa B
 put 20261207T100200000-bbbbbbbb pb C
 put 20261207T100300000-dddddddd pd D
 put 20261207T100400000-cccccccc pc ""
-# 会話 a の transcript に画像 1 件 (/media が拾う。CDN の mermaid が届かない時もこれが一覧に出る)
+# 会話 a の transcript に画像 1 件 (/media が拾う。CDN の mermaid が届かない時もこれが画像ギャラリーに出る)
 mkdir -p "$TMP/projects/p"
 python3 -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))' "$TMP/img.png"
 printf '{"timestamp":"2026-12-07T01:00:30Z","text":"%s"}\n' "$TMP/img.png" > "$TMP/projects/p/pa-sid.jsonl"

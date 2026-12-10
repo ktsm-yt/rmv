@@ -4,7 +4,7 @@
   #bar button:disabled { opacity: .35; cursor: default; }
   #stamp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--fg); }
   #stamp span { font-weight: 400; } /* 話題 (無ければ自動の題名)。時刻の後ろに続ける */
-  #topic { max-width: var(--measure); margin: -14px 0 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; } /* 帯に入りきらない話題は、帯のすぐ下に全文 (2026-11-26 user) */
+  #topic { max-width: var(--measure); margin: -14px 0 18px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; } /* ヘッダートップに入りきらない話題は、ヘッダートップのすぐ下に全文 (2026-11-26 user) */
   #topic[hidden] { display: none; }
   #filter { font-size: 12px; }
   /* セッション切替: 1 行・折り返さず横スクロール */
@@ -12,7 +12,7 @@
   #chips:empty { display: none; }
   .chip { flex: none; font: inherit; font-size: 12px; line-height: 1.6; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); cursor: pointer; }
   .chip.on { background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 600; }
-  .chip.mbot { --rc: #6D28D9; background: #6D28D9; border-color: #6D28D9; color: #fff; font-weight: 600; } /* 窓口役の Bot (RMV_MAIN_BOTS): 塗りつぶしの紫 + 🤖。同じ名前の repo の会話の札と見分ける (2026-11-27 user「Usher Botだけはすぐに見てわかる見た目にしたい」)。選んでいる札の黒と被らない色 */
+  .chip.mbot { --rc: #6D28D9; background: #6D28D9; border-color: #6D28D9; color: #fff; font-weight: 600; } /* Botチップ (RMV_MAIN_BOTS): 塗りつぶしの紫 + 🤖。同じ名前の repo の会話チップと見分ける (2026-11-27 user「Usher Botだけはすぐに見てわかる見た目にしたい」)。選んでいる会話チップの黒と被らない色 */
   .chip.mbot.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); } /* 選んでいる時は紫のまま外に黒の輪 */
   .chip.mbot time { font-weight: 400; opacity: .8; }
   #filter:empty { display: none; }
@@ -29,7 +29,7 @@
   .blk.pri-red { border-left-color: var(--red); }
   .blk.pri-yellow { border-left-color: var(--yellow); }
   .blk.pri-green { border-left-color: var(--green); }
-  .blk.pri-red .pd[data-c="red"], .blk.pri-yellow .pd[data-c="yellow"], .blk.pri-green .pd[data-c="green"] { display: none; } /* 段の頭の丸は帯だけで示す (緑の丸が会話の『終了: OK』の点と見分けにくかった) */
+  .blk.pri-red .pd[data-c="red"], .blk.pri-yellow .pd[data-c="yellow"], .blk.pri-green .pd[data-c="green"] { display: none; } /* 段の頭の丸は色の帯だけで示す (緑の丸が会話の『終了: OK』の点と見分けにくかった) */
   .num { width: 2.2em; height: 2.2em; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 17px; background: var(--fg); color: var(--bg); }
   .blk.alpha > .num { background: var(--link); color: var(--bg); } /* 案の段 (A: / B:) は番号段落と色で分ける。pinned の赤は下で上書き */
   .blk.nonum { grid-template-columns: 1fr; }
@@ -52,21 +52,21 @@
   /* 画像はカード (明るい面 + 角丸 + 薄い枠 + 余白) に載せる */
   :is(#reply, #spanel .a) img { max-width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
   :is(#reply, #spanel .a) .media { margin: 4px 0 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
-  /* 2 つ以上 → 格子。列の数は選択肢の絵の組 (.pics) と同じ決め方 (1 枚 140px 以上・最大 3 列、幅だけで決まる。item 302)。4 枚ちょうどは 2 列 (下の .rpics と同じ規則)。拡大はクリック */
+  /* 2 つ以上 → 格子。列の数は選択肢の比較カード (.pics) と同じ決め方 (1 枚 140px 以上・最大 3 列、幅だけで決まる。item 302)。4 枚ちょうどは 2 列 (下の .rpics と同じ規則)。拡大はクリック */
   :is(#reply, #spanel .a) .media:has(> :nth-child(2)) { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(140px, calc((100% - 20px) / 3)), 1fr)); align-items: start; }
   :is(#reply, #spanel .a) .media:has(> :nth-child(2)) > :is(img, video) { width: 100%; height: auto; object-fit: contain; }
   #reply .media img { cursor: zoom-in; }
   :is(#reply, #spanel .a) .media img, :is(#reply, #spanel .a) .media video { max-width: 100%; max-height: 60vh; }
   :is(#reply, #spanel .a) .media video { border-radius: 8px; border: 1px solid var(--line); }
-  /* 選択肢の絵の組 (rmv-k7u): 同じ問いの案の絵を横に並べる。列の数は組の幅だけで決まる (1 枚 140px 以上・最大 3 列、4 つ以上は折り返す)。
-     PC と Fold の 2 列 (820) は 3 列、Fold の 1 列 (360) は 2 列。札の頭 (記号・説明・推奨) は subgrid で行をそろえ、絵の上端をそろえる */
+  /* 選択肢の比較カード (rmv-k7u): 同じ問いの案の絵を横に並べる。列の数は組の幅だけで決まる (1 枚 140px 以上・最大 3 列、4 つ以上は折り返す)。
+     PC と Fold の 2 列 (820) は 3 列、Fold の 1 列 (360) は 2 列。比較カードの頭 (記号・説明・推奨) は subgrid で行をそろえ、絵の上端をそろえる */
   :is(#reply, #spanel .a) .qset { margin: 6px 0 12px; }
   :is(#reply, #spanel .a) .qhd .qt { font-weight: 700; }
   :is(#reply, #spanel .a) .pics { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(140px, calc((100% - 20px) / 3)), 1fr)); gap: 8px 10px; margin-top: 6px; }
   :is(#reply, #spanel .a) .pic { display: grid; grid-template-rows: subgrid; grid-row: span 2; gap: 6px; margin: 0; padding: 6px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
   :is(#reply, #spanel .a) .pic.rec { border-color: var(--yellow); }
   #reply .pic.pinned { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
-  :is(#reply, #spanel .a) .pic .ph { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; } /* 狭い札ではファイル名を下の行へ (説明を押しつぶさない) */
+  :is(#reply, #spanel .a) .pic .ph { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; min-width: 0; } /* 狭い比較カードではファイル名を下の行へ (説明を押しつぶさない) */
   :is(#reply, #spanel .a) .pic .cap { flex: 1 1 9em; min-width: 0; font-size: 13px; line-height: 1.45; }
   :is(#reply, #spanel .a) .pic .pk { font-size: 12px; padding: 0 6px; border-radius: 4px; background: var(--link); color: var(--bg); }
   :is(#reply, #spanel .a) .pic.rec .cap::after { content: "推奨"; margin-left: 6px; font-size: 11px; line-height: 1.5; padding: 0 6px; border: 1px dashed var(--yellow); border-radius: 4px; color: var(--yellow); white-space: nowrap; }
@@ -78,8 +78,8 @@
   :is(#reply, #spanel .a) .pic .media > * + * { margin-top: 6px; }
   :is(#reply, #spanel .a) .pic .nopic { min-height: 80px; display: grid; place-items: center; border: 1.5px dashed var(--line); border-radius: 6px; }
   :is(#reply, #spanel .a) .pic .nopic::before { content: "絵なし"; font-size: 13px; color: var(--muted); }
-  /* 返事の絵の札 (item 302、render.js の rpicsHTML): 『ⅰ 説明』の次の行に絵のパス、が空行なしで 2 つ以上続いた物を横に並べる。列の決め方は .pics と同じ。
-     札の中は説明 → ファイル名 → 絵 (前の形と同じ字の順)。subgrid で説明の行数が違っても絵の上端をそろえる */
+  /* 報告カード (item 302、render.js の rpicsHTML): 『ⅰ 説明』の次の行に絵のパス、が空行なしで 2 つ以上続いた物を横に並べる。列の決め方は .pics と同じ。
+     報告カードの中は説明 → ファイル名 → 絵 (前の形と同じ字の順)。subgrid で説明の行数が違っても絵の上端をそろえる */
   :is(#reply, #spanel .a) .rpics { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(140px, calc((100% - 20px) / 3)), 1fr)); gap: 8px 10px; margin: 6px 0 12px; }
   :is(#reply, #spanel .a) .rpic { display: grid; grid-template-rows: subgrid; grid-row: span 3; gap: 4px; padding: 6px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
   :is(#reply, #spanel .a) .rpic > * { min-width: 0; }
@@ -94,7 +94,7 @@
   :is(#reply, #spanel .a) pre { line-height: 1.25; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; overflow-x: auto; }
   :is(#reply, #spanel .a) pre, :is(#reply, #spanel .a) pre code { font-family: "UDEV Gothic", "HackGen Console", "rmv-mono", ui-monospace, Menlo, monospace; font-size: 14px; } /* 無印 = 半角:全角 1:2。35 版は 3:5 で罫線図がズレる。rmv-mono = Mac のフォントを配る (スマホ用、Mac はローカルが先で取りに行かない) */
   :is(#reply, #spanel .a) pre.mermaid { position: relative; background: transparent; border: none; text-align: center; overflow-x: auto; }
-  /* mermaid.render が描く間だけ body の末尾に足す入れ物 (#d<id>)。body の grid の行に入り、その間 下の帯を 159px 押し上げていた (スマホの ← → のちらつき、2026-11-15)。字の幅は測れるよう表示したまま画面の外へ */
+  /* mermaid.render が描く間だけ body の末尾に足す入れ物 (#d<id>)。body の grid の行に入り、その間 スマホ下部バーを 159px 押し上げていた (スマホの ← → のちらつき、2026-11-15)。字の幅は測れるよう表示したまま画面の外へ */
   body > div[id^="dmmg"] { position: absolute; left: -10000px; top: 0; }
   /* 図: 角を丸める (配色は mermaid.initialize の themeVariables)。空き地クリック / ⤢ = 全画面、ノードクリック = 赤ペン */
   :is(pre.mermaid, #mmzoom) :is(.node rect, rect.actor, rect.note) { rx: 8px; ry: 8px; }
@@ -125,9 +125,9 @@
   html.narrow #zbar { position: absolute; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 24px; pointer-events: none; }
   #zbar button { pointer-events: auto; font: inherit; font-size: 22px; line-height: 1; width: 56px; height: 56px; color: var(--fg); background: color-mix(in srgb, var(--panel) 45%, transparent); border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 50%; cursor: pointer; }
   #zbar button:disabled { opacity: .35; }
-  #zbar.solo .zp, #zbar.solo .zn { visibility: hidden; } /* ギャラリーでない時は ◀ ▶ を出さない (✕ は中央のまま) */
+  #zbar.solo .zp, #zbar.solo .zn { visibility: hidden; } /* 画像ギャラリーでない時は ◀ ▶ を出さない (✕ は中央のまま) */
   #reply iframe { width: 100%; min-height: 240px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
-  /* 赤ペン: 段・項目・表の行をクリックでピン留め → 下のトレイから元の端末へ送る */
+  /* 赤ペン: 段・項目・表の行をクリックで行メモを付ける → 下のまとめ送信枠から元の端末へ送る */
   .pinable { cursor: pointer; }
   .blk.pinable:hover, .ln.item.pinable:hover, tr.pinable:hover, .para.pinable:hover { background: color-mix(in srgb, var(--red) 5%, transparent); }
   .blk.pinned { border-left-color: var(--red); background: color-mix(in srgb, var(--red) 6%, transparent); }
@@ -136,13 +136,13 @@
   .para.pinned { box-shadow: inset 3px 0 var(--red); }
   tr.pinned > td:first-child { box-shadow: inset 3px 0 0 var(--red); }
   [data-badge]::before { content: attr(data-badge); display: inline-block; margin-right: .5em; padding: 0 .5em; border-radius: 999px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; line-height: 1.6; vertical-align: middle; }
-  /* 『決めること』の選択肢の札。選んだ印は枠と塗りの色だけ (字の太さ・大きさは変えない: 札の幅と位置を動かさない)。推奨は黄色の点線の小札 (選んだ赤とは別の色・形) */
+  /* 『決めること』の選択肢ボタン。選んだ印は枠と塗りの色だけ (字の太さ・大きさは変えない: 選択肢ボタンの幅と位置を動かさない)。推奨は黄色の点線の小札 (選んだ赤とは別の色・形) */
   .choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
   .choice { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 14px; line-height: 1.4; color: var(--fg); background: var(--panel); border: 1.5px solid var(--line); border-radius: 999px; padding: 3px 12px; cursor: pointer; text-align: left; }
   .choice:hover { border-color: color-mix(in srgb, var(--red) 55%, var(--line)); }
   .choice.on { border-color: var(--red); background: color-mix(in srgb, var(--red) 24%, var(--panel)); color: var(--fg); }
   .choice.rec::after { content: "推奨"; flex: none; font-size: 11px; line-height: 1.5; padding: 0 6px; border: 1px dashed var(--yellow); border-radius: 4px; color: var(--yellow); }
-  /* 札で選んだ行の『＋ ひとこと』: 押した時だけひとことの欄を開く。札と見分けるため角の丸い四角・点線・薄い字。選ぶ前から場所を取る (visibility) ので、出ても札も下の行も動かない。字は CSS で出す (引用・読み上げの字に混ぜない) */
+  /* 選択肢ボタンで選んだ行の『＋ ひとこと』: 押した時だけ赤メモを開く。選択肢ボタンと見分けるため角の丸い四角・点線・薄い字。選ぶ前から場所を取る (visibility) ので、出ても選択肢ボタンも下の行も動かない。字は CSS で出す (引用・読み上げの字に混ぜない) */
   :is(.choices, .cards) .addc { font: inherit; font-size: 13px; line-height: 1.4; color: var(--muted); background: none; border: 1.5px dashed var(--line); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
   :is(.choices, .cards) .addc::before { content: "＋ ひとこと"; }
   .choices .addc:not(.show) { visibility: hidden; }
@@ -150,43 +150,43 @@
   .choice .rs, .choices .sep { display: none; } /* 元の行の『 (推奨)』と『 / 』: 見せないが textContent には残す (引用・読み上げの字を今と同じにする) */
   #tray { position: sticky; bottom: 0; max-width: var(--measure); margin-top: 16px; display: grid; gap: 8px; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 10px; padding: 10px 14px; box-shadow: 0 -6px 18px rgb(0 0 0 / .12); }
   #tray[hidden] { display: none; }
-  .pin { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr) auto auto auto; gap: 8px; align-items: center; } /* 錨・引用・ひとこと・💬・📎・× */
-  html:not(.wide) .pin .ps .lbl { display: none; } /* 💬サイド: 広い幅だけ字も出す */
-  .pin .pa.on { color: var(--red) !important; font-weight: 700; } /* ピンの 📎N: 写真が付いている印 (サムネは下の #fimgs に札付きで並ぶ) */
+  .pin { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr) auto auto auto; gap: 8px; align-items: center; } /* 錨・引用・赤メモ・サイドボタン・📎・× */
+  html:not(.wide) .pin .ps .lbl { display: none; } /* サイドボタン: 広い幅だけ字も出す */
+  .pin .pa.on { color: var(--red) !important; font-weight: 700; } /* 行メモの 📎N: 写真が付いている印 (サムネは下の #fimgs に写真番号タグ付きで並ぶ) */
   .cimg .pk { position: absolute; top: -6px; left: -6px; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1.6 sans-serif; font-style: normal; pointer-events: none; }
   .pin b { color: var(--red); white-space: nowrap; }
   .pin .q { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #tray input, #tray textarea, #margin input, #margin textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; width: 100%; }
-  #tray textarea, #margin textarea { resize: vertical; max-height: 40vh; line-height: 1.3; field-sizing: content; overflow-x: hidden; } /* 折り返して下に伸びるので横のバーは要らない (2026-10-16 user: RMV Float で空の欄にも横のバーが出ていた) */ /* 高さは中身の行数 (改行も折り返しも) に合わせて伸びる。折り返しを伸ばさないと 1 行の高さに 2 行目が隠れた (2026-10-08 user) */
-  #free { min-height: calc(2lh + 8px); } /* 全体へのひとことは空でも 2 行ぶん */
+  #tray textarea, #margin textarea { resize: vertical; max-height: 40vh; line-height: 1.3; field-sizing: content; overflow-x: hidden; } /* 折り返して下に伸びるので横のバーは要らない (2026-10-16 user: RMV Float で空の赤メモにも横のバーが出ていた) */ /* 高さは中身の行数 (改行も折り返しも) に合わせて伸びる。折り返しを伸ばさないと 1 行の高さに 2 行目が隠れた (2026-10-08 user) */
+  #free { min-height: calc(2lh + 8px); } /* 全体メモ欄は空でも 2 行ぶん */
   #tray .row { display: flex; gap: 8px; align-items: center; }
   #akmsg { flex: 1; color: var(--muted); }
-  #fattach { display: none; } html.narrow #fattach { display: block; } /* 赤ペン欄の 📎: 送信欄と同じく細い幅とスマホだけ (スマホは貼り付けもドラッグも無く、写真を足せなかった、2026-11-13 user) */
+  #fattach { display: none; } html.narrow #fattach { display: block; } /* まとめ送信枠の 📎: 右パネルと同じく細い幅とスマホだけ (スマホは貼り付けもドラッグも無く、写真を足せなかった、2026-11-13 user) */
   #tray button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
   #tray #send { background: var(--red); border-color: var(--red); color: #fff; }
   #tray button:disabled { opacity: .35; cursor: default; }
   #sent { color: var(--green); }
   .pin > span:empty { display: none; }
   html.wide main { position: relative; scrollbar-gutter: stable; }
-  /* サイド (本筋の返事 1 つについて聞く枝の会話): タブ『メイン | 💬 12:13 × | ＋』と、開いたサイドの欄 (.on は script が付ける)。
+  /* サイドチャット (元の会話の返事 1 つについて聞く会話): サイドチャットタブ『メイン | 💬 12:13 × | ＋』と、開いたサイドチャット (.on は script が付ける)。
      広い幅: ズームを掛けた後の余白が SIDE_MIN 以上なら余白の上に重ねる。足りない時 (html.sswap) は中・狭い幅と同じ入れ替え。#side は高さ 0 の sticky (本文の並びを押し下げない)。左右は #margin と同じ所 (main の内側の左 56px + 本文 + 20px 〜 右 16px)。
-     中・狭い幅・スマホ: 返事の場所と入れ替える (下の html:not(.wide) の規則。#side の置き場は ui/redpen.js の placeSide) */
+     中・狭い幅・スマホ: 本文エリアと入れ替える (下の html:not(.wide) の規則。#side の置き場は ui/redpen.js の placeSide) */
   #side { display: none; }
   html.wide:not(.sswap) #side { display: block; position: sticky; top: 0; height: 0; margin: 0 -40px 0 calc(var(--measure) + 20px); z-index: 6; }
   #side:not(.on) > * { display: none !important; }
-  #sbox { display: flex; flex-direction: column; gap: 4px; height: calc(var(--vvh, 100dvh) / var(--z, 1) - 48px); pointer-events: none; } /* 画面の高さいっぱいの箱。空いた所はカードのクリックを通す */
+  #sbox { display: flex; flex-direction: column; gap: 4px; height: calc(var(--vvh, 100dvh) / var(--z, 1) - 48px); pointer-events: none; } /* 画面の高さいっぱいの箱。空いた所は行メモのクリックを通す */
   #sbox > * { pointer-events: auto; }
   #sbox > [hidden] { display: none; }
   #stabs { display: flex; gap: 4px; align-items: center; padding: 4px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.3; white-space: nowrap; overflow: hidden; }
   #stabs button { flex: none; font: inherit; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 14px; cursor: pointer; }
   #stabs button.cur { color: var(--fg); background: var(--panel); border-color: var(--line); font-weight: 600; }
-  #stabs .sl { display: flex; gap: 4px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } /* サイドの札の箱: 入りきらない時はここだけ横に送る (メインと ＋ は両端に残る) */
+  #stabs .sl { display: flex; gap: 4px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } /* サイドチャットタブの箱: 入りきらない時はここだけ横に送る (メインと ＋ は両端に残る) */
   #stabs .x { margin-left: 8px; }
   #stabs .x:hover { color: var(--red); }
   #stabs .add { padding: 4px 10px; }
   #stabs .add:disabled { opacity: .35; cursor: default; }
-  #stabs small { margin-left: 6px; padding: 1px 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1 sans-serif; vertical-align: 1px; } /* 行の高さを札の字より高くしない (数が付いた時にタブの列が伸びると、中・狭い幅で返事が下がる) */
-  #stabs small.bn { background: var(--link); color: var(--bg); } /* サイドのタブの青い数 = 青い札の数 (このサイドへ送る) */
+  #stabs small { margin-left: 6px; padding: 1px 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1 sans-serif; vertical-align: 1px; } /* 行の高さをサイドチャットタブの字より高くしない (数が付いた時にサイドチャットタブが伸びると、中・狭い幅で本文エリアが下がる) */
+  #stabs small.bn { background: var(--link); color: var(--bg); } /* サイドチャットタブの青い数 = 青行メモの数 (このサイドチャットへ送る) */
   #stabs .st, #spanel .why, #snote .why { color: var(--yellow); }
   #stabs .st { margin-left: 4px; font-size: 11px; }
   #snote { padding: 6px 10px; font-size: 12px; line-height: 1.6; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
@@ -198,12 +198,12 @@
   #spanel .sm { flex: 1; overflow-y: auto; overflow-wrap: anywhere; }
   #spanel .q { margin: 8px 0 8px auto; width: fit-content; max-width: 85%; padding: 4px 12px; border-radius: 12px; background: var(--card); white-space: pre-wrap; }
   #spanel .q.wait { opacity: .6; }
-  /* サイドの返事は本筋と同じ整形 (renderLowLoad)。枠は 360px からなので、表は切らずに .tbl の中で横に送り、番号の列を詰める (xs の規則は画面の幅で決まり、この枠には効かない) */
+  /* サイドチャットの返事は元の会話と同じ整形 (renderLowLoad)。枠は 360px からなので、表は切らずに .tbl の中で横に送り、番号の列を詰める (xs の規則は画面の幅で決まり、この枠には効かない) */
   #spanel .a :is(th, td) { white-space: nowrap; padding: 4px 8px; }
   #spanel .a .blk:not(.nonum) { grid-template-columns: 1.8em 1fr; gap: 0 8px; padding-left: 6px; }
   #spanel .a .num { width: 1.6em; height: 1.6em; font-size: 13px; }
-  #spanel .addc { display: none; } /* サイドの『決めること』の札は押すと青い札に入る。ひとことは青い札の欄に書くので『＋ ひとこと』は出さない */
-  /* サイドへ行く物は青 (--link)、本筋へ行く物は赤 (rmv-pka)。サイドの返事の行・札の押した印も青 */
+  #spanel .addc { display: none; } /* サイドチャットの選択肢ボタンは押すと青行メモに入る。ひとことは青行メモの青メモに書くので『＋ ひとこと』は出さない */
+  /* サイドチャットへ行く物は青 (--link)、元の会話へ行く物は赤 (rmv-pka)。サイドチャットの返事の行・選択肢ボタンの押した印も青 */
   #spanel .a :is(.blk, .ln.item, .para, tr).pinable:hover { background: color-mix(in srgb, var(--link) 8%, transparent); }
   #spanel .a .blk.pinned { border-left-color: var(--link); background: color-mix(in srgb, var(--link) 7%, transparent); }
   #spanel .a .blk.pinned > .num { background: var(--link); color: var(--bg); }
@@ -213,35 +213,35 @@
   #spanel .a .pic.pinned { border-color: var(--link); box-shadow: inset 0 0 0 1px var(--link); }
   #spanel .choice:hover { border-color: color-mix(in srgb, var(--link) 55%, var(--line)); }
   #spanel .choice.on { border-color: var(--link); background: color-mix(in srgb, var(--link) 18%, var(--panel)); color: var(--fg); }
-  /* 青い札の列 (欄の上、引用の札の上)。札ごとに頭の行『14:02 2-ⅱ「引用」→ 札 ×』とひとこと欄 */
+  /* 青行メモの列 (サイド入力欄の上、引用行の上)。青行メモごとに頭の行『14:02 2-ⅱ「引用」→ 選択肢ボタンの字 ×』と青メモ */
   #spanel .sp { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; }
   #spanel .sp[hidden] { display: none; }
   #spanel .spin { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 2px 6px; align-items: center; padding: 4px 8px; font-size: 13px; line-height: 1.4; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--link); border-radius: 8px; }
   #spanel .spin b { color: var(--link); white-space: nowrap; font-weight: 600; }
   #spanel .spin .qt { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #spanel .spin .pk { color: var(--link); font-style: normal; font-weight: 700; white-space: nowrap; }
-  #spanel .spin textarea { grid-column: 1 / -1; flex: none; min-height: 1.9em; max-height: calc(30vh - 3em); resize: vertical; padding: 2px 6px; } /* 上限は札の列 (.sp の 30vh) から頭の行と枠を引いた高さ: 札 1 枚に書きすぎても、送る箱はこの欄 1 つで札の列は送らない */
+  #spanel .spin textarea { grid-column: 1 / -1; flex: none; min-height: 1.9em; max-height: calc(30vh - 3em); resize: vertical; padding: 2px 6px; } /* 上限は青行メモの列 (.sp の 30vh) から頭の行と枠を引いた高さ: 青行メモ 1 枚に書きすぎても、送る箱はこの青メモ 1 つで青行メモの列は送らない */
   #spanel .spin button { font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; padding: 0 4px; }
   #spanel .spin button:hover { color: var(--link); }
   #spanel .sq { display: flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; padding: 2px 4px 2px 8px; font-size: 13px; color: var(--fg); border: 1px solid var(--line); border-left: 3px solid var(--link); border-radius: 6px; }
   #spanel .sq[hidden] { display: none; }
   #spanel .sq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #spanel .sq button { font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; padding: 0 4px; }
-  #spanel .sho { display: flex; justify-content: flex-end; } /* 『Hand off Main』は『送信』の真上・右寄せ。本筋へ送るので枠だけの赤で、青く塗った『送信』(サイドへ送る) と分ける */
+  #spanel .sho { display: flex; justify-content: flex-end; } /* 『Hand off Main』は『送信』の真上・右寄せ。元の会話へ送るので枠だけの赤で、青く塗った『送信』(サイドチャットへ送る) と分ける */
   #spanel .sho button { font: inherit; font-size: 13px; color: var(--red); background: none; border: 1px solid currentColor; border-radius: 6px; padding: 1px 10px; cursor: pointer; }
   #spanel .sho button:disabled { opacity: .4; cursor: default; }
   #spanel .si { display: flex; gap: 8px; align-items: flex-end; }
-  #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; field-sizing: content; overflow-x: hidden; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; } /* サイドの欄と青い札のひとこと欄。高さは字の量 (改行も折り返しも) で伸びる。伸びないと 1 行の欄の中を送って書くことになった (2026-12-08 user) */
+  #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; field-sizing: content; overflow-x: hidden; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; } /* サイド入力欄と青行メモの青メモ。高さは字の量 (改行も折り返しも) で伸びる。伸びないと 1 行の欄の中を送って書くことになった (2026-12-08 user) */
   #spanel .si button { font: inherit; font-weight: 600; color: var(--bg); background: var(--link); border: 1px solid var(--link); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
   #spanel .si button:disabled { opacity: .45; cursor: default; }
-  :is(html:not(.wide), html.sswap) #side { display: block; max-width: var(--measure); margin: 0 0 8px; } /* 中・狭い幅・スマホ: 帯の下に置き、サイドを見ている間は返事の場所を入れ替える */
+  :is(html:not(.wide), html.sswap) #side { display: block; max-width: var(--measure); margin: 0 0 8px; } /* 中・狭い幅・スマホ: ヘッダーエリアの下に置き、サイドチャットを見ている間は本文エリアを入れ替える */
   :is(html:not(.wide), html.sswap) #sbox { height: auto; pointer-events: auto; }
   :is(html:not(.wide), html.sswap) #spanel { flex: none; min-height: 55vh; }
   :is(html:not(.wide), html.sswap) body.side-open #reply { display: none; }
-  :is(html:not(.wide), html.sswap) body.side-open #tray { position: static; } /* サイドを見ている間は赤ペンの欄を下に貼り付けず、サイドの欄の後ろに並べる (貼り付くとサイドの欄の下半分と送信を隠した)。メインに戻ると今までどおり貼り付く */
-  html.narrow body.side-open #ask { display: none; } /* #ask はタブの列の下なので、隠しても列は動かない。中の幅の #ask は貼り付く帯の中なので残す */
-  html.mob #spanel textarea { font-size: 16px; } /* 青い札のひとこと欄も */ /* 16px 未満だと焦点で画面が拡大される */
-  body.side-open #margin { visibility: hidden; } /* サイドを見ている間、余白のカードは隠すだけ (位置の計算はメインのまま。赤ペンを付けるとメインに戻る) */
+  :is(html:not(.wide), html.sswap) body.side-open #tray { position: static; } /* サイドチャットを見ている間はまとめ送信枠を下に貼り付けず、サイドチャットの後ろに並べる (貼り付くとサイドチャットの下半分と送信を隠した)。元の会話に戻ると今までどおり貼り付く */
+  html.narrow body.side-open #ask { display: none; } /* #ask はサイドチャットタブの下なので、隠しても列は動かない。中の幅の #ask は貼り付くヘッダーエリアの中なので残す */
+  html.mob #spanel textarea { font-size: 16px; } /* 青行メモの青メモも */ /* 16px 未満だと焦点で画面が拡大される */
+  body.side-open #margin { visibility: hidden; } /* サイドチャットを見ている間、余白の行メモは隠すだけ (位置の計算は本文エリアを見ている時のまま。赤ペンを付けると元の会話に戻る) */
   html.wide #margin { position: absolute; top: 0; left: calc(56px + var(--measure) + 20px); right: 16px; pointer-events: none; }
   html.wide #margin .pin { position: absolute; left: 0; right: 0; pointer-events: auto; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 4px; padding: 2px 6px; font-size: 13px; line-height: 1.3; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--red); border-radius: 8px; box-shadow: 0 2px 8px rgb(0 0 0 / .08); }
   html.wide #margin .pin b { max-width: 7em; overflow: hidden; text-overflow: ellipsis; }
@@ -268,16 +268,16 @@
     .blk { grid-template-columns: 2em 1fr; gap: 0 8px; padding-left: 6px; }
     .num { width: 1.8em; height: 1.8em; font-size: 14px; }
     #tray { padding: 8px 10px; border-radius: 10px 10px 0 0; margin-top: 10px; }
-    /* ピン行: 錨 + 引用 + × を 1 行、ひとこと欄は下に全幅 */
+    /* 行メモ: 錨 + 引用 + × を 1 行、赤メモは下に全幅 */
     .pin { grid-template-columns: auto minmax(0, 1fr) auto auto auto; row-gap: 4px; }
     .pin textarea { grid-column: 1 / -1; grid-row: 2; }
   }
 
-/* 返事の上の帯 (#bar #topic #chips #ask) を包む箱。狭い幅・スマホでは箱を作らず今と同じ並び。PC の幅 (html.narrow でない) では main の上に貼り付ける (2026-12-01 user「この部分もスクロールしない方がいい」) */
+/* 返事のヘッダーエリア (#bar #topic #chips #ask) を包む箱。狭い幅・スマホでは箱を作らず今と同じ並び。PC の幅 (html.narrow でない) では main の上に貼り付ける (2026-12-01 user「この部分もスクロールしない方がいい」) */
 #band { display: contents; }
 html:not(.narrow) #band { display: block; position: sticky; top: -32px; margin-top: -32px; padding-top: 32px; z-index: 5; background: var(--bg); max-width: var(--measure); }
-/* main の上の余白 32px (base.css の main の padding) ごと覆う。top: 0 だと余白の 32px の所で止まり、帯の上に返事の字が透けた (Chromium・WebKit とも実測) */
+/* main の上の余白 32px (base.css の main の padding) ごと覆う。top: 0 だと余白の 32px の所で止まり、ヘッダーエリアの上に返事の字が透けた (Chromium・WebKit とも実測) */
 html:not(.narrow) #band:has(#ask[open]:not([hidden])) { position: static; } /* 依頼文を開いている間は今と同じく流す (開いた依頼文は最大 40vh あり、貼り付けると 1.5 倍の拡大で返事が全部隠れた) */
-html:not(.narrow) main:not(:has(#ask[open]:not([hidden]))) { scroll-padding-top: var(--bandh, 0px); } /* PageDown・Space で帯の下に隠れる行を飛ばさない */
+html:not(.narrow) main:not(:has(#ask[open]:not([hidden]))) { scroll-padding-top: var(--bandh, 0px); } /* PageDown・Space でヘッダーエリアの下に隠れる行を飛ばさない */
 #ask[hidden] { display: block; visibility: hidden; } /* 依頼の無い返事でも依頼の行 1 つ分の場所を空け、前後に送っても返事の頭が上下しない (rmv-dfp) */
 #ask[hidden] div { display: none; } /* 開いたまま依頼が消えた時 (同じ返事の 2 秒ごとの更新は open を戻さない) も、見えない本文で場所を取らない */

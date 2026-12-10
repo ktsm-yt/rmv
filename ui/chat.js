@@ -1,5 +1,5 @@
 "use strict";
-// チャット欄: ピン無しで自由文を送る。サーバーが履歴の name から Claude の端末か Codex の会話を決める。
+// パネル入力欄: 行メモ無しで自由文を送る。サーバーが履歴の name から Claude の端末か Codex の会話を決める。
 // focus:false = 端末タブへ切り替えず viewer に留まる。送信済みの履歴は持たない (2026-09-29 user: 再入力の用途が薄い)。
 const chat = document.getElementById("chat"), ctext = document.getElementById("ctext"), csend = document.getElementById("csend");
 let chipLabels = new Map(), chatBusy = false;
@@ -8,7 +8,7 @@ let draftSession = null, chatStatusSession = null;
 const codexPaneReady = (pane) => !!pane.sid || pane.status === "idle" || pane.status === "done";
 const chatDraftKey = (entry) => entry.codexPane && entry.sid ? `${entry.session}:${entry.sid}` : entry.codex ? entry.session : null;
 const codexPaneStatus = new Map([["working", "作業中"], ["idle", "待機中"], ["blocked", "入力待ち"], ["done", "完了"]]);
-// 送り先の固定: プロジェクト列の選択 (repo 小文字、"すべて" は "") → session key を localStorage "rmx.chat.pin" に。無ければ追従 (表示中の返事の端末)。
+// 送り先の固定: サイドバーの選択 (repo 小文字、"すべて" は "") → session key を localStorage "rmx.chat.pin" に。無ければ追従 (表示中の返事の端末)。
 // 固定中に送る entry = /history 一覧 (all、新しい順) でそのセッションの最新。表示中の返事が切り替わっても変わらない。
 const cchips = document.getElementById("cchips");
 let chatPins = {}, cchipsHtml = null, cchipsOn = null, chipEntries = new Map();
@@ -53,7 +53,7 @@ const replyCodes = (name) => fetch(`/history/${encodeURIComponent(name)}`).then(
 // 図は返事の本文にしか無いので、同じセッションの本体の返事 (新しい順、直近 30 件) から ```mermaid を拾って描く (同じ図は 1 枚)。
 // 描く前に送り先が替わっていたら (alive が false) 残りは描かずに null を返す
 async function sessionDiagrams(to, alive) {
-  if (!window.mermaid) return []; // CDN の mermaid が届かない時は図だけ無しで、画像の一覧は出す (描けなかった印は覚えない。後で届けば描く)
+  if (!window.mermaid) return []; // CDN の mermaid が届かない時は図だけ無しで、画像ギャラリーは出す (描けなかった印は覚えない。後で届けば描く)
   const es = all.filter((e) => e.session === to.session && !e.agent).slice(0, 30);
   const codes = await Promise.all(es.map((e) => (/^\d{8}T\d{6}/.test(e.name)
     ? memo(mdMemo, e.name, () => replyCodes(e.name).catch(() => { mdMemo.delete(e.name); return []; })) // 取れなかった分は覚えず、次に取り直す
@@ -88,10 +88,10 @@ async function loadMedia(to) {
   const cards = [...svgs.map(({ svg, t }) => ({ t, html: `<button class="mt mm" title="mermaid 図">${svg}</button>` })), ...list.map(({ p, t }) => {
     const u = "/file?p=" + encodeURIComponent(p), n = esc(p.split("/").pop());
     return { t, html: /\.pdf$/i.test(p) ? `<a class="mt pdf" href="${u}" target="_blank" title="${esc(p)}"><b>PDF</b><span>${n}</span></a>`
-      : `<button class="mt" title="${esc(p)}"><img src="${u}&thumb=1" data-full="${u}" alt="${n}" loading="lazy"></button>` }; // 一覧は縮小版、全画面は原寸 (item 299)
+      : `<button class="mt" title="${esc(p)}"><img src="${u}&thumb=1" data-full="${u}" alt="${n}" loading="lazy"></button>` }; // 画像ギャラリーは縮小版、全画面は原寸 (item 299)
   })];
   const html = cards.sort((a, b) => b.t - a.t).map((c) => c.html).join("");
-  if (html !== mediaHtml) cmedia.innerHTML = mediaHtml = html; // 図も画像も増えない返事が来た時は、一覧を作り直さない (画像を入れ直すと止まる)
+  if (html !== mediaHtml) cmedia.innerHTML = mediaHtml = html; // 図も画像も増えない返事が来た時は、画像ギャラリーを作り直さない (画像を入れ直すと止まる)
 }
 cmedia.addEventListener("click", (ev) => {
   const t = ev.target.closest("button.mt")?.querySelector(":scope > img, :scope > svg");
@@ -141,15 +141,15 @@ function renderChat() {
   cimgs.hidden = !to || !canOf(to).images || !pending.length;
   csend.textContent = chatBusy ? "送信中…" : "送信";
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
-  // 時刻の左に下の一覧と同じ丸、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。2026-10-25 user
+  // 時刻の左に稼働リストと同じ状態アイコン、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。2026-10-25 user
   const dot = (e, st) => isMainBot(e) ? '<i class="mbot">🤖</i>' : `<i class="${st}"></i>`;
   // 送り先に選んだ行は塗りつぶしで示し、行に 📌 は付けない (📌 は見出しだけ)。同じ日に行の頭の 📌 だけにしたが見づらかった (2026-12-07 user「📌よりハイライトのほうが見やすかった」)
-  // 窓口役の Bot が owner に返事を求めている印 💡 (server の owed = その Bot の一番新しい返事が『終了: NG (返事待ち…)』で、rmv から返していない。item 296)。
-  // 出すのは送り先の一覧の紫の行だけで、時刻の後ろに置く。送信欄の見出しには出さない (2026-12-08 user「Usher Botの赤枠のあたりにだけ💡がつけばいい」)。スマホの行では 2 行目の頭 (🤖 の下) に入る
+  // 窓口役の Bot が owner に返事を求めている電球アイコン (server の owed = その Bot の一番新しい返事が『終了: NG (返事待ち…)』で、rmv から返していない。item 296)。
+  // 出すのは送信先リストの紫の行だけで、時刻の後ろに置く。右パネルの見出しには出さない (2026-12-08 user「Usher Botの赤枠のあたりにだけ💡がつけばいい」)。スマホの行では 2 行目の頭 (🤖 の下) に入る
   const owedBots = new Set(all.filter((e) => e.owed).map((e) => e.bot));
   const bulb = (e) => isMainBot(e) && owedBots.has(e.bot) ? '<em class="owed" title="返事を求めている (返事待ち)">💡</em>' : "";
   const row = (e) => { const st = e.live ? stOf(e).st : "dead"; return `${dot(e, st)}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + (e.head || ""))}</span>`; };
-  // スマホ: 送り先の一覧は 1 回だけ出す。下の状態行に出していた物は一覧の行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
+  // スマホ: 送信先リストは 1 回だけ出す。下の状態行に出していた物は送信先リストの行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
   const mobRow = (e) => {
     const { st, bg } = e.live ? stOf(e) : { st: "dead" };
     const sub = (e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.approval?.tool || e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + (e.head || "")) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
@@ -161,7 +161,7 @@ function renderChat() {
   // 窓口役の Bot は枠の外で先頭に Bot ごとに 1 行 (端末の会話が 5 つ以上あっても押し出されない)
   // PC: 動いている端末の会話は枠の外で全部出す (新しい順に 5 件で切ると、6 件目からは送り先に選べなかった。2026-12-10 user「5件までしか入らない」)。
   // 枠 (5) は動いていない行の歯止めに残す: 終わったか分からない会話・『終了したものも表示』の行・窓口役でない Bot は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出す。
-  // 入りきらない行は一覧の中で送る (base.css の #cchips)。スマホは今までどおり新しい順に 12 件
+  // 入りきらない行は送信先リストの中で送る (base.css の #cchips)。スマホは今までどおり新しい順に 12 件
   const bots = mainBots(entries);
   const cap = isMobileUA ? 12 : 5, term = entries.filter((e) => !e.codexPane && !e.bot);
   let room = Math.max(0, cap - term.filter((e) => e.live).length);
@@ -175,12 +175,12 @@ function renderChat() {
   const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
   // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。普段は 1 行に畳み、押すと出す。列では判断待ち 3 件までは畳まない (noteRows)
   const notes = shownNotes().sort((x, y) => (x.notice.kind !== "ask") - (y.notice.kind !== "ask") || tsOf(y) - tsOf(x));
-  document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen)); // 右の列を畳んでいても気づけるように
+  document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen)); // 右パネルを畳んでいても気づけるように
   document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
-  // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot の知らせより大事なので先に置く (item 355)
+  // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot通知欄より大事なので先に置く (item 355)
   const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
   renderTstat([...perms, ...botPerms, ...live, ...noteRows(notes)]);
-  if (isMobileUA) { // 下の帯: 送り先の名前と状態の点、返事を待っているセッションの数 (閉じていても分かるように)
+  if (isMobileUA) { // スマホ下部バー: 送り先の名前と状態の点、返事を待っているセッションの数 (閉じていても分かるように)
     const sts = [...new Map([...perms, ...chipEntries.values()].filter((e) => e.live).map((e) => [e.session, stOf(e).st])).values()];
     const wait = botPerms.length + shownNotes().filter((e) => !e.notice.seen).length + sts.filter((x) => x === "ng" || x === "wait" || x === "perm").length, run = sts.filter((x) => x === "busy" || x === "bg" || x === "hold").length;
     document.getElementById("dname").textContent = lbl ? (pin ? "📌 " : "") + lbl : "送り先なし"; // 幅が無いので矢印は付けない (点が送り先の印)
@@ -196,7 +196,7 @@ function renderChat() {
   cchips.innerHTML = html;
   syncSpin(cchips);
   if (isMobileUA) return;
-  // PC: 書き直すと一覧の送り位置が先頭に戻るので戻す。📌 が替わった時 (行を押した・↑↓ で移った) だけ、その行が見える所まで一覧の中を送る (毎回送ると、下の行を見ている間に引き戻される)
+  // PC: 書き直すと送信先リストの送り位置が先頭に戻るので戻す。📌 が替わった時 (行を押した・↑↓ で移った) だけ、その行が見える所まで送信先リストの中を送る (毎回送ると、下の行を見ている間に引き戻される)
   cchips.scrollTop = top;
   const on = cchips.querySelector(".chip.on"), key = on?.dataset.s ?? null;
   if (on && key !== cchipsOn) { const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, r.bottom - c.bottom); }
@@ -210,7 +210,7 @@ let tstatHtml = null, tstatList = [], livesOpen = loadKey("rmx.chat.lives") === 
 const approving = new Map(), approveKey = (session, id) => `${session}\n${id}`;
 const workerErr = new Map(); // 作業役の『Bot許可』を断られた理由 (鍵は approving と同じ、id = Orca の approvalId)。行の下に 1 行出し、次に押すか行が消えたら消す (item 281)
 const openAsk = new Set(); // 依頼文を開いている端末 (再描画しても開いたまま)
-// 端末の状態 1 語: perm 許可待ち / busy 作業中 / wait 入力待ち / idle 静か / bg 裏で待ち / hold 作業待ち (裏で走っている物なし) / ok 閉じてよい / ng 返事が要る。下の一覧と上の chip の時刻色で共用 (2026-10-25 user: 上でも稼働中を見分けたい)
+// 端末の状態 1 語: perm 許可待ち / busy 作業中 / wait 入力待ち / idle 静か / bg 裏で待ち / hold 作業待ち (裏で走っている物なし) / ok 閉じてよい / ng 返事が要る。稼働リストと上の chip の時刻色で共用 (2026-10-25 user: 上でも稼働中を見分けたい)
 function stOf(e) {
   const c = String(e.title ?? "").trim()[0] ?? "", wait = c === "✳", perm = e.perm;
   // 題名の記号は作業中でも付かない時がある (2026-09-29 実機) ので、記号が無ければ最終出力の新しさで見る
@@ -220,13 +220,13 @@ function stOf(e) {
   const st0 = e.codexPane ? (e.status === "working" ? "busy" : e.status === "blocked" ? "wait" : "idle")
     : perm ? "perm" : e.status ? (e.status === "working" || e.status === "blocked" ? "busy" : "wait") : wait ? "wait" : (c && "◑◐◓◒".includes(c)) || (e.lastOutputAt && Date.now() - e.lastOutputAt < 15000) ? "busy" : "idle";
   // 入力待ち・静かは、最後の返事の締め (終了: OK / NG) で『閉じてよい』『返事が要る』に分ける (2026-10-23 user: usher に集めたら repo の色で見分けられず、どれを閉じてよいかが見えない)
-  // 返事が要る (終了: NG、決めること待ち等) は裏で待ちより先に見る: 決めること待ちのまま裏で見張りを回している会話が、ただの作業待ちと同じ印になっていた (2026-11-26 user)
+  // 返事が要る (終了: NG、決めること待ち等) は裏で待ちより先に見る: 決めること待ちのまま裏で見張りを回している会話が、ただの作業待ちと同じ状態アイコンになっていた (2026-11-26 user)
   // 作業待ち (終了: NG の括弧が作業待ちだけ = end "work") は、裏で走っている物があれば裏で待ち、無ければ hold (起こす物が無いまま待っている)
   const quiet = st0 === "wait" || st0 === "idle";
   const st = !quiet ? st0 : e.end === "ng" ? "ng" : bg ? "bg" : e.end === "work" ? "hold" : e.end || st0;
   return { st, wait, perm, bg };
 }
-// 書き直しで回転が 0 コマ目に戻らないよう、全部の印を同じ時計 (ページを開いた時刻) に合わせる。印ごとにずれると描き直しが印の数だけ増える
+// 書き直しで回転が 0 コマ目に戻らないよう、全部の状態アイコンを同じ時計 (ページを開いた時刻) に合わせる。状態アイコンごとにずれると描き直しが状態アイコンの数だけ増える
 const syncSpin = (el) => el.getAnimations({ subtree: true }).forEach((a) => { a.startTime = 0; });
 const onVis = () => { rmvScreen({ type: "hidden", hidden: document.hidden }); if (!document.hidden) { syncSpin(cchips); syncSpin(tstat); } }; // 隠れている間は裏で待ちの明滅を止め、戻ったら時計をそろえ直す
 document.addEventListener("visibilitychange", onVis); onVis(); // 裏のタブで開いた時も最初から止める
@@ -234,11 +234,11 @@ const ago = (t) => { const m = Math.max(0, Math.floor((Date.now() - t) / 60000))
 const askText = (e) => e.asking.waiting ? "待機中" : "依頼: " + e.asking.prompt.replace(/\s+/g, " ").slice(0, 60); // 返事待ちの依頼の 1 行 (起動直後で依頼が無ければ『待機中』)
 const bgSum = (bg) => [...bg.reduce((m, t) => m.set(t.type, (m.get(t.type) ?? 0) + 1), new Map()).entries()].map(([k, n]) => `${k} ${n}`).join(" "); // 裏で走っている物を種類ごとに数える ("shell 1 subagent 1")
 // 知らせの行。普段は『▼ Bot の知らせ N 件』の 1 行に畳み、押すと開く・もう一度押すと畳む。読み込み直すと畳んだ形に戻る (noteMore は持ち越さない)
-// スマホの 1 列から始めた (返事の下 1/3 を取っていた、2026-11-27 user)。PC と 2 列も揃えた (3 件 +『ほか』が画像の一覧まで食い込んでいた、2026-12-07 user「普段は隠しておいたほうがうれしい」、item 283)
-// 畳んだ行は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので外に出した判断待ちのすぐ下 (無ければ知らせの先頭)、スマホの 1 列は下の帯に付くので最後
-// 列は判断待ちを ASK_OUT 件まで畳まずに畳んだ行の上へ出す (2026-12-07 user「判断待ちが2つ3つあるんだったら、判断待ちの分は表示してもいいかもね。畳まずに」、item 292)。
+// スマホの 1 列から始めた (本文エリアの下 1/3 を取っていた、2026-11-27 user)。PC と 2 列も揃えた (3 件 +『ほか』が画像ギャラリーまで食い込んでいた、2026-12-07 user「普段は隠しておいたほうがうれしい」、item 283)
+// 『▼ Bot の知らせ N 件』の行は押しても動かない所に置く: 列 (PC と開いた Fold) は上から並ぶので外に出した判断待ちのすぐ下 (無ければ知らせの先頭)、スマホの 1 列はスマホ下部バーに付くので最後
+// 列は判断待ちを ASK_OUT 件まで畳まずに『▼ Bot の知らせ N 件』の行の上へ出す (2026-12-07 user「判断待ちが2つ3つあるんだったら、判断待ちの分は表示してもいいかもね。畳まずに」、item 292)。
 // 未読・既読を問わない: 判断待ちは答えると item が動いて行が消える (peer-orca-bot.ts loadNotices は needs_you だけ取る) ので、残っている物は待ち。
-// 外に出し切れずに畳んだ側へ入った判断待ちがあれば、畳んだ行に数を出す。畳む物が無ければ畳んだ行は出さない。1 列は帯の『待ち N』で知らせるので今のまま全部を畳む
+// 外に出し切れずに畳んだ側へ入った判断待ちがあれば、『▼ Bot の知らせ N 件』の行に数を出す。畳む物が無ければこの行は出さない。1 列はスマホ下部バーの『待ち N』で知らせるので今のまま全部を畳む
 const ASK_OUT = 3;
 const oneCol = () => isMobileUA && !document.documentElement.classList.contains("split");
 const noteRows = (notes) => {
@@ -292,9 +292,9 @@ function renderTstat(list) {
     const ask = e.asking?.prompt ?? e.prompt; // 返事待ちの依頼、無ければ最新の返事を引き出した依頼
     // 押した後は行ごと薄くし、ボタンを押せなくする (押せたかが分からなかった、2026-12-01 user「このボタン押したときのUIの反応がない。」)
     const ap = perm && approving.get(approveKey(e.session, perm.id));
-    // Orca の作業役 (perm.orca) で Orca の知らせがまだ無い・読めない行は、『許可』ボタンを出さず (y も押す相手が無い)、『Bot許可』の札を出す。押す場所が Orca である事は title と /approve の 409 に残す (item 263)
+    // Orca の作業役 (perm.orca) で Orca の知らせがまだ無い・読めない行は、許可ボタンを出さず (y も押す相手が無い)、『Bot許可』の札を出す。押す場所が Orca である事は title と /approve の 409 に残す (item 263)
     if (perm?.orca && !perm.approval) return `<div class="trow perm orca" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="Orca の作業役の許可待ち。許可は Orca で押す (rmv からは通せない)"><i class="perm"></i><span>作業役 ${esc(perm.worker || e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><em>Bot許可</em></div>`;
-    // Orca の知らせが読めた作業役の行 (item 281): 札の ID を data に持たせ /approve-worker で通す。data-approve を付けないので y には拾われない。
+    // Orca の知らせが読めた作業役の行 (item 281): Bot許可ボタンの ID を data に持たせ /approve-worker で通す。data-approve を付けないので y には拾われない。
     // 答えた後 (answered) は tool が終わって記録が消えるまで『許可済み』のまま薄くする。人しか押せない許可はボタンにしない
     if (perm?.orca) {
       const a = perm.approval, worker = `作業役 ${esc(perm.worker || e.repo || "?")}`, attrs = `data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}"`;
@@ -314,7 +314,7 @@ function renderTstat(list) {
   if (nn) rows.splice(ni, nn, `<div class="notes">${rows.slice(ni, ni + nn).join("")}</div>`);
   // 会話の行も 1 つの箱にまとめる (知らせより前に並ぶので、後ろの知らせの箱を先に畳んでから)。PC では高さの上限をこの箱に掛け、会話が多い時に下の知らせを列の外へ押し出さない。許可待ちは箱の外で先頭に残す
   const conv = (e) => !e.perm && !e.name.startsWith("botitem-") && !e.name.startsWith("botperm-"), ci = list.findIndex(conv), cn = list.filter(conv).length;
-  // 広い幅 (右の列) では、会話の行も Bot の知らせと同じく『▼ 会話 N 件』の 1 行に畳み、押すと開く (2026-12-10 user「ここもBotみたいに折りたたみトグルにかえて」)。同じ会話は上の送り先の一覧に丸と時刻つきで並んでいる。
+  // 広い幅 (右パネル) では、会話の行も Bot通知欄と同じく『▼ 会話 N 件』の 1 行に畳み、押すと開く (2026-12-10 user「ここもBotみたいに折りたたみトグルにかえて」)。同じ会話は上の送信先リストに状態アイコンと時刻つきで並んでいる。
   // 畳んだ行の右に返事待ち (黄の点の会話) の数を出す。開閉は localStorage "rmx.chat.lives" に覚える (既定は畳む)。行は畳んでいる間も DOM に置き、CSS で隠す: 狭い幅は今までどおり作業中の行だけを畳まずに出す (base.css)
   if (cn) {
     const wait = list.filter((e) => conv(e) && ["ng", "wait"].includes(stOf(e).st)).length;
@@ -361,7 +361,7 @@ tstat.addEventListener("click", async (ev) => {
   }
   tstatHtml = null; renderTstat(tstatList);
 });
-// 作業役の『Bot許可』: 札の ID をそのまま送る。押した直後は行ごと薄くし、断り・時間切れ・通信の失敗は元に戻して理由を行の下に出す (item 281)
+// 作業役の『Bot許可』: Bot許可ボタンの ID をそのまま送る。押した直後は行ごと薄くし、断り・時間切れ・通信の失敗は元に戻して理由を行の下に出す (item 281)
 // server の待ちは最大 20 秒 (読む 5 + 5、approve 10) なので、画面は 30 秒で切る (server より先に切らない)
 async function approveWorker(b) {
   const { workerApprove: session, dispatch: dispatchId, approval: approvalId } = b.dataset, key = approveKey(session, approvalId);
@@ -385,7 +385,7 @@ cchips.addEventListener("click", (ev) => {
   if (!b) return;
   const s = b.dataset.s, same = s === chatPin(); // pickChip の前に見る (後だと必ず同じになる)
   if (isMobileUA && s && same) openAsk.has(s) ? openAsk.delete(s) : openAsk.add(s); // スマホ: 今の固定先の行をもう一度押すと依頼文の全文を開閉する
-  rmvScreen({ type: "pick", same }); // スマホ 1 列で別の会話を選んだら、送信欄を閉じて返事を見せる (rmv-nw4)。2 列は何もしない
+  rmvScreen({ type: "pick", same }); // スマホ 1 列で別の会話を選んだら、右パネルを閉じて返事を見せる (rmv-nw4)。2 列は何もしない
   pickChip(s);
 });
 async function pickChip(s) {
@@ -445,7 +445,7 @@ async function sendText(text, clear) {
   }
 }
 csend.onclick = () => sendText(ctext.value, true);
-// 画像の貼り付け (⌘V): server が state/paste/ に保存し、欄の上に縮小表示で並べる。
+// 画像の貼り付け (⌘V): server が state/paste/ に保存し、パネル入力欄の上に縮小表示で並べる。
 // 送信時に server が 1 枚ずつクリップボード経由で端末に貼る (Claude Code の欄に [Image #N] で入る)
 const cimgs = document.getElementById("cimgs");
 const pending = []; // Claude の共有下書きに付ける [{ path, url }]
@@ -462,11 +462,11 @@ cimgs.addEventListener("click", (ev) => {
   renderImgs();
 });
 // 貼り付け (⌘V) も 📎 で選んだ写真も同じ経路: server に預けて pending に積む
-// list = 積む先の配列、render = 描き直し、say = 失敗を出す要素 (チャット欄と赤ペンで共用)
+// list = 積む先の配列、render = 描き直し、say = 失敗を出す要素 (パネル入力欄と赤ペンで共用)
 // 動画・PDF も同じ経路で預ける。server はそれらをクリップボードでなくパスで端末に送る (Claude Code はパスから PDF を読む)
 function isMedia(f) { return /^(image|video)\//.test(f.type) || f.type === "application/pdf"; }
 function thumb(p) { return p.pdf ? `<span class="cpdf" title="${esc(p.pdf)}">📄 ${esc(p.pdf)}</span>` : p.video ? `<video src="${p.url}" muted></video>` : `<img src="${p.url}" alt="">`; }
-// extra (赤ペンだけ): pin = 付けるピンのキー / alive = 預け終わった時にまだ積んでよいか (偽なら捨てて gone を出す) / max = 積める枚数
+// extra (赤ペンだけ): pin = 付ける行メモのキー / alive = 預け終わった時にまだ積んでよいか (偽なら捨てて gone を出す) / max = 積める枚数
 async function addImages(fs, list, render, say, extra = {}) {
   for (const f of fs) {
     try {
@@ -504,13 +504,13 @@ const droppedImages = (ev) => [...(ev.dataTransfer?.files ?? [])].filter(isMedia
 ctext.addEventListener("drop", (ev) => addChatImages(droppedImages(ev)));
 document.getElementById("pfold").onclick = () => { penFold = true; document.activeElement?.blur(); refresh(); };
 if (isMobileUA) document.getElementById("dpen").onclick = () => { penFold = false; refresh(); };
-if (isMobileUA) document.getElementById("dsend").onclick = async () => { // 帯の送信 = 赤ペン欄の送信と同じ処理。送れずに下書きが残ったら (失敗・送信中の編集) 赤ペン欄を開いて理由を見せる
+if (isMobileUA) document.getElementById("dsend").onclick = async () => { // スマホ下部バーの送信 = まとめ送信枠の送信と同じ処理。送れずに下書きが残ったら (失敗・送信中の編集) まとめ送信枠を開いて理由を見せる
   await document.getElementById("send").onclick();
   if (drafts.get(curName())?.pins.size && document.getElementById("akmsg").textContent) { penFold = false; refresh(); }
 };
-document.addEventListener("rmx-split", () => { penFold = !document.documentElement.classList.contains("split"); refresh(); }); // Fold を開くと右の列の赤ペン欄、閉じると段の下の欄に移す (書きかけと焦点はそのまま)
+document.addEventListener("rmx-split", () => { penFold = !document.documentElement.classList.contains("split"); refresh(); }); // Fold を開くと右パネルのまとめ送信枠、閉じると段の下の行メモに移す (書きかけと焦点はそのまま)
 const ffile = document.getElementById("ffile");
-// 赤ペンの写真: t = { n: 返事の名前, d: 下書き, k?: ピンのキー, p?: ピンの実体 } (押した・貼った時の値)。ピンと全体で合わせて 10 枚まで (server の images の上限と同じ)
+// 赤ペンの写真: t = { n: 返事の名前, d: 下書き, k?: 行メモのキー, p?: 行メモの実体 } (押した・貼った時の値)。行メモと全体で合わせて 10 枚まで (server の images の上限と同じ)
 const NOTE_IMGS_MAX = 10;
 function attachNote(t, fs) {
   const say = document.getElementById("akmsg");
@@ -620,7 +620,7 @@ function renderSug() {
 const pickSug = (i) => { ctext.value = `/${sugItems[i].name} `; sugItems = []; sug.hidden = true; ctext.focus(); };
 ctext.addEventListener("input", () => { sugI = 0; loadSkills(); renderSug(); });
 ctext.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && !ev.isComposing && sug.hidden) { ev.preventDefault(); return ctext.blur(); } // Esc = 欄を抜ける (打った文字は消さない。変換中は変換の取り消し、候補が出ている時は候補を閉じるのが先)
+  if (ev.key === "Escape" && !ev.isComposing && sug.hidden) { ev.preventDefault(); return ctext.blur(); } // Esc = パネル入力欄を抜ける (打った文字は消さない。変換中は変換の取り消し、候補が出ている時は候補を閉じるのが先)
   if (sug.hidden || ev.metaKey || ev.ctrlKey) return;
   if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); sugI = (sugI + (ev.key === "ArrowDown" ? 1 : sugItems.length - 1)) % sugItems.length; renderSug(); }
   else if (ev.key === "Tab" || ev.key === "Enter") { ev.preventDefault(); pickSug(sugI); }
@@ -628,10 +628,10 @@ ctext.addEventListener("keydown", (ev) => {
 });
 sug.addEventListener("mousedown", (ev) => { const d = ev.target.closest("[data-i]"); if (d) { ev.preventDefault(); pickSug(+d.dataset.i); } });
 // 開閉は PC だけ localStorage "rmx.chat.open" に覚える (スマホは毎回畳んで始める)。狭い幅はバー全体 (#chead) が押せる
-// 一覧を開いた時、固定先の行が見える所まで一覧の中だけを送る (スマホ 1 列は 3 件ほどの高さなので、4 件目より下の固定先が隠れる)。scrollIntoView はページごと動くので使わない
+// 送信先リストを開いた時、固定先の行が見える所まで送信先リストの中だけを送る (スマホ 1 列は 3 件ほどの高さなので、4 件目より下の固定先が隠れる)。scrollIntoView はページごと動くので使わない
 const showPin = (n) => { const on = n["to-open"] && cchips.querySelector(".chip.on"); if (!on) return; const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, Math.min(r.bottom - c.bottom, r.top - c.top)); }; // 全文を開いた高い行は頭を見せる
 document.getElementById("chead").onclick = (ev) => { showPin(rmvScreen({ type: "chead", toggle: !!ev.target.closest("#ctoggle") })); }; // 何が開閉するかは ui/mode.js
-// スマホ: 下の帯の送り先を押すと送信欄が開く。送信を押しても入力欄の焦点を外さない (外れるとキーボードが引っ込み、定型キーが戻って並びが動く)
-document.getElementById("dto")?.addEventListener("click", () => { showPin(rmvScreen({ type: "dto" })); }); // 送り先の一覧まで 1 回で開く (2026-11-13 user)
+// スマホ: スマホ下部バーの送り先を押すと右パネルが開く。送信を押してもパネル入力欄の焦点を外さない (外れるとキーボードが引っ込み、クイックボタンが戻って並びが動く)
+document.getElementById("dto")?.addEventListener("click", () => { showPin(rmvScreen({ type: "dto" })); }); // 送信先リストまで 1 回で開く (2026-11-13 user)
 if (isMobileUA) csend.addEventListener("mousedown", (ev) => ev.preventDefault());
 

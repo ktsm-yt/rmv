@@ -1,4 +1,4 @@
-// 『決めること』の行を選択肢の札に切り分ける決まり (index.html の splitChoices) の試験。押す動きは test/choice-chips.test.sh
+// 『決めること』の行を選択肢ボタンに切り分ける決まり (index.html の splitChoices) の試験。押す動きは test/choice-chips.test.sh
 import { expect, test } from "bun:test";
 
 const html = await Bun.file(`${import.meta.dir}/../ui/render.js`).text();
@@ -7,7 +7,7 @@ if (!source) throw new Error("splitChoices not found in index.html");
 type Split = { head: string; choices: { text: string; rec: boolean; sep: string }[] } | null;
 const splitChoices = new Function(`${source}; return splitChoices`)() as (t: string) => Split;
 
-// 札の字と推奨の印。札にしない行は null
+// 選択肢ボタンの字と推奨の印。選択肢ボタンにしない行は null
 const chips = (t: string) => splitChoices(t)?.choices.map((c) => (c.rec ? `${c.text}*` : c.text)) ?? null;
 // 切った片をつなぐと元の行に戻る (引用・読み上げの字を今と同じにするため)
 const joined = (t: string) => { const s = splitChoices(t)!; return s.head + s.choices.map((c) => c.text + (c.rec ? " (推奨)" : "") + c.sep).join(""); };

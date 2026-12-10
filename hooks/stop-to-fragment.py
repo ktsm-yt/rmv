@@ -30,7 +30,7 @@ from datetime import datetime, timedelta
 # RMV_STATE_DIR はテストが本物の rmv/state を触らないための上書き口
 STATE = os.environ.get("RMV_STATE_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state")
 HIST = os.path.join(STATE, "history")
-KEEP = 200  # 静かなプロジェクトも左のプロジェクト列から落ちないだけ残す
+KEEP = 200  # 静かなプロジェクトも左のサイドバーから落ちないだけ残す
 KEEP_BOTS = 100
 KEEP_PER_BOT = 5  # 100 件の外でも Bot ごと (汎用の口の相手ごと) に新しい分を残す。返事の多い Bot がほかの Bot の記録を全部押し出さないため
 BOT_SUFFIX = "-bot.md"
@@ -352,7 +352,7 @@ def session_key(handle, pane, session_id, sock=None, rex=None):
 def bg_state(data):
     """Stop の stdin の background_tasks (裏で走る shell / monitor / subagent) を state/bg/<key>.json に置く ({tasks: [{id, type, description}], ts, session_id})。
     形は 2026-10-15 実測: [{id, type, status, description, command}]。status が running の物だけ残し、無ければファイルを消す。
-    server の /history が『裏で待ち』として一覧に出す (herdr は Monitor で寝ている画面を idle と返し、画面の文字 "1 monitor" は hook に来ないので、ここが唯一の出所)。
+    server の /history が『裏で待ち』として稼働リストに出す (herdr は Monitor で寝ている画面を idle と返し、画面の文字 "1 monitor" は hook に来ないので、ここが唯一の出所)。
     hook が走らなかった分 (強制終了) は 24 時間で掃除する。pane の使い回しは server が session_id で見分ける。"""
     sid = str(data.get("session_id") or "")
     terminal, pane, sock = terminal_ids(sid)

@@ -5,8 +5,8 @@ import { HERDR_PANE, herdrRun, herdrSend } from "./terminal.ts";
 const WORKER_LABELS = new Set(CONFIG.workerLabels ?? []); // ワーカーに回す pane 名 (state/config.json の workerLabels)。既定は無し
 // sub (ワーカー) なら一覧に出す名前 (herdr の pane 名)、メインなら null。sub の返事はメインに出さず「Agent」側に出す (2026-10-16 user)。
 // sub = herdr の pane 名が設定の workerLabels にある (例: foyer runner が立てた pane) 時だけ。herdr の tab の位置では決めない: どの tab に居ても印の無い会話はメイン
-// (2026-12-01 user が 10-17 の「tab 1 のメイン会話以外はワーカー tab に」を置き換えた。サイドのタブが workspace の一番若い tab になり、ほかの tab の会話が全部 Agent 側に回った)。
-// ほかの印は別の所で見る: Orca の作業役は historyItems の最後で Orca の起動記録 (loadWorkers)、subagent は meta.agent、サイドの会話は sideMarks、窓口役でない Bot は orca_bot。
+// (2026-12-01 user が 10-17 の「tab 1 のメイン会話以外はワーカー tab に」を置き換えた。サイドチャットのタブが workspace の一番若い tab になり、ほかの tab の会話が全部 Agent 側に回った)。
+// ほかの印は別の所で見る: Orca の作業役は historyItems の最後で Orca の起動記録 (loadWorkers)、subagent は meta.agent、サイドチャットの会話は sideMarks、窓口役でない Bot は orca_bot。
 // 記録自体は残す (foyer runner が history を読んで返事にする)。許可待ちの状態行は従来どおりメインにも出る (index.html の perms は全モードから拾う)。
 export function subType(meta: { herdr_label?: unknown } | null | undefined): string | null {
   const label = typeof meta?.herdr_label === "string" && meta.herdr_label ? meta.herdr_label : null;
@@ -155,7 +155,7 @@ export function herdrAgents(sock: string | null, maxAge: number): Promise<Map<st
   if (hit && Date.now() - hit.at < maxAge) return hit.agents;
   const agents = (async () => {
     try {
-      // pane 名は agent list に載らないので pane list から取る (今の名前。返事の後に付け直した名前も札・帯に出る)。取れない時は label を入れず、記録の名前に任せる
+      // pane 名は agent list に載らないので pane list から取る (今の名前。返事の後に付け直した名前も会話チップ・ヘッダートップに出る)。取れない時は label を入れず、記録の名前に任せる
       const [r, pl] = await Promise.all([herdrRun(["agent", "list"], sock), herdrRun(["pane", "list"], sock).catch(() => null)]);
       const list = r.code === 0 ? JSON.parse(r.out)?.result?.agents : null;
       let labels: Map<string, string | null> | null = null;
@@ -219,7 +219,7 @@ export async function movedPane(meta: { session_id?: unknown; herdr_pane?: unkno
   return { to: hits[0]?.[1].r ?? null, left: typeof now === "string" && !!now && now !== sid };
 }
 
-// サイド (本筋の会話を枝分けした会話) を herdr の裏の tab に起こす・止める。どこに何本あるか (state/side.json) は server.ts が持ち、ここは herdr を叩くだけ。
+// サイドチャット (元の会話を枝分けした会話) を herdr の裏の tab に起こす・止める。どこに何本あるか (state/side.json) は server.ts が持ち、ここは herdr を叩くだけ。
 // 起こす: 親の pane の workspace に `tab create --no-focus` で tab を作り (今見ている画面は変えない。2026-11-29 隔離した herdr で focused が t1 のままを確かめた)、
 // その root pane の shell に cmd を打つ。cwd は親の pane の shell の cwd (claude を起動した所 = --resume が親の会話を探す所)。失敗したら作った tab を閉じて理由を投げる
 // tab を作ったらすぐ onTab に pane・tab・端末 (terminal_id) を渡す (記録はその場で書く。打つ途中で rmv が落ちても、起き直した後にその tab を閉じられる)
@@ -240,8 +240,8 @@ export async function sideStart(parentPane: string, sock: string | null, cmd: st
   const r = await herdrRun(["pane", "run", pane, cmd], sock);
   if (r.code !== 0) return close(`枝の起動に失敗: ${r.err?.trim() || r.code}`);
 }
-// 枝の pane の今: gone = pane が無い・別の tab や端末に替わった (理由付き)、claude = Claude が居る、shell = pane はあるが Claude が居ない、unknown = herdr に聞けない。
-// idle = herdr の agent_status が idle か done (入力待ち。作業を終えた focus されていない pane = --no-focus で作る枝は done と返る見込み。ui/chat.js の codexPaneReady と同じ扱い)。起動を待って送る文 (server.ts の flushQueue) は、claude かつ idle の時だけ打つ (許可・信頼のダイアログに打たない)
+// サイドチャットの pane の今: gone = pane が無い・別の tab や端末に替わった (理由付き)、claude = Claude が居る、shell = pane はあるが Claude が居ない、unknown = herdr に聞けない。
+// idle = herdr の agent_status が idle か done (入力待ち。作業を終えた focus されていない pane = --no-focus で作るサイドチャットは done と返る見込み。ui/chat.js の codexPaneReady と同じ扱い)。起動を待って送る文 (server.ts の flushQueue) は、claude かつ idle の時だけ打つ (許可・信頼のダイアログに打たない)
 // 端末 (terminal_id) も見る: herdr を起こし直すと pane・tab の番号は使い回され、user が新しく開いた会話が同じ番号になる (2026-11-29 本物の herdr 0.9.5 で確認。違うのは terminal_id だけ)
 export async function sidePane(pane: string, tab: string, term: string | null, sock: string | null): Promise<{ s: "claude" | "shell" | "unknown"; idle?: boolean } | { s: "gone"; why: string }> {
   try {
@@ -253,7 +253,7 @@ export async function sidePane(pane: string, tab: string, term: string | null, s
     return { s: p?.agent === "claude" ? "claude" : "shell", idle: p?.agent_status === "idle" || p?.agent_status === "done" };
   } catch { return { s: "unknown" }; }
 }
-// 枝を止める: Claude が入力待ちなら /exit を打ち、居なくなるのを 5 秒まで待ってから tab を閉じる。閉じられなければ理由を投げる (記録は stopping のまま残り、次に片付ける)
+// サイドチャットを止める: Claude が入力待ちなら /exit を打ち、居なくなるのを 5 秒まで待ってから tab を閉じる。閉じられなければ理由を投げる (記録は stopping のまま残り、次に片付ける)
 export async function sideStop(pane: string, tab: string, term: string | null, sock: string | null, exit: boolean): Promise<void> {
   // /exit を打つのは入力待ち (herdr の idle) の時だけ。許可待ち・質問のダイアログ (blocked) に Enter を送ると、選ばれている『はい』で許可してしまう。作業中・読めない時も打たずに tab を閉じる
   const g = exit ? await herdrRun(["pane", "get", pane], sock).catch(() => null) : null;

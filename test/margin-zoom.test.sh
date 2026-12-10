@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# rmv 自前の拡大率 (Ctrl + / -、localStorage rmx.zoom → html の zoom) が 1 以外の時、右余白の赤ペンカードが対応する行の高さに来ることの再現テスト。
-# 2026-11-15 user「X軸がずれるんだよなぁ」: zoom 0.9 でカードが行より上、1.2 で下にずれた。カード位置 ≒ 行位置 × zoom
+# rmv 自前の拡大率 (Ctrl + / -、localStorage rmx.zoom → html の zoom) が 1 以外の時、右余白の行メモが対応する行の高さに来ることの再現テスト。
+# 2026-11-15 user「X軸がずれるんだよなぁ」: zoom 0.9 で行メモが行より上、1.2 で下にずれた。行メモ位置 ≒ 行位置 × zoom
 # (見た目の px で測った値を、拡大前の px として描く style.top に入れていた)。スクロールした状態でも見る。
 # 実行: bash rmv/test/margin-zoom.test.sh   (bun / uv / playwright の chromium が要る。ENG=webkit で RMV Float と同じ WebKit)
 #   旧版で FAIL を見る: mkdir -p /tmp/old && cp *.ts /tmp/old && git show <直す前の commit>:index.html > /tmp/old/index.html && RMV_DIR=/tmp/old bash test/margin-zoom.test.sh
@@ -13,7 +13,7 @@ mkdir -p "$STATE/history"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
 stem=20261115T120000000-aaaaaaaa
-# 画面より長い返事。カードは隣り合う 2 行 (決めること-ⅰ ⅱ) と、少し離れた段落 44 に付ける
+# 画面より長い返事。行メモは隣り合う 2 行 (決めること-ⅰ ⅱ) と、少し離れた段落 44 に付ける
 { for i in $(seq 1 40); do printf '%s\\. 段落 %s の本文。\n\n' "$i" "$i"; done
   printf '**決めること**\nⅰ 一つ目の問い\nⅱ 二つ目の問い\n\n'
   for i in $(seq 41 60); do printf '%s\\. 段落 %s の本文。\n\n' "$i" "$i"; done; } > "$STATE/history/$stem.md"

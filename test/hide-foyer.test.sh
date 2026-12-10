@@ -18,7 +18,7 @@ FAIL=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, got $2)"; FAIL=$((FAIL + 1)); fi; }
 field() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("null" if v is None else v)' "$1" "$2"; }
 
-# herdr stub: pane get → 名前は env HERDR_STUB_LABEL、tab は HERDR_STUB_TAB (既定 wS:t1) / agent list は p1 (tab 1) と p4 (tab 2) / tab list の wY は今日の w3 の形 (一番若い 25 がサイドのタブ rmv-side-1) / pane list は空
+# herdr stub: pane get → 名前は env HERDR_STUB_LABEL、tab は HERDR_STUB_TAB (既定 wS:t1) / agent list は p1 (tab 1) と p4 (tab 2) / tab list の wY は今日の w3 の形 (一番若い 25 がサイドチャットのタブ rmv-side-1) / pane list は空
 cat > "$TMP/herdr" <<'STUB'
 #!/bin/sh
 case "$1 $2" in

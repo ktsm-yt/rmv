@@ -1,5 +1,5 @@
 // 汎用の口 2 つ (docs/config.md『HTTP で受ける口』『コマンドで送る口』)。相手は state/config.json の peers に書いた物だけ。
-// 受ける口 POST /peer/<名前>/reply {id, chat, text}: 相手の返事を Orca Bot の返事と同じ形で state/history/ に書く (一覧では Bot タブ、mainBots に名前があればメイン)。
+// 受ける口 POST /peer/<名前>/reply {id, chat, text}: 相手の返事を Orca Bot の返事と同じ形で state/history/ に書く (一覧ではサイドバータブの Bot、mainBots に名前があればメイン)。
 //   中継越しも受ける。守りは合言葉 (ヘッダ x-rmv-token、値は環境変数 tokenEnv)。合わない・無い・知らない名前は何も書かずに 403。合言葉と本文はログに出さない
 // 送る口: /send の行が汎用の相手の行なら、config の send (argv) の {chat} を会話に置き換えて起こし、本文を標準入力に渡す。shell は通さない
 import { createHash, timingSafeEqual } from "node:crypto";

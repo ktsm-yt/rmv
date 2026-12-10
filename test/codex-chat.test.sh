@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 実際の送信欄から /send を通す。Codex と Orca には試験用の実行ファイルだけを使う。
+# 実際のパネル入力欄から /send を通す。Codex と Orca には試験用の実行ファイルだけを使う。
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"

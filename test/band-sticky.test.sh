@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PC の幅 (html.narrow でない) で、返事の上の帯 (#bar #topic #chips #ask を包む #band) が main の上に残ることと、
+# PC の幅 (html.narrow でない) で、返事のヘッダーエリア (#bar #topic #chips #ask を包む #band) が main の上に残ることと、
 # 依頼の行の有無で返事の 1 段目の位置が動かないこと (rmv-dfp) の試験。state は一時領域、値は全部作り物。
 # 2026-12-01 user「この部分もスクロールしない方がいい」/ 「タイトルあたりの文章量によって段の高さpx が変わるのが見てて気持ち悪い」
 # 実行: bash test/band-sticky.test.sh   (bun / uv / playwright の chromium が要る。ENG=webkit で WebKit)
@@ -13,8 +13,8 @@ mkdir -p "$STATE/history" "$STATE/prompt" "$STATE/perm"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
 NOW="$(date +%s)"
-# 話題は、スマホの幅ではどの時刻でも見出しの行に入らず折り返す長さにする (短いと時刻の字の幅で入ったり折り返したりして、依頼の行と別の理由で高さが変わる)
-# 長い返事 4 件 (新しい順): none = 依頼の行なし / prev = 同じ会話の 1 つ前の依頼 / own = 依頼あり / topic = 帯に入らない話題 (#topic の行が出る)
+# 話題は、スマホの幅ではどの時刻でもヘッダートップに入らず折り返す長さにする (短いと時刻の字の幅で入ったり折り返したりして、依頼の行と別の理由で高さが変わる)
+# 長い返事 4 件 (新しい順): none = 依頼の行なし / prev = 同じ会話の 1 つ前の依頼 / own = 依頼あり / topic = ヘッダートップに入らない話題 (#topic の行が出る)
 put() { # key 分前 session 話題 [依頼]
   local ts name; ts="$(date -r $((NOW - $2 * 60)) +%Y-%m-%dT%H:%M:%S%z)"; name="$(date -r $((NOW - $2 * 60)) +%Y%m%dT%H%M%S000)-$3.md"
   { for i in $(seq 1 60); do printf '%s\\. %s の段 %s の本文。長い返事を下まで読む見本です。\n\n' "$i" "$1" "$i"; done; printf '話題: %s\n終了: OK\n' "$4"; } > "$STATE/history/$name"
