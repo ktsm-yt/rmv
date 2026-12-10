@@ -33,7 +33,7 @@
 | 起動し直しの間 | 終了を決めた後の POST は 503 `restarting` | server.ts `leaving`・`countPosts` |
 | CORS | `/ext/*` だけ、許可した origin にだけ `access-control-allow-origin` を返す。他の口は付けない (Web ページから応答を読めない) | server.ts `/ext/` の受け口の中の `cors` |
 
-表の行 = fetch の中の `pathname` の比較 1 行ずつ (31 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 30 種)。30 は段 1 (item 209)、31 は item 281 で足した口。出どころは、受け口の道 (server.ts の fetch の中で比べる字) と、そこから呼ぶ関数の名前。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
+表の行 = fetch の中の `pathname` の比較 1 つずつ (33 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 32 種。`/side/open` と `/side/ask` は 1 つの if の中にあるが、比較 1 つずつで 2 行に数える)。30 は段 1 (item 209)、31 は item 281、32・33 は item 229 で足した口。出どころは、受け口の道 (server.ts の fetch の中で比べる字) と、そこから呼ぶ関数の名前。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
 
 受け口の振り分けは server.ts の fetch の中だけ (core.ts・peer-*.ts・terminal.ts・screen.ts に `pathname` `req.url` は 0 件。`Bun.serve` は server.ts に 1 つ)。
 
@@ -68,10 +68,12 @@
 | 25 | `/now` | 指定なし | `?name=` の会話の `{model, effort, ctx}` | 画面 | `name` は `NAME` | あり | server.ts `/now`・`now` |
 | 26 | `/skills` | 指定なし | `?cwd=` の `/` 補完の候補 | 画面 | なし | なし | server.ts `/skills`・`skills` |
 | 27 | `/keys` | 指定なし | 数字キーの上書き (config.json の `keys` があればそれだけ、無ければ state/keys.json、どちらも無ければ `{}`) | 画面 | なし | あり | server.ts `/keys` |
-| 28 | `/file` | 指定なし | `?p=<絶対パス>` のファイルを返す。html・htm・svg は `content-security-policy: sandbox allow-scripts` | 画面 (返事の中のリンク)・rmp の受信箱 (`127.0.0.1:4310/file?p=` の URL をファイルとして扱う) | 置き場 (`FILE_ROOTS`) と拡張子 (`FILE_EXT`)、`..` 不可 | あり | server.ts `/file`・`file` |
+| 28 | `/file` | 指定なし | `?p=<絶対パス>` のファイルを返す。html・htm・svg は `content-security-policy: sandbox allow-scripts`。`?thumb=1` が付いた png・jpg・jpeg・webp は、短い辺 400px の縮小版 (`image/png`) が state/thumb/ にあればそれを返す。まだ無ければ待たずに原寸を返し、裏で 1 つずつ作る。短い辺が 400px 以下・1 億画素超・作れなかった画像は原寸のまま | 画面 (返事の中のリンク。`thumb=1` は右下の一覧)・rmp の受信箱 (`127.0.0.1:4310/file?p=` の URL をファイルとして扱う) | 置き場 (`FILE_ROOTS`、symlink の先も `REAL_ROOTS` で見る) と拡張子 (`FILE_EXT`)、`..` 不可、画面に出した文にそのパスが出ている物だけ (`inReplies`。出ていなければ 404)。`thumb=1` でも同じ | あり | server.ts `/file`・`file`・`inReplies`・`thumbOf`・`makeThumb` |
 | 29 | `/history/<name>` | 指定なし (Codex の pane の行だけ GET) | 1 件の本文。`<name>` の形で分かれる: `codex-pane-…` / 知らせ (`botitem-…`) / 窓口役の仮の行 (`mainbot-…`) / `asking-<session>.md` (依頼文) / 普通の .md | 画面 | `name` は `NAME` (`^[\w.-]+\.md$`) | あり | server.ts の fetch の中の `NAME.test(m[1])` から下の、形で分ける所 |
 | 30 | `/ui/<名前>` | 指定なし | 画面の部品。ui/ 直下で名前が `^[a-z0-9-]+\.(css\|js\|mjs)$` に合い、ui/ の一覧に同じ字の普通のファイルとして在る物だけ返す (`no-store`、.css は `text/css`、.js・.mjs は `text/javascript`)。ほかの名前・無いファイル・ui/ の外・ui/ の中の symlink (先を辿らない)・大文字小文字だけ違う名前は 404 | 画面 | 名前の形 (`/` と `..` を含められない) と ui/ の一覧との完全一致 | あり (test/ui-parts.test.sh) | server.ts `UI_PART`・`listedFile`・`pageVersion` |
 | 31 | `/approve-worker` | POST | Orca の作業役の許可 1 件を `orca orchestration approve --dispatch <id> --prompt <approvalId> --from run:<runId>` で通す (`{session, dispatchId, approvalId}`)。打つ前に worker-list と inbox を取り直して照らし、外れたら何も打たない (読めない 503 / 仕事・許可が合わない・答え済み・人しか押せない 409)。Orca の断りは 409・502、時間切れは 504 | 画面 (作業役の行の『Bot許可』ボタン。`y` は効かない) | Origin、session・dispatchId・approvalId の正規表現 | あり | server.ts `/approve-worker`・`approveWorkerReq`, peer-orca-term.ts `approveWorker` |
+| 32 | `/side/ask` | POST | 返事 1 つについてサイドに聞く (`{name, text?}`)。その返事の枝 (起動中・動いている) があればその枝、無ければ 1 本起こす。`text` があれば、枝が入力待ちで queue が空ならすぐ打ち、そうでなければ queue に積んで後で送る (応答の `queued`)。`/side/open` と同じ関数で、server は 2 つの path を区別しない。違いは画面の呼び方: ＋ は `text` なしで `/side/open`、赤ペンのカードの 💬 は `/side/ask` (ひとことが空なら `text` なし)。開けない・上限・止まった枝は 409、打てなかった時は 502 | 画面 (赤ペンのカードの 💬) | Origin、`name` は `NAME`、`text` は 1〜100000 字 | あり (test/side-tabs-server.test.sh・test/side-watch.test.sh) | server.ts `/side/ask`・`sideAsk`・`sideDeliver`, ui/redpen.js `askSide` |
+| 33 | `/side/queue` | POST | 枝の queue に残った文 1 つをどうするか決める (`{parent, n, id, act}`)。`act` が `retry` = 待ちに戻してもう一度送る / `drop` = 送らずに捨てる。枝か文が記録に無ければ 409、ほかの `act` は 400 | 画面 (届いたか分からない文の『もう一度送る』『捨てる』) | Origin | `retry` はあり (test/side-tabs-server.test.sh)。`drop` はなし | server.ts `/side/queue`・`sideQueueAct`, ui/redpen.js `data-qa` |
 
 `/history` の 1 行の項目。動いている rmv の応答 (1 回の見本、311 行、Codex の行と知らせの行は 0 件) に出た物: `name codex bot prompt ts cwd label repo head end topic askFrom next sid side terminal live session perm agent title status lastOutputAt bg asking can peer delivery`。コードで足される物: Codex の pane の行の `codexPane` `replyTurn` (server.ts `history` の中の `livePanes`)、窓口役の仮の行の `mainbotSlot` (peer-orca-bot.ts `mainBotSlots`)、知らせの行の `notice: {kind, number, seen, session}` (`x-rmv-notices` 付きの時だけ、peer-orca-bot.ts `noticeRows`)。行の名前の形は 6 種 (返事の .md・`asking-…`・`codex-pane-…`・`botperm-<session>.md` (Bot の許可待ち、server.ts `history` の中の `botAlerts`)・`mainbot-…`・`botitem-…`)。dev-notes は『`codex` `codexPane` `bot` `terminal` の欄は消さない (古い画面や他の道具が読む)』と書いている。
 
@@ -107,6 +109,8 @@
 | `config.json` | 設定 1 枚 (docs/config.md) | 利用者 | 起動時に 1 回 (core.ts)・perm-state.py は許可待ちのたび (`permNotifyLabels`) | | core.ts `CONFIG_TYPES`・`parseConfig`・`loadConfig`, perm-state.py `notify_labels` |
 | `config.last-good.json` | 前に読めた config.json の控え | server (読めた時) | server・perm-state.py (config.json が読めない時) | | core.ts `loadConfig` の中の `config.last-good.json`, perm-state.py `notify_labels` の中の `config.last-good.json` |
 | `env` | `KEY=VALUE` の行 (環境変数) | 利用者 | launchd の起動スクリプトが読み込む (server は直接読まない) | | launchd/harness-rmv の `state/env` を読む所 |
+| `thumb/<sha1>-<更新時刻>-<大きさ>.png` | `/file?thumb=1` の縮小版 (短い辺 400px。増えるだけ) | `/file` | `/file` | | server.ts `THUMB`・`thumbOf` |
+| `file-seen.txt` | 画面に出した文のうち state に残らない物の控え (起動時に 4MB を超えていたら空にする) | server | `/file` (返事に出たパスかを見る) | | server.ts `SEEN`・`keepShown`・`inReplies` |
 
 `<key>` (perm・prompt・bg のファイル名) = `/history` の `session` と同じ式: 端末 handle、herdr の pane があれば `<handle>__<pane>` (`:` は `-`)、名前付きの herdr session は末尾に `__<名前>`、どちらも無ければ session_id (core.ts `paneKey`・`herdrSessionName`・`sessionKey`、stop-to-fragment.py の `session_key`)。
 
@@ -116,7 +120,7 @@
 
 | hook | 呼ばれる前提の出来事 (文書の約束) | 書いてある所 | すること |
 |---|---|---|---|
-| stop-to-fragment.py | `Stop` (必須)・`SubagentStop` (任意) | README『セットアップ』2 | history に返事を積む。Stop だけ latest.* と bg を書き、prompt を消す |
+| stop-to-fragment.py | `Stop` (必須)・`SubagentStop` (任意) | README『セットアップ』2 | history に返事を積む。Stop だけ latest.* と bg を書き、prompt を消す。SubagentStop だけ、終わったサブエージェントの許可の記録 (perm) を消す (記録の `agent_id` が同じ時だけ、`drop_agent_perm`) |
 | perm-state.py | `PermissionRequest`・`PostToolUse`・`PostToolUseFailure`・`Stop`・`UserPromptSubmit` | docs/config.md『許可ボタンを使う』 | PermissionRequest で perm を置き、他の出来事で消す。perm-notify があれば外へ知らせる |
 | prompt-state.py | `UserPromptSubmit` | docs/config.md『依頼文を返事の上に出す』 | prompt に依頼文を置く |
 | session-wait.py | `SessionStart` (`"matcher": "startup"`) | docs/config.md『依頼文を返事の上に出す』 | prompt に待機中を置く (コードも `source` が `startup` の時だけ) |
