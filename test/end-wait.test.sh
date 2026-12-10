@@ -7,6 +7,7 @@
 # 実行: bash rmv/test/end-wait.test.sh   (bun / uv / playwright の chromium が要る)
 #   RMV_DIR=<dir> で server.ts + index.html の置き場を差し替えられる (直す前の版に当てると FAIL = negative control)
 #   SHOT=<dir> で PC の右の列 (送り先と状態の一覧) とスマホの画面を png に撮る (試験はしない)。SHOT_CSS=<css> で色を差し替え、SHOT_MARKS='{"askbg":"ひとこと"}' で行を赤で囲む
+# 規則 (docs/rebuild/rules.md): R-035 返事が要る・裏で待ち・作業待ち・閉じてよい の順 / R-037 裏で待ち
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"

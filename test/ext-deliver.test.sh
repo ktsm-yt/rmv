@@ -2,6 +2,7 @@
 # POST /ext/deliver (外部ツールから端末へ合図を打ち込む口、opt-in) の許可・拒否・送り先。
 # 本物の端末には打たない: orca / herdr / ps は stub で、打ち込みは $TMP/calls (orca) と $TMP/hcalls (herdr) に記録するだけ。state と Claude の pid ごとの記録 ($TMP/sessions) は一時領域。
 # 実行: bash test/ext-deliver.test.sh   (bun と python3 が要る)。RMV_SERVER=<path> で server を差し替えられる (旧実装に当てる negative control 用)
+# 規則 (docs/rebuild/rules.md): R-032 /sessions の deliverable
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="${RMV_SERVER:-$A/server.ts}"

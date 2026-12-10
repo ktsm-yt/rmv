@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 窓口役の Bot の返事の記録が 0 件でも、/history に仮の行 (mainbot-<id>.<会話>.md) が出て札になり、押すと Orca のその Bot の一番新しい会話に送る (item 182)。
 # 送る時に会話を引き直し、見せた宛先と違う時・Orca が答えない時は送らない。Orca は stub。RMV_SERVER で旧版を指定すると対照試験になる
+# 規則 (docs/rebuild/rules.md): R-021 窓口役の Bot の仮の行
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="${RMV_SERVER:-$A/server.ts}"

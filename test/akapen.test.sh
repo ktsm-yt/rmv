@@ -4,6 +4,7 @@
 # 実行: bash rmv/test/akapen.test.sh   (bun と python3 が要る)
 #   RMV_HOOK=<path> で hook を差し替えられる (旧実装に当てる negative control 用)
 #   RMV_SERVER=<path> で server を差し替えられる (同上)
+# 規則 (docs/rebuild/rules.md): R-031 /sessions の行とキー
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 HOOK="${RMV_HOOK:-$A/hooks/stop-to-fragment.py}"
