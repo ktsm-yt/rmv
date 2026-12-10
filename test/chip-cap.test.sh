@@ -135,6 +135,14 @@ with sync_playwright() as p:
     assert page.evaluate(inside)["top"] == 0
     print("ok   例 3・6: ↑↓ で見えていない行へ移ると、その行が見える所まで一覧の中だけが送られる。端では止まる (20 件の端から端まで 19 回)", flush=True)
 
+    # 書き直しをまたいで送り位置が残る: 一覧と下の会話の行を途中まで送ってから、端末を 1 つ減らして書き直させる
+    page.evaluate("document.getElementById('cchips').scrollTop = 80; document.querySelector('#tstat .lives').scrollTop = 60")
+    live(19)
+    expect(page.locator("#tstat .lives .trow")).to_have_count(19, timeout=SLOW)
+    tops = page.evaluate("[document.getElementById('cchips').scrollTop, document.querySelector('#tstat .lives').scrollTop]")
+    assert tops == [80, 60], tops
+    print("ok   例 3: 一覧が書き直されても、一覧と下の会話の行の送り位置は先頭に戻らない", flush=True)
+
     # 動いていない行の枠: 新しい画面 (📌 なし) で、動いている会話 3 件 → 3 件 + Codex 2 件 = 5 件
     live(3)
     ctx2 = br.new_context(viewport={"width": 1440, "height": 800})
@@ -174,5 +182,5 @@ with sync_playwright() as p:
     assert pm.locator("#tstat .lives").count() == 0 or pm.locator("#tstat .lives").evaluate("e => getComputedStyle(e).display") == "contents"
     print("ok   例 5: スマホは動いている会話が 20 件でも一覧は 12 件のまま", flush=True)
     br.close()
-print("checked 6 cases")
+print("checked 8 cases")
 PY

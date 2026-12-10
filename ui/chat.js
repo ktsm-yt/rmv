@@ -318,7 +318,9 @@ function renderTstat(list) {
   const html = rows.join("");
   if (html === tstatHtml) return; // chip と同じ: 同じ内容なら書き直さない
   tstatHtml = html;
+  const lt = tstat.querySelector(".lives")?.scrollTop ?? 0; // 会話の行の箱の送り位置は書き直しをまたいで保つ (経過時間の字が変わるたびに先頭へ戻さない)
   tstat.innerHTML = html;
+  if (lt) { const l = tstat.querySelector(".lives"); if (l) l.scrollTop = lt; }
   syncSpin(tstat);
 }
 tstat.addEventListener("click", async (ev) => {
