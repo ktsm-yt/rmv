@@ -268,7 +268,7 @@ function renderSide() {
   // 列 = メイン | (サイドの札を横に送る箱) | ＋。入りきらない時は選んでいない札を時刻だけにし、なお入らなければ箱の中を横に送る (メインと ＋ は両端に残す)
   const tabs = (short) => `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button><span class="sl">`
     + bs.map((b) => `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${b.replyHead}」` : "")}${b.why ? esc(" " + b.why) : ""}">${esc(short && b.n !== tab ? SIDE_LABEL.short(sideTs(b)) : SIDE_LABEL.side(sideTs(b)))}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : ""}${sidePins.get(pinsKey(b))?.length ? `<small class="bn" title="青い札 (このサイドへ送る)">${sidePins.get(pinsKey(b)).length}</small>` : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`).join("")
-    + "</span>" + (sideData?.herdr ? `<button class="add" title="表示中の返事のサイドを開く (あればそこへ移る)"${(full && !mineNow) || !(sideData.canOpen || mineNow) ? " disabled" : ""}>＋</button>` : "");
+    + "</span>" + (sideData?.herdr || sideData?.rex ? `<button class="add" title="表示中の返事のサイドを開く (あればそこへ移る)"${(full && !mineNow && !sideData.rex) || !(sideData.canOpen || mineNow) ? " disabled" : ""}>＋</button>` : "");
   const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中の札を消さない)
   const whole = tabs(false), fitKey = whole + stabs.clientWidth;
   if (sideFit.key !== fitKey) { set(stabs, whole); const sl = stabs.querySelector(".sl"); sideFit = { key: fitKey, short: !!sl && sl.scrollWidth > sl.clientWidth }; }
