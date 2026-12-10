@@ -771,6 +771,8 @@ def press(label, want, shot):
         pg.locator("#stabs .add:not([disabled])").click(timeout=5000)
         pg.wait_for_function("document.querySelector('#snote .why')?.innerText", timeout=8000)
         got = pg.locator("#snote .why").inner_text()
+        pg.wait_for_timeout(2500)  # 2 秒ごとの読み直しの後も
+        if pg.locator("#stabs .add").is_disabled(): got += " (その後 ＋ が押せない)"
     except Exception: pass
     if shots: pg.screenshot(path=f"{shots}/{shot}.png")
     print(("ok   " if got == want else "FAIL ") + label + ("" if got == want else f" (got {got})"))
@@ -779,9 +781,9 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
     pg.goto(base)
-    press("Rex の会話: Rex が止まっている時も ＋ を押せて、理由が出る", "Rex が動いていない。Rex を開いてから ＋ を押す", "rex-down")
+    press("Rex の会話: Rex が止まっている時も ＋ を押せて、理由が出る。その後ももう一度押せる", "Rex が動いていない。Rex を開いてから ＋ を押す", "rex-down")
     json.dump({"11111111-1111-4111-8111-111111111111": [{"n": n, "pane": f"wS:p{n + 1}", "tab": f"wS:t{n + 1}", "socket": None, "sid": None, "state": "gone", "made": "2026-12-10T01:00:00.000Z", "why": "Claude が終わった"} for n in range(1, 6)]}, open(f"{state}/side.json", "w"))
-    press("Rex の会話: 枝が 5 本ある時も ＋ を押せて、理由が出る", "枝は全部で 5 本まで。止めてから開く", "rex-limit")
+    press("Rex の会話: 枝が 5 本ある時も ＋ を押せて、理由が出る。その後ももう一度押せる", "枝は全部で 5 本まで。止めてから開く", "rex-limit")
     b.close()
 sys.exit(1 if fail else 0)
 PYEOF

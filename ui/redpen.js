@@ -399,6 +399,7 @@ stabs.addEventListener("click", async (ev) => {
     add.disabled = true;
     const name = curName(), r = await sidePost("/side/open", { name });
     if (curName() === name) { if (r.ok) { sideTab = (await r.json()).n; sideErr = ""; } else sideErr = await r.text(); }
+    if (!r.ok && sideData?.rex) add.disabled = false; // Rex の会話は、断られた後 (Rex を開いた後・枝を閉じた後) にもう一度押せるように戻す。列の中身が同じなら描き直されず、灰色のまま残る
     return sideLoad();
   }
   const t = ev.target.closest("button[data-n]");
