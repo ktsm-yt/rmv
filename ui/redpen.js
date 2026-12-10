@@ -464,6 +464,7 @@ function sideUnsay() {
 // 画面の中に見えているか (画面の外・隠れている・上に貼り付いた帯の下なら false)
 const onScreen = (el) => { const r = el.getBoundingClientRect(); return [r.top + 1, r.bottom - 1].every((y) => el.contains(document.elementFromPoint((r.left + r.right) / 2, y))); };
 function sideSay({ say, at }) {
+  if (sideTab) drawSide(); // 番号だけ替わって欄がまだ出ていない一瞬なら先に開く (後から開くと赤ペンのカードが『送信』の列へ移り、その横に出した字が画面の下へ外れる)
   for (const el of at) {
     sideUnsay();
     sideHeld = { say, at: el, was: el.textContent, tab: sideTab };

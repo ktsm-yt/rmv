@@ -53,7 +53,7 @@ trap 'kill $SV 2>/dev/null' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
 uv run --with playwright --with pillow python - "$BASE" "${SHOTS:-}" "$STATE" "$TMP" <<'EOF'
-import json, os, re, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, time
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
 base, shots, state, tmp = sys.argv[1:5]
@@ -147,7 +147,8 @@ with sync_playwright() as p:
             o = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", f"{state}/paste/{f}"], capture_output=True, text=True).stdout
             dims.append(max(int(x) for x in re.findall(r"pixel(?:Width|Height): (\d+)", o)))
         check("2 STATE/paste に jpg ができ、長い辺が 2000", len(fs) == 1 and dims == [2000], [fs, dims])
-    safe("2 保存と縮小", t2)
+    if shutil.which("sips"): safe("2 保存と縮小", t2)
+    else: print("skip 2 保存と縮小 (sips が無い)")
     # ---- 3 / 4: 送る本文と images
     def t34():
         pg.evaluate(PASTE_FREE, 1)

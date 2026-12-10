@@ -2,7 +2,11 @@
 // 旧名 RMX_* (2026-10 まで) も読む: RMV_* が未設定なら写す。RMX_ は harness-rmx 時代の名残で v0.19.0 に改名した
 for (const [k, v] of Object.entries(process.env)) if (k.startsWith("RMX_") && process.env["RMV_" + k.slice(4)] === undefined && v !== undefined) process.env["RMV_" + k.slice(4)] = v;
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { release } from "node:os";
 export const DIR = import.meta.dir;
+// どの OS の道具を使うか: darwin / linux / wsl (Windows の中の Linux)。WSL は kernel の名前で見分ける (WSL_DISTRO_NAME は systemd の user service に入らないことがある)。RMV_PLATFORM は試験の差し替え口 (hooks/stop-to-fragment.py も同じ env を読む)
+const PLATFORM = process.env.RMV_PLATFORM || (process.platform === "linux" && /microsoft/i.test(release()) ? "wsl" : process.platform);
+export const MAC = PLATFORM === "darwin", WSL = PLATFORM === "wsl";
 export const STATE = process.env.RMV_STATE_DIR || `${DIR}/state`; // RMV_STATE_DIR はテスト用の上書き口
 export const FRAGMENT = `${STATE}/latest.html`;
 export const HIST = `${STATE}/history`;

@@ -72,7 +72,8 @@ cat ui/*.css | perl -0777 -pe 's{/\*.*?\*/}{}gs' \
 |---|---|---|
 | #side.on | redpen.js の renderSide | サイドのタブの列を出す (side-open の前提) |
 | #ptoggle.unread | 2582 | 畳んだ列の ☰ に未読の印 |
-| #ctoggle.unread | 2110 | 送信欄の ◀ に知らせの印。`html:not(.mob) body.chat-closed` の時だけ枠が出る (119) |
+| #ctoggle.unread | 2110 | パネル展開トグルに知らせの印。`html:not(.mob) body.chat-closed` の時だけ枠が出る (119) |
+| #ctoggle.perm | chat.js の renderChat | パネル展開トグルに許可待ちの印。`html:not(.mob) body.chat-closed` の時だけ赤い枠が出て、字も赤くなる (ui/base.css)。unread と両方ある時は赤 |
 | #mmzoom.drag / #zbar.solo | 1387・1417 / 1353 | 図の拡大の中の状態 |
 
 ### class でなく画面を決めている物

@@ -18,6 +18,10 @@ export ORCA_TERMINAL_HANDLE=term_env
 unset HERDR_ENV HERDR_PANE_ID HERDR_SOCKET_PATH HERDR_SESSION
 # hook は RMV_HERDR_BIN が無いと本物の herdr に pane の名前を聞く。herdr の入った Mac では本物の pane の名前が記録に混ざる (CI には herdr が無い)。server は起動の行で stub を渡す
 export RMV_HERDR_BIN=/usr/bin/false
+# ここで見るのは Mac の道 (画像はクリップボード経由、/open は open)。Linux で流しても同じ道を見るよう固定する。Linux・WSL の道は wsl.test.sh
+export RMV_PLATFORM=darwin
+echo "Mac の道の試験 (RMV_PLATFORM=darwin、流している OS は $(uname))"
+command -v sips > /dev/null || export RMV_THUMB_SIPS=/usr/bin/false
 TMP="$(mktemp -d)"
 # hook は Claude Code の sessions/ を読んで bg session の端末を取り直す。本物の ~/.claude/sessions を読まないよう空の場所に向ける
 export RMV_SESSIONS_DIR="$TMP/no-sessions"
@@ -537,7 +541,8 @@ w,h=int(sys.argv[1]),int(sys.argv[2]); c=lambda t,d: struct.pack(">I",len(d))+t+
 sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\n"+c(b"IHDR",struct.pack(">IIBBBBB",w,h,8,0,0,0,0))+c(b"IDAT",zlib.compress((b"\0"+b"\x80"*w)*h))+c(b"IEND",b""))' "$1" "$2" > "$3"; }
 edge() { sips -g pixelWidth -g pixelHeight "$1" | awk '/pixel/{printf "%s ", $2}'; }
 mkpng 3000 20 "$TMP/big.png"; pst "$GOOD" image/png "$TMP/big.png" > /dev/null
-check "paste: 長い辺 3000px → 2000px に縮める" "$(edge "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["path"])' "$TMP/body")")" "2000 13 "
+if command -v sips > /dev/null; then check "paste: 長い辺 3000px → 2000px に縮める" "$(edge "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["path"])' "$TMP/body")")" "2000 13 "
+else echo "skip paste: 長い辺 3000px → 2000px に縮める (sips が無い)"; fi
 mkpng 300 20 "$TMP/small.png"; pst "$GOOD" image/png "$TMP/small.png" > /dev/null
 check "paste: 長い辺 2000px 以下は中身を変えない" "$(cmp -s "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["path"])' "$TMP/body")" "$TMP/small.png" && echo same || echo diff)" same
 
