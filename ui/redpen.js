@@ -511,7 +511,8 @@ async function askSide(k) {
   await sideLoad();
   if (!say && sideTab === j.n && !spanel.hidden) { sta.focus(); sta.setSelectionRange(sta.value.length, sta.value.length); }
 }
-spanel.querySelector(".si button").addEventListener("click", sideSend);
+// 『送信』を押したら、送る前にサイドの欄へ焦点を移す (送っている間は『送信』が押せなくなって焦点が body に落ち、次の ⌘+Enter が本筋の『送信』を押す)。スマホは移さない (キーボードが出る)
+spanel.querySelector(".si button").addEventListener("click", () => { if (!isMobileUA) sta.focus({ preventScroll: true }); sideSend(); });
 spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button")) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
 sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); sideButtons(); });
 // 変換中 (サイドの欄と青い札のひとこと欄) は #side を動かさない (動かすと変換が切れる)
