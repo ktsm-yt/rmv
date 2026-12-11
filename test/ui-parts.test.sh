@@ -26,7 +26,7 @@ check() { CASES=$((CASES + 1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else ec
 
 RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_ORCA_BIN=/usr/bin/true RMV_HERDR_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_LIVE_TTL_MS=0 RMV_CC_SETTINGS="$TMP/none.json" RMV_PROJECTS_DIR="$TMP/projects" bun "$R/server.ts" >"$TMP/server.log" 2>&1 &
 SV=$!
-trap 'kill $SV 2>/dev/null' EXIT
+trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
 # (1) 配る物。index.html が名指す部品は PR-1 の時点では 0 件 (index.html はまだ部品を読まない)
