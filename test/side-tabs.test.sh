@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# サイドチャット (元の会話の返事 1 つについて聞く会話) の画面: サイドチャットタブ『メイン | 💬 時刻 × | ＋』と、行メモのサイドボタン・サイド入力欄・Hand off Main・狭い幅とスマホ・会話を切り替えた時の読み直し。
+# サイドチャット (元の会話の返事 1 つについて聞く会話) の画面: サイドチャットタブ『メイン | 💬 時刻 × | ＋』と、行メモのサイドボタン・サイド入力欄・Hand off Main・狭い幅とスマホ。
 # 偽の herdr (状態を JSON に持つ) に送った文を見る。server の口 (GET /side・POST /side/open・/side/ask・/side/send・/side/close) は side-tabs-server.test.sh
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
