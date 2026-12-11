@@ -1,9 +1,10 @@
 """見本データの rmv を、別の port・一時の state・偽の orca / herdr で立てる (tools/screens/screens.py と同じ立て方。偽の herdr は test/side-tabs.test.sh の中の物を抜き出して使う)。本物の rmv・herdr・Orca には触らない。"""
-import contextlib, datetime as dt, io, json, os, re, socket, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import contextlib, datetime as dt, io, json, os, re, signal, socket, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 from pathlib import Path
 from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[2]
 NOW = dt.datetime.now().astimezone()
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
 MAIN = "aaaaaaaa-0000-4000-8000-000000000001"
 
 REPLY = """1\\. 🟢 設定画面の色を 2 案作る依頼でした。どちらも試験は通っています。

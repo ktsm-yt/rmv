@@ -1,4 +1,4 @@
-"""部品の一覧 (ここだけに持つ)。番号 = 並び順 + 1。呼び名を替える時は rec の 1 か所だけ直し、`sh all.sh` と `python3 build.py` を流す (絵・表・見出しの全部に出る)
+"""部品の一覧 (ここだけに持つ)。番号 = 並び順 + 1。呼び名を替える時は rec の 1 か所だけ直し、`sh tools/glossary/all.sh` と `python3 tools/glossary/build.py` を流す (絵・表・見出しの全部に出る)
 key, sel (PC/スマホ共通のセレクタ), text (画面の字), rec 決まった呼び名, desc (どこにあって何をするか。{key} はその部品の呼び名に替わる), old 前の呼び名 (、区切り), fuda (前に『札』と呼んでいた物)"""
 def P(key, sel, text, rec, desc, old): return dict(key=key, sel=sel, text=text, rec=rec, desc=desc, old=old.split("、"), fuda="札" in old.split("、"))
 PARTS = [

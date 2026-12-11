@@ -1,4 +1,4 @@
-"""絵を 2 組撮る (out/num = 番号だけ、out/named = 呼び名入り)。usage: uv run --with playwright --with pillow python shoot.py [名前…]。描けた番号は shots.json に書く (md の『どの絵』はここから出す)"""
+"""絵を 2 組撮る (out/num = 番号だけ、out/named = 呼び名入り)。usage: uv run --with playwright --with pillow --with numpy python shoot.py [名前…]。描けた番号は shots.json に書く (md の『どの絵』はここから出す)"""
 import base64, html, json, re, sys
 from playwright.sync_api import sync_playwright
 from fixture import *; from overlay import *; from parts import PARTS, BY, TITLE
@@ -131,7 +131,7 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("cut-1"):  # 『札』と呼ばれる 13 種だけ。各絵の中の部品を切り出して並べる
         import PIL.Image as I
         FROM = {"pc-1": "chip mbot choice", "pc-5": "pic rpic", "pc-6": "agent", "pc-2": "badge pinpk", "pc-3": "sidetab tabnum spin quote", "pc-4": "workerok"}; at = {k: n for n, v in FROM.items() for k in v.split()}
-        if lack := [n for n in sorted(FROM) if not (RAW / f"{n}.json").exists()]: sys.exit(f"cut-1 は先に撮った絵から切り出す。足りない絵と続けて撮る: sh all.sh {' '.join(lack)} cut-1")
+        if lack := [n for n in sorted(FROM) if not (RAW / f"{n}.json").exists()]: sys.exit(f"cut-1 は先に撮った絵から切り出す。足りない絵と続けて撮る: sh tools/glossary/all.sh {' '.join(lack)} cut-1")
         keys = [p["key"] for p in PARTS if p["fuda"]]; assert set(keys) == set(at), set(keys) ^ set(at)
         PAD = {"tabnum": (66, 10, 10, 10), "badge": (24, 10, 190, 10), "pinpk": (10, 12, 84, 40), "agent": (10, 12, 230, 12), "workerok": (230, 14, 8, 14)}; cells = [[], []]
         for i, k in enumerate(keys):
