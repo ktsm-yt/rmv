@@ -33,7 +33,7 @@
 | 起動し直しの間 | 終了を決めた後の POST は 503 `restarting` | server.ts `leaving`・`countPosts` |
 | CORS | `/ext/*` だけ、許可した origin にだけ `access-control-allow-origin` を返す。他の口は付けない (Web ページから応答を読めない) | server.ts `/ext/` の受け口の中の `cors` |
 
-表の行 = fetch の中の `pathname` の比較 1 つずつ (35 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 34 種。`/side/open` と `/side/ask` は 1 つの if の中にあるが、比較 1 つずつで 2 行に数える)。30 は段 1 (item 209)、31 は item 281、32・33 は item 229、34 は v0.41.9、35 は v0.41.10 で足した口。出どころは、受け口の道 (server.ts の fetch の中で比べる字) と、そこから呼ぶ関数の名前。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
+表の行 = fetch の中の `pathname` の比較 1 つずつ (35 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 34 種。`/side/open` と `/side/ask` は 1 つの if の中にあるが、比較 1 つずつで 2 行に数える)。30 は段 1 (item 209)、31 は item 281、32・33 は item 229、34 は v0.41.9、35 は v0.41.11 で足した口。出どころは、受け口の道 (server.ts の fetch の中で比べる字) と、そこから呼ぶ関数の名前。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
 
 受け口の振り分けは server.ts の fetch の中だけ (core.ts・peer-*.ts・terminal.ts・screen.ts に `pathname` `req.url` は 0 件。`Bun.serve` は server.ts に 1 つ)。
 
