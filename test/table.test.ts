@@ -98,6 +98,9 @@ test("R-013 起動した直後の会話は待機中の仮の行。24 時間を�
 test("R-014 返事より後の依頼は返事待ち。30 分を過ぎた依頼と、返事より古い依頼は付けない。返事の行に付ける依頼文 (next) は期限で消えない", () => {
   const t = (min: number) => { const r = table(onA(), { replies: [[60, { ...A, session_id: "s1" }]], asks: { term_a: { ...A, min, session_id: "s1", prompt: "続き" } } }); return [r.asking.get("term_a")?.prompt ?? null, r.items[0].next]; };
   expect([t(1), t(31), t(61)]).toEqual([["続き", "続き"], [null, "続き"], [null, null]]);
+  // 期限の内でも、返事 (10 分前) より古い依頼 (20 分前) は付けない
+  const older = table(onA(), { replies: [[10, { ...A, session_id: "s1" }]], asks: { term_a: { ...A, min: 20, session_id: "s1", prompt: "前の依頼" } } });
+  expect([older.asking.get("term_a"), older.items[0].next]).toEqual([null, null]);
 });
 test("R-015 仮の行も時刻の新しい順に並べる", () => {
   expect(table(onA(), { replies: [[1, A], [9, A]], asks: { term_b: { terminal: "term_b", min: 5 } } }).items.map((e) => e.name)).toEqual(["r1.md", "asking-term_b.md", "r2.md"]);

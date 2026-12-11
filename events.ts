@@ -91,8 +91,10 @@ function readLog(): Record<string, number> {
     for (const line of buf.subarray(0, end).toString("utf8").split("\n")) {
       if (!line) continue;
       try {
-        const e = JSON.parse(line) as RmvEvent, to = e.v === 1 ? fileOf(e) : null;
-        if (e.v !== 1) throw new Error("知らない版");
+        const e = JSON.parse(line) as RmvEvent;
+        // 知らない版と、時刻・会話・場所の欠けた行は使わない (今のファイルの方を読む)
+        if (e.v !== 1 || typeof e.at !== "string" || !e.conv || !e.place?.key || !e.place.ref) throw new Error("形が違う");
+        const to = fileOf(e);
         since = Math.min(since, e.wrote);
         if (to && !(Date.parse(log.get(to)?.at ?? "") > Date.parse(e.at))) log.set(to, e);
       } catch { bad++; }

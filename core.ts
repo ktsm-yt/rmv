@@ -23,21 +23,6 @@ export async function loadPerm(session: string): Promise<Perm | null> {
 export const PROMPT = `${STATE}/prompt`; // hooks/prompt-state.py が送った依頼文を <session>.json に置く。返事の保存時に stop hook が消す
 // hooks/session-wait.py は起動直後の依頼なし session を同じ場所に {prompt: "", waiting: true} で置く (依頼で上書き・返事で消える)。ファイルの掃除も同じ長さ (片方だけ直さない)
 export const WAIT_TTL = 24 * 3600_000;
-const BG = `${STATE}/bg`; // hooks/stop-to-fragment.py が Stop の background_tasks (裏で走る shell / monitor / subagent) を <session>.json に置く。全部終わると消す
-type BgTask = { type: string; description: string };
-// 裏で走っている物の一覧。無い・壊れている・別の session_id (pane の使い回し) ・TTL 切れ (hook が走らず取り残された分) は null
-export async function readBg(session: string, sid: string | null): Promise<BgTask[] | null> {
-  const b = await Bun.file(`${BG}/${session}.json`).json().catch(() => null);
-  if (!Array.isArray(b?.tasks) || !b.tasks.length || Date.now() - Date.parse(b.ts) > WAIT_TTL || (sid && b.session_id && b.session_id !== sid)) return null;
-  return b.tasks.map((t: { type?: unknown; description?: unknown }) => ({ type: String(t.type ?? "shell"), description: String(t.description ?? "") }));
-}
-// 未返答の依頼 (waiting: true は起動直後の待機中)。無い・壊れている・TTL 切れ (返事が来ずに取り残された分)・その端末の最新返事より古いなら null
-export async function readAsking(session: string, lastReplyTs: number): Promise<{ prompt: string; ts: string; waiting?: true } | null> {
-  const p = await Bun.file(`${PROMPT}/${session}.json`).json().catch(() => null);
-  const t = p ? Date.parse(p.ts) : NaN;
-  const waiting = p?.waiting === true;
-  return typeof p?.prompt === "string" && Date.now() - t < (waiting ? WAIT_TTL : PERM_TTL) && !(t < lastReplyTs) ? { prompt: p.prompt, ts: p.ts, ...(waiting && { waiting: true as const }) } : null;
-}
 // 一覧のまとめ目印 (item.session) = state/perm・state/prompt のファイル名。hooks/stop-to-fragment.py の session_key と同じ式 (片方だけ直さない)。
 // herdr 配下の pane は Orca 端末 handle を共有するので、pane があれば `<handle>__<pane>` (":" は "-"、他の記号は捨てる) にして pane ごとに分ける。Orca 無し (terminal なし) の herdr だけの環境は handle の代わりに "herdr"。pane 無しは従来の handle || session_id
 export const paneKey = (pane: string) => pane.replace(/:/g, "-").replace(/[^A-Za-z0-9_-]/g, "");

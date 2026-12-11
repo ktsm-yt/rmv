@@ -151,3 +151,23 @@ test("3. 何も消さなかった perm-state.py は出来事を書かない", ()
   expect(s.events).toEqual([]);
   expect(s.files["perm/term_a__w1-p1.json"]).toBeDefined();
 }, 60_000);
+
+test("4. 時刻・会話・場所のどれかが欠けた出来事は読めない行に数えて飛ばし、/history には全部の行が残る", async () => {
+  const state = `${TMP}/s5`, env = { PATH: process.env.PATH!, HOME: TMP, RMV_STATE_DIR: state, RMV_ORCA_BOTS_DIR: `${TMP}/bots`, RMV_HERDR_BIN: herdr, RMV_ORCA_BIN: "/usr/bin/false", RMV_REX_BIN: "/usr/bin/false", RMV_PS_BIN: "/usr/bin/false" };
+  const w = walk(state), record = (s: Step) => s.events.at(-1)!.record as string;
+  const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }), port = probe.port;
+  await probe.stop(true);
+  const server = Bun.spawn([process.execPath, `${ROOT}/server.ts`], { env: { ...env, RMV_PORT: String(port) }, stdout: "ignore", stderr: "ignore" });
+  const list = async () => { const r = await fetch(`http://127.0.0.1:${port}/history`); return [r.status, r.ok ? await r.json() : null]; };
+  try {
+    let before: Awaited<ReturnType<typeof list>> | null = null;
+    for (let i = 0; i < 100 && !before; i++) before = await list().catch(() => Bun.sleep(100).then(() => null));
+    expect(before![1].map((e: Json) => e.name).sort()).toEqual([w.sub, w.stopBg, w.stopDone, w.botReply, w.codex, w.peer].map(record).sort());
+    const lost = new Map([[record(w.stopBg), "at"], [record(w.codex), "conv"], [record(w.stopDone), "place"]]);
+    const day = `${state}/events/${readdirSync(`${state}/events`)[0]}`;
+    writeFileSync(day, readFileSync(day, "utf8").split("\n").filter(Boolean).map((l) => { const e = JSON.parse(l); delete e[lost.get(e.record) ?? ""]; return `\n${JSON.stringify(e)}\n`; }).join(""));
+    expect(await list()).toEqual([200, before![1]]);
+    const read = Bun.spawnSync([process.execPath, "-e", `import { readState } from ${JSON.stringify(`${ROOT}/events.ts`)}; console.log((await readState()).bad)`], { env });
+    expect(String(read.stdout)).toBe("3\n");
+  } finally { server.kill(); await server.exited; }
+}, 60_000);

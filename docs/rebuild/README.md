@@ -78,7 +78,7 @@ flowchart LR
 | docs/dev-notes.md の `/open` | 既定のアプリで開く拡張子に .csv .md | 書類 5 種と NUL の無いテキスト全部 (server.ts `DEFAULT_APP_EXT`・`EXEC_EXT`・`open`) |
 | docs/dev-notes.md の hook の配線 | `settings.local.example.json` を写す | そのファイルは repo に無い |
 | docs/dev-notes.md の `latest.json` の項目 | 4 項目 | 返事の記録と同じ項目を全部書く |
-| hooks/stop-to-fragment.py の冒頭の説明 | Orca の外の Claude も記録する書き方 | Orca と herdr の外の Claude の返事は記録しない |
+| hooks/stop-to-fragment.py の冒頭の説明 | Orca の外の Claude も記録する書き方 | Orca・herdr・Rex のどれの中でもない Claude の返事は記録しない |
 
 ほかの食い違いは各文書の『気づき』の節にある (rules.md K-01〜K-06、external-surface.md 5 節)。
 

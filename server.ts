@@ -6,13 +6,13 @@ import { extname, normalize } from "node:path";
 import { homedir } from "node:os";
 import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
 import { squash } from "./screen.ts";
-import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, MAC, NAME, ORIGINS, PERM, PERM_ORPHAN, PERM_TTL, PORT, PROMPT, type Perm, REX_ANSWERS, STATE, type SendTarget, TEXT, WSL, endOf, herdrSessionName, isLocalRequest, isWorkerHandle, labelOf, loadPerm, metaOf, readAsking, readBg, rexOf, sessionKey, splitTopic } from "./core.ts";
-import { readState } from "./events.ts";
-import { askPeers } from "./here.ts";
-import { buildTable } from "./table.ts";
-import { rexAlive, rexAsks, rexCheck, rexNow, rexSend, rexSideCwd, rexSideFind, rexSideNow, rexSideStart, rexSideStop } from "./peer-rex.ts";
-import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneView, sidePane, sideStart, sideStop, subType } from "./peer-herdr.ts";
-import { approveWorker, ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, loadWorkers, resolveTerminal, waitingSids, workerApproval, workerApprovals, workerAsked, workers, worktreePaths, worktrees } from "./peer-orca-term.ts";
+import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, MAC, NAME, ORIGINS, PERM_ORPHAN, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, WSL, isLocalRequest, isWorkerHandle, loadPerm, metaOf, rexOf, sessionKey, splitTopic } from "./core.ts";
+import { readState, recOfFile } from "./events.ts";
+import { askPeers, heldOf } from "./here.ts";
+import { buildTable, permOpen } from "./table.ts";
+import { rexAsks, rexCheck, rexNow, rexSend, rexSideCwd, rexSideFind, rexSideNow, rexSideStart, rexSideStop } from "./peer-rex.ts";
+import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, sidePane, sideStart, sideStop } from "./peer-herdr.ts";
+import { approveWorker, ccSessionsDir, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, resolveTerminal, waitingSids, worktreePaths, worktrees } from "./peer-orca-term.ts";
 import { cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
 import { peerReply, peerSend } from "./peer-generic.ts";
 import { MAIN_BOTS, blockedBotChats, botPeer, botRowSend, isBotUuid, isMainBotSlot, mainBotSlotBody, mainBotSlotSend, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
@@ -29,24 +29,12 @@ const APPROVE_KEY = "1";
 async function readPerm(session: string): Promise<Perm | null> {
   return activeTerminalPerm(await loadPerm(session));
 }
-// Rex は PERM_TTL の前でも、その block の Claude が今その会話で許可を待っている時だけ有効にする (Esc で断ると hook が走らず記録が残る)。rex が答えない時は PERM_TTL で切る。
+// 今も待っているかは、一覧 (buildTable) と同じ heldOf・permOpen で決める
 async function activeTerminalPerm(p: Perm | null): Promise<Perm | null> {
   if (!p || p.orca_bot) return null;
-  const fresh = Date.now() - Date.parse(p.ts) < PERM_TTL;
-  const rex = rexOf(p);
-  if (rex) {
-    if (REX_ANSWERS.has(p.tool)) return null;
-    const fg = await rexNow(rex, fresh ? 0 : LIVE_TTL);
-    if (fg === "unknown") return fresh ? p : null;
-    return fg !== null && fg !== "gone" && fg.sessionId === p.session_id && fg.waiting === "permission prompt" ? p : null;
-  }
-  if (fresh) return p;
-  // 作業役は claude が生きている間 (ps の ORCA_TERMINAL_HANDLE) PERM_TTL を過ぎても出す。ps が取れない時は PERM_TTL で切る (item 263: 待ちが 80 分続いた)
-  if (isWorkerHandle(p.terminal)) return (await claudeTerminals(LIVE_TTL))?.has(p.terminal!) ? p : null;
-  return herdrPaneOf(p) && (await herdrAgents(herdrSockOf(p), LIVE_TTL))?.get(p.herdr_pane)?.status === "blocked" ? p : null;
+  const rec = { ...recOfFile(p), id: p.id, tool: p.tool, detail: p.detail }, now = Date.now();
+  return permOpen(rec, await heldOf(rec, now), now) ? p : null;
 }
-
-const permRow = (p: Perm | undefined | null, root: string) => p ? { id: p.id, tool: p.tool, detail: p.detail, ts: p.ts, ...(isWorkerHandle(p.terminal) && { orca: true as const, worker: root.split("/").filter(Boolean).pop() ?? "", approval: workerApproval(p.terminal, p.ts) }) } : null;
 
 // 一覧は新しい順。hook が 200 件に切り詰めるので毎回全件読む。
 // repo 指定時は cwd の basename 完全一致 (大文字小文字は無視) だけ返す。
@@ -54,167 +42,20 @@ const permRow = (p: Perm | undefined | null, root: string) => p ? { id: p.id, to
 // agent = subagent の返事なら {type, id} (hook が SubagentStop で書く)、本体の返事は null。
 // live = その entry の terminal handle が (a) 今走っている対話 Claude の端末 かつ (b) 今の orca の書ける端末 にある (terminal 無しは false)。
 // (b) の list が取れない時 (Orca 停止中) は (a) だけで判定し、(a) の ps も失敗した時は全部 true (fail open)。(a) の ps が失敗した時は (b) だけで判定する (2026-10-13: Orca を閉じた後も Orca 端末の古い会話が稼働中のまま残った)
+// here.ts の hereOf が行に足す、相手に固有の項目 (Here の extra。table.ts は中を見ない)
+type PeerFields = { gen?: boolean; codex?: boolean; bot: string | null; botChat: string | null; botId?: string | null };
+// 作り方: 記録を読む (events.ts) → 相手に聞く (here.ts) → 計算する (table.ts)
 async function historyItems() {
-  const [terms, claude, agents, isSide] = await Promise.all([liveTerminals(LIVE_TTL), claudeTerminals(LIVE_TTL), herdrAgents(null, LIVE_TTL), sideMarks()]);
-  let named = false; // 名前付き session の list が 1 つでも取れたか (x-rmv-live 用)
-  const agentsOf = async (sock: string | null) => {
-    if (!sock) return agents;
-    const a = await herdrAgents(sock, LIVE_TTL);
-    if (a) named = true;
-    return a;
-  };
-  const byHandle = new Map((terms ?? []).map((t) => [t.handle, t])); // 待ち状態表示用: title (◑ 作業中 / ✳ 入力待ち) と lastOutputAt
-  const handles = new Set(terms?.map((t) => t.handle).filter((h) => !claude || claude.has(h ?? "")));
-  for (const h of claude ?? []) if (isWorkerHandle(h)) handles.add(h); // 作業役は terminal list に載らないので、生死は ps の claude だけで見る
-  const perms = new Map<string, Perm>(); // state/perm/*.json を 1 回だけ読む。key = item.session
-  const botPerms = new Map<string, Perm>();
-  for (const n of (await readdir(PERM).catch(() => [] as string[])).filter((n) => n.endsWith(".json"))) {
-    const session = n.slice(0, -5);
-    const p = await loadPerm(session);
-    if (p?.orca_bot) {
-      if (typeof p.orca_bot.name === "string" && typeof p.orca_bot.chat === "string") botPerms.set(session, p);
-    } else {
-      const active = await activeTerminalPerm(p);
-      if (active) perms.set(session, active);
-    }
-  }
-  // 作業役の許可待ちがある時だけ Orca の知らせを読む。行を作る (permRow) より前に待つ: 初めて見る許可待ちの 1 回目からBot許可ボタンに ID が付く
-  await workerApprovals(LIVE_TTL, [...perms.values()].flatMap((p) => (isWorkerHandle(p.terminal) ? [{ id: p.id, terminal: p.terminal }] : [])));
-  const names = (await readdir(HIST, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && e.name.endsWith(".md")).map((e) => e.name).sort().reverse(); // 普通のファイルだけ (置き場の中の symlink の先を一覧・サイドチャット・知らせに出さない)
-  const items = (await Promise.all(
-    names.map(async (name) => {
-      const meta = await Bun.file(`${HIST}/${name.slice(0, -3)}.json`).json().catch(() => ({}));
-      const body = await Bun.file(`${HIST}/${name}`).text().catch(() => "");
-      const said = splitTopic(body);
-      const cwd = String(meta.cwd ?? "");
-      // repo (サイドバー・?repo= 絞り込み・live のグループ鍵) の基準: 端末が生きていれば Orca の worktreePath (セッション内で cd しても動かない)、無ければ cwd。cwd 自体は送信先解決と /skills 用に残す
-      const wt = byHandle.get(meta.terminal)?.worktreePath;
-      const root = typeof wt === "string" && wt ? wt : cwd;
-      // 汎用の口の相手の返事 (peer-generic.ts の peerReply が書く)。Bot と同じ行に作り、session は相手と会話から (端末も session_id も無いので sessionKey は空になる)
-      const gen = typeof meta.peer?.name === "string" && typeof meta.peer.chat === "string" ? meta.peer as { name: string; chat: string } : null;
-      const session = gen ? `peer.${gen.name}.${gen.chat}` : sessionKey(meta);
-      const perm = perms.get(session);
-      const pane = herdrPaneOf(meta);
-      const sock = herdrSockOf(meta);
-      // 名前付き herdr session は stop で socket が消える。list が取れず fail open で『稼働中』に残るので live にしない (一覧には残す。2026-11-16 rmp の試験の rmp-direct-demo が浮いて送れなかった)
-      const gone = Boolean(sock && herdrSessionName(sock) && !existsSync(sock));
-      const rex = rexOf(meta); // Rex の block の会話 (Orca の端末も herdr の pane も無い時だけ)。生死は Rex に聞く
-      const shown = paneView(pane, await agentsOf(sock), byHandle.get(meta.terminal));
-      const codex = meta.agent_kind === "codex"; // hooks/codex-stop.py の記録。端末を持たないので live にしない (稼働中に出さない。/sessions・/ext/deliver の宛先にもならない)
-      const bot = gen ? gen.name : typeof meta.orca_bot?.name === "string" ? meta.orca_bot.name : null;
-      const botChat = bot && !gen && typeof meta.orca_bot.chat === "string" ? meta.orca_bot.chat : null; // 知らせ (noticeRows) がどの会話の返事かを見る。/history には出さない
-      const mainBot = bot && (MAIN_BOTS.has(bot.toLowerCase()) || (!gen && MAIN_BOTS.has(String(meta.orca_bot.id).toLowerCase())));
-      const sub = bot ? (mainBot ? null : bot) : subType(meta);
-      const botId = bot && !gen && typeof meta.orca_bot.id === "string" ? meta.orca_bot.id.toLowerCase() : null; // 窓口役の仮の行 (mainBotSlots) を消すかを id で見る。/history には出さない
-      return { name, gen: !!gen, codex, bot, botChat, botId, prompt: typeof meta.prompt === "string" ? meta.prompt : null, ts: meta.ts ?? null, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(meta), repo: bot ?? (root.split("/").filter(Boolean).pop() ?? ""), head: said.body.replace(/\s+/g, " ").trim().slice(0, 40), end: endOf(body), topic: said.topic.slice(0, 200) || (typeof meta.session_title === "string" ? meta.session_title : ""), askFrom: null as string | null, next: null as string | null, sid: typeof meta.session_id === "string" && meta.session_id ? meta.session_id : null, side: isSide(meta), terminal: !!bot || Boolean(meta.terminal) || pane !== null || rex !== null, live: bot || codex || gone ? false : rex ? await rexAlive(rex) : shown.herdr ? shown.alive : (pane !== null && !meta.terminal ? true : terms ? Boolean(meta.terminal) && handles.has(meta.terminal) : claude ? Boolean(meta.terminal) && claude.has(meta.terminal) : true) && shown.alive, session, perm: permRow(perm, root), agent: meta.agent ?? null, sub, title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof meta.session_id === "string" ? meta.session_id : null) };
-    }),
-  )).filter((e): e is NonNullable<typeof e> => e !== null);
-  // 1 つの端末で順に別の repo を開くと、端末が生きている限り昔の repo まで live になる (2026-09-29 実機: 1 端末で 4 repo)。
-  // 端末ごとに最新の本体の返事の cwd だけを live に残す (subagent は親と同じ cwd なので一緒に残る)
-  const nowCwd = new Map<string, string>();
-  for (const e of items) if (e.live && !e.agent && !nowCwd.has(e.session)) nowCwd.set(e.session, e.root); // items は新しい順
-  for (const e of items) if (e.live && nowCwd.has(e.session) && nowCwd.get(e.session) !== e.root) e.live = false;
-  const lastReply = new Map<string, number>(); // 端末ごとの最新の本体の返事の時刻
-  const replySid = new Map<string, string>(); // その返事の session_id
-  for (const e of items) if (!e.agent && !lastReply.has(e.session)) { lastReply.set(e.session, Date.parse(e.ts ?? "") || 0); if (e.sid) replySid.set(e.session, e.sid); }
-  // 同じ pane で Claude を /exit して次を開くと、pane が生きている限り前のセッションの返事まで live になる (2026-10-13 実害: w2:p1 で 2 セッション分が稼働中)。
-  // 端末ごとの「今のセッション」= state/prompt (起動時・依頼時に hook が書く) の session_id が最新の返事より新しければそれ、無ければ最新の返事の session_id。別の session_id の entry は live=false
-  const curSid = new Map<string, string>();
-  for (const s of new Set(items.map((e) => e.session))) {
-    const p = await Bun.file(`${PROMPT}/${s}.json`).json().catch(() => null);
-    const fresh = typeof p?.session_id === "string" && p.session_id && (Date.parse(p.ts ?? "") || 0) > (lastReply.get(s) ?? 0);
-    const sid = fresh ? p.session_id : replySid.get(s);
-    if (sid) curSid.set(s, sid);
-    // 最新の返事の後に打たれた依頼 (返事待ち)。依頼の行の持ち越しをここで終える (asking は 30 分で消えるので使わない)
-    if (fresh && p.waiting !== true && typeof p.prompt === "string" && sid === replySid.get(s)) items.find((e) => e.session === s && !e.agent)!.next = p.prompt;
-  }
-  for (const e of items) if (e.live && e.sid && curSid.has(e.session) && curSid.get(e.session) !== e.sid) e.live = false;
-  // 状態行用: 端末ごとの最新の本体の返事より後に送られた依頼 (返事待ち) を、その端末の entry 全部に付ける (perm と同じ)。
-  // 次のセッションの依頼は前のセッションの返事に付けず、下の仮 entry (asking-<session>.md) に出す
-  const asking = new Map<string, Awaited<ReturnType<typeof readAsking>>>();
-  for (const s of new Set(items.map((e) => e.session))) if (curSid.get(s) === replySid.get(s)) asking.set(s, await readAsking(s, lastReply.get(s) ?? 0));
-  const askSid = new Map<string, string>(); // 仮 entry の session → 依頼時の session_id
-  // 返事がまだ 1 件も無い新しいセッション (起動直後の初回依頼) は history に entry が無く一覧から消える (2026-10-12 user 指摘)。
-  // state/prompt/<session>.json (cwd 付き) だけを根拠に仮の entry を先頭に足す。name は asking-<session>.md で /history/<name> が依頼文を返す
-  for (const n of (await readdir(PROMPT).catch(() => [] as string[])).filter((n) => n.endsWith(".json"))) {
-    const session = n.slice(0, -5);
-    if (asking.has(session)) continue;
-    // 依頼が期限 (PERM_TTL) を過ぎても、許可待ちが残っていれば行を作る。載せる行が無いと許可待ちが rmv に出ない
-    // (2026-10-25 harness-26f: 返事 0 件のまま依頼の 47 分後に出た foyer の w3:p1F の許可待ちが出なかった)
-    const a = (await readAsking(session, 0)) ?? (perms.has(session) ? await Bun.file(`${PROMPT}/${n}`).json().then((q) => typeof q?.prompt === "string" && typeof q?.ts === "string" ? { prompt: q.prompt, ts: q.ts } : null).catch(() => null) : null);
-    const p = a && (await Bun.file(`${PROMPT}/${n}`).json().catch(() => null));
-    const cwd = String(p?.cwd ?? "");
-    if (!a || !cwd || !/^[\w-]+$/.test(session)) continue; // 古い hook が書いた cwd 無しの分は出せない (repo 列に置けない)
-    const isTerm = session.startsWith("term_") || isWorkerHandle(session); // 作業役 (structworker_) も Orca の端末として生死を見る (item 263)
-    const handle = isTerm ? session.split("__")[0] : "";
-    // 端末・pane は記録から読み、ファイル名 (session) と合わなければ出さない (pane を取り違えた entry を作らない)
-    const pane = herdrPaneOf({ terminal: p?.terminal, herdr_pane: p?.herdr_pane });
-    const rex = rexOf(p);
-    if (p?.terminal || pane || rex ? sessionKey(p) !== session : session.includes("__")) continue;
-    // 名前付き herdr session (`herdr --session <name>`) は stop で socket が消える (delete で dir も)。返事ゼロの待機中は pane に戻る先が無いので出さない
-    // (2026-10-25 実害: live-trial-boot の受け入れテストが起こした lt-boot-test-* の待機中 (prompt 空) が、list が取れず fail open で『稼働中』のまま 24 時間残った)
-    const sock = herdrSockOf(p);
-    if (sock && herdrSessionName(sock) && !existsSync(sock)) continue;
-    const shown = paneView(pane, await agentsOf(herdrSockOf(p)), byHandle.get(handle));
-    const wt = isTerm ? byHandle.get(handle)?.worktreePath : undefined;
-    const root = typeof wt === "string" && wt ? wt : cwd;
-    const live = rex ? await rexAlive(rex) : shown.herdr ? shown.alive : (pane !== null && !isTerm ? true : terms ? isTerm && handles.has(handle) : claude ? isTerm && claude.has(handle) : true) && shown.alive;
-    asking.set(session, a);
-    if (typeof p?.session_id === "string" && p.session_id) askSid.set(session, p.session_id); // /sessions 用。仮 entry には sid が無く、返事ゼロの session は curSid にも居ない
-    // 最初の返事より前の許可待ち (foyer の依頼はほぼこれ) もこの行に載せる。null 固定だと rmv に出なかった (2026-10-15)
-    const perm = perms.get(session);
-    // 窓口役でない Bot の返事待ちは、返事の行と同じく Agent 側へ (bot・repo・sub = Bot の名前、live なし)。窓口役は今どおりメイン
-    const pb = typeof p?.orca_bot?.name === "string" ? p.orca_bot : null;
-    const hide: string | null = pb && !MAIN_BOTS.has(pb.name.toLowerCase()) && !MAIN_BOTS.has(String(pb.id).toLowerCase()) ? pb.name : null;
-    items.push({ name: `asking-${session}.md`, side: isSide(p), bot: hide, botChat: null, prompt: null, ts: a.ts, cwd, root, label: shown.label !== undefined ? shown.label : labelOf(p), repo: hide ?? root.split("/").filter(Boolean).pop() ?? "", head: "", terminal: isTerm || pane !== null || rex !== null, live: hide ? false : live, session, perm: permRow(perm, root), agent: null, sub: hide ?? subType(p), title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, bg: await readBg(session, typeof p?.session_id === "string" ? p.session_id : null) });
-  }
-  items.sort((x, y) => (Date.parse(y.ts ?? "") || 0) - (Date.parse(x.ts ?? "") || 0)); // 仮の entry も時刻順。先頭固定だと端末が閉じた後も残る state/prompt の待機中が「最新」に居座り、追従が止まる (2026-10-13 実害: 19:57 の Crewforce が 2 時間先頭に残った)
-  // 依頼文の無い返事 (自動の通知で始まった返事) に、同じ会話の 1 つ前の依頼がある返事の name を付ける。鍵は session (端末・pane) でなく session_id:
-  // 同じ pane で /exit や /clear の後に始めた会話へ持ち越さない。依頼文は長いので写さない。meta.prompt にも書かない (foyer runner が prompt の一致で返事を探す)
-  const askedIn = new Map<string, string>();
-  for (const e of items.toReversed()) {
-    if (!e.sid || e.agent) continue;
-    if (e.prompt) askedIn.set(e.sid, e.name);
-    else e.askFrom = askedIn.get(e.sid) ?? null;
-  }
-  // 同じ herdr pane が別の Orca 端末 handle で記録されていると (herdr を別の端末から起こし直した)、pane だけで生死を見るので古い handle の分まで live になる
-  // (2026-10-20 実害: term_5ad77d1c と term_b9164a9a の wF:pC / wF:pE / wT:p1 で 3 pane が 6 セッションに見えた)。pane ごとに最新の記録の session だけ live に残す。
-  // pane 付きの session は `<handle>__<pane>[__<named>]`、pane 無しは "__" を含まない (sessionKey)
-  const paneNow = new Map<string, string>();
-  for (const e of items) {
-    if (!e.live || !e.session.includes("__")) continue;
-    const p = e.session.slice(e.session.indexOf("__"));
-    if (!paneNow.has(p)) paneNow.set(p, e.session);
-    else if (paneNow.get(p) !== e.session) e.live = false;
-  }
-  // 会話を別の pane で再開すると (claude --resume)、再開前の返事は前の pane の行に残り、同じ会話が 2 行に分かれる (2026-10-22 user 判断 B)。
-  // 稼働中でない返事のうち、同じ session_id が今どこかの pane で稼働中なら、その行に寄せる。稼働中同士 (同じ会話を 2 pane で開いた) は寄せない
-  // ponytail: herdr の pane 同士だけ (session に "__")。送信が移った先へ回るのは herdr だけなので、Orca だけの端末は寄せると前の端末の別の会話へ送りうる
-  const liveSid = new Map<string, string>(); // session_id → 今それが動いている行
-  for (const e of items) if (e.live && e.sid && e.session.includes("__") && !liveSid.has(e.sid)) liveSid.set(e.sid, e.session);
-  for (const e of items) {
-    const to = !e.live && e.sid && e.session.includes("__") ? liveSid.get(e.sid) : undefined;
-    if (!to || to === e.session) continue;
-    Object.assign(e, { session: to, live: true, perm: permRow(perms.get(to), e.root) });
-  }
+  const { input, botPerms, live } = await askPeers(await readState(), sideMarks(), Date.now());
+  const { orphans, ...table } = buildTable(input);
   // 有効な許可待ちがあるのに載せる稼働中の行が無い (= 画面に出ない) 時は、許可待ち 1 件につき 1 回だけ state/perm-orphan.jsonl に残す。
   // 次に出なかった時の原因を拾うため (harness-26f は原因の瞬間の記録が無く、合成の再現でしか確かめられなかった)
-  for (const [s, p] of perms) {
-    if (orphanLogged.has(p.id) || items.some((e) => e.session === s && e.live && e.perm)) continue;
+  for (const { session, perm: p, rows, liveRows } of orphans) {
+    if (orphanLogged.has(p.id)) continue;
     orphanLogged.add(p.id);
-    const rows = items.filter((e) => e.session === s);
-    await appendFile(PERM_ORPHAN, JSON.stringify({ ts: new Date().toISOString(), session: s, perm_id: p.id, perm_ts: p.ts, tool: p.tool, herdr_pane: p.herdr_pane ?? null, rows: rows.length, live_rows: rows.filter((e) => e.live).length, prompt: existsSync(`${PROMPT}/${s}.json`) }) + "\n").catch(() => {});
+    await appendFile(PERM_ORPHAN, JSON.stringify({ ts: new Date().toISOString(), session, perm_id: p.id, perm_ts: p.ts, tool: p.tool, herdr_pane: p.place.ref.herdr_pane ?? null, rows, live_rows: liveRows, prompt: existsSync(`${PROMPT}/${session}.json`) }) + "\n").catch(() => {});
   }
-  // Orca の作業役 (worker-start が作った端末) は返事の行も仮の行も Agent 側へ。herdr の pane・Bot・subagent の判定は上のまま。
-  // 初めて見る端末がある時だけ Orca の答えを待ち (待たないと一瞬メインに出る)、以後は裏で取り直す
-  const own = items.filter((e) => e.sub === null && !e.bot && !e.agent && /^(term|structworker)_/.test(e.session) && !e.session.includes("__"));
-  const unseen = own.some((e) => !workers.has(e.session) && !workerAsked.has(e.session));
-  if (own.length) {
-    const p = loadWorkers(unseen ? 0 : LIVE_TTL);
-    if (unseen) { await p; for (const e of own) workerAsked.add(e.session); } // 答えが返ってから印を付ける (並行する /history も待つ)
-  }
-  for (const e of own) if (workers.has(e.session)) e.sub = "worker";
-  return { items, curSid, replySid, asking, askSid, botPerms, live: terms || agents || named ? "ok" : "unknown" };
+  return { ...table, items: table.items as (typeof table.items[number] & PeerFields)[], botPerms, live };
 }
 // 窓口役の Bot が owner に返事を求めている電球アイコン (item 296。出すのは送信先リストのその Bot の紫の行だけ、ui/chat.js)。Bot ごとの一番新しい返事が『終了: NG (返事待ち…)』(end "ng") で、rmv から返していなければ、その返事に owed を付ける。
 // state/bot-replied.json = { <bot id (小文字)>: 返した時のその Bot の一番新しい返事の name }。name は時刻がミリ秒まで並ぶので、同じ秒の返事も見分けられる。
@@ -224,7 +65,7 @@ const botReplied: Record<string, string> = await Bun.file(BOT_REPLIED).json().th
   (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : (console.error("bot-replied.json: 形が違うので空として扱う"), {})),
   (e) => { if (existsSync(BOT_REPLIED)) console.error("bot-replied.json: 読めないので空として扱う:", String(e)); return {}; }); // 無い (入れた直後) は黙って空
 // 判定の対象: 窓口役の Bot の Orca の記録 (汎用の口の相手・窓口役でない Bot・subagent は外す)。鍵は小文字の bot id
-const owedKey = (e: { botId: string | null; sub: string | null; agent: unknown }) => (e.botId && isBotUuid(e.botId) && e.sub === null && !e.agent ? e.botId : null);
+const owedKey = (e: { botId?: string | null; sub: string | null; agent: unknown }) => (e.botId && isBotUuid(e.botId) && e.sub === null && !e.agent ? e.botId : null);
 // 送信を受けた時点の、その Bot の一番新しい返事の name (送っている間に届いた返事は、これより新しいので電球アイコンが残る)
 async function latestBotReply(id: string): Promise<string | null> {
   for (const n of (await readdir(HIST).catch(() => [] as string[])).filter((n) => n.endsWith("-bot.md")).sort().reverse()) {
@@ -249,79 +90,6 @@ function markReplied(id: string, name: string): Promise<void> {
 const genericPeer = (e: { bot?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: e.bot, delivery: "command" });
 // Orca の作業役 (structworker_) へは rmv から送らない (/send も断る)。送り先にしてもパネル入力欄を開かない (item 263)
 const claudePeer = (e: { terminal?: boolean; session?: string }) => ({ can: { send: !!e.terminal && !isWorkerHandle(e.session), keys: true, images: true, media: true, model: true, commands: true, alive: true }, peer: "Claude Code", delivery: e.terminal ? "terminal" : null });
-// historyItems と同じ物を、出来事の記録 (events.ts) から作る: 読む → 相手に聞く (here.ts) → 計算する (table.ts)。載せる行の無い許可待ち (orphans) は historyItems が残すので、ここでは捨てる
-async function tableItems() {
-  const state = await readState();
-  const { input, botPerms, live } = await askPeers(state, sideMarks(), Date.now());
-  const { orphans: _, ...table } = buildTable(input);
-  return { state, list: { ...table, botPerms, live } };
-}
-
-// ---- historyItems と tableItems の突き合わせ。RMV_TABLE_COMPARE (間隔、ミリ秒) がある時だけ、/history に答えた後に動く。一覧を tableItems に切り替えたら消す ----
-const COMPARE_MS = Number(process.env.RMV_TABLE_COMPARE), COMPARE_FILE = `${STATE}/table-compare.json`;
-type List = Awaited<ReturnType<typeof historyItems>>;
-type Row = List["items"][number];
-// 会話の ID・名前・フォルダ名・題・依頼文・本文は残さない。値は形 (null・true・string など) だけ。python3 -m json.tool で読むので字は英字にする
-type Compare = {
-  started: string; compared: number; held: number; failed: number; // held = 前後 2 回の historyItems が違い、比べなかった回
-  seen: Record<string, number>; // 行の種類 → 見た回数
-  diffs: { row: string; field: string; old: string; new: string; count: number; first: string; last: string }[];
-  holes: Record<string, { now: number; max: number }>; badLines: number; eventBytes: Record<string, number>;
-};
-const rowKind = (e: Row) => {
-  const gen = "gen" in e && e.gen, codex = "codex" in e && e.codex;
-  const by = gen ? "peer" : codex ? "codex" : e.bot ? (e.sub ? "bot" : "main-bot") : e.session.startsWith("rex_") ? "rex" : e.session.includes("__") ? "herdr"
-    : e.sub === "worker" || isWorkerHandle(e.session) ? "worker" : e.session.startsWith("term_") ? "orca" : "none";
-  return `${by}/${e.name.startsWith("asking-") ? "asking" : e.agent ? "subagent" : "reply"}`;
-};
-const shapeOf = (v: unknown) => (v === undefined ? "absent" : v === null || typeof v === "boolean" ? String(v) : Array.isArray(v) ? "array" : typeof v);
-// 違う項目の名前と、前後の値の形。入れ子は 1 段だけ中の項目名まで出す (配列の番号は出さない)
-function fieldDiffs(old: unknown, now: unknown, field = ""): { field: string; old: string; new: string }[] {
-  if (Bun.deepEquals(old, now)) return [];
-  const both = [old, now].every((v) => v !== null && typeof v === "object") && Array.isArray(old) === Array.isArray(now);
-  if (!both || field.includes(".")) return [{ field, old: shapeOf(old), new: shapeOf(now) }];
-  const [a, b] = [old, now] as Record<string, unknown>[], inner = (k: string) => (Array.isArray(old) ? `${field}[]` : field ? `${field}.${k}` : k);
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => fieldDiffs(a[k], b[k], inner(k)));
-}
-const PERM_FIELDS = ["id", "tool", "detail", "ts", "session_id", "cwd", "terminal", "herdr_pane", "herdr_socket", "rex_block", "rex_server"] as const;
-const botPermRow = (p: Perm) => ({ ...Object.fromEntries(PERM_FIELDS.map((k) => [k, p[k] ?? null])), bot: p.orca_bot?.name, chat: p.orca_bot?.chat });
-function listDiffs(old: List, now: Awaited<ReturnType<typeof tableItems>>["list"]): { row: string; field: string; old: string; new: string }[] {
-  const was = new Map(old.items.map((e) => [e.name, e] as const)), is = new Map(now.items.map((e) => [e.name, e] as const));
-  const out = [...was].flatMap(([name, e]) => (is.has(name) ? fieldDiffs(e, is.get(name)) : [{ field: "(row)", old: "object", new: "absent" }]).map((d) => ({ row: rowKind(e), ...d })));
-  for (const [name, e] of is) if (!was.has(name)) out.push({ row: rowKind(e as Row), field: "(row)", old: "absent", new: "object" });
-  const maps: [string, Map<string, unknown>, Map<string, unknown>][] = [["curSid", old.curSid, now.curSid], ["replySid", old.replySid, now.replySid], ["asking", old.asking, now.asking], ["askSid", old.askSid, now.askSid],
-    ["botPerms", new Map([...old.botPerms].map(([k, p]) => [k, botPermRow(p)])), new Map([...now.botPerms].map(([k, p]) => [k, botPermRow(p)]))]];
-  for (const [field, a, b] of maps) for (const k of new Set([...a.keys(), ...b.keys()])) out.push(...fieldDiffs(a.get(k), b.get(k), field).map((d) => ({ row: "-", ...d })));
-  const orders: [string, Iterable<string>, Iterable<string>][] = [["(order)", was.keys(), is.keys()], ["botPerms(order)", old.botPerms.keys(), now.botPerms.keys()]];
-  for (const [field, a, b] of orders) { const x = [...a], y = [...b]; if (x.length === y.length && !Bun.deepEquals(x, y) && Bun.deepEquals(x.toSorted(), y.toSorted())) out.push({ row: "-", field, old: "array", new: "array" }); }
-  return old.live === now.live ? out : [...out, { row: "-", field: "live", old: old.live, new: now.live }];
-}
-let comparing = false, comparedAt = 0;
-async function compareTable(): Promise<void> {
-  if (comparing || Date.now() - comparedAt < COMPARE_MS) return;
-  comparing = true;
-  try {
-    const at = new Date().toISOString();
-    const c: Compare = await Bun.file(COMPARE_FILE).json().catch(() => null) ?? { started: at, compared: 0, held: 0, failed: 0, seen: {}, diffs: [], holes: {}, badLines: 0, eventBytes: {} };
-    try {
-      const old = await historyItems(), { state, list } = await tableItems();
-      if (!Bun.deepEquals(old, await historyItems())) c.held++; // 作っている間に入力が変わった。次の回に比べる
-      else {
-        c.compared++;
-        for (const e of old.items) for (const k of [rowKind(e), ...(e.perm ? ["+perm"] : []), ...(e.bg ? ["+bg"] : []), ...(e.side ? ["+side"] : [])]) c.seen[k] = (c.seen[k] ?? 0) + 1;
-        for (const d of listDiffs(old, list)) {
-          const same = c.diffs.find((x) => x.row === d.row && x.field === d.field && x.old === d.old && x.new === d.new);
-          if (same) { same.count++; same.last = at; } else c.diffs.push({ ...d, count: 1, first: at, last: at });
-        }
-      }
-      c.holes = Object.fromEntries(Object.entries(state.holes).map(([k, n]) => [k, { now: n, max: Math.max(n, c.holes[k]?.max ?? 0) }]));
-      c.badLines = state.bad;
-      c.eventBytes = { ...c.eventBytes, ...state.days };
-    } catch (e) { c.failed++; console.error("table-compare:", e); }
-    await Bun.write(`${COMPARE_FILE}.tmp`, JSON.stringify(c));
-    await rename(`${COMPARE_FILE}.tmp`, COMPARE_FILE);
-  } catch (e) { console.error("table-compare:", e); } finally { comparing = false; comparedAt = Date.now(); }
-}
 
 async function history(repo: string | null, withNotices: boolean): Promise<Response> {
   const [{ items, curSid, replySid, asking, askSid, botPerms, live }, panes] = await Promise.all([historyItems(), liveCodexPanes()]);
@@ -1605,7 +1373,6 @@ Bun.serve({
     if (pathname === "/history") {
       const r = await history(searchParams.get("repo"), req.headers.has("x-rmv-notices")); // 知らせの行を分けて扱える viewer だけが付ける (古い画面や他の道具の一覧に混ぜない)
       r.headers.set("x-rmv-page", String(await pageVersion())); // 開きっぱなしの viewer が新しい index.html・部品に気づくための版
-      if (COMPARE_MS > 0) setTimeout(compareTable, 0);
       return r;
     }
     if (pathname === "/sessions") return sessions();

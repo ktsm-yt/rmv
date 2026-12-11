@@ -92,8 +92,8 @@
 | `latest.json` | 最後の本体の返事の meta (history の .json と同じ) | stop-to-fragment.py (Stop のみ) | 無し (*.ts・index.html とも) | 見つからない | stop-to-fragment.py `main` の中の `latest.json` |
 | `perm/<key>.json` | 許可待ちの間だけ `{id, tool, detail, ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id}` (+ Bot は `orca_bot`) | perm-state.py (PermissionRequest で置き、他の出来事で消す)、stop-to-fragment.py (SubagentStop で、記録の `agent_id` が終わったサブエージェントと同じ時だけ消す。本体と別のサブエージェントの記録は残す) | `/history` `/approve` `/ext/deliver` | foyer の runner (`herdr_pane` とファイルの更新時刻) | perm-state.py `PERM`・`main`, stop-to-fragment.py `drop_agent_perm`, core.ts `PERM`・`PERM_TTL`・`loadPerm` |
 | `perm-notify` | 1 行目 = シェルのコマンド。許可待ちの文面を標準入力に渡す | 利用者 | perm-state.py | foyer の runner (1 行目を同じ送り口に使う) | perm-state.py `notify` |
-| `prompt/<key>.json` | 依頼 `{prompt, ts, session_id, …}` / 起動直後 `{prompt: "", waiting: true, ts, session_id, cwd, terminal, herdr_pane, herdr_socket}` | prompt-state.py・session-wait.py (置く)、stop-to-fragment.py (消す) | `/history` (返事待ち・仮の行) `/history/asking-…` `/now` | 見つからない | prompt-state.py `PROMPT`, session-wait.py `PROMPT`, stop-to-fragment.py `main` の中の `pf`, core.ts `PROMPT`・`WAIT_TTL`・`readAsking` |
-| `bg/<key>.json` | `{tasks: [{id, type, description}], ts, session_id}` | stop-to-fragment.py (Stop の `background_tasks`) | `/history` の `bg` | 見つからない | stop-to-fragment.py `bg_state`, core.ts `BG`・`readBg` |
+| `prompt/<key>.json` | 依頼 `{prompt, ts, session_id, …}` / 起動直後 `{prompt: "", waiting: true, ts, session_id, cwd, terminal, herdr_pane, herdr_socket}` | prompt-state.py・session-wait.py (置く)、stop-to-fragment.py (消す) | `/history` (返事待ち・仮の行) `/history/asking-…` `/now` | 見つからない | prompt-state.py `PROMPT`, session-wait.py `PROMPT`, stop-to-fragment.py `main` の中の `pf`, core.ts `PROMPT`・`WAIT_TTL`, events.ts `readState` |
+| `bg/<key>.json` | `{tasks: [{id, type, description}], ts, session_id}` | stop-to-fragment.py (Stop の `background_tasks`) | `/history` の `bg` | 見つからない | stop-to-fragment.py `bg_state`, events.ts `readState` |
 | `ctx/<sid>.json` | `{size}` (Claude Code の context の窓の大きさ) | statusline (rmv の中に書き手は無い) | `/now` | | server.ts `now` の中の `/ctx/` を読む所 |
 | `paste/<ms>-<8 桁>.<ext>` | 貼った画像・動画・PDF | `/paste` | `/send` (`images`)・`/media` | | server.ts `paste`・`send` の中の `PASTED` |
 | `paste/<sid>.txt` | 貼った物のパス (1 行 1 つ、増えるだけ) | `/send` | `/media` | | server.ts `send` の中の `clips`、`media` の中の `MEDIA` |
@@ -111,7 +111,7 @@
 | `env` | `KEY=VALUE` の行 (環境変数) | 利用者 | launchd の起動スクリプトが読み込む (server は直接読まない) | | launchd/harness-rmv の `state/env` を読む所 |
 | `thumb/<sha1>-<更新時刻>-<大きさ>.png` | `/file?thumb=1` の縮小版 (短い辺 400px。増えるだけ) | `/file` | `/file` | | server.ts `THUMB`・`thumbOf` |
 | `file-seen.txt` | 画面に出した文のうち state に残らない物の控え (起動時に 4MB を超えていたら空にする) | server | `/file` (返事に出たパスかを見る) | | server.ts `SEEN`・`keepShown`・`inReplies` |
-| `events/<YYYY-MM-DD>.jsonl` | 出来事の記録。1 行 1 件、足すだけ。形は contracts.md の (a)。依頼文も入るので自分だけが読める権限 (0600)。7 日前の分まで残し、その日の最初の 1 行を書く時に古い日を消す | stop-to-fragment.py・codex-stop.py・prompt-state.py・session-wait.py・perm-state.py・`/peer/<name>/reply` | 会話の表 (今は `/history` の一覧との突き合わせだけ。一覧はまだ上の今のファイルから作る) | | stop-to-fragment.py `event`・`EVENT_DAYS`, events.ts `appendEvent`・`readState`, server.ts `tableItems`・`compareTable` |
+| `events/<YYYY-MM-DD>.jsonl` | 出来事の記録。1 行 1 件、足すだけ。形は contracts.md の (a)。依頼文も入るので自分だけが読める権限 (0600)。7 日前の分まで残し、その日の最初の 1 行を書く時に古い日を消す | stop-to-fragment.py・codex-stop.py・prompt-state.py・session-wait.py・perm-state.py・`/peer/<name>/reply` | 会話の表 (`/history` の一覧。出来事が無い分は上の今のファイルから作る) | | stop-to-fragment.py `event`・`EVENT_DAYS`, events.ts `appendEvent`・`readState`, server.ts `historyItems` |
 
 `<key>` (perm・prompt・bg のファイル名) = `/history` の `session` と同じ式: 端末 handle、herdr の pane があれば `<handle>__<pane>` (`:` は `-`)、名前付きの herdr session は末尾に `__<名前>`、どちらも無ければ session_id (core.ts `paneKey`・`herdrSessionName`・`sessionKey`、stop-to-fragment.py の `session_key`)。
 
