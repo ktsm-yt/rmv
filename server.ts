@@ -1755,10 +1755,10 @@ const keptFile = (ownSid: string) => `${SIDE_KEPT}/${ownSid}.json`;
 type Looks = { idle: number; gone: number }; // 続けて見えた回数 (6 時間・元の会話)
 let looks = new Map<string, Looks>(); // 枝ごと。メモリだけなので、rmv を起こし直すと 0 から
 const lookKey = (parent: string, b: Branch) => `${parent}:${b.n}:${b.made}`;
-// サイドチャットの Claude の今 (pid の記録)。覚えた物は使わない。idle は status が "idle" の時だけ (裏のコマンドが動く shell・busy・waiting・知らない値は違う)。since = その様子になった時刻
-async function sideClaude(b: Branch): Promise<{ pid: number; sid: unknown; idle: boolean; since: number } | null> {
+// サイドチャットの Claude の今 (pid の記録)。fresh でない時 (見回りの数え) は、Rex だけ warmRex が列の前に聞いた物を使う (列の中で聞き直すと、固まった Rex の 2 秒を 1 本ずつ待ち、herdr のサイドチャットの × と送信まで止まる)。idle は status が "idle" の時だけ (裏のコマンドが動く shell・busy・waiting・知らない値は違う)。since = その様子になった時刻
+async function sideClaude(b: Branch, fresh: boolean): Promise<{ pid: number; sid: unknown; idle: boolean; since: number } | null> {
   const r = rexRef(b);
-  if (r) { const p = await rexSideNow(r, true); return p.s === "claude" ? { ...p, since: p.since ?? NaN } : null; }
+  if (r) { const p = await rexSideNow(r, fresh); return p.s === "claude" ? { ...p, since: p.since ?? NaN } : null; }
   const p = b.rex ? null : await sideRecord(b.pane, b.socket, ccSessionsDir(""));
   return p && { pid: p.pid, sid: p.sessionId, idle: p.status === "idle", since: typeof p.statusUpdatedAt === "number" ? p.statusUpdatedAt : NaN };
 }
@@ -1767,7 +1767,7 @@ const quietFor = (b: Branch, since: number) => Date.now() - Math.max(Date.parse(
 // 今すぐ止めてよいか (withSide の中で、止める直前に全部読み直す)。よければ理由と Claude の pid、1 つでも欠ければ null
 async function stopWhy(b: Branch, s: Side, parent: string, due: Looks): Promise<Branch["auto"] | null> {
   if (b.state !== "live" || b.queue?.length || !b.ownSid) return null;
-  const c = await sideClaude(b);
+  const c = await sideClaude(b, true);
   if (!c?.idle || c.sid !== b.ownSid || (b.sid && b.sid !== c.sid)) return null;
   if ((await branchNow(b, s)) !== "claude") return null;
   if (!b.rex) {
@@ -1832,7 +1832,7 @@ async function sideLook() {
       if (up.s === "here") b.up = up.pid;
       if (up.s === "gone") due.gone = (was?.gone ?? 0) + 1;
       // pid の記録を聞くのは、rmv で触ってから 6 時間たった物だけ
-      if (quietFor(b, 0) >= SIDE_IDLE_MS && quietFor(b, (await sideClaude(b))?.since ?? NaN) >= SIDE_IDLE_MS) due.idle = (was?.idle ?? 0) + 1;
+      if (quietFor(b, 0) >= SIDE_IDLE_MS && quietFor(b, (await sideClaude(b, false))?.since ?? NaN) >= SIDE_IDLE_MS) due.idle = (was?.idle ?? 0) + 1;
       next.set(lookKey(parent, b), due);
       if (due.idle >= 10 || due.gone >= 10) todo.push(at);
     }

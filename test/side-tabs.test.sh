@@ -938,6 +938,9 @@ with sync_playwright() as p:
     def m5():
         for label, a, put, tail in (("写真だけ", "1", lambda: (pin(q, "1"), photo("1")), r"\n📎 \S+\.png"), ("選んだ答えだけ", "決めること-ⅰ", lambda: pick("B", memo=True), r"\nB")):
             clean(); put(); press_side(a); onside()
+            for _ in range(90):  # 行メモが消えるのは GET /side が返った後の事がある (最大 9 秒。残ったままなら下の check が落ちる)
+                if not memos(): break
+                q.wait_for_timeout(100)
             check(f"サイドボタン 例 5: 赤メモは空で{label}の行メモは、行の引用とすぐ送られて消える (引用行には移さず、焦点も入れない)", re.fullmatch(r"【サイドで聞く】10:06 の返事の " + a + r"\n「[^\n]+」" + tail, asks[-1] or "") is not None and waitlog(asks[-1]) and memos() == [] and quote() == "" and q.evaluate("document.activeElement === document.body"), (asks[-1], memos(), quote(), q.evaluate("document.activeElement.tagName")))
     blk("サイドボタン 例 5", m5)
     def ma():
