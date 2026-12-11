@@ -92,8 +92,8 @@ function readLog(): Record<string, number> {
       if (!line) continue;
       try {
         const e = JSON.parse(line) as RmvEvent;
-        // 知らない版と、時刻・会話・場所の欠けた行は使わない (今のファイルの方を読む)
-        if (e.v !== 1 || typeof e.at !== "string" || !e.conv || !e.place?.key || !e.place.ref) throw new Error("形が違う");
+        // 知らない版と、時刻・会話・場所・Bot の名前の欠けた行は使わない (今のファイルの方を読む)
+        if (e.v !== 1 || typeof e.at !== "string" || !e.conv || !e.place?.key || !e.place.ref || (e.conv.by === "orca-bot" && typeof e.conv.who?.id !== "string")) throw new Error("形が違う");
         const to = fileOf(e);
         since = Math.min(since, e.wrote);
         if (to && !(Date.parse(log.get(to)?.at ?? "") > Date.parse(e.at))) log.set(to, e);
