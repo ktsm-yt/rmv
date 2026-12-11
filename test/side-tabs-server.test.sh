@@ -566,15 +566,15 @@ T2='【サイドから】(10:00 の返事のサイド)
 for i in 1 2 3 4 5; do hopen $i; done
 row 2 user "$T1" 3600 # 控えるより前からある同じ文 (時刻だけは後)
 check "Hand off Main: 送った後は待ちになって残り、文は元の会話にそのまま届く" "$(for i in 1 2 3 4 5; do hand $i "$T1"; echo; done | xargs) $(left 1 2 3 4 5) $(hj 1 '[w["ok"] for w in b["hand"]["want"]]') $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["panes"]["wH:p101"]["sent"] == [sys.argv[2]])' "$HS" "$T1")" "200 200 200 200 200 1 1 1 1 1 [True] True"
-SP1="$(hj 1 'b["tab"]')"
-row 1 user "$T1"
 for k in enqueue remove popAll; do row 2 $k "$T1"; done
 row 2 user "$T1" -3600
 row 2 user "$T1" 0 -tmp-other "$(hsid 92)"
 check "例 4: 待ちの間に『送信』・サイドボタンで新しい文を送れる" "$(post /side/send "{\"parent\":\"$(hsid 3)\",\"n\":1,\"text\":\"追加の問い\"}") $(post /side/ask "{\"name\":\"20261211-100004-h4.md\",\"text\":\"追加の問い\"}")" "200 200"
+for i in 3 4; do until_ 50 "hj $i 'len(b.get(\"queue\") or [])'" 0; done # 列の文を打つ Enter が、次の .failenter を先に使わないように。1 を閉じる /exit も同じなので、1 の行はこの後に足す
 touch "$HS.failenter"
 check "例 4: 取りやめた後の Hand off Main が送れなければ、その文の控えだけが消える" "$(hand 4 "$T2") $(hj 4 '(len(b["hand"]["want"]), "off" in b["hand"])')" "502 (1, True)"
-row 3 user "$T1"; row 4 user "$T1"
+SP1="$(hj 1 'b["tab"]')"
+row 1 user "$T1"; row 3 user "$T1"; row 4 user "$T1"
 check "例 1・3: 読まれた行が載ったら、画面を開いていなくても端末ごと閉じる" "$(gone 1) $(grep -c "tab close $SP1" "$HLOG")" "0 1"
 check "例 2: 待ちの間に × で閉じられる" "$(post /side/close "{\"parent\":\"$(hsid 5)\",\"n\":1}") $(left 5)" "200 0"
 sleep 5
