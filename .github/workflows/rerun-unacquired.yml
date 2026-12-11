@@ -48,13 +48,15 @@ jobs:
         if: steps.run.outputs.ok == 'true'
         run: |
           no() { echo "流し直さない (run $RUN の試行 $ATTEMPT): $1" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          bad() { echo "流し直してよいか決められない (run $RUN の試行 $ATTEMPT): $1" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
           jobs=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '
             [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
-            | if length > 0 and all(.[]; (.steps | length) == 0 and (.runner_name // "") == "") then .[].id else "no" end')
-          [ "${jobs:-no}" != no ] || no "動いた job の失敗か、失敗した job が無い"
+            | if length == 0 then empty elif all(.[]; (.steps | length) == 0 and (.runner_name // "") == "") then .[].id else "no" end')
+          [ -n "$jobs" ] || bad "回は失敗なのに、失敗した job が 1 つも返らない"
+          [ "$jobs" != no ] || no "動いた job の失敗"
           for id in $jobs; do
             notes=$(gh api --paginate "repos/$REPO/check-runs/$id/annotations" --jq '.[].message')
-            grep -q 'not acquired by Runner' <<<"$notes" || no "注記が『割り当たらない』でない"
+            grep -q 'not acquired by Runner' <<<"$notes" || bad "手順 0 の job $id の注記が空か、『割り当たらない』でない"
           done
           echo "ok=true" >> "$GITHUB_OUTPUT"
       - name: PR は枝の先頭と同じ commit かを見て、流し直す
@@ -63,7 +65,7 @@ jobs:
           no() { echo "流し直さない (run $RUN の試行 $ATTEMPT): $1" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
           # 古い commit の流し直しが、新しい回を取り消さないように。枝が無い (404) のと、取れないのは分ける
           if [ "$EVENT" = pull_request ]; then
-            if ! head=$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha 2>"$RUNNER_TEMP/err"); then
+            if ! head=$(gh api "repos/$REPO/git/ref/heads/${BRANCH//#/%23}" --jq .object.sha 2>"$RUNNER_TEMP/err"); then
               cat "$RUNNER_TEMP/err" >&2
               grep -q 'HTTP 404' "$RUNNER_TEMP/err" || exit 1
               no "枝がもう無い"
