@@ -48,10 +48,10 @@
 
 ## 試験の playwright の版を上げる
 
-試験と道具の `uv run --with playwright` が使う版は、repo の根の `uv.toml` の日時で止めてある (その日時より後に公開された版は使われない。CI も手元も同じ)。`uv.toml` は repo の中から流した時だけ効く。月 1 回、次の順で上げる。
+試験と道具の `uv run --with playwright` が使う版は、repo の根の `uv.toml` の日時で止めてある (その日時より後に公開された版は使われない。CI も手元も同じ)。`uv.toml` は repo の中から流した時だけ効く。uv は 0.8.4 以上が要る (それより前は `uv.toml` の読み取りで止まる)。月 1 回、次の順で上げる。
 
-1. 上げたい版の公開日時を `https://pypi.org/pypi/playwright/json` の `upload_time_iso_8601` (UTC) で見て、`uv.toml` の日時を、その版の公開より後・次の版の公開より前に替える (次の版がまだ無ければ、今より先の日時にしない)。`uv.toml` のコメントの版も替える
+1. 上げたい版の公開日時を `https://pypi.org/pypi/playwright/json` の `upload_time_iso_8601` (UTC) で見て、`uv.toml` の日時を、その版のファイルのうち一番遅い公開日時より後・次の版の公開より前に替える (同じ版でもファイルごとに数十秒ずれる。次の版がまだ無ければ、今より先の日時にしない)
 2. repo の中で `uv run --with playwright python -m playwright --version` を流し、上げたい版が出るのを見る
-3. repo の中で `uv run --with playwright python -m playwright install chromium` を流し、その版のブラウザを入れる
+3. repo の中で `uv run --with playwright python -m playwright install chromium` を流し、その版のブラウザを入れる。その後に `uv.toml` のコメントの版を替える。Chromium の版と v 番号は `uv run --with playwright python -m playwright install --dry-run chromium` の 1 行目で見る (install は、もう入っている機械では何も出さない)
 4. PR を出し、その枝で `gh workflow run ci.yml --ref <枝>` を流して全量の試験を回す (PR の CI だけでは夜だけの試験が回らない)
 5. 全量も PR の CI も緑なら merge する。赤なら上げない
