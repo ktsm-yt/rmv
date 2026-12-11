@@ -228,9 +228,11 @@ let sideShown = null; // サイド入力欄に今出している書きかけの 
 const askingPins = new Set(); // サイドボタンの POST の返事を待っている行メモ ("<行>\0<行メモ>")。待つ間は押せない (二重押しで同じ文を 2 回送らない)
 let sideSending = false; // サイド入力欄の送信の返事を待っている (待つ間は送信を押せない)
 let sideComposing = false; // サイド入力欄で変換中 (#side を動かすと変換が切れるので、その間は動かさない)
+let sideReadAt = 0; // 最後に sideLoad を始めた時刻
 let sideSeq = 0; // sideLoad の番号。青行メモを捨てるのは最後に出した GET の返事の時だけ (後から返った古い一覧で、新しいサイドチャットの青行メモを消さない)
 async function sideLoad() {
   const name = curName(), seq = ++sideSeq;
+  sideReadAt = Date.now();
   let d = null;
   try { const r = await fetch(`/side?name=${encodeURIComponent(name)}`, { cache: "no-store" }); d = r.ok ? await r.json() : null; } catch {}
   if (curName() !== name) return; // 遅れて返った: 別の返事へ移っていたら捨てる (移った先の読み直しが続く)
@@ -276,6 +278,17 @@ function sideKeep() {
   }
 }
 spanel.addEventListener("focusin", sideKeep);
+// 見ているサイドチャットを触った (サイドチャットタブを押した・中を押した・字を打った): server が使っていないサイドチャットを自動で止めるまでの時間を数え直す。出したまま置いてあるだけは数えない。
+// ＋ とサイドボタンは server が受けた時に数え直す。送るのは 1 本につき 1 分に 1 回まで。届かなければ次に触った時にまた送る
+const sideUsedAt = new Map();
+function sideUsed() {
+  const b = sideCur(), k = b && pinsKey(b);
+  if (!b || Date.now() - (sideUsedAt.get(k) ?? 0) < 60_000) return;
+  const again = () => sideUsedAt.delete(k);
+  sideUsedAt.set(k, Date.now());
+  sidePost("/side/used", { parent: sideData.parent, n: b.n, made: b.made }).then((r) => { if (!r.ok) again(); }, again);
+}
+for (const type of ["pointerdown", "keydown"]) spanel.addEventListener(type, sideUsed, true);
 function drawSide() {
   sideKeep();
   const z = parseFloat(document.documentElement.style.zoom) || 1, cs = getComputedStyle(mainEl);
@@ -440,7 +453,7 @@ stabs.addEventListener("click", async (ev) => {
     return sideLoad();
   }
   const t = ev.target.closest("button[data-n]");
-  if (t) { sideTab = +t.dataset.n; renderSide(); if (sideTab) sideLoad(); }
+  if (t) { sideTab = +t.dataset.n; renderSide(); sideUsed(); if (sideTab) sideLoad(); }
 });
 snote.addEventListener("click", async (ev) => {
   if (ev.target.closest("button[data-off]")) return sideFullOff();
@@ -561,7 +574,7 @@ async function sideHandoff(word = false) {
   if (mark) sideJustSent = mark;
   sideSending = true; renderSide();
   try {
-    const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.reply, text: sideHandoffText(b, said), focus: false, side: { parent, n, made: b.made } }) }); // side: 読まれたら閉じるサイドチャット (server が控える)
+    const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.to ?? b.reply, text: sideHandoffText(b, said), focus: false, side: { parent, n, made: b.made } }) }); // side: 読まれたら閉じるサイドチャット (server が控える)
     if (r.ok) {
       if (mark && sideJustSent === mark) sideJustSent = null; // 送れたら元の会話へ移るので止めない。待つ間に押した別のサイドボタン・＋ の印は残す
       if (sideQuotes.get(key) === sq) sideQuotes.delete(key);
@@ -631,7 +644,7 @@ spanel.addEventListener("keydown", (ev) => {
   if (!ev.isComposing && ev.target.matches?.("textarea")) sideSend();
 });
 addEventListener("resize", renderSide);
-setInterval(() => { if (sideFull || sideTab || !sideData || curName() !== sideFor || sideData?.branches.some((b) => b.hand || b.state === "starting" || b.state === "stopping" || (b.state === "live" && b.queue?.length))) sideLoad(); }, 2000); // 上限の注意書きが出ている間 (ほかの端末で空きができたら消す)・サイドチャットを開いている間・表示中の行の分をまだ読めていない時 (GET の失敗も)・元の会話に読まれるのを待つサイドチャットがある間・起動中のサイドチャットか、送る文の残る動いているサイドチャットがある間だけ読み直す (止まった・失敗したサイドチャットに残る文は、もう送られない)
+setInterval(() => { if (sideFull || sideTab || !sideData || curName() !== sideFor || sideData?.branches.some((b) => b.hand || b.state === "starting" || b.state === "stopping" || (b.state === "live" && (b.queue?.length || Date.now() - sideReadAt >= 60_000)))) sideLoad(); }, 2000); // 上限の注意書きが出ている間 (ほかの端末で空きができたら消す)・サイドチャットを開いている間・表示中の行の分をまだ読めていない時 (GET の失敗も)・元の会話に読まれるのを待つサイドチャットがある間・起動中のサイドチャットか、送る文の残る動いているサイドチャットがある間だけ読み直す。動いているサイドチャットがあるだけの時は 60 秒に 1 回 (server が自動で止めた時に『止まった』を付ける) (止まった・失敗したサイドチャットに残る文は、もう送られない)
 function layoutMargin() {
   if (composingPin) { if (document.activeElement?.closest?.(".pin")) return; composingPin = false; } // 変換中の赤メモごと返事が描き直されると compositionend が届かない (段の下の赤メモは #reply の中)。赤メモに焦点が無ければ変換は終わっている
   const d = drafts.get(curName()), desktop = document.documentElement.classList.contains("wide"); // wide は narrow と同時に付かない (ui/mode.js)
