@@ -1004,7 +1004,7 @@ with sync_playwright() as p:
     pg.evaluate("document.getElementById('next').click()"); ok = until(pg, "document.querySelector('#reply').innerText.includes('会話 2 の返事') && sideFor === curName()") and ok
     json.dump({"cwd": "/tmp/w3", "session_id": "20000000-0000-4000-8000-000000000002", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": "w3:p1", "herdr_tab": "w3:t1", "prompt": "次の依頼"}, open(f"{state}/history/20261129-120000-conv2.json", "w")); open(f"{state}/history/20261129-120000-conv2.md", "w").write("1\\. 会話 2 の新しい返事\n")
     ok = until(pg, "document.querySelector('#reply').innerText.includes('会話 2 の新しい返事') && sideFor === curName()", 8000) and ok; pg.wait_for_timeout(500); k2 = pg.evaluate(KEEP)
-    check("切り替え 例 4: 同じ会話の中で返事を移っても新しい返事が届いても、選んだサイドチャットタブ・書きかけ・引用行・青行メモが残り、一瞬も消えない", ok and k0 == k1 == k2 and k0[:2] == [False, "書きかけ"] and k0[2] and k0[3] == "青メモの字" and "💬 10:02" in t0 and pg.evaluate("[__tabs.length, __gone]") == [1, 0], (ok, k0, k1, k2, pg.evaluate("[__tabs, __gone]")))
+    check("切り替え 例 4: 同じ会話の中で返事を移っても新しい返事が届いても、選んだサイドチャットタブ・書きかけ・引用行・青行メモが残り、一瞬も消えない", ok and k0 == k1 == k2 and k0[:2] == [False, "書きかけ"] and k0[2] and k0[3] == "青メモの字" and "💬 10:02" in t0 and (lambda s: s[1:] == [s[0].replace("10:02", "10:02~1")])(pg.evaluate("__tabs")) and pg.evaluate("__gone") == 0, (ok, k0, k1, k2, pg.evaluate("[__tabs, __gone]")))
     check("切り替え 例 4: 読み直しは返事 1 つに 1 回", pg.gets == ["2"] * 3, pg.gets)
     pg.context.close()
     for e in ("json", "md"): os.remove(f"{state}/history/20261129-120000-conv2.{e}")
@@ -1013,6 +1013,51 @@ with sync_playwright() as p:
     check("切り替え: GET /side が失敗しても、すぐの読み直しは繰り返さない (1 回)", pg.gets == ["4"], pg.gets); pg.context.close()
     pg = page(watch=True); pg.mode = "fail"; move(pg, "ArrowDown", 4); until(pg, "sideFor === curName()"); pg.mode = "go"
     check("切り替え: GET /side が失敗した後は、2 秒おきの見回りが拾ってサイドチャットタブが出る", until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'", 8000), (pg.evaluate(TABS), pg.gets))
+    # ---- 元の会話が進んだ数の印: サイドチャットを開いた (made) 後に増えた元の会話の返事の数を、サイドチャットタブに『~3』と出し、Hand off Main の文にも 1 行入れる。10:04 の会話 (サイドチャットは 11:04 に開いた) で見る ----
+    AHEAD = "[...document.querySelectorAll('#stabs .ah')].map((x) => x.textContent).join()"
+    TITLE = "document.querySelector('#stabs button[data-n=\"1\"]').title"
+    def rec(name, ts, body, **more): json.dump({"cwd": "/tmp/w1", "session_id": "40000000-0000-4000-8000-000000000004", "ts": ts, "terminal": None, "herdr_pane": "w1:p1", "herdr_tab": "w1:t1", "prompt": "次の依頼", **more}, open(f"{state}/history/{name}.json", "w")); open(f"{state}/history/{name}.md", "w").write(body)
+    pg.context.close(); pg = page(); sends = []; pg.on("request", lambda r: r.url.endswith("/send") and r.method == "POST" and sends.append(r.post_data_json["text"]))
+    def hand():  # 10:04 のサイドチャットを開いて Hand off Main。届いた文の全文
+        k = len(sends); pg.locator("#stabs button[data-n='1']").click(); pg.locator("#spanel .sho button").click(); until(pg, f"{TABS}.startsWith('メイン*')"); return sends[k:]
+    BACK = "サイドの最後の返事 (11:04):\n「1\\. サイドの返事」"
+    ok = move(pg, "ArrowDown", 4) and until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'"); t0 = pg.evaluate(TITLE)
+    check("進んだ数: サイドチャットを開いた後に元の会話の返事が増えていなければ、サイドチャットタブは今のまま (時刻は +09:00 と Z を比べる)", ok and t0 == "10:04 の返事「1\\. 会話 4 の返事」", (pg.evaluate(TABS), t0))
+    got = hand(); print("  届いた文 (0 の時):\n" + "\n".join(got))
+    check("進んだ数 例 2: 0 の時、Hand off Main の文に進んだ数の行は入らない", got == ["【サイドから】(10:04 の返事のサイド)\n" + BACK], got)
+    # 前の返事 (9:04) を開いたまま増やす。表示中の行は替わらないので、GET /side は出ない
+    pg.evaluate("document.getElementById('prev').click()"); until(pg, "document.querySelector('#reply').innerText.includes('会話 4 の古い返事') && sideFor === curName()"); pg.wait_for_timeout(300); pg.gets.clear()
+    rec("20261129-110500-sub4", "2026-11-29T11:05:00+09:00", "subagent の返事\n", agent={"type": "Explore", "id": "a1"})
+    rec("20261129-110501-side4", "2026-11-29T11:05:01+09:00", "1\\. サイドの次の返事\n", session_id="40000000-00bb-4000-8000-000000000004", herdr_pane="w1:p2", herdr_tab="w1:t2")
+    rec("20261129-110502-conv5", "2026-11-29T11:05:02+09:00", "1\\. 会話 5 の次の返事\n", cwd="/tmp/w0", session_id="50000000-0000-4000-8000-000000000005", herdr_pane="w0:p1", herdr_tab="w0:t1")
+    came = until(pg, "all.some((e) => e.name.includes('110502')) && all.some((e) => e.name.includes('110500')) && sideRows.some((e) => e.name.includes('110501'))"); pg.wait_for_timeout(300)
+    check("進んだ数 例 3: subagent・サイドチャット・ほかの会話の返事が増えても、印は何も出ない (未読の印も無い)", came and pg.evaluate(TABS) == "メイン*|💬 10:04×|＋", (came, pg.evaluate(TABS)))
+    os.remove(f"{state}/history/20261129-110501-side4.json"); os.remove(f"{state}/history/20261129-110501-side4.md")
+    for i in range(3): rec(f"20261129-11060{i}-conv4", f"2026-11-29T11:06:0{i}+09:00", f"1\\. 会話 4 の続き {i}\n")
+    ok = until(pg, f"{AHEAD} === '~3'"); got = pg.evaluate(TABS)
+    check("進んだ数 例 1: 元の会話の返事が 3 つ増えると、読み直さなくてもサイドチャットタブに『~3』と出る。時刻・×・並びは今のまま", ok and got == "メイン*|💬 10:04~3×|＋" and pg.evaluate("document.querySelector('#reply').innerText.includes('会話 4 の古い返事')") and pg.gets == [], (got, pg.gets))
+    check("進んだ数: 重ねた時の説明は今までの字の後ろに『元の会話はこの後 3 返事進んでいる』", pg.evaluate(TITLE) == t0 + " 元の会話はこの後 3 返事進んでいる", pg.evaluate(TITLE))
+    got = hand(); print("  届いた文 (3 の時):\n" + "\n".join(got))
+    check("進んだ数 例 2: 3 の時、頭の行のすぐ下に『元の会話は返事 3 つぶん進んでいる』の 1 行が入る", got == ["【サイドから】(10:04 の返事のサイド)\n(このサイドを開いた後、元の会話は返事 3 つぶん進んでいる)\n" + BACK], got)
+    # 古い返事 (9:04) から開く: それより後の返事は 4 つあるが、開いた時に写した分なので出さない。その後に増えた分は、それぞれのサイドチャットタブが自分の数を出す
+    pg.locator("#stabs .add").click(); ok = until(pg, f"{TABS}.includes('💬 09:04')"); pg.wait_for_timeout(500)
+    check("進んだ数: 古い返事から開いた直後は、その新しいサイドチャットタブに何も出ない", ok and pg.evaluate(TABS) == "メイン|💬 09:04×*|💬 10:04~3×|＋", pg.evaluate(TABS))
+    rec("20261129-110700-conv4", (datetime.datetime.now().astimezone() + datetime.timedelta(seconds=2)).isoformat(timespec="seconds"), "1\\. 会話 4 の続き 3\n")
+    check("進んだ数: 次に増えた時は、サイドチャットタブごとに開いた時からの数が出る", until(pg, f"{AHEAD} === '~1,~4'"), pg.evaluate(TABS))
+    # 狭い幅: 時刻だけに縮んだサイドチャットタブにも印が残り、印の幅も入りきるかの判定に入る
+    pg.locator("#stabs button[data-n='0']").click()
+    for w in range(700, 200, -5):
+        pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(60)
+        if pg.evaluate("sideFit.short"): break
+    got = pg.evaluate(f"(() => {{ const s = document.querySelector('#stabs .sl'); return [{TABS}, s.scrollWidth <= s.clientWidth]; }})()")
+    check("進んだ数: 入りきらずに時刻だけに縮んだサイドチャットタブにも印が残り、縮めば入りきる", got == ["メイン*|09:04~1×|10:04~4×|＋", True], (w, got)); pg.set_viewport_size({"width": 1700, "height": 800})
+    # 会話を切り替える: 前の会話の数は残らない
+    pg.evaluate("document.activeElement?.blur()"); pg.evaluate("__tabs.length = 0")
+    for _ in range(4):
+        pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(700)
+        if pg.evaluate("document.querySelector('#reply').innerText.includes('会話 2 の返事')"): break
+    ok = until(pg, f"{TABS} === 'メイン*|💬 10:02×|＋'"); seen = pg.evaluate("__tabs")
+    check("進んだ数: 別の会話へ移ると、前の会話の数は残らない", ok and not any("10:02" in x and "~" in x for x in seen), (pg.evaluate(TABS), seen))
     b.close()
 sys.exit(1 if fail else 0)
 PYEOF

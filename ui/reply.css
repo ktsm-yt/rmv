@@ -187,7 +187,8 @@
   #stabs .add:disabled { opacity: .35; cursor: default; }
   #stabs small { margin-left: 6px; padding: 1px 5px; border-radius: 999px; background: var(--red); color: #fff; font: 700 11px/1 sans-serif; vertical-align: 1px; } /* 行の高さをサイドチャットタブの字より高くしない (数が付いた時にサイドチャットタブが伸びると、中・狭い幅で本文エリアが下がる) */
   #stabs small.bn { background: var(--link); color: var(--bg); } /* サイドチャットタブの青い数 = 青行メモの数 (このサイドチャットへ送る) */
-  #stabs .st, #spanel .why, #snote .why { color: var(--yellow); }
+  #stabs .st, #stabs .ah, #spanel .why, #snote .why { color: var(--yellow); }
+  #stabs .ah { margin-left: 6px; } /* 元の会話が進んだ数『~3』。未送信バッジ (赤・青の丸) と見分けるため、地を塗らない */
   #stabs .st { margin-left: 4px; font-size: 11px; }
   #snote { padding: 6px 10px; font-size: 12px; line-height: 1.6; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   #snote button { font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; padding: 0 4px; }
