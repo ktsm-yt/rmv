@@ -163,9 +163,9 @@ test("4. 時刻・会話・場所・Bot の名前のどれかが欠けた出来�
     let before: Awaited<ReturnType<typeof list>> | null = null;
     for (let i = 0; i < 100 && !before; i++) before = await list().catch(() => Bun.sleep(100).then(() => null));
     expect(before![1].map((e: Json) => e.name).sort()).toEqual([w.sub, w.stopBg, w.stopDone, w.botReply, w.codex, w.peer].map(record).sort());
-    const lost = new Map([[record(w.stopBg), "at"], [record(w.codex), "conv"], [record(w.stopDone), "place"], [record(w.botReply), "who"]]);
+    const lost = new Map([[record(w.stopBg), "at"], [record(w.codex), "conv"], [record(w.stopDone), "place"], [record(w.botReply), "name"]]);
     const day = `${state}/events/${readdirSync(`${state}/events`)[0]}`;
-    writeFileSync(day, readFileSync(day, "utf8").split("\n").filter(Boolean).map((l) => { const e = JSON.parse(l), key = lost.get(e.record) ?? ""; delete (key === "who" ? e.conv : e)[key]; return `\n${JSON.stringify(e)}\n`; }).join(""));
+    writeFileSync(day, readFileSync(day, "utf8").split("\n").filter(Boolean).map((l) => { const e = JSON.parse(l), key = lost.get(e.record) ?? ""; delete (key === "name" ? e.conv.who : e)[key]; return `\n${JSON.stringify(e)}\n`; }).join(""));
     expect(await list()).toEqual([200, before![1]]);
     const read = Bun.spawnSync([process.execPath, "-e", `import { readState } from ${JSON.stringify(`${ROOT}/events.ts`)}; console.log((await readState()).bad)`], { env });
     expect(String(read.stdout)).toBe("4\n");

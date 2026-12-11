@@ -92,8 +92,8 @@ function readLog(): Record<string, number> {
       if (!line) continue;
       try {
         const e = JSON.parse(line) as RmvEvent;
-        // 知らない版と、時刻・会話・場所・Bot の名前の欠けた行は使わない (今のファイルの方を読む)
-        if (e.v !== 1 || typeof e.at !== "string" || !e.conv || !e.place?.key || !e.place.ref || (e.conv.by === "orca-bot" && typeof e.conv.who?.id !== "string")) throw new Error("形が違う");
+        // 知らない版と、時刻・会話・場所・Bot の id か名前の欠けた行は使わない (今のファイルの方を読む)
+        if (e.v !== 1 || typeof e.at !== "string" || !e.conv || !e.place?.key || !e.place.ref || (e.conv.by === "orca-bot" && !(typeof e.conv.who?.id === "string" && typeof e.conv.who.name === "string"))) throw new Error("形が違う");
         const to = fileOf(e);
         since = Math.min(since, e.wrote);
         if (to && !(Date.parse(log.get(to)?.at ?? "") > Date.parse(e.at))) log.set(to, e);
@@ -155,7 +155,7 @@ export async function readState(): Promise<State> {
     const tasks: unknown = e?.kind === "bg" ? e.tasks : raw?.tasks;
     return Array.isArray(tasks) && tasks.length ? { ...(e ? recOfEvent(e) : recOfFile(raw!, key)), tasks: tasks.map((t) => ({ type: String(t.type ?? "shell"), description: String(t.description ?? "") })) } : null;
   });
-  const state = { replies: await replies, asks: await asks, perms: await perms, bgs: await bgs, holes, bad, days: Object.fromEntries(Object.entries(days).map(([n, size]) => [n.slice(0, 10), size])) };
+  const state = await Promise.all([replies, asks, perms, bgs]).then(([replies, asks, perms, bgs]) => ({ replies, asks, perms, bgs, holes, bad, days: Object.fromEntries(Object.entries(days).map(([n, size]) => [n.slice(0, 10), size])) })); // 1 つずつ待つと、待つ前に落ちた読みが受け手の無い失敗になり、server ごと終わる
   for (const [k, e] of known) if (!here.has(k) && log.get(k) === e) log.delete(k); // 今のファイルが消えた出来事は覚えておかない
   return state;
 }
