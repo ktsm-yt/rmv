@@ -2,6 +2,7 @@
 # PC の送信先リスト (#cchips) は、動いている端末の会話を全部出す (新しい順に 5 件で切らない。2026-12-10 user「RMVのこの右側の欄に5件までしか入らないやつを、今すぐ直して。」)。
 # 動いていない行 (Codex の会話など) は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出る。スマホは今までどおり 12 件。
 # 会話が 20 件でもパネル入力欄は画面の中に残り、送信先リストは中で送れ、↑↓ で移った行は見える所に来る。稼働リストの会話の行も箱の中で送る。
+# 返事の頭の番号『1\. 』は、送信先リスト・稼働リスト・サイドバー・サイドチャットタブの説明に逆スラッシュなしで出す (2026-12-12 user「1-A 直す」)。本文エリアは今のまま。
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca と ps は stub。動いている端末の数は $TMP/nlive で変える)。
 # 規則 (docs/rebuild/rules.md): R-043 送信先リストの枠
 # 実行: bash test/chip-cap.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> で画面の絵を残す)
@@ -42,9 +43,11 @@ from pathlib import Path
 h = Path(sys.argv[1]) / "state" / "history"
 def put(stem, meta, body):
     (h / f"{stem}.json").write_text(json.dumps(meta)); (h / f"{stem}.md").write_text(body)
+# 返事の頭に逆スラッシュのある会話。20 はサイドバーの行 (repo で一番新しい返事) とスマホ、9〜11 は PC の一覧で見る
+HEADS = {20: "1\\. 合ってる。年内に見本の色を決めて、残りは来週に回します。", 11: "1\\. 合ってる。年内に見本の色を決めて、残りは来週に回します。今月は見出しだけです。\n\n2\\. 次は見出しの字です。", 10: "了解、残タスクから外した。\n\n1\\. 頼まれていない直しは入れていません。", 9: "C:\\Users の下に見本 v1\\.2 を置きました。"}
 # 端末の会話 20 件 (番号が大きいほど新しい)。動いているのは先頭から nlive 件 = 古い方から
 for n in range(1, 21):
-    put(f"20261122T09{n:02d}00000-a{n:07d}", {"cwd": "/x/demo", "session_id": f"a{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T09:{n:02d}:00+09:00", "terminal": f"term_{100 + n}"}, f"端末 {n} の返事" + ("\n\n終了: NG (返事待ち: 決めること 1 つ)" if n <= 2 else ""))
+    put(f"20261122T09{n:02d}00000-a{n:07d}", {"cwd": "/x/demo", "session_id": f"a{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T09:{n:02d}:00+09:00", "terminal": f"term_{100 + n}"}, HEADS.get(n, f"端末 {n} の返事") + ("\n\n終了: NG (返事待ち: 決めること 1 つ)" if n <= 2 else ""))
 # Codex の会話 4 件 (動いているかを rmv が判定できない行。端末の会話より古い)
 for n in range(1, 5):
     put(f"20261122T080{n}00000-c{n:07d}", {"cwd": "/x/demo", "session_id": f"c{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T08:0{n}:00+09:00", "terminal": None, "agent_kind": "codex"}, f"Codex {n} の返事")
@@ -206,6 +209,34 @@ with sync_playwright() as p:
     expect(more).to_contain_text("▼ 会話 11 件", timeout=SLOW)
     print("ok   広い幅: 会話の行は『▼ 会話 11 件』と返事待ちの数の 1 行に畳まれ、押すと開いて『▲ 畳む』になる。開閉は読み込み直しても残る。上の送り先の一覧は変わらない", flush=True)
 
+    # 返事の頭の番号の逆スラッシュ。WANT = 一覧に出る字 (server が 40 字で切った頭から、逆スラッシュ 1 字が減る)
+    WANT = {11: "1. 合ってる。年内に見本の色を決めて、残りは来週に回します。今月は見出しだけです。"[:39], 10: "了解、残タスクから外した。 1. 頼まれていない直しは入れていません。", 9: "C:\\Users の下に見本 v1\\.2 を置きました。"}
+    name11 = next(e["name"] for e in hist if e["session"] == T(11))
+    ctx6 = br.new_context(viewport={"width": 1440, "height": 800})
+    ctx6.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.lives', '1')")
+    page6 = ctx6.new_page()
+    side = {"n": 1, "state": "live", "why": None, "sid": None, "reply": name11, "to": name11, "replyTs": "2026-11-22T09:11:00+09:00", "made": "2026-11-22T09:12:00+09:00", "replyHead": next(e["head"] for e in hist if e["session"] == T(11)), "queue": [], "msgs": []}
+    page6.route("**/side?*", lambda r: r.fulfill(json={"parent": "a0000011-0000-4000-8000-000000000000", "herdr": True, "rex": False, "canOpen": True, "limit": 5, "branches": [side], "all": []}))
+    page6.goto(f"{base}/?s={T(11)}")
+    expect(page6.locator("#cchips .chip")).to_have_count(11, timeout=SLOW)
+    lists = {n: [page6.locator(f'#cchips .chip[data-s="{T(n)}"] > span').text_content(), page6.locator(f'#tstat .lives .trow[data-s="{T(n)}"] > span').text_content().split(" · ", 1)[1]] for n in WANT}
+    ph = page6.locator("#plist .prow[data-r=demo] .ph").text_content()
+    tip = page6.locator("#stabs button[data-n='1']").get_attribute("title")
+    shot(page6, "head")
+    assert lists[11] == [WANT[11]] * 2, lists[11]
+    assert ph == "1. 合ってる。年内に見本の色を決めて、残りは来週に回します。"[:30] + "…", ph  # 30 字に切る前に外す
+    assert f"「{WANT[11]}」" in tip, tip
+    print("ok   返事の頭の番号 例 1: 『1\\. 』は送信先リスト・稼働リスト・サイドバー・サイドチャットタブの説明で『1. 』と出る", flush=True)
+    assert lists[10] == [WANT[10]] * 2, lists[10]
+    print("ok   返事の頭の番号 例 2: 途中の『1\\. 』も『1. 』と出る", flush=True)
+    assert lists[9] == [WANT[9]] * 2, lists[9]
+    print("ok   返事の頭の番号 例 3: 番号でない逆スラッシュ (C:\\Users・v1\\.2) はそのまま出る", flush=True)
+    blk = page6.evaluate("[...document.querySelectorAll('#reply .blk')].map((b) => [b.querySelector('.num').textContent, b.querySelector('.body').textContent.trim()])")
+    pins = page6.evaluate("[...document.querySelectorAll('#reply [data-pin]')].map((e) => e.dataset.anchor)")
+    assert urlopen(f"{base}/history/{name11}").read().decode() == (tmp / "state" / "history" / name11).read_text(), "本文が保存した返事と違う"
+    assert blk == [["1", "合ってる。年内に見本の色を決めて、残りは来週に回します。今月は見出しだけです。"], ["2", "次は見出しの字です。"]] and pins == ["1", "2"], (blk, pins)
+    print("ok   返事の頭の番号 例 4: 同じ返事の本文は保存した物と同じで、段落の番号と行メモの名前は 1・2 のまま", flush=True)
+
     # スマホは今までどおり新しい順に 12 件
     live(20)
     mob = br.new_context(viewport={"width": 400, "height": 800}, user_agent="Mozilla/5.0 (Linux; Android 14; SM-F946B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36", has_touch=True, is_mobile=True)
@@ -217,8 +248,10 @@ with sync_playwright() as p:
     assert len(k) == 12 and k[0] == T(20), k
     time.sleep(2)
     assert len(keys(pm)) == 12
+    mob_heads = [pm.locator(f'#cchips .chip[data-s="{T(n)}"] > span').first.text_content() for n in WANT]
+    assert all(h.startswith(w) for h, w in zip(mob_heads, WANT.values())), mob_heads
     assert pm.locator("#tstat .lives").count() == 0 or pm.locator("#tstat .lives").evaluate("e => getComputedStyle(e).display") == "contents"
-    print("ok   例 5: スマホは動いている会話が 20 件でも一覧は 12 件のまま", flush=True)
+    print("ok   例 5: スマホは動いている会話が 20 件でも一覧は 12 件のまま。返事の頭の番号は PC と同じ字で出る", flush=True)
     br.close()
-print("checked 11 cases")
+print("checked 15 cases")
 PY
