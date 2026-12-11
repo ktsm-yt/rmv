@@ -735,7 +735,7 @@ aend() { kill -9 "$(ak "$1" pid)"; } # その会話の Claude を終わらせる
 apane() { hsedit "s['panes'][a[0]]$2" "$(ak "$1" pane)"; }
 typed() { for k in "$@"; do grep -c -E "pane send-(text|keys) $(ak "$k" pane) " "$HLOG"; done | xargs; } # その端末に打った回数
 closed() { for k in "$@"; do grep -c "tab close $(ak "$k" tab)\$" "$HLOG"; done | xargs; }
-states() { for k in "$@"; do ab "$k" '(b["state"], b.get("why"))'; done | sort | uniq -c | sed 's/^ *//'; }
+states() { for k in "$@"; do ab "$k" '(b["state"], b.get("why"))'; done | LC_ALL=C sort | uniq -c | sed 's/^ *//'; }
 looks() { grep -c "pane get $(ak watch pane)\$" "$HLOG"; }
 waitlooks() { local to; to=$(($(looks) + $1)); for _ in $(seq 600); do [ "$(looks)" -ge "$to" ] && return; sleep 0.1; done; echo "見張りが回らない"; } # 見張りが今から <回> 回るまで待つ
 stopped() { for k in "$@"; do until_ 200 "ab $k 'b[\"state\"]'" gone; done; } # 全部止まるまで待つ
