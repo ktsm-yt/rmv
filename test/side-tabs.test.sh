@@ -1012,12 +1012,12 @@ with sync_playwright() as p:
     pg = page(); pg.mode = "fail"; move(pg, "ArrowDown", 4); pg.wait_for_timeout(1500)
     check("切り替え: GET /side が失敗しても、すぐの読み直しは繰り返さない (1 回)", pg.gets == ["4"], pg.gets); pg.context.close()
     pg = page(watch=True); pg.mode = "fail"; move(pg, "ArrowDown", 4); until(pg, "sideFor === curName()"); pg.mode = "go"
-    check("切り替え: GET /side が失敗した後は、2 秒おきの見回りが拾ってサイドチャットタブが出る", until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'", 8000), (pg.evaluate(TABS), pg.gets)); pg.context.close()
+    check("切り替え: GET /side が失敗した後は、2 秒おきの見回りが拾ってサイドチャットタブが出る", until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'", 8000), (pg.evaluate(TABS), pg.gets))
     # ---- 元の会話が進んだ数の印: サイドチャットを開いた (made) 後に増えた元の会話の返事の数を、サイドチャットタブに『~3』と出し、Hand off Main の文にも 1 行入れる。10:04 の会話 (サイドチャットは 11:04 に開いた) で見る ----
     AHEAD = "[...document.querySelectorAll('#stabs .ah')].map((x) => x.textContent).join()"
     TITLE = "document.querySelector('#stabs button[data-n=\"1\"]').title"
     def rec(name, ts, body, **more): json.dump({"cwd": "/tmp/w1", "session_id": "40000000-0000-4000-8000-000000000004", "ts": ts, "terminal": None, "herdr_pane": "w1:p1", "herdr_tab": "w1:t1", "prompt": "次の依頼", **more}, open(f"{state}/history/{name}.json", "w")); open(f"{state}/history/{name}.md", "w").write(body)
-    pg = page(); sends = []; pg.on("request", lambda r: r.url.endswith("/send") and r.method == "POST" and sends.append(r.post_data_json["text"]))
+    pg.context.close(); pg = page(); sends = []; pg.on("request", lambda r: r.url.endswith("/send") and r.method == "POST" and sends.append(r.post_data_json["text"]))
     def hand():  # 10:04 のサイドチャットを開いて Hand off Main。届いた文の全文
         k = len(sends); pg.locator("#stabs button[data-n='1']").click(); pg.locator("#spanel .sho button").click(); until(pg, f"{TABS}.startsWith('メイン*')"); return sends[k:]
     BACK = "サイドの最後の返事 (11:04):\n「1\\. サイドの返事」"
