@@ -197,8 +197,11 @@ const scheduleMargin = () => { if (!marginFrame) marginFrame = requestAnimationF
 // ---- サイドチャット: 元の会話の返事 1 つについて聞く会話を、サイドチャットタブ『メイン | 💬 12:13 × | ＋』で読み書きする (server.ts の /side・/side/ask・/side/open・/side/send・/side/queue・/side/close) ----
 // サイドチャットの記録・どの返事のサイドチャットか (reply)・起動を待って送る文 (queue)・上限はサーバーが持つ。画面は GET /side を読んでサイドチャットタブとサイドチャットを描くだけ (上限の数も limit で読む)。
 // 置き場: 広い幅は本文エリアの右の余白に重ねる。中 (700〜899)・狭い幅・スマホは本文エリアと入れ替える (#side をヘッダーエリアの下へ動かし、CSS が #reply を隠す)
-const SIDE_LABEL = { rm: "メイン", side: (ts) => "💬 " + hhmm(new Date(ts)), short: (ts) => hhmm(new Date(ts)) }; // サイドチャットタブの文字。ts = 聞いている返事の時刻。short = 入りきらない時の選んでいないサイドチャットタブ
+const SIDE_LABEL = { rm: "メイン", side: (ts) => "💬 " + hhmm(new Date(ts)), short: (ts) => hhmm(new Date(ts)), ahead: (n) => "~" + n }; // サイドチャットタブの文字。ts = 聞いている返事の時刻。short = 入りきらない時の選んでいないサイドチャットタブ。ahead = 元の会話が進んだ数 (sideAhead)
 const sideTs = (b) => b.replyTs ?? b.made;
+// サイドチャットを開いた (made) 後に増えた、元の会話の確定した返事の数。サイドチャットは開いた時の元の会話を写して始まるので、聞いている返事の時刻でなく made から数える。仮の行 (asking-) は sid が無いので入らない。
+// ponytail: 数えるのは /history にある分だけ。hook が残す全部の会話で合わせて 200 件 (hooks/stop-to-fragment.py の KEEP) より前の返事は数から抜ける
+const sideAhead = (b) => all.filter((e) => e.sid === sideData.parent && !e.agent && Date.parse(e.ts) > Date.parse(b.made)).length;
 const sideClose = (parent, n) => sidePost("/side/close", { parent, n }); // サイドチャットタブの × : 押したらすぐ、そのサイドチャットだけを止める (確かめを足すならここ 1 か所)
 const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel"), sta = spanel.querySelector("textarea"), handBtn = spanel.querySelector(".sho button");
@@ -278,7 +281,7 @@ function drawSide() {
   const pins = drafts.get(curName())?.pins.size, bs = (sideData?.branches ?? []).slice().sort((a, b) => Date.parse(sideTs(a)) - Date.parse(sideTs(b))), mineNow = bs.some((b) => b.reply === curName());
   // 列 = メイン | (サイドチャットタブを横に送る箱) | ＋。入りきらない時は選んでいないサイドチャットタブを時刻だけにし、なお入らなければ箱の中を横に送る (メインと ＋ は両端に残す)
   const tabs = (short) => `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button><span class="sl">`
-    + bs.map((b) => `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${b.replyHead}」` : "")}${b.why ? esc(" " + b.why) : ""}">${esc(short && b.n !== tab ? SIDE_LABEL.short(sideTs(b)) : SIDE_LABEL.side(sideTs(b)))}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : ""}${sidePins.get(pinsKey(b))?.length ? `<small class="bn" title="青い札 (このサイドへ送る)">${sidePins.get(pinsKey(b)).length}</small>` : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`).join("")
+    + bs.map((b) => { const ahead = sideAhead(b); return `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${b.replyHead}」` : "")}${b.why ? esc(" " + b.why) : ""}${ahead ? ` 元の会話はこの後 ${ahead} 返事進んでいる` : ""}">${esc(short && b.n !== tab ? SIDE_LABEL.short(sideTs(b)) : SIDE_LABEL.side(sideTs(b)))}${ahead ? `<span class="ah">${SIDE_LABEL.ahead(ahead)}</span>` : ""}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : ""}${sidePins.get(pinsKey(b))?.length ? `<small class="bn" title="青い札 (このサイドへ送る)">${sidePins.get(pinsKey(b)).length}</small>` : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`; }).join("")
     + "</span>" + (sideData?.herdr || sideData?.rex ? `<button class="add" title="表示中の返事のサイドを開く (あればそこへ移る)"${sideData.canOpen || mineNow ? "" : " disabled"}>＋</button>` : "");
   const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中のサイドチャットタブを消さない)
   const whole = tabs(false), fitKey = whole + stabs.clientWidth;
@@ -527,8 +530,8 @@ const SIDE_HANDOFF = "Hand off Main"; // ボタンの字 (替えるならここ 
 // サイド入力欄の全体が『handoff main』だけか: 空白・ハイフン・中黒と大文字小文字を無視し、カタカナの『ハンドオフメイン』も当てる。文の中に含むだけ・後ろに文が続く形は当てない
 const sideHandWord = (s) => /^(handoffmain|ハンドオフメイン)$/.test(s.toLowerCase().replace(/[\s\-‐・･]/g, ""));
 const sideHandoffText = (b, said) => {
-  const last = sideLast(b);
-  return [`【サイドから】(${hhmm(new Date(sideTs(b)))} の返事のサイド)`, said, ...(last ? [`サイドの最後の返事 (${hhmm(new Date(last.ts))}):`, `「${last.body.trim()}」`] : [])].filter(Boolean).join("\n"); // サイド入力欄も引用行・青行メモも空なら空行を挟まない
+  const last = sideLast(b), ahead = sideAhead(b);
+  return [`【サイドから】(${hhmm(new Date(sideTs(b)))} の返事のサイド)`, ahead && `(このサイドを開いた後、元の会話は返事 ${ahead} つぶん進んでいる)`, said, ...(last ? [`サイドの最後の返事 (${hhmm(new Date(last.ts))}):`, `「${last.body.trim()}」`] : [])].filter(Boolean).join("\n"); // サイド入力欄も引用行・青行メモも空なら空行を挟まない
 };
 handBtn.textContent = SIDE_HANDOFF;
 handBtn.title = "青い札・引用の札・欄の文とサイドの最後の返事を本筋の会話へ送り、メインのタブへ戻る。欄が空でも押せる (欄に handoff main とだけ打って送っても同じ)";
