@@ -1409,13 +1409,14 @@ async function handMark(side: Record<string, unknown>, sid: unknown, text: strin
     return { parent, n, made, ...w };
   }).catch(() => null);
 }
-// 打ち終えた: ok を付けて見張る / 送れなかった: その 1 つだけ外す (前に送った文と取りやめは残す)
+// 打ち終えた: ok を付けて見張る / 送れなかった: その 1 つを外す。前に送った文が残るなら取りやめる (送れなかった文が画面に残っているので、前の文が読まれても閉じない)
 const handDone = (k: HandKey, ok: boolean) => withSide(async (s) => {
   const b = sideAt(s, k), w = b?.hand?.want.find((x) => x.h === k.h && x.t === k.t);
   if (!b?.hand || !w) return;
   if (ok) { w.ok = true; waitHand(k); return; }
   b.hand.want = b.hand.want.filter((x) => x !== w);
-  if (!b.hand.want.length) delete b.hand;
+  if (b.hand.want.length) b.hand.off = new Date().toISOString();
+  else delete b.hand;
 }).catch(() => {});
 // サイドチャットに新しい文を送る・書き始めた: 自動で閉じるのを取りやめる。文を打つ前に書く (送れなくても戻さない)
 async function handOff(b: Branch, s: Side) {
