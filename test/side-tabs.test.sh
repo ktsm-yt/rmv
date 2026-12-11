@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# サイドチャット (元の会話の返事 1 つについて聞く会話) の画面: サイドチャットタブ『メイン | 💬 時刻 × | ＋』と、行メモのサイドボタン・サイド入力欄・Hand off Main・狭い幅とスマホ。
+# サイドチャット (元の会話の返事 1 つについて聞く会話) の画面: サイドチャットタブ『メイン | 💬 時刻 × | ＋』と、行メモのサイドボタン・サイド入力欄・Hand off Main・狭い幅とスマホ・会話を切り替えた時の読み直し。
 # 偽の herdr (状態を JSON に持つ) に送った文を見る。server の口 (GET /side・POST /side/open・/side/ask・/side/send・/side/close) は side-tabs-server.test.sh
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -924,6 +924,95 @@ with sync_playwright() as p:
     press("Rex の会話: Rex が止まっている時も ＋ を押せて、理由が出る。その後ももう一度押せる", "Rex が動いていない。Rex を開いてから ＋ を押す", "rex-down")
     json.dump({"11111111-1111-4111-8111-111111111111": [{"n": n, "pane": f"wS:p{n + 1}", "tab": f"wS:t{n + 1}", "socket": None, "sid": None, "state": "failed", "made": "2026-12-10T01:00:00.000Z", "why": "起動に失敗"} for n in range(1, 6)]}, open(f"{state}/side.json", "w"))
     press("Rex の会話: 枝が 5 本ある時も ＋ を押せて、理由が出る。その後ももう一度押せる", "サイドが上限の5本で新しく開けなかった。下の×で1つ止めると開ける。", "rex-limit")
+    b.close()
+sys.exit(1 if fail else 0)
+PYEOF
+[ $? = 0 ] || FAIL=$((FAIL + 1))
+kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+# ---- 会話を切り替えた時: 2 秒おきの見回りを待たずに読み直す。偽の会話 4 本 (上から 10:05 なし・10:04 あり・10:03 なし・10:02 あり)。見回りを止めた画面で見るので、出た GET /side は切り替えの分だけ ----
+STATE="$TMP/state4"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
+echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
+python3 - "$STATE" "$HS" <<'PY'
+import json, sys
+st, hs = sys.argv[1:3]; panes, side = {}, {}
+def rec(name, sid, pane, ts, body): json.dump({"cwd": f"/tmp/{pane[:2]}", "session_id": sid, "ts": ts, "terminal": None, "herdr_pane": pane, "herdr_tab": pane.replace(":p", ":t"), "prompt": "依頼"}, open(f"{st}/history/{name}.json", "w")); open(f"{st}/history/{name}.md", "w").write(body)
+for k, m in enumerate((5, 4, 3, 2)):
+    sid, w = f"{m}0000000-0000-4000-8000-00000000000{m}", f"w{k}"
+    panes[f"{w}:p1"] = {"tab": f"{w}:t1", "ws": w, "agent": "claude"}
+    rec(f"20261129-090{m}00-old{m}", sid, f"{w}:p1", f"2026-11-29T09:0{m}:00+09:00", f"1\\. 会話 {m} の古い返事\n")
+    rec(f"20261129-100{m}00-conv{m}", sid, f"{w}:p1", f"2026-11-29T10:0{m}:00+09:00", f"1\\. 会話 {m} の返事\n")
+    if k % 2:
+        b = sid.replace("-0000-4000", "-00bb-4000"); panes[f"{w}:p2"] = {"tab": f"{w}:t2", "ws": w, "agent": "claude", "term": w}
+        rec(f"20261129-110{m}00-side{m}", b, f"{w}:p2", f"2026-11-29T11:0{m}:00+09:00", "1\\. サイドの返事\n")
+        side[sid] = [{"n": 1, "pane": f"{w}:p2", "tab": f"{w}:t2", "term": w, "socket": None, "sid": b, "state": "live", "made": f"2026-11-29T02:0{m}:00.000Z", "reply": f"20261129-100{m}00-conv{m}.md", "replyTs": f"2026-11-29T10:0{m}:00+09:00"}]
+json.dump({"next": 3, "panes": panes}, open(hs, "w")); json.dump(side, open(f"{st}/side.json", "w"))
+PY
+start
+uv run --with playwright python - "$BASE" "$STATE" <<'PYEOF'
+import datetime, json, os, sys
+from playwright.sync_api import sync_playwright
+base, state = sys.argv[1:3]
+fail = 0
+def check(label, cond, got=""):
+    global fail
+    print(("ok   " if cond else "FAIL ") + label + ("" if cond else f" (got {got})"))
+    fail += 0 if cond else 1
+TABS = "[...document.querySelectorAll('#stabs button')].map(b => b.textContent + (b.classList.contains('cur') ? '*' : '')).join('|')"
+NOWATCH = "(() => { const f = window.setInterval; window.setInterval = (g, ...a) => /sideLoad/.test(g) ? 0 : f(g, ...a); })()"  # 2 秒おきの見回りだけを止める (/history の読み直しは残す)
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    def page(watch=False):
+        pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
+        if not watch: pg.add_init_script(NOWATCH)
+        pg.gets, pg.held, pg.mode = [], [], "go"  # GET /side の行・止めている返事・今の扱い (go = 通す / hold = 止める / fail = 500)
+        def side(r):
+            pg.gets.append(r.request.url.split("conv")[-1].split("old")[-1][0])
+            pg.held.append(r) if pg.mode == "hold" else r.fulfill(status=500, body="試験の失敗") if pg.mode == "fail" else r.continue_()
+        pg.route("**/side?*", side)
+        pg.goto(base); pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('会話 5 の返事') && sideFor === curName() && document.querySelectorAll('#cchips .chip').length >= 4", timeout=10000)
+        pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(500)  # 1 回目の ↓ は表示中の会話 (10:05) を選ぶ
+        pg.evaluate(f"(() => {{ const t = () => {TABS}; window.__tabs = [t()]; new MutationObserver(() => {{ if (__tabs.at(-1) !== t()) __tabs.push(t()); }}).observe(document.getElementById('stabs'), {{ subtree: true, childList: true, attributes: true }}); }})()")
+        pg.gets.clear(); return pg
+    def until(pg, js, t=5000):  # 来なければ例外で止めず False (直す前の版は FAIL として数える)
+        try: pg.wait_for_function(js, timeout=t)
+        except Exception: return False
+        return True
+    def move(pg, key, m): pg.keyboard.press(key); return until(pg, f"document.querySelector('#reply').innerText.includes('会話 {m} の返事')")
+    pg = page()
+    ok = move(pg, "ArrowDown", 4) and until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'")
+    check("切り替え 例 1: サイドチャットのある会話へ移ると、見回りを待たずにその会話のサイドチャットタブが出る (GET /side は 1 回)", ok and pg.gets == ["4"], (pg.evaluate(TABS), pg.gets))
+    pg.mode = "hold"; ok = move(pg, "ArrowDown", 3) and until(pg, f"{TABS} === 'メイン*|＋'")
+    check("切り替え 例 2: 無い会話へ移ると、GET /side の返事が来る前に前の会話のサイドチャットタブが消える。＋ は残る", ok and len(pg.held) == 1, (pg.evaluate(TABS), pg.gets))
+    while pg.held: pg.held.pop().continue_()
+    pg.mode = "go"; pg.wait_for_timeout(500); move(pg, "ArrowUp", 4); until(pg, f"{TABS}.includes('10:04')"); move(pg, "ArrowUp", 5); until(pg, "sideFor === curName()")
+    # 例 3: 1 つ目 (10:04、サイドチャットあり) の返事を止めたまま 3 つ先へ。放すと、途中の分は捨てて最後の会話だけを読む
+    pg.gets.clear(); pg.evaluate("__tabs.length = 1; __tabs[0] = 'メイン*|＋'"); pg.mode = "hold"
+    move(pg, "ArrowDown", 4); pg.wait_for_timeout(300); one = len(pg.held); move(pg, "ArrowDown", 3); move(pg, "ArrowDown", 2); pg.wait_for_timeout(300); still = list(pg.gets)
+    pg.mode = "go"
+    while pg.held: pg.held.pop(0).continue_()
+    ok = until(pg, f"{TABS} === 'メイン*|💬 10:02×|＋'"); pg.wait_for_timeout(800); seen = pg.evaluate("__tabs")
+    check("切り替え 例 3: ↓ を続けて 3 つ先まで移ると、最後の会話のサイドチャットタブだけが出る (途中の会話の分は出ない・後から上書きしない)", ok and one == 1 and seen == ["メイン*|＋", "メイン*|💬 10:02×|＋"], (one, seen))
+    check("切り替え 例 3: 返事を待つ間は GET /side を重ねず、返ったら最後の会話の分だけを出す", still == ["4"] and pg.gets == ["4", "2"], (still, pg.gets))
+    # 例 4: 同じ会話の中で前の返事へ移る・新しい返事が届く。選んだサイドチャットタブ・書きかけ・引用行・青行メモがそのまま残り、一瞬も消えない
+    pg.locator('#reply [data-anchor="1"]').first.click(); pg.locator(".pin .ps").first.click(); until(pg, "!document.querySelector('#spanel .sq').hidden")
+    pg.locator("#spanel .sm .a [data-pin]").first.click(); pg.wait_for_timeout(200); pg.keyboard.type("青メモの字"); pg.locator("#spanel .si textarea").fill("書きかけ"); pg.wait_for_timeout(300)
+    KEEP = "(() => { const q = document.querySelector('#spanel .sq'); return [document.getElementById('spanel').hidden, document.querySelector('#spanel .si textarea').value, q.hidden ? '' : q.innerText, [...document.querySelectorAll('#spanel .sp textarea')].map((t) => t.value).join()]; })()"
+    pg.evaluate("[...document.querySelectorAll('.pin button[data-x]')].forEach((x) => x.click())"); pg.wait_for_timeout(300)  # 元の会話の行メモを外す (書きかけがあると新しい返事に替わらない)
+    k0, t0 = pg.evaluate(KEEP), pg.evaluate(TABS)
+    pg.evaluate("__tabs.length = 1"); pg.evaluate(f"__tabs[0] = {TABS}; window.__gone = 0; new MutationObserver(() => {{ if (document.getElementById('spanel').hidden) __gone++; }}).observe(document.getElementById('spanel'), {{ attributes: true }})"); pg.gets.clear()
+    pg.evaluate("document.getElementById('prev').click()"); ok = until(pg, "document.querySelector('#reply').innerText.includes('会話 2 の古い返事') && sideFor === curName()"); k1 = pg.evaluate(KEEP)
+    pg.evaluate("document.getElementById('next').click()"); ok = until(pg, "document.querySelector('#reply').innerText.includes('会話 2 の返事') && sideFor === curName()") and ok
+    json.dump({"cwd": "/tmp/w3", "session_id": "20000000-0000-4000-8000-000000000002", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": "w3:p1", "herdr_tab": "w3:t1", "prompt": "次の依頼"}, open(f"{state}/history/20261129-120000-conv2.json", "w")); open(f"{state}/history/20261129-120000-conv2.md", "w").write("1\\. 会話 2 の新しい返事\n")
+    ok = until(pg, "document.querySelector('#reply').innerText.includes('会話 2 の新しい返事') && sideFor === curName()", 8000) and ok; pg.wait_for_timeout(500); k2 = pg.evaluate(KEEP)
+    check("切り替え 例 4: 同じ会話の中で返事を移っても新しい返事が届いても、選んだサイドチャットタブ・書きかけ・引用行・青行メモが残り、一瞬も消えない", ok and k0 == k1 == k2 and k0[:2] == [False, "書きかけ"] and k0[2] and k0[3] == "青メモの字" and "💬 10:02" in t0 and pg.evaluate("[__tabs.length, __gone]") == [1, 0], (ok, k0, k1, k2, pg.evaluate("[__tabs, __gone]")))
+    check("切り替え 例 4: 読み直しは返事 1 つに 1 回", pg.gets == ["2"] * 3, pg.gets)
+    pg.context.close()
+    for e in ("json", "md"): os.remove(f"{state}/history/20261129-120000-conv2.{e}")
+    # GET /side の失敗: すぐの読み直しは 1 回だけで繰り返さない。次は 2 秒おきの見回りが拾う
+    pg = page(); pg.mode = "fail"; move(pg, "ArrowDown", 4); pg.wait_for_timeout(1500)
+    check("切り替え: GET /side が失敗しても、すぐの読み直しは繰り返さない (1 回)", pg.gets == ["4"], pg.gets); pg.context.close()
+    pg = page(watch=True); pg.mode = "fail"; move(pg, "ArrowDown", 4); until(pg, "sideFor === curName()"); pg.mode = "go"
+    check("切り替え: GET /side が失敗した後は、2 秒おきの見回りが拾ってサイドチャットタブが出る", until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'", 8000), (pg.evaluate(TABS), pg.gets))
     b.close()
 sys.exit(1 if fail else 0)
 PYEOF
