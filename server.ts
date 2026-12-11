@@ -1447,10 +1447,14 @@ async function handTyped(b: Branch): Promise<boolean | null> {
     const h = text === null ? "" : handHash(text), t = Date.parse(r.timestamp), old = t <= last;
     rows.push({ h, t });
     if (wait) { if (!old && !take(own, h)) return true; pend.push(h); }
-    else if (!take(pend, h) && !old && !take(own, h)) return true;
+    else if (!take(pend, h)) {
+      if (r.type === "user") pend.length = 0; // 待ちの文は 1 行に束ねて読まれることがある。残すと、後で打った同じ文を前の待ちの文と取り違える
+      if (!old && !take(own, h)) return true;
+    }
   }
   for (const n of (await readdir(PROMPT).catch(() => [] as string[])).filter((n) => n.endsWith(".json"))) {
     const p = await Bun.file(`${PROMPT}/${n}`).json().catch(() => null);
+    if (Date.parse(p?.ts) + 1000 < last) continue; // 最後の Hand off Main より前の控え (1 秒 = 控えの時刻は秒まで)。返事の途中で止めると残り、行と文が合わなければずっと決まらない
     if (p?.session_id === b.sid && p.prompt && !rows.some((r) => r.h === handHash(p.prompt) && r.t >= Date.parse(p.ts) - 2000)) return null; // 2 秒 = 控えの時刻は秒までで、hook が遅れて書く分
   }
   return false;

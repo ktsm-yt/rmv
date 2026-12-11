@@ -648,6 +648,18 @@ C="$(left 3) $(hj 3 '"off" in b["hand"]') $(grep -c "send-text $SP3 /exit" "$HLO
 check "端末の入力欄に書きかけがある間は /exit を打たず待ちのまま残り、欄が空になると閉じる" "$C $(gone 3)" "1 False 0 0"
 check "Hand off Main より前に待ちに入っていた文・queue から送った文・自動の知らせの行がサイドチャットの記録に載っても閉じる" "$(gone 4)" 0
 hclose 1
+# 5 = 前に束ねて読まれた待ちの文と同じ文を、待つ間に直に送る / 6 = Hand off Main より前の依頼の控えが残り、記録の行と文が合わない (人は何もしない)
+for i in 5 6; do hopen $i; srec $i; done
+srow 5 user "依頼 side5"; srow 5 enqueue "続けて"; srow 5 enqueue "もう一つ"; srow 5 user "続けて
+もう一つ"; srow 6 user "<command-message>x</command-message>"
+sleep 2.5
+for i in 5 6; do hand $i "$T1" > /dev/null; done
+srow 5 user "続けて"
+for i in 5 6; do row $i user "$T1"; done
+check "Hand off Main より前の依頼の控えが残り、記録の行と文が合わなくても、読まれたら閉じる" "$(gone 6)" 0
+until_ 30 "hj 5 '\"off\" in b[\"hand\"]'" True
+check "例 4: 前に束ねて読まれた待ちの文と同じ文を端末で直に送っても、取りやめて残る" "$(left 5) $(hj 5 '"off" in b["hand"]')" "1 True"
+hclose 5
 
 # Rex の元の会話も同じ判定で閉じる
 rsedit 's["boot"]="idle"'
