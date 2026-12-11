@@ -1429,7 +1429,7 @@ async function handOff(b: Branch, s: Side) {
 // 文だけの中身なら文、ほかの物 (画像・道具の結果) が混じれば null
 const rowText = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) && c.every((x) => x?.type === "text") ? c.map((x) => x.text).join("") : null);
 // 最後の Hand off Main より後に、人がサイドチャットの端末で直に文を送ったか (閉じる直前に見る)。見るのはサイドチャット自身の記録: 待ちに入った行 (enqueue) と、読まれた行 (user・queued_command)。
-// 除くのは、自動の知らせ・圧縮の要約・道具の結果と、rmv が queue から打った文 (own) と、Hand off Main より前に待ちに入っていて後で読まれた文 (pend)。見分けられない行は人の文に数える (= 閉じない)。記録が無ければまだ誰も送っていない
+// 除くのは、中身の無い待ちの行 (ほとんどが自動の物。人の文なら、下の控えか後の user の行で分かる)・自動の知らせ・圧縮の要約・道具の結果と、rmv が queue から打った文 (own) と、Hand off Main より前に待ちに入っていて後で読まれた文 (pend)。見分けられない行は人の文に数える (= 閉じない)。記録が無ければまだ誰も送っていない
 // null = まだ分からない: 行は UserPromptSubmit の hook が全部終わってから載るので、hook の控え (state/prompt) があるのに行が無い間は決めない
 async function handTyped(b: Branch): Promise<boolean | null> {
   if (!b.sid || !b.hand) return false;
@@ -1440,8 +1440,8 @@ async function handTyped(b: Branch): Promise<boolean | null> {
     try { r = JSON.parse(l); } catch { continue; }
     const a = r?.attachment, wait = r?.type === "queue-operation", kind = (r?.origin ?? a?.origin)?.kind;
     if (wait && r.operation === "popAll") pend.length = 0; // 待ちの文を端末の欄へ戻した
-    const c = wait && r.operation === "enqueue" ? r.content ?? null : r?.type === "user" ? r.message?.content : r?.type === "attachment" && a?.type === "queued_command" ? a.prompt : undefined;
-    if (c === undefined || r.isMeta || r.isSidechain || r.isCompactSummary || kind === "task-notification" || (a && a.commandMode !== "prompt") || (Array.isArray(c) && c.some((x) => x?.type === "tool_result"))) continue;
+    const c = wait && r.operation === "enqueue" ? r.content : r?.type === "user" ? r.message?.content : r?.type === "attachment" && a?.type === "queued_command" ? a.prompt : undefined;
+    if (c == null || r.isMeta || r.isSidechain || r.isCompactSummary || kind === "task-notification" || (a && a.commandMode !== "prompt") || (Array.isArray(c) && c.some((x) => x?.type === "tool_result"))) continue;
     const text = rowText(c);
     if (kind !== "human" && /^\s*(<task-notification>|<system-reminder>|\[SYSTEM NOTIFICATION|<agent-message|This session is being continued from a previous conversation)/.test(text ?? "")) continue;
     const h = text === null ? "" : handHash(text), t = Date.parse(r.timestamp), old = t <= last;
