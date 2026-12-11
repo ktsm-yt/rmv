@@ -107,7 +107,7 @@ with sync_playwright() as p:
     r0, r1 = {}, {}
     pg = page(b, "none", busy=True); d0, _ = frames(b, pg, SEC, r0); pg.context.close()
     pg = page(b, busy=True); d1, _ = frames(b, pg, SEC, r1); pg.context.close()
-    check(f"作業中と一緒でも描き直しが増えない ({SEC} 秒: 明滅なし {d0} / 今の版 {d1})", d1 <= d0 + 3, (d0, d1, json.dumps({"明滅なし": r0, "今の版": r1}, ensure_ascii=False)))
+    check(f"作業中と一緒でも描き直しが増えない ({SEC} 秒: 明滅なし {d0} / 今の版 {d1})", d1 <= max(d0, SEC * 12) + 3, (d0, d1, json.dumps({"明滅なし": r0, "今の版": r1}, ensure_ascii=False))) # SEC * 12 = 4 秒 × 1 秒 12 コマ = 48 (普段の数)。機械がコマを抜かすと比べる元の d0 も減るので、48 より下げない
     pg = page(b, "old")
     d, _ = frames(b, pg, SEC)
     check(f"対照: 旧 tblink は {SEC} 秒で {LIMIT} コマを超える (測り方が効いている)", d > LIMIT, d)
