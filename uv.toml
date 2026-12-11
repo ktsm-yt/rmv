@@ -1,0 +1,3 @@
+# 試験と道具が使う playwright を 1.65.3 (Chromium 159、v1255) で止める。この日時より後に公開された版は使われない。
+# 上げ方は docs/dev-notes.md の『試験の playwright の版を上げる』
+exclude-newer-package = { playwright = "2026-12-10T00:00:00Z" }

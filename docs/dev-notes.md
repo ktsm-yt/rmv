@@ -45,3 +45,13 @@
 9. 新規セッション: `POST /new {cwd}` が herdr の pane で `claude` を起動する (`herdr agent start --kind claude`。`RMV_NEW_CMD` が `claude` 以外なら `herdr pane run`)。pane は同じ cwd の空いた shell の pane → 同じ cwd の pane を `pane split --direction down` → 無ければ `workspace create` の順で選ぶ。herdr が止まっている・分割や起動に失敗した時は Orca に落とさず 500 で理由を返し、画面に出す。`cwd` は `GET /worktrees` の path (`orca worktree list`、取れなければ herdr の pane の cwd) と完全一致する時だけ受け付け、他は 403 (viewer と同じ Origin だけ許可)。候補は `GET /worktrees` (60 秒 memo)
 
 依存なし (CDN は marked@14.1.2 / dompurify@3.4.16 / mermaid@11.4.1 に pin)。`state/` は生成物。正本はこの repo だけ。macro-harness は Stop hook の配線 (settings.json) でここの `hooks/stop-to-fragment.py` を指すだけ (2026-09-29 に macro-harness の rmv/ から切り出し)。
+
+## 試験の playwright の版を上げる
+
+試験と道具の `uv run --with playwright` が使う版は、repo の根の `uv.toml` の日時で止めてある (その日時より後に公開された版は使われない。CI も手元も同じ)。`uv.toml` は repo の中から流した時だけ効く。月 1 回、次の順で上げる。
+
+1. 上げたい版の公開日時を `https://pypi.org/pypi/playwright/json` の `upload_time_iso_8601` (UTC) で見て、`uv.toml` の日時を、その版の公開より後・次の版の公開より前に替える (次の版がまだ無ければ、今より先の日時にしない)。`uv.toml` のコメントの版も替える
+2. repo の中で `uv run --with playwright python -m playwright --version` を流し、上げたい版が出るのを見る
+3. repo の中で `uv run --with playwright python -m playwright install chromium` を流し、その版のブラウザを入れる
+4. PR を出し、その枝で `gh workflow run ci.yml --ref <枝>` を流して全量の試験を回す (PR の CI だけでは夜だけの試験が回らない)
+5. 全量も PR の CI も緑なら merge する。赤なら上げない
