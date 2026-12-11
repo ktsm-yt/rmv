@@ -9,7 +9,7 @@ SERVER="${RMV_SERVER:-$A/server.ts}"
 export CLAUDE_CODE_ENTRYPOINT=cli
 unset ORCA_TERMINAL_HANDLE HERDR_SESSION HERDR_SOCKET_PATH
 TMP="$(mktemp -d)"
-export RMV_SESSIONS_DIR="$TMP/no-sessions"
+export RMV_SESSIONS_DIR="$TMP/no-sessions" RMV_PROJECTS_DIR="$TMP/projects"
 STATE="$TMP/state"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
 echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
@@ -55,16 +55,19 @@ elif k == "pane run":
     if "HOLD" not in a[3]: P[a[2]]["agent"] = "claude"
     out = {"result": {}}
 elif k == "tab close":
-    if os.path.exists(hs + ".closefail"): print("close failed", file=sys.stderr); sys.exit(1)
+    if s.get("closefail") or os.path.exists(hs + ".closefail"): print("close failed", file=sys.stderr); sys.exit(1)
     for pid in [x for x, p in P.items() if p["tab"] == a[2]]: del P[pid]
     out = {"result": {}}
 elif k == "pane send-text":
+    if s.pop("slowtype", None):  # 次の 1 回だけ、打つのに 5 秒かかる (待つ間は鍵を放す)
+        open(hs + ".tmp", "w").write(json.dumps(s)); os.replace(hs + ".tmp", hs)
+        fcntl.flock(lk, fcntl.LOCK_UN); time.sleep(5); fcntl.flock(lk, fcntl.LOCK_EX); m0 = os.stat(hs).st_mtime_ns; s = json.load(open(hs)); P = s["panes"]
     if a[3] == "/exit" and a[2] in P: P[a[2]]["agent"] = None
     elif a[2] in P: P[a[2]]["buf"] = P[a[2]].get("buf", "") + a[3]  # 入力欄に溜める
     out = {"result": {}}
 elif k == "pane send-keys":
     if os.path.exists(hs + ".failenter"): os.remove(hs + ".failenter"); print("enter failed", file=sys.stderr); sys.exit(1)  # 次の Enter を 1 回だけ落とす
-    if a[2] in P and P[a[2]].get("buf"): P[a[2]].setdefault("sent", []).append(P[a[2]].pop("buf"))  # Enter で欄を 1 通として送る
+    if a[2] in P and P[a[2]].get("buf") and not s.get("stuck"): P[a[2]].setdefault("sent", []).append(P[a[2]].pop("buf"))  # Enter で欄を 1 通として送る
     out = {"result": {}}
 elif k == "pane read" and os.path.exists(hs + ".read"):  # 入力欄を画面として読ませる場面だけ (罫線 2 本の間に ❯ と欄の字)
     print("─────\n❯ " + P.get(a[2], {}).get("buf", "") + "\n─────")
@@ -524,6 +527,118 @@ dialog "入力待ちの記録でも欄が読めない: /resume の一覧など" 
 ❯ 昨日の会話
   一昨日の会話"
 check "Rex: 最後の枝を閉じた後に、専用の session は残らない" "$(rs '[x["label"] for x in s["sessions"].values()]')" "['work', 'rmv-side', 'rmv-side']"
+
+# Hand off Main: 元の会話に読まれたのを確かめてから、そのサイドチャットを自動で閉じる (R-203)。
+# 元の会話は 1 場面に 1 つ (hopen <番号>)。読まれた行は偽の記録 ($TMP/projects) に足す。画面は開かない = GET /side を 1 回も呼ばず、side.json だけを見る。サイドチャットは同時に 5 本までに収める
+mkdir -p "$TMP/projects/-tmp-proj" "$TMP/projects/-tmp-other"
+hsid() { printf 'd1000000-0000-4000-8000-%012d' "$1"; }
+hj() { python3 -c 'import json,sys; bs=json.load(open(sys.argv[1])).get(sys.argv[2], []); b=bs[0] if bs else None; print(eval(sys.argv[3]))' "$STATE/side.json" "$(hsid "$1")" "$2" 2>&1 | tail -n 1; } # side.json の <番号> の会話の <式> (bs = サイドチャットの並び、b = 1 本目)
+left() { for i in "$@"; do hj "$i" 'len(bs)'; done | xargs; } # 残っているサイドチャットの数
+gone() { until_ 50 "left $*" "$(for _ in "$@"; do echo 0; done | xargs)"; left "$@"; } # 全部閉じるまで最大 10 秒待つ
+row() { # <番号> <種類> <文> [時刻のずれ (秒)] [フォルダ] [別の sid]: 元の会話の記録に 1 行足す
+  python3 - "$TMP/projects/${5:--tmp-proj}/${6:-$(hsid "$1")}.jsonl" "$2" "$3" "${4:-0}" <<'PY'
+import datetime, json, sys
+f, kind, text, off = sys.argv[1:5]
+r = {"timestamp": (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=float(off))).isoformat(timespec="milliseconds").replace("+00:00", "Z")}
+if kind == "user": r.update(type="user", message={"role": "user", "content": text})
+elif kind == "queued": r.update(type="attachment", attachment={"type": "queued_command", "commandMode": "prompt", "prompt": text})
+else: r.update(type="queue-operation", operation=kind, content=text)
+open(f, "a").write(json.dumps(r, ensure_ascii=False) + "\n")
+PY
+}
+hopen() { # <番号>: 元の会話を 1 つ作り、その返事からサイドチャットを開く
+  hsedit 's["panes"][a[0]]={"tab":a[1],"ws":"wH","agent":"claude","term":"th"+a[0]}' "wH:p10$1" "wH:t10$1"
+  rec "20261211-10000$1-h$1" "$(hsid "$1")" "wH:p10$1" "wH:t10$1"
+  row "$1" user "前の依頼"
+  post /side/open "{\"name\":\"20261211-10000$1-h$1.md\"}" > /dev/null
+}
+handoff() { # <行> <元の会話の sid> <文>: Hand off Main (画面と同じ体)
+  post /send "$(python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))[sys.argv[3]][0]; print(json.dumps({"name": sys.argv[2], "text": sys.argv[4], "focus": False, "side": {"parent": sys.argv[3], "n": b["n"], "made": b["made"]}}))' "$STATE/side.json" "$@")"
+}
+hand() { handoff "20261211-10000$1-h$1.md" "$(hsid "$1")" "$2"; }
+hclose() { for i in "$@"; do post /side/close "{\"parent\":\"$(hsid "$i")\",\"n\":1}" > /dev/null; done; }
+status() { hsedit 's["panes"][a[0]]["status"]=a[1]' "$(hj "$1" 'b["pane"]')" "$2"; } # サイドチャットの端末の様子
+T1='【サイドから】(10:00 の返事のサイド)
+試しの文  一行目
+  字下げの "二行目" と `code`'
+T2='【サイドから】(10:00 の返事のサイド)
+2 回目の文'
+for i in 1 2 3 4 5; do hopen $i; done
+row 2 user "$T1" 3600 # 控えるより前からある同じ文 (時刻だけは後)
+check "Hand off Main: 送った後は待ちになって残り、文は元の会話にそのまま届く" "$(for i in 1 2 3 4 5; do hand $i "$T1"; echo; done | xargs) $(left 1 2 3 4 5) $(hj 1 '[w["ok"] for w in b["hand"]["want"]]') $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["panes"]["wH:p101"]["sent"] == [sys.argv[2]])' "$HS" "$T1")" "200 200 200 200 200 1 1 1 1 1 [True] True"
+SP1="$(hj 1 'b["tab"]')"
+row 1 user "$T1"
+for k in enqueue remove popAll; do row 2 $k "$T1"; done
+row 2 user "$T1" -3600
+row 2 user "$T1" 0 -tmp-other "$(hsid 92)"
+check "例 4: 待ちの間に『送信』・サイドボタンで新しい文を送れる" "$(post /side/send "{\"parent\":\"$(hsid 3)\",\"n\":1,\"text\":\"追加の問い\"}") $(post /side/ask "{\"name\":\"20261211-100004-h4.md\",\"text\":\"追加の問い\"}")" "200 200"
+touch "$HS.failenter"
+check "例 4: 取りやめた後の Hand off Main が送れなければ、その文の控えだけが消える" "$(hand 4 "$T2") $(hj 4 '(len(b["hand"]["want"]), "off" in b["hand"])')" "502 (1, True)"
+row 3 user "$T1"; row 4 user "$T1"
+check "例 1・3: 読まれた行が載ったら、画面を開いていなくても端末ごと閉じる" "$(gone 1) $(grep -c "tab close $SP1" "$HLOG")" "0 1"
+check "例 2: 待ちの間に × で閉じられる" "$(post /side/close "{\"parent\":\"$(hsid 5)\",\"n\":1}") $(left 5)" "200 0"
+sleep 5
+check "例 2: 待ちの行・消えた行・取り消しの行・時刻が古い同じ文・別の会話の同じ文・控えより前の同じ文では閉じない" "$(left 2) $(hj 2 'b["state"]')" "1 live"
+check "例 4: 『送信』の後は、前の文が読まれても残る" "$(left 3)" 1
+check "例 4: サイドボタンの後に Hand off Main が送れなかった時も、前の文が読まれても残る" "$(left 4)" 1
+check "例 4: もう一度 Hand off Main すると、また待ちになる" "$(hand 3 "$T2") $(left 3)" "200 1"
+row 3 user "$T2"; row 2 queued "<pasted_content id=\"a1\">$T1</pasted_content id=\"a1\">"
+check "例 2: 作業の途中で読まれた行 (貼り付けのタグ付き) で閉じる" "$(gone 2)" 0
+check "例 4: 2 回目の文も読まれたら閉じる" "$(gone 3)" 0
+hclose 4
+
+# 送れない・届かない・起動し直し
+for i in 6 7 8 9; do hopen $i; done
+touch "$HS.failenter"
+check "例 5: 送れなかった時は控えが残らない" "$(hand 6 "$T1") $(hj 6 '"hand" in b')" "502 False"
+touch "$HS.read"; hsedit 's["stuck"]=1'
+check "閉じる道なし: 入力欄に文が残った (送信は成功と返る)" "$(hand 8 "$T1") $(tail -n 1 "$STATE/send.jsonl" | grep -o '"stuck":true') $(hj 8 '[w["ok"] for w in b["hand"]["want"]]')" '200 "stuck":true [True]'
+hsedit 's.pop("stuck")'
+check "閉じる道なし: 送った後に元の会話の端末が閉じた" "$(hand 9 "$T1")$(hsedit 'del s["panes"]["wH:p109"]')" 200
+hand 7 "$T1" > /dev/null
+row 6 user "$T1"
+kill $SPID; wait $SPID 2>/dev/null; rstart
+row 7 user "$T1"
+check "例 3: 待ちの間に rmv を起動し直しても、読まれたら閉じる" "$(gone 7)" 0
+sleep 5
+check "例 5: 送れなかった文と同じ行が載っても残る" "$(left 6)" 1
+check "閉じる道なし: 入力欄に文が残った時・元の会話の端末が閉じた時は残る" "$(left 8 9)" "1 1"
+hclose 6 8 9
+
+# 送る文が queue に残る間は閉じない。1 = queue が空になったら閉じる / 3 = その間に 2 回目を送る / 4 = 届いたか分からない文の『もう一度送る』
+for i in 1 3 4; do hopen $i; status $i working; post /side/ask "{\"name\":\"20261211-10000$i-h$i.md\",\"text\":\"先に聞いた文\"}" > /dev/null; done
+touch "$HS.failenter"; status 4 idle
+until_ 30 "hj 4 'b[\"queue\"][0].get(\"why\", \"\")[:9]'" 届いたか分からない
+for i in 1 3 4; do hand $i "$T1" > /dev/null; done
+check "例 4: 届いたか分からない文を『もう一度送る』" "$(hj 4 'b["queue"][0]["state"]') $(post /side/queue "{\"parent\":\"$(hsid 4)\",\"n\":1,\"id\":\"$(hj 4 'b["queue"][0]["id"]')\",\"act\":\"retry\"}")" "sending 200"
+for i in 1 3 4; do row $i user "$T1"; done
+sleep 5
+check "例 4: 『もう一度送る』の後は、前の文が読まれても残る" "$(left 4)" 1
+check "queue に文が残る間は、読まれても残る" "$(left 1 3)" "1 1"
+hsedit 's["slowtype"]=1'; hand 3 "$T2" > "$TMP/hand3" & HP=$!
+until_ 30 "python3 -c 'import json,sys; print(\"slowtype\" in json.load(open(sys.argv[1])) or len(json.load(open(sys.argv[2]))[sys.argv[3]][0][\"hand\"][\"want\"]))' '$HS' '$STATE/side.json' '$(hsid 3)'" 2
+for i in 1 3; do status $i idle; done
+sleep 3.5
+check "2 回目を打っている途中は、1 回目が読まれて queue が空でも閉じない" "$(cat "$TMP/hand3") $(hj 3 '(len(b.get("queue") or []), [w.get("ok") for w in b["hand"]["want"]])')" " (0, [True, None])"
+wait $HP
+check "queue が空になると、記録に何も足さなくても閉じる" "$(gone 1)" 0
+sleep 5
+check "2 回送った時は、1 回目の行だけでは閉じない" "$(cat "$TMP/hand3") $(left 3)" "200 1"
+hsedit 's["closefail"]=1'; row 3 user "$T2"
+until_ 40 "hj 3 'b[\"state\"]'" stopping
+sleep 2.5; C="$(left 3)"; hsedit 's.pop("closefail")'
+check "2 行目が載ったら閉じる。閉じ損ねても、記録に何も足さず画面も開かずにやり直す" "$C $(gone 3)" "1 0"
+hclose 4
+
+# Rex の元の会話も同じ判定で閉じる
+rsedit 's["boot"]="idle"'
+post /side/open "{\"name\":\"$R0\"}" > /dev/null; side $R0 'd' > /dev/null
+B5="$(rbr 1 'b["rex"]["block"]')"
+row 0 user "前の依頼" 0 -tmp-proj "$RP"
+check "Rex: Hand off Main で待ちになる (GET /side の hand)" "$(handoff "$R0" "$RP" "$T1") $(side $R0 'd["branches"][0].get("hand")')" "200 True"
+row 0 user "$T1" 0 -tmp-proj "$RP"
+until_ 50 "rs 'a[0] in s[\"blocks\"]' '$B5'" False
+check "Rex: 読まれた行が載ったら閉じる" "$(rs 'a[0] in s["blocks"]' "$B5") $(side $R0 'len(d["branches"])')" "False 0"
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
 [ "$FAIL" = 0 ] && rm -rf "$TMP" || { echo "log: $TMP/server.log"; tail -20 "$TMP/server.log"; }
 [ "$FAIL" = 0 ]
