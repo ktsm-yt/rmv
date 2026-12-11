@@ -1,4 +1,4 @@
-"""絵を 2 組撮る (out/num = 番号だけ、out/named = 呼び名入り)。usage: uv run --with playwright --with pillow --with numpy python shoot.py [名前…]。描けた番号は shots.json に書く (md の『どの絵』はここから出す)"""
+"""絵を 2 組撮る (out/num = 番号だけ、out/named = 呼び名入り)。usage: uv run --with playwright --with pillow --with numpy python tools/glossary/shoot.py [名前…]。描けた番号は shots.json に書く (md の『どの絵』はここから出す)"""
 import base64, html, json, re, sys
 from playwright.sync_api import sync_playwright
 from fixture import *; from overlay import *; from parts import PARTS, BY, TITLE

@@ -1,4 +1,4 @@
-"""parts.py + shots.json から docs/glossary.md を作り直し、絵の参照と番号を照合する。docs/glossary/ の絵には触らない。usage: python3 build.py"""
+"""parts.py + shots.json から docs/glossary.md を作り直し、絵の参照と番号を照合する。docs/glossary/ の絵には触らない。usage: python3 tools/glossary/build.py"""
 import json, re
 from pathlib import Path
 from parts import PARTS, BY, TITLE
