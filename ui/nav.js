@@ -271,5 +271,5 @@ async function poll() {
   } catch (e) { console.error(e); }
 }
 
-poll().then(sideLoad);
+poll();
 setInterval(poll, 2000);

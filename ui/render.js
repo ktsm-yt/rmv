@@ -295,7 +295,9 @@ async function show(md, entry) {
   const time = entry?.ts ? new Date(entry.ts).toLocaleTimeString("ja-JP", { hour12: false }) : "";
   // herdr の pane 名があれば先頭に出す (会話チップはあまり見ないので、いつも目に入るヘッダートップで会話を見分ける。2026-11-27 user)
   document.getElementById("stamp").textContent = entry ? agentTag(entry) + (entry.codexPane ? [entry.label, entry.repo, entry.title] : [entry.notice ? null : entry.label, entry.notice ? `item ${entry.notice.number}` : entry.repo || "?", time]).filter(Boolean).join(" · ") : "";
+  const was = cur;
   cur = entry;
+  sideMove(was);
   fitTopic();
   renderChat();
   document.getElementById("sent").textContent = "";

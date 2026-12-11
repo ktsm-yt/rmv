@@ -240,6 +240,15 @@ async function sideLoad() {
   if (sideTab && !d?.branches.some((b) => b.n === sideTab)) sideTab = 0;
   renderSide();
 }
+// 表示中の行が替わった (render.js の show): 2 秒おきの見回りを待たずに読み直す。was = 替わる前の行
+let sideMoving = false; // ここから出した GET の返事を待っている。server は /side を 1 本ずつ順に返すので、↑↓ を続けて押しても同時に出すのは 1 本だけにして、返ったら最後に止まった行を読む
+async function sideMove(was) {
+  if (was?.name === cur?.name) return;
+  if (sideData && was?.session !== cur?.session && cur?.sid !== sideData.parent) { sideData = { ...sideData, branches: [] }; sideTab = 0; } // 別の会話へ移った: 前の会話のサイドチャットタブを先に消す (＋ は返事が来るまで残す)
+  if (sideMoving) return;
+  sideMoving = true;
+  try { for (let name; name !== curName();) { name = curName(); await sideLoad(); } } finally { sideMoving = false; } // 失敗しても同じ行では出し直さない (見回りが拾う)
+}
 // #side の置き場: 広い幅で余白が足りる = main の先頭 (余白に重ねる) / 中 = ヘッダーエリア (#band) の直後 / 狭い幅・スマホ = 会話チップ (#chips) の直後 (#ask の上)。DOM は 1 つなので、幅を変えても選んだサイドチャットタブ・サイド入力欄の字が残る
 function placeSide() {
   const h = document.documentElement.classList, band = document.getElementById("band");
@@ -593,7 +602,7 @@ spanel.addEventListener("keydown", (ev) => {
   if (!ev.isComposing && ev.target.matches?.("textarea")) sideSend();
 });
 addEventListener("resize", renderSide);
-setInterval(() => { if (sideFull || sideTab || curName() !== sideFor || sideData?.branches.some((b) => b.state === "starting" || b.state === "stopping" || (b.state === "live" && b.queue?.length))) sideLoad(); }, 2000); // 上限の注意書きが出ている間 (ほかの端末で空きができたら消す)・サイドチャットを開いている間・表示中の行が替わった時・起動中のサイドチャットか、送る文の残る動いているサイドチャットがある間だけ読み直す (止まった・失敗したサイドチャットに残る文は、もう送られない)
+setInterval(() => { if (sideFull || sideTab || !sideData || curName() !== sideFor || sideData?.branches.some((b) => b.state === "starting" || b.state === "stopping" || (b.state === "live" && b.queue?.length))) sideLoad(); }, 2000); // 上限の注意書きが出ている間 (ほかの端末で空きができたら消す)・サイドチャットを開いている間・表示中の行の分をまだ読めていない時 (GET の失敗も)・起動中のサイドチャットか、送る文の残る動いているサイドチャットがある間だけ読み直す (止まった・失敗したサイドチャットに残る文は、もう送られない)
 function layoutMargin() {
   if (composingPin) { if (document.activeElement?.closest?.(".pin")) return; composingPin = false; } // 変換中の赤メモごと返事が描き直されると compositionend が届かない (段の下の赤メモは #reply の中)。赤メモに焦点が無ければ変換は終わっている
   const d = drafts.get(curName()), desktop = document.documentElement.classList.contains("wide"); // wide は narrow と同時に付かない (ui/mode.js)
