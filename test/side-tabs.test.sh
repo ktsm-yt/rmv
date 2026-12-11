@@ -1164,7 +1164,7 @@ with sync_playwright() as p:
         pg.locator(f"#stabs button[data-n='{n}']").click()
         if text: pg.locator("#spanel .si textarea").fill(text)
         pg.locator("#spanel .sho button").click(); return until(pg, f"/^メイン\\d*\\*.*待ち/.test({TABS})")
-    draft = lambda: (pg.locator('#reply [data-anchor="1"]').first.click(), pg.wait_for_timeout(200), pg.keyboard.type("元の会話の下書き"), pg.wait_for_timeout(300))
+    draft = lambda: (pg.locator('#reply [data-anchor="1"]').first.click(), until(pg, "document.activeElement?.matches('.pin textarea')"), pg.keyboard.type("元の会話の下書き"), pg.wait_for_timeout(300))
     def cmd(): k = len(sends); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(600); return sends[k:]
     read(4, "前の依頼"); read(2, "前の依頼"); pg.goto(base); until(pg, "document.querySelectorAll('#cchips .chip').length >= 4"); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(500)
     conv(4); until(pg, f"{AHEAD} === '~1,~4'"); ok = press(); got = pg.evaluate(TABS)

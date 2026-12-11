@@ -1653,7 +1653,7 @@ async function closeBranch(b: Branch, s: Side, parent: string, auto = false): Pr
   try { await stopBranch(b, exit && now === "claude"); return drop(); }
   catch (e) { return new Response(e instanceof Error ? e.message : String(e), { status: 502 }); }
 }
-// POST /side/keep {parent, n, made}: 待ちのサイドチャットに書き始めた。自動で閉じるのを取りやめる
+// POST /side/keep {parent, n, made}: 待ちのサイドチャットに書き始めた・中に焦点が入った。自動で閉じるのを取りやめる
 async function sideKeep(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });

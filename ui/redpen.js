@@ -194,7 +194,7 @@ const movePin = (node, parent, before) => {
 };
 const marginAnchor = (entry) => document.querySelector(`#reply [data-pin="${CSS.escape(entry.k)}"]`);
 const scheduleMargin = () => { if (!marginFrame) marginFrame = requestAnimationFrame(() => { marginFrame = 0; layoutMargin(); }); };
-// ---- サイドチャット: 元の会話の返事 1 つについて聞く会話を、サイドチャットタブ『メイン | 💬 12:13 × | ＋』で読み書きする (server.ts の /side・/side/ask・/side/open・/side/send・/side/queue・/side/close) ----
+// ---- サイドチャット: 元の会話の返事 1 つについて聞く会話を、サイドチャットタブ『メイン | 💬 12:13 × | ＋』で読み書きする (server.ts の /side・/side/ask・/side/open・/side/send・/side/queue・/side/keep・/side/close) ----
 // サイドチャットの記録・どの返事のサイドチャットか (reply)・起動を待って送る文 (queue)・上限はサーバーが持つ。画面は GET /side を読んでサイドチャットタブとサイドチャットを描くだけ (上限の数も limit で読む)。
 // 置き場: 広い幅は本文エリアの右の余白に重ねる。中 (700〜899)・狭い幅・スマホは本文エリアと入れ替える (#side をヘッダーエリアの下へ動かし、CSS が #reply を隠す)
 const SIDE_LABEL = { rm: "メイン", side: (ts) => "💬 " + hhmm(new Date(ts)), short: (ts) => hhmm(new Date(ts)), ahead: (n) => "~" + n, wait: "待ち" }; // サイドチャットタブの文字。ts = 聞いている返事の時刻。short = 入りきらない時の選んでいないサイドチャットタブ。ahead = 元の会話が進んだ数 (sideAhead)。wait = Hand off Main で送った文が元の会話に読まれるのを待っている (読まれたら server が閉じる)
