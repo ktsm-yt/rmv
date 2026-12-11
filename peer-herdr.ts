@@ -95,7 +95,7 @@ const NEW_CMD = process.env.RMV_NEW_CMD || (CONFIG.newCommand ?? "claude");
 // 再利用した pane は user の物なので起動に失敗しても閉じない。動いていない・途中で失敗は理由付きの Error を投げる (下の newInHerdr の注記)。near は `<handle>__<paneKey>` なので paneKey が一致する pane を探す
 // 前面が shell 自身だけの pane か: `herdr pane process-info` の foreground_processes が shell_pid の 1 プロセスだけ (dev server / vim / 実行中のコマンドは別 pid)。取れない・読めない時は false (誤って打ち込むより pane が増える方がまし)
 // ponytail: プロンプトに打ちかけの文字があるかは見えない。上限 = shell が前面なら空きとみなす
-async function paneIsIdleShell(pane: string, sock: string | null): Promise<boolean> {
+export async function paneIsIdleShell(pane: string, sock: string | null): Promise<boolean> {
   try {
     const r = await herdrRun(["pane", "process-info", "--pane", pane], sock);
     if (r.code !== 0) return false;
@@ -252,6 +252,25 @@ export async function sidePane(pane: string, tab: string, term: string | null, s
     if (!term || p?.terminal_id !== term) return { s: "gone", why: "pane が別の端末に替わった" };
     return { s: p?.agent === "claude" ? "claude" : "shell", idle: p?.agent_status === "idle" || p?.agent_status === "done" };
   } catch { return { s: "unknown" }; }
+}
+// サイドチャットの pane の Claude の pid の記録 (dir = Claude Code の記録の置き場)。前面の process のうち記録のファイルを持つ物がちょうど 1 つの時だけ (並びの先頭とは限らない)。読めなければ null
+export async function sideRecord(pane: string, sock: string | null, dir: string): Promise<{ pid: number; sessionId?: unknown; status?: unknown; statusUpdatedAt?: unknown } | null> {
+  try {
+    const r = await herdrRun(["pane", "process-info", "--pane", pane], sock);
+    const fg = r.code === 0 ? JSON.parse(r.out)?.result?.process_info?.foreground_processes : null;
+    if (!Array.isArray(fg)) return null;
+    const pids = (await Promise.all(fg.map(async (p) => (Number.isInteger(p?.pid) && (await Bun.file(`${dir}/${p.pid}.json`).exists()) ? [p.pid as number] : [])))).flat();
+    if (pids.length !== 1) return null;
+    const rec = await Bun.file(`${dir}/${pids[0]}.json`).json();
+    return rec && String(rec.pid ?? pids[0]) === String(pids[0]) ? { ...rec, pid: pids[0] } : null;
+  } catch { return null; }
+}
+// その tab の pane が 1 つだけか (人が足した pane を tab ごと閉じない)。読めなければ false
+export async function tabAlone(tab: string, sock: string | null): Promise<boolean> {
+  try {
+    const r = await herdrRun(["tab", "get", tab], sock);
+    return r.code === 0 && JSON.parse(r.out)?.result?.tab?.pane_count === 1;
+  } catch { return false; }
 }
 // サイドチャットを止める: Claude が入力待ちなら /exit を打ち、居なくなるのを 5 秒まで待ってから tab を閉じる。閉じられなければ理由を投げる (記録は stopping のまま残り、次に片付ける)
 export async function sideStop(pane: string, tab: string, term: string | null, sock: string | null, exit: boolean): Promise<void> {

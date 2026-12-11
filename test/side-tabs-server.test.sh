@@ -40,6 +40,11 @@ k = " ".join(a[:2])
 if k == "status server":
     down = os.environ.get("STUB_DOWN") == "1" or os.path.exists(hs + ".down")
     out = None if down else {"running": True}; code = 1 if down else 0
+elif k in ("pane get", "pane process-info") and P.get(a[-1], {}).get("deaf"): print("timed out", file=sys.stderr); sys.exit(1)  # その pane だけ聞けない
+elif k == "pane process-info" and "shell" in P.get(a[-1], {}):  # 自動で止める場面の pane だけ (Claude の pid と shell の pid を持つ)。前面の先頭は Claude とは限らない
+    p = P[a[-1]]
+    out = {"result": {"process_info": {"shell_pid": p["shell"], "foreground_processes": [{"pid": 1}, {"pid": p["pid"]}] if p["agent"] else [{"pid": p["shell"]}]}}}
+elif k == "tab get": out = {"result": {"tab": {"tab_id": a[2], "pane_count": sum(p["tab"] == a[2] for p in P.values())}}}
 elif k == "pane get":
     p = P.get(a[2])
     if p: out = {"result": {"pane": {"pane_id": a[2], "tab_id": p["tab"], "workspace_id": p["ws"], "cwd": "/tmp", "agent": p["agent"], "agent_status": p.get("status", "idle"), "terminal_id": p.get("term")}}}
@@ -53,16 +58,23 @@ elif k == "pane run":
     if "SLOW" in a[3]:
         fcntl.flock(lk, fcntl.LOCK_UN); time.sleep(2); fcntl.flock(lk, fcntl.LOCK_EX); m0 = os.stat(hs).st_mtime_ns; s = json.load(open(hs)); P = s["panes"]
     if "HOLD" not in a[3]: P[a[2]]["agent"] = "claude"
+    if "REAL" in a[3]:  # 本物の pid と、その記録を持つ Claude
+        import subprocess
+        pid = subprocess.Popen(["sleep", "900"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).pid
+        P[a[2]].update(pid=pid, shell=2); open(hs + ".pids", "a").write(f"{pid}\n")
+        json.dump({"pid": pid, "sessionId": f"e2000000-0000-4000-8000-{pid:012d}", "status": "idle", "statusUpdatedAt": int(time.time() * 1000)}, open(f"{os.environ['RMV_SESSIONS_DIR']}/{pid}.json", "w"))
     out = {"result": {}}
 elif k == "tab close":
-    if s.get("closefail") or os.path.exists(hs + ".closefail"): print("close failed", file=sys.stderr); sys.exit(1)
+    if s.get("closefail") or os.path.exists(hs + ".closefail") or any(p["tab"] == a[2] and p.get("closefail") for p in P.values()): print("close failed", file=sys.stderr); sys.exit(1)
     for pid in [x for x, p in P.items() if p["tab"] == a[2]]: del P[pid]
     out = {"result": {}}
 elif k == "pane send-text":
     if s.pop("slowtype", None):  # 次の 1 回だけ、打つのに 5 秒かかる (待つ間は鍵を放す)
         open(hs + ".tmp", "w").write(json.dumps(s)); os.replace(hs + ".tmp", hs)
         fcntl.flock(lk, fcntl.LOCK_UN); time.sleep(5); fcntl.flock(lk, fcntl.LOCK_EX); m0 = os.stat(hs).st_mtime_ns; s = json.load(open(hs)); P = s["panes"]
-    if a[3] == "/exit" and a[2] in P: P[a[2]]["agent"] = None
+    if a[3] == "/exit" and a[2] in P and not P[a[2]].get("stay"):  # stay = /exit を打っても終わらない
+        P[a[2]]["agent"] = None
+        if P[a[2]].get("pid"): os.kill(P[a[2]]["pid"], 9)
     elif a[2] in P: P[a[2]]["buf"] = P[a[2]].get("buf", "") + a[3]  # 入力欄に溜める
     out = {"result": {}}
 elif k == "pane send-keys":
@@ -376,7 +388,9 @@ elif a[0] == "capture": print(b.get("screen") or "─────\n❯ " + b["bu
 elif a[0] == "send": b["buf"] += text; save()
 elif a[:2] == ["send-key", "enter"]:
     t, b["buf"] = b["buf"], ""; b["sent"].append(t)
-    if t == "/exit": gone(k)  # 枝の端末は Claude が終わると閉じる
+    if t == "/exit":
+        gone(k)  # 枝の端末は Claude が終わると閉じる
+        if b.get("real"): os.kill(b["pid"], 9)
     save()
 STUB
 cat > "$RX/ps" <<'STUB'
@@ -670,6 +684,178 @@ check "Rex: Hand off Main で待ちになる (GET /side の hand)" "$(handoff "$
 row 0 user "$T1" 0 -tmp-proj "$RP"
 until_ 50 "rs 'a[0] in s[\"blocks\"]' '$B5'" False
 check "Rex: 読まれた行が載ったら閉じる" "$(rs 'a[0] in s["blocks"]' "$B5") $(side $R0 'len(d["branches"])')" "False 0"
+kill $SPID; wait $SPID 2>/dev/null
+
+# ---- 消し忘れたサイドチャットを自動で止める (R-204) ----
+# 6 時間を待つ代わりに、7 時間前から触っていない記録 (side.json と Claude の pid の記録) を置いてから server を起こす。見張りは 0.3 秒ごと。pid は本物の process (試験の子にすると、終わった後も居るように見えるので離して起こす)
+# サイドチャットは 1 つの場面に 1 本。同時に置いて、同じ待ちで見る。見張りが回った数は、止まらないサイドチャット watch の pane を聞いた回数で数える (見張り 1 回に 1 度)
+printf '#!/bin/sh\ncase " $* " in *" -axo "*) exit 0;; esac\nexec "%s" "$@"\n' "$RX/ps" > "$TMP/aps"; chmod +x "$TMP/aps" # 別の置き場の Claude は居ない
+touch "$HS.read"
+anew() { # <名前>: 新しい state と pid の記録の置き場
+  STATE="$TMP/$1"; AS="$TMP/$1-sessions"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt" "$AS"
+  echo '{"sideCommand":"fakeclaude REAL --resume {session} --fork-session"}' > "$STATE/config.json"
+  echo '{}' > "$STATE/side.json"; echo '{}' > "$STATE/keys.json"; echo '{"next":700,"panes":{}}' > "$HS"; : > "$HLOG"
+}
+cat > "$TMP/amk.py" <<'PY'
+import datetime, json, subprocess, sys, time
+st, ses, hs, rs, rx, rsock = sys.argv[1:7]
+side, keys, herdr, rex = (json.load(open(f)) for f in (f"{st}/side.json", f"{st}/keys.json", hs, rs))
+H = 3600; iso = lambda ago: datetime.datetime.fromtimestamp(time.time() - ago, datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+def proc():
+    p = subprocess.Popen(["sleep", "900"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).pid
+    open(hs + ".pids", "a").write(f"{p}\n"); return p
+def mk(key, parent=None, status="idle", used=None, up=None, sid=True, own=True, at="herdr", pane={}, **extra):
+    i = len(keys) + 1; pid = proc(); my = f"{'e1' if parent else 'a1'}000000-0000-4000-8000-{i:012d}"
+    k = keys[key] = {"pid": pid, "sid": my, "parent": parent and keys[parent]["sid"], "pane": f"wA:p{i}", "tab": f"wA:t{i}"}
+    json.dump({"pid": pid, "sessionId": my, "status": status, "statusUpdatedAt": int((time.time() - 7 * H) * 1000)}, open(f"{ses}/{pid}.json", "w"))
+    if at == "herdr": herdr["panes"][k["pane"]] = {"tab": k["tab"], "ws": "wA", "agent": "claude", "term": f"term-a{i}", "pid": pid, "shell": 2, **pane}
+    if not parent: return
+    bs = side.setdefault(k["parent"], []); k["n"] = len(bs) + 1
+    b = {"n": k["n"], "pane": k["pane"], "socket": None, "tab": k["tab"], "term": f"term-a{i}", "sid": my if sid else None, "state": "live", "made": iso(7 * H), **extra}
+    if own: b["ownSid"] = my if own is True else own
+    if used is not None: b["used"] = iso(used * H)
+    if up: b["up"] = keys[up]["pid"]
+    if at == "rex":
+        k["block"] = f"block:00000000-0000-7000-8000-0000000a{i:04d}"; s = f"session:00000000-0000-7000-8000-0000000a{i:04d}"
+        b.update(pane="", tab="", rex={"server": rsock, "session": s, "block": k["block"]}); del b["term"]
+        rex["sessions"][s] = {"label": "rmv-side", "windows": [{"label": "x", "block": k["block"]}]}; rex["blocks"][k["block"]] = {"pid": pid, "real": 1, "buf": "", "sent": []}
+        open(f"{rx}/psp/{pid}", "w").write("claude --resume x")
+    bs.append(b)
+for l in sys.stdin.read().splitlines():
+    key, _, args = l.partition(" ")
+    eval(f"mk({key!r}, {args})", {"mk": mk, "now": iso(0)})
+for f, v in ((f"{st}/side.json", side), (f"{st}/keys.json", keys), (hs, herdr), (rs, rex)): json.dump(v, open(f, "w"))
+PY
+amk() { python3 "$TMP/amk.py" "$STATE" "$AS" "$HS" "$RS" "$RX" "$RSOCK"; } # 標準入力の 1 行 1 つ: <名前> <mk の引数>。元の会話は parent なし、サイドチャットは parent="<元の会話の名前>"
+ak() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]][sys.argv[3]])' "$STATE/keys.json" "$1" "$2"; }
+ab() { python3 -c 'import json,sys; k=json.load(open(sys.argv[1]+"/keys.json"))[sys.argv[2]]; b=[b for b in json.load(open(sys.argv[1]+"/side.json"))[k["parent"]] if b["n"]==k["n"]][0]; print(eval(sys.argv[3]))' "$STATE" "$1" "$2" 2>&1 | tail -n 1; } # side.json のその枝の <式>
+abody() { python3 -c 'import json,sys; k=json.load(open(sys.argv[1]))[sys.argv[2]]; print(json.dumps({"parent": k["parent"], "n": k["n"], **dict(x.split("=", 1) for x in sys.argv[3:])}))' "$STATE/keys.json" "$@"; } # POST の体: <名前> [項目=値…]
+arec() { python3 -c 'import json,sys,time; json.dump({"pid": int(sys.argv[2]), "sessionId": sys.argv[3], "status": "idle", "statusUpdatedAt": int((time.time()-7*3600)*1000)}, open(f"{sys.argv[1]}/{sys.argv[2]}.json", "w"))' "$AS" "$1" "$2"; } # <pid> <会話 ID>: 7 時間前から入力待ちの記録に書き換える
+aend() { kill -9 "$(ak "$1" pid)"; } # その会話の Claude を終わらせる (記録のファイルは消え残る)
+apane() { hsedit "s['panes'][a[0]]$2" "$(ak "$1" pane)"; }
+typed() { for k in "$@"; do grep -c -E "pane send-(text|keys) $(ak "$k" pane) " "$HLOG"; done | xargs; } # その端末に打った回数
+closed() { for k in "$@"; do grep -c "tab close $(ak "$k" tab)\$" "$HLOG"; done | xargs; }
+states() { for k in "$@"; do ab "$k" '(b["state"], b.get("why"))'; done | LC_ALL=C sort | uniq -c | sed 's/^ *//'; }
+looks() { grep -c "pane get $(ak watch pane)\$" "$HLOG"; }
+waitlooks() { local to; to=$(($(looks) + $1)); for _ in $(seq 600); do [ "$(looks)" -ge "$to" ] && return; sleep 0.1; done; echo "見張りが回らない"; } # 見張りが今から <回> 回るまで待つ
+stopped() { for k in "$@"; do until_ 200 "ab $k 'b[\"state\"]'" gone; done; } # 全部止まるまで待つ
+astart() {
+  RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN="$TMP/aps" RMV_REX_BIN="$RX/rex" RMV_SESSIONS_DIR="$AS" RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 RMV_SIDE_LOOK_MS=300 bun run "$SERVER" >> "$TMP/server.log" 2>&1 &
+  SPID=$!
+  for _ in $(seq 100); do curl -s -o /dev/null "$BASE/history" && break; sleep 0.1; done
+}
+IDLE='6 時間使っていないので止めた' PARENT='元の会話が終わったので止めた'
+
+# 1 回目の server: A = 動いている元の会話。B = 別の tab へ移った元の会話。C〜F = 途中で居なくなる元の会話 (D は /clear、E は開き直す)
+anew auto1
+amk <<'EOF'
+A
+B
+C
+D
+E
+F
+idle parent="A", reply="20261212-100000-a.md", replyTs=now
+busy parent="A", status="busy"
+waiting parent="A", status="waiting"
+shell parent="A", status="shell"
+unknown parent="A", status="future"
+working parent="A", pane={"status": "working"}
+queued parent="A", pane={"status": "working"}, queue=[{"id": "q1", "text": "溜まっている文", "state": "wait"}]
+unsure parent="A", queue=[{"id": "q2", "text": "届いたか分からない文", "state": "sending"}]
+draft parent="A", pane={"buf": "端末の書きかけ"}
+hand parent="A", hand={"at": {}, "want": [{"h": "x", "t": now, "ok": True}]}
+other parent="A", own="e3000000-0000-4000-8000-000000000001", sid=False
+noown parent="A", own=False
+used parent="A"
+deaf parent="A", pane={"deaf": 1}
+closefail parent="A", pane={"closefail": 1}
+watch parent="B", used=1
+pend parent="C", used=1
+pclear parent="D", used=1, sid=False
+pback parent="E", used=1
+pbusy parent="F", used=1, status="busy"
+EOF
+rec 20261212-100000-a "$(ak A sid)" "$(ak A pane)" "$(ak A tab)"; rec 20261212-100100-a2 "$(ak A sid)" "$(ak A pane)" "$(ak A tab)"
+rec 20261212-100010-s1 "$(ak idle sid)" "$(ak idle pane)" "$(ak idle tab)"; rec 20261212-100020-s2 "$(ak idle sid)" "$(ak idle pane)" "$(ak idle tab)"
+AROW=20261212-100100-a2.md
+astart
+check "POST /side/used: Origin が違えば 403・開き直された枝は 409・合えば 200" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'origin: http://evil' --data "$(abody used)" "$BASE/side/used") $(post /side/used "$(abody used made=x)") $(post /side/used "$(abody used "made=$(ab used 'b["made"]')")")" "403 409 200"
+hsedit 's["panes"]["wZ:p9"]={**s["panes"].pop(a[0]), "tab": "wZ:t9", "ws": "wZ"}' "$(ak B pane)"
+for k in pend pclear pback pbusy; do until_ 50 "ab $k '\"up\" in b'" True; done
+aend C; arec "$(ak D pid)" a9000000-0000-4000-8000-000000000001; aend E; aend F
+waitlooks 5
+(sleep 900 > /dev/null 2>&1 & echo $!) > "$TMP/newpid"; cat "$TMP/newpid" >> "$HS.pids"; arec "$(cat "$TMP/newpid")" "$(ak E sid)" # 元の会話を別の pid で開き直した
+MSGS='[(b["state"], b["why"], [m["body"].strip() for m in b["msgs"]], b["to"], b["replyHead"]) for b in d["branches"] if b["n"] == 1][0]'
+until_ 200 "side $AROW 'd[\"branches\"][0][\"state\"]'" gone # 画面の読み直し (GET /side) を打ち続けても延びない
+stopped closefail pend pclear
+check "例 1: 6 時間触っていない入力待ちのサイドチャットは、/exit で終わってから tab を閉じ、理由つきの止まった物になる" "$(states idle) $(ab idle '(b.get("lost"), "auto" in b)') $(grep -E "send-text $(ak idle pane) |tab close $(ak idle tab)\$" "$HLOG" | cut -d' ' -f1,2,4 | xargs)" "1 ('gone', '$IDLE') (True, False) pane send-text /exit tab close"
+check "例 1: やりとりと返事の頭が読め、Hand off Main の送り先は聞いていた返事" "$(side $AROW "$MSGS")" "('gone', '$IDLE', ['返事 20261212-100010-s1', '返事 20261212-100020-s2'], '20261212-100000-a.md', '返事 20261212-100000-a')"
+rm "${STATE:?}"/history/20261212-1000*
+check "例 1: 記録が切り詰められた後もやりとりと頭は同じで、送り先は元の会話の今の返事になる" "$(side $AROW "$MSGS")" "('gone', '$IDLE', ['返事 20261212-100010-s1', '返事 20261212-100020-s2'], '$AROW', '返事 20261212-100000-a')"
+check "例 2: 元の会話の Claude が終わった・/clear で別の会話になった → 理由つきで止まり、tab を閉じる" "$(states pend pclear) $(closed pend pclear)" "2 ('gone', '$PARENT') 1 1"
+check "止めるのに失敗: tab を閉じられなくても理由つきの止まった物になる" "$(states closefail) $(ab closefail '("lost" in b, "auto" in b)')" "1 ('gone', '$IDLE') (False, True)"
+apane closefail '.pop("closefail")'; until_ 100 "ab closefail '\"lost\" in b'" True
+check "止めるのに失敗: 閉じられるようになると、次の回に tab を閉じる" "$(ab closefail '(b["state"], b.get("lost"), "auto" in b)') $(python3 -c 'import json,sys; print(sys.argv[2] in json.load(open(sys.argv[1]))["panes"])' "$HS" "$(ak closefail pane)")" "('gone', True, False) False"
+# 1 度も送らずに止まった物: 待機中の記録があっても、× の後も、一覧にはサイドチャットの印が付く
+rec x "$(ak pclear sid)" wZ:p9 wZ:t9 prompt # 端末が残っている行だけ一覧に出るので、動いている pane から来た事にする
+amark() { curl -s "$BASE/history" | python3 -c 'import json,sys; print([bool(e.get("side")) for e in json.load(sys.stdin) if e["name"] == "asking-herdr__wZ-p9.md"])'; }
+check "一覧に出ない: 1 度も送らずに止まったサイドチャットの記録は、× の後も印が付いたまま" "$(amark) $(post /side/close "$(python3 -c 'import json,sys; print(json.dumps({**json.loads(sys.argv[1]), "n": 1}))' "$(abody pclear)")") $(amark)" "[True] 200 [True]"
+waitlooks 5 # 止まった物が出るまでに 10 回は回っている
+STAY="busy waiting shell unknown working queued unsure draft hand"
+check "例 3: 6 時間を過ぎても、作業中・許可待ち・裏のコマンド・知らない様子・溜まった文・届いたか分からない文・端末の書きかけ・Hand off Main の待ちは止まらず、何も打たれない" "$(states $STAY) $(typed $STAY)" "9 ('live', None) 0 0 0 0 0 0 0 0 0"
+check "例 3: 作業中のまま元の会話が居なくなっても止まらない" "$(states pbusy) $(typed pbusy)" "1 ('live', None) 0"
+check "分からない時: herdr に聞けない・控えた会話と違う・会話を控えていないサイドチャットは止まらない" "$(states deaf other noown) $(typed deaf other noown)" "3 ('live', None) 0 0 0"
+check "分からない時: 元の会話が別の tab へ移っただけ・別の pid で開き直した時は止まらない" "$(states watch pback) $(typed watch pback)" "2 ('live', None) 0 0"
+check "例 1: POST /side/used で触ると延びる" "$(states used) $(typed used)" "1 ('live', None) 0"
+for k in busy waiting shell unknown pbusy; do arec "$(ak $k pid)" "$(ak $k sid)"; done
+for k in working queued; do apane $k '.update(status="idle")'; done
+apane draft '.pop("buf")'; post /side/queue "$(abody unsure id=q2 act=drop)" > /dev/null; post /side/keep "$(abody hand "made=$(ab hand 'b["made"]')")" > /dev/null
+STAY="busy waiting shell unknown working unsure draft hand pbusy"
+stopped $STAY
+check "例 3: 入力待ちになる・文が無くなる・待ちが終わると止まる" "$(states $STAY | xargs)" "$(echo "8 ('gone', '$IDLE') 1 ('gone', '$PARENT')" | xargs)"
+until_ 50 "ab queued 'len(b[\"queue\"])'" 0; waitlooks 5
+check "同じ回で文が届く: 溜まった文のあるサイドチャットが入力待ちになると、文が届いて /exit は打たれない" "$(states queued) $(grep -c "send-text $(ak queued pane) 溜まっている文" "$HLOG") $(grep -c "send-text $(ak queued pane) /exit" "$HLOG")" "1 ('live', None) 1 0"
+check "例 5: 見張りが 10 回以上回っても、止まったサイドチャットは記録にも GET /side にも残る" "$(states idle pend closefail | cut -d' ' -f1 | xargs) $(side $AROW "[b['n'] for b in d['branches'] if b['state'] == 'gone' and b['n'] in (1, $(ak closefail n))]")" "2 1 [1, $(ak closefail n)]"
+check "止まったサイドチャットの × は、やりとりの写しも消す" "$([ -s "$STATE/side-kept/$(ak idle sid).json" ] && echo 有) $(post /side/close "$(abody idle)") $(ls "$STATE/side-kept" | grep -c "$(ak idle sid)")" "有 200 0"
+kill $SPID; wait $SPID 2>/dev/null
+
+# 2 回目の server (起こし直した直後): H の Claude はもう居ない。pid の記録の 1 つ (broken) が書きかけ。動いているサイドチャットは 5 本
+anew auto2
+amk <<'EOF'
+G
+H
+broken
+fresh parent="H", up="H"
+rex parent="G", at="rex"
+lost parent="H", up="H", used=1
+stay parent="G", pane={"stay": 1}
+watch parent="G", used=1
+EOF
+aend H; printf '{"pid":' > "$AS/$(ak broken pid).json"
+mkdir -p "$STATE/side-kept"; echo '{}' > "$STATE/side-kept/e9000000-0000-4000-8000-000000000001.json"
+rec 20261212-110000-g "$(ak G sid)" "$(ak G pane)" "$(ak G tab)"
+astart
+check "例 1: 5 本動いている間は、新しいサイドチャットを開けない" "$(post /side/open '{"name":"20261212-110000-g.md"}')" 409
+waitlooks 5
+check "起こし直した直後: 元の会話が居なくて 6 時間を過ぎていても、見張りが 5 回回る間は止まらない" "$(states fresh rex) $(typed fresh)" "2 ('live', None) 0"
+stopped fresh rex
+check "起こし直した直後: 10 回を超えると止まる (herdr と Rex。画面は開かない)" "$(states fresh rex) $(closed fresh) $(ab rex '(b.get("lost"), "auto" in b)') $(rs 'a[0] in s["blocks"]' "$(ak rex block)") $(rlog 't=="/exit" and x[0] in a' 0 "$(ak rex block)")" "2 ('gone', '$IDLE') 1 (True, False) False 1"
+check "例 1: 止まった分だけ枠が空き、新しいサイドチャットを開ける。起動時に、どの枝の物でもない写しは消えている" "$(post /side/open '{"name":"20261212-110000-g.md"}') $(ls "$STATE/side-kept" | grep -c e9000000)" "200 0"
+newown() { python3 -c 'import json,sys; b=[b for bs in json.load(open(sys.argv[1]+"/side.json")).values() for b in bs if b.get("reply")][0]; pid=json.load(open(sys.argv[3]))["panes"][b["pane"]]["pid"]; print(b["state"], b.get("ownSid") == json.load(open(f"{sys.argv[2]}/{pid}.json"))["sessionId"])' "$STATE" "$AS" "$HS" 2>&1 | tail -n 1; }
+until_ 50 newown "live True"
+check "開いた直後に、画面が読み直さなくても、そのサイドチャットの会話 ID を控える" "$(newown)" "live True"
+until_ 300 "[ \"\$(typed stay)\" != 0 ] && echo 1" 1; waitlooks 5
+check "終わらない Claude: /exit を打っても居なくならなければ、tab を閉じず動いているまま" "$(states stay) $(closed stay)" "1 ('live', None) 0"
+check "分からない時: pid の記録の 1 つが書きかけなら、元の会話の理由では止まらない" "$(states lost) $(typed lost)" "1 ('live', None) 0"
+arec "$(ak broken pid)" "$(ak broken sid)"; apane stay '.pop("stay")'
+stopped lost stay
+check "分からない時・終わらない Claude: 読めるようになる・/exit が効くようになると、それぞれの理由で止まる" "$(states lost stay | xargs) $(closed lost stay)" "$(echo "1 ('gone', '$IDLE') 1 ('gone', '$PARENT')" | xargs) 1 1"
+# 元の会話を別の置き場 (CLAUDE_CONFIG_DIR) の設定で開き直すと、こちらの記録には出ない
+elsewhere() { printf '#!/bin/sh\n%s\n' "$1" > "$TMP/eps"; chmod +x "$TMP/eps"; RMV_PS_BIN="$TMP/eps" RMV_STATE_DIR="$STATE" bun -e 'const { claudeElsewhere } = await import(process.argv[1]); console.log(String(await claudeElsewhere(process.argv[2])))' "$(dirname "$SERVER")/peer-orca-term.ts" "$AS"; }
+mkdir -p "$TMP/same"; ln -s "$AS" "$TMP/same/sessions"
+check "別の置き場の Claude: 居る・同じ置き場だけ・ps が失敗 (分からない)" "$(elsewhere 'echo "claude --model x CLAUDE_CONFIG_DIR=/other/place"') $(elsewhere "echo '/usr/local/bin/claude CLAUDE_CONFIG_DIR=$TMP/same'") $(elsewhere 'exit 1')" "true false null"
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+xargs kill -9 < "$HS.pids" 2>/dev/null
 [ "$FAIL" = 0 ] && rm -rf "$TMP" || { echo "log: $TMP/server.log"; tail -20 "$TMP/server.log"; }
 [ "$FAIL" = 0 ]

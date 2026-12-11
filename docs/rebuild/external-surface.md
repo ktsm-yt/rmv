@@ -33,7 +33,7 @@
 | 起動し直しの間 | 終了を決めた後の POST は 503 `restarting` | server.ts `leaving`・`countPosts` |
 | CORS | `/ext/*` だけ、許可した origin にだけ `access-control-allow-origin` を返す。他の口は付けない (Web ページから応答を読めない) | server.ts `/ext/` の受け口の中の `cors` |
 
-表の行 = fetch の中の `pathname` の比較 1 つずつ (34 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 33 種。`/side/open` と `/side/ask` は 1 つの if の中にあるが、比較 1 つずつで 2 行に数える)。30 は段 1 (item 209)、31 は item 281、32・33 は item 229、34 は v0.41.9 で足した口。出どころは、受け口の道 (server.ts の fetch の中で比べる字) と、そこから呼ぶ関数の名前。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
+表の行 = fetch の中の `pathname` の比較 1 つずつ (35 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 34 種。`/side/open` と `/side/ask` は 1 つの if の中にあるが、比較 1 つずつで 2 行に数える)。30 は段 1 (item 209)、31 は item 281、32・33 は item 229、34 は v0.41.9、35 は v0.41.11 で足した口。出どころは、受け口の道 (server.ts の fetch の中で比べる字) と、そこから呼ぶ関数の名前。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
 
 受け口の振り分けは server.ts の fetch の中だけ (core.ts・peer-*.ts・terminal.ts・screen.ts に `pathname` `req.url` は 0 件。`Bun.serve` は server.ts に 1 つ)。
 
@@ -58,7 +58,7 @@
 | 15 | `/paste` | POST | 貼った画像・動画・PDF を state/paste/ に置き、`{path}` を返す | 画面 | Origin、型 7 種、120 MB まで | あり | server.ts `/paste`・`paste` |
 | 16 | `/open` | POST | Mac でファイルを開く / Finder に出す (`{p, reveal}`) | 画面 | Origin、置き場 (`FILE_ROOTS`)、実行されうる物はエディタで開く | あり | server.ts `/open`・`open` |
 | 17 | `/new` | POST | herdr の pane で新しい Claude を起こす (`{cwd, near}`) | 画面 (＋) | Origin、cwd は worktree 一覧にある物だけ | あり | server.ts `/new`・`newSession` |
-| 18 | `/side` | 指定なし | `?name=` の親の枝の一覧・上限・`all` (上限に数えている枝の一覧、全部の会話)・`herdr` (親が herdr の会話で、herdr が動いている)・`rex` (親が Rex の会話)。親が居ない時はどちらも false。枝の `hand` は、Hand off Main の文が読まれるのを待つ間だけ true | 画面 | `name` は `NAME` | あり | server.ts `/side`・`sideGet` |
+| 18 | `/side` | 指定なし | `?name=` の親の枝の一覧・上限・`all` (上限に数えている枝の一覧、全部の会話)・`herdr` (親が herdr の会話で、herdr が動いている)・`rex` (親が Rex の会話)。親が居ない時はどちらも false。枝の `hand` は、Hand off Main の文が読まれるのを待つ間だけ true。枝の `to` は Hand off Main の送り先の行 (ふだんは `reply`、その行が記録から落ちていれば元の会話の一番新しい返事) | 画面 | `name` は `NAME` | あり | server.ts `/side`・`sideGet` |
 | 19 | `/side/open` | POST | 枝を 1 本起こす | 画面 | Origin | あり | server.ts `/side/open`・`sideAsk` |
 | 20 | `/side/send` | POST | 枝の pane へ送る。体は `{parent, n, made?, text}` で、made が枝と違えば 409 | 画面 | Origin | あり | server.ts `/side/send`・`sideSend` |
 | 21 | `/side/close` | POST | 枝を止める | 画面 | Origin | あり | server.ts `/side/close`・`sideClose` |
@@ -75,6 +75,7 @@
 | 32 | `/side/ask` | POST | 返事 1 つについてサイドに聞く (`{name, text?}`)。その返事の枝 (起動中・動いている) があればその枝、無ければ 1 本起こす。`text` があれば、枝が入力待ちで queue が空ならすぐ打ち、そうでなければ queue に積んで後で送る (応答の `queued`)。Rex の枝へは、入力待ちでもいつも queue に積み、入力待ちで欄が読めるのを確かめてから送る (`/side/send` も同じ)。`/side/open` と同じ関数で、server は 2 つの path を区別しない。違いは画面の呼び方: ＋ は `text` なしで `/side/open`、赤ペンのカードの 💬 は `/side/ask` (ひとことが空なら `text` なし)。開けない・上限・止まった枝は 409 (上限の時だけヘッダ `x-rmv-side-limit` に上限の数)、打てなかった時は 502 | 画面 (赤ペンのカードの 💬) | Origin、`name` は `NAME`、`text` は 1〜100000 字 | あり (test/side-tabs-server.test.sh・test/side-watch.test.sh) | server.ts `/side/ask`・`sideAsk`・`sideDeliver`, ui/redpen.js `askSide` |
 | 33 | `/side/queue` | POST | 枝の queue に残った文 1 つをどうするか決める (`{parent, n, id, act}`)。`act` が `retry` = 待ちに戻してもう一度送る / `drop` = 送らずに捨てる。枝か文が記録に無ければ 409、ほかの `act` は 400 | 画面 (届いたか分からない文の『もう一度送る』『捨てる』) | Origin | `retry` はあり (test/side-tabs-server.test.sh)。`drop` はなし | server.ts `/side/queue`・`sideQueueAct`, ui/redpen.js `data-qa` |
 | 34 | `/side/keep` | POST | 待ちのサイドチャットを自動で閉じるのを取りやめる (`{parent, n, made}`)。`side.json` の `hand` に取りやめた時刻を書くだけで、`hand` が無ければ何もしない。枝が記録に無い・made が枝と違う時は 409 | 画面 (待ちのサイドチャットに書き始めた時・中に焦点が入った時・Hand off Main を送る間に書き足した時) | Origin | あり (test/side-tabs.test.sh) | server.ts `/side/keep`・`sideKeep`, ui/redpen.js `sideKeep` |
+| 35 | `/side/used` | POST | サイドチャットを自動で止めるまでの時間を数え直す (`{parent, n, made}`)。`side.json` の `used` に今の時刻を書くだけ。枝が記録に無い・made が枝と違う時は 409 | 画面 (サイドチャットタブを押した時・サイドチャットの中を押した時・字を打った時。1 本につき 1 分に 1 回まで) | Origin | あり (test/side-tabs-server.test.sh) | server.ts `/side/used`・`sideUsed`, ui/redpen.js `sideUsed` |
 
 `/history` の 1 行の項目。動いている rmv の応答 (1 回の見本、311 行、Codex の行と知らせの行は 0 件) に出た物: `name codex bot prompt ts cwd label repo head end topic askFrom next sid side terminal live session perm agent title status lastOutputAt bg asking can peer delivery`。コードで足される物: Codex の pane の行の `codexPane` `replyTurn` (server.ts `history` の中の `livePanes`)、窓口役の仮の行の `mainbotSlot` (peer-orca-bot.ts `mainBotSlots`)、知らせの行の `notice: {kind, number, seen, session}` (`x-rmv-notices` 付きの時だけ、peer-orca-bot.ts `noticeRows`)。行の名前の形は 6 種 (返事の .md・`asking-…`・`codex-pane-…`・`botperm-<session>.md` (Bot の許可待ち、server.ts `history` の中の `botAlerts`)・`mainbot-…`・`botitem-…`)。dev-notes は『`codex` `codexPane` `bot` `terminal` の欄は消さない (古い画面や他の道具が読む)』と書いている。
 
@@ -98,8 +99,9 @@
 | `ctx/<sid>.json` | `{size}` (Claude Code の context の窓の大きさ) | statusline (rmv の中に書き手は無い) | `/now` | | server.ts `now` の中の `/ctx/` を読む所 |
 | `paste/<ms>-<8 桁>.<ext>` | 貼った画像・動画・PDF | `/paste` | `/send` (`images`)・`/media` | | server.ts `paste`・`send` の中の `PASTED` |
 | `paste/<sid>.txt` | 貼った物のパス (1 行 1 つ、増えるだけ) | `/send` | `/media` | | server.ts `send` の中の `clips`、`media` の中の `MEDIA` |
-| `side.json` | `{"<親の sid>": [枝 {n, pane, socket, tab, term, sid, state, made, why, lost, alive, reply, replyTs, queue, rex, hand}]}`。`hand` は Hand off Main で送った枝だけに在る `{at: {<記録のファイル>: 長さ}, want: [{h: 文の値, t: 打つ前の時刻, ok: 打ち終えた}], off: 取りやめた時刻, own: [その後に queue から打った文の値]}`。`rex` は Rex の枝だけに在る `{server, session, block}` で、その時 `pane`・`tab` は空 | `/side/*`・起動時の照らし合わせ | `/side` `/history` `/sessions` | | server.ts `SIDE`・`readSide`・`writeSide` |
+| `side.json` | `{"<親の sid>": [枝 {n, pane, socket, tab, term, sid, state, made, why, lost, alive, reply, replyTs, queue, rex, hand, used, up, ownSid, auto}]}`。`hand` は Hand off Main で送った枝だけに在る `{at: {<記録のファイル>: 長さ}, want: [{h: 文の値, t: 打つ前の時刻, ok: 打ち終えた}], off: 取りやめた時刻, own: [その後に queue から打った文の値]}`。`rex` は Rex の枝だけに在る `{server, session, block}` で、その時 `pane`・`tab` は空。`used` は最後に rmv で触った時刻、`up` は元の会話を最後に見た pid、`ownSid` は起こして 30 秒以内に見えた会話 ID (無い枝は自動では止めない)、`auto` は自動で止めている途中か場所を閉じ残した枝だけに在る `{why, pid}` | `/side/*`・起動時の照らし合わせ | `/side` `/history` `/sessions` | | server.ts `SIDE`・`readSide`・`writeSide` |
 | `side-sids.txt` | 枝の sid を 1 行 1 つ。Rex の枝は `block:<UUID>` の行も足す (増えるだけ) | server | 一覧から枝を除く | | server.ts `SIDE_SIDS`・`addSideMarks`・`learnSid`・`sideMarks` |
+| `side-kept/<ownSid>.json` | `{msgs: [{name, ts, prompt, body}], replyHead}`。自動で止めたサイドチャットのやりとりの新しい 10 件の写し。サイドチャットタブを消した時に消し、どの枝の物でもない物は起動時に消す | server (自動で止める直前) | `/side` (止まった枝だけ。`history/` の方が新しければ使わない) | `history/` を読む | server.ts `SIDE_KEPT`・`keepTalk`・`sideGet`・`sweepKept` |
 | `orca-workers.json` | 作業役の端末 handle の配列 (増えるだけ) | server | Agent 側に回す判定 | | peer-orca-term.ts `WORKERS`・`savedWorkers` |
 | `notice-seen.json` | `{since, seen: {uid: 鍵}}` | `/notice/seen` | 知らせの行 | | peer-orca-bot.ts `NOTICE_SEEN`・`saveSeen` |
 | `bot-replied.json` | `{<bot id>: <返事の name>}` (窓口役の Bot ごとに、rmv から返した時のその Bot の一番新しい返事) | `/send` (窓口役の Bot の返事の行へ送って ok の時) | `/history` の `owed` (送り先の一覧の紫の行の 💡) | 空として扱う (読めない時は console に 1 行) | server.ts `BOT_REPLIED`・`markReplied`、`history` の中の `owed`、`send` の中の `markReplied` |
@@ -151,7 +153,7 @@ README.md と docs/config.md に書いてある物だけ。
 | 知らせ | 頼んだ会話は、item を作った Bot の会話に最初に届いた依頼の最後の 1 行 `頼んだ会話: <会話の ID>` で決まる | config.md『Bot の判断待ちと完了を出す』 |
 | Codex | `RMV_CODEX_PANE_BACKENDS` の JSON の形 (`/history` のファイル名 → `{url, tokenEnv}`)、`RMV_CODEX_PANE_REPLIES` (ファイル名 → rollout のパス) | config.md『Codex の返事を…』 |
 
-文書に無く、コードにだけある環境変数: `RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_GHOSTEX_STATUS_DIR` `RMV_MONO_FONT` `RMV_LIVE_TTL_MS` `RMV_ORCA_WAIT_MS` `RMV_NOTICE_TTL_MS` `RMV_WT_TTL_MS` `RMV_ENTER_WAIT_MS` `RMV_ORCA_BIN` `RMV_ORCA_BOTS_DIR` `RMV_PS_BIN` `RMV_OPEN_BIN` `RMV_OSASCRIPT_BIN` `RMV_PBCOPY_BIN` `RMV_PBPASTE_BIN` `RMV_THUMB_SIPS` (試験の差し替え口)、`RMV_MAX_FOOTPRINT_MB` `RMV_RESTART_ON_CHANGE` (launchd の起動スクリプトが既定を入れる)、旧名 `RMX_*` の写し (core.ts の頭の `RMX_` を読み替える所)。
+文書に無く、コードにだけある環境変数: `RMV_STATE_DIR` `RMV_PROJECTS_DIR` `RMV_SESSIONS_DIR` `RMV_GHOSTEX_STATUS_DIR` `RMV_MONO_FONT` `RMV_LIVE_TTL_MS` `RMV_ORCA_WAIT_MS` `RMV_NOTICE_TTL_MS` `RMV_WT_TTL_MS` `RMV_ENTER_WAIT_MS` `RMV_SIDE_IDLE_MS` `RMV_SIDE_LOOK_MS` `RMV_ORCA_BIN` `RMV_ORCA_BOTS_DIR` `RMV_PS_BIN` `RMV_OPEN_BIN` `RMV_OSASCRIPT_BIN` `RMV_PBCOPY_BIN` `RMV_PBPASTE_BIN` `RMV_THUMB_SIPS` (試験の差し替え口)、`RMV_MAX_FOOTPRINT_MB` `RMV_RESTART_ON_CHANGE` (launchd の起動スクリプトが既定を入れる)、旧名 `RMX_*` の写し (core.ts の頭の `RMX_` を読み替える所)。
 
 `settings.local.example.json` について:
 - README.md・docs/config.md には名前が無い (`rg 'settings\.local\.example|example\.json' README.md docs/` の当たりは docs/dev-notes.md:15 の 1 件だけ)。

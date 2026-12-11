@@ -1,4 +1,5 @@
 import { MAC, STATE, type Term } from "./core.ts";
+import { readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { ORCA } from "./terminal.ts";
 import { herdrCwds, herdrOrder } from "./peer-herdr.ts";
@@ -159,6 +160,38 @@ export async function resolveTerminal(meta: { terminal: string; cwd?: unknown },
 // Claude Code の pid ごとの記録の置き場。その Claude の CLAUDE_CONFIG_DIR に従う。RMV_SESSIONS_DIR はテストの上書き口 (hooks/stop-to-fragment.py と同じ)
 export function ccSessionsDir(env: string): string {
   return process.env.RMV_SESSIONS_DIR || `${envOf(env, "CLAUDE_CONFIG_DIR") || process.env.CLAUDE_CONFIG_DIR || `${homedir()}/.claude`}/sessions`;
+}
+// まだ動いているか。分からない時 (ほかの人の process など) は動いている側に倒す
+export const pidAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code !== "ESRCH"; } };
+// サイドチャットの元の会話 (sid) が居るか。Claude Code の pid ごとの記録だけで決める (herdr・Rex の一覧や rmv の記録は、聞けない・切り詰めた時に『居ない』と見えるので使わない)。up = 前に元の会話を見た pid。
+// gone = 動いている記録が全部読めて、どれにも sid が無く、前に見た pid が終わったか別の会話に替わった。1 つでも欠ければ unknown (= 止めない)
+export async function parentSeen(dir: string, sid: string, up?: number): Promise<{ s: "here"; pid: number } | { s: "gone" | "unknown" }> {
+  const names = await readdir(dir).catch(() => null);
+  if (!names) return { s: "unknown" };
+  let mine: { parkedJobId?: unknown } | null = null, broken = false, here = 0;
+  for (const n of names) {
+    const pid = Number(/^(\d+)\.json$/.exec(n)?.[1]);
+    if (!pid || !pidAlive(pid)) continue; // 消え残った記録は数えない
+    const r = await Bun.file(`${dir}/${n}`).json().catch(() => null);
+    if (typeof r?.sessionId !== "string") { broken = true; continue; }
+    if (r.sessionId === sid && (!here || pid === up)) here = pid;
+    if (pid === up) mine = r;
+  }
+  if (here) return { s: "here", pid: here };
+  if (broken || !up) return { s: "unknown" };
+  if (!pidAlive(up)) return { s: "gone" };
+  return { s: mine && !mine.parkedJobId ? "gone" : "unknown" }; // Claude は動いているが記録が無い・会話を裏へ回しただけ、は unknown
+}
+// 別の置き場 (CLAUDE_CONFIG_DIR) で動く Claude が 1 つでもあるか (null = ps が読めない)。そこで元の会話を開き直していても dir には見えないので、true・null の時は『元の会話が居ない』と決めない
+export async function claudeElsewhere(dir: string): Promise<boolean | null> {
+  try {
+    const p = Bun.spawn([PS, PS_ENV, "-axo", "command="], { stdout: "pipe", stderr: "ignore" });
+    const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
+    if (code !== 0) return null;
+    const real = (d: string) => realpath(d).catch(() => d), mine = await real(dir); // ~/.claude が symlink の事があるので実体で比べる
+    for (const l of out.split("\n")) if (/^(\S*\/)?claude(\s|$)/.test(l.trimStart()) && (await real(`${envOf(l, "CLAUDE_CONFIG_DIR") ?? `${homedir()}/.claude`}/sessions`)) !== mine) return true;
+    return false;
+  } catch { return null; }
 }
 
 // Orca の作業役の許可を rmv から通す (item 281)。Bot許可ボタンは Orca の知らせ (Run の受け箱の escalation) から作り、hook の記録 (state/perm) からは ID を取らない。
