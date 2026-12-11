@@ -1149,7 +1149,7 @@ with sync_playwright() as p:
     ok = until(pg, f"{TABS} === 'メイン*|💬 10:02×|＋'"); seen = pg.evaluate("__tabs")
     check("進んだ数: 別の会話へ移ると、前の会話の数は残らない", ok and not any("10:02" in x and "~" in x for x in seen), (pg.evaluate(TABS), seen))
     # ---- Hand off Main で送った文が元の会話に読まれたら、そのサイドチャットを閉じる (R-203)。読まれた行は偽の記録 ($TMP/projects) に足す。文は偽の herdr が受けた物をそのまま使う。2 秒おきの見回りも動かす ----
-    pg.context.close(); hs, proj = sys.argv[3:5]; os.makedirs(f"{proj}/-tmp-w")
+    pg.context.close(); hs, proj = sys.argv[3:5]; os.makedirs(f"{proj}/-tmp-w"); open(hs + ".read", "w").close()  # 自動で閉じるのは、サイドの入力欄が空と読めた時だけ
     pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page(); sends = []
     pg.on("request", lambda r: r.url.endswith("/send") and r.method == "POST" and sends.append(r.post_data_json["text"]))
     panes = lambda: json.load(open(hs))["panes"]
@@ -1197,6 +1197,16 @@ with sync_playwright() as p:
     was = cmd(); pg.locator("#stabs button[data-n='0']").click(); draft(); pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300); seen = pg.evaluate(TABS)
     read(2, next(x for x in panes()["w3:p1"]["sent"] if "まとめ" in x)); ok = until(pg, f"{TABS} === 'メイン1*|＋'", 9000) and ok; now = cmd()
     check("自動で閉じる: 待ちのサイドチャットを見ているだけなら、読まれると閉じてメインへ戻り、⌘+Enter の行き先は閉じる前と同じ", ok and "待ち×*" in seen and len(was) == 1 and was == now and "元の会話の下書き" in was[0], (ok, seen, was, now))
+    # 送る間 (画面は /send の返事待ち) に書き足して別の会話へ移った時
+    pg.locator("#stabs .add").click(); ok = until(pg, "sideData.branches[0]?.state === 'live'", 9000); held = []
+    pg.route("**/send", lambda r: held.append((r, r.fetch()))); ta = pg.locator("#spanel .si textarea"); ta.fill("まとめ 2"); pg.locator("#spanel .sho button").click()
+    for _ in range(50):
+        if held: break
+        pg.wait_for_timeout(100)
+    ta.fill("まとめ 2 と書き足し"); conv(3); held[0][0].fulfill(response=held[0][1]); pg.wait_for_timeout(500)
+    read(2, next(x for x in panes()["w3:p1"]["sent"] if "まとめ 2" in x)); pg.wait_for_timeout(5000)
+    away = pg.evaluate("document.querySelector('#reply').innerText.includes('会話 3 の')"); conv(2); until(pg, f"{TABS}.includes('💬')"); got = pg.evaluate(TABS); pg.locator("#stabs button[data-n='1']").click(); text = ta.input_value()
+    check("自動で閉じる: 送る間にサイド入力欄へ書き足して別の会話へ移っても、読まれた後もタブと字が残る", ok and away and "💬" in got and "待ち" not in got and text == "まとめ 2 と書き足し", (ok, away, got, text))
     b.close()
 sys.exit(1 if fail else 0)
 PYEOF

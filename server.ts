@@ -1185,8 +1185,8 @@ const SIDE_CMD = CONFIG.sideCommand ?? "claude --resume {session} --fork-session
 type Queued = { id: string; text: string; state: "wait" | "sending"; why?: string; typed?: true }; // typed = 本文は打てて Enter だけ落ちた (欄に本文が残っている)
 type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true; alive?: true; reply?: string; replyTs?: string; queue?: Queued[]; rex?: RexBranch; hand?: Hand };
 // Hand off Main で送った文の控え。元の会話に読まれたら、そのサイドチャットを自動で閉じる (waitHand)。
-// at = 元の会話の記録のファイル → 最初に控えた時の長さ / want = 送った文 1 つずつ (h: handHash、t: 打つより前の時刻、ok: 打ち終えた) / off = 最後に取りやめた時刻
-type Hand = { at: Record<string, number>; want: { h: string; t: string; ok?: true }[]; off?: string };
+// at = 元の会話の記録のファイル → 最初に控えた時の長さ / want = 送った文 1 つずつ (h: handHash、t: 打つより前の時刻、ok: 打ち終えた) / off = 最後に取りやめた時刻 / own = 一番新しい want の後に、rmv が queue からサイドチャットへ打った文の handHash
+type Hand = { at: Record<string, number>; want: { h: string; t: string; ok?: true }[]; off?: string; own?: string[] };
 type HandKey = { parent: string; n: number; made: string; h: string; t: string };
 // Rex のサイドチャットの場所。session・block が null = 起こしている途中か、作る命令の返事が無かった (rexSideFind が名札で探す)
 type RexBranch = { server: string | null; session: string | null; block: string | null };
@@ -1331,6 +1331,7 @@ async function flushQueue(b: Branch, s: Side) {
     if ("draft" in p && (p.sid !== b.sid || p.draft === null)) return; // Rex: 別の会話に替わった・入力欄が読めない (ダイアログが出ている)
     if (p.s !== "claude" || !("idle" in p) || !p.idle) return; // 入力待ちでない (許可・質問のダイアログ・作業中): 次の照らし合わせで
     Object.assign(q, { state: "sending", why: undefined });
+    if (b.hand) (b.hand.own ??= []).push(handHash(q.text)); // 列の文は取りやめにしない (handTyped が人の文と見分ける)
     await writeSide(s);
     const t = { pane: rex ? null : b.pane, sock: b.socket, handle: null, rex };
     // 前に本文を打てて Enter だけ落ちた文 (typed) をもう一度送る時は、欄を読んで決める:
@@ -1406,6 +1407,7 @@ async function handMark(side: Record<string, unknown>, sid: unknown, text: strin
       b.hand = { at, want: [] };
     }
     b.hand.want.push(w);
+    delete b.hand.own;
     return { parent, n, made, ...w };
   }).catch(() => null);
 }
@@ -1424,17 +1426,45 @@ async function handOff(b: Branch, s: Side) {
   b.hand.off = new Date().toISOString();
   await writeSide(s);
 }
+// 文だけの中身なら文、ほかの物 (画像・道具の結果) が混じれば null
+const rowText = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) && c.every((x) => x?.type === "text") ? c.map((x) => x.text).join("") : null);
+// 最後の Hand off Main より後に、人がサイドチャットの端末で直に文を送ったか (閉じる直前に見る)。見るのはサイドチャット自身の記録: 待ちに入った行 (enqueue) と、読まれた行 (user・queued_command)。
+// 除くのは、自動の知らせ・圧縮の要約・道具の結果と、rmv が queue から打った文 (own) と、Hand off Main より前に待ちに入っていて後で読まれた文 (pend)。見分けられない行は人の文に数える (= 閉じない)。記録が無ければまだ誰も送っていない
+// null = まだ分からない: 行は UserPromptSubmit の hook が全部終わってから載るので、hook の控え (state/prompt) があるのに行が無い間は決めない
+async function handTyped(b: Branch): Promise<boolean | null> {
+  if (!b.sid || !b.hand) return false;
+  const last = Math.max(...b.hand.want.map((w) => Date.parse(w.t))), own = [...(b.hand.own ?? [])], pend: string[] = [], rows: { h: string; t: number }[] = [];
+  const take = (xs: string[], h: string) => { const i = xs.indexOf(h); return i >= 0 && !!xs.splice(i, 1); };
+  for await (const f of new Bun.Glob(`*/${b.sid}.jsonl`).scan({ cwd: PROJECTS })) for (const l of (await Bun.file(`${PROJECTS}/${f}`).text()).split("\n")) {
+    let r;
+    try { r = JSON.parse(l); } catch { continue; }
+    const a = r?.attachment, wait = r?.type === "queue-operation", kind = (r?.origin ?? a?.origin)?.kind;
+    if (wait && r.operation === "popAll") pend.length = 0; // 待ちの文を端末の欄へ戻した
+    const c = wait && r.operation === "enqueue" ? r.content ?? null : r?.type === "user" ? r.message?.content : r?.type === "attachment" && a?.type === "queued_command" ? a.prompt : undefined;
+    if (c === undefined || r.isMeta || r.isSidechain || r.isCompactSummary || kind === "task-notification" || (a && a.commandMode !== "prompt") || (Array.isArray(c) && c.some((x) => x?.type === "tool_result"))) continue;
+    const text = rowText(c);
+    if (kind !== "human" && /^\s*(<task-notification>|<system-reminder>|\[SYSTEM NOTIFICATION|<agent-message|This session is being continued from a previous conversation)/.test(text ?? "")) continue;
+    const h = text === null ? "" : handHash(text), t = Date.parse(r.timestamp), old = t <= last;
+    rows.push({ h, t });
+    if (wait) { if (!old && !take(own, h)) return true; pend.push(h); }
+    else if (!take(pend, h) && !old && !take(own, h)) return true;
+  }
+  for (const n of (await readdir(PROMPT).catch(() => [] as string[])).filter((n) => n.endsWith(".json"))) {
+    const p = await Bun.file(`${PROMPT}/${n}`).json().catch(() => null);
+    if (p?.session_id === b.sid && p.prompt && !rows.some((r) => r.h === handHash(p.prompt) && r.t >= Date.parse(p.ts) - 2000)) return null; // 2 秒 = 控えの時刻は秒までで、hook が遅れて書く分
+  }
+  return false;
+}
 // 記録の at より後ろから、人の文として読まれた行だけを { 文の値, 時刻 } に。書きかけの最後の行・時刻の無い行は使わない。
 // 同じ時刻・同じ文の行は 1 つに数える (会話を圧縮すると、前の行が古い時刻のまま後ろに写る)
 async function handRows(file: string, at: number) {
   const rows = new Map<string, { h: string; t: number }>();
-  const textOf = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) && c.every((x) => x?.type === "text") ? c.map((x) => x.text).join("") : null);
   for (const l of (await Bun.file(`${PROJECTS}/${file}`).slice(at).text()).split("\n")) {
     let r;
     try { r = JSON.parse(l); } catch { continue; }
     const t = Date.parse(r?.timestamp), a = r?.attachment;
     if (!t || r.isSidechain || r.isMeta) continue;
-    const text = r.type === "user" ? textOf(r.message?.content) : r.type === "attachment" && a?.type === "queued_command" && a.commandMode === "prompt" ? textOf(a.prompt) : null;
+    const text = r.type === "user" ? rowText(r.message?.content) : r.type === "attachment" && a?.type === "queued_command" && a.commandMode === "prompt" ? rowText(a.prompt) : null;
     if (text !== null) { const h = handHash(text); rows.set(`${t} ${h}`, { h, t }); }
   }
   return [...rows.values()];
@@ -1452,11 +1482,12 @@ async function handRead(hand: Hand) {
 }
 // 待ちのサイドチャットを 2 秒ごとに見て、読まれたら × と同じ closeBranch で閉じる。1 本に 1 つ。サイドチャットが消えるか待ちでなくなれば終わる (終わりは withSide の中で決める: その間に次の Hand off Main が来ても起こし損ねない)
 // ponytail: 記録が伸びるたびに、控えた所から後ろを全部読み直す。上限 = 待つ間に元の会話の記録が伸びた分。重くなったら読んだ所までを覚える
-const handWatch = new Set<string>();
+const handWatch = new Map<string, number>(); // 見張っているサイドチャット → 最後に打ち終えた時刻
 function waitHand(k: { parent: string; n: number; made: string }) {
   const id = `${k.parent}:${k.n}:${k.made}`;
-  if (handWatch.has(id)) return;
-  handWatch.add(id);
+  const on = handWatch.has(id);
+  handWatch.set(id, Date.now());
+  if (on) return;
   (async () => {
     let seen = "", read = ""; // seen = 前に読んだ時の控えとファイルの長さ / read = 読まれたと分かった控え (閉じ損ねても、記録が伸びるのを待たずにやり直す)
     for (;; await Bun.sleep(2000)) try {
@@ -1467,7 +1498,7 @@ function waitHand(k: { parent: string; n: number; made: string }) {
       }
       const hand = JSON.stringify(b.hand), now = hand + Object.keys(b.hand!.at).map((f) => Bun.file(`${PROJECTS}/${f}`).size);
       if (read !== hand && seen !== now) { seen = now; if (await handRead(b.hand!)) read = hand; }
-      if (read !== hand) continue;
+      if (read !== hand || Date.now() < handWatch.get(id)! + 1900) continue; // 打ち終えてから約 2 秒は閉じない (送る間に書き足した時の /side/keep が、画面から届くのを待つ)
       await warmRex((b, parent) => parent === k.parent && b.n === k.n);
       await withSide(async (s) => {
         const b = sideAt(s, k);
@@ -1649,6 +1680,12 @@ async function closeBranch(b: Branch, s: Side, parent: string, auto = false): Pr
   if (typeof now === "object" && !now.mine && !b.rex) return drop();
   if (now === "unknown") return new Response(`${b.rex ? "Rex" : "herdr"} に聞けない`, { status: 502 });
   if (auto && typeof now === "object" && now.mine) return new Response(now.gone, { status: 409 }); // 人がその端末で別の会話を開いている: 押していないのに止めない
+  if (auto) {
+    if (now === "claude" && (await inputText({ pane: b.rex ? null : b.pane, sock: b.socket, handle: null, rex: rexRef(b) })) !== "") return new Response("サイドの入力欄に書きかけがあるか、読めない", { status: 409 });
+    const typed = await handTyped(b); // 欄の後に見る (欄の書きかけを送ると、欄から記録へ移る)
+    if (typed) await handOff(b, s);
+    if (typed !== false) return new Response("サイドの端末で新しい文が送られたか、まだ分からない", { status: 409 });
+  }
   b.state = "stopping";
   await writeSide(s);
   try { await stopBranch(b, exit && now === "claude"); return drop(); }

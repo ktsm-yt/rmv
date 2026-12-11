@@ -568,6 +568,8 @@ async function sideHandoff(word = false) {
       sideDropSent(bk, snap);
       if ((sideDrafts.get(key) ?? "") === raw) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; } // 打った語も消す。送っている間に足した字は残す
       why.textContent = "";
+      // 送る間に足した物が残っていれば、自動で閉じるのを取りやめる。sideKeep は今見ている会話しか見ないので、別の会話へ移っていてもここで知らせる
+      if ((sideDrafts.get(key) ?? "").trim() || sideQuotes.get(key) || sidePins.get(bk)?.length) sidePost("/side/keep", { parent, n, made: b.made }).catch(() => {});
       if (sideData?.parent === parent && sideCur()?.made === b.made) sideTab = 0; // 押したサイドチャットを見ている時だけ元の会話へ (サイドチャットは、元の会話に読まれてから server が閉じる)
     } else why.textContent = (await r.text()) || String(r.status); // 送れなかった引用行・青行メモと文は残す
   } catch (e) { why.textContent = `送れなかった: ${e.message ?? e}`; }

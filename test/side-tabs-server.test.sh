@@ -563,6 +563,7 @@ T1='【サイドから】(10:00 の返事のサイド)
   字下げの "二行目" と `code`'
 T2='【サイドから】(10:00 の返事のサイド)
 2 回目の文'
+touch "$HS.read" # 自動で閉じるのは、サイドの入力欄が空と読めた時だけ
 for i in 1 2 3 4 5; do hopen $i; done
 row 2 user "$T1" 3600 # 控えるより前からある同じ文 (時刻だけは後)
 check "Hand off Main: 送った後は待ちになって残り、文は元の会話にそのまま届く" "$(for i in 1 2 3 4 5; do hand $i "$T1"; echo; done | xargs) $(left 1 2 3 4 5) $(hj 1 '[w["ok"] for w in b["hand"]["want"]]') $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["panes"]["wH:p101"]["sent"] == [sys.argv[2]])' "$HS" "$T1")" "200 200 200 200 200 1 1 1 1 1 [True] True"
@@ -629,6 +630,24 @@ until_ 40 "hj 3 'b[\"state\"]'" stopping
 sleep 2.5; C="$(left 3)"; hsedit 's.pop("closefail")'
 check "2 行目が載ったら閉じる。閉じ損ねても、記録に何も足さず画面も開かずにやり直す" "$C $(gone 3)" "1 0"
 hclose 4
+
+# サイドチャットの端末で直に触った時。1 = 直に送った文 (行が載るのは UserPromptSubmit の hook が終わってから) / 3 = 端末の書きかけ / 4 = 人の新しい文ではない行 (Hand off Main より前に待ちに入っていた文・rmv が queue から打った文・自動の知らせ)
+ssid() { printf 'c1000000-0000-4000-8000-%012d' "$1"; }
+srec() { rec "side$1" "$(ssid "$1")" "$(hj "$1" 'b["pane"]')" "$(hj "$1" 'b["tab"]')" prompt; } # サイドチャットの hook が依頼の控えを置いた
+srow() { row "$1" "$2" "$3" 0 -tmp-proj "$(ssid "$1")"; } # サイドチャット自身の記録に 1 行足す
+for i in 1 3 4; do hopen $i; done
+srec 4; srow 4 user "依頼 side4"; status 4 working; post /side/ask '{"name":"20261211-100004-h4.md","text":"先に聞いた文"}' > /dev/null; srow 4 enqueue "端末で先に打った文"
+for i in 1 3 4; do hand $i "$T1" > /dev/null; done
+status 1 working; srec 1; SP3="$(hj 3 'b["pane"]')"; hsedit 's["panes"][a[0]]["buf"]="端末の書きかけ"' "$SP3"
+srow 4 user "端末で先に打った文"; srow 4 user "<task-notification>終わった</task-notification>"; status 4 idle; until_ 50 "hj 4 'len(b.get(\"queue\") or [])'" 0; srow 4 user "先に聞いた文"
+for i in 1 3 4; do row $i user "$T1"; done
+sleep 5
+C="$(left 1) $(hj 1 '"off" in b["hand"]')"; srow 1 user "依頼 side1"; status 1 idle; until_ 30 "hj 1 '\"off\" in b[\"hand\"]'" True; sleep 3
+check "例 4: 端末で直に送った文があると、行が載る前は待ち、載ったら取りやめて残る" "$C $(left 1) $(hj 1 '"off" in b["hand"]')" "1 False 1 True"
+C="$(left 3) $(hj 3 '"off" in b["hand"]') $(grep -c "send-text $SP3 /exit" "$HLOG")"; hsedit 's["panes"][a[0]].pop("buf")' "$SP3"
+check "端末の入力欄に書きかけがある間は /exit を打たず待ちのまま残り、欄が空になると閉じる" "$C $(gone 3)" "1 False 0 0"
+check "Hand off Main より前に待ちに入っていた文・queue から送った文・自動の知らせの行がサイドチャットの記録に載っても閉じる" "$(gone 4)" 0
+hclose 1
 
 # Rex の元の会話も同じ判定で閉じる
 rsedit 's["boot"]="idle"'
