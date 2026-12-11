@@ -104,8 +104,10 @@ jobs:
               left=$((T0 + 19 * 60 - $(date +%s)))
               if [ -e "$CUT" ] || [ $left -le 0 ]; then unseen+=("$t"); continue; fi
               echo "::group::夜だけ $t (残り ${left} 秒)"
-              if limited "$left" bash "$t"; then echo "ok: $t"
-              elif [ -e "$CUT" ]; then unseen+=("$t"); else failed+=("$t"); fi
+              # 出力はファイルに受ける。打ち切るまでに FAIL の行が出ていれば、見ていない物でなく落ちた試験に数える
+              rc=0; limited "$left" env PYTHONUNBUFFERED=1 bash "$t" > "$CUT.log" 2>&1 || rc=$?; cat "$CUT.log"
+              if [ $rc -eq 0 ]; then echo "ok: $t"
+              elif [ -e "$CUT" ] && ! grep -q '^FAIL' "$CUT.log"; then unseen+=("$t"); else failed+=("$t"); fi
               echo "::endgroup::"
             done
             [ ${#added[@]} -eq 0 ] || echo "変えた夜だけの試験 ${#added[@]} 本: 回った $((${#added[@]} - ${#unseen[@]})) 本 / 見ていない ${#unseen[@]} 本"
