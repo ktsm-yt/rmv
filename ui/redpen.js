@@ -180,8 +180,8 @@ const pinNode = (p, k) => {
   field.rows = 1; field.placeholder = "ひとこと"; field.value = p.comment;
   x.dataset.x = k; x.title = "外す"; x.textContent = "×";
   a.className = "pa"; a.dataset.pa = k; a.title = "写真・動画・PDF を添付 (欄に貼り付け・ドロップでも)"; a.textContent = "📎";
-  // サイドボタン = この行についてサイドチャットで聞く (ひとことがあればすぐ送る、空ならサイド入力欄に引用を入れる)。出すかは renderSide (askable) が決める。狭い幅・スマホは字を隠して 💬 だけ (CSS)
-  ps.className = "ps"; ps.dataset.ps = k; ps.title = "この行についてサイドで聞く (本筋には送らない。カードは残る)"; ps.innerHTML = '💬<span class="lbl">サイド</span>'; ps.hidden = true;
+  // サイドボタン = この行についてサイドチャットで聞く (ひとこと・選んだ答え・写真があればすぐ送る、何も無ければサイド入力欄の上に引用行を出す)。出すかは renderSide (askable) が決める。狭い幅・スマホは字を隠して 💬 だけ (CSS)
+  ps.className = "ps"; ps.dataset.ps = k; ps.title = "この行についてサイドで聞く (本筋には送らない。送れたらカードは消える)"; ps.innerHTML = '💬<span class="lbl">サイド</span>'; ps.hidden = true;
   node.append(b, q, field, ps, a, x); pinNodes.set(p, node);
   return node;
 };
@@ -456,7 +456,7 @@ spanel.addEventListener("click", async (ev) => {
   const row = ev.target.closest(".a [data-pin]");
   if (row) sidePinRow(row);
 });
-// サイドチャットの『送信』『Hand off Main』『＋』と行メモのサイドボタン (ひとことあり) をボタンで押した後は、焦点がどの欄にも無く (↑↓ ですぐ会話を移れるように、欄へは移さない)、続けて押した ⌘+Enter が元の会話の下書きを送る。
+// サイドチャットの『送信』『Hand off Main』『＋』と行メモのサイドボタン (送る中身あり) をボタンで押した後は、焦点がどの欄にも無く (↑↓ ですぐ会話を移れるように、欄へは移さない)、続けて押した ⌘+Enter が元の会話の下書きを送る。
 // そこで、ほかのキーかクリックが来るまでの間の ⌘+Enter を 1 回だけ止めて、1 行で知らせる。印は押した時に付ける (返事を待つ間と、送れなかった時も止まる)
 // at = 1 行を出す所の順。字が画面の中に見える最初の所に出す: サイドチャットの知らせの行 → サイドチャットタブの下 (元の会話を見ている間) → まとめ送信枠の『送信』の横 (ページを送ってある時)
 const sideWhy = spanel.querySelector(".sw"), akmsg = document.getElementById("akmsg");
@@ -565,30 +565,40 @@ handBtn.addEventListener("click", () => sideHandoff());
 // サイドチャットで聞く文: 1 行目 = どの返事のどこか / 2 行目 = 指した行の全文 / 3 行目 = 選んだ選択肢ボタンとひとこと / 📎 = その行メモの写真のパス (1 行 1 枚)
 const sideMessage = (p, k, d) => [`【サイドで聞く】${cur?.ts ? `${hhmm(new Date(cur.ts))} の返事の ` : ""}${p.anchor}`, `「${p.full ?? p.quote}」`, [p.pick, p.comment.trim()].filter(Boolean).join(" "),
   ...d.imgs.filter((i) => i.pin === k && i.path).map((i) => `📎 ${i.path}`)].filter(Boolean).join("\n");
-// 行メモのサイドボタン : ひとことがあればその返事のサイドチャットへすぐ送る (無ければ起こして、立ち上がったら送る)。ひとことが空なら送らず、サイド入力欄の上に引用行を出し、空のサイド入力欄に焦点を置く。
-// どちらもサイドチャットタブへ切り替える。行メモと元の会話の下書き (未送信バッジの数・『赤 N』) には触らない
+// 行メモのサイドボタン : 送る中身 (ひとこと・選んだ答え・写真) が 1 つでもあればその返事のサイドチャットへすぐ送る (無ければ起こして、立ち上がったら送る)。何も無ければ送らず、サイド入力欄の上に引用行を出し、空のサイド入力欄に焦点を置く。
+// どちらもサイドチャットタブへ切り替え、送れた・引用行に移った行メモを 1 つだけ消す (元の会話の下書きのほかの行メモ・全体メモ欄・行メモに付いていない写真には触らない)。送れなければ残す
 async function askSide(k) {
   const name = curName(), d = drafts.get(name), p = d?.pins.get(k), ak = name + "\0" + k;
   if (!p || askingPins.has(ak)) return;
-  const text = sideMessage(p, k, d), say = !!p.comment.trim();
-  if (say) sideJustSent = SIDE_TOUCHED; // ひとことが空の時はサイド入力欄へ焦点が入る
+  const text = sideMessage(p, k, d), say = keepPin(d, k);
+  const uploading = () => [...noteUploads].some((t) => t.p === p), now = () => JSON.stringify([p.pick, p.comment, d.imgs.filter((i) => i.pin === k)]);
+  const sent = uploading() ? null : now(); // null = 送った文に入っていない写真がある
+  const drop = () => { // 押した時のままの行メモだけを消す。待つ間に外した・付け直した・書き換えた・写真を足した物は残す
+    if (d.pins.get(k) !== p || uploading() || now() !== sent) return;
+    if (sendingNotes.has(name)) return; // 元の会話へ送っている途中に下書きを変えると、『送信中に編集した』扱いになり、送れたほかの行メモが残る
+    if (curName() === name && d.pins.size === 1 && document.activeElement === document.getElementById("free")) return; // 最後の 1 つが消えるとまとめ送信枠ごと隠れ、書いている全体メモ欄の焦点と変換が落ちる
+    d.pins.delete(k); trimImgs(d);
+    if (curName() === name) refresh();
+  };
+  if (say) sideJustSent = SIDE_TOUCHED; // 送らない時はサイド入力欄へ焦点が入る
   askingPins.add(ak); renderSide();
-  let r = null;
-  try { r = await sidePost("/side/ask", say ? { name, text } : { name }); } catch (e) { sideErr = `送れなかった: ${e.message ?? e}`; }
+  let r = null, j = null;
+  try { r = await sidePost("/side/ask", say ? { name, text } : { name }); if (r.ok) j = await r.json(); } catch (e) { sideErr = `送れなかった: ${e.message ?? e}`; }
+  const key = j && `${j.parent}:${j.n}`, ok = !!j && j.state !== "failed"; // failed = 受け付けたが起動できなかった: 送れていない
   askingPins.delete(ak);
-  if (curName() !== name) return; // 遅れて返った: 別の返事へ移っていたら切り替えない
+  if (j && say) sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
+  if (curName() !== name) { if (ok && say) drop(); return; } // 遅れて返った: 別の返事へ移っていたら切り替えない。引用行は出していないので、送らなかった行メモは残す
   if (r && !r.ok) await sideRefused(r, name); // 上限・起動の失敗: 理由を出し、行メモは残す
-  if (!r?.ok) {
+  if (!j) {
     if (!sideFull) return renderSide();
     await sideLoad(); // 上限の一覧は今のサイドチャットで出す
     if (sideFull?.name === curName() && !onScreen(snote)) mainEl.scrollTop = 0; // 下の行で押すと、注意書きは本文の先頭に出て見えない幅がある: 断られた時の 1 回だけ先頭へ戻す (読み直しでは動かさない)
     return;
   }
-  const j = await r.json(), key = `${j.parent}:${j.n}`;
   sideErr = ""; sideFull = null; sideTab = j.n;
-  if (say) sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
   if (!say) sideQuotes.set(key, { text: text.split("\n").slice(0, 2).join("\n"), label: `${cur?.ts ? hhmm(new Date(cur.ts)) + " の返事の " : ""}${p.anchor} 「${cut(p.full ?? p.quote, 20)}」` }); // 別の行のサイドボタンは引用行を入れ替える。サイド入力欄に書きかけた字は残す
   await sideLoad();
+  if (ok) drop();
   if (!say && sideTab === j.n && !spanel.hidden) { sta.focus(); sta.setSelectionRange(sta.value.length, sta.value.length); }
 }
 spanel.querySelector(".si button").addEventListener("click", () => sideSend(true));
@@ -648,6 +658,8 @@ function layoutMargin() {
 }
 
 let penFold = false; // スマホ: まとめ送信枠を畳んでいる
+// 外れた行メモの写真も外す (その場で詰める: 積んでいる途中の addImages が同じ配列を持っている)
+const trimImgs = (d) => { for (let i = d.imgs.length - 1; i >= 0; i--) if (d.imgs[i].pin != null && !d.pins.has(d.imgs[i].pin)) { URL.revokeObjectURL(d.imgs[i].url); d.imgs.splice(i, 1); } };
 function renderTray() {
   const d = drafts.get(curName());
   const tray = document.getElementById("tray");
@@ -663,8 +675,8 @@ function renderTray() {
   scheduleMargin();
   const free = document.getElementById("free");
   if (free.value !== (d?.free ?? "")) free.value = d?.free ?? "";
-  if (d) { // 外れた行メモの写真も外す (その場で詰める: 積んでいる途中の addImages が同じ配列を持っている)
-    for (let i = d.imgs.length - 1; i >= 0; i--) if (d.imgs[i].pin != null && !d.pins.has(d.imgs[i].pin)) { URL.revokeObjectURL(d.imgs[i].url); d.imgs.splice(i, 1); }
+  if (d) {
+    trimImgs(d);
     d.pins.forEach((p, k) => { const n = d.imgs.filter((i) => i.pin === k).length, a = pinNode(p, k).querySelector(".pa"); a.textContent = n ? `📎${n}` : "📎"; a.classList.toggle("on", n > 0); });
   }
   const fimgs = document.getElementById("fimgs");
