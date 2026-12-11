@@ -1004,7 +1004,7 @@ with sync_playwright() as p:
     pg.evaluate("document.getElementById('next').click()"); ok = until(pg, "document.querySelector('#reply').innerText.includes('会話 2 の返事') && sideFor === curName()") and ok
     json.dump({"cwd": "/tmp/w3", "session_id": "20000000-0000-4000-8000-000000000002", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": "w3:p1", "herdr_tab": "w3:t1", "prompt": "次の依頼"}, open(f"{state}/history/20261129-120000-conv2.json", "w")); open(f"{state}/history/20261129-120000-conv2.md", "w").write("1\\. 会話 2 の新しい返事\n")
     ok = until(pg, "document.querySelector('#reply').innerText.includes('会話 2 の新しい返事') && sideFor === curName()", 8000) and ok; pg.wait_for_timeout(500); k2 = pg.evaluate(KEEP)
-    check("切り替え 例 4: 同じ会話の中で返事を移っても新しい返事が届いても、選んだサイドチャットタブ・書きかけ・引用行・青行メモが残り、一瞬も消えない", ok and k0 == k1 == k2 and k0[:2] == [False, "書きかけ"] and k0[2] and k0[3] == "青メモの字" and "💬 10:02" in t0 and pg.evaluate("[__tabs.length, __gone]") == [1, 0], (ok, k0, k1, k2, pg.evaluate("[__tabs, __gone]")))
+    check("切り替え 例 4: 同じ会話の中で返事を移っても新しい返事が届いても、選んだサイドチャットタブ・書きかけ・引用行・青行メモが残り、一瞬も消えない", ok and k0 == k1 == k2 and k0[:2] == [False, "書きかけ"] and k0[2] and k0[3] == "青メモの字" and "💬 10:02" in t0 and (lambda s: s[1:] == [s[0].replace("10:02", "10:02~1")])(pg.evaluate("__tabs")) and pg.evaluate("__gone") == 0, (ok, k0, k1, k2, pg.evaluate("[__tabs, __gone]")))
     check("切り替え 例 4: 読み直しは返事 1 つに 1 回", pg.gets == ["2"] * 3, pg.gets)
     pg.context.close()
     for e in ("json", "md"): os.remove(f"{state}/history/20261129-120000-conv2.{e}")
