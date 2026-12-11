@@ -180,6 +180,7 @@
   #stabs { display: flex; gap: 4px; align-items: center; padding: 4px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.3; white-space: nowrap; overflow: hidden; }
   #stabs button { flex: none; font: inherit; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 14px; cursor: pointer; }
   #stabs button.cur { color: var(--fg); background: var(--panel); border-color: var(--line); font-weight: 600; }
+  #stabs button.hand { border: 1px dashed var(--yellow); } /* Hand off Main で送った文が元の会話に読まれるのを待っている (読まれたら閉じる) */
   #stabs .sl { display: flex; gap: 4px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } /* サイドチャットタブの箱: 入りきらない時はここだけ横に送る (メインと ＋ は両端に残る) */
   #stabs .x { margin-left: 8px; }
   #stabs .x:hover { color: var(--red); }

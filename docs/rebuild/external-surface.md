@@ -33,7 +33,7 @@
 | 起動し直しの間 | 終了を決めた後の POST は 503 `restarting` | server.ts `leaving`・`countPosts` |
 | CORS | `/ext/*` だけ、許可した origin にだけ `access-control-allow-origin` を返す。他の口は付けない (Web ページから応答を読めない) | server.ts `/ext/` の受け口の中の `cors` |
 
-表の行 = fetch の中の `pathname` の比較 1 つずつ (33 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 32 種。`/side/open` と `/side/ask` は 1 つの if の中にあるが、比較 1 つずつで 2 行に数える)。30 は段 1 (item 209)、31 は item 281、32・33 は item 229 で足した口。出どころは、受け口の道 (server.ts の fetch の中で比べる字) と、そこから呼ぶ関数の名前。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
+表の行 = fetch の中の `pathname` の比較 1 つずつ (34 行。`/ext/` の前置きと `/ext/deliver` は別の行なので path は 33 種。`/side/open` と `/side/ask` は 1 つの if の中にあるが、比較 1 つずつで 2 行に数える)。30 は段 1 (item 209)、31 は item 281、32・33 は item 229、34 は v0.41.9 で足した口。出どころは、受け口の道 (server.ts の fetch の中で比べる字) と、そこから呼ぶ関数の名前。method の『指定なし』はコードが method を見ていない口 (どの method でも同じ応答)。POST だけの口に他の method で来ると、下の口に当たらず 404。
 
 受け口の振り分けは server.ts の fetch の中だけ (core.ts・peer-*.ts・terminal.ts・screen.ts に `pathname` `req.url` は 0 件。`Bun.serve` は server.ts に 1 つ)。
 
@@ -50,7 +50,7 @@
 | 7 | `/ext/*` | OPTIONS | 事前確認に 204 (`allow-methods: POST`) | rmp の拡張機能 | Origin が `EXT_ORIGINS` | あり | server.ts `/ext/` の受け口の中の `"OPTIONS"` |
 | 8 | `/ext/deliver` | POST | 本文 `{sid, ticket}` だけ。端末へ `/rmp <ticket>` + Enter を打つ。200 `{ok, via}` (`via` = `herdr`/`orca`/`rex`)。他の `/ext/*`・他の method は 404 | rmp の拡張機能 (`{}` を送って 400 が返るかで opt-in を探る) | Origin が `EXT_ORIGINS`。本文のキーは sid・ticket だけ | あり | server.ts `/ext/deliver`・`extDeliver` |
 | 9 | `/peer/<name>/reply` | POST | 汎用の口の相手の返事を state/history に書く | 汎用の口の相手 | 合言葉 (`x-rmv-token` = `tokenEnv` の値)。Origin は見ない (中継越しも受ける) | あり | server.ts の fetch の中の `peerReply(req, peer[1])`, peer-generic.ts `peerReply` |
-| 10 | `/send` | POST | 本文・画像を送る (端末 / Codex / Bot / 窓口役の仮の行 / 汎用の口の相手) | 画面 (赤ペン・チャット欄・数字キー・サイドの『Hand off Main』) | Origin。`name` は `NAME`、画像は state/paste/ の名前だけ | あり | server.ts `/send`・`send` |
+| 10 | `/send` | POST | 本文・画像を送る (端末 / Codex / Bot / 窓口役の仮の行 / 汎用の口の相手) | 画面 (赤ペン・チャット欄・数字キー・サイドの『Hand off Main』。Hand off Main だけは体に `side: {parent, n, made}` を足し、読まれたら閉じるサイドチャットを指す。控えられなくても送る事と応答は変わらない) | Origin。`name` は `NAME`、画像は state/paste/ の名前だけ | あり | server.ts `/send`・`send` |
 | 11 | `/notice/seen` | POST | 知らせを開いた印を state/notice-seen.json に残す | 画面 | Origin | あり | server.ts `/notice/seen`, peer-orca-bot.ts `noticeSeenPost` |
 | 12 | `/dbg` | POST | 幅の値を state/dbg.jsonl に 1 行 (`#dbg` 付きで開いた時) | 画面 | Origin、4000 字まで | なし | server.ts `/dbg`・`dbg` |
 | 13 | `/switch` | POST | `/model <v>` か `/effort <v>` を打つ | 画面 (送信欄のプルダウン) | Origin、値の正規表現 | あり | server.ts `/switch`・`switchTo` |
@@ -58,7 +58,7 @@
 | 15 | `/paste` | POST | 貼った画像・動画・PDF を state/paste/ に置き、`{path}` を返す | 画面 | Origin、型 7 種、120 MB まで | あり | server.ts `/paste`・`paste` |
 | 16 | `/open` | POST | Mac でファイルを開く / Finder に出す (`{p, reveal}`) | 画面 | Origin、置き場 (`FILE_ROOTS`)、実行されうる物はエディタで開く | あり | server.ts `/open`・`open` |
 | 17 | `/new` | POST | herdr の pane で新しい Claude を起こす (`{cwd, near}`) | 画面 (＋) | Origin、cwd は worktree 一覧にある物だけ | あり | server.ts `/new`・`newSession` |
-| 18 | `/side` | 指定なし | `?name=` の親の枝の一覧・上限・`all` (上限に数えている枝の一覧、全部の会話)・`herdr` (親が herdr の会話で、herdr が動いている)・`rex` (親が Rex の会話)。親が居ない時はどちらも false | 画面 | `name` は `NAME` | あり | server.ts `/side`・`sideGet` |
+| 18 | `/side` | 指定なし | `?name=` の親の枝の一覧・上限・`all` (上限に数えている枝の一覧、全部の会話)・`herdr` (親が herdr の会話で、herdr が動いている)・`rex` (親が Rex の会話)。親が居ない時はどちらも false。枝の `hand` は、Hand off Main の文が読まれるのを待つ間だけ true | 画面 | `name` は `NAME` | あり | server.ts `/side`・`sideGet` |
 | 19 | `/side/open` | POST | 枝を 1 本起こす | 画面 | Origin | あり | server.ts `/side/open`・`sideAsk` |
 | 20 | `/side/send` | POST | 枝の pane へ送る。体は `{parent, n, made?, text}` で、made が枝と違えば 409 | 画面 | Origin | あり | server.ts `/side/send`・`sideSend` |
 | 21 | `/side/close` | POST | 枝を止める | 画面 | Origin | あり | server.ts `/side/close`・`sideClose` |
@@ -74,6 +74,7 @@
 | 31 | `/approve-worker` | POST | Orca の作業役の許可 1 件を `orca orchestration approve --dispatch <id> --prompt <approvalId> --from run:<runId>` で通す (`{session, dispatchId, approvalId}`)。打つ前に worker-list と inbox を取り直して照らし、外れたら何も打たない (読めない 503 / 仕事・許可が合わない・答え済み・人しか押せない 409)。Orca の断りは 409・502、時間切れは 504 | 画面 (作業役の行の『Bot許可』ボタン。`y` は効かない) | Origin、session・dispatchId・approvalId の正規表現 | あり | server.ts `/approve-worker`・`approveWorkerReq`, peer-orca-term.ts `approveWorker` |
 | 32 | `/side/ask` | POST | 返事 1 つについてサイドに聞く (`{name, text?}`)。その返事の枝 (起動中・動いている) があればその枝、無ければ 1 本起こす。`text` があれば、枝が入力待ちで queue が空ならすぐ打ち、そうでなければ queue に積んで後で送る (応答の `queued`)。Rex の枝へは、入力待ちでもいつも queue に積み、入力待ちで欄が読めるのを確かめてから送る (`/side/send` も同じ)。`/side/open` と同じ関数で、server は 2 つの path を区別しない。違いは画面の呼び方: ＋ は `text` なしで `/side/open`、赤ペンのカードの 💬 は `/side/ask` (ひとことが空なら `text` なし)。開けない・上限・止まった枝は 409 (上限の時だけヘッダ `x-rmv-side-limit` に上限の数)、打てなかった時は 502 | 画面 (赤ペンのカードの 💬) | Origin、`name` は `NAME`、`text` は 1〜100000 字 | あり (test/side-tabs-server.test.sh・test/side-watch.test.sh) | server.ts `/side/ask`・`sideAsk`・`sideDeliver`, ui/redpen.js `askSide` |
 | 33 | `/side/queue` | POST | 枝の queue に残った文 1 つをどうするか決める (`{parent, n, id, act}`)。`act` が `retry` = 待ちに戻してもう一度送る / `drop` = 送らずに捨てる。枝か文が記録に無ければ 409、ほかの `act` は 400 | 画面 (届いたか分からない文の『もう一度送る』『捨てる』) | Origin | `retry` はあり (test/side-tabs-server.test.sh)。`drop` はなし | server.ts `/side/queue`・`sideQueueAct`, ui/redpen.js `data-qa` |
+| 34 | `/side/keep` | POST | 待ちのサイドチャットを自動で閉じるのを取りやめる (`{parent, n, made}`)。`side.json` の `hand` に取りやめた時刻を書くだけで、`hand` が無ければ何もしない。枝が記録に無い・made が枝と違う時は 409 | 画面 (待ちのサイドチャットに書き始めた時・中に焦点が入った時・Hand off Main を送る間に書き足した時) | Origin | あり (test/side-tabs.test.sh) | server.ts `/side/keep`・`sideKeep`, ui/redpen.js `sideKeep` |
 
 `/history` の 1 行の項目。動いている rmv の応答 (1 回の見本、311 行、Codex の行と知らせの行は 0 件) に出た物: `name codex bot prompt ts cwd label repo head end topic askFrom next sid side terminal live session perm agent title status lastOutputAt bg asking can peer delivery`。コードで足される物: Codex の pane の行の `codexPane` `replyTurn` (server.ts `history` の中の `livePanes`)、窓口役の仮の行の `mainbotSlot` (peer-orca-bot.ts `mainBotSlots`)、知らせの行の `notice: {kind, number, seen, session}` (`x-rmv-notices` 付きの時だけ、peer-orca-bot.ts `noticeRows`)。行の名前の形は 6 種 (返事の .md・`asking-…`・`codex-pane-…`・`botperm-<session>.md` (Bot の許可待ち、server.ts `history` の中の `botAlerts`)・`mainbot-…`・`botitem-…`)。dev-notes は『`codex` `codexPane` `bot` `terminal` の欄は消さない (古い画面や他の道具が読む)』と書いている。
 
@@ -97,7 +98,7 @@
 | `ctx/<sid>.json` | `{size}` (Claude Code の context の窓の大きさ) | statusline (rmv の中に書き手は無い) | `/now` | | server.ts `now` の中の `/ctx/` を読む所 |
 | `paste/<ms>-<8 桁>.<ext>` | 貼った画像・動画・PDF | `/paste` | `/send` (`images`)・`/media` | | server.ts `paste`・`send` の中の `PASTED` |
 | `paste/<sid>.txt` | 貼った物のパス (1 行 1 つ、増えるだけ) | `/send` | `/media` | | server.ts `send` の中の `clips`、`media` の中の `MEDIA` |
-| `side.json` | `{"<親の sid>": [枝 {n, pane, socket, tab, term, sid, state, made, why, lost, alive, reply, replyTs, queue, rex}]}`。`rex` は Rex の枝だけに在る `{server, session, block}` で、その時 `pane`・`tab` は空 | `/side/*`・起動時の照らし合わせ | `/side` `/history` `/sessions` | | server.ts `SIDE`・`readSide`・`writeSide` |
+| `side.json` | `{"<親の sid>": [枝 {n, pane, socket, tab, term, sid, state, made, why, lost, alive, reply, replyTs, queue, rex, hand}]}`。`hand` は Hand off Main で送った枝だけに在る `{at: {<記録のファイル>: 長さ}, want: [{h: 文の値, t: 打つ前の時刻, ok: 打ち終えた}], off: 取りやめた時刻, own: [その後に queue から打った文の値]}`。`rex` は Rex の枝だけに在る `{server, session, block}` で、その時 `pane`・`tab` は空 | `/side/*`・起動時の照らし合わせ | `/side` `/history` `/sessions` | | server.ts `SIDE`・`readSide`・`writeSide` |
 | `side-sids.txt` | 枝の sid を 1 行 1 つ。Rex の枝は `block:<UUID>` の行も足す (増えるだけ) | server | 一覧から枝を除く | | server.ts `SIDE_SIDS`・`addSideMarks`・`learnSid`・`sideMarks` |
 | `orca-workers.json` | 作業役の端末 handle の配列 (増えるだけ) | server | Agent 側に回す判定 | | peer-orca-term.ts `WORKERS`・`savedWorkers` |
 | `notice-seen.json` | `{since, seen: {uid: 鍵}}` | `/notice/seen` | 知らせの行 | | peer-orca-bot.ts `NOTICE_SEEN`・`saveSeen` |

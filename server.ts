@@ -838,6 +838,7 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
   const target: SendTarget = { meta, pane, sock, handle: handle || null, rex };
   const clips = (images as string[]).filter((p) => !asText(p)), files = (images as string[]).filter(asText);
   if (files.length) text = [text, ...files].filter((t) => t.trim()).join("\n"); // 動画・大きい画像はパスを本文の末尾に 1 行ずつ
+  let hand: HandKey | null = null; // Hand off Main (体に side がある時) の控え
   try {
     const why = await attachImages(target, clips);
     if (why) return new Response(why, { status: 502 });
@@ -849,13 +850,16 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
       const r = await typeInto(target, "\x15\x7f");
       if (r.code !== 0) return new Response(failure(target, r), { status: 502 });
     }
+    if (body?.side) hand = await handMark(body.side, meta.session_id, text);
     const r = await submit(target, text);
+    if (hand) await handDone(hand, r.code === 0);
     if (r.retry) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, enterRetry: true, stuck: r.retry.stuck }) + "\n").catch(() => {});
     if (r.code !== 0) return new Response(failure(target, r), { status: 502 });
     // herdr 内で特定 pane を選ぶ CLI は無い (pane focus は方向指定のみ): Orca のタブを前に出すところまで
     if (focus && handle) await focusTerminal(handle);
     return new Response(r.out || "{}", { headers: { "content-type": "application/json; charset=utf-8" } });
   } catch (e) {
+    if (hand) await handDone(hand, false);
     return new Response(`orca spawn failed: ${e}`, { status: 502 });
   }
 }
@@ -1179,7 +1183,11 @@ const SIDE_CMD = CONFIG.sideCommand ?? "claude --resume {session} --fork-session
 // alive = 止まった扱い (gone) だが、端末では別の会話の Claude が動いたまま (サイドチャットの中で /clear・/resume した)。× で閉じるまで上限に数える
 // queue = 起動を待って送る文。wait = まだ / sending = 打っている途中か、届いたか分からない (自動では送り直さない。画面の『もう一度送る』で wait に戻す)
 type Queued = { id: string; text: string; state: "wait" | "sending"; why?: string; typed?: true }; // typed = 本文は打てて Enter だけ落ちた (欄に本文が残っている)
-type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true; alive?: true; reply?: string; replyTs?: string; queue?: Queued[]; rex?: RexBranch };
+type Branch = { n: number; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; state: "starting" | "live" | "stopping" | "failed" | "gone"; made: string; why?: string; lost?: true; alive?: true; reply?: string; replyTs?: string; queue?: Queued[]; rex?: RexBranch; hand?: Hand };
+// Hand off Main で送った文の控え。元の会話に読まれたら、そのサイドチャットを自動で閉じる (waitHand)。
+// at = 元の会話の記録のファイル → 最初に控えた時の長さ / want = 送った文 1 つずつ (h: handHash、t: 打つより前の時刻、ok: 打ち終えた) / off = 最後に取りやめた時刻 / own = 一番新しい want の後に、rmv が queue からサイドチャットへ打った文の handHash
+type Hand = { at: Record<string, number>; want: { h: string; t: string; ok?: true }[]; off?: string; own?: string[] };
+type HandKey = { parent: string; n: number; made: string; h: string; t: string };
 // Rex のサイドチャットの場所。session・block が null = 起こしている途中か、作る命令の返事が無かった (rexSideFind が名札で探す)
 type RexBranch = { server: string | null; session: string | null; block: string | null };
 type Side = Record<string, Branch[]>;
@@ -1323,6 +1331,7 @@ async function flushQueue(b: Branch, s: Side) {
     if ("draft" in p && (p.sid !== b.sid || p.draft === null)) return; // Rex: 別の会話に替わった・入力欄が読めない (ダイアログが出ている)
     if (p.s !== "claude" || !("idle" in p) || !p.idle) return; // 入力待ちでない (許可・質問のダイアログ・作業中): 次の照らし合わせで
     Object.assign(q, { state: "sending", why: undefined });
+    if (b.hand) (b.hand.own ??= []).push(handHash(q.text)); // 列の文は取りやめにしない (handTyped が人の文と見分ける)
     await writeSide(s);
     const t = { pane: rex ? null : b.pane, sock: b.socket, handle: null, rex };
     // 前に本文を打てて Enter だけ落ちた文 (typed) をもう一度送る時は、欄を読んで決める:
@@ -1377,6 +1386,131 @@ function waitBoot(parent: string, n: number) {
     }
   })().finally(() => booting.delete(k));
 }
+// ---- Hand off Main の後、元の会話に読まれたらサイドチャットを閉じる (R-203) ----
+// 読まれた根拠は元の会話の記録に載る 2 種類の行だけ (handRows)。待ちの行が消えた事 (enqueue・remove・dequeue・popAll) は、端末での取り消しと区別できないので根拠にしない。迷ったら閉じない。時間切れは無い
+const handHash = (text: string) => new Bun.CryptoHasher("sha256").update(squash(text.replace(/<\/?pasted_content(?: id="[^"]*")?>/g, ""))).digest("hex");
+// 待ち = 送った文が全部打ち終わっていて、一番新しい文が取りやめより後。待ちの印・見張り・閉じる直前の 3 か所がこれを使う
+const handWaiting = (b: Branch) => !!b.hand?.want.length && b.hand.want.every((w) => w.ok) && b.hand.want.some((w) => Date.parse(w.t) > (Date.parse(b.hand!.off ?? "") || 0));
+const sideAt = (s: Side, k: { parent: string; n: number; made: string }) => s[k.parent]?.find((b) => b.n === k.n && b.made === k.made);
+// 打つ直前に控える。控えられない時 (サイドチャットが無い・送り先が元の会話でない・記録のファイルが無い・書けない) は null = 今までどおり残るだけで、送る事は止めない
+async function handMark(side: Record<string, unknown>, sid: unknown, text: string): Promise<HandKey | null> {
+  const { parent, n, made } = side;
+  if (typeof parent !== "string" || !EXT_SID.test(parent) || parent !== sid || typeof n !== "number" || typeof made !== "string") return null;
+  return withSide(async (s) => {
+    const b = sideAt(s, { parent, n, made });
+    if (!b) return null;
+    const w = { h: handHash(text), t: new Date().toISOString() };
+    if (!b.hand) {
+      const at: Hand["at"] = {};
+      for await (const f of new Bun.Glob(`*/${parent}.jsonl`).scan({ cwd: PROJECTS })) at[f] = Bun.file(`${PROJECTS}/${f}`).size;
+      if (!Object.keys(at).length) return null;
+      b.hand = { at, want: [] };
+    }
+    b.hand.want.push(w);
+    delete b.hand.own;
+    return { parent, n, made, ...w };
+  }).catch(() => null);
+}
+// 打ち終えた: ok を付けて見張る / 送れなかった: その 1 つを外す。前に送った文が残るなら取りやめる (送れなかった文が画面に残っているので、前の文が読まれても閉じない)
+const handDone = (k: HandKey, ok: boolean) => withSide(async (s) => {
+  const b = sideAt(s, k), w = b?.hand?.want.find((x) => x.h === k.h && x.t === k.t);
+  if (!b?.hand || !w) return;
+  if (ok) { w.ok = true; waitHand(k); return; }
+  b.hand.want = b.hand.want.filter((x) => x !== w);
+  if (b.hand.want.length) b.hand.off = new Date().toISOString();
+  else delete b.hand;
+}).catch(() => {});
+// サイドチャットに新しい文を送る・書き始めた: 自動で閉じるのを取りやめる。文を打つ前に書く (送れなくても戻さない)
+async function handOff(b: Branch, s: Side) {
+  if (!b.hand) return;
+  b.hand.off = new Date().toISOString();
+  await writeSide(s);
+}
+// 文だけの中身なら文、ほかの物 (画像・道具の結果) が混じれば null
+const rowText = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) && c.every((x) => x?.type === "text") ? c.map((x) => x.text).join("") : null);
+// 最後の Hand off Main より後に、人がサイドチャットの端末で直に文を送ったか (閉じる直前に見る)。見るのはサイドチャット自身の記録: 待ちに入った行 (enqueue) と、読まれた行 (user・queued_command)。
+// 除くのは、中身の無い待ちの行 (ほとんどが自動の物。人の文なら、下の控えか後の user の行で分かる)・自動の知らせ・圧縮の要約・道具の結果と、rmv が queue から打った文 (own) と、Hand off Main より前に待ちに入っていて後で読まれた文 (pend)。見分けられない行は人の文に数える (= 閉じない)。記録が無ければまだ誰も送っていない
+// null = まだ分からない: 行は UserPromptSubmit の hook が全部終わってから載るので、hook の控え (state/prompt) があるのに行が無い間は決めない
+async function handTyped(b: Branch): Promise<boolean | null> {
+  if (!b.sid || !b.hand) return false;
+  const last = Math.max(...b.hand.want.map((w) => Date.parse(w.t))), own = [...(b.hand.own ?? [])], pend: string[] = [], rows: { h: string; t: number }[] = [];
+  const take = (xs: string[], h: string) => { const i = xs.indexOf(h); return i >= 0 && !!xs.splice(i, 1); };
+  for await (const f of new Bun.Glob(`*/${b.sid}.jsonl`).scan({ cwd: PROJECTS })) for (const l of (await Bun.file(`${PROJECTS}/${f}`).text()).split("\n")) {
+    let r;
+    try { r = JSON.parse(l); } catch { continue; }
+    const a = r?.attachment, wait = r?.type === "queue-operation", kind = (r?.origin ?? a?.origin)?.kind;
+    if (wait && r.operation === "popAll") pend.length = 0; // 待ちの文を端末の欄へ戻した
+    const c = wait && r.operation === "enqueue" ? r.content : r?.type === "user" ? r.message?.content : r?.type === "attachment" && a?.type === "queued_command" ? a.prompt : undefined;
+    if (c == null || r.isMeta || r.isSidechain || r.isCompactSummary || kind === "task-notification" || (a && a.commandMode !== "prompt") || (Array.isArray(c) && c.some((x) => x?.type === "tool_result"))) continue;
+    const text = rowText(c);
+    if (kind !== "human" && /^\s*(<task-notification>|<system-reminder>|\[SYSTEM NOTIFICATION|<agent-message|This session is being continued from a previous conversation)/.test(text ?? "")) continue;
+    const h = text === null ? "" : handHash(text), t = Date.parse(r.timestamp), old = t <= last;
+    rows.push({ h, t });
+    if (wait) { if (!old && !take(own, h)) return true; pend.push(h); }
+    else if (!take(pend, h)) {
+      if (r.type === "user") pend.length = 0; // 待ちの文は 1 行に束ねて読まれることがある。残すと、後で打った同じ文を前の待ちの文と取り違える
+      if (!old && !take(own, h)) return true;
+    }
+  }
+  for (const n of (await readdir(PROMPT).catch(() => [] as string[])).filter((n) => n.endsWith(".json"))) {
+    const p = await Bun.file(`${PROMPT}/${n}`).json().catch(() => null);
+    if (Date.parse(p?.ts) + 1000 < last) continue; // 最後の Hand off Main より前の控え (1 秒 = 控えの時刻は秒まで)。返事の途中で止めると残り、行と文が合わなければずっと決まらない
+    if (p?.session_id === b.sid && p.prompt && !rows.some((r) => r.h === handHash(p.prompt) && r.t >= Date.parse(p.ts) - 2000)) return null; // 2 秒 = 控えの時刻は秒までで、hook が遅れて書く分
+  }
+  return false;
+}
+// 記録の at より後ろから、人の文として読まれた行だけを { 文の値, 時刻 } に。書きかけの最後の行・時刻の無い行は使わない。
+// 同じ時刻・同じ文の行は 1 つに数える (会話を圧縮すると、前の行が古い時刻のまま後ろに写る)
+async function handRows(file: string, at: number) {
+  const rows = new Map<string, { h: string; t: number }>();
+  for (const l of (await Bun.file(`${PROJECTS}/${file}`).slice(at).text()).split("\n")) {
+    let r;
+    try { r = JSON.parse(l); } catch { continue; }
+    const t = Date.parse(r?.timestamp), a = r?.attachment;
+    if (!t || r.isSidechain || r.isMeta) continue;
+    const text = r.type === "user" ? rowText(r.message?.content) : r.type === "attachment" && a?.type === "queued_command" && a.commandMode === "prompt" ? rowText(a.prompt) : null;
+    if (text !== null) { const h = handHash(text); rows.set(`${t} ${h}`, { h, t }); }
+  }
+  return [...rows.values()];
+}
+// 控えた文が全部、どれか 1 つのファイルの中で読まれたか。1 行は 1 回分だけに使う (同じ文を 2 回送ったら 2 行要る)。新しい文から順に、合う行のうち一番新しい物を取る
+async function handRead(hand: Hand) {
+  for (const [file, at] of Object.entries(hand.at)) {
+    const rows = await handRows(file, at).catch(() => []);
+    if (hand.want.toSorted((x, y) => Date.parse(y.t) - Date.parse(x.t)).every((w) => {
+      const i = rows.reduce((best, r, j) => (r.h === w.h && r.t >= Date.parse(w.t) && (best < 0 || r.t > rows[best].t) ? j : best), -1);
+      return i >= 0 && rows.splice(i, 1);
+    })) return true;
+  }
+  return false;
+}
+// 待ちのサイドチャットを 2 秒ごとに見て、読まれたら × と同じ closeBranch で閉じる。1 本に 1 つ。サイドチャットが消えるか待ちでなくなれば終わる (終わりは withSide の中で決める: その間に次の Hand off Main が来ても起こし損ねない)
+// ponytail: 記録が伸びるたびに、控えた所から後ろを全部読み直す。上限 = 待つ間に元の会話の記録が伸びた分。重くなったら読んだ所までを覚える
+const handWatch = new Map<string, number>(); // 見張っているサイドチャット → 最後に打ち終えた時刻
+function waitHand(k: { parent: string; n: number; made: string }) {
+  const id = `${k.parent}:${k.n}:${k.made}`;
+  const on = handWatch.has(id);
+  handWatch.set(id, Date.now());
+  if (on) return;
+  (async () => {
+    let seen = "", read = ""; // seen = 前に読んだ時の控えとファイルの長さ / read = 読まれたと分かった控え (閉じ損ねても、記録が伸びるのを待たずにやり直す)
+    for (;; await Bun.sleep(2000)) try {
+      const b = sideAt(await readSide(), k);
+      if (!b || !handWaiting(b)) {
+        if (await withSide(async (s) => { const b = sideAt(s, k); return !(b && handWaiting(b)) && handWatch.delete(id); })) return;
+        continue;
+      }
+      const hand = JSON.stringify(b.hand), now = hand + Object.keys(b.hand!.at).map((f) => Bun.file(`${PROJECTS}/${f}`).size);
+      if (read !== hand && seen !== now) { seen = now; if (await handRead(b.hand!)) read = hand; }
+      if (read !== hand || Date.now() < handWatch.get(id)! + 1900) continue; // 打ち終えてから約 2 秒は閉じない (送る間に書き足した時の /side/keep が、画面から届くのを待つ)
+      await warmRex((b, parent) => parent === k.parent && b.n === k.n);
+      await withSide(async (s) => {
+        const b = sideAt(s, k);
+        if (b && JSON.stringify(b.hand) === read && handWaiting(b) && !b.queue?.length) await closeBranch(b, s, k.parent, true);
+      });
+    } catch (e) { console.error(`サイドチャットの見張りに失敗: ${e}`); }
+  })();
+}
 // /history の行に付ける印: 記録がサイドチャットのものか (分かったサイドチャットの sid = side-sids.txt と記録に残るサイドチャットの sid、または動いているサイドチャットの pane から来た記録)。
 // Rex のサイドチャットは block で見分ける (止まったサイドチャットも。block の ID は使い回されない)。pane で見分けるのは starting・live・stopping のサイドチャットだけ。止まったサイドチャット (gone・failed) の pane 番号は、herdr を起こし直すとほかの会話が使う
 async function sideMarks(): Promise<(r: Record<string, unknown> | null) => boolean> {
@@ -1413,7 +1547,7 @@ async function sideGet(name: string | null): Promise<Response> {
       // sideCommand に書いた起動の指示文は吹き出しにしない (サイドチャットの最初の依頼として記録に残る)
       const msgs = await Promise.all(rows.map(async (x) => ({ name: x.name, ts: x.ts, prompt: x.prompt && SIDE_CMD.includes(x.prompt) ? null : x.prompt, body: splitTopic(await Bun.file(`${HIST}/${x.name}`).text().catch(() => "")).body })));
       const queue = (b.queue ?? []).map((q) => ({ id: q.id, text: q.text.slice(0, 2000), state: q.state, why: q.why ?? null }));
-      return { n: b.n, state: b.state, why: b.why ?? null, sid: b.sid, reply: b.reply ?? null, replyTs: b.replyTs ?? null, made: b.made, replyHead: p!.items.find((x) => x.name === b.reply)?.head ?? "", queue, msgs };
+      return { n: b.n, state: b.state, why: b.why ?? null, sid: b.sid, reply: b.reply ?? null, replyTs: b.replyTs ?? null, made: b.made, hand: handWaiting(b) || undefined, replyHead: p!.items.find((x) => x.name === b.reply)?.head ?? "", queue, msgs };
     }));
     const all = counted(s).map(({ parent, b }) => ({ parent, parentName: p?.names.get(parent) ?? parent.slice(0, 8), n: b.n, state: b.state, ts: b.replyTs ?? b.made }));
     // canOpen = 表示中の行から新しくサイドチャットを起こせる (herdr か Rex の元の会話で、今の会話の確定した返事)。Rex は動いているかを見ない: 押した時に sideAsk が理由を返す
@@ -1478,6 +1612,7 @@ const sideSession = (s: Side, server: string | null) =>
 // 動いている (はずの) サイドチャットへ text を渡す。起動中・queue に文が残っている (追い越さない)・idle を求める時に入力待ちでない → queue に積む。それ以外はすぐ打つ (今までの /side/send と同じ)。
 // Rex のサイドチャットはいつも queue に積み、打つのは flushQueue だけにする (入力待ちならすぐ打たれる)。作業中に打つと、本文と Enter の間に許可のダイアログが出た時に Enter が『はい』になる
 async function sideDeliver(b: Branch, s: Side, parent: string, text: string, needIdle: boolean): Promise<Response> {
+  await handOff(b, s);
   if (b.state !== "starting" && b.state !== "live") return new Response(b.why ?? "止まった枝", { status: 409 });
   const p = b.pane ? await sidePane(b.pane, b.tab, b.term ?? null, b.socket) : { s: "shell" as const };
   const now = await branchNow(b, s);
@@ -1524,7 +1659,7 @@ async function sideQueueAct(req: Request): Promise<Response> {
     const i = b.queue?.findIndex((q) => q.id === body.id) ?? -1;
     if (i < 0) return new Response("その文は queue に無い", { status: 409 });
     if (body.act === "drop") b.queue!.splice(i, 1);
-    else if (body.act === "retry") Object.assign(b.queue![i], { state: "wait", why: undefined });
+    else if (body.act === "retry") { await handOff(b, s); Object.assign(b.queue![i], { state: "wait", why: undefined }); }
     else return new Response("act must be retry | drop", { status: 400 });
     if (b.queue!.length) waitBoot(body.parent as string, b.n);
     return Response.json({ ok: true });
@@ -1537,21 +1672,43 @@ async function sideClose(req: Request): Promise<Response> {
   await warmRex((b, parent) => parent === body.parent && b.n === body.n); // herdr のサイドチャットの × では何も聞かない
   return withSide(async (s) => {
     const b = findBranch(s, body);
-    if (b instanceof Response) return b;
-    const drop = () => { s[body.parent as string] = s[body.parent as string].filter((x) => x !== b); return Response.json({ ok: true }); };
-    if (b.lost && !b.rex) return drop();
-    const exit = watched(b); // /exit を打ってよいのは動いているはずのサイドチャットだけ (failed・gone には何も送らない)
-    const now = await branchNow(b, s);
-    if (typeof now === "object" && !now.mine && !b.rex) return drop();
-    if (now === "unknown") return new Response(`${b.rex ? "Rex" : "herdr"} に聞けない`, { status: 502 });
-    b.state = "stopping";
-    await writeSide(s);
-    try { await stopBranch(b, exit && now === "claude"); return drop(); }
-    catch (e) { return new Response(e instanceof Error ? e.message : String(e), { status: 502 }); }
+    return b instanceof Response ? b : closeBranch(b, s, body.parent as string);
   });
 }
-// rmv を起動し直した後の照らし合わせ。queue の残るサイドチャットは見張りを始める (sending の残りは届いたか分からないので送らない)
-warmRex(watched).then(() => withSide(async (s) => { await reconcileSide(s); for (const [parent, bs] of Object.entries(s)) for (const b of bs) if (b.queue?.length) waitBoot(parent, b.n); })).catch((e) => console.error(`side.json の照らし合わせに失敗: ${e}`));
+// サイドチャットを止めて記録から消す。× (sideClose) と、Hand off Main が読まれた後 (waitHand、auto) の両方がここを通る
+async function closeBranch(b: Branch, s: Side, parent: string, auto = false): Promise<Response> {
+  const drop = () => { s[parent] = s[parent].filter((x) => x !== b); return Response.json({ ok: true }); };
+  if (b.lost && !b.rex) return drop();
+  const exit = watched(b); // /exit を打ってよいのは動いているはずのサイドチャットだけ (failed・gone には何も送らない)
+  const now = await branchNow(b, s);
+  if (typeof now === "object" && !now.mine && !b.rex) return drop();
+  if (now === "unknown") return new Response(`${b.rex ? "Rex" : "herdr"} に聞けない`, { status: 502 });
+  if (auto && typeof now === "object" && now.mine) return new Response(now.gone, { status: 409 }); // 人がその端末で別の会話を開いている: 押していないのに止めない
+  if (auto) {
+    if (now === "claude" && (await inputText({ pane: b.rex ? null : b.pane, sock: b.socket, handle: null, rex: rexRef(b) })) !== "") return new Response("サイドの入力欄に書きかけがあるか、読めない", { status: 409 });
+    const typed = await handTyped(b); // 欄の後に見る (欄の書きかけを送ると、欄から記録へ移る)
+    if (typed) await handOff(b, s);
+    if (typed !== false) return new Response("サイドの端末で新しい文が送られたか、まだ分からない", { status: 409 });
+  }
+  b.state = "stopping";
+  await writeSide(s);
+  try { await stopBranch(b, exit && now === "claude"); return drop(); }
+  catch (e) { return new Response(e instanceof Error ? e.message : String(e), { status: 502 }); }
+}
+// POST /side/keep {parent, n, made}: 待ちのサイドチャットに書き始めた・中に焦点が入った。自動で閉じるのを取りやめる
+async function sideKeep(req: Request): Promise<Response> {
+  const body = await sideBody(req);
+  if (!body) return new Response("forbidden origin", { status: 403 });
+  return withSide(async (s) => {
+    const b = findBranch(s, body);
+    if (b instanceof Response) return b;
+    if (body.made !== b.made) return new Response("その枝は閉じて開き直された", { status: 409 });
+    await handOff(b, s);
+    return Response.json({ ok: true });
+  });
+}
+// rmv を起動し直した後の照らし合わせ。queue の残るサイドチャットと、Hand off Main が読まれるのを待つサイドチャットは見張りを始める (sending の残りは届いたか分からないので送らない)
+warmRex(watched).then(() => withSide(async (s) => { await reconcileSide(s); for (const [parent, bs] of Object.entries(s)) for (const b of bs) { if (b.queue?.length) waitBoot(parent, b.n); if (handWaiting(b)) waitHand({ parent, n: b.n, made: b.made }); } })).catch((e) => console.error(`side.json の照らし合わせに失敗: ${e}`));
 
 // 起動し直す前に送信を切らないための数え: 処理中の POST の本数と、終了を決めたか (決めた後は新しい POST を受けない)
 let posts = 0, leaving = false;
@@ -1639,6 +1796,7 @@ Bun.serve({
     if ((pathname === "/side/open" || pathname === "/side/ask") && req.method === "POST") return sideAsk(req);
     if (pathname === "/side/send" && req.method === "POST") return sideSend(req);
     if (pathname === "/side/queue" && req.method === "POST") return sideQueueAct(req);
+    if (pathname === "/side/keep" && req.method === "POST") return sideKeep(req);
     if (pathname === "/side/close" && req.method === "POST") return sideClose(req);
     if (pathname === "/worktrees") return worktrees();
     if (pathname === "/speak" && req.method === "POST") return speak(req);
