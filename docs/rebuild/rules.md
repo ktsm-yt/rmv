@@ -86,7 +86,7 @@
 | R-068 | 画像の一覧と返事の本文の画像は ← → で前後へ送り、端で止める (回らない) | ui/list.js `zoomGallery`・`zoomSet` | 画面 | rule-gaps.test.sh / pic-groups.test.sh | なし |
 | R-069 | 全画面の図は 2 本指のスクロール (上下左右) とマウスのホイールで移動する | ui/list.js `zoomBy` 周り (wheel) | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
 | R-070 | 返事中の絶対パスの画像・動画・音声はその場に出し、押すと新しいタブ。http(s) のリンクも新しいタブ | docs/dev-notes.md:36 | 画面 | rule-gaps.test.sh / path-links.test.sh | path-links.test.sh はパスのリンク (R-120) だけで、その場の画像・動画・音声と http(s) のリンクは見ていない |
-| R-105 | 作業役・subagent・窓口役でない Bot の返事には札を付ける: 種類が worker なら『Agent: 』、他の subagent は『🤖 <種類名>: 』、Bot は『🤖 <名前>: 』。プロジェクト列の冒頭・上の帯・送り先の行に付け、セッション chip には付けない | ui/list.js `agentTag` / docs/dev-notes.md:21 | 画面 | rule-gaps.test.sh / orca-bot.test.sh | 札の文字は基点 444395d で『🤖 worker:』から『Agent:』に替えたばかり。文字を見る試験は無い |
+| R-105 | 作業役・subagent・窓口役でない Bot の返事には Agentラベルを付ける: 種類が worker なら『Agent: 』、他の subagent は『🤖 <種類名>: 』、Bot は『🤖 <名前>: 』。サイドバーの行の冒頭・ヘッダーエリアの左端・送信先リストの行に付け、会話チップには付けない | ui/list.js `agentTag` / docs/dev-notes.md:21 | 画面 | rule-gaps.test.sh / orca-bot.test.sh | Agentラベルの文字は基点 444395d で『🤖 worker:』から『Agent:』に替えたばかり。文字を見る試験は無い |
 | R-106 | 未読の赤点は本体の返事だけで数え、表示中の repo の分だけ数える。subagent の返事では付けない | ui/nav.js `lastSeen` / docs/dev-notes.md:21 / docs/dev-notes.md:24 | 画面 | rule-gaps.test.sh | なし |
 | R-107 | セッション chip は返事の上に 1 行、選んでいる repo のセッションだけ出す。『最新』= 最後に返事したセッションを追い、他の chip = そのセッションに固定 (← → と追従もその中だけ)。選んだ物は URL `?s=<key>` (key = 端末 handle か session_id) に残す | ui/list.js `SESS` / ui/nav.js `renderChips` / docs/dev-notes.md:30 | 画面 | bot-perm.test.sh | bot-perm.test.sh は知らせの行を押しても `?s=` が付かない事だけを見る。固定と追従は試験なし |
 | R-108 | プロジェクト列は repo ごとに最後に返事した順で『repo 名・最新の HH:MM・冒頭 30 字』を出す。repo を押すと絞り、URL `?repo=` に残す。照合は完全一致で大文字小文字を無視 | ui/list.js `inRepo` / docs/dev-notes.md:23 | 画面 | akapen.test.sh | akapen.test.sh は server の `?repo=` (worktreePath 基準) を見る。画面の並びは試験なし |
@@ -142,7 +142,7 @@
 | R-112 | ピンを付けても段落の位置と高さを変えない (名前札は 1 行目の頭に入る)。赤ペンの引用は段落の文をつないだ先頭 | ui/redpen.js `applyMarks` (札の置き場 `host`) | 返事の読み取り | para-pins.test.sh | なし |
 | R-113 | 返事の末尾にセッション ID を出し、押すと `cd '<cwd>' && claude --resume <ID>` (cwd は引用符で守る) をコピーする。押しても赤ペンのピンは付けない | ui/render.js `show` (`copyWithFeedback`) | 返事の読み取り | para-pins.test.sh | なし |
 | R-114 | 案表 (A〜E) は行をピンにして選ぶ。『これにする』と『採用:』は廃止し、前の版の書きかけに残った choices は読み飛ばす | test/akapen.test.sh『案表の『これにする』(採用) は廃止』 / docs/dev-notes.md:10 | 返事の読み取り | akapen.test.sh | なし |
-| R-115 | 『決めること』の ⅰ〜 の行は、最後の『: 』(半角コロン + 半角空白) より後ろを前後に空白のある『 / 』で切り、2 つ以上に分かれ空の選択肢が無い時だけ押せる札にする。末尾の『 (推奨)』は推奨の印にして札の字から外す。時刻の『:』・空白の無い『/』・パスでは切らない | ui/render.js `splitChoices` / test/choice-chips.test.sh の冒頭『選択肢を押して選べる札の試験』 | 返事の読み取り | choice-split.test.ts / choice-chips.test.sh | なし |
+| R-115 | 『決めること』の ⅰ〜 の行は、最後の『: 』(半角コロン + 半角空白) より後ろを前後に空白のある『 / 』で切り、2 つ以上に分かれ空の選択肢が無い時だけ押せる選択肢ボタンにする。末尾の『 (推奨)』は推奨の印にして選択肢ボタンの字から外す。時刻の『:』・空白の無い『/』・パスでは切らない | ui/render.js `splitChoices` / test/choice-chips.test.sh の冒頭『選択肢を押して選べる選択肢ボタンの試験』 | 返事の読み取り | choice-split.test.ts / choice-chips.test.sh | なし |
 | R-116 | 札は『決めること』の行だけに出し、『残タスク』・番号段落の ⅰ・英字の項目には出さない。切った片をつなぐと元の行に戻る (読み上げ・引用の字は今と同じ) | ui/render.js `splitChoices` / `choicesHTML` | 返事の読み取り | choice-chips.test.sh / choice-split.test.ts | なし |
 | R-117 | 札を押すとその行をピンにし、ひとことの頭に札の字を入れる。別の札で入れ替え、同じ札をもう一度で札の字だけ消す (字も写真も無ければピンを外す)。押してもひとこと欄に焦点を入れない | ui/redpen.js `pickChoice` | 返事の読み取り | choice-chips.test.sh | なし |
 | R-118 | 返事の末尾の `話題: …` の行は、コードブロックの外で空行を除いた末尾 6 行の中から後ろの 1 行だけを本文から外し、話題として持つ。保存した返事は生のまま。本文・読み上げ・一覧の抜粋・知らせの本文・`/fragment` に出さない | core.ts `splitTopic` (`TOPIC_TAIL`) | 返事の読み取り | topic-line.test.sh / topic-band.test.sh | なし |

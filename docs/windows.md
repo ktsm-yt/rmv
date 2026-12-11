@@ -133,7 +133,7 @@ curl.exe -s -o NUL -w "%{http_code}" http://localhost:4310/
 最後に、毎日の使い方を伝えます。
 
 - 始める時は、デスクトップの『rmv』を押して `claude` と打つ。**いつもの PowerShell で `claude` を起動した会話は、rmv に出ない**
-- ブラウザの rmv では、送信は `Ctrl+Enter`、画像の貼り付けは `Ctrl+V`（Mac の ⌘ は Ctrl に読み替える）。`Ctrl+N` はブラウザの新しいウィンドウが開くので、新しい会話は右端の一覧の `＋` から始める
+- ブラウザの rmv では、送信は `Ctrl+Enter`、画像の貼り付けは `Ctrl+V`（Mac の ⌘ は Ctrl に読み替える）。`Ctrl+N` はブラウザの新しいウィンドウが開くので、新しい会話は右端のサイドバーの `＋` から始める
 - Windows 側の Claude Code の設定と過去の会話は、WSL の側には出てこない
 - 新しい作業フォルダは Linux の中（`~/` の下）に作ると速い。Windows の `C:\Users\<名前>\…` は、Linux からは `/mnt/c/Users/<名前>/…` で開ける
 
@@ -144,5 +144,5 @@ curl.exe -s -o NUL -w "%{http_code}" http://localhost:4310/
 | `0x80370102`、仮想化が無効 | PC の設定画面（BIOS / UEFI）で仮想化を有効にする。機種で場所が違うので、PC の型番を聞いて調べる |
 | `wsl --install` が 0.0% で止まる | `wsl --install --web-download -d Ubuntu` を管理者の権限で実行する |
 | `localhost:4310` が開かない | `wsl -d Ubuntu -e systemctl --user status harness-rmv` で動いているかを見る。動いていれば、ブラウザの URL を `http://127.0.0.1:4310` に替える |
-| 一覧に会話が出ない | herdr の中で `claude` を起動したか、hook を WSL の中の設定に足したかを見る |
+| 送信先リストに会話が出ない | herdr の中で `claude` を起動したか、hook を WSL の中の設定に足したかを見る |
 | `herdr: command not found` | `~/.local/bin` が PATH に無い。`bash -lic 'command -v herdr'` で確かめる |
