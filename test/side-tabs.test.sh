@@ -1205,7 +1205,8 @@ with sync_playwright() as p:
         pg.wait_for_timeout(100)
     ta.fill("まとめ 2 と書き足し"); conv(3); held[0][0].fulfill(response=held[0][1]); pg.wait_for_timeout(500)
     read(2, next(x for x in panes()["w3:p1"]["sent"] if "まとめ 2" in x)); pg.wait_for_timeout(5000)
-    away = pg.evaluate("document.querySelector('#reply').innerText.includes('会話 3 の')"); conv(2); until(pg, f"{TABS}.includes('💬')"); got = pg.evaluate(TABS); pg.locator("#stabs button[data-n='1']").click(); text = ta.input_value()
+    away = pg.evaluate("document.querySelector('#reply').innerText.includes('会話 3 の')"); conv(2); ok = until(pg, f"{TABS}.includes('💬')") and ok; got = pg.evaluate(TABS); text = ""
+    if "💬" in got: pg.locator("#stabs button[data-n='1']").click(); text = ta.input_value()
     check("自動で閉じる: 送る間にサイド入力欄へ書き足して別の会話へ移っても、読まれた後もタブと字が残る", ok and away and "💬" in got and "待ち" not in got and text == "まとめ 2 と書き足し", (ok, away, got, text))
     b.close()
 sys.exit(1 if fail else 0)
