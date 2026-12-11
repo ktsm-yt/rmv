@@ -6,3 +6,5 @@ hooks/dev-harness/
 float/build/
 __pycache__/
 *.pyc
+tools/glossary/out/
+tools/glossary/raw/
