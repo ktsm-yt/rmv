@@ -512,12 +512,14 @@ document.addEventListener("rmx-split", () => { penFold = !document.documentEleme
 const ffile = document.getElementById("ffile");
 // 赤ペンの写真: t = { n: 返事の名前, d: 下書き, k?: 行メモのキー, p?: 行メモの実体 } (押した・貼った時の値)。行メモと全体で合わせて 10 枚まで (server の images の上限と同じ)
 const NOTE_IMGS_MAX = 10;
+const noteUploads = new Set(); // アップロードの終わっていない t (サイドボタンで送れても、写真の入っていない行メモを消さない)
 function attachNote(t, fs) {
   const say = document.getElementById("akmsg");
   if (!fs.length) return;
   if (t.d.imgs.length + fs.length > NOTE_IMGS_MAX) { say.textContent = `写真は ${NOTE_IMGS_MAX} 枚までです`; return; }
   const alive = () => drafts.get(t.n) === t.d && (t.k == null || t.d.pins.get(t.k) === t.p);
-  addImages(fs, t.d.imgs, refresh, say, { pin: t.k, alive, max: NOTE_IMGS_MAX, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" });
+  noteUploads.add(t);
+  addImages(fs, t.d.imgs, refresh, say, { pin: t.k, alive, max: NOTE_IMGS_MAX, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" }).finally(() => noteUploads.delete(t));
 }
 let fileTo = null; // 📎 を押した時の積む先 (選んでいる間に返事を切り替えても、押した時の下書きに入る)
 document.getElementById("fattach").onclick = () => { fileTo = { n: curName(), d: draftOf(curName()) }; ffile.click(); };
