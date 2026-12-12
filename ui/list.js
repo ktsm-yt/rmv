@@ -424,6 +424,7 @@ document.addEventListener("keydown", (ev) => {
   if (ev.ctrlKey && !ev.metaKey && !ev.altKey && /^[-=+;^0]$/.test(ev.key)) { ev.preventDefault(); return setPageZoom(ev.key === "0" ? 1 : (+document.documentElement.style.zoom || 1) + (ev.key === "-" ? -0.1 : 0.1)); } // Ctrl + / - / 0 = 拡大 / 縮小 / 戻す (JIS の ; ^ も +。Cmd +/- はブラウザの拡大のまま)
   if (ev.code === "KeyN" && ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) { ev.preventDefault(); return newpop.hidden ? openNew().then(() => newpop.querySelector(".it")?.focus({ focusVisible: true })) : closeNew(); } // Ctrl+N = 新規セッションの一覧を開く / 閉じる (入力欄の中でも。Cmd+N はブラウザ・Orca の新規ウィンドウ、Option+N は ˜ の入力なので空いている Ctrl に置いた)。focusVisible = 直前にマウスで押していても、最初の行にブラウザ既定の枠を出す
   if (!newpop.hidden && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) { ev.preventDefault(); const its = [...newpop.querySelectorAll(".it")], i = its.indexOf(document.activeElement); return its.at(i < 0 && ev.key === "ArrowUp" ? -1 : (i + (ev.key === "ArrowDown" ? 1 : -1)) % its.length)?.focus(); } // 一覧が開いている間の ↑↓ = 行の移動 (Enter で起動、Esc で閉じる)
+  if (ev.key === "Enter" && ev.shiftKey && (ev.metaKey || ev.ctrlKey)) { if (ev.isComposing) return; ev.preventDefault(); if (!ev.repeat) sideKey(ev.target); return; } // ⇧⌘Enter = 行メモのサイドボタンを押す (ui/redpen.js の sideKey)。何も送らない欄の中でも ⌘Enter の送信へは流さない (送信は ⌘Enter だけ)。押しっぱなしで次の行メモを送らない
   if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); if (ev.target !== ctext && (ev.repeat || sideHold())) return; return document.getElementById(ev.target === ctext ? "csend" : "send").click(); } // Cmd+Enter = 送信 (入力欄の中でも。パネル入力欄にいる時はパネル入力欄の送信)。サイドチャットの『送信』のボタンの直後・『Hand off Main』が送れなかった後・『＋』でサイドチャットを開いた後・赤メモを書いてサイドボタン (💬) を押した後は 1 回止める (sideHold)。押しっぱなしは『もう一度』に数えない
   if (ev.code === "KeyR" && ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.target.closest?.("input, textarea, [contenteditable]")) return togglePause(); // Shift+R = 読み上げの一時停止 / 再開 (下の修飾キー除けより前で拾う。ev.key だと Caps Lock ON で "r" になるので物理キーで見る)
   if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
@@ -436,7 +437,9 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (ev.target.closest?.("input, textarea, [contenteditable]")) return;
-  // y = 状態行の「許可」を押す。送り先の端末の分を優先し、無ければ許可待ちが 1 つだけの時に限る (どの端末か決まらない時は押さない)。
+  // g = 画像ギャラリーの一番新しい絵か図を全画面で開く (カードを押したのと同じ。画像ギャラリーは新しい順で、PDF は a.mt なので入らない)。y と同じく物理キーで見る
+  if (ev.code === "KeyG") { const t = cmedia.querySelector("button.mt"); if (t) { ev.preventDefault(); t.click(); } return; }
+  // y =状態行の「許可」を押す。送り先の端末の分を優先し、無ければ許可待ちが 1 つだけの時に限る (どの端末か決まらない時は押さない)。
   // ev.code で見る: 日本語入力が on だと ev.key が "Process" になる
   if (ev.code === "KeyY") {
     if (chatTo()?.codexPane || codexPaneSession(SESS) || noteSession(SESS)) return; // 知らせへの答えのつもりの y で、別の会話を許可しない
