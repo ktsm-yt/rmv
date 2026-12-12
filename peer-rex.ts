@@ -56,7 +56,7 @@ export async function rexCheck(r: RexRef, meta: Record<string, unknown>): Promis
   if (fg === "unknown") return no("unverified: Rex の端末の様子が読めない");
   if (fg === null) return no("Rex の端末で Claude が動いていない");
   if (fg.sessionId !== sid) return no("stale: Rex で別の会話が開かれている (端末で 1 回打つと送れる)");
-  // 許可・質問のダイアログに打つと、先頭の数字が選択肢として選ばれる (server.ts の extCheck と同じ材料: pid の記録の status "waiting")
+  // 許可・質問のダイアログに打つと、先頭の数字が選択肢として選ばれる (peer-claude.ts の extCheck と同じ材料: pid の記録の status "waiting")
   if (fg.waiting !== null) return no(`permission pending: Rex で${fg.waiting === "permission prompt" ? "許可" : "答え"}待ち。答えてから送り直して`);
   if ((await rexScreen(r)) === null) return no("unverified: Rex の入力欄が読めない");
   return null;
@@ -125,7 +125,7 @@ async function readForeground(run: Run | null): Promise<RexFg> {
   const p = Bun.spawn([PS, "-Eww", "-o", "command=", "-p", String(pid)], { stdout: "pipe", stderr: "ignore" });
   const [cmd, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
   if (code !== 0 || !/^(\S*\/)?claude(\s|$)/.test(cmd.trimStart())) return null;
-  // peer-orca-term.ts の ccSessionsDir と同じ式 (循環を避けて写した。片方だけ直さない)
+  // peer-claude.ts の ccSessionsDir と同じ式 (循環を避けて写した。片方だけ直さない)
   const conf = cmd.match(/(?:^|\s)CLAUDE_CONFIG_DIR=(\S+)/)?.[1];
   const dir = process.env.RMV_SESSIONS_DIR || `${conf || process.env.CLAUDE_CONFIG_DIR || `${homedir()}/.claude`}/sessions`;
   const rec = await Bun.file(`${dir}/${pid}.json`).json().catch(() => null);

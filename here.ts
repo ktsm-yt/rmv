@@ -6,7 +6,8 @@ import { LIVE_TTL, PERM_TTL, type Perm, REX_ANSWERS, type RexRef, type Term, her
 import type { PermRec, Rec, State } from "./events.ts";
 import { herdrAgents, herdrPaneOf, herdrSockOf, paneView, subType } from "./peer-herdr.ts";
 import { MAIN_BOTS } from "./peer-orca-bot.ts";
-import { type WorkerApproval, claudeTerminals, liveTerminals, loadWorkers, workerApproval, workerApprovals, workerAsked, workers } from "./peer-orca-term.ts";
+import { claudeTerminals } from "./peer-claude.ts";
+import { type WorkerApproval, liveTerminals, loadWorkers, workerApproval, workerApprovals, workerAsked, workers } from "./peer-orca-term.ts";
 import { rexAlive, rexNow } from "./peer-rex.ts";
 import { peerOfBy } from "./parts.ts";
 import { type Here, type TableInput, askOpen, permOpen } from "./table.ts";

@@ -1,4 +1,4 @@
-// ほかの process の環境変数を ps で読む 2 か所 (peer-orca-term.ts の claudeProcs と、hooks/stop-to-fragment.py の terminal_ids) の試験。
+// ほかの process の環境変数を ps で読む 2 か所 (peer-claude.ts の claudeProcs と、hooks/stop-to-fragment.py の terminal_ids) の試験。
 // 偽物でない本物の ps で、claude という名前の process から読めること (Mac と Linux で書き方が違う。読めないと /ext/deliver と /switch が 409 で止まる)。
 // Mac では Linux の書き方を本物で試せないので、-E を断る偽の ps (procps と同じ) も当てる。実行: bun test test/ps-env.test.ts
 import { afterAll, expect, test } from "bun:test";
