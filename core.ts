@@ -130,6 +130,8 @@ function loadConfig(): Config {
   return typeof last === "string" ? {} : last;
 }
 export const CONFIG = loadConfig();
+// 窓口役 (メインに出す Bot) の名前か id。環境変数が空でも勝つ (空 = 窓口役なし)。既定は無し。本体の設定の読み方: here.ts は Orca の Bot に限らず名前 (conv.who) で当てる (汎用の相手にも当たる)
+export const MAIN_BOTS = new Set((process.env.RMV_MAIN_BOTS?.split(",") ?? CONFIG.mainBots ?? []).map((name) => name.trim().toLowerCase()).filter(Boolean));
 
 export const PORT = Number(process.env.RMV_PORT ?? 4310);
 // RMV_ORIGINS: 中継越しに開く時の origin (カンマ区切り、例 https://mac.tailXXXX.ts.net)。中継が Host を書き換えても残しても通るよう、Host は origin の host 部と照合する

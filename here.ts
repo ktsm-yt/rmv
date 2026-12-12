@@ -2,10 +2,9 @@
 // 聞くのは askPeers と heldOf だけ。つなぎ役 (peer-*.ts) の今の関数を、今の一覧と同じキャッシュで呼ぶ。hereOf は答えだけを見る (聞かない)。
 // 相手を足す時は hereOf に枝を 1 つ足す (table.ts は変えない)
 import { existsSync } from "node:fs";
-import { LIVE_TTL, PERM_TTL, type Perm, REX_ANSWERS, type RexRef, type Term, herdrSessionName, isWorkerHandle, labelOf, rexOf, sessionKey } from "./core.ts";
+import { LIVE_TTL, MAIN_BOTS, PERM_TTL, type Perm, REX_ANSWERS, type RexRef, type Term, herdrSessionName, isWorkerHandle, labelOf, rexOf, sessionKey } from "./core.ts";
 import type { PermRec, Rec, State } from "./events.ts";
 import { herdrAgents, herdrPaneOf, herdrSockOf, paneView, subType } from "./peer-herdr.ts";
-import { MAIN_BOTS } from "./peer-orca-bot.ts";
 import { claudeTerminals } from "./peer-claude.ts";
 import { type WorkerApproval, liveTerminals, loadWorkers, workerApproval, workerApprovals, workerAsked, workers } from "./peer-orca-term.ts";
 import { rexAlive, rexNow } from "./peer-rex.ts";

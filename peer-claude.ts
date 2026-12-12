@@ -156,4 +156,5 @@ export const claude = {
   owns: () => true,
   can: (e: Row) => ({ can: { send: !!e.terminal && !isWorkerHandle(e.session), keys: true, images: true, media: true, model: true, commands: true, alive: true }, peer: "Claude Code", delivery: e.terminal ? "terminal" : null }),
   check: extCheck,
+  waiting: waitingSids,
 } satisfies Peer;

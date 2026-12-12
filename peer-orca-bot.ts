@@ -1,11 +1,10 @@
-import { CODEX_QUEUE_TIMEOUT, CONFIG, EXT_SID, HIST, LIVE_TTL, ORIGINS, STATE, splitTopic } from "./core.ts";
-import { appendFile, rename } from "node:fs/promises";
+import { CODEX_QUEUE_TIMEOUT, CONFIG, EXT_SID, HIST, LIVE_TTL, MAIN_BOTS, ORIGINS, STATE, TEXT, splitTopic } from "./core.ts";
+import { appendFile, readdir, rename } from "node:fs/promises";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { ORCA } from "./terminal.ts";
-import type { Peer, Row, Sending } from "./parts.ts";
-// 窓口役 (メインに出す Bot) と、完了と判断待ちをメインに 1 行出す Bot の名前。環境変数が空でも勝つ (空 = 窓口役なし・知らせを出さない)。どちらも既定は無し
-export const MAIN_BOTS = new Set((process.env.RMV_MAIN_BOTS?.split(",") ?? CONFIG.mainBots ?? []).map((name) => name.trim().toLowerCase()).filter(Boolean));
+import type { HistInput, HistItem, ListRow, Peer, Row, Sending } from "./parts.ts";
+// 完了と判断待ちをメインに 1 行出す Bot の名前。環境変数が空でも勝つ (空 = 知らせを出さない)。既定は無し (窓口役の MAIN_BOTS は core.ts)
 export const NOTICE_BOT = (process.env.RMV_NOTICE_BOT ?? CONFIG.noticeBot ?? "").trim();
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Bot の会話は手紙で送る (モデル・/ コマンドは効かない)。返事前の仮の行は端末へ打つ。許可待ち・知らせの行は送らない
 export const botPeer = (e: { name: string; terminal?: boolean }) => ({ can: { send: !!e.terminal, keys: true, images: true, media: true, model: false, commands: false, alive: false }, peer: "Orca Bot", delivery: !e.terminal ? null : e.name.startsWith("asking-") ? "terminal" : "letter" });
@@ -363,6 +362,58 @@ export async function botRowSend(name: string, meta: { orca_bot: { id?: unknown;
   return botSend(name, { id: bot.id, chat: home }, text, images, { redirect: { from: bot.chat as string, note } });
 }
 
+// 窓口役の Bot が owner に返事を求めている電球アイコン (item 296。出すのは送信先リストのその Bot の紫の行だけ、ui/chat.js)。Bot ごとの一番新しい返事が『終了: NG (返事待ち…)』(end "ng") で、rmv から返していなければ、その返事に owed を付ける。
+// state/bot-replied.json = { <bot id (小文字)>: 返した時のその Bot の一番新しい返事の name }。name は時刻がミリ秒まで並ぶので、同じ秒の返事も見分けられる。
+// 書くのは窓口役の返事の行へ /send が ok で返った時だけ (502・504 = 届いていない・届いたか不明では書かない)。Orca で直に返した時は rmv に見えず、Bot の次の返事の締めで決まる
+const BOT_REPLIED = `${STATE}/bot-replied.json`;
+const botReplied: Record<string, string> = await Bun.file(BOT_REPLIED).json().then(
+  (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : (console.error("bot-replied.json: 形が違うので空として扱う"), {})),
+  (e) => { if (existsSync(BOT_REPLIED)) console.error("bot-replied.json: 読めないので空として扱う:", String(e)); return {}; }); // 無い (入れた直後) は黙って空
+// 判定の対象: 窓口役の Bot の Orca の記録 (汎用の口の相手・窓口役でない Bot・subagent は外す)。鍵は小文字の bot id
+const owedKey = (e: { botId?: string | null; sub: string | null; agent: unknown }) => (e.botId && isBotUuid(e.botId) && e.sub === null && !e.agent ? e.botId : null);
+// 送信を受けた時点の、その Bot の一番新しい返事の name (送っている間に届いた返事は、これより新しいので電球アイコンが残る)
+async function latestBotReply(id: string): Promise<string | null> {
+  for (const n of (await readdir(HIST).catch(() => [] as string[])).filter((n) => n.endsWith("-bot.md")).sort().reverse()) {
+    const m = await Bun.file(`${HIST}/${n.slice(0, -3)}.json`).json().catch(() => null);
+    if (!m?.peer && typeof m?.orca_bot?.id === "string" && m.orca_bot.id.toLowerCase() === id) return n;
+  }
+  return null;
+}
+let repliedWrite: Promise<unknown> = Promise.resolve(); // 1 本ずつ書き、別の名前に書いてから置き換える (notice-seen.json と同じ)
+function markReplied(id: string, name: string): Promise<void> {
+  const p = repliedWrite.catch(() => {}).then(async () => {
+    if ((botReplied[id] ?? "") >= name) return; // 前の値より古い name では上書きしない
+    botReplied[id] = name;
+    await Bun.write(BOT_REPLIED + ".tmp", JSON.stringify(botReplied));
+    await rename(BOT_REPLIED + ".tmp", BOT_REPLIED);
+  });
+  repliedWrite = p;
+  return p.catch((e) => console.error("bot-replied.json: 書けなかった (送信は届いている):", String(e)));
+}
+// 返事の行の owed。items は新しい順。Bot ごとに一番新しい返事だけを見る
+function owedOf(items: HistItem[]): Map<string, Record<string, unknown>> {
+  const owed = new Map<string, Record<string, unknown>>(), seenBot = new Set<string>();
+  for (const e of items) {
+    const id = owedKey(e);
+    if (!id || seenBot.has(id)) continue;
+    seenBot.add(id);
+    if (e.end === "ng" && e.name > (botReplied[id] ?? "")) owed.set(e.name, { owed: true });
+  }
+  return owed;
+}
+// Bot の許可待ちの行 (botperm-…): Orca がその会話を blocked と答えた物だけ
+async function permRows(botPerms: HistInput["botPerms"]): Promise<ListRow[]> {
+  const blocked = botPerms.size ? await blockedBotChats() : null;
+  const out: ListRow[] = [];
+  for (const [session, p] of botPerms) {
+    if (!p.orca_bot || !blocked?.has(p.orca_bot.chat)) continue;
+    const bot = p.orca_bot.name;
+    out.push({ name: `botperm-${session}.md`, session, bot, repo: bot, head: "", ts: p.ts, live: false, terminal: false,
+      perm: { id: p.id, tool: p.tool, detail: p.detail, ts: p.ts } });
+  }
+  return out;
+}
+
 // 相手の部品: Orca の Bot。行は印 bot (Bot の名前) で見分け、送るのは自分で: 返事の行は手紙 (botRowSend)、窓口役の Bot の仮の行は一番新しい会話へ (mainBotSlotSend)
 export const orcaBot = {
   by: "orca-bot",
@@ -376,9 +427,31 @@ export const orcaBot = {
       opt.extendCodexTimeout?.();
       return mainBotSlotSend(name, text, images, req.signal);
     }
-    if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
-    if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
-    opt.extendCodexTimeout?.();
-    return botRowSend(name, meta as Parameters<typeof botRowSend>[1], text, images, req.signal);
+    const id = String(meta.orca_bot.id ?? "").toLowerCase();
+    const isMain = isBotUuid(id) && (MAIN_BOTS.has(id) || MAIN_BOTS.has(String(meta.orca_bot.name ?? "").toLowerCase()));
+    const last = isMain ? await latestBotReply(id) : null; // 電球アイコンを消す印は、送信を受けた時点の一番新しい返事まで
+    const r = await (async () => {
+      if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
+      if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
+      opt.extendCodexTimeout?.();
+      return botRowSend(name, meta as Parameters<typeof botRowSend>[1], text, images, req.signal);
+    })();
+    if (r.ok && last) await markReplied(id, last);
+    return r;
+  },
+  ownsName: (name: string) => notices.some((n) => noticeName(n) === name) || isMainBotSlot(name),
+  sendsName: isMainBotSlot, // 窓口役の Bot の仮の行 (返事の記録 0 件)。知らせ (botitem-…) は送らない (404)
+  async body(name: string) {
+    const note = notices.find((n) => noticeName(n) === name);
+    if (note) return new Response(await noticeBody(note), { headers: TEXT });
+    const b = mainBotSlotBody(name);
+    return b === null ? new Response("not found", { status: 404 }) : new Response(b, { headers: TEXT });
+  },
+  route: async (req: Request, path: string) => (path === "/notice/seen" && req.method === "POST" ? noticeSeenPost(req) : null),
+  state: owedOf,
+  // 一覧の並び: 許可待ち → 窓口役の仮の行 → 知らせ (知らせは、分けて扱える画面の時だけ。呼ぶと取り直しが走る)
+  async rows(h: Promise<HistInput>, opt: { notices: boolean }) {
+    const { items, at, botPerms } = await h;
+    return [...await permRows(botPerms), ...mainBotSlots(items), ...(opt.notices ? noticeRows(items, at) : [])];
   },
 } satisfies Peer;

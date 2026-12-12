@@ -27,7 +27,7 @@
 
 | 項目 | 何に効くか | 案 | 許可・権限・外の口に触れるか | 変えた後に起動し直しが要るか | 環境変数が勝つ時 |
 |---|---|---|---|---|---|
-| `mainBots` | 『メイン』に出す Bot (窓口役) | 変える (user に聞く事 1) | 触れる。入れた Bot は返事が 0 件でも送信先リストに仮の行ができ、そこから Orca のその Bot の一番新しい会話へ字を送れる (`mainBotSlots`・`mainBotSlotSend`。返事が 1 件でもある Bot へは mainBots に関係なく送れる)。送った時に電球アイコンを消す印 (`markReplied`) もこの Bot だけに付く。`/send` を囲うのは `ORIGINS` (中継の `RMV_ORIGINS` を含む) だけなので、画面から変えられるようにすると中継越しの端末からも変えられる | 要る (`peer-orca-bot.ts` の `MAIN_BOTS` が起動時に 1 回決まる) | `RMV_MAIN_BOTS` は空でも勝つ。空で勝っている時は『環境変数で空にしている』と出す |
+| `mainBots` | 『メイン』に出す Bot (窓口役) | 変える (user に聞く事 1) | 触れる。入れた Bot は返事が 0 件でも送信先リストに仮の行ができ、そこから Orca のその Bot の一番新しい会話へ字を送れる (`mainBotSlots`・`mainBotSlotSend`。返事が 1 件でもある Bot へは mainBots に関係なく送れる)。送った時に電球アイコンを消す印 (`markReplied`) もこの Bot だけに付く。`/send` を囲うのは `ORIGINS` (中継の `RMV_ORIGINS` を含む) だけなので、画面から変えられるようにすると中継越しの端末からも変えられる | 要る (`core.ts` の `MAIN_BOTS` が起動時に 1 回決まる) | `RMV_MAIN_BOTS` は空でも勝つ。空で勝っている時は『環境変数で空にしている』と出す |
 | `noticeBot` | 稼働リストの Bot通知欄に、どの Bot の判断待ち・完了を出すか | 変える | 触れない (Orca の item を読むだけ)。ただし `peers` の名前と同じにできない決まりがある | 要る | `RMV_NOTICE_BOT` は空でも勝つ (空 = 出さない) |
 | `workerLabels` | 『Agent』に回す herdr の pane 名 | 変える | 触れない (どのサイドバータブに出すか だけ) | 要る (`peer-herdr.ts` の `WORKER_LABELS`) | 環境変数は無い |
 | `permNotifyLabels` | 許可待ちを外へ知らせる pane 名 (`state/perm-notify` を置いた時だけ効く) | 見せるだけ | 触れる。知らせは `state/perm-notify` のコマンドで外へ出る。名前を外すと許可待ちの知らせが届かなくなる | 要らない (hook が許可待ちのたびに読む) | 環境変数は無い |
