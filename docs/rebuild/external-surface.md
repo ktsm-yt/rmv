@@ -166,7 +166,7 @@ README.md と docs/config.md に書いてある物だけ。
 |---|---|---|---|
 | 端末への合図 | `/rmp <ticket>` + Enter (ticket は `^\d{8}-\d{6}-\d{6}$`) | rmp (Claude Code の `/rmp`) | server.ts `EXT_TICKET`・`extDeliver` |
 | Bot への送信 | `orca orchestration send --to bot:<id> --type handoff --from rmv --subject=<1 行目>`、本文の最後に結びの 1 行 (`BOT_SIGNOFF`) | Orca の Bot | peer-orca-bot.ts `BOT_SIGNOFF`・`botSend` |
-| 許可待ちの知らせ | `🔴 許可待ち: <repo> · <tool> · <detail>` + pane の 1 行を perm-notify のコマンドの標準入力へ | 利用者が置いた送り口 | perm-state.py `notify` の中の `msg` |
+| 許可待ちの知らせ | `🔴 許可待ち: <repo> · <tool> · <detail>` + 場所 (herdr の pane、Rex の session 名 / タブ名) の 1 行を perm-notify のコマンドの標準入力へ | 利用者が置いた送り口 | perm-state.py `notify` の中の `msg` |
 
 rmv が読みに行く外の物 (参考、1 行): orca と herdr の CLI、`ps`、Claude Code の transcript (`RMV_PROJECTS_DIR`)・pid ごとの記録 (`RMV_SESSIONS_DIR`)・settings.json の `model`、statusline の別の置き場 (`RMV_GHOSTEX_STATUS_DIR`)、Orca の Bot の置き場 (`RMV_ORCA_BOTS_DIR`)。
 

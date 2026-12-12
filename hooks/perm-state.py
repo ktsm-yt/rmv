@@ -8,7 +8,7 @@
                             (毎ツール呼び出しで走るので is_interactive は呼ばない。ps は bg session の key 解決だけ)
 key = stop-to-fragment.py の session_key (端末 handle、herdr 配下なら handle + pane、Rex の block なら rex_<UUID>。無ければ session_id。server の item.session と同じ集合)。
 server の /history が perm を各 entry に付け、/approve が id を照合して端末へ "1" を送る。
-許可待ちを書いた時、state/perm-notify があれば外へ知らせる (notify。知らせる画面は state/config.json の permNotifyLabels)。
+許可待ちを書いた時、state/perm-notify があれば外へ知らせる (notify。herdr の pane と Rex の block の許可待ち。知らせる画面は state/config.json の permNotifyLabels)。
 stdout には何も出さない (hook 出力は user 画面に出る)。exit 0 固定。
 """
 import importlib.util
@@ -149,32 +149,66 @@ def notify_labels():
     return None
 
 
+# rex の CLI。peer-rex.ts の REX と同じ場所 (RMV_REX_BIN → Rex の入れ場所。片方だけ直さない)。記録の REX_BIN_DIR は使わない
+REX_BIN = os.environ.get("RMV_REX_BIN") or os.path.expanduser(
+    "~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex")
+
+
+def rex_names(rec):
+    """Rex の block の [session 名, タブ (window) 名]。取れない時 (server 停止・block が無い・打ち切り) は取れた分だけ ([] もある)。
+    rex は peer-rex.ts と同じく --autostart=false (Rex の server を起こさない)。1 回 1.5 秒で打ち切り、2 回で hook の timeout 5 秒に収める"""
+    def rex(*args):
+        server = ["-S", rec["rex_server"]] if rec.get("rex_server") else []
+        out = subprocess.run([REX_BIN, "--autostart=false", "--timeout=1s", *server, *args, "--json"],
+                             capture_output=True, text=True, timeout=1.5).stdout
+        return json.loads(out)
+    names = []
+    try:
+        b = rex("block", "inspect", rec["rex_block"])
+        s = rex("window", "ls", "-s", b["session_id"])
+        names.append(s.get("label"))
+        names.append(next((w.get("label") for w in s.get("windows") or [] if w.get("window_id") == b["block"]["window_id"]), None))
+    except Exception:
+        pass
+    return [n for n in names if isinstance(n, str) and n]
+
+
 def notify(rec, frag):
-    """state/perm-notify (1 行目 = シェルのコマンド) があれば、permNotifyLabels にある herdr の pane 名の画面の許可待ちだけ
-    (permNotifyLabels を書いていなければ herdr の pane の許可待ち全部)、文面を stdin で渡して送る。
+    """state/perm-notify (1 行目 = シェルのコマンド) があれば、herdr の pane か Rex の block の許可待ちの文面を stdin で渡して送る。
+    permNotifyLabels を書いていれば、herdr は pane 名、Rex は session 名かタブ (window) 名が一覧にある画面だけ (書いていなければ全部)。
+    Orca の端末 (pane も block も無い) の許可待ちは今も送らない。
     例: `ssh <Air> hermes send -t slack:<宛先> -q`。送り終わりは待たない (hook の timeout 5 秒)。"""
     try:
         with open(os.path.join(STATE, "perm-notify"), encoding="utf-8") as f:
             cmd = f.readline().strip()
     except FileNotFoundError:
         return
-    if not cmd or not rec["herdr_pane"]:  # 文面に herdr の pane を書くので、pane の無い許可待ちは今も送らない
+    if not cmd:
         return
     labels = notify_labels()
-    if labels is not None:
-        env = dict(os.environ, HERDR_SOCKET_PATH=rec["herdr_socket"]) if rec["herdr_socket"] else None
-        out = subprocess.run([frag.herdr_bin(), "pane", "get", rec["herdr_pane"]],
-                             capture_output=True, text=True, timeout=3, env=env).stdout
-        # ponytail: 名前を書いた画面 (user は foyer = Hermes などから頼まれた作業) だけ。手元の画面は目の前で見えるので送らない
-        if (json.loads(out).get("result") or {}).get("pane", {}).get("label") not in labels:
+    if rec["herdr_pane"]:
+        if labels is not None:
+            env = dict(os.environ, HERDR_SOCKET_PATH=rec["herdr_socket"]) if rec["herdr_socket"] else None
+            out = subprocess.run([frag.herdr_bin(), "pane", "get", rec["herdr_pane"]],
+                                 capture_output=True, text=True, timeout=3, env=env).stdout
+            # ponytail: 名前を書いた画面 (user は foyer = Hermes などから頼まれた作業) だけ。手元の画面は目の前で見えるので送らない
+            if (json.loads(out).get("result") or {}).get("pane", {}).get("label") not in labels:
+                return
+        where = f"herdr の画面 {rec['herdr_pane']}"
+    elif rec.get("rex_block"):
+        names = rex_names(rec)
+        # 名前が取れない時は、一覧があれば送らない (herdr と同じ向き。名前を書いた画面だと確かめられない)。一覧が無ければ block で送る
+        if labels is not None and not set(names) & set(labels):
             return
+        where = f"Rex の画面 {' / '.join(names) or rec['rex_block']}"
+    else:
+        return  # Orca の端末の許可待ちは送らない (文面に書ける場所が無い)
     repo = os.path.basename(re.sub(r"/\.worktrees/.*", "", rec["cwd"] or ""))
-    msg = f"🔴 許可待ち: {repo} · {rec['tool']} · {rec['detail']}\nrmv か herdr の画面 {rec['herdr_pane']} で許可してください\n"
+    msg = f"🔴 許可待ち: {repo} · {rec['tool']} · {rec['detail']}\nrmv か {where} で許可してください\n"
     p = subprocess.Popen(cmd, shell=True, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
     p.stdin.write(msg.encode())
     p.stdin.close()
-
 
 if __name__ == "__main__":
     try:
