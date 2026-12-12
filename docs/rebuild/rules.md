@@ -13,34 +13,34 @@
 | ID | 規則 | 出どころ | 層 | 試験 | 気づき |
 |---|---|---|---|---|---|
 | R-001 | 返事の記録をまとめる目印 (行の session) は、herdr の pane があれば `<端末 handle>__<pane>` (名前付き herdr session ならさらに `__<名前>`)、Orca 無しで pane だけなら handle の代わりに `herdr`、pane が無ければ端末 handle、それも無ければ session_id にする | core.ts `sessionKey` / core.ts `paneKey` / docs/dev-notes.md:7 | 会話の表 | akapen.test.sh | hook 側 (stop-to-fragment.py の session_key) と同じ式を 2 か所に持つ。片方だけ直すと食い違う |
-| R-002 | 行の repo (プロジェクト列・`?repo=`・生死のまとめの鍵) は、端末が生きていれば Orca の worktreePath の名前、無ければ cwd の名前にする。cwd 自体は元のまま残す | server.ts `historyItems` / docs/dev-notes.md:23 | 会話の表 | akapen.test.sh | なし |
-| R-003 | 端末の生死 (live) は、(a) 今走っている対話 Claude の端末 (ps の環境変数。daemon・bg-pty-host・bg-spare・`-p`・`--print` は除く) かつ (b) Orca の端末一覧 (connected かつ writable) にある、で決める。どちらも 5 秒のキャッシュ | peer-orca-term.ts `claudeTerminals` / server.ts `historyItems` (`claudeTerminals(LIVE_TTL)`) / docs/dev-notes.md:24 | 会話の表 | akapen.test.sh | なし |
-| R-004 | Orca の端末一覧が取れない時は全部の行を live にし、header `x-rmv-live: unknown` を付ける (fail open)。ps だけ失敗した時は (b) だけで決め、header は `ok` | server.ts `historyItems` (`liveTerminals(LIVE_TTL)`) / docs/dev-notes.md:25 | 会話の表 | akapen.test.sh | なし |
+| R-002 | 行の repo (プロジェクト列・`?repo=`・生死のまとめの鍵) は、端末が生きていれば Orca の worktreePath の名前、無ければ cwd の名前にする。cwd 自体は元のまま残す | here.ts `hereOf` (`root`) / docs/dev-notes.md:23 | 会話の表 | akapen.test.sh | なし |
+| R-003 | 端末の生死 (live) は、(a) 今走っている対話 Claude の端末 (ps の環境変数。daemon・bg-pty-host・bg-spare・`-p`・`--print` は除く) かつ (b) Orca の端末一覧 (connected かつ writable) にある、で決める。どちらも 5 秒のキャッシュ | peer-orca-term.ts `claudeTerminals` / here.ts `hereOf` (`alive`) / docs/dev-notes.md:24 | 会話の表 | akapen.test.sh | なし |
+| R-004 | Orca の端末一覧が取れない時は全部の行を live にし、header `x-rmv-live: unknown` を付ける (fail open)。ps だけ失敗した時は (b) だけで決め、header は `ok` | here.ts `askPeers` (`liveTerminals(LIVE_TTL)`)・`hereOf` (`alive`) / docs/dev-notes.md:25 | 会話の表 | akapen.test.sh | なし |
 | R-005 | herdr の pane の中の Claude は、ps による端末の生死の数に入れない (pane の生死は herdr の agent list で決める)。同じ端末で直に起動して終わった Claude の記録が live に残らないようにする | peer-orca-term.ts `claudeTerminals` | 会話の表 | stale-handle.test.sh | なし |
-| R-006 | 1 つの端末で順に別の repo を開いた時は、端末ごとに一番新しい本体の返事の repo だけを live に残し、それより前の repo の行は live にしない | server.ts `historyItems` / docs/dev-notes.md:24 | 会話の表 | akapen.test.sh | なし |
-| R-007 | 同じ pane で Claude を閉じて次を開いた時は、端末ごとの今のセッション (返事より新しい依頼・起動の記録があればその session_id、無ければ最新の返事の session_id) と違う session_id の行を live にしない | server.ts `historyItems` (curSid) | 会話の表 | akapen.test.sh | なし |
-| R-008 | 同じ herdr の pane が別々の Orca 端末 handle で記録されている時は、pane ごとに一番新しい記録の session だけを live に残す | server.ts `historyItems` (paneNow) | 会話の表 | stale-handle.test.sh | なし |
-| R-009 | 会話を別の pane で再開した時 (resume)、live でない前の返事は、同じ session_id が今動いている pane の行に寄せて live にする。両方の pane で live なら寄せない。herdr の pane 同士だけ寄せる | server.ts `historyItems` (liveSid) | 会話の表 | akapen.test.sh | Orca だけの端末は寄せない (送り先が移らないため) と注釈にある |
-| R-010 | 名前付き herdr session の socket が消えた時は、その返事の行を一覧に残すが live にしない。socket が在って一覧だけ取れない時と、既定の session は fail open で live | server.ts `historyItems` (`!existsSync(sock)` で仮の行を飛ばす所) | 会話の表 | named-gone.test.sh | なし |
-| R-011 | 返事がまだ 1 件も無いセッションは、依頼・起動の記録 (state/prompt、cwd 付き) だけを根拠に仮の行 `asking-<session>.md` を足す。`/history/<その名前>` は依頼文を返す | server.ts `historyItems` / docs/dev-notes.md:7 | 会話の表 | akapen.test.sh | なし |
-| R-012 | 仮の行は、cwd の無い古い形式の記録・ファイル名と中身の端末や pane が合わない記録・socket の消えた名前付き herdr session の待機中からは作らない | server.ts `historyItems` | 会話の表 | akapen.test.sh | socket が消えた待機中の除外を直接見る試験は無い (named-gone は返事の行を見る) |
-| R-013 | 起動した直後でまだ依頼が無いセッションは『待機中』の仮の行 (`asking.waiting`) にし、24 時間を過ぎた待機中は出さない | core.ts `WAIT_TTL` / core.ts `readAsking` | 会話の表 | akapen.test.sh | なし |
-| R-014 | 返事より後に打たれた依頼 (返事待ち) は、その端末の行全部に `asking` として付ける。30 分を過ぎた依頼・返事より古い依頼は付けない | core.ts `readAsking` / core.ts `PERM_TTL` | 会話の表 | akapen.test.sh | なし |
-| R-015 | 一覧は仮の行も含めて時刻の新しい順に並べる。仮の行を先頭に固定しない | server.ts `historyItems` | 会話の表 | akapen.test.sh | なし |
-| R-016 | 許可待ち (state/perm) は 30 分で無視する。ただし herdr の pane が blocked の間は 30 分を過ぎても出し、依頼の仮の行が期限切れでも許可待ちのために行を作る。herdr の一覧が取れない時は 30 分で切る。Rex の会話は、その block の Claude が今その会話で許可を待っている間だけ出し (30 分の前でも後でも)、rex が答えない時は 30 分で切る。質問と計画の承認は出さない | core.ts `PERM_TTL` / server.ts `activeTerminalPerm` | 会話の表 | perm-row-ttl.test.sh / rex-send.test.sh | なし |
-| R-017 | 有効な許可待ちがあるのに載せる live の行が無い時は、許可待ち 1 件につき 1 回だけ `state/perm-orphan.jsonl` に残す | server.ts `historyItems` | 会話の表 | perm-row-ttl.test.sh | なし |
+| R-006 | 1 つの端末で順に別の repo を開いた時は、端末ごとに一番新しい本体の返事の repo だけを live に残し、それより前の repo の行は live にしない | table.ts `buildTable` (nowRoot) / docs/dev-notes.md:24 | 会話の表 | akapen.test.sh | なし |
+| R-007 | 同じ pane で Claude を閉じて次を開いた時は、端末ごとの今のセッション (返事より新しい依頼・起動の記録があればその session_id、無ければ最新の返事の session_id) と違う session_id の行を live にしない | table.ts `buildTable` (curSid) | 会話の表 | akapen.test.sh | なし |
+| R-008 | 同じ herdr の pane が別々の Orca 端末 handle で記録されている時は、pane ごとに一番新しい記録の session だけを live に残す | table.ts `buildTable` (spotNow) | 会話の表 | stale-handle.test.sh | なし |
+| R-009 | 会話を別の pane で再開した時 (resume)、live でない前の返事は、同じ session_id が今動いている pane の行に寄せて live にする。両方の pane で live なら寄せない。herdr の pane 同士だけ寄せる | table.ts `buildTable` (liveAt) | 会話の表 | akapen.test.sh | Orca だけの端末は寄せない (送り先が移らないため) と注釈にある |
+| R-010 | 名前付き herdr session の socket が消えた時は、その返事の行を一覧に残すが live にしない。socket が在って一覧だけ取れない時と、既定の session は fail open で live | here.ts `hereOf` (`gone`) | 会話の表 | named-gone.test.sh | なし |
+| R-011 | 返事がまだ 1 件も無いセッションは、依頼・起動の記録 (state/prompt、cwd 付き) だけを根拠に仮の行 `asking-<session>.md` を足す。`/history/<その名前>` は依頼文を返す | table.ts `buildTable` / docs/dev-notes.md:7 | 会話の表 | akapen.test.sh | なし |
+| R-012 | 仮の行は、cwd の無い古い形式の記録・ファイル名と中身の端末や pane が合わない記録・socket の消えた名前付き herdr session の待機中からは作らない | here.ts `hereOf` (`rowable`) | 会話の表 | akapen.test.sh | socket が消えた待機中の除外を直接見る試験は無い (named-gone は返事の行を見る) |
+| R-013 | 起動した直後でまだ依頼が無いセッションは『待機中』の仮の行 (`asking.waiting`) にし、24 時間を過ぎた待機中は出さない | core.ts `WAIT_TTL` / table.ts `askOpen` | 会話の表 | akapen.test.sh | なし |
+| R-014 | 返事より後に打たれた依頼 (返事待ち) は、その端末の行全部に `asking` として付ける。30 分を過ぎた依頼・返事より古い依頼は付けない | table.ts `askOpen` / core.ts `PERM_TTL` | 会話の表 | akapen.test.sh | なし |
+| R-015 | 一覧は仮の行も含めて時刻の新しい順に並べる。仮の行を先頭に固定しない | table.ts `buildTable` | 会話の表 | akapen.test.sh | なし |
+| R-016 | 許可待ち (state/perm) は 30 分で無視する。ただし herdr の pane が blocked の間は 30 分を過ぎても出し、依頼の仮の行が期限切れでも許可待ちのために行を作る。herdr の一覧が取れない時は 30 分で切る。Rex の会話は、その block の Claude が今その会話で許可を待っている間だけ出し (30 分の前でも後でも)、rex が答えない時は 30 分で切る。質問と計画の承認は出さない | core.ts `PERM_TTL` / here.ts `heldOf` / table.ts `permOpen` | 会話の表 | perm-row-ttl.test.sh / rex-send.test.sh | なし |
+| R-017 | 有効な許可待ちがあるのに載せる live の行が無い時は、許可待ち 1 件につき 1 回だけ `state/perm-orphan.jsonl` に残す | table.ts `buildTable` (orphans) / server.ts `historyItems` | 会話の表 | perm-row-ttl.test.sh | なし |
 | R-018 | herdr の pane 名が設定の workerLabels にある返事は sub (作業役) にし、メインに出さず Agent 側に出す。どの tab に居るかでは決めない (印の無い pane はメイン) | peer-herdr.ts `subType` / peer-herdr.ts `WORKER_LABELS` | 会話の表 | hide-foyer.test.sh | なし |
 | R-019 | Orca の作業役 (worker-list で owned / released の端末) の会話は返事の行も仮の行も `sub: "worker"` にして Agent 側に出す。見た端末は state/orca-workers.json に貯め、Orca が落ちても Agent 側に残す。手がかりが取れない間に初めて見た端末はメイン | docs/dev-notes.md:18 / peer-orca-term.ts `loadWorkers` | 会話の表 | orca-worker.test.sh | なし |
-| R-020 | 窓口役の Bot (RMV_MAIN_BOTS) の返事はメイン、それ以外の Bot の返事と返事待ちは Agent 側 (`bot` と `agent` の両方を付ける。live にしない) | server.ts `historyItems` (`mainBot`・`hide`) / docs/dev-notes.md:17 | 会話の表 | orca-bot.test.sh | なし |
+| R-020 | 窓口役の Bot (RMV_MAIN_BOTS) の返事はメイン、それ以外の Bot の返事と返事待ちは Agent 側 (`bot` と `agent` の両方を付ける。live にしない) | here.ts `hereOf` (`main`・`hidden`) / docs/dev-notes.md:17 | 会話の表 | orca-bot.test.sh | なし |
 | R-021 | 窓口役の Bot で返事の記録が 0 件の物には、`/history` の出口でだけ仮の行 `mainbot-<id>.<会話>.md` を足す (会話 = 閉じていない一番新しい会話、0 件なら `home`、読めていなければ `unknown`)。`/sessions`・`/ext/deliver` には出さない | docs/dev-notes.md:20 | 会話の表 | mainbot-slot.test.sh | なし |
 | R-022 | Bot の判断待ち・完了の知らせは、header `x-rmv-notices` の付いた `/history` にだけ行 `botitem-…` で足す。人が閉じた物・途中経過は出さず、閉じた物は返事が載るまで (最長 2 分) 出さない。取れない間は前の行のまま | docs/dev-notes.md:19 | 会話の表 | orca-notice.test.sh | なし |
 | R-023 | Bot の許可待ちは、Orca がその会話を blocked と答えた時だけ行 `botperm-…` にする (31 分を過ぎていても出す)。blocked でない・失敗・時間切れなら出さない。同時の取得でも Orca には 1 回だけ聞く | server.ts `botAlerts` | 会話の表 | bot-perm.test.sh | なし |
-| R-024 | Codex の返事の記録 (agent_kind codex) は端末を持たないので live にせず、外部ツール向けの一覧 (`/sessions`) にも出さない | server.ts `historyItems` | 会話の表 | codex-queue.test.sh | なし |
+| R-024 | Codex の返事の記録 (agent_kind codex) は端末を持たないので live にせず、外部ツール向けの一覧 (`/sessions`) にも出さない | here.ts `hereOf` | 会話の表 | codex-queue.test.sh | なし |
 | R-025 | 返事の記録が無くても、herdr の pane 一覧から Codex の pane を行にして状態 (working / blocked 等) を出す | peer-codex.ts `codexPaneFromName` (行の名前 `codex-pane-<pane>-<端末>.md`) | 会話の表 | herdr-codex-panes.test.sh | なし |
-| R-026 | 裏で走っている作業 (Stop の background_tasks の running) がある会話の行には `bg` を載せる。別の session_id の取り残しは載せない | core.ts `readBg` / docs/dev-notes.md:26 | 会話の表 | bg-wait.test.sh | なし |
-| R-027 | 依頼文の無い返事 (自動の通知で始まった返事) には、同じ session_id の 1 つ前の依頼がある返事の名前を `askFrom` で付ける。subagent と同じ pane の次の会話には付けない | server.ts `historyItems` (askedIn) | 会話の表 | topic-band.test.sh | なし |
+| R-026 | 裏で走っている作業 (Stop の background_tasks の running) がある会話の行には `bg` を載せる。別の session_id の取り残しは載せない | table.ts `buildTable` (`bgRow`) / docs/dev-notes.md:26 | 会話の表 | bg-wait.test.sh | なし |
+| R-027 | 依頼文の無い返事 (自動の通知で始まった返事) には、同じ session_id の 1 つ前の依頼がある返事の名前を `askFrom` で付ける。subagent と同じ pane の次の会話には付けない | table.ts `buildTable` (askedIn) | 会話の表 | topic-band.test.sh | なし |
 | R-028 | 枝 (本筋の会話を枝分けしたサイド) の会話 (枝の記録の session_id か、生きている枝の pane の記録。Rex の枝は block の ID でも見分ける) には印 `side` を付け、本筋・作業役の一覧と `/sessions` に出さない。× で閉じた後の返事も出さない。枝の許可待ちは行に残す | server.ts `sideMarks` | 会話の表 | side-tabs.test.sh | なし |
-| R-029 | 汎用の口の相手の返事は Bot と同じ形の行 (session = `peer.<名前>.<会話>`、端末あり・生死なし) にする | server.ts `historyItems` | 会話の表 | generic-peer.test.sh | なし |
+| R-029 | 汎用の口の相手の返事は Bot と同じ形の行 (session = `peer.<名前>.<会話>`、端末あり・生死なし) にする | events.ts `recOfFile` / here.ts `hereOf` | 会話の表 | generic-peer.test.sh | なし |
 | R-030 | `/history` の全部の行の出口で、相手ごとの能力 `can` (send / keys / images / media / model / commands / alive)・`peer`・`delivery` を付ける。`can` の無い行は画面が種類から同じ値を作る | docs/dev-notes.md:9 / ui/list.js `canOf` | 会話の表 | generic-peer.test.sh / bot-perm.test.sh | なし |
 | R-031 | `/sessions` は live な本体の返事を session ごとに最新 1 件 (subagent の返事は飛ばす) で、決まった 11 個のキーだけ返す。依頼文・root・sub は出さず、ACAO も付けない | docs/dev-notes.md:8 | 会話の表 | akapen.test.sh | なし |
 | R-032 | `/sessions` の `deliverable` は、端末あり・live・許可待ちでない・blocked でない・pid ごとの記録が waiting でない時だけ真。表示用なので記録が読めない時は真に倒す。Rex の会話は、block の Claude の今の会話がその行の会話で、何も待っていない時だけ真にし、読めない時は偽 | docs/dev-notes.md:8 / peer-orca-term.ts `waitingSids` / server.ts `sessions` | 会話の表 | ext-deliver.test.sh / rex-send.test.sh | なし |
@@ -64,7 +64,7 @@
 | R-046 | Bot の知らせは普段 1 行に畳み、押すと開き、もう一度押すと畳む。スマホの 1 列は全部を畳み、下の欄を閉じている間と赤ペン中は、その行も出さない (許可待ちの行は残す。未読の数は帯の『待ち N』)。PC は上から 許可待ち → 生きている会話の行 → 知らせ の順に並べる (スマホは会話の行を出さない)。PC の広い幅 (右の列) では会話の行も『▼ 会話 N 件』の 1 行に畳み (右に返事待ちの数)、押すと開く。開閉は覚え、既定は畳む。狭い幅は畳まない。PC と 2 列は判断待ちを 3 件まで畳まずに畳んだ行の上へ出し、畳む物が無ければ畳んだ行は出さない。畳んだ側に入った判断待ちの数を畳んだ行に出し、開いた時は知らせ全体を画面の高さの 30% までにして残りを中で送る | ui/chat.js `noteRows` / ui/base.css `#tstat .note.more` / ui/mobile.css `#tstat .note` | 画面 | orca-notice.test.sh / mobile-dock.test.sh / chip-cap.test.sh | なし |
 | R-047 | 上の帯 (stamp) は herdr の pane 名があれば先頭に出す (Codex の pane・知らせの行は別の並び) | ui/render.js `show` (`#stamp`) / docs/dev-notes.md:8 (`label`) | 画面 | なし (見送り: 試験が重い / 上限、12-05) | akapen.test.sh は `/history` に label が載る所までで、帯に出る所は見ていない |
 | R-048 | 話題が帯に入りきらない時は、帯のすぐ下の行 (`#topic`) に全文を出す。話題が無い時は行も空きも作らない | index.html `#topic` | 画面 | topic-band.test.sh | なし |
-| R-049 | 依頼文の無い返事には、同じ会話の 1 つ前の依頼を薄く出す。同じ pane の次の会話では出さない | ui/render.js `show` / server.ts `historyItems` (`askedIn`) | 画面 | topic-band.test.sh | なし |
+| R-049 | 依頼文の無い返事には、同じ会話の 1 つ前の依頼を薄く出す。同じ pane の次の会話では出さない | ui/render.js `show` / table.ts `buildTable` (`askedIn`) | 画面 | topic-band.test.sh | なし |
 | R-050 | 表示は 3 つのモードに分け混ぜない: メイン = 本体の返事 / `bots` = 窓口役でない Bot / `agents` = subagent と作業役。一覧・← →・追従・chip・送り先・プロジェクト列はモードの行だけを見る。モードは URL `?mode=` に残し localStorage には持たない (知らない値はメイン) | ui/list.js `MODE`・`inMode` / docs/dev-notes.md:17 | 画面 | orca-bot.test.sh / hide-foyer.test.sh | なし |
 | R-051 | 窓口役の Bot の仮の行は『最新』・← →・プロジェクト列に混ぜない | docs/dev-notes.md:20 | 画面 | mainbot-slot.test.sh | なし |
 | R-052 | 本文を下へスクロールして読んでいる途中・入力中・赤ペンの書きかけがある間は、新着で表示中の返事を差し替えない。一番上に戻ったら追従を再開する | ui/nav.js `typing`・`busy` / ui/nav.js `poll` (`keep`) / test/viewer-scroll.test.sh の冒頭『同じ訴えを 3 回受け』 (fa1d783 → 5ea9b0d → e84e97b。対照は 5ea9b0d~1) | 画面 | viewer-scroll.test.sh | 同じ訴えを 3 回受け、経路ごとに直した (出どころの commit) |
@@ -146,7 +146,7 @@
 | R-116 | 札は『決めること』の行だけに出し、『残タスク』・番号段落の ⅰ・英字の項目には出さない。切った片をつなぐと元の行に戻る (読み上げ・引用の字は今と同じ) | ui/render.js `splitChoices` / `choicesHTML` | 返事の読み取り | choice-chips.test.sh / choice-split.test.ts | なし |
 | R-117 | 札を押すとその行をピンにし、ひとことの頭に札の字を入れる。別の札で入れ替え、同じ札をもう一度で札の字だけ消す (字も写真も無ければピンを外す)。押してもひとこと欄に焦点を入れない | ui/redpen.js `pickChoice` | 返事の読み取り | choice-chips.test.sh | なし |
 | R-118 | 返事の末尾の `話題: …` の行は、コードブロックの外で空行を除いた末尾 6 行の中から後ろの 1 行だけを本文から外し、話題として持つ。保存した返事は生のまま。本文・読み上げ・一覧の抜粋・知らせの本文・`/fragment` に出さない | core.ts `splitTopic` (`TOPIC_TAIL`) | 返事の読み取り | topic-line.test.sh / topic-band.test.sh | なし |
-| R-119 | 話題の行が無い・空の時は、hook が保存した題名 (自動の題名、手で付けた題名が先) を話題に使う | server.ts `historyItems` (`topic`) | 返事の読み取り | topic-band.test.sh | なし |
+| R-119 | 話題の行が無い・空の時は、hook が保存した題名 (自動の題名、手で付けた題名が先) を話題に使う | events.ts `readState` (`topic`) | 返事の読み取り | topic-band.test.sh | なし |
 | R-120 | 本文の行の中の絶対パスはリンクにして名前 (basename) だけを見せ、押すと開く。相対パス・`~/` はリンクにしない。コードブロックの中のパスはそのまま。空白を含む名前のパス 1 行もリンク | ui/render.js `linkPaths` | 返事の読み取り | path-links.test.sh | なし |
 | R-121 | 読み上げは本文を句点・改行で区切り、1 つ目 40 字・2 つ目 60 字・以後 80 字までのかたまりにして送る。つなぐと元の字に戻り、絵文字の片割れで切らない | ui/list.js `speakChunks` | 返事の読み取り | speak-chunks.test.ts | なし |
 
@@ -158,7 +158,7 @@
 | R-131 | herdr の pane へ送る前に pane を確かめ、閉じている・Claude が居ない時は 409 で、Orca には落とさない | peer-herdr.ts `checkHerdrPane` | つなぎ役 | akapen.test.sh | なし |
 | R-132 | 会話が別の pane に移っていたら (resume)、同じ session_id の記録がある pane のうち、その pane の最新の記録も同じ会話の物の一番新しい pane へ送る。元の pane の最新の記録が別の会話なら元の pane へは送らない。移った先にも送れなければ元の理由で止める | peer-herdr.ts `movedPane` / server.ts `send` | つなぎ役 | akapen.test.sh | 送信のたびに history と prompt の json を全部読む (注釈の ponytail) |
 | R-133 | 名前付き herdr session の記録は、送信・許可・生死のどれも名前付きの socket にだけ聞く (既定の socket には 0 回)。同じ pane id でも既定と名前付きは別の行 | core.ts `sessionKey` / core.ts `herdrSessionName` | つなぎ役 | akapen.test.sh | なし |
-| R-134 | herdr の pane の題名と状態は herdr の pane から取り (共有の Orca 端末の題名・出力時刻は載せない)、pane 名は今の pane list の名前 (取れなければ記録した名前) | server.ts `historyItems` (`paneView`) / docs/dev-notes.md:8 | つなぎ役 | akapen.test.sh / hide-foyer.test.sh | なし |
+| R-134 | herdr の pane の題名と状態は herdr の pane から取り (共有の Orca 端末の題名・出力時刻は載せない)、pane 名は今の pane list の名前 (取れなければ記録した名前) | here.ts `hereOf` (`paneView`) / docs/dev-notes.md:8 | つなぎ役 | akapen.test.sh / hide-foyer.test.sh | なし |
 | R-135 | 新規の Claude は herdr の pane で起動する。pane は 同じ cwd で agent の居ない素の shell の pane → 同じ cwd の pane (near → focused → 先頭) を下に分割 → 無ければフォルダ名の workspace を新設、の順に選ぶ。別フォルダの pane は分割しない | peer-herdr.ts `NEW_CMD` の下の注釈『別フォルダの pane を分割すると』 / peer-herdr.ts `newInHerdr` / docs/dev-notes.md:44 | つなぎ役 | akapen.test.sh | なし |
 | R-136 | 新規の起動に失敗したら、新設した workspace・分割した pane だけ閉じ (再利用した pane は閉じない)、Orca に落とさず 500 で理由を返す。herdr が止まっていても 500 | peer-herdr.ts `newInHerdr` / docs/dev-notes.md:44 | つなぎ役 | akapen.test.sh | なし |
 | R-137 | 新規の cwd は `/worktrees` (Orca の worktree 一覧、取れなければ herdr の pane の cwd) と完全一致する時だけ受け、他は 403 | peer-orca-term.ts `worktreePaths` / docs/dev-notes.md:44 | つなぎ役 | akapen.test.sh | なし |
@@ -271,7 +271,7 @@ hook の記録は 6 つの層のどれにも入りきらないので、ここに
 | K-05 | 開発メモの `/now` の文脈の上限は『`[1m]` なら 100 万、それ以外は 20 万の推定』だけ。コードと試験は state/ctx の size と statusline の記録を先に見る。2026-12-08 に決め方を直した時に開発メモも合わせた (解消) | R-139 |
 | K-06 | 開発メモは CDN の固定を marked と mermaid だけ挙げるが、コードは dompurify も CDN で固定して読む | R-200 |
 | K-07 | 行の目印の式 (session_key / sessionKey) と設定の型の確かめ (config_ok / parseConfig) が、hook (Python) と server (TypeScript) に 2 つずつある。どちらも注釈で『片方だけ直さない』と縛っている。段 2 の記録の形を決める時に 1 か所にできる | R-001 / R-189 |
-| K-08 | 生死 (live) は `historyItems` の中で、作る時の判定のあと R-006 → R-007 → R-008 → R-009 の順に何度も上書きされる。順に依存していて、1 本の関数にする時はこの順を試験で固定したい | R-006〜R-010 |
+| K-08 | 生死 (live) は table.ts `buildTable` の中で、作る時の判定のあと R-006 → R-007 → R-008 → R-009 の順に何度も上書きされる。順に依存していて、1 本の関数にする時はこの順を試験で固定したい | R-006〜R-010 |
 | K-09 | 締めの読み取り (`endOf`) は server、状態 1 語の決め方 (`stOf`) は画面にある。同じ『待ち』の規則が server と画面に分かれており、`/sessions` を読む外部ツールは画面と同じ状態を受け取れない | R-034〜R-037 |
 | K-10 | 画面の規則のいくつかは、akapen.test.sh の『index.html にその処理がある』という文字列の検査でしか見ていない (待機中の表示・読み上げボタン・y キー・終了した端末の固定外し・案表の採用の廃止 など)。動きは確かめていない | R-057 / R-114 / R-160 |
 | K-11 | 試験の無い規則は 22 個 (R-036・R-044・R-047・R-054・R-055・R-060・R-064・R-066・R-067・R-068・R-069・R-070・R-105・R-106・R-078・R-079・R-080・R-081・R-082・R-086・R-155・R-200)。画面の細部と、日付つきの事故の注釈から来た規則が多い。試験が通りがかりに触れるだけの物も『なし』にした | 各行 |

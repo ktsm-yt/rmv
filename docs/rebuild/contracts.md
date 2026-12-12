@@ -138,33 +138,33 @@ a-2 の形で決まった物: 列にして、今のファイルも並べて残�
 
 | 項目 | 型 | 意味 | どこで付くか | 出る行 | 画面が使うか |
 |---|---|---|---|---|---|
-| name | string | 行の名前。`/history/<name>` の鍵 | server.ts `historyItems` の返事の行 (記録の名前)・仮の行 / server.ts `livePanes` / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 | 使う (showIdx ほか) |
-| session | string | 行のまとめ鍵 (b-3) | server.ts `historyItems` の返事の行・仮の行 / server.ts `livePanes` / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows`。server.ts `historyItems` の中の `liveSid` で付け替え | 全部 | 使う (scope・inSess ほか) |
-| codex | boolean | Codex の会話の行 | server.ts `historyItems` の返事の行 (agent_kind) / server.ts `livePanes` (true) | R C | 使う (show・canOf ほか) |
+| name | string | 行の名前。`/history/<name>` の鍵 | table.ts `buildTable` の返事の行 (記録の名前)・仮の行 / server.ts `livePanes` / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 | 使う (showIdx ほか) |
+| session | string | 行のまとめ鍵 (b-3) | table.ts `buildTable` の返事の行・仮の行 / server.ts `livePanes` / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows`。table.ts `buildTable` の中の `liveAt` で付け替え | 全部 | 使う (scope・inSess ほか) |
+| codex | boolean | Codex の会話の行 | here.ts `hereOf` (agent_kind) / server.ts `livePanes` (true) | R C | 使う (show・canOf ほか) |
 | codexPane | true | Codex の pane の行 | server.ts `livePanes` | C | 使う (scope・show ほか) |
 | replyTurn | string \| null | pane の最後の返事の印 | server.ts `livePanes` (`completedCodexReply`) | C | 使う (showIdx) |
-| bot | string \| null | Bot・汎用の相手の名前 | server.ts `historyItems` の返事の行・仮の行 / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 (C は無し) | 使う (isMainBot・agentTag) |
-| prompt | string \| null | その返事を引き出した依頼文 | server.ts `historyItems` の返事の行 (meta.prompt)・仮の行 (null) | R A | 使う (renderPrompt) |
-| ts | string \| null | 時刻 | server.ts `historyItems` の返事の行・仮の行 / server.ts `livePanes` (null) / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 | 使う |
-| cwd | string | 記録の cwd | server.ts `historyItems` の返事の行・仮の行 | R A | 使う (show の再開コマンド・/skills) |
-| label | string \| null | herdr の pane の名前 (今の名前 → 記録の名前) | server.ts `historyItems` の返事の行・仮の行 (peer-herdr.ts `paneView`・core.ts `labelOf`) / server.ts `livePanes` | R A C | 使う (帯・札) |
-| repo | string | プロジェクト列の名前 (Bot は Bot の名前、ほかは root の最後) | server.ts `historyItems` の返事の行・仮の行 / server.ts `livePanes` / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 | 使う (inRepo ほか) |
-| head | string | 本文の先頭 40 字 (知らせは題名、C は pane の名前) | server.ts `historyItems` の返事の行・仮の行 ("") / server.ts `livePanes` / server.ts `botAlerts` ("") / peer-orca-bot.ts `mainBotSlots` ("") / peer-orca-bot.ts `noticeRows` | 全部 | 使う (状態行・札) |
-| end | "ok" \| "ng" \| "work" \| null | 締めの『終了: OK / NG』の読み | server.ts `historyItems` の返事の行 (core.ts `endOf`) | R | 使う (stOf) |
-| topic | string | 末尾の『話題:』か会話の題名 (200 字) | server.ts `historyItems` の返事の行 (core.ts `splitTopic`) | R | 使う (fitTopic) |
-| askFrom | string \| null | 依頼文の無い返事の、同じ会話の 1 つ前の依頼の行の name | server.ts `historyItems` の中の `askedIn` | R | 使う (renderPrompt) |
-| next | string \| null | 最新の返事の後に打った依頼 (返事待ち) | server.ts `historyItems` の中の `fresh` | R | 使う (renderPrompt) |
-| sid | string \| null | 会話の ID (session_id / thread) | server.ts `historyItems` の返事の行 / server.ts `livePanes` | R C | 使う (show・scope・送り先) |
-| side | boolean | サイドの枝の記録 | server.ts `historyItems` の返事の行・仮の行 (server.ts `sideMarks`) | R A | 使う (poll で分ける) |
-| terminal | boolean | 送り先を持つ (Bot の返事は常に true) | server.ts `historyItems` の返事の行・仮の行 / server.ts `livePanes` (false) / server.ts `botAlerts` (false) / peer-orca-bot.ts `mainBotSlots` (true) / peer-orca-bot.ts `noticeRows` (false) | 全部 | 使う (送信欄・canOf の代わり) |
-| live | boolean | 稼働中 | server.ts `historyItems` の返事の行・仮の行 / server.ts `livePanes` (true) / server.ts `botAlerts` (false) / peer-orca-bot.ts `mainBotSlots` (false) / peer-orca-bot.ts `noticeRows` (false)。server.ts `historyItems` の中の `nowCwd`・`curSid`・`paneNow` で false、server.ts `historyItems` の中の `liveSid` で true | 全部 | 使う (札・状態行・プロジェクト列) |
-| perm | {id, tool, detail, ts, orca?, worker?, approval?} \| null | 許可待ち。後ろの 3 つは Orca の作業役 (structworker_) の時だけ: orca = true・worker = 作業フォルダの名前・approval = Orca の札の中身 {dispatchId, approvalId, tool, detail, personOnly, more} か、もう答えた {answered: true} か、札がまだ無い・読めない null (server.ts `permRow`・peer-orca-term.ts `workerApproval`) | server.ts `historyItems` の返事の行・仮の行 / server.ts `historyItems` の中の `liveSid` / server.ts `botAlerts` / 他は null | 全部 | 使う (状態行・許可ボタン) |
-| agent | {type, id} \| null | subagent の返事 (記録の agent) か、Agent 側の行 (`{type: sub, id: session}`) | server.ts `historyItems` の返事の行 (meta.agent) / server.ts `history` の中の `replies` (sub から) / server.ts `livePanes` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | R A C M N | 使う (inMode・agentTag) |
-| title | string \| null | 端末・pane の題名 (先頭の記号で作業中・入力待ち) | server.ts `historyItems` の返事の行・仮の行 (peer-herdr.ts `paneView`) / server.ts `livePanes` (pane id) | R A C | 使う (stOf) |
-| status | string \| null | herdr の agent_status (working / blocked / idle / done) | server.ts `historyItems` の返事の行・仮の行 (peer-herdr.ts `paneView`) / server.ts `livePanes` | R A C | 使う (stOf・Codex の pane) |
-| lastOutputAt | number \| null | Orca の端末の最後の出力 (herdr の pane は null) | server.ts `historyItems` の返事の行・仮の行 (peer-herdr.ts `paneView`) | R A | 使う (stOf・状態行) |
-| bg | {type, description}[] \| null | 裏で走っている物 | server.ts `historyItems` の返事の行・仮の行 (core.ts `readBg`) | R A | 使う (stOf・状態行) |
-| asking | {prompt, ts, waiting?} \| null | 返事待ちの依頼 (waiting = 起動直後の待機中) | server.ts `history` の中の `replies` (core.ts `readAsking`) / server.ts `livePanes` (null) / peer-orca-bot.ts `mainBotSlots` (null) / peer-orca-bot.ts `noticeRows` (null) | R A C M N | 使う (状態行・askText) |
+| bot | string \| null | Bot・汎用の相手の名前 | here.ts `hereOf` / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 (C は無し) | 使う (isMainBot・agentTag) |
+| prompt | string \| null | その返事を引き出した依頼文 | table.ts `buildTable` の返事の行 (meta.prompt)・仮の行 (null) | R A | 使う (renderPrompt) |
+| ts | string \| null | 時刻 | table.ts `buildTable` の返事の行・仮の行 / server.ts `livePanes` (null) / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 | 使う |
+| cwd | string | 記録の cwd | table.ts `buildTable` の返事の行・仮の行 | R A | 使う (show の再開コマンド・/skills) |
+| label | string \| null | herdr の pane の名前 (今の名前 → 記録の名前) | here.ts `hereOf` (peer-herdr.ts `paneView`・core.ts `labelOf`) / server.ts `livePanes` | R A C | 使う (帯・札) |
+| repo | string | プロジェクト列の名前 (Bot は Bot の名前、ほかは root の最後) | table.ts `buildTable` の返事の行・仮の行 / server.ts `livePanes` / server.ts `botAlerts` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 | 使う (inRepo ほか) |
+| head | string | 本文の先頭 40 字 (知らせは題名、C は pane の名前) | events.ts `readState` / table.ts `buildTable` の仮の行 ("") / server.ts `livePanes` / server.ts `botAlerts` ("") / peer-orca-bot.ts `mainBotSlots` ("") / peer-orca-bot.ts `noticeRows` | 全部 | 使う (状態行・札) |
+| end | "ok" \| "ng" \| "work" \| null | 締めの『終了: OK / NG』の読み | events.ts `readState` (core.ts `endOf`) | R | 使う (stOf) |
+| topic | string | 末尾の『話題:』か会話の題名 (200 字) | events.ts `readState` (core.ts `splitTopic`) | R | 使う (fitTopic) |
+| askFrom | string \| null | 依頼文の無い返事の、同じ会話の 1 つ前の依頼の行の name | table.ts `buildTable` の中の `askedIn` | R | 使う (renderPrompt) |
+| next | string \| null | 最新の返事の後に打った依頼 (返事待ち) | table.ts `buildTable` の中の `fresh` | R | 使う (renderPrompt) |
+| sid | string \| null | 会話の ID (session_id / thread) | table.ts `buildTable` の返事の行 / server.ts `livePanes` | R C | 使う (show・scope・送り先) |
+| side | boolean | サイドの枝の記録 | here.ts `hereOf` (server.ts `sideMarks`) | R A | 使う (poll で分ける) |
+| terminal | boolean | 送り先を持つ (Bot の返事は常に true) | here.ts `hereOf` (`sendable`) / server.ts `livePanes` (false) / server.ts `botAlerts` (false) / peer-orca-bot.ts `mainBotSlots` (true) / peer-orca-bot.ts `noticeRows` (false) | 全部 | 使う (送信欄・canOf の代わり) |
+| live | boolean | 稼働中 | here.ts `hereOf` / server.ts `livePanes` (true) / server.ts `botAlerts` (false) / peer-orca-bot.ts `mainBotSlots` (false) / peer-orca-bot.ts `noticeRows` (false)。table.ts `buildTable` の中の `nowRoot`・`curSid`・`spotNow` で false、table.ts `buildTable` の中の `liveAt` で true | 全部 | 使う (札・状態行・プロジェクト列) |
+| perm | {id, tool, detail, ts, orca?, worker?, approval?} \| null | 許可待ち。後ろの 3 つは Orca の作業役 (structworker_) の時だけ: orca = true・worker = 作業フォルダの名前・approval = Orca の札の中身 {dispatchId, approvalId, tool, detail, personOnly, more} か、もう答えた {answered: true} か、札がまだ無い・読めない null (here.ts `hereOf` の `permExtra`・peer-orca-term.ts `workerApproval`) | table.ts `buildTable` の中の `permRow` / table.ts `buildTable` の中の `liveAt` / server.ts `botAlerts` / 他は null | 全部 | 使う (状態行・許可ボタン) |
+| agent | {type, id} \| null | subagent の返事 (記録の agent) か、Agent 側の行 (`{type: sub, id: session}`) | table.ts `buildTable` の返事の行 (meta.agent) / server.ts `history` の中の `replies` (sub から) / server.ts `livePanes` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | R A C M N | 使う (inMode・agentTag) |
+| title | string \| null | 端末・pane の題名 (先頭の記号で作業中・入力待ち) | here.ts `hereOf` (peer-herdr.ts `paneView`) / server.ts `livePanes` (pane id) | R A C | 使う (stOf) |
+| status | string \| null | herdr の agent_status (working / blocked / idle / done) | here.ts `hereOf` (peer-herdr.ts `paneView`) / server.ts `livePanes` | R A C | 使う (stOf・Codex の pane) |
+| lastOutputAt | number \| null | Orca の端末の最後の出力 (herdr の pane は null) | here.ts `hereOf` (peer-herdr.ts `paneView`) | R A | 使う (stOf・状態行) |
+| bg | {type, description}[] \| null | 裏で走っている物 | table.ts `buildTable` の中の `bgRow` | R A | 使う (stOf・状態行) |
+| asking | {prompt, ts, waiting?} \| null | 返事待ちの依頼 (waiting = 起動直後の待機中) | server.ts `history` の中の `replies` (table.ts `askOpen`) / server.ts `livePanes` (null) / peer-orca-bot.ts `mainBotSlots` (null) / peer-orca-bot.ts `noticeRows` (null) | R A C M N | 使う (状態行・askText) |
 | owed | true (無い時は項目ごと無し) | 窓口役の Bot が返事を求めている印 (その Bot の一番新しい返事の締めが『終了: NG (返事待ち…)』で、rmv からまだ返していない) | server.ts `history` の中の `owed` | R (窓口役の Bot の一番新しい返事だけ) | 使う (送り先の一覧の 💡) |
 | mainbotSlot | true | 窓口役の Bot の仮の行 | peer-orca-bot.ts `mainBotSlots` | M | 使う (scope・renderProjects) |
 | notice | {kind, number, seen, session} | Bot の判断待ち・完了の知らせ (session = 頼んだ会話が今いる行) | peer-orca-bot.ts `noticeRows` | N | 使う (shownNotes ほか) |
@@ -172,7 +172,7 @@ a-2 の形で決まった物: 列にして、今のファイルも並べて残�
 | peer | string | 相手の表示名 | 同上 | 全部 | **使わない** |
 | delivery | string \| null | 送り方 (terminal / queue / letter / command / null) | 同上 | 全部 | **使わない** |
 
-出口で落とす項目 (行には出ないが一覧の処理が使う): `gen` (汎用の相手の印、server.ts `historyItems` → server.ts `history` の中の `withPeer` で落とす)・`root` (repo と生死のまとめの基準、server.ts `historyItems` → server.ts `history` の中の `replies`)・`sub` (Agent 側の名前、server.ts `historyItems` の中の `subType`・`hide`・`workers` → server.ts `history` の中の `replies` で agent に)・`botChat` (知らせの返事を探す、server.ts `historyItems` → server.ts `history` の中の `replies`)・`botId` (窓口役の仮の行を消す、server.ts `historyItems` → server.ts `history` の中の `replies`)。`/sessions`・`/ext/deliver`・`/switch`・サイドは出口の前の items を使う。
+出口で落とす項目 (行には出ないが一覧の処理が使う): `gen` (汎用の相手の印、here.ts `hereOf` → server.ts `history` の中の `withPeer` で落とす)・`root` (repo と生死のまとめの基準、here.ts `hereOf` → server.ts `history` の中の `replies`)・`sub` (Agent 側の名前、here.ts `hereOf` の `group` → server.ts `history` の中の `replies` で agent に)・`botChat` (知らせの返事を探す、here.ts `hereOf` → server.ts `history` の中の `replies`)・`botId` (窓口役の仮の行を消す、here.ts `hereOf` → server.ts `history` の中の `replies`)。`/sessions`・`/ext/deliver`・`/switch`・サイドは出口の前の items を使う。
 
 行の外の header: `x-rmv-live` (ok / unknown)・`x-rmv-page` (画面の版 = index.html と ui/ 直下の部品の更新時刻の最大)。画面が行に足す項目: `livePane` (index.html の `scope`。Codex の pane の行から会話の返事の行へ付け、`/send` に渡す)。
 
@@ -242,8 +242,8 @@ type HistoryRow = ConversationRow | CodexPaneRow | BotPermRow | MainBotSlotRow |
 | Orca の端末の返事 (pane 無し) | 端末 handle | 同上 | 通る |
 | Rex の block の返事 (Orca の端末も herdr の pane も無い) | `rex_<block の UUID>` | 同上 (core.ts `rexOf`) | 通る |
 | 端末も pane も Rex の block も無い返事 (Bot・Codex) | session_id | 同上 | 通る |
-| 返事待ちの仮の行 | prompt/ のファイル名 (hook の `session_key`)。記録から `sessionKey` で作り直して合わなければ出さない | server.ts `historyItems` の中の `sessionKey(p) !== session` | 照らし合わせだけ |
-| 汎用の相手 | `peer.<名前>.<chat>` | server.ts `historyItems` の中の `sessionKey(meta)` | 通らない |
+| 返事待ちの仮の行 | prompt/ のファイル名 (hook の `session_key`)。記録から `sessionKey` で作り直して合わなければ出さない | here.ts `hereOf` の `rowable` | 照らし合わせだけ |
+| 汎用の相手 | `peer.<名前>.<chat>` | events.ts `recOfFile` | 通らない |
 | Codex の pane | `codex-pane-<w>-<p>-<端末 id>` | server.ts `livePanes` | 通らない |
 | Bot の許可待ち | perm/ のファイル名 (hook の `session_key` = Bot は session_id)。頭に `botperm-` が付くのは name だけ (`botperm-<perm/ のファイル名>.md`) | server.ts `botAlerts` | TS の sessionKey は通らない |
 | 窓口役の Bot の仮の行 | `mainbot-<Bot の id>`。name は後ろに会話の鍵が付く (`mainbot-<Bot の id>.<会話の ID・home・unknown>.md`) | peer-orca-bot.ts `mainBotSlots` | 通らない |
@@ -251,18 +251,18 @@ type HistoryRow = ConversationRow | CodexPaneRow | BotPermRow | MainBotSlotRow |
 
 Orca の作業役 (handle が `structworker_`) は Orca の端末の行と同じ形で、sessionKey を通る。
 
-生死などの補正 (1 行目は行を作る所、ほかは一覧を作った後。鍵は session と session_id を行き来する)。同じ計算は here.ts `hereOf` (1 行目と作業役) と table.ts `buildTable` (次の行から再開まで) にもあり、今は比べるだけに使う:
+生死などの補正 (1 行目は行を作る所、ほかは一覧を作った後。鍵は session と session_id を行き来する):
 
 | 補正 | 何を見るか | 何を直すか | 場所 |
 |---|---|---|---|
-| 生死を持たない相手・消えた場所 | Bot・汎用の相手・Codex の記録か、名前付き herdr session の socket が消えているか | live=false (窓口役の Bot の仮の行は普通の生死で見る。socket の消えた仮の行は作らない) | server.ts `historyItems` の中の `gone`・`hide` |
-| 1 端末で順に別の repo を開いた | session ごとに最新の本体の返事の root | 違う root の行を live=false | server.ts `historyItems` の中の `nowCwd` |
-| 同じ pane で次の会話を開いた | session ごとの今の session_id (prompt/ の session_id が最新の返事より新しければそれ、無ければ最新の返事の sid) | 違う sid の行を live=false | server.ts `historyItems` の中の `curSid` |
-| 返事待ちの依頼を付ける | 同上が最新の返事の sid と同じ時だけ | next・asking | server.ts `historyItems` の中の `fresh`・`asking`, server.ts `history` の中の `replies` |
-| 依頼文の無い返事 | **session_id** (session でない) | askFrom | server.ts `historyItems` の中の `askedIn` |
-| 同じ pane が別の端末 handle で記録された | session の `__` から後ろ (pane の部分) | 最新の session 以外を live=false | server.ts `historyItems` の中の `paneNow` |
-| 別の pane で再開した (`claude --resume`) | 稼働中でない返事の **session_id** が今どこかの pane で稼働中か (herdr の pane 同士だけ) | session をそこへ付け替え、live=true、perm も付け替え | server.ts `historyItems` の中の `liveSid` |
-| Orca の作業役の端末 | Orca の worker-list の記録 | sub = "worker" (出口で agent に) | server.ts `historyItems` の中の `workers` |
+| 生死を持たない相手・消えた場所 | Bot・汎用の相手・Codex の記録か、名前付き herdr session の socket が消えているか | live=false (窓口役の Bot の仮の行は普通の生死で見る。socket の消えた仮の行は作らない) | here.ts `hereOf` の中の `gone`・`hidden` |
+| 1 端末で順に別の repo を開いた | session ごとに最新の本体の返事の root | 違う root の行を live=false | table.ts `buildTable` の中の `nowRoot` |
+| 同じ pane で次の会話を開いた | session ごとの今の session_id (prompt/ の session_id が最新の返事より新しければそれ、無ければ最新の返事の sid) | 違う sid の行を live=false | table.ts `buildTable` の中の `curSid` |
+| 返事待ちの依頼を付ける | 同上が最新の返事の sid と同じ時だけ | next・asking | table.ts `buildTable` の中の `fresh`・`asking`, server.ts `history` の中の `replies` |
+| 依頼文の無い返事 | **session_id** (session でない) | askFrom | table.ts `buildTable` の中の `askedIn` |
+| 同じ pane が別の端末 handle で記録された | session の `__` から後ろ (pane の部分) | 最新の session 以外を live=false | table.ts `buildTable` の中の `spotNow` |
+| 別の pane で再開した (`claude --resume`) | 稼働中でない返事の **session_id** が今どこかの pane で稼働中か (herdr の pane 同士だけ) | session をそこへ付け替え、live=true、perm も付け替え | table.ts `buildTable` の中の `liveAt` |
+| Orca の作業役の端末 | Orca の worker-list の記録 | sub = "worker" (出口で agent に) | here.ts `hereOf` の `group` |
 | 知らせの頼んだ会話 | session_id → 今いる live の行の session | notice.session | server.ts `history` の中の `sidAt` |
 
 鍵の式の食い違い: hook の `session_key` は端末 handle の記号を捨てる (stop-to-fragment.py `session_key` の中の `key`)。core.ts の `sessionKey` は handle をそのまま使う (core.ts `sessionKey` の中の `handle`)。handle が `[A-Za-z0-9_-]` だけの間は結果が同じ。
@@ -371,9 +371,9 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 | core.ts | `labelOf` | herdr | 記録の herdr_label |
 | core.ts | `type Perm` / `type SendTarget` | herdr と Orca | herdr_pane・herdr_socket・terminal・orca_bot を持つ |
 | server.ts | `claudePeer` / `genericPeer` | Claude・汎用の相手 | できること (Codex と Bot の分は peer-*.ts にある) |
-| server.ts | `activeTerminalPerm` | herdr | herdr の pane が blocked の間は期限を過ぎた許可待ちも残す |
-| server.ts | `historyItems` の中の `!existsSync(sock)` の 2 か所 | herdr | 名前付き herdr session の socket が無ければ live にしない・行を出さない |
-| server.ts | `historyItems` の中の `paneNow`・`liveSid` | herdr | session の `__` (pane 付き) を見て生死を直す・寄せる |
+| here.ts | `heldOf` | herdr | herdr の pane が blocked の間は期限を過ぎた許可待ちも残す |
+| here.ts | `askPeers` の中の `gone` | herdr | 名前付き herdr session の socket が無ければ live にしない・行を出さない |
+| table.ts | `buildTable` の中の `spotNow`・`liveAt` | herdr | session の `__` (pane 付き) を見て生死を直す・寄せる |
 | server.ts | `send` | herdr と Orca | pane があれば checkHerdrPane と movedPane、無ければ resolveTerminal |
 | server.ts | `extCheck` | herdr と Orca | Claude のプロセスの環境変数 (HERDR_PANE_ID・HERDR_SOCKET_PATH・ORCA_TERMINAL_HANDLE) で端末を見分け、herdr の blocked を見る |
 | server.ts | `approve` | herdr と Orca | herdr は herdrSend、Orca は Orca CLI を直に起こす |
