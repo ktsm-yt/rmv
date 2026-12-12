@@ -1,8 +1,9 @@
-import { MAC, STATE, type Term } from "./core.ts";
-import { readdir, realpath } from "node:fs/promises";
-import { homedir } from "node:os";
+import { STATE, type Term } from "./core.ts";
 import { ORCA } from "./terminal.ts";
 import { herdrCwds, herdrOrder } from "./peer-herdr.ts";
+import { claudeTerminals } from "./peer-claude.ts";
+// Claude のプロセスと pid ごとの記録の読み方は peer-claude.ts へ移した。ここからも読めるのは今の試験 (table.test.ts・ps-env.test.ts・side-tabs-server.test.sh) の読み口
+export { claudeElsewhere, claudeProcs, claudeTerminals, envOf } from "./peer-claude.ts";
 
 // orca の worktree path 一覧 (GET /worktrees の元、POST /new の許可リスト)。取れない時は null。60 秒 memo (terminal list と同じ方式)
 // Orca が取れない (無い) 時だけ herdr の pane の cwd 一覧で代える: 今 herdr に開いてあるフォルダだけを許可リストに入れる (Orca がある環境の一覧は変えない)
@@ -94,54 +95,6 @@ export async function liveTerminals(maxAge: number): Promise<Term[] | null> {
   return terms;
 }
 
-// (a) 今走っている対話 Claude の端末 handle: claude プロセスの環境変数 ORCA_TERMINAL_HANDLE の集合 (2026-09-29 実測、macOS の ps)。
-// daemon / bg-pty-host / bg-spare / claude -p は対話でないので除く。ps が失敗したら null (判定不能)。キャッシュは liveTerminals と同じ
-const PS = process.env.RMV_PS_BIN || "ps"; // env はテストの stub 差し替え用
-const PS_ENV = MAC ? "-Eww" : "eww"; // 環境変数も出す印。Linux の ps に -E は無く、頭に - の無い e がそれ (Mac の e は別の意味)。hooks/stop-to-fragment.py の terminal_ids と同じ (片方だけ直さない)
-let claudeCache: { at: number; handles: Set<string> | null; procs: { pid: string; env: string }[] | null } | null = null;
-export async function claudeTerminals(maxAge: number): Promise<Set<string> | null> {
-  if (claudeCache && Date.now() - claudeCache.at < maxAge) return claudeCache.handles;
-  const procs = await claudeProcs();
-  // herdr pane の Claude は herdr を起こした Orca 端末の handle を継ぐので数えない (pane の生死は herdr agent list で決める)。
-  // 数えると同じ端末で直に起動して終わった Claude の記録が live に残る (2026-10-20 実害: 18:21 の Usher が herdr の 3 pane のせいで稼働中)
-  const handles = procs && new Set(procs.filter((p) => !envOf(p.env, "HERDR_PANE_ID")).map((p) => envOf(p.env, "ORCA_TERMINAL_HANDLE")).filter((h): h is string => !!h));
-  claudeCache = { at: Date.now(), handles, procs };
-  return handles;
-}
-// 今走っている Claude のうち、pid ごとの記録 (~/.claude/sessions/<pid>.json) が status "waiting" (許可のダイアログ・質問への答え待ち) の会話の sessionId。
-// /sessions の deliverable 用。ps は claudeTerminals のキャッシュ (LIVE_TTL) を使い回し、記録のファイルだけ毎回読む (走っている Claude の数だけ)。
-// 一覧の表示用なので fail open: ps が失敗した・記録が読めない分は「待っていない」に倒す (打つ直前の extCheck が fail closed で止める)。
-// ponytail: background セッションを映している対話側の待ち (parkedJobId 経由) は拾わない。それも打つ直前の extCheck が止める
-export async function waitingSids(maxAge: number): Promise<Set<string>> {
-  await claudeTerminals(maxAge);
-  const out = new Set<string>();
-  await Promise.all((claudeCache?.procs ?? []).map(async (p) => {
-    const r = await Bun.file(`${ccSessionsDir(p.env)}/${p.pid}.json`).json().catch(() => null);
-    if (r && typeof r.sessionId === "string" && String(r.pid ?? p.pid) === p.pid && r.status === "waiting") out.add(r.sessionId);
-  }));
-  return out;
-}
-// 今走っている対話 Claude の pid と環境変数 (PS_ENV を付けた ps の 1 行)。ps が失敗したら null。間に終了した pid は落とす
-export async function claudeProcs(): Promise<{ pid: string; env: string }[] | null> {
-  const run = async (args: string[]) => {
-    const p = Bun.spawn([PS, ...args], { stdout: "pipe", stderr: "ignore" });
-    const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
-    return code === 0 ? out : null;
-  };
-  try {
-    const out = await run(["-axo", "pid=,command="]);
-    if (out === null) return null;
-    const rows = out.split("\n").map((l) => l.trim().match(/^(\d+)\s+(.*)$/)).filter((m) => m && !/daemon|bg-pty-host|bg-spare| -p |--print/.test(m[2]));
-    // Orca の作業役 (worker-start) は `/…/claude --output-format stream-json …` の形で動く。絶対パスの claude は env の handle が structworker_ の物だけ足す (Bot の会話など、ほかの絶対パスの claude は今までどおり数えない。item 263)
-    // ponytail: 絶対パスの claude 1 つにつき ps を 1 回足す (Bot の会話が多いと増える)。重くなったら ps -Eww -axo の 1 回で全部の env を読む
-    const pick = (re: RegExp) => rows.filter((m) => re.test(m![2])).map((m) => m![1]);
-    const read = (pids: string[]) => Promise.all(pids.map(async (pid) => ({ pid, env: await run([PS_ENV, "-o", "command=", "-p", pid]).catch(() => null) })));
-    const [bare, abs] = await Promise.all([read(pick(/^claude/)), read(pick(/^\/\S*\/claude(\s|$)/))]);
-    return [...bare, ...abs.filter((p) => p.env && envOf(p.env, "ORCA_TERMINAL_HANDLE")?.startsWith("structworker_"))].flatMap((p) => (p.env ? [{ pid: p.pid, env: p.env }] : []));
-  } catch { return null; }
-}
-export const envOf = (env: string, key: string) => env.match(new RegExp(`(?:^|\\s)${key}=(\\S+)`))?.[1] ?? null;
-
 // 送り先の決定: 記録した handle は pane を閉じると死ぬ (orca send が terminal_not_writable で exit 1)。
 // 生きていればそれ、死んでいれば同じ cwd で書ける端末のうち最後に出力があったもの、無ければ null。
 // list 自体が失敗したら判定不能なので fail open で記録した handle をそのまま返す (従来の挙動)。
@@ -156,42 +109,6 @@ export async function resolveTerminal(meta: { terminal: string; cwd?: unknown },
   const same = terms.filter((t) => typeof t.handle === "string" && t.worktreePath === meta.cwd && !!claude?.has(t.handle));
   same.sort((a, b) => (b.lastOutputAt ?? 0) - (a.lastOutputAt ?? 0));
   return same[0]?.handle ?? null;
-}
-// Claude Code の pid ごとの記録の置き場。その Claude の CLAUDE_CONFIG_DIR に従う。RMV_SESSIONS_DIR はテストの上書き口 (hooks/stop-to-fragment.py と同じ)
-export function ccSessionsDir(env: string): string {
-  return process.env.RMV_SESSIONS_DIR || `${envOf(env, "CLAUDE_CONFIG_DIR") || process.env.CLAUDE_CONFIG_DIR || `${homedir()}/.claude`}/sessions`;
-}
-// まだ動いているか。分からない時 (ほかの人の process など) は動いている側に倒す
-export const pidAlive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code !== "ESRCH"; } };
-// サイドチャットの元の会話 (sid) が居るか。Claude Code の pid ごとの記録だけで決める (herdr・Rex の一覧や rmv の記録は、聞けない・切り詰めた時に『居ない』と見えるので使わない)。up = 前に元の会話を見た pid。
-// gone = 動いている記録が全部読めて、どれにも sid が無く、前に見た pid が終わったか別の会話に替わった。1 つでも欠ければ unknown (= 止めない)
-export async function parentSeen(dir: string, sid: string, up?: number): Promise<{ s: "here"; pid: number } | { s: "gone" | "unknown" }> {
-  const names = await readdir(dir).catch(() => null);
-  if (!names) return { s: "unknown" };
-  let mine: { parkedJobId?: unknown } | null = null, broken = false, here = 0;
-  for (const n of names) {
-    const pid = Number(/^(\d+)\.json$/.exec(n)?.[1]);
-    if (!pid || !pidAlive(pid)) continue; // 消え残った記録は数えない
-    const r = await Bun.file(`${dir}/${n}`).json().catch(() => null);
-    if (typeof r?.sessionId !== "string") { broken = true; continue; }
-    if (r.sessionId === sid && (!here || pid === up)) here = pid;
-    if (pid === up) mine = r;
-  }
-  if (here) return { s: "here", pid: here };
-  if (broken || !up) return { s: "unknown" };
-  if (!pidAlive(up)) return { s: "gone" };
-  return { s: mine && !mine.parkedJobId ? "gone" : "unknown" }; // Claude は動いているが記録が無い・会話を裏へ回しただけ、は unknown
-}
-// 別の置き場 (CLAUDE_CONFIG_DIR) で動く Claude が 1 つでもあるか (null = ps が読めない)。そこで元の会話を開き直していても dir には見えないので、true・null の時は『元の会話が居ない』と決めない
-export async function claudeElsewhere(dir: string): Promise<boolean | null> {
-  try {
-    const p = Bun.spawn([PS, PS_ENV, "-axo", "command="], { stdout: "pipe", stderr: "ignore" });
-    const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
-    if (code !== 0) return null;
-    const real = (d: string) => realpath(d).catch(() => d), mine = await real(dir); // ~/.claude が symlink の事があるので実体で比べる
-    for (const l of out.split("\n")) if (/^(\S*\/)?claude(\s|$)/.test(l.trimStart()) && (await real(`${envOf(l, "CLAUDE_CONFIG_DIR") ?? `${homedir()}/.claude`}/sessions`)) !== mine) return true;
-    return false;
-  } catch { return null; }
 }
 
 // Orca の作業役の許可を rmv から通す (item 281)。Bot許可ボタンは Orca の知らせ (Run の受け箱の escalation) から作り、hook の記録 (state/perm) からは ID を取らない。
