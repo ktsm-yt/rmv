@@ -490,7 +490,7 @@ const SIDE_HELD = { say: "サイドの送信の直後なので送っていませ
 for (const t of ["keydown", "pointerdown", "click"]) document.addEventListener(t, (ev) => { // capture: 途中で止められるキーも拾う
   if (ev.repeat || ["Meta", "Control", "Shift", "Alt"].includes(ev.key)) return; // 修飾キーだけの打鍵と押しっぱなしは操作に数えない
   if (t !== "pointerdown") sideUnsay(); // 押し下げた時に消すと下の行がずれて、そのクリックが外れる
-  if (!(ev.key === "Enter" && (ev.metaKey || ev.ctrlKey))) sideJustSent = null;
+  if (!(ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey)) sideJustSent = null; // ⇧⌘Enter はサイドボタンを押したのと同じ扱い (クリックと同じく消し、送る時は askSide が付け直す)
 }, true);
 // 1 行を消し、そこに元からあった字 (送れなかった理由など) に戻す。サイドチャットタブの下は drawSide が描く
 function sideUnsay() {
@@ -594,6 +594,16 @@ handBtn.addEventListener("click", () => sideHandoff());
 // サイドチャットで聞く文: 1 行目 = どの返事のどこか / 2 行目 = 指した行の全文 / 3 行目 = 選んだ選択肢ボタンとひとこと / 📎 = その行メモの写真のパス (1 行 1 枚)
 const sideMessage = (p, k, d) => [`【サイドで聞く】${cur?.ts ? `${hhmm(new Date(cur.ts))} の返事の ` : ""}${p.anchor}`, `「${p.full ?? p.quote}」`, [p.pick, p.comment.trim()].filter(Boolean).join(" "),
   ...d.imgs.filter((i) => i.pin === k && i.path).map((i) => `📎 ${i.path}`)].filter(Boolean).join("\n");
+// ⇧⌘Enter (Ctrl+Shift+Enter、ui/list.js が呼ぶ) = 行メモのサイドボタンを押したのと同じ。赤メモの中ならその行メモ、どの欄にも焦点が無ければ一番新しい行メモ (Esc が外す順)。
+// ほかの欄の中と、サイドボタンが出ていない行メモ (サイドチャットを開けない・選択肢ボタンだけで選んで赤メモが無い・送っている途中) では何もしない
+function sideKey(t) {
+  const inPin = t.closest?.(".pin");
+  if (!inPin && t.closest?.("input, textarea, [contenteditable]")) return;
+  const d = drafts.get(curName()), k = inPin ? inPin.dataset.k : d && [...d.pins.keys()].pop(), p = k != null && d?.pins.get(k);
+  if (!p?.open || !askable() || askingPins.has(curName() + "\0" + k)) return;
+  if (inPin) t.blur?.(); // 焦点を赤メモに残さない (↑↓ ですぐ会話を移れる)。送る物が無い時は askSide がサイド入力欄へ入れる
+  askSide(k);
+}
 // 行メモのサイドボタン : 送る中身 (ひとこと・選んだ答え・写真) が 1 つでもあればその返事のサイドチャットへすぐ送る (無ければ起こして、立ち上がったら送る)。何も無ければ送らず、サイド入力欄の上に引用行を出し、空のサイド入力欄に焦点を置く。
 // どちらもサイドチャットタブへ切り替え、送れた・引用行に移った行メモを 1 つだけ消す (元の会話の下書きのほかの行メモ・全体メモ欄・行メモに付いていない写真には触らない)。送れなければ残す
 async function askSide(k) {
@@ -637,11 +647,11 @@ sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, s
 spanel.addEventListener("compositionstart", (ev) => { if (ev.target.matches?.("textarea")) sideComposing = true; });
 spanel.addEventListener("compositionend", () => { sideComposing = false; });
 // サイドチャットの中の ⌘+Enter (Ctrl+Enter) は、焦点が欄でもボタンでも、変換中でも、送る物が無くても外へ流さない (document の ⌘+Enter はまとめ送信枠の『送信』を押す)。
-// 送るのは焦点がサイド入力欄か青行メモの青メモで、変換中でない時だけ
+// 送るのは焦点がサイド入力欄か青行メモの青メモで、変換中でない時だけ。⇧ 付きは何も送らない (外へ流すと元の会話の行メモをサイドチャットへ送る)
 spanel.addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter" || !(ev.metaKey || ev.ctrlKey)) return;
   ev.preventDefault(); ev.stopPropagation();
-  if (!ev.isComposing && ev.target.matches?.("textarea")) sideSend();
+  if (!ev.isComposing && !ev.shiftKey && ev.target.matches?.("textarea")) sideSend();
 });
 addEventListener("resize", renderSide);
 setInterval(() => { if (sideFull || sideTab || !sideData || curName() !== sideFor || sideData?.branches.some((b) => b.hand || b.state === "starting" || b.state === "stopping" || (b.state === "live" && (b.queue?.length || Date.now() - sideReadAt >= 60_000)))) sideLoad(); }, 2000); // 上限の注意書きが出ている間 (ほかの端末で空きができたら消す)・サイドチャットを開いている間・表示中の行の分をまだ読めていない時 (GET の失敗も)・元の会話に読まれるのを待つサイドチャットがある間・起動中のサイドチャットか、送る文の残る動いているサイドチャットがある間だけ読み直す。動いているサイドチャットがあるだけの時は 60 秒に 1 回 (server が自動で止めた時に『止まった』を付ける) (止まった・失敗したサイドチャットに残る文は、もう送られない)
