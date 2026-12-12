@@ -7,6 +7,7 @@ import { appendFile, readdir, rename, unlink } from "node:fs/promises";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, HIST, STATE, type PeerConf } from "./core.ts";
 import { appendEvent } from "./events.ts";
 import { NOTICE_BOT } from "./peer-orca-bot.ts";
+import type { Peer, Row, Sending } from "./parts.ts";
 
 // 名前・id・chat はファイル名と argv に入る。先頭を英数字に限る (argv で `-` 始まりのオプションに化けない)。`.` は区切りに使うので許さない
 const PEER_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/, PEER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, PEER_CHAT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -113,3 +114,20 @@ export async function peerSend(name: string, target: { name?: unknown; chat?: un
     sending.delete(key);
   }
 }
+
+// 相手の部品: 汎用の相手。行は印 gen (here.ts) で見分け、送るのは config の send のコマンド (上の peerSend)
+// /history の行の can・peer・delivery (docs/dev-notes.md)。パネル入力欄と赤ペンで文字だけ送れる (送るコマンドに本文を渡す)。クイックボタン・画像・モデルは出さない
+export const generic = {
+  by: "peer",
+  owns: (e: Row) => !!e.gen,
+  can: (e: Row) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: e.bot, delivery: "command" }),
+  marks: () => ({ gen: true }),
+  async deliver({ req, name, meta, text, images, reset, opt }: Sending) {
+    if (opt.exact || opt.check) return new Response("汎用の相手の会話へは外部配送・モデル切り替えを使えません", { status: 409 });
+    if (images.length || reset) return new Response("汎用の相手へは文字だけ送れます (画像・数字キーは使えません)", { status: 400 });
+    if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
+    if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
+    opt.extendCodexTimeout?.();
+    return peerSend(name, meta!.peer, text);
+  },
+} satisfies Peer;

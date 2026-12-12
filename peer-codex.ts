@@ -1,10 +1,11 @@
-import { CODEX_QUEUE_TIMEOUT, EXT_SID, LIVE_TTL, STATE, TEXT } from "./core.ts";
+import { CODEX_QUEUE_TIMEOUT, EXT_SID, HIST, LIVE_TTL, STATE, TEXT } from "./core.ts";
 import { appendFile, open as openFile, type FileHandle } from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, isAbsolute } from "node:path";
 import { codexDraftOnScreen } from "./screen.ts";
 import { herdrRun } from "./terminal.ts";
 import { type HerdrPane, readHerdrPanes } from "./peer-herdr.ts";
+import type { Peer, Row, Sending } from "./parts.ts";
 const CODEX = process.env.RMV_CODEX_BIN || "codex"; // 同上。Codex の会話への赤ペンを `codex queue` で積む (launchd の PATH では /opt/homebrew/bin/codex)
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Codex の会話と pane は文字だけを送れる。会話 ID の分からない pane だけ端末へ打ち、ほかはキューに積む
 export const codexPeer = (e: { codexPane?: boolean; sid?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: "Codex", delivery: e.codexPane && !e.sid ? "terminal" : "queue" });
@@ -272,3 +273,37 @@ export async function codexQueue(name: string, sid: string, text: string, images
     return new Response(`codex spawn failed: ${e}`, { status: 502 });
   }
 }
+
+// 相手の部品: Codex。行は印 codex (返事は here.ts、pane の行は server.ts history) で見分け、送るのは自分で: 会話はキュー (codexQueue)、会話 ID の分からない pane は herdr agent prompt (sendCodexPane)
+export const codex = {
+  by: "codex",
+  owns: (e: Row) => !!e.codex,
+  can: codexPeer,
+  marks: () => ({ codex: true }),
+  async deliver({ req, name, meta, body, text, images, reset, opt }: Sending) {
+    if (!meta) { // 記録の無い pane の行 (codex-pane-…)
+      const codexPane = codexPaneFromName(name)!;
+      if (opt.exact || opt.check || images.length || reset) return new Response("Codexのペインへは送信欄から1行のテキストを送ってください", { status: 400 });
+      if (typeof body?.liveThread === "string") {
+        const backend = codexPaneBackends.get(name);
+        if (!backend || await liveCodexThread(codexPane, backend) !== body.liveThread) return codexThreadChanged();
+        if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
+        opt.extendCodexTimeout?.();
+        return codexQueue(name, body.liveThread, text, images, reset, backend);
+      }
+      return sendCodexPane(req, codexPane, text);
+    }
+    if (opt.exact || opt.check) return new Response("codex: 外部配送・モデル切り替えは Codex の会話に送らない", { status: 409 });
+    if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
+    const sid = typeof meta.session_id === "string" ? meta.session_id : "";
+    const livePane = typeof body?.livePane === "string" ? body.livePane : "";
+    const backend = livePane ? codexPaneBackends.get(livePane) : undefined;
+    if (livePane) {
+      const target = codexPaneFromName(livePane);
+      if (!target || !backend || await liveCodexThread(target, backend) !== sid) return codexThreadChanged();
+    }
+    if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
+    opt.extendCodexTimeout?.();
+    return codexQueue(name, sid, text, images, reset, backend);
+  },
+} satisfies Peer;

@@ -8,6 +8,7 @@ import { herdrAgents, herdrPaneOf, herdrSockOf, paneView, subType } from "./peer
 import { MAIN_BOTS } from "./peer-orca-bot.ts";
 import { type WorkerApproval, claudeTerminals, liveTerminals, loadWorkers, workerApproval, workerApprovals, workerAsked, workers } from "./peer-orca-term.ts";
 import { rexAlive, rexNow } from "./peer-rex.ts";
+import { peerOfBy } from "./parts.ts";
 import { type Here, type TableInput, askOpen, permOpen } from "./table.ts";
 
 type IsSide = (r: Record<string, unknown> | null) => boolean; // server.ts の sideMarks の答え
@@ -51,8 +52,8 @@ export function hereOf(rec: Rec & { sub?: unknown }, kind: "reply" | "ask", a: A
     // 仮の行: cwd の無い古い記録・鍵と中身の合わない記録 (pane の取り違え)・socket の消えた名前付き herdr session からは作らない
     rowable: !!cwd && /^[\w-]+$/.test(key) && !gone && (ref.terminal || pane || rex ? sessionKey({ ...ref, session_id: conv.session }) === key : !key.includes("__")),
     permExtra: a.approvals.has(key) ? { orca: true, worker: root.split("/").filter(Boolean).pop() ?? "", approval: a.approvals.get(key) } : null,
-    extra: ask ? { bot: hidden, botChat: null }
-      : { gen: conv.by === "peer", codex: conv.by === "codex", bot, botChat: (conv.by === "orca-bot" && conv.id) || null, botId: (conv.by === "orca-bot" && conv.who!.id.toLowerCase()) || null },
+    // 返事の行は全部同じ項目を持ち、相手に固有の印 (汎用の gen・Codex の codex・Bot の botChat と botId) はその相手の部品が埋める
+    extra: ask ? { bot: hidden, botChat: null } : { gen: false, codex: false, bot, botChat: null, botId: null, ...peerOfBy(conv.by).marks?.(conv) },
   };
 }
 

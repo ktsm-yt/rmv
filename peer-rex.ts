@@ -2,7 +2,7 @@
 //   見つける: なし (行は hook の記録 rex_block・rex_server から作る。Rex の一覧は読まない)
 //   状態: rexAlive・rexNow
 //   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)
-//   できること: server.ts の claudePeer をそのまま使う
+//   できること: peer-claude.ts の claude をそのまま使う
 //   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)
 // terminal.ts を import しない (terminal.ts がこれを import する。循環させない)。peer-orca-term.ts も同じ理由で import しない
 import { homedir } from "node:os";
