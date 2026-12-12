@@ -49,6 +49,15 @@ def snap(state):  # state/ の直下と 1 段下: 名前 → (大きさ, 更新�
     return out
 
 
+# 起動した server は state/side.json の照らし合わせ (reconcileSide・waitBoot・waitHand・sweepKept) を走らせる。生きた・送る文の溜まった・Hand off Main を待つサイドチャットがあると、
+# 比べ用の 2 つが同じ tab を閉じる・同じ文を 2 回打つので、その時は始めない (サイドチャットが閉じてから流し直す。閉じて通さない)。読めない side.json も止める
+def side_busy(state):
+    try: s = json.loads((state / "side.json").read_text())
+    except FileNotFoundError: return []
+    except ValueError as e: return [f"side.json が読めない: {e}"]
+    return [f"{p} #{b.get('n')} {b.get('state')}" for p, bs in s.items() for b in bs if b.get("state") not in ("gone", "failed") or b.get("queue") or b.get("hand")]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("a"); ap.add_argument("b"); ap.add_argument("out")
@@ -59,16 +68,17 @@ def main():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("ORCA_", "HERDR_", "RMV_"))}
     env.update(RMV_STATE_DIR=str(state), RMV_SIDE_LOOK_MS="1000000000000", BUN_OPTIONS=f"--preload={Path(__file__).resolve().parent}/write-log.ts")
     ports, procs = {}, []
-    for side, root in (("a", o.a), ("b", o.b)):
-        ports[side] = free_port()
-        procs.append(subprocess.Popen(["bun", "run", f"{Path(root).resolve()}/server.ts"], env={**env, "RMV_PORT": str(ports[side]), "RMV_WRITE_LOG": str(out / f"writes-{side}.tsv")},
-                                      cwd=out, stdout=open(out / f"server-{side}.log", "w"), stderr=subprocess.STDOUT))
     try:
-        for side in ports:
+        for side, root in (("a", o.a), ("b", o.b)):  # 1 つずつ起こす: 2 つの照らし合わせが同じ ms に side.json を書き換えない (PR #179 で ENOENT が出た)
+            if busy := side_busy(state): sys.exit("サイドチャットが動いているので比べない (閉じてから流し直す): " + "; ".join(busy))
+            ports[side] = free_port()
+            procs.append(subprocess.Popen(["bun", "run", f"{Path(root).resolve()}/server.ts"], env={**env, "RMV_PORT": str(ports[side]), "RMV_WRITE_LOG": str(out / f"writes-{side}.tsv")},
+                                          cwd=out, stdout=open(out / f"server-{side}.log", "w"), stderr=subprocess.STDOUT))
             for _ in range(100):
                 if get(ports[side], "/sessions")[0] == 200: break
                 time.sleep(0.2)
             else: sys.exit(f"server {side} が起きない ({out}/server-{side}.log)")
+            time.sleep(5)  # 起動の照らし合わせ (warmRex の後に裏で走る) が終わるのを待つ
         rounds = open(out / "rounds.tsv", "w")
         rounds.write("回\t時刻\t行(a/b)\t生きている行(a/b)\t知らせ付きの行(a/b)\tx-rmv-live(a/b)\t違った口\n")
         n = ndiff = 0; pool = cf.ThreadPoolExecutor(12)
