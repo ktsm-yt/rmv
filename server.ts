@@ -12,10 +12,12 @@ import { askPeers, heldOf } from "./here.ts";
 import { buildTable, permOpen } from "./table.ts";
 import { rexAsks, rexCheck, rexNow, rexSend, rexSideCwd, rexSideFind, rexSideNow, rexSideStart, rexSideStop } from "./peer-rex.ts";
 import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneIsIdleShell, sidePane, sideRecord, sideStart, sideStop, tabAlone } from "./peer-herdr.ts";
-import { approveWorker, ccSessionsDir, claudeElsewhere, claudeProcs, claudeTerminals, envOf, focusTerminal, liveTerminals, parentSeen, pidAlive, resolveTerminal, waitingSids, worktreePaths, worktrees } from "./peer-orca-term.ts";
-import { cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, codexQueue, codexThreadChanged, completedCodexReply, codexPeer, liveCodexPanes, liveCodexThread, sendCodexPane } from "./peer-codex.ts";
-import { peerReply, peerSend } from "./peer-generic.ts";
-import { MAIN_BOTS, blockedBotChats, botPeer, botRowSend, isBotUuid, isMainBotSlot, mainBotSlotBody, mainBotSlotSend, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
+import { approveWorker, focusTerminal, liveTerminals, resolveTerminal, worktreePaths, worktrees } from "./peer-orca-term.ts";
+import { ccSessionsDir, claudeElsewhere, claudeTerminals, parentSeen, pidAlive, waitingSids } from "./peer-claude.ts";
+import { cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, completedCodexReply, liveCodexPanes } from "./peer-codex.ts";
+import { peerReply } from "./peer-generic.ts";
+import { MAIN_BOTS, blockedBotChats, isBotUuid, isMainBotSlot, mainBotSlotBody, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
+import { type Row, type SendOpt, peerOfBy, peerOfRow } from "./parts.ts";
 const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
 const MONO_FONT = process.env.RMV_MONO_FONT || `${process.env.HOME}/Library/Fonts/HackGenConsole-Regular.ttf`; // スマホに配る等幅フォント (罫線図用)。テストの差し替え口
@@ -85,12 +87,6 @@ function markReplied(id: string, name: string): Promise<void> {
   repliedWrite = p;
   return p.catch((e) => console.error("bot-replied.json: 書けなかった (送信は届いている):", String(e)));
 }
-// /history の行の can・peer・delivery (docs/dev-notes.md)。Claude Code の会話 (herdr / Orca の端末) は全部の操作が効く。端末の無い会話 (Orca / herdr の外) は送れない
-// 汎用の相手の行はパネル入力欄と赤ペンで文字だけ送れる (送るコマンドに本文を渡す)。クイックボタン・画像・モデルは出さない
-const genericPeer = (e: { bot?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: e.bot, delivery: "command" });
-// Orca の作業役 (structworker_) へは rmv から送らない (/send も断る)。送り先にしてもパネル入力欄を開かない (item 263)
-const claudePeer = (e: { terminal?: boolean; session?: string }) => ({ can: { send: !!e.terminal && !isWorkerHandle(e.session), keys: true, images: true, media: true, model: true, commands: true, alive: true }, peer: "Claude Code", delivery: e.terminal ? "terminal" : null });
-
 async function history(repo: string | null, withNotices: boolean): Promise<Response> {
   const [{ items, curSid, replySid, asking, askSid, botPerms, live }, panes] = await Promise.all([historyItems(), liveCodexPanes()]);
   const blocked = botPerms.size ? await blockedBotChats() : null;
@@ -127,9 +123,8 @@ async function history(repo: string | null, withNotices: boolean): Promise<Respo
     const sid = e.live ? curSid.get(e.session) ?? askSid.get(e.session) : undefined;
     if (sid && !sidAt.has(sid)) sidAt.set(sid, e.session); // items は新しい順
   }
-  // can・peer・delivery は全部の行にここで付ける (作る所を足しても漏れない)。Codex・Bot の値はそれぞれのつなぎ役、残り (Claude Code の会話) はここ
-  // 汎用の相手の行は bot も持つので、印 (gen) で先に分けてから印を落とす
-  const withPeer = ({ gen, ...e }: { gen?: boolean; name: string; codex?: boolean; codexPane?: boolean; sid?: string | null; bot?: string | null; terminal?: boolean; session?: string }) => ({ ...e, ...(gen ? genericPeer(e) : e.codex ? codexPeer(e) : e.bot ? botPeer(e) : claudePeer(e)) });
+  // can・peer・delivery は全部の行にここで付ける (作る所を足しても漏れない)。値は行の印で選んだ相手の部品 (parts.ts) が決める。印 (gen) は落とす
+  const withPeer = (row: Row) => { const { gen, ...e } = row; return { ...e, ...peerOfRow(row).can(e) }; };
   const out = [...replies, ...livePanes, ...botAlerts, ...mainBotSlots(items), ...(withNotices ? noticeRows(items, sidAt) : [])].map(withPeer);
   const want = repo?.toLowerCase();
   return Response.json(want ? out.filter((e) => e.repo.toLowerCase() === want) : out, { headers: { "cache-control": "no-store", "x-rmv-live": live } });
@@ -510,7 +505,7 @@ async function dbg(req: Request): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
-async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget) => Promise<Response | null>; extendCodexTimeout?: () => void } = {}): Promise<Response> {
+async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
   const body = await req.json().catch(() => null);
   const name = typeof body?.name === "string" ? body.name : "";
@@ -523,60 +518,22 @@ async function send(req: Request, opt: { exact?: boolean; check?: (t: SendTarget
   if (!NAME.test(name)) return new Response("bad name", { status: 400 });
   if (images.length > 10 || !images.every((p) => typeof p === "string" && p.startsWith(`${STATE}/paste/`) && PASTED.test(p.slice(STATE.length + 7)))) return new Response("bad images", { status: 400 });
   if ((!text.trim() && !images.length) || text.length > 100000) return new Response("text must be 1..100000 chars", { status: 400 }); // 10 万字 = markdown の長文を貼っても足りる長さ。orca terminal send で 10 万字 (23 万バイト) が欠けずに届くのを確かめた (2026-10-08)
-  const codexPane = codexPaneFromName(name);
-  if (codexPane) {
-    if (opt.exact || opt.check || images.length || reset) return new Response("Codexのペインへは送信欄から1行のテキストを送ってください", { status: 400 });
-    if (typeof body?.liveThread === "string") {
-      const backend = codexPaneBackends.get(name);
-      if (!backend || await liveCodexThread(codexPane, backend) !== body.liveThread) return codexThreadChanged();
-      if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
-      opt.extendCodexTimeout?.();
-      return codexQueue(name, body.liveThread, text, images, reset, backend);
-    }
-    return sendCodexPane(req, codexPane, text);
-  }
-  if (isMainBotSlot(name)) { // 窓口役の Bot の仮の行 (返事の記録 0 件)。送る時に Orca の一番新しい会話を引き直す
-    if (opt.exact || opt.check) return new Response("Bot の会話へは外部配送・モデル切り替えを使えません", { status: 409 });
-    if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
-    opt.extendCodexTimeout?.();
-    return mainBotSlotSend(name, text, images, req.signal);
-  }
+  // 端末を通らずに自分で送る相手 (Codex・Bot・汎用の相手) は、その相手の部品の deliver に渡す。振り分けの順はここ (断りの順と文はそれぞれの deliver)
+  const sending = { req, name, meta: null, body, text, images, reset, opt };
+  if (codexPaneFromName(name)) return peerOfBy("codex").deliver!(sending); // 記録の無い Codex の pane の行
+  if (isMainBotSlot(name)) return peerOfBy("orca-bot").deliver!(sending); // 窓口役の Bot の仮の行 (返事の記録 0 件)
   // asking-<session>.md (返事ゼロの仮 entry、待機中の最初の依頼の送り先) は history に meta が無いので、state/prompt の記録 (terminal・herdr_pane・cwd 付き) を meta に使う
   let meta = await metaOf(name);
   if (!meta) return new Response("not found", { status: 404 });
   // Orca の作業役には打たない。resolveTerminal は記録の端末が無いと同じフォルダの別の Orca の端末を選ぶので、その前に断る (item 263)
   if (isWorkerHandle(meta.terminal)) return new Response("Orca の作業役へは rmv から送れない (Orca で送って)", { status: 409 });
-  if (meta.agent_kind === "codex") {
-    if (opt.exact || opt.check) return new Response("codex: 外部配送・モデル切り替えは Codex の会話に送らない", { status: 409 });
-    if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
-    const sid = typeof meta.session_id === "string" ? meta.session_id : "";
-    const livePane = typeof body?.livePane === "string" ? body.livePane : "";
-    const backend = livePane ? codexPaneBackends.get(livePane) : undefined;
-    if (livePane) {
-      const target = codexPaneFromName(livePane);
-      if (!target || !backend || await liveCodexThread(target, backend) !== sid) return codexThreadChanged();
-    }
-    if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
-    opt.extendCodexTimeout?.();
-    return codexQueue(name, sid, text, images, reset, backend);
-  }
-  if (meta.peer) { // 汎用の口の相手 (peer-generic.ts)。文字だけを送るコマンドに渡す
-    if (opt.exact || opt.check) return new Response("汎用の相手の会話へは外部配送・モデル切り替えを使えません", { status: 409 });
-    if (images.length || reset) return new Response("汎用の相手へは文字だけ送れます (画像・数字キーは使えません)", { status: 400 });
-    if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
-    if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
-    opt.extendCodexTimeout?.();
-    return peerSend(name, meta.peer, text);
-  }
+  if (meta.agent_kind === "codex") return peerOfBy("codex").deliver!({ ...sending, meta });
+  if (meta.peer) return peerOfBy("peer").deliver!({ ...sending, meta }); // 汎用の口の相手 (peer-generic.ts)。文字だけを送るコマンドに渡す
   if (meta.orca_bot && !name.startsWith("asking-")) {
-    if (opt.exact || opt.check) return new Response("Bot の会話へは外部配送・モデル切り替えを使えません", { status: 409 });
-    if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
-    if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
-    opt.extendCodexTimeout?.();
     const id = String(meta.orca_bot.id ?? "").toLowerCase();
     const isMain = isBotUuid(id) && (MAIN_BOTS.has(id) || MAIN_BOTS.has(String(meta.orca_bot.name ?? "").toLowerCase()));
     const last = isMain ? await latestBotReply(id) : null; // 電球アイコンを消す印は、送信を受けた時点の一番新しい返事まで
-    const r = await botRowSend(name, meta, text, images, req.signal);
+    const r = await peerOfBy("orca-bot").deliver!({ ...sending, meta });
     if (r.ok && last) await markReplied(id, last);
     return r;
   }
@@ -695,61 +652,8 @@ async function switchTo(req: Request): Promise<Response> {
 function aborted(req: Request): Response | null {
   return req.signal.aborted ? new Response("aborted: 呼んだ側が先に切ったので打ち込まない", { status: 499 }) : null;
 }
-// /ext/deliver が打つ直前の確認 (送り先が決まった後)。打たない時は 409 を返す。本文の頭で理由を分ける (外部ツールが見分ける):
-// `stale` = その端末で今動いている会話が sid でない / `permission pending` = 許可待ち・質問のダイアログが出ている / `draft` = 入力欄に書きかけがある / `unverified` = 今の会話か入力欄を確かめられない。
-// (1) stale: state/prompt と state/history は起動 (source=startup)・依頼・返事の時にしか書かれない。同じ端末で /clear・Claude 内の /resume・claude --resume をした直後から
-//     最初の依頼を打つまでは前の会話のまま残り、historyItems の curSid だけでは見分けられない。そこで端末の Claude の pid ごとの記録 (~/.claude/sessions/<pid>.json、
-//     Claude Code の非公開の形式) の sessionId と照らす。Claude Code は会話を切り替えるたびに (clear / resume を含む) この sessionId を書き換える (2.1.309 のバイナリから読んだ)。
-//     background セッションは、映している対話側の parkedJobId = bg 側の jobId で同じ会話とみなす (hooks/stop-to-fragment.py の terminal_ids と同じ対応)。
-//     fail closed: ps が失敗した・その端末の Claude の pid が見つからない・pid の記録が読めない時は打たない (unverified)。外部ツールは手で貼る道に戻れるので、誤配より打たない方を採る
-// (2) permission pending: 許可ダイアログに `/rmp 2026…` が入ると、先頭の数字が選択肢として選ばれる (/approve は "1" 1 打で許可している)。
-//     state/perm (hooks/perm-state.py)・herdr の agent_status "blocked"・pid の記録の status "waiting" (許可待ちと質問の入力待ち) のどれかがあれば打たない
-async function extCheck(t: SendTarget, sid: string): Promise<Response | null> {
-  const unverified = (why: string) => new Response(`unverified: ${why}。打ち込まない`, { status: 409 });
-  // (3) draft: 入力欄に書きかけ (履歴の呼び出しを含む) があると、続けて打った合図と Enter で `書きかけ/rmp <ticket>` が 1 つの依頼として送られる (2026-10-25 user 赤ペン)
-  const drafted = async () => {
-    const draft = await inputDraft(t);
-    if (draft === null) return unverified("端末の入力欄を読めず、書きかけがあるか確かめられない");
-    return draft ? new Response("draft: 宛先の端末の入力欄に書きかけがあるので打ち込まない (打つと書きかけと合図が 1 つの依頼で送られる)", { status: 409 }) : null;
-  };
-  // Rex: (1) と (2) は直前の rexCheck が行の会話で確かめた。ここでは行の会話が sid と同じかと、書きかけだけを見る
-  if (t.rex) return t.meta.session_id !== sid ? new Response("stale: この端末では別の会話が開かれている", { status: 409 }) : drafted();
-  const procs = await claudeProcs();
-  if (!procs) return unverified("ps が失敗し、端末で動いている会話を確かめられない");
-  const here = procs.filter((p) => t.pane
-    ? envOf(p.env, "HERDR_PANE_ID") === t.pane && (!t.sock || envOf(p.env, "HERDR_SOCKET_PATH") === t.sock)
-    : !envOf(p.env, "HERDR_PANE_ID") && !!t.handle && envOf(p.env, "ORCA_TERMINAL_HANDLE") === t.handle);
-  if (!here.length) return unverified(`${t.pane ? `herdr pane ${t.pane}` : `端末 ${t.handle}`} の Claude のプロセスが見つからない`);
-  const recs: Record<string, unknown>[] = [];
-  for (const p of here) {
-    const r = await Bun.file(`${ccSessionsDir(p.env)}/${p.pid}.json`).json().catch(() => null);
-    if (!r || typeof r !== "object" || typeof r.sessionId !== "string" || String(r.pid ?? p.pid) !== p.pid) return unverified(`Claude (pid ${p.pid}) の記録が読めない`);
-    recs.push(r);
-  }
-  let bgJob: string | null | undefined; // sid が background セッションならその jobId (要る時だけ探す)
-  const bgJobOf = async () => {
-    if (bgJob !== undefined) return bgJob;
-    bgJob = null;
-    for (const dir of new Set(here.map((p) => ccSessionsDir(p.env)))) {
-      for (const n of (await readdir(dir).catch(() => [] as string[])).filter((n) => /^\d+\.json$/.test(n))) {
-        const r = await Bun.file(`${dir}/${n}`).json().catch(() => null);
-        if (r?.sessionId === sid && r.kind === "bg" && typeof r.jobId === "string" && r.jobId) return (bgJob = r.jobId);
-      }
-    }
-    return bgJob;
-  };
-  for (const r of recs) {
-    if (r.sessionId === sid) continue;
-    const job = typeof r.parkedJobId === "string" && r.parkedJobId ? await bgJobOf() : null;
-    if (!job || r.parkedJobId !== job) return new Response("stale: この端末では別の会話が開かれている (/clear・/resume の後、まだ依頼が無い)", { status: 409 });
-  }
-  const pending = (what: string) => new Response(`permission pending: 宛先の Claude が${what}を待っているので打ち込まない (打つと数字がダイアログの選択肢になる)`, { status: 409 });
-  if (await readPerm(sessionKey(t.meta))) return pending("許可");
-  if (t.pane && (await herdrAgents(t.sock, 0))?.get(t.pane)?.status === "blocked") return pending("入力");
-  const waiting = recs.find((r) => r.status === "waiting");
-  if (waiting) return pending(waiting.waitingFor === "permission prompt" ? "許可" : "入力");
-  return drafted();
-}
+// /ext/deliver と /switch が打つ直前の確認 (送り先が決まった後)。中身と理由の分け方 (stale・permission pending・draft・unverified) は Claude の部品 (peer-claude.ts の extCheck)
+const extCheck = (t: SendTarget, sid: string) => peerOfBy("claude").check!(t, sid, readPerm);
 
 // POST /approve {session, id}: 許可待ちの端末へ APPROVE_KEY だけ送って許可する。Enter は送らない (次のダイアログを連鎖で許可しないため)。
 // id 照合が誤爆防止の要: 端末で先に答えて別のダイアログが出ていれば id が変わっているので送らない。

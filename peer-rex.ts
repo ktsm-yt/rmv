@@ -2,7 +2,7 @@
 //   見つける: なし (行は hook の記録 rex_block・rex_server から作る。Rex の一覧は読まない)
 //   状態: rexAlive・rexNow
 //   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)
-//   できること: server.ts の claudePeer をそのまま使う
+//   できること: peer-claude.ts の claude をそのまま使う
 //   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)
 // terminal.ts を import しない (terminal.ts がこれを import する。循環させない)。peer-orca-term.ts も同じ理由で import しない
 import { homedir } from "node:os";
@@ -56,7 +56,7 @@ export async function rexCheck(r: RexRef, meta: Record<string, unknown>): Promis
   if (fg === "unknown") return no("unverified: Rex の端末の様子が読めない");
   if (fg === null) return no("Rex の端末で Claude が動いていない");
   if (fg.sessionId !== sid) return no("stale: Rex で別の会話が開かれている (端末で 1 回打つと送れる)");
-  // 許可・質問のダイアログに打つと、先頭の数字が選択肢として選ばれる (server.ts の extCheck と同じ材料: pid の記録の status "waiting")
+  // 許可・質問のダイアログに打つと、先頭の数字が選択肢として選ばれる (peer-claude.ts の extCheck と同じ材料: pid の記録の status "waiting")
   if (fg.waiting !== null) return no(`permission pending: Rex で${fg.waiting === "permission prompt" ? "許可" : "答え"}待ち。答えてから送り直して`);
   if ((await rexScreen(r)) === null) return no("unverified: Rex の入力欄が読めない");
   return null;
@@ -125,7 +125,7 @@ async function readForeground(run: Run | null): Promise<RexFg> {
   const p = Bun.spawn([PS, "-Eww", "-o", "command=", "-p", String(pid)], { stdout: "pipe", stderr: "ignore" });
   const [cmd, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
   if (code !== 0 || !/^(\S*\/)?claude(\s|$)/.test(cmd.trimStart())) return null;
-  // peer-orca-term.ts の ccSessionsDir と同じ式 (循環を避けて写した。片方だけ直さない)
+  // peer-claude.ts の ccSessionsDir と同じ式 (循環を避けて写した。片方だけ直さない)
   const conf = cmd.match(/(?:^|\s)CLAUDE_CONFIG_DIR=(\S+)/)?.[1];
   const dir = process.env.RMV_SESSIONS_DIR || `${conf || process.env.CLAUDE_CONFIG_DIR || `${homedir()}/.claude`}/sessions`;
   const rec = await Bun.file(`${dir}/${pid}.json`).json().catch(() => null);

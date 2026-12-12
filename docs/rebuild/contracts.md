@@ -168,7 +168,7 @@ a-2 の形で決まった物: 列にして、今のファイルも並べて残�
 | owed | true (無い時は項目ごと無し) | 窓口役の Bot が返事を求めている印 (その Bot の一番新しい返事の締めが『終了: NG (返事待ち…)』で、rmv からまだ返していない) | server.ts `history` の中の `owed` | R (窓口役の Bot の一番新しい返事だけ) | 使う (送り先の一覧の 💡) |
 | mainbotSlot | true | 窓口役の Bot の仮の行 | peer-orca-bot.ts `mainBotSlots` | M | 使う (scope・renderProjects) |
 | notice | {kind, number, seen, session} | Bot の判断待ち・完了の知らせ (session = 頼んだ会話が今いる行) | peer-orca-bot.ts `noticeRows` | N | 使う (shownNotes ほか) |
-| can | {send, keys, images, media, model, commands, alive} | 行でできること | server.ts `history` の中の `withPeer` (server.ts `genericPeer` / peer-codex.ts `codexPeer` / peer-orca-bot.ts `botPeer` / server.ts `claudePeer`) | 全部 | 使う (canOf) |
+| can | {send, keys, images, media, model, commands, alive} | 行でできること | server.ts `history` の中の `withPeer` (parts.ts `peerOfRow` が選ぶ部品: peer-generic.ts `generic` / peer-codex.ts `codexPeer` / peer-orca-bot.ts `botPeer` / peer-claude.ts `claude`) | 全部 | 使う (canOf) |
 | peer | string | 相手の表示名 | 同上 | 全部 | **使わない** |
 | delivery | string \| null | 送り方 (terminal / queue / letter / command / null) | 同上 | 全部 | **使わない** |
 
@@ -284,6 +284,8 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 
 ### c-1. server.ts が peer-*.ts から読み込む名前 (54)
 
+今の数と行き先は付録の表 (この表は基点の写しとして残す)。
+
 仕分けの決まり:
 - 見つける = 今ある会話・相手の場所を並べる (一覧の行のもとを作る)
 - 状態 = 1 つの会話・場所の今の様子 (生きているか・作業中・許可待ち・入力待ち)
@@ -370,7 +372,7 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 | core.ts | `sessionKey` / `paneKey` / `herdrSessionName` | herdr と Orca | 行のまとめ鍵 (herdr の pane・名前付き session を鍵に入れる) |
 | core.ts | `labelOf` | herdr | 記録の herdr_label |
 | core.ts | `type Perm` / `type SendTarget` | herdr と Orca | herdr_pane・herdr_socket・terminal・orca_bot を持つ |
-| server.ts | `claudePeer` / `genericPeer` | Claude・汎用の相手 | できること (Codex と Bot の分は peer-*.ts にある) |
+| (フェーズ 3 PR 1 で peer-claude.ts `claude`・peer-generic.ts `generic` に移った) | `claudePeer` / `genericPeer` | Claude・汎用の相手 | できること |
 | here.ts | `heldOf` | herdr | herdr の pane が blocked の間は期限を過ぎた許可待ちも残す |
 | here.ts | `askPeers` の中の `gone` | herdr | 名前付き herdr session の socket が無ければ live にしない・行を出さない |
 | table.ts | `buildTable` の中の `spotNow`・`liveAt` | herdr | session の `__` (pane 付き) を見て生死を直す・寄せる |
@@ -431,3 +433,88 @@ type Delivered = { ok: true; via: string } | { ok: false; status: number; reason
 - 送る直前の確かめ (`extCheck`) は今 server.ts にあり、Claude 用。各つなぎ役の deliver に入れるか
 - `movedPane` は記録 (history・prompt) を読んで送り先を追う。会話を鍵にすれば会話の表が『今いる場所』を答えられる。つなぎ役から外すか
 - herdr を必須にしない時、Codex の pane とフォルダの一覧 (Orca が無い時) をどうするか
+
+## 付録: 部品のファイルから名前で読む 73 個の行き先
+
+見た commit: 4522f88 (origin/main、#165 の後)。数え方: server.ts・here.ts・terminal.ts の `import { … } from "./peer-*.ts"` を名前で数え、重複を 1 つにした (server.ts だけなら 62)。『使う所』は注釈を除いた行。
+
+| # | 名前 | 今のファイル | 行き先 | どの部品 | 使う所 | 移る PR | 移った後のファイル |
+|---|---|---|---|---|---|---|---|
+| 1 | `WorkerApproval` | peer-orca-term.ts | 場所 | Orca の端末 | here:20 | 2 | place-orca.ts |
+| 2 | `approveWorker` | peer-orca-term.ts | 場所 | Orca の端末 | server:799 | 2 | place-orca.ts |
+| 3 | `focusTerminal` | peer-orca-term.ts | 場所 | Orca の端末 | server:627 | 2 | place-orca.ts |
+| 4 | `liveTerminals` | peer-orca-term.ts | 場所 | Orca の端末 | server:666 here:74 | 2 | place-orca.ts |
+| 5 | `resolveTerminal` | peer-orca-term.ts | 場所 | Orca の端末 | server:599 | 2 | place-orca.ts |
+| 6 | `workerApproval` | peer-orca-term.ts | 場所 | Orca の端末 | here:92 | 2 | place-orca.ts |
+| 7 | `workerApprovals` | peer-orca-term.ts | 場所 | Orca の端末 | here:82 | 2 | place-orca.ts |
+| 8 | `rexAlive` | peer-rex.ts | 場所 | Rex | here:91 | 2 (改名) | place-rex.ts |
+| 9 | `rexAsks` | peer-rex.ts | 場所 | Rex | server:768 | 2 (改名) | place-rex.ts |
+| 10 | `rexCheck` | peer-rex.ts | 場所 | Rex | server:596 | 2 (改名) | place-rex.ts |
+| 11 | `rexDraft` | peer-rex.ts | 場所 | Rex | terminal:123 | 2 (改名) | place-rex.ts |
+| 12 | `rexNow` | peer-rex.ts | 場所 | Rex | server:154 server:1055 here:64 | 2 (改名) | place-rex.ts |
+| 13 | `rexScreen` | peer-rex.ts | 場所 | Rex | terminal:54 terminal:123 | 2 (改名) | place-rex.ts |
+| 14 | `rexSend` | peer-rex.ts | 場所 | Rex | server:771 terminal:44 | 2 (改名) | place-rex.ts |
+| 15 | `checkHerdrPane` | peer-herdr.ts | 場所 | herdr | server:588 server:592 server:776 | 2 (改名) | place-herdr.ts |
+| 16 | `herdrAgents` | peer-herdr.ts | 場所 | herdr | server:748 here:16 here:69 here:74 here:89 | 2 (改名) | place-herdr.ts |
+| 17 | `herdrPaneOf` | peer-herdr.ts | 場所 | herdr | server:583 server:592 server:593 server:603 server:664 server:990 server:1303 server:1313 here:31 here:69 | 2 (改名) | place-herdr.ts |
+| 18 | `herdrSockOf` | peer-herdr.ts | 場所 | herdr | server:584 server:592 server:593 server:776 server:778 server:982 server:1318 here:31 here:69 here:85 | 2 (改名) | place-herdr.ts |
+| 19 | `movedPane` | peer-herdr.ts | 場所 | herdr | server:590 | 2 (改名) | place-herdr.ts |
+| 20 | `paneView` | peer-herdr.ts | 場所 | herdr | here:33 | 2 (改名) | place-herdr.ts |
+| 21 | `ccSessionsDir` | peer-orca-term.ts | 相手 | Claude | server:725 server:733 server:1026 server:1530 server:1545 server:1593 | 1 | peer-claude.ts |
+| 22 | `claudeProcs` | peer-orca-term.ts | 相手 | Claude | server:717 | 1 | peer-claude.ts |
+| 23 | `claudeTerminals` | peer-orca-term.ts | 相手 | Claude | server:666 here:68 here:74 | 1 | peer-claude.ts |
+| 24 | `envOf` | peer-orca-term.ts | 相手 | Claude | server:720 server:721 | 1 | peer-claude.ts |
+| 25 | `waitingSids` | peer-orca-term.ts | 相手 | Claude | server:148 | 1 | peer-claude.ts |
+| 26 | `cachedCodexPaneThread` | peer-codex.ts | 相手 | Codex | server:118 | 1 | peer-codex.ts (そのまま) |
+| 27 | `codexPeer` | peer-codex.ts | 相手 | Codex | server:132 | 1 | peer-codex.ts (そのまま) |
+| 28 | `codexQueue` | peer-codex.ts | 相手 | Codex | server:534 server:561 | 1 | peer-codex.ts (そのまま) |
+| 29 | `codexThreadChanged` | peer-codex.ts | 相手 | Codex | server:531 server:557 | 1 | peer-codex.ts (そのまま) |
+| 30 | `liveCodexPanes` | peer-codex.ts | 相手 | Codex | server:95 | 1 | peer-codex.ts (そのまま) |
+| 31 | `liveCodexThread` | peer-codex.ts | 相手 | Codex | server:531 server:557 | 1 | peer-codex.ts (そのまま) |
+| 32 | `sendCodexPane` | peer-codex.ts | 相手 | Codex | server:536 | 1 | peer-codex.ts (そのまま) |
+| 33 | `blockedBotChats` | peer-orca-bot.ts | 相手 | Orca の Bot | server:96 | 1 | peer-orca-bot.ts (そのまま) |
+| 34 | `botPeer` | peer-orca-bot.ts | 相手 | Orca の Bot | server:132 | 1 | peer-orca-bot.ts (そのまま) |
+| 35 | `botRowSend` | peer-orca-bot.ts | 相手 | Orca の Bot | server:579 | 1 | peer-orca-bot.ts (そのまま) |
+| 36 | `mainBotSlotSend` | peer-orca-bot.ts | 相手 | Orca の Bot | server:542 | 1 | peer-orca-bot.ts (そのまま) |
+| 37 | `mainBotSlots` | peer-orca-bot.ts | 相手 | Orca の Bot | server:133 | 1 | peer-orca-bot.ts (そのまま) |
+| 38 | `peerSend` | peer-generic.ts | 相手 | 汎用 | server:569 | 1 | peer-generic.ts (そのまま) |
+| 39 | `newInHerdr` | peer-herdr.ts | 起こす | herdr (+ フォルダの一覧は本体) | server:331 | 2 (改名) | place-herdr.ts |
+| 40 | `worktreePaths` | peer-orca-term.ts | 起こす | herdr (+ フォルダの一覧は本体) | server:328 | 2 | folders.ts (本体、新) |
+| 41 | `worktrees` | peer-orca-term.ts | 起こす | herdr (+ フォルダの一覧は本体) | server:1725 | 2 | folders.ts (本体、新) |
+| 42 | `claudeElsewhere` | peer-orca-term.ts | サイド | Claude の確かめ | server:1548 | 1 | peer-claude.ts |
+| 43 | `parentSeen` | peer-orca-term.ts | サイド | Claude の確かめ | server:1548 server:1599 | 1 | peer-claude.ts |
+| 44 | `pidAlive` | peer-orca-term.ts | サイド | Claude の確かめ | server:1572 server:1579 server:1598 | 1 | peer-claude.ts |
+| 45 | `rexSideCwd` | peer-rex.ts | サイド | Rex | server:1371 | 2 (改名)・3 (口) | place-rex.ts |
+| 46 | `rexSideFind` | peer-rex.ts | サイド | Rex | server:1033 server:1055 | 2 (改名)・3 (口) | place-rex.ts |
+| 47 | `rexSideNow` | peer-rex.ts | サイド | Rex | server:1038 server:1112 server:1529 server:1572 server:1580 | 2 (改名)・3 (口) | place-rex.ts |
+| 48 | `rexSideStart` | peer-rex.ts | サイド | Rex | server:1393 | 2 (改名)・3 (口) | place-rex.ts |
+| 49 | `rexSideStop` | peer-rex.ts | サイド | Rex | server:1067 | 2 (改名)・3 (口) | place-rex.ts |
+| 50 | `paneIsIdleShell` | peer-herdr.ts | サイド | herdr | server:1582 | 2 (改名)・3 (口) | place-herdr.ts |
+| 51 | `sidePane` | peer-herdr.ts | サイド | herdr | server:1022 server:1112 server:1413 server:1542 server:1572 server:1580 | 2 (改名)・3 (口) | place-herdr.ts |
+| 52 | `sideRecord` | peer-herdr.ts | サイド | herdr | server:1026 server:1530 | 2 (改名)・3 (口) | place-herdr.ts |
+| 53 | `sideStart` | peer-herdr.ts | サイド | herdr | server:1394 | 2 (改名)・3 (口) | place-herdr.ts |
+| 54 | `sideStop` | peer-herdr.ts | サイド | herdr | server:1064 | 2 (改名)・3 (口) | place-herdr.ts |
+| 55 | `tabAlone` | peer-herdr.ts | サイド | herdr | server:1543 server:1582 | 2 (改名)・3 (口) | place-herdr.ts |
+| 56 | `codexPaneFromName` | peer-codex.ts | 本体 | 名前の読み方 | server:526 server:556 server:1736 | 1b | peer-codex.ts (口 ownsName) |
+| 57 | `isBotUuid` | peer-orca-bot.ts | 本体 | 名前の読み方 | server:68 server:577 | 1b | peer-orca-bot.ts (口 state) |
+| 58 | `isMainBotSlot` | peer-orca-bot.ts | 本体 | 名前の読み方 | server:538 server:1740 | 1b | peer-orca-bot.ts (口 ownsName) |
+| 59 | `MAIN_BOTS` | peer-orca-bot.ts | 本体 | 振り分け | server:577 here:36 | 1b | core.ts (本体、定義ごと。10-5 の 1) |
+| 60 | `loadWorkers` | peer-orca-term.ts | 本体 | 振り分け | here:98 | 2 | place-orca.ts (口 ask の中) |
+| 61 | `subType` | peer-herdr.ts | 本体 | 振り分け | here:48 here:95 | 2 (改名) | place-herdr.ts (口 group) |
+| 62 | `workerAsked` | peer-orca-term.ts | 本体 | 振り分け | here:96 here:99 | 2 | place-orca.ts (口 ask の中) |
+| 63 | `workers` | peer-orca-term.ts | 本体 | 振り分け | here:92 here:96 (here:19 は型の欄名、here:48 は a.workers) | 2 | place-orca.ts (口 group) |
+| 64 | `codexPaneHistory` | peer-codex.ts | 本体 | 本文 | server:1737 | 1b | peer-codex.ts (口 body) |
+| 65 | `mainBotSlotBody` | peer-orca-bot.ts | 本体 | 本文 | server:1740 | 1b | peer-orca-bot.ts (口 body) |
+| 66 | `noticeBody` | peer-orca-bot.ts | 本体 | 知らせ | server:1739 | 1b | peer-orca-bot.ts (口 body) |
+| 67 | `noticeName` | peer-orca-bot.ts | 本体 | 知らせ | server:1738 | 1b | peer-orca-bot.ts (口 ownsName) |
+| 68 | `noticeRows` | peer-orca-bot.ts | 本体 | 知らせ | server:133 | 1b | peer-orca-bot.ts (口 rows) |
+| 69 | `noticeSeenPost` | peer-orca-bot.ts | 本体 | 知らせ | server:1710 | 1b | peer-orca-bot.ts (口 route) |
+| 70 | `notices` | peer-orca-bot.ts | 本体 | 知らせ | server:1738 | 1b | peer-orca-bot.ts (口 ownsName・body) |
+| 71 | `codexPaneBackends` | peer-codex.ts | 本体 | 設定 | server:117 server:530 server:554 | 1b | peer-codex.ts (口に出さない) |
+| 72 | `completedCodexReply` | peer-codex.ts | 本体 | 返事の入口 | server:119 | 1b | peer-codex.ts (口に出さない) |
+| 73 | `peerReply` | peer-generic.ts | 本体 | 返事の入口 | server:1706 | 1b | peer-generic.ts (口 route) |
+
+数: 場所 20 / 相手 18 / 起こす 3 / サイド 14 / 本体 18 / 計 73
+
+
+18 個 (行き先が『本体』の行) は 2026-12-12 の user の答えで部品へ移す (フェーズ 3 の計画の 10 節)。移った後のファイル別: peer-codex.ts 11・peer-orca-bot.ts 13・peer-generic.ts 2・peer-claude.ts 8・place-herdr.ts 14・place-orca.ts 10・place-rex.ts 12・本体 core.ts 1・本体 folders.ts 2

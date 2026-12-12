@@ -3,6 +3,7 @@ import { appendFile, rename } from "node:fs/promises";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { ORCA } from "./terminal.ts";
+import type { Peer, Row, Sending } from "./parts.ts";
 // 窓口役 (メインに出す Bot) と、完了と判断待ちをメインに 1 行出す Bot の名前。環境変数が空でも勝つ (空 = 窓口役なし・知らせを出さない)。どちらも既定は無し
 export const MAIN_BOTS = new Set((process.env.RMV_MAIN_BOTS?.split(",") ?? CONFIG.mainBots ?? []).map((name) => name.trim().toLowerCase()).filter(Boolean));
 export const NOTICE_BOT = (process.env.RMV_NOTICE_BOT ?? CONFIG.noticeBot ?? "").trim();
@@ -361,3 +362,23 @@ export async function botRowSend(name: string, meta: { orca_bot: { id?: unknown;
   const note = `(この文は ${String(bot.name ?? "Bot")} の会話『${meta.session_title}』の返事への返事です。その会話は読むだけなので Home に送りました。元の返事: ${HIST}/${name})`;
   return botSend(name, { id: bot.id, chat: home }, text, images, { redirect: { from: bot.chat as string, note } });
 }
+
+// 相手の部品: Orca の Bot。行は印 bot (Bot の名前) で見分け、送るのは自分で: 返事の行は手紙 (botRowSend)、窓口役の Bot の仮の行は一番新しい会話へ (mainBotSlotSend)
+export const orcaBot = {
+  by: "orca-bot",
+  owns: (e: Row) => !!e.bot,
+  can: botPeer,
+  marks: (conv: { id: string; who: { id: string } | null }) => ({ botChat: conv.id || null, botId: conv.who!.id.toLowerCase() || null }),
+  async deliver({ req, name, meta, text, images, opt }: Sending) {
+    if (opt.exact || opt.check) return new Response("Bot の会話へは外部配送・モデル切り替えを使えません", { status: 409 });
+    if (!meta) { // 窓口役の Bot の仮の行 (返事の記録 0 件)。送る時に Orca の一番新しい会話を引き直す
+      if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
+      opt.extendCodexTimeout?.();
+      return mainBotSlotSend(name, text, images, req.signal);
+    }
+    if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
+    if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
+    opt.extendCodexTimeout?.();
+    return botRowSend(name, meta as Parameters<typeof botRowSend>[1], text, images, req.signal);
+  },
+} satisfies Peer;
