@@ -109,8 +109,8 @@ export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" 
 }
 
 // 前面の Claude の pid ごとの記録。null = 前面が Claude でない (shell に戻っている・記録が無い) / "gone" = block が無い (rex が exit 3) / "unknown" = rex か ps が答えない
-// status = 記録のまま (idle・busy・waiting。起動の直後は無い = null)。cwd = その Claude を起こした作業フォルダ (会話の中で cd しても変わらない)
-type RexFg = { sessionId: string; waiting: string | null; status: string | null; cwd: string | null } | null | "gone" | "unknown";
+// status = 記録のまま (idle・busy・waiting。起動の直後は無い = null)。since = その様子になった時刻 (記録の statusUpdatedAt)。cwd = その Claude を起こした作業フォルダ (会話の中で cd しても変わらない)
+type RexFg = { sessionId: string; waiting: string | null; status: string | null; since: number | null; pid: number; cwd: string | null } | null | "gone" | "unknown";
 const rexProcess = (r: RexRef, timeout: string) => rexRun(r, ["block", "call", "process"], { timeout }).catch(() => null);
 const foreground = async (r: RexRef, timeout: string) => readForeground(await rexProcess(r, timeout));
 async function readForeground(run: Run | null): Promise<RexFg> {
@@ -130,7 +130,7 @@ async function readForeground(run: Run | null): Promise<RexFg> {
   const dir = process.env.RMV_SESSIONS_DIR || `${conf || process.env.CLAUDE_CONFIG_DIR || `${homedir()}/.claude`}/sessions`;
   const rec = await Bun.file(`${dir}/${pid}.json`).json().catch(() => null);
   if (!rec || typeof rec.sessionId !== "string" || String(rec.pid ?? pid) !== String(pid)) return null;
-  return { sessionId: rec.sessionId, waiting: rec.status === "waiting" ? String(rec.waitingFor ?? "") : null, status: typeof rec.status === "string" ? rec.status : null, cwd: typeof cwd === "string" ? cwd : null };
+  return { sessionId: rec.sessionId, waiting: rec.status === "waiting" ? String(rec.waitingFor ?? "") : null, status: typeof rec.status === "string" ? rec.status : null, since: typeof rec.statusUpdatedAt === "number" ? rec.statusUpdatedAt : null, pid: pid as number, cwd: typeof cwd === "string" ? cwd : null };
 }
 
 // 今の前面 (foreground)。ttl の間は覚えた物を返す (0 = 必ず読み直す。読んだ物は覚える)。2 秒で打ち切り、答えない時は "unknown"。
@@ -218,13 +218,13 @@ async function findPlace(server: string | null, label: string): Promise<RexPlace
 // fresh でない時は SIDE_TTL の間、覚えた様子を使う: サイドチャットは server.ts の 1 本の列で順に照らすので、固まった Rex (2 秒で打ち切り) を列の中で待つと herdr のサイドチャットまで止まる。
 // 列に入る前に fresh で聞いておき、列の中では聞き直さない。5 秒 = 打ち切りの 2 秒 + 列を待つ 3 秒
 const SIDE_TTL = 5000;
-export type RexSide = { s: "claude"; sid: string; idle: boolean; draft: string | null } | { s: "shell" | "gone" | "unknown" };
+export type RexSide = { s: "claude"; sid: string; idle: boolean; since: number | null; pid: number; draft: string | null } | { s: "shell" | "gone" | "unknown" };
 export async function rexSideNow(r: RexRef, fresh: boolean): Promise<RexSide> {
   const fg = await rexNow(r, fresh ? 0 : SIDE_TTL);
   if (fg === "gone" || fg === "unknown") return { s: fg };
   if (fg === null) return { s: "shell" };
   const screen = fresh ? await rexScreen(r, "2s") : null;
-  return { s: "claude", sid: fg.sessionId, idle: fg.status === "idle", draft: screen === null ? null : rexDraft(screen) };
+  return { s: "claude", sid: fg.sessionId, idle: fg.status === "idle", since: fg.since, pid: fg.pid, draft: screen === null ? null : rexDraft(screen) };
 }
 
 // サイドチャットを止める: 入力待ちで欄が空で、会話も同じ (sid) 時だけ /exit を打ち、居なくなるのを 5 秒まで待つ。それ以外 (sid が null・答え待ち・作業中・書きかけ・読めない) は何も打たない。

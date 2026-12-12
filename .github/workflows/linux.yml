@@ -26,7 +26,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - uses: astral-sh/setup-uv@v6
       - name: playwright の Chromium
-        run: uv run --with playwright python -m playwright install --with-deps chromium
+        run: |
+          uv run --with playwright python -m playwright --version
+          uv run --with playwright python -m playwright install --with-deps chromium
       - name: bun の試験 (本物の ps で環境変数を読む ps-env.test.ts もここ)
         run: bun test test/
       - name: シェルの試験 (1 本ずつ、飛ばした物と落ちた物を最後にまとめて出す)

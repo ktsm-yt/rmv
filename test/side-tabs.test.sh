@@ -8,7 +8,7 @@ SERVER="${RMV_SERVER:-$A/server.ts}"
 export CLAUDE_CODE_ENTRYPOINT=cli
 unset ORCA_TERMINAL_HANDLE HERDR_SESSION HERDR_SOCKET_PATH
 TMP="$(mktemp -d)"
-export RMV_SESSIONS_DIR="$TMP/no-sessions"
+export RMV_SESSIONS_DIR="$TMP/no-sessions" RMV_PROJECTS_DIR="$TMP/projects"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
 FAIL=0
@@ -39,6 +39,9 @@ elif k == "pane get":
     p = P.get(a[2])
     if p: out = {"result": {"pane": {"pane_id": a[2], "tab_id": p["tab"], "workspace_id": p["ws"], "cwd": "/tmp", "agent": p["agent"], "agent_status": p.get("status", "idle"), "terminal_id": p.get("term")}}}
     else: print('{"error":{"code":"pane_not_found"}}'); sys.exit(1)
+elif k == "pane process-info" and "shell" in P.get(a[-1], {}):  # 自動で止める場面の pane だけ (Claude の pid と shell の pid を持つ)
+    p = P[a[-1]]; out = {"result": {"process_info": {"shell_pid": p["shell"], "foreground_processes": [{"pid": p["pid"] if p["agent"] else p["shell"]}]}}}
+elif k == "tab get": out = {"result": {"tab": {"tab_id": a[2], "pane_count": sum(p["tab"] == a[2] for p in P.values())}}}
 elif k == "tab create":
     ws = a[a.index("--workspace") + 1]; n = s["next"]; s["next"] += 1
     P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None, "term": f"term{n}"}
@@ -54,7 +57,9 @@ elif k == "tab close":
     for pid in [x for x, p in P.items() if p["tab"] == a[2]]: del P[pid]
     out = {"result": {}}
 elif k == "pane send-text":
-    if a[3] == "/exit" and a[2] in P: P[a[2]]["agent"] = None
+    if a[3] == "/exit" and a[2] in P:
+        P[a[2]]["agent"] = None
+        if P[a[2]].get("pid"): os.kill(P[a[2]]["pid"], 9)
     elif a[2] in P: P[a[2]]["buf"] = P[a[2]].get("buf", "") + a[3]  # 入力欄に溜める
     out = {"result": {}}
 elif k == "pane send-keys":
@@ -933,6 +938,9 @@ with sync_playwright() as p:
     def m5():
         for label, a, put, tail in (("写真だけ", "1", lambda: (pin(q, "1"), photo("1")), r"\n📎 \S+\.png"), ("選んだ答えだけ", "決めること-ⅰ", lambda: pick("B", memo=True), r"\nB")):
             clean(); put(); press_side(a); onside()
+            for _ in range(90):  # 行メモが消えるのは GET /side が返った後の事がある (最大 9 秒。残ったままなら下の check が落ちる)
+                if not memos(): break
+                q.wait_for_timeout(100)
             check(f"サイドボタン 例 5: 赤メモは空で{label}の行メモは、行の引用とすぐ送られて消える (引用行には移さず、焦点も入れない)", re.fullmatch(r"【サイドで聞く】10:06 の返事の " + a + r"\n「[^\n]+」" + tail, asks[-1] or "") is not None and waitlog(asks[-1]) and memos() == [] and quote() == "" and q.evaluate("document.activeElement === document.body"), (asks[-1], memos(), quote(), q.evaluate("document.activeElement.tagName")))
     blk("サイドボタン 例 5", m5)
     def ma():
@@ -1038,7 +1046,7 @@ for k, m in enumerate((5, 4, 3, 2)):
 json.dump({"next": 3, "panes": panes}, open(hs, "w")); json.dump(side, open(f"{st}/side.json", "w"))
 PY
 start
-uv run --with playwright python - "$BASE" "$STATE" <<'PYEOF'
+uv run --with playwright python - "$BASE" "$STATE" "$HS" "$TMP/projects" <<'PYEOF'
 import datetime, json, os, sys
 from playwright.sync_api import sync_playwright
 base, state = sys.argv[1:3]
@@ -1148,10 +1156,145 @@ with sync_playwright() as p:
         if pg.evaluate("document.querySelector('#reply').innerText.includes('会話 2 の返事')"): break
     ok = until(pg, f"{TABS} === 'メイン*|💬 10:02×|＋'"); seen = pg.evaluate("__tabs")
     check("進んだ数: 別の会話へ移ると、前の会話の数は残らない", ok and not any("10:02" in x and "~" in x for x in seen), (pg.evaluate(TABS), seen))
+    # ---- Hand off Main で送った文が元の会話に読まれたら、そのサイドチャットを閉じる (R-203)。読まれた行は偽の記録 ($TMP/projects) に足す。文は偽の herdr が受けた物をそのまま使う。2 秒おきの見回りも動かす ----
+    pg.context.close(); hs, proj = sys.argv[3:5]; os.makedirs(f"{proj}/-tmp-w"); open(hs + ".read", "w").close()  # 自動で閉じるのは、サイドの入力欄が空と読めた時だけ
+    pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page(); sends = []
+    pg.on("request", lambda r: r.url.endswith("/send") and r.method == "POST" and sends.append(r.post_data_json["text"]))
+    panes = lambda: json.load(open(hs))["panes"]
+    def read(m, text): open(f"{proj}/-tmp-w/{m}0000000-0000-4000-8000-00000000000{m}.jsonl", "a").write(json.dumps({"type": "user", "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"), "message": {"role": "user", "content": text}}, ensure_ascii=False) + "\n")
+    def conv(m):  # 会話 m へ ↑↓ で移る (並びは届いた順で替わるので、数を決め打ちしない)
+        pg.evaluate("document.activeElement?.blur()")
+        for key in ["ArrowDown"] * 4 + ["ArrowUp"] * 4:
+            if pg.evaluate(f"document.querySelector('#reply').innerText.includes('会話 {m} の')"): break
+            pg.keyboard.press(key); pg.wait_for_timeout(500)
+        return until(pg, "sideFor === curName()")
+    def press(n=1, text=""):  # サイドチャットタブを開いて Hand off Main。『待ち』が付くまで待つ
+        pg.locator(f"#stabs button[data-n='{n}']").click()
+        if text: pg.locator("#spanel .si textarea").fill(text)
+        pg.locator("#spanel .sho button").click(); return until(pg, f"/^メイン\\d*\\*.*待ち/.test({TABS})")
+    draft = lambda: (pg.locator('#reply [data-anchor="1"]').first.click(), until(pg, "document.activeElement?.matches('.pin textarea')"), pg.keyboard.type("元の会話の下書き"), pg.wait_for_timeout(300))
+    def cmd(): k = len(sends); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(600); return sends[k:]
+    read(4, "前の依頼"); read(2, "前の依頼"); pg.goto(base); until(pg, "document.querySelectorAll('#cchips .chip').length >= 4"); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(500)
+    conv(4); until(pg, f"{AHEAD} === '~1,~4'"); ok = press(); got = pg.evaluate(TABS)
+    css = pg.evaluate("[...document.querySelectorAll('#stabs .sl button')].map((b) => getComputedStyle(b).borderTopStyle)")
+    check("自動で閉じる 例 2: 読まれるまでは、押したサイドチャットタブだけに点線の枠と『待ち』が付いて残る。進んだ数の印と並べてどちらも出る", ok and got == "メイン*|💬 09:04~1×|💬 10:04~4待ち×|＋" and css == ["solid", "dashed"] and pg.evaluate(TITLE).endswith(" 元の会話はこの後 4 返事進んでいる 元の会話に読まれたら閉じる"), (got, css, pg.evaluate(TITLE)))
+    rec("20261129-110800-conv4", (datetime.datetime.now().astimezone() + datetime.timedelta(seconds=2)).isoformat(timespec="seconds"), "1\\. 会話 4 の続き 4\n"); more = until(pg, f"{AHEAD} === '~2,~5'")
+    for w in range(700, 200, -5):
+        pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(60)
+        if pg.evaluate("sideFit.short"): break
+    got = pg.evaluate(f"(() => {{ const s = document.querySelector('#stabs .sl'); return [{TABS}, s.scrollWidth <= s.clientWidth]; }})()"); pg.set_viewport_size({"width": 1700, "height": 800})
+    check("自動で閉じる 例 2: 時刻だけに縮んだサイドチャットタブにも、進んだ数の印と『待ち』の両方が残り、縮めば入りきる", got == ["メイン*|09:04~2×|10:04~5待ち×|＋", True], (w, got))
+    text = panes()["w1:p1"]["sent"][-1]; read(4, text); ok = until(pg, f"{TABS} === 'メイン*|💬 09:04~2×|＋'", 9000)
+    check("自動で閉じる 例 1: 元の会話に読まれると、サイドチャットタブが消えてサイドチャットが止まる。待つ間に元の会話の返事が増えて、進んだ数の行の数が替わっていても閉じる", ok and more and "返事 4 つぶん" in text and "w1:p2" not in panes(), (pg.evaluate(TABS), more, text, list(panes())))
+    # 書き始めたら取りやめる: 中のボタンを押しただけの時 (焦点を持ったまま閉じると、続けた ⌘+Enter が元の会話の下書きを送る) と、サイド入力欄に書いた時
+    conv(2); until(pg, f"{TABS}.includes('10:02')"); draft(); KEPT = "メイン1|💬 10:02×*|＋"
+    ok = press(); pg.locator("#stabs button[data-n='1']").click(); pg.locator("#spanel .si button").click(); ok = until(pg, f"{TABS} === '{KEPT}'") and ok
+    read(2, panes()["w3:p1"]["sent"][-1]); pg.wait_for_timeout(5000); got = (pg.evaluate(TABS), cmd())
+    check("自動で閉じる: 待ちのサイドチャットを開いて空のまま『送信』を押すと『待ち』が消え、読まれてもタブが残る。続けた ⌘+Enter は元の会話へ何も送らない", ok and got == (KEPT, []), (ok, got))
+    ok = press(); pg.locator("#stabs button[data-n='1']").click(); pg.locator("#spanel .si textarea").fill("書き足し"); ok = until(pg, f"{TABS} === '{KEPT}'") and ok
+    read(2, panes()["w3:p1"]["sent"][-1]); pg.wait_for_timeout(5000); got = (pg.evaluate(TABS), pg.locator("#spanel .si textarea").input_value())
+    check("自動で閉じる: 待ちの間にサイド入力欄へ書き始めると『待ち』が消え、読まれてもタブと字が残る", ok and got == (KEPT, "書き足し"), (ok, got))
+    ok = press(); conv(3); read(2, panes()["w3:p1"]["sent"][-1])
+    for _ in range(45):
+        if "w3:p2" not in panes(): break
+        pg.wait_for_timeout(200)
+    away = pg.evaluate("document.querySelector('#reply').innerText.includes('会話 3 の')"); shut = "w3:p2" not in panes(); conv(2); pg.wait_for_timeout(500); got = pg.evaluate(TABS)
+    check("自動で閉じる 例 3: 押した後に別の会話へ移っても、読まれると閉じる。戻るとそのサイドチャットタブは無い", ok and away and shut and got == "メイン1*|＋", (ok, away, shut, got))
+    # 見ているだけの時: 閉じる前と後の ⌘+Enter が同じ所 (元の会話) へ行く
+    pg.locator("#stabs .add").click(); until(pg, "sideData.branches[0]?.state === 'live'", 9000); ok = press(text="まとめ"); pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
+    was = cmd(); pg.locator("#stabs button[data-n='0']").click(); draft(); pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300); seen = pg.evaluate(TABS)
+    read(2, next(x for x in panes()["w3:p1"]["sent"] if "まとめ" in x)); ok = until(pg, f"{TABS} === 'メイン1*|＋'", 9000) and ok; now = cmd()
+    check("自動で閉じる: 待ちのサイドチャットを見ているだけなら、読まれると閉じてメインへ戻り、⌘+Enter の行き先は閉じる前と同じ", ok and "待ち×*" in seen and len(was) == 1 and was == now and "元の会話の下書き" in was[0], (ok, seen, was, now))
+    # 送る間 (画面は /send の返事待ち) に書き足して別の会話へ移った時
+    pg.locator("#stabs .add").click(); ok = until(pg, "sideData.branches[0]?.state === 'live'", 9000); held = []
+    pg.route("**/send", lambda r: held.append((r, r.fetch()))); ta = pg.locator("#spanel .si textarea"); ta.fill("まとめ 2"); pg.locator("#spanel .sho button").click()
+    for _ in range(50):
+        if held: break
+        pg.wait_for_timeout(100)
+    ta.fill("まとめ 2 と書き足し"); conv(3); held[0][0].fulfill(response=held[0][1]); pg.wait_for_timeout(500)
+    read(2, next(x for x in panes()["w3:p1"]["sent"] if "まとめ 2" in x)); pg.wait_for_timeout(5000)
+    away = pg.evaluate("document.querySelector('#reply').innerText.includes('会話 3 の')"); conv(2); ok = until(pg, f"{TABS}.includes('💬')") and ok; got = pg.evaluate(TABS); text = ""
+    if "💬" in got: pg.locator("#stabs button[data-n='1']").click(); text = ta.input_value()
+    check("自動で閉じる: 送る間にサイド入力欄へ書き足して別の会話へ移っても、読まれた後もタブと字が残る", ok and away and "💬" in got and "待ち" not in got and text == "まとめ 2 と書き足し", (ok, away, got, text))
     b.close()
 sys.exit(1 if fail else 0)
 PYEOF
 [ $? = 0 ] || FAIL=$((FAIL + 1))
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+
+# ---- 消し忘れたサイドチャットを自動で止める (R-204) の画面: 例 1・例 4。止める側の判定は side-tabs-server.test.sh。触らずに置いてよい長さを 1 秒に縮め、Claude の pid の記録を作業中から入力待ちに替えた時に止まるようにする ----
+STATE="$TMP/state5"; export RMV_SESSIONS_DIR="$TMP/sessions5" RMV_SIDE_IDLE_MS=1000 RMV_SIDE_LOOK_MS=200; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt" "$RMV_SESSIONS_DIR"
+for _ in 1 2; do (sleep 900 > /dev/null 2>&1 & echo $!); done > "$HS.pids" # サイドチャット 2 本の Claude の代わり (試験の子にすると、終わった後も居るように見える)
+: > "$HLOG"; touch "$HS.read"
+python3 - "$STATE" "$RMV_SESSIONS_DIR" "$HS" "$P" <<'PY'
+import datetime, json, sys
+st, ses, hs, P = sys.argv[1:5]; pids = [int(x) for x in open(hs + ".pids")]
+ago = lambda h: (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=h)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+def rec(name, sid, pane, body): json.dump({"cwd": "/tmp/proj", "session_id": sid, "ts": ago(7), "terminal": None, "herdr_pane": f"wS:p{pane}", "herdr_tab": f"wS:t{pane}", "prompt": "依頼 " + name}, open(f"{st}/history/{name}.json", "w")); open(f"{st}/history/{name}.md", "w").write(body)
+rec("20261129-100000-main", P, 1, "1\\. 聞かれる段。\n")
+panes, bs = {"wS:p1": {"tab": "wS:t1", "ws": "wS", "agent": "claude"}}, []
+for n, pid in enumerate(pids, 1):
+    sid = f"e1000000-0000-4000-8000-00000000000{n}"; panes[f"wS:p{n + 1}"] = {"tab": f"wS:t{n + 1}", "ws": "wS", "agent": "claude", "term": f"term{n}", "pid": pid, "shell": 2}
+    json.dump({"pid": pid, "sessionId": sid, "status": "busy", "statusUpdatedAt": 1}, open(f"{ses}/{pid}.json", "w"))
+    rec(f"20261129-10010{n}-side", sid, n + 1, f"1\\. サイドの返事 {n}。\n")
+    bs.append({"n": n, "pane": f"wS:p{n + 1}", "socket": None, "tab": f"wS:t{n + 1}", "term": f"term{n}", "sid": sid, "ownSid": sid, "state": "live", "made": ago(7), "reply": "20261129-100000-main.md" if n == 1 else "20261129-090000-old.md", "replyTs": f"2026-11-29T{11 - n:02d}:00:00+09:00"})
+json.dump({"next": 9, "panes": panes}, open(hs, "w")); json.dump({P: bs}, open(f"{st}/side.json", "w")); json.dump({}, open(f"{st}/config.json", "w"))
+PY
+start
+uv run --with playwright python - "$BASE" "$STATE" "$RMV_SESSIONS_DIR" "$HS" "$HLOG" "$P" <<'PYEOF'
+import datetime, json, os, sys
+from playwright.sync_api import sync_playwright
+base, state, ses, hs, hlog, P = sys.argv[1:7]; pids = [int(x) for x in open(hs + ".pids")]; fail = 0
+def check(label, cond, got=""):
+    global fail
+    print(("ok   " if cond else "FAIL ") + label + ("" if cond else f" (got {got})")); fail += not cond
+TABS = "[...document.querySelectorAll('#stabs button')].map(b => b.textContent).join('|')"
+KEEP = "(() => { const q = document.querySelector('#spanel .sq'); return [document.querySelector('#spanel .si textarea').value, q.hidden ? '' : q.innerText, [...document.querySelectorAll('#spanel .sp textarea')].map((t) => t.value).join(), document.activeElement === document.querySelector('#spanel .si textarea')]; })()"
+branch = lambda n: next((b for b in json.load(open(f"{state}/side.json"))[P] if b["n"] == n), {})
+def idle(n): json.dump({"pid": pids[n - 1], "sessionId": branch(n)["sid"], "status": "idle", "statusUpdatedAt": 1}, open(f"{ses}/{pids[n - 1]}.json", "w"))
+main = lambda: [x for x in open(hlog).read().splitlines() if x.startswith(("pane send-text wS:p1 ", "pane send-keys wS:p1 "))]
+with sync_playwright() as p:
+    b = p.chromium.launch(); pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
+    def until(js, t=9000):
+        try: pg.wait_for_function(js, timeout=t)
+        except Exception: return False
+        return True
+    def wait(f, t=90):  # server の記録が替わるまで待つ
+        for _ in range(t):
+            if f(): return True
+            pg.wait_for_timeout(100)
+        return False
+    pg.goto(base); ok = until(f"{TABS} === 'メイン|💬 09:00×|💬 10:00×|＋'"); t0 = pg.evaluate(TABS)
+    # 例 1: サイドチャットタブを開いていない間に止まる。画面の読み直しは 60 秒に 1 回なので、前に読んだ時刻を戻して待ちを省く
+    idle(2); gone = wait(lambda: branch(2)["state"] == "gone"); pg.evaluate("sideReadAt = 0"); ok = until(f"{TABS} === 'メイン|💬 09:00止まった×|💬 10:00×|＋'") and ok
+    check("自動で止まる 例 1: サイドチャットを開いていなくても、止まったサイドチャットタブに『止まった』が付き、重ねると理由が読める。動いている方はそのまま", ok and gone and "使っていないので止めた" in pg.evaluate("document.querySelector('#stabs button[data-n=\"2\"]').title"), (t0, gone, pg.evaluate(TABS)))
+    # 触ると延びる
+    was = branch(1).get("used"); pg.locator("#stabs button[data-n='1']").click(); ok = wait(lambda: branch(1).get("used") != was); u1 = branch(1).get("used")
+    pg.evaluate("sideUsedAt.clear()"); pg.wait_for_timeout(300); same = branch(1).get("used") == u1
+    pg.locator("#spanel .si textarea").focus(); pg.keyboard.type("a"); typed = wait(lambda: branch(1).get("used") != u1)
+    check("自動で止まる 例 1: サイドチャットタブを押す・サイド入力欄に打つと、使った時刻が進む (出しているだけでは進まない)", ok and was is None and same and typed, (was, u1, same, branch(1).get("used")))
+    # 例 4: 引用行・青行メモ・サイド入力欄の書きかけがあり、焦点もサイド入力欄にある時に止まる
+    pg.locator("#stabs button[data-n='0']").click(); pg.locator('#reply [data-anchor="1"]').first.click(); pg.locator(".pin .ps").first.click(); until("!document.querySelector('#spanel .sq').hidden")
+    pg.locator("#spanel .sm .a [data-pin]").first.click(); pg.wait_for_timeout(200); pg.keyboard.type("青メモの字"); pg.locator("#spanel .si textarea").fill("まとめの書きかけ"); pg.wait_for_timeout(300)
+    k0 = pg.evaluate(KEEP); idle(1); ok = until("document.querySelector('#stabs .cur .st')?.textContent === '止まった'"); pg.wait_for_timeout(300); k1 = pg.evaluate(KEEP)
+    check("自動で止まる 例 4: 止まっても、書きかけ・引用行・青行メモ・サイド入力欄の焦点が残り、中に理由が出る", ok and all(k0) and k0 == k1 and "使っていないので止めた" in pg.evaluate("document.getElementById('spanel').innerText"), (ok, k0, k1))
+    n = len(main()); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(800)
+    check("自動で止まる 例 4: 止まった後に続けた ⌘+Enter は元の会話へ何も送らず、字が残る", len(main()) == n and pg.evaluate(KEEP)[:3] == k0[:3], (main()[n:], pg.evaluate(KEEP)))
+    # 例 1: 記録が切り詰められ、聞いていた返事の行もサイドチャットの返事も一覧から落ちた後
+    for f in os.listdir(f"{state}/history"): os.remove(f"{state}/history/{f}")
+    json.dump({"cwd": "/tmp/proj", "session_id": P, "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": "wS:p1", "herdr_tab": "wS:t1", "prompt": "次の依頼"}, open(f"{state}/history/20261129-170000-next.json", "w")); open(f"{state}/history/20261129-170000-next.md", "w").write("1\\. 次の返事。\n")
+    pg.goto(base); until("document.querySelector('#reply').innerText.includes('次の返事') && sideFor === curName()"); pg.locator("#stabs button[data-n='1']").click()
+    read = "サイドの返事 1。" in pg.evaluate("document.querySelector('#spanel .sm').innerText"); pg.locator("#spanel .si textarea").fill("まとめ"); pg.locator("#spanel .sho button").click()
+    sent = wait(lambda: len(main()) > n); got = open(hlog).read()
+    check("自動で止まる 例 1: 記録から落ちた後もやりとりが読めて、Hand off Main が元の会話の端末へ届く", read and sent and "まとめ" in got and "サイドの返事 1。" in got, (read, main()[n:]))
+    # × を押した時だけ消える
+    pg.locator("#stabs button[data-n='2']").click(); pg.locator("#spanel .si textarea").fill("消える字"); there = "09:00" in pg.evaluate(TABS); pg.locator("#stabs .x[data-x='2']").click(); ok = until(f"!{TABS}.includes('09:00')") and there
+    check("自動で止まる 例 4: × を押すと、サイドチャットタブとやりとりの写しが消える", ok and not branch(2) and len(os.listdir(f"{state}/side-kept")) == 1, (pg.evaluate(TABS), os.listdir(f"{state}/side-kept")))
+    b.close()
+sys.exit(1 if fail else 0)
+PYEOF
+[ $? = 0 ] || FAIL=$((FAIL + 1))
+kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+xargs kill -9 < "$HS.pids" 2>/dev/null
 [ "$FAIL" = 0 ] && rm -rf "$TMP" || { echo "log: $TMP/server.log"; tail -20 "$TMP/server.log"; }
 [ "$FAIL" = 0 ]

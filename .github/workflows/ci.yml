@@ -48,7 +48,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - uses: astral-sh/setup-uv@v6
       - name: playwright の Chromium
-        run: uv run --with playwright python -m playwright install chromium
+        run: |
+          uv run --with playwright python -m playwright --version
+          uv run --with playwright python -m playwright install chromium
       - name: bun の試験
         run: bun test test/
       - name: シェルの試験 (1 本ずつ、落ちた分を最後にまとめて出す)
