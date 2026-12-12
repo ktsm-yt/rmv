@@ -96,11 +96,11 @@ const newer = () => { traceSwitch(); return showIdx(idx - 1); };
 const speakBtn = document.getElementById("speak");
 // 再生速度 (声の高さは変えない) は 🔊 の隣の select。選んだ値を localStorage "rmx.ttsRate" に覚える
 const rateSel = document.getElementById("rate");
-try { rateSel.value = localStorage.getItem("rmx.ttsRate") || "2"; } catch {}
+rateSel.value = getPref("ttsRate") ?? "2";
 if (!rateSel.value) rateSel.value = "2"; // 覚えた値が選択肢に無い時
 const ttsRate = () => +rateSel.value;
 rateSel.onchange = () => {
-  try { localStorage.setItem("rmx.ttsRate", rateSel.value); } catch {}
+  setPref("ttsRate", rateSel.value);
   if (speaking?.audio) speaking.audio.playbackRate = ttsRate(); // 鳴っている Gemini の声にもすぐ効かせる (内蔵の声は次の読み上げから)
 };
 let speaking = null; // 読み上げ中の 1 回分: Gemini = { ctl: AbortController, audio } / 予備 = SpeechSynthesisUtterance
@@ -258,7 +258,7 @@ if (isMobileUA) {
   const replyEl = document.getElementById("reply");
   let rf = 1, pinch = null, frame = 0;
   const setRf = (v) => { rf = Math.min(2.5, Math.max(0.8, Math.round(v * 100) / 100)); replyEl.style.setProperty("--rf", rf); };
-  try { setRf(+localStorage.getItem("rmx.replyFont") || 1); } catch {}
+  setRf(getPref("replyFont") ?? 1);
   const dist = (ev) => Math.hypot(ev.touches[0].clientX - ev.touches[1].clientX, ev.touches[0].clientY - ev.touches[1].clientY);
   document.addEventListener("touchstart", (ev) => {
     if (ev.touches.length !== 2 || ev.target.closest?.("#mmzoom") || document.documentElement.classList.contains("zoomed")) return;
@@ -274,7 +274,7 @@ if (isMobileUA) {
   document.addEventListener("touchend", (ev) => {
     if (!pinch || ev.touches.length >= 2) return;
     pinch = null;
-    try { rf === 1 ? localStorage.removeItem("rmx.replyFont") : localStorage.setItem("rmx.replyFont", rf); } catch {}
+    setPref("replyFont", rf);
     fitPre(); scheduleMargin();
   }, { passive: true });
 }

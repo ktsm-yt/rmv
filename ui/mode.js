@@ -74,8 +74,30 @@ function screenStep(c, ev, mobile) {
   throw new Error(`rmvScreen: 知らない出来事 ${ev.type}`);
 }
 
-const loadKey = (k) => { try { return localStorage.getItem(k); } catch { return undefined; } }; // 読めない時は undefined (保存なしの null と分ける。列の開閉で使う)
-const saveKey = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+// 好みの保存値の一覧 (端末ごとの localStorage)。読み書きは getPref・setPref でこの一覧を通す。項目を足す時はここに 1 行足す
+// 値は保存する字のまま持つ (鍵の名前と字の形は変えない。前の版で保存した値をそのまま読むため)。label は設定メニューに出す時の短い説明
+// 字の項目は初期値でも字で書き、数の項目は初期値の時に消す (前の版と同じ)。PC だけ・広い幅だけ覚える等の条件は書く所が決める
+const PREFS = {
+  zoom: { key: "rmx.zoom", type: "number", def: 1, label: "画面の拡大率 (Ctrl + / - / 0)" },
+  replyFont: { key: "rmx.replyFont", type: "number", def: 1, label: "スマホで本文エリアの字の大きさ (2 本指で広げる / 狭める)" },
+  ttsRate: { key: "rmx.ttsRate", type: "string", def: "2", label: "読み上げの速さ (🔊 の隣)" },
+  side: { key: "rmx.side", type: "string", def: "right", label: "サイドバーを左右どちらに置くか (⇆。PC だけ)" },
+  projR: { key: "rmx.projR", type: "string", def: "closed", label: "サイドバーを開いておくか (ハンバーガーメニュー。幅 700px 以上の PC だけ)" },
+  chatOpen: { key: "rmx.chat.open", type: "string", def: "1", label: "右パネルを開いておくか (パネル展開トグル。PC だけ)" },
+  chatLives: { key: "rmx.chat.lives", type: "string", def: "0", label: "稼働リストの会話の行を開いておくか (PC の広い画面)" },
+  projDead: { key: "rmx.proj.dead", type: "string", def: "hide", label: "終了したものも表示するか (サイドバーの末尾)" },
+};
+// 保存した値 (数の項目は数)。無い・空・数でない時は初期値。localStorage が読めない時は undefined (サイドバーの開閉はこれを保存なしと分け、開く)
+function getPref(name) {
+  const p = PREFS[name];
+  let v;
+  try { v = localStorage.getItem(p.key); } catch { return undefined; }
+  return p.type === "number" ? +v || p.def : v || p.def;
+}
+function setPref(name, v) {
+  const p = PREFS[name];
+  try { p.type === "number" && v === p.def ? localStorage.removeItem(p.key) : localStorage.setItem(p.key, v); } catch {}
+}
 // 画面に当てる口: 出来事を渡すと、変わった class だけを同期で付け外しし、覚える設定を保存して、次の class を返す
 function rmvScreen(ev) {
   const h = document.documentElement.classList, b = document.body.classList, c = {};
@@ -85,9 +107,9 @@ function rmvScreen(ev) {
   for (const k of HTML_CLASSES) if (n[k] !== c[k]) h.toggle(k, n[k]);
   for (const k of BODY_CLASSES) if (n[k] !== c[k]) b.toggle(k, n[k]);
   // 覚えるのは PC の操作だけ: 列の開閉は狭い幅では覚えず (毎回畳んで始める)、右パネルの開閉はスマホでは覚えない
-  if (ev.type === "ptoggle" && !c.narrow) saveKey("rmx.projR", n["proj-closed"] ? "closed" : "open");
-  if (ev.type === "pside" && !isMobileUA) saveKey("rmx.side", n["proj-left"] ? "left" : "right");
-  if (ev.type === "chead" && !isMobileUA && n["chat-closed"] !== c["chat-closed"]) saveKey("rmx.chat.open", n["chat-closed"] ? "0" : "1");
+  if (ev.type === "ptoggle" && !c.narrow) setPref("projR", n["proj-closed"] ? "closed" : "open");
+  if (ev.type === "pside" && !isMobileUA) setPref("side", n["proj-left"] ? "left" : "right");
+  if (ev.type === "chead" && !isMobileUA && n["chat-closed"] !== c["chat-closed"]) setPref("chatOpen", n["chat-closed"] ? "0" : "1");
   return n;
 }
 
@@ -99,7 +121,7 @@ function applyWidth(force) {
     if (navReady) placeNav();
     document.dispatchEvent(new Event("rmx-split")); // 行メモの置き場も替える (2 列は右パネルのまとめ送信枠、1 列は段の下)
   }
-  rmvScreen({ type: "narrow", w, force, projR: loadKey("rmx.projR") });
+  rmvScreen({ type: "narrow", w, force, projR: getPref("projR") });
   if (wide !== h.contains("wide")) document.dispatchEvent(new Event("rmx-wide"));
   if (location.hash.includes("dbg")) sendDbg(); // 幅が変わるたび (Fold の開閉を含む) 値を残す
 }
@@ -116,13 +138,13 @@ function setPageZoom(z) {
   z = Math.min(2, Math.max(0.5, Math.round(z * 10) / 10)) || 1;
   document.documentElement.style.zoom = z === 1 ? "" : z;
   document.documentElement.style.setProperty("--z", z); // html の zoom は 100dvh にも掛かり、本文が枠より高くなって外側にもスクロールが出ていた (2026-10-31 user、Zen / Chrome とも)
-  try { z === 1 ? localStorage.removeItem("rmx.zoom") : localStorage.setItem("rmx.zoom", z); } catch {}
+  setPref("zoom", z);
   applyWidth();
 }
 
 // 描画前に型を決める (ちらつき防止)。body の頭で 1 回呼ぶ。幅が変わった時も applyWidth を呼ぶ
 function rmvBoot() {
-  rmvScreen({ type: "boot", side: loadKey("rmx.side") });
+  rmvScreen({ type: "boot", side: getPref("side") });
   applyWidth(true);
   addEventListener("resize", () => applyWidth());
   // この script は #proj より前にあるので document で受ける
@@ -131,8 +153,8 @@ function rmvBoot() {
     rmvScreen({ type: "pointer", mouse: e.pointerType === "mouse", phead: !!t?.closest("#phead"), proj: !!t?.closest("#proj") });
   });
   document.documentElement.addEventListener("pointerleave", () => rmvScreen({ type: "pointer-leave" }));
-  rmvScreen({ type: "chat-init", chatOpen: loadKey("rmx.chat.open") });
-  try { setPageZoom(+localStorage.getItem("rmx.zoom") || 1); } catch {}
+  rmvScreen({ type: "chat-init", chatOpen: getPref("chatOpen") });
+  setPageZoom(getPref("zoom") ?? 1);
   // スマホ: 高さを実際に見えている範囲 (キーボードと下に置いたアドレスバーを除く) に合わせる。100dvh だけでは下のアドレスバーと赤ペンの送信が重なった
   if (isMobileUA && window.visualViewport) {
     // キーボードが出て高さが縮んだ後、書いている欄 (赤メモ・パネル入力欄) が右パネルの中で隠れていたら見える所へ送る (2026-11-13 user)

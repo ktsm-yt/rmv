@@ -59,8 +59,7 @@ const saveSeen = () => { try { localStorage.setItem("rmx.seen", JSON.stringify(l
 const renderFilter = () => { document.getElementById("filter").innerHTML = REPO ? `[<span class="lbl">repo: </span>${esc(REPO)}]` : ""; };
 let projHtml = null;
 // 終了した repo (live な entry が 1 つも無い = 端末が全部閉じた) は既定で隠す。liveState = /history の x-rmv-live (ok 以外 = 判定不能なので全部出す)
-let liveState = null, showDead = false;
-try { showDead = localStorage.getItem("rmx.proj.dead") === "show"; } catch {}
+let liveState = null, showDead = getPref("projDead") === "show";
 function renderProjects() {
   // latest = 行に出す (モードの entry) / mainLatest = 未読の判定用 (本体の返事だけ、subagent の新着では赤くしない)
   const latest = new Map(), mainLatest = new Map(), alive = new Set();
@@ -99,7 +98,7 @@ function renderProjects() {
 document.getElementById("plist").addEventListener("click", async (ev) => {
   if (ev.target.closest("#pdead")) {
     showDead = !showDead;
-    try { localStorage.setItem("rmx.proj.dead", showDead ? "show" : "hide"); } catch {}
+    setPref("projDead", showDead ? "show" : "hide");
     renderChips(); // chip と送り先も同じスイッチ
     return renderProjects();
   }

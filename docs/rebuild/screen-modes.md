@@ -5,7 +5,7 @@
 
 画面が `<html>` と `<body>` に付け外しする状態の class と、その組み合わせで画面がどう変わるか。作り替えはせず、今のコードがしている事を書く。
 
-付け外しの形: 押した・測ったなどの出来事を `rmvScreen({ type: "<出来事>", … })` (ui/mode.js の rmvScreen) に渡す。rmvScreen は今の class を DOM から読み、`screenStep` (ui/mode.js、DOM も localStorage も読まない純粋な関数) が次の class を決め、変わった class だけを 2 つの並び (`HTML_CLASSES`・`BODY_CLASSES`、ui/mode.js の頭) の順に付け外しする。保存した設定 (`rmx.side`・`rmx.projR`・`rmx.chat.open`) の読み書きも ui/mode.js (rmvScreen の後半の `saveKey`・`loadKey`)。単体の試験は test/ui-mode.test.ts。
+付け外しの形: 押した・測ったなどの出来事を `rmvScreen({ type: "<出来事>", … })` (ui/mode.js の rmvScreen) に渡す。rmvScreen は今の class を DOM から読み、`screenStep` (ui/mode.js、DOM も localStorage も読まない純粋な関数) が次の class を決め、変わった class だけを 2 つの並び (`HTML_CLASSES`・`BODY_CLASSES`、ui/mode.js の頭) の順に付け外しする。保存した設定 (`rmx.side`・`rmx.projR`・`rmx.chat.open`) の読み書きも ui/mode.js (rmvScreen の後半・applyWidth・rmvBoot が、好みの保存値の一覧 `PREFS` を通す `setPref`・`getPref` を呼ぶ)。単体の試験は test/ui-mode.test.ts。
 
 ## 一覧を出すコマンド (照合の要)
 
