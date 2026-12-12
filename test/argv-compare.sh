@@ -18,10 +18,10 @@ norm() { # $1 = 記録の dir、$2 = 版の dir
 import json, os, re, sys
 d, root = sys.argv[1], sys.argv[2]
 READ = re.compile(r"^(terminal (list|read|show)|orchestration (worker-list|inbox|check)|worktree (list|ps)|bot (chats|list|connectors)|status"
-                  r"|agent (list|get)|tab (list|get)|pane (list|get|read|process-info)|workspace (list|get)"
+                  r"|bot item (list|show)|block call process -b \S+$|capture|ls|window ls|agent (list|get)|tab (list|get)|pane (list|get|read|process-info)|workspace (list|get)"
                   r"|app-server|thread (list|read|get)|list|screen|read|get|-e clipboard info)\b")
 def is_read(argv): # 偽の bin の名前はテストごとに違う (herdr・no・fake-…) ので、名前でなく後ろの引数で見る
-    if os.path.basename(argv[0]) in ("ps", "pbpaste"): return True
+    if os.path.basename(argv[0]) in ("ps", "pbpaste") or argv[1:2] in (["-axo"], ["-Eww"]): return True # ps (テストで名前が false・aps の物も)
     rest = re.sub(r"^--autostart=false (--timeout=\S+ )?(-S \S+ )?", "", " ".join(argv[1:])) # rex の前置き
     return bool(READ.match(rest))
 def clean(s):
@@ -29,7 +29,11 @@ def clean(s):
     s = re.sub(r"/(private/)?var/folders/[^ \"'|]*?/T/", "<T>/", s)
     s = re.sub(r"\btmp[.]?[A-Za-z0-9_]{6,}", "<tmp>", s)
     s = re.sub(r"(127\.0\.0\.1|localhost):\d+", r"\1:<port>", s)
-    s = re.sub(r"\(\d\d:\d\d の返事へ\)", "(<hh:mm> の返事へ)", s) # 赤ペンの文の頭の時刻
+    s = re.sub(r"(?<!\d)\d{1,2}:\d\d(:\d\d)?(?!\d)", "<hh:mm>", s) # 文の中の時刻 (\n の直後も)
+    s = re.sub(r"nonexistent-\d+", "nonexistent-<pid>", s)
+    s = re.sub(r"<T>/([A-Za-z-]+-)[a-z0-9_]{8}/", r"<T>/\1<rand>/", s) # mkdtemp の名前
+    s = re.sub(r"\brmv-[a-z0-9]{8}\b", "rmv-<id>", s) # herdr agent の名前 (時刻から作る)
+    s = re.sub(r"\b\d{13}(-[0-9a-f]{8})?\b", "<ms>", s) # 時刻の ms・貼った絵の名前
     return s
 for f in sorted(os.listdir(d), key=lambda n: float(n.split("_")[0])): # 起動の順 (1 つのテストで server を順に立てる時の並び)
     for line in open(os.path.join(d, f)):
@@ -43,12 +47,14 @@ PY
 }
 
 run() { # $1 = a|b、$2 = 版の dir
-  mkdir -p "$OUT/$1"; : > "$OUT/$1/exit.txt"
+  mkdir -p "$OUT/$1"; [ -n "${NORM_ONLY:-}" ] || : > "$OUT/$1/exit.txt"
   for t in $TESTS; do
     raw="$OUT/$1/$t.raw"; mkdir -p "$raw"
-    mkdir -p "$OUT/bin"; printf '#!/bin/sh\nBUN_OPTIONS="--preload=%s" RMV_ARGV_LOG="%s" exec "%s" "$@"\n' "$HERE/argv-log.ts" "$raw" "$BUN" > "$OUT/bin/bun"; chmod +x "$OUT/bin/bun"
-    env -i HOME="$HOME" PATH="$OUT/bin:$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=en_US.UTF-8 bash "$2/test/$t.test.sh" > "$OUT/$1/$t.log" 2>&1
-    echo "$? $t" >> "$OUT/$1/exit.txt"
+    if [ -z "${NORM_ONLY:-}" ]; then # NORM_ONLY=1 = テストを流さず、前の記録を揃え直して比べるだけ
+      mkdir -p "$OUT/bin"; printf '#!/bin/sh\nBUN_OPTIONS="--preload=%s" RMV_ARGV_LOG="%s" exec "%s" "$@"\n' "$HERE/argv-log.ts" "$raw" "$BUN" > "$OUT/bin/bun"; chmod +x "$OUT/bin/bun"
+      env -i HOME="$HOME" PATH="$OUT/bin:$PATH" TMPDIR="${TMPDIR:-/tmp}" LANG=en_US.UTF-8 bash "$2/test/$t.test.sh" > "$OUT/$1/$t.log" 2>&1
+      echo "$? $t" >> "$OUT/$1/exit.txt"
+    fi
     norm "$raw" "$2" > "$OUT/$1/$t.argv"
     rg '^(ok|FAIL) ' "$OUT/$1/$t.log" | sed -E 's/[0-9]+(\.[0-9]+)? ?(ms|s|秒)\b/<n>\2/g' > "$OUT/$1/$t.result"
   done
@@ -60,6 +66,9 @@ for t in $TESTS; do
 done
 diff "$OUT/a/exit.txt" "$OUT/b/exit.txt" >> "$OUT/diff.txt"
 n=$(rg -c '^[-+][^-+]' "$OUT/diff.txt" || echo 0)
-for t in $TESTS; do printf '%-20s 呼び出し %5s 行 / 合否 %4s 行\n' "$t" "$(wc -l < "$OUT/b/$t.argv" | tr -d ' ')" "$(wc -l < "$OUT/b/$t.result" | tr -d ' ')"; done
+for t in $TESTS; do # 順を除く違い = 並べ替えてからの違い (同時に出す 2 つの送りの順が入れ替わる物を分ける)
+  printf '%-20s 呼び出し %5s 行 / 合否 %4s 行 / 違い %3s 行 (順を除くと %3s)\n' "$t" "$(wc -l < "$OUT/b/$t.argv" | tr -d ' ')" "$(wc -l < "$OUT/b/$t.result" | tr -d ' ')" \
+    "$(diff "$OUT/a/$t.argv" "$OUT/b/$t.argv" | rg -c '^[<>]' || echo 0)" "$(diff <(sort "$OUT/a/$t.argv") <(sort "$OUT/b/$t.argv") | rg -c '^[<>]' || echo 0)"
+done
 echo "違いの行: $n ($OUT/diff.txt)"
 [ "$n" = 0 ]
