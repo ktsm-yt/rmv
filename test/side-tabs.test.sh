@@ -1120,7 +1120,7 @@ with sync_playwright() as p:
         k = len(sends); pg.locator("#stabs button[data-n='1']").click(); pg.locator("#spanel .sho button").click(); until(pg, f"{TABS}.startsWith('メイン*')"); return sends[k:]
     BACK = "サイドの最後の返事 (11:04):\n「1\\. サイドの返事」"
     ok = move(pg, "ArrowDown", 4) and until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'"); t0 = pg.evaluate(TITLE)
-    check("進んだ数: サイドチャットを開いた後に元の会話の返事が増えていなければ、サイドチャットタブは今のまま (時刻は +09:00 と Z を比べる)", ok and t0 == "10:04 の返事「1\\. 会話 4 の返事」", (pg.evaluate(TABS), t0))
+    check("進んだ数: サイドチャットを開いた後に元の会話の返事が増えていなければ、サイドチャットタブは今のまま (時刻は +09:00 と Z を比べる)", ok and t0 == "10:04 の返事「1. 会話 4 の返事」", (pg.evaluate(TABS), t0))
     got = hand(); print("  届いた文 (0 の時):\n" + "\n".join(got))
     check("進んだ数 例 2: 0 の時、Hand off Main の文に進んだ数の行は入らない", got == ["【サイドから】(10:04 の返事のサイド)\n" + BACK], got)
     # 前の返事 (9:04) を開いたまま増やす。表示中の行は替わらないので、GET /side は出ない
