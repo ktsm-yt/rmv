@@ -93,14 +93,15 @@ with sync_playwright() as p:
     pg.select_option("#rate", "2"); check("書く rmx.ttsRate: 2x (初期値) も字で残す", st("rmx.ttsRate"), "2")
     pg.keyboard.press("Control+="); check("書く rmx.zoom: Ctrl + で 1.1", st("rmx.zoom"), "1.1")
     pg.keyboard.press("Control+0"); check("書く rmx.zoom: Ctrl 0 (初期値) で消す", st("rmx.zoom"), None)
-    # 会話の行の開閉は、押す物 (会話がある時だけ出る) を置いて押す。終了したものの表示は、試験の会話が終了扱いなのでサイドバーの末尾に出ている。どちらも畳んだサイドバー・右パネルの中なので JS で押す
+    # 会話の行の開閉と終了したものの表示は、押す物 (会話・終了した repo がある時だけ出る。Linux では試験の会話が終了扱いにならない) が無ければ置いて押す。どちらも畳んだサイドバー・右パネルの中なので JS で押す
+    PDEAD = "(document.getElementById('pdead') || document.getElementById('plist').appendChild(Object.assign(document.createElement('button'), { id: 'pdead' }))).click()"
     pg.evaluate("document.getElementById('tstat').insertAdjacentHTML('beforeend', '<div id=tl data-lives=1>x</div>'); document.getElementById('tl').click()")
     check("書く rmx.chat.lives: 会話の行を開く", st("rmx.chat.lives"), "1")
     pg.evaluate("document.getElementById('tstat').insertAdjacentHTML('beforeend', '<div id=tl data-lives=1>x</div>'); document.getElementById('tl').click()")
     check("書く rmx.chat.lives: 畳む", st("rmx.chat.lives"), "0")
-    pg.evaluate("document.getElementById('pdead').click()")
+    pg.evaluate(PDEAD)
     check("書く rmx.proj.dead: 終了したものも表示", st("rmx.proj.dead"), "show")
-    pg.evaluate("document.getElementById('pdead').click()")
+    pg.evaluate(PDEAD)
     check("書く rmx.proj.dead: 隠す", st("rmx.proj.dead"), "hide")
     ctx.close()
     # スマホのピンチ (返事の字の大きさ)。2 本指を広げて離すと覚え、初期値 1 に戻すと消す
