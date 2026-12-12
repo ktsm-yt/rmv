@@ -87,7 +87,7 @@ const PREFS = {
   chatLives: { key: "rmx.chat.lives", type: "string", def: "0", label: "稼働リストの会話の行を開いておくか (PC の広い画面)" },
   projDead: { key: "rmx.proj.dead", type: "string", def: "hide", label: "終了したものも表示するか (サイドバーの末尾)" },
 };
-// 保存した値 (数の項目は数)。無い・空・数でない時は初期値。localStorage が読めない時は undefined (列の開閉はこれを保存なしと分け、開く)
+// 保存した値 (数の項目は数)。無い・空・数でない時は初期値。localStorage が読めない時は undefined (サイドバーの開閉はこれを保存なしと分け、開く)
 function getPref(name) {
   const p = PREFS[name];
   let v;

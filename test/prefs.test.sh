@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # 好みの保存値 (ui/mode.js の PREFS、端末ごとの localStorage) を、前の版で保存した値のまま新しい版が同じ意味で読み、同じ字で書くことの試験。
 # 鍵 8 つそれぞれに: 値が無い時 = 今の初期値 / 前の版が書く値 / 形の違う値 を入れて開き、画面の側の結果 (html の zoom・#reply の --rf・#rate の値・
-# 列の左右と開閉・右パネルの開閉・稼働リストの会話の行の開閉・終了したものの表示) を見る。続けて操作し、保存される字が前の版と同じかを見る。
+# サイドバーの左右と開閉・右パネルの開閉・稼働リストの会話の行の開閉・終了したものの表示) を見る。続けて操作し、保存される字が前の版と同じかを見る。
 # 実行: bash rmv/test/prefs.test.sh   (bun / uv / playwright の chromium が要る)
 #   前の版で同じ結果になるのを見る: mkdir -p /tmp/old && git archive <前の commit> | tar -x -C /tmp/old && RMV_DIR=/tmp/old bash test/prefs.test.sh
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 1
 STATE="$TMP/state"
 mkdir -p "$STATE/history"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
@@ -19,7 +19,7 @@ cp "$STATE/history/$stem.md" "$STATE/latest.html"; cp "$STATE/history/$stem.json
 
 RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_ORCA_BIN=/usr/bin/true bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
 SV=$!
-trap 'kill $SV 2>/dev/null' EXIT
+trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
 uv run --with playwright python - "$BASE" <<'EOF'
@@ -70,6 +70,16 @@ with sync_playwright() as p:
         ctx, pg = open_page(b, dev, "" if val is None else f"localStorage.setItem({json.dumps(key)}, {json.dumps(val)})")
         check(f"読む {key} = {val if val is not None else '(無い)'} ({'スマホ' if dev is SP else 'PC'})", pg.evaluate(READ[key]), want)
         ctx.close()
+    # localStorage が読めない (ブラウザの設定で塞いだ) 時: 前の版と同じく、サイドバーは開き、右パネルは開き、拡大率と読み上げの速さは初期値
+    ctx, pg = open_page(b, PC, "Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked') } })")
+    check("読めない時: サイドバーは開く", pg.evaluate(READ["rmx.projR"]), False)
+    check("読めない時: 右パネルは開く", pg.evaluate(READ["rmx.chat.open"]), False)
+    check("読めない時: 拡大率は 1", pg.evaluate(READ["rmx.zoom"]), "")
+    check("読めない時: 読み上げの速さは 2x", pg.evaluate(READ["rmx.ttsRate"]), "2")
+    check("読めない時: サイドバーは右", pg.evaluate(READ["rmx.side"]), False)
+    check("読めない時: 会話の行は畳む", pg.evaluate(READ["rmx.chat.lives"]), False)
+    check("読めない時: 終了したものは隠す", pg.evaluate(READ["rmx.proj.dead"]), False)
+    ctx.close()
     # 書く: 操作した後に保存される字
     ctx, pg = open_page(b, PC)
     st = lambda k: pg.evaluate(f"localStorage.getItem({json.dumps(k)})")
@@ -83,7 +93,7 @@ with sync_playwright() as p:
     pg.select_option("#rate", "2"); check("書く rmx.ttsRate: 2x (初期値) も字で残す", st("rmx.ttsRate"), "2")
     pg.keyboard.press("Control+="); check("書く rmx.zoom: Ctrl + で 1.1", st("rmx.zoom"), "1.1")
     pg.keyboard.press("Control+0"); check("書く rmx.zoom: Ctrl 0 (初期値) で消す", st("rmx.zoom"), None)
-    # 会話の行の開閉は、押す物 (会話がある時だけ出る) を置いて押す。終了したものの表示は、試験の会話が終了扱いなので列の末尾に出ている。どちらも畳んだ列・右パネルの中なので JS で押す
+    # 会話の行の開閉は、押す物 (会話がある時だけ出る) を置いて押す。終了したものの表示は、試験の会話が終了扱いなのでサイドバーの末尾に出ている。どちらも畳んだサイドバー・右パネルの中なので JS で押す
     pg.evaluate("document.getElementById('tstat').insertAdjacentHTML('beforeend', '<div id=tl data-lives=1>x</div>'); document.getElementById('tl').click()")
     check("書く rmx.chat.lives: 会話の行を開く", st("rmx.chat.lives"), "1")
     pg.evaluate("document.getElementById('tstat').insertAdjacentHTML('beforeend', '<div id=tl data-lives=1>x</div>'); document.getElementById('tl').click()")

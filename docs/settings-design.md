@@ -13,7 +13,7 @@
 - 各項目は 環境変数 → config.json (空でも) → 既定 の順。環境変数は `state/env` に書いても、server を起こしたシェルに入れても同じに見える (launchd の起動スクリプトと systemd が `state/env` を環境変数として読み込むため。server からはどちらか区別できない)
 - 環境変数の勝ち方は 2 通り: `RMV_MAIN_BOTS`・`RMV_NOTICE_BOT` は空でも勝つ (`??`)。ほかは空なら無いのと同じ (`||`)
 - 画面は Mac の `127.0.0.1` のほか、中継 (`RMV_ORIGINS`、Tailscale) 越しにスマホなど別の端末からも開ける。Mac 本体からの頼みかは `core.ts` の `isLocalRequest` で分けられる
-- server は自分のコードが main で新しくなった時だけ、自分で終了して launchd (KeepAlive) か systemd (`Restart=always`) に起動し直させる。設定を変えた時に起動し直す仕組みは無い
+- server は、自分のコードが main で新しくなった時と、Mac で使うメモリが上限 (`RMV_MAX_FOOTPRINT_MB`) を超えた時に、自分で終了して launchd (KeepAlive) か systemd (`Restart=always`) に起動し直させる。設定を変えた時に起動し直す仕組みは無い
 
 ## 分け方
 
@@ -35,7 +35,7 @@
 | `editorApp` | 返事に出てきたファイル (スクリプトなど) を開くアプリ | 見せるだけ | 触れる。server がこのアプリ (WSL では exe) を起こす | 要る | `RMV_EDITOR_APP` (空なら無いのと同じ) |
 | `newCommand` | ＋ で herdr の pane に起こすコマンド | 見せるだけ | 触れる。新しい pane でこの字をコマンドとして打つ | 要る | `RMV_NEW_CMD` (空なら無いのと同じ) |
 | `sideCommand` | サイドチャットタブの ＋ で起こすコマンド | 見せるだけ | 触れる。herdr の裏の tab か Rex でコマンドとして打つ | 要る | 環境変数は無い |
-| `ttsProvider` | 読み上げの声を Gemini と VOICEVOX のどちらで作るか | 変える (選ぶのは 2 つから) | 触れる。返事の本文を Google へ送るか、`voicevoxUrl` へ送るかが替わる | 要る | `RMV_TTS_PROVIDER` (空なら無いのと同じ) |
+| `ttsProvider` | 読み上げの声を Gemini と VOICEVOX のどちらで作るか | 見せるだけ (変えるにしても 2 つから選ぶ形。user に聞く事 1) | 触れる。返事の本文を Google へ送るか、`voicevoxUrl` へ送るかが替わる | 要る | `RMV_TTS_PROVIDER` (空なら無いのと同じ) |
 | `ttsKeychainService` | Gemini のキーを読むキーチェーンの名前 | 出さない | 触れる。秘密の出どころ。中身は出さないが、名前を替えると別の秘密を読む | 要る | `RMV_TTS_KEYCHAIN_SERVICE` (空なら無いのと同じ) |
 | `ttsModel` | Gemini の読み上げモデル | 変える | 触れない (送り先は同じ Google) | 要る | `RMV_TTS_MODEL` (空なら無いのと同じ) |
 | `ttsVoice` | Gemini の声 | 変える | 触れない | 要る | `RMV_TTS_VOICE` (空なら無いのと同じ) |
@@ -50,6 +50,7 @@ docs/config.md の表の 10 行は全部この表にあります (読み上げ�
 
 - 項目ごとに『今効いている値』と『出どころ』(環境変数 / config.json / 控え / 既定) を並べる。server が出どころを返す口を足す必要がある
 - 環境変数が勝っている項目は、変える欄を出さずに『環境変数 `RMV_…` が勝っています (state/env か起動の時の環境)』と書く。server からは state/env か shell かを分けられないので、どちらとも書く
+- 旧名の `RMX_…` (v0.19.0 より前の名前) も、`RMV_…` が無ければ写されて勝つ (`core.ts` の頭と launchd の起動スクリプト)。出どころには旧名で書いている事も出す
 - `RMV_MAIN_BOTS`・`RMV_NOTICE_BOT` が空で勝っている時は、値が空でも『環境変数で空にしている』と出す (config.json に書いても効かない事が分かるように)
 - config.json が読めずに控えで動いている時は、画面の頭に 1 行出す (今はログに 1 行出るだけ)
 
