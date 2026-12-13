@@ -35,6 +35,7 @@ for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; slee
 
 uv run --with playwright python - "$BASE" "$TMP" <<'PY'
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from playwright.sync_api import expect, sync_playwright
@@ -101,6 +102,15 @@ with sync_playwright() as p:
     assert r["20261214T090000000000-" + C5 + "-c.md"]["live"] is True
     panes(p1, p2, p3, pane("w1:p5", "term_e", "agy", "idle"), p6)
     assert rows()["20261214T090000000000-" + C5 + "-c.md"]["live"] is False
+    # 30 分を過ぎた Claude の許可待ちは、pane の Claude が blocked なら残り、同じ pane の agy が blocked でも残さない (許可待ちの相手の種類だけ見る)
+    perm = tmp / "state" / "perm" / "herdr__w1-p5.json"
+    perm.parent.mkdir(exist_ok=True)
+    perm.write_text(json.dumps(dict(id="p1", tool="Bash", detail="ls", ts=(datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds"), session_id=C5, cwd="/x/Lab", terminal=None, herdr_pane="w1:p5", herdr_socket=None)))
+    panes(p1, p2, p3, pane("w1:p5", "term_e", "claude", "blocked"), p6)
+    assert rows()["20261214T090000000000-" + C5 + "-c.md"]["perm"], "Claude が blocked なら許可待ちは残る"
+    panes(p1, p2, p3, pane("w1:p5", "term_e", "agy", "blocked"), p6)
+    assert not rows()["20261214T090000000000-" + C5 + "-c.md"]["perm"], "agy の blocked で Claude の許可待ちを残さない"
+    perm.unlink(missing_ok=True)
     panes(p1, p2, p3, p5, p6)
 
     # 例 3 の本文: 『返事は保存されていません』と画面の字 (中の ``` より長い囲み)。terminal が違う・Claude の pane の名前は 409
