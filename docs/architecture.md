@@ -2,7 +2,7 @@
 
 `rmv` (Red Marker Viewer、公開リポジトリ`ktsm-yt/rmv`) は、AIの返事を読んで行メモを返すブラウザの画面です。`rmv`はagentを自分の子プロセスとして抱えず、端末で動いているagentを外から見て操作します。
 
-## 1. rmvはagentを自分で起こさず、端末で動いているagentを外から見る
+## 1. rmvはagentを自分で抱えず、端末で動いているagentを外から見る
 
 ![herdrを共通層にしたrmvの構成](architecture/herdr-common-layer.svg)
 
@@ -18,7 +18,7 @@ Claude CodeやCodexなどのagentは、ふつう使う人が端末で自分で�
 
 本体 (`server.ts`・`here.ts`・`terminal.ts`) は`parts.ts`の一覧`PEER_PARTS`と`PLACE_PARTS`から部品を引きます。部品のファイルは`parts.ts`から値をimportせず、型だけを参照します。
 
-例外として、Codexの`pane`は今、相手の部品`peer-codex.ts`自身が`herdr`を直に呼びます。`herdr pane list`でagentが`codex`の`pane`を探して送信先リストに行を出し (`rows`)、会話IDの分からない`pane`へは`herdr agent prompt`で送ります (`deliver`)。どちらも`herdr`のagentの種類を問わない命令のため、中身は`herdr`を呼ぶ数行で済みます。Claude Codeの「居る・状態」と「送る」は場所の部品が受け持ちます。
+例外として、Codexの`pane`は今、相手の部品`peer-codex.ts`自身が`herdr`を直に呼びます。`herdr pane list`でagentが`codex`の`pane`を探して送信先リストに行を出し (`rows`)、会話IDの分からない`pane`へは`herdr agent prompt`で送ります (`deliver`)。どちらも`herdr`の、agentの種類を問わない命令です。Claude Codeの「居る・状態」と「送る」は場所の部品が受け持ちます。
 
 `herdr` (端末を分けてagentを動かす道具) 0.9.5が対応するagentの種類は24種類あります (`herdr agent start --help`の`--kind`に並ぶ値: `pi`, `claude`, `codex`, `gemini`, `cursor`, `devin`, `agy`, `cline`, `omp`, `mastracode`, `opencode`, `copilot`, `kimi`, `kiro`, `droid`, `amp`, `grok`, `hermes`, `kilo`, `qodercli`, `qwen`, `letta`, `maki`, `muse`)。`herdr agent --help`には`list` (agentの一覧)・`read` (端末の字を読む)・`prompt` (依頼を送る)・`send-keys`・`wait`などがあり、agentの種類を問わず使えます。
 

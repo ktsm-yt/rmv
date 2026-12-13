@@ -12,6 +12,6 @@
 <g font-size="14">
 <rect x="610" y="92" width="306" height="56" rx="8" fill="#14532d" stroke="#22c55e" stroke-width="2"/><text x="626" y="116" fill="#fff">保存の hook (動いている)</text><text x="626" y="136" fill="#bbf7d0" font-size="12">stop-to-fragment.py 517 行</text>
 <rect x="610" y="164" width="306" height="56" rx="8" fill="#14532d" stroke="#22c55e" stroke-width="2"/><text x="626" y="188" fill="#fff">保存の hook (動いている)</text><text x="626" y="208" fill="#bbf7d0" font-size="12">codex-stop.py 65 行</text>
-<rect x="610" y="236" width="306" height="56" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="2"/><text x="626" y="260" fill="#fff">rmv の部品はまだ無い</text><text x="626" y="280" fill="#94a3b8" font-size="12">足すなら hook 1 つ + 相手の部品 1 つ</text>
+<rect x="610" y="236" width="306" height="56" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="2"/><text x="626" y="260" fill="#fff">rmv の部品はまだ無い</text><text x="626" y="280" fill="#94a3b8" font-size="12">足すなら hook 1 つ + 相手の部品 1 つ (見込み)</text>
 </g>
 </svg>
