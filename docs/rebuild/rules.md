@@ -34,7 +34,7 @@
 | R-020 | 窓口役の Bot (RMV_MAIN_BOTS) の返事はメイン、それ以外の Bot の返事と返事待ちは Agent 側 (`bot` と `agent` の両方を付ける。live にしない) | here.ts `hereOf` (`main`・`hidden`) / docs/dev-notes.md:17 | 会話の表 | orca-bot.test.sh | なし |
 | R-021 | 窓口役の Bot で返事の記録が 0 件の物には、`/history` の出口でだけ仮の行 `mainbot-<id>.<会話>.md` を足す (会話 = 閉じていない一番新しい会話、0 件なら `home`、読めていなければ `unknown`)。`/sessions`・`/ext/deliver` には出さない | docs/dev-notes.md:20 | 会話の表 | mainbot-slot.test.sh | なし |
 | R-022 | Bot の判断待ち・完了の知らせは、header `x-rmv-notices` の付いた `/history` にだけ行 `botitem-…` で足す。人が閉じた物・途中経過は出さず、閉じた物は返事が載るまで (最長 2 分) 出さない。取れない間は前の行のまま | docs/dev-notes.md:19 | 会話の表 | orca-notice.test.sh | なし |
-| R-023 | Bot の許可待ちは、Orca がその会話を blocked と答えた時だけ行 `botperm-…` にする (31 分を過ぎていても出す)。blocked でない・失敗・時間切れなら出さない。同時の取得でも Orca には 1 回だけ聞く | server.ts `botAlerts` | 会話の表 | bot-perm.test.sh | なし |
+| R-023 | Bot の許可待ちは、Orca がその会話を blocked と答えた時だけ行 `botperm-…` にする (31 分を過ぎていても出す)。blocked でない・失敗・時間切れなら出さない。同時の取得でも Orca には 1 回だけ聞く | peer-orca-bot.ts `permRows` | 会話の表 | bot-perm.test.sh | なし |
 | R-024 | Codex の返事の記録 (agent_kind codex) は端末を持たないので live にせず、外部ツール向けの一覧 (`/sessions`) にも出さない | here.ts `hereOf` | 会話の表 | codex-queue.test.sh | なし |
 | R-025 | 返事の記録が無くても、herdr の pane 一覧から Codex の pane を行にして状態 (working / blocked 等) を出す | peer-codex.ts `codexPaneFromName` (行の名前 `codex-pane-<pane>-<端末>.md`) | 会話の表 | herdr-codex-panes.test.sh | なし |
 | R-026 | 裏で走っている作業 (Stop の background_tasks の running) がある会話の行には `bg` を載せる。別の session_id の取り残しは載せない | table.ts `buildTable` (`bgRow`) / docs/dev-notes.md:26 | 会話の表 | bg-wait.test.sh | なし |
@@ -43,7 +43,7 @@
 | R-029 | 汎用の口の相手の返事は Bot と同じ形の行 (session = `peer.<名前>.<会話>`、端末あり・生死なし) にする | events.ts `recOfFile` / here.ts `hereOf` | 会話の表 | generic-peer.test.sh | なし |
 | R-030 | `/history` の全部の行の出口で、相手ごとの能力 `can` (send / keys / images / media / model / commands / alive)・`peer`・`delivery` を付ける。`can` の無い行は画面が種類から同じ値を作る | docs/dev-notes.md:9 / ui/list.js `canOf` | 会話の表 | generic-peer.test.sh / bot-perm.test.sh | なし |
 | R-031 | `/sessions` は live な本体の返事を session ごとに最新 1 件 (subagent の返事は飛ばす) で、決まった 11 個のキーだけ返す。依頼文・root・sub は出さず、ACAO も付けない | docs/dev-notes.md:8 | 会話の表 | akapen.test.sh | なし |
-| R-032 | `/sessions` の `deliverable` は、端末あり・live・許可待ちでない・blocked でない・pid ごとの記録が waiting でない時だけ真。表示用なので記録が読めない時は真に倒す。Rex の会話は、block の Claude の今の会話がその行の会話で、何も待っていない時だけ真にし、読めない時は偽 | docs/dev-notes.md:8 / peer-orca-term.ts `waitingSids` / server.ts `sessions` | 会話の表 | ext-deliver.test.sh / rex-send.test.sh | なし |
+| R-032 | `/sessions` の `deliverable` は、端末あり・live・許可待ちでない・blocked でない・pid ごとの記録が waiting でない時だけ真。表示用なので記録が読めない時は真に倒す。Rex の会話は、block の Claude の今の会話がその行の会話で、何も待っていない時だけ真にし、読めない時は偽 | docs/dev-notes.md:8 / peer-claude.ts `waitingSids` / server.ts `sessions` | 会話の表 | ext-deliver.test.sh / rex-send.test.sh | なし |
 | R-034 | Low-Load の返事の締め `終了: OK / NG (…)` は末尾 300 字の最後の 1 つを見る。OK は ok。NG は、括弧に作業待ちの語があり、人の番の語が無く、末尾 1500 字に `**決めること**` `**残タスク**` の段も無い時だけ work (作業待ち)、それ以外は ng (返事が要る) | core.ts `endOf` / docs/dev-notes.md:26 | 会話の表 | end-wait.test.sh | 迷う物は人の番の側に倒す (注釈) |
 | R-035 | 端末の状態 1 語は、作業中でない (入力待ち・静か) 時だけ締めで分け、返事が要る → 裏で待ち → 作業待ち → 閉じてよい の順で決める。決めること待ちのまま裏で見張りを回している会話は『返事が要る』 | ui/chat.js `stOf` / test/end-wait.test.sh の冒頭『決めること待ちと、ただの作業待ちが同じで分かりづらい』 / docs/dev-notes.md:26 | 会話の表 | end-wait.test.sh | なし |
 | R-036 | 作業中かどうかは、herdr の agent_status があればそれを正にし、無ければ題名の記号、記号も無ければ最後の出力が 15 秒以内かで見る | ui/chat.js `stOf` | 会話の表 | rule-gaps.test.sh | なし |

@@ -13,11 +13,8 @@ import { buildTable, permOpen } from "./table.ts";
 import { rexAsks, rexCheck, rexNow, rexSend, rexSideCwd, rexSideFind, rexSideNow, rexSideStart, rexSideStop } from "./peer-rex.ts";
 import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneIsIdleShell, sidePane, sideRecord, sideStart, sideStop, tabAlone } from "./peer-herdr.ts";
 import { approveWorker, focusTerminal, liveTerminals, resolveTerminal, worktreePaths, worktrees } from "./peer-orca-term.ts";
-import { ccSessionsDir, claudeElsewhere, claudeTerminals, parentSeen, pidAlive, waitingSids } from "./peer-claude.ts";
-import { cachedCodexPaneThread, codexPaneBackends, codexPaneFromName, codexPaneHistory, completedCodexReply, liveCodexPanes } from "./peer-codex.ts";
-import { peerReply } from "./peer-generic.ts";
-import { MAIN_BOTS, blockedBotChats, isBotUuid, isMainBotSlot, mainBotSlotBody, mainBotSlots, noticeBody, noticeName, noticeRows, noticeSeenPost, notices } from "./peer-orca-bot.ts";
-import { type Row, type SendOpt, peerOfBy, peerOfRow } from "./parts.ts";
+import { ccSessionsDir, claudeElsewhere, claudeTerminals, parentSeen, pidAlive } from "./peer-claude.ts";
+import { type Row, type SendOpt, PEER_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, senderOfName } from "./parts.ts";
 const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
 const MONO_FONT = process.env.RMV_MONO_FONT || `${process.env.HOME}/Library/Fonts/HackGenConsole-Regular.ttf`; // スマホに配る等幅フォント (罫線図用)。テストの差し替え口
@@ -59,73 +56,25 @@ async function historyItems() {
   }
   return { ...table, items: table.items as (typeof table.items[number] & PeerFields)[], botPerms, live };
 }
-// 窓口役の Bot が owner に返事を求めている電球アイコン (item 296。出すのは送信先リストのその Bot の紫の行だけ、ui/chat.js)。Bot ごとの一番新しい返事が『終了: NG (返事待ち…)』(end "ng") で、rmv から返していなければ、その返事に owed を付ける。
-// state/bot-replied.json = { <bot id (小文字)>: 返した時のその Bot の一番新しい返事の name }。name は時刻がミリ秒まで並ぶので、同じ秒の返事も見分けられる。
-// 書くのは窓口役の返事の行へ /send が ok で返った時だけ (502・504 = 届いていない・届いたか不明では書かない)。Orca で直に返した時は rmv に見えず、Bot の次の返事の締めで決まる
-const BOT_REPLIED = `${STATE}/bot-replied.json`;
-const botReplied: Record<string, string> = await Bun.file(BOT_REPLIED).json().then(
-  (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : (console.error("bot-replied.json: 形が違うので空として扱う"), {})),
-  (e) => { if (existsSync(BOT_REPLIED)) console.error("bot-replied.json: 読めないので空として扱う:", String(e)); return {}; }); // 無い (入れた直後) は黙って空
-// 判定の対象: 窓口役の Bot の Orca の記録 (汎用の口の相手・窓口役でない Bot・subagent は外す)。鍵は小文字の bot id
-const owedKey = (e: { botId?: string | null; sub: string | null; agent: unknown }) => (e.botId && isBotUuid(e.botId) && e.sub === null && !e.agent ? e.botId : null);
-// 送信を受けた時点の、その Bot の一番新しい返事の name (送っている間に届いた返事は、これより新しいので電球アイコンが残る)
-async function latestBotReply(id: string): Promise<string | null> {
-  for (const n of (await readdir(HIST).catch(() => [] as string[])).filter((n) => n.endsWith("-bot.md")).sort().reverse()) {
-    const m = await Bun.file(`${HIST}/${n.slice(0, -3)}.json`).json().catch(() => null);
-    if (!m?.peer && typeof m?.orca_bot?.id === "string" && m.orca_bot.id.toLowerCase() === id) return n;
-  }
-  return null;
-}
-let repliedWrite: Promise<unknown> = Promise.resolve(); // 1 本ずつ書き、別の名前に書いてから置き換える (notice-seen.json と同じ)
-function markReplied(id: string, name: string): Promise<void> {
-  const p = repliedWrite.catch(() => {}).then(async () => {
-    if ((botReplied[id] ?? "") >= name) return; // 前の値より古い name では上書きしない
-    botReplied[id] = name;
-    await Bun.write(BOT_REPLIED + ".tmp", JSON.stringify(botReplied));
-    await rename(BOT_REPLIED + ".tmp", BOT_REPLIED);
-  });
-  repliedWrite = p;
-  return p.catch((e) => console.error("bot-replied.json: 書けなかった (送信は届いている):", String(e)));
-}
 async function history(repo: string | null, withNotices: boolean): Promise<Response> {
-  const [{ items, curSid, replySid, asking, askSid, botPerms, live }, panes] = await Promise.all([historyItems(), liveCodexPanes()]);
-  const blocked = botPerms.size ? await blockedBotChats() : null;
-  const botAlerts = [];
-  for (const [session, p] of botPerms) {
-    if (!p.orca_bot || !blocked?.has(p.orca_bot.chat)) continue;
-    const bot = p.orca_bot.name;
-    botAlerts.push({ name: `botperm-${session}.md`, session, bot, repo: bot, head: "", ts: p.ts, live: false, terminal: false,
-      perm: { id: p.id, tool: p.tool, detail: p.detail, ts: p.ts } });
-  }
+  // 記録の読み込みと、相手が記録の外から出す行 (Codex の pane 探しなど) を同時に始める。相手の rows は parts.ts の並びでつなぐ
+  const h = historyItems();
+  const [{ items, curSid, replySid, asking, askSid, botPerms, live }, more] = await peerRows(h, h.then(({ items, curSid, askSid, botPerms }) => {
+    // 知らせの頼んだ会話 (session id) → それが今いる pane の鍵。今の会話 (curSid、返事前の会話は askSid) が同じで、その pane に live の行がある時だけ。
+    // curSid は端末ごと閉じた pane にも残るので live を見る (見ないと閉じた会話の行が、もう開けない pane でしか出なくなる)
+    const at = new Map<string, string>();
+    for (const e of items) {
+      const sid = e.live ? curSid.get(e.session) ?? askSid.get(e.session) : undefined;
+      if (sid && !at.has(sid)) at.set(sid, e.session); // items は新しい順
+    }
+    return { items, at, botPerms };
+  }), { notices: withNotices });
   // sub は出口でだけ agent にする (上の集計は sub を本体の返事として数える: 端末ごとの最新の返事・今のセッションの判定が pane ごとに要る)
-  const owed = new Set<string>(), seenBot = new Set<string>();
-  for (const e of items) { // items は新しい順。Bot ごとに一番新しい返事だけを見る
-    const id = owedKey(e);
-    if (!id || seenBot.has(id)) continue;
-    seenBot.add(id);
-    if (e.end === "ng" && e.name > (botReplied[id] ?? "")) owed.add(e.name);
-  }
-  const replies = items.map(({ root, sub, botChat, botId, ...e }) => ({ ...e, ...(owed.has(e.name) ? { owed: true } : {}), agent: sub ? { type: sub, id: e.session } : e.agent, asking: (e.name.startsWith("asking-") || curSid.get(e.session) === replySid.get(e.session) ? asking.get(e.session) : null) ?? null })); // 次のセッションの依頼は前のセッションの返事に付けない
-  // 本文のある履歴には混ぜず、viewer の一覧だけに出す (/sessions・/ext/deliver の宛先にはしない)。
-  const livePanes = await Promise.all(panes.map(async (p) => {
-    const session = `codex-pane-${p.pane.replace(":", "-")}-${p.terminal}`;
-    const name = session + ".md";
-    const backend = codexPaneBackends.get(name);
-    const sid = backend ? await cachedCodexPaneThread(name, p.pane, backend) : null;
-    const reply = backend ? null : await completedCodexReply(name);
-    return { name, session, codex: true, codexPane: true, replyTurn: reply?.identity ?? null, sid, repo: p.repo, head: p.label, label: p.label,
-      title: p.pane, status: p.status, live: true, terminal: false, ts: null, agent: null, perm: null, asking: null };
-  }));
-  // 知らせの頼んだ会話 (session id) → それが今いる pane の鍵。今の会話 (curSid、返事前の会話は askSid) が同じで、その pane に live の行がある時だけ。
-  // curSid は端末ごと閉じた pane にも残るので live を見る (見ないと閉じた会話の行が、もう開けない pane でしか出なくなる)
-  const sidAt = new Map<string, string>();
-  for (const e of items) {
-    const sid = e.live ? curSid.get(e.session) ?? askSid.get(e.session) : undefined;
-    if (sid && !sidAt.has(sid)) sidAt.set(sid, e.session); // items は新しい順
-  }
+  const state = new Map(PEER_PARTS.flatMap((p) => [...(p.state?.(items) ?? [])])); // 相手が返事の行に足す状態 (Bot の電球アイコンの owed)
+  const replies = items.map(({ root, sub, botChat, botId, ...e }) => ({ ...e, ...state.get(e.name), agent: sub ? { type: sub, id: e.session } : e.agent, asking: (e.name.startsWith("asking-") || curSid.get(e.session) === replySid.get(e.session) ? asking.get(e.session) : null) ?? null })); // 次のセッションの依頼は前のセッションの返事に付けない
   // can・peer・delivery は全部の行にここで付ける (作る所を足しても漏れない)。値は行の印で選んだ相手の部品 (parts.ts) が決める。印 (gen) は落とす
   const withPeer = (row: Row) => { const { gen, ...e } = row; return { ...e, ...peerOfRow(row).can(e) }; };
-  const out = [...replies, ...livePanes, ...botAlerts, ...mainBotSlots(items), ...(withNotices ? noticeRows(items, sidAt) : [])].map(withPeer);
+  const out = [...replies, ...more].map(withPeer);
   const want = repo?.toLowerCase();
   return Response.json(want ? out.filter((e) => e.repo.toLowerCase() === want) : out, { headers: { "cache-control": "no-store", "x-rmv-live": live } });
 }
@@ -140,7 +89,7 @@ async function history(repo: string | null, withNotices: boolean): Promise<Respo
 // x-rmv-live は /history と同じ: unknown の時は live (fail open) を信じない
 async function sessions(): Promise<Response> {
   const { items, askSid, live } = await historyItems();
-  const waiting = await waitingSids(LIVE_TTL); // historyItems の後: ps のキャッシュが温まってから読む (並べるとキャッシュが冷えている時に ps を 2 回走らせる)
+  const waiting = await peerWaiting(LIVE_TTL); // historyItems の後: ps のキャッシュが温まってから読む (並べるとキャッシュが冷えている時に ps を 2 回走らせる)
   const seen = new Set<string>();
   const out = [];
   // Rex の行: 今の会話がその行の会話で、許可・質問のどれも待っていない時だけ送れる。読めない時は送りも 409 になるので false
@@ -520,8 +469,8 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if ((!text.trim() && !images.length) || text.length > 100000) return new Response("text must be 1..100000 chars", { status: 400 }); // 10 万字 = markdown の長文を貼っても足りる長さ。orca terminal send で 10 万字 (23 万バイト) が欠けずに届くのを確かめた (2026-10-08)
   // 端末を通らずに自分で送る相手 (Codex・Bot・汎用の相手) は、その相手の部品の deliver に渡す。振り分けの順はここ (断りの順と文はそれぞれの deliver)
   const sending = { req, name, meta: null, body, text, images, reset, opt };
-  if (codexPaneFromName(name)) return peerOfBy("codex").deliver!(sending); // 記録の無い Codex の pane の行
-  if (isMainBotSlot(name)) return peerOfBy("orca-bot").deliver!(sending); // 窓口役の Bot の仮の行 (返事の記録 0 件)
+  const sender = senderOfName(name); // 記録の無い行 (Codex の pane・窓口役の Bot の仮の行)
+  if (sender) return sender.deliver!(sending);
   // asking-<session>.md (返事ゼロの仮 entry、待機中の最初の依頼の送り先) は history に meta が無いので、state/prompt の記録 (terminal・herdr_pane・cwd 付き) を meta に使う
   let meta = await metaOf(name);
   if (!meta) return new Response("not found", { status: 404 });
@@ -529,14 +478,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (isWorkerHandle(meta.terminal)) return new Response("Orca の作業役へは rmv から送れない (Orca で送って)", { status: 409 });
   if (meta.agent_kind === "codex") return peerOfBy("codex").deliver!({ ...sending, meta });
   if (meta.peer) return peerOfBy("peer").deliver!({ ...sending, meta }); // 汎用の口の相手 (peer-generic.ts)。文字だけを送るコマンドに渡す
-  if (meta.orca_bot && !name.startsWith("asking-")) {
-    const id = String(meta.orca_bot.id ?? "").toLowerCase();
-    const isMain = isBotUuid(id) && (MAIN_BOTS.has(id) || MAIN_BOTS.has(String(meta.orca_bot.name ?? "").toLowerCase()));
-    const last = isMain ? await latestBotReply(id) : null; // 電球アイコンを消す印は、送信を受けた時点の一番新しい返事まで
-    const r = await peerOfBy("orca-bot").deliver!({ ...sending, meta });
-    if (r.ok && last) await markReplied(id, last);
-    return r;
-  }
+  if (meta.orca_bot && !name.startsWith("asking-")) return peerOfBy("orca-bot").deliver!({ ...sending, meta }); // 窓口役なら送れた時に電球アイコンを消す印も付ける
   let pane = herdrPaneOf(meta);
   let sock = herdrSockOf(meta);
   const rex = rexOf(meta); // Rex の block の会話。Orca の端末も herdr の pane も無い時だけ
@@ -1605,13 +1547,12 @@ Bun.serve({
       for (const [k, v] of Object.entries(cors)) headers.set(k, v);
       return new Response(r.body, { status: r.status, statusText: r.statusText, headers });
     }
-    // 汎用の相手の返事を受ける口。Origin でなく合言葉で守る (中継越しも受ける、peer-generic.ts)
-    const peer = pathname.match(/^\/peer\/([^/]+)\/reply$/);
-    if (peer && req.method === "POST") return peerReply(req, peer[1]);
+    // 相手が持つ口 (汎用の相手の返事 POST /peer/<名前>/reply・知らせの開いた印 POST /notice/seen)。確かめ (合言葉・Origin) は相手の部品の中
+    const routed = await peerRoute(req, pathname);
+    if (routed) return routed;
     if (pathname === "/send" && req.method === "POST") return send(req, {
       extendCodexTimeout: () => server.timeout(req, CODEX_QUEUE_TIMEOUT / 1000 + 5), // CLI の打ち切りを待って 504 を返せるようにする
     });
-    if (pathname === "/notice/seen" && req.method === "POST") return noticeSeenPost(req);
     if (pathname === "/dbg" && req.method === "POST") return dbg(req);
     if (pathname === "/switch" && req.method === "POST") return switchTo(req);
     if (pathname === "/approve" && req.method === "POST") return approve(req);
@@ -1637,11 +1578,9 @@ Bun.serve({
     if (pathname === "/file") return file(searchParams.get("p"), searchParams.get("thumb") === "1");
     const m = pathname.match(/^\/history\/(.+)$/);
     if (m && NAME.test(m[1])) {
-      const codexPane = codexPaneFromName(m[1]);
-      if (codexPane && req.method === "GET") { const r = await codexPaneHistory(m[1], codexPane); if (r.ok) await keepShown(await r.clone().text()); return r; }
-      const note = notices.find((n) => noticeName(n) === m[1]);
-      if (note) { const b = await noticeBody(note); await keepShown(b); return new Response(b, { headers: TEXT }); }
-      if (isMainBotSlot(m[1])) { const b = mainBotSlotBody(m[1]); if (b === null) return new Response("not found", { status: 404 }); await keepShown(b); return new Response(b, { headers: TEXT }); }
+      // 記録の無い行 (Codex の pane・知らせ・窓口役の Bot の仮の行) の本文は、その相手の部品が作る。本文の中のパスは今どおり控える (落とすと本文の絵・リンクが /file で 404)
+      const r = await peerOfName(m[1])?.body?.(m[1], req);
+      if (r) { if (r.ok) await keepShown(await r.clone().text()); return r; }
       if (m[1].startsWith("asking-")) { // 返事ゼロの仮 entry: 本文は依頼文そのもの
         const p = (await listedFile(PROMPT, `${m[1].slice(7, -3)}.json`)) ? await Bun.file(`${PROMPT}/${m[1].slice(7, -3)}.json`).json().catch(() => null) : null;
         return typeof p?.prompt === "string" ? new Response(p.waiting === true ? "(待機中: 最初の依頼を待っています)" : `(返事待ち)\n\n${p.prompt}`, { headers: TEXT }) : new Response("not found", { status: 404 });

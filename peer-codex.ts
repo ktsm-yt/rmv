@@ -5,7 +5,7 @@ import { basename, isAbsolute } from "node:path";
 import { codexDraftOnScreen } from "./screen.ts";
 import { herdrRun } from "./terminal.ts";
 import { type HerdrPane, readHerdrPanes } from "./peer-herdr.ts";
-import type { Peer, Row, Sending } from "./parts.ts";
+import type { ListRow, Peer, Row, Sending } from "./parts.ts";
 const CODEX = process.env.RMV_CODEX_BIN || "codex"; // 同上。Codex の会話への赤ペンを `codex queue` で積む (launchd の PATH では /opt/homebrew/bin/codex)
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Codex の会話と pane は文字だけを送れる。会話 ID の分からない pane だけ端末へ打ち、ほかはキューに積む
 export const codexPeer = (e: { codexPane?: boolean; sid?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: "Codex", delivery: e.codexPane && !e.sid ? "terminal" : "queue" });
@@ -280,6 +280,24 @@ export const codex = {
   owns: (e: Row) => !!e.codex,
   can: codexPeer,
   marks: () => ({ codex: true }),
+  ownsName: (name: string) => !!codexPaneFromName(name),
+  sendsName: (name: string) => !!codexPaneFromName(name), // 記録の無い Codex の pane の行
+  async body(name: string, req: Request) { // GET だけ答える (ほかの method は今どおり下の振り分けへ)
+    const codexPane = codexPaneFromName(name);
+    return codexPane && req.method === "GET" ? codexPaneHistory(name, codexPane) : null;
+  },
+  // 本文のある履歴には混ぜず、viewer の一覧だけに出す (/sessions・/ext/deliver の宛先にはしない)。記録の読み込みを待たずに pane を探す
+  async rows(): Promise<ListRow[]> {
+    return Promise.all((await liveCodexPanes()).map(async (p) => {
+      const session = `codex-pane-${p.pane.replace(":", "-")}-${p.terminal}`;
+      const name = session + ".md";
+      const backend = codexPaneBackends.get(name);
+      const sid = backend ? await cachedCodexPaneThread(name, p.pane, backend) : null;
+      const reply = backend ? null : await completedCodexReply(name);
+      return { name, session, codex: true, codexPane: true, replyTurn: reply?.identity ?? null, sid, repo: p.repo, head: p.label, label: p.label,
+        title: p.pane, status: p.status, live: true, terminal: false, ts: null, agent: null, perm: null, asking: null };
+    }));
+  },
   async deliver({ req, name, meta, body, text, images, reset, opt }: Sending) {
     if (!meta) { // 記録の無い pane の行 (codex-pane-…)
       const codexPane = codexPaneFromName(name)!;
