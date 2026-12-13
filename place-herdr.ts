@@ -110,9 +110,9 @@ export async function herdrOrder(paths: string[]): Promise<Map<string, number> |
   }
 }
 
-// POST /new {cwd}: まっさらな Claude Code セッションを herdr の pane で起動する (newInHerdr)。herdr が止まっている・失敗した時は Orca に落とさず理由付きの 500。
-// cwd は worktreePaths (orca worktree list、取れなければ herdr の pane の cwd) に載っている path と完全一致する時だけ (任意の dir で任意の command を走らせない)。command は RMV_NEW_CMD (既定 claude)。shell は通さない
-const NEW_CMD = process.env.RMV_NEW_CMD || (CONFIG.newCommand ?? "claude");
+// POST /new {cwd}: まっさらな Claude Code セッションを herdr の pane で起動する (newInHerdr)。herdr が止まっている・失敗した時は Orca に落とさず理由付きの 500。送り先が Rex の会話の時は place-rex.ts の rexStart
+// cwd は folders.ts の folders (orca worktree list、取れなければ herdr の pane の cwd、それも無ければ Rex の Claude の cwd) に載っている path と完全一致する時だけ (任意の dir で任意の command を走らせない)。command は RMV_NEW_CMD (既定 claude)。shell は通さない (Rex は zsh -c で起こす)
+export const NEW_CMD = process.env.RMV_NEW_CMD || (CONFIG.newCommand ?? "claude");
 // herdr が動いていれば選んだ cwd と同じフォルダの pane を下に分割して NEW_CMD を起動し、その pane id を返す。herdr は「フォルダごとに workspace」で使うので、
 // 別フォルダの pane を分割すると新 pane がそのフォルダの画面の中に入り、選んだフォルダで立ち上がったように見えない (2026-10-13 実機)。
 // 分割元 = pane list (素の shell も含む) のうち cwd 一致 → near の pane → focused → 先頭。一致する pane が無ければ workspace を新設してその root pane を使う。

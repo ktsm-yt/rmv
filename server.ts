@@ -11,7 +11,7 @@ import { readState, recOfFile } from "./events.ts";
 import { askPeers, heldOf } from "./here.ts";
 import { buildTable, permOpen } from "./table.ts";
 import { type Row, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
-import { worktreePaths, worktrees } from "./folders.ts";
+import { folders, worktrees } from "./folders.ts";
 const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
 const MONO_FONT = process.env.RMV_MONO_FONT || `${process.env.HOME}/Library/Fonts/HackGenConsole-Regular.ttf`; // スマホに配る等幅フォント (罫線図用)。テストの差し替え口
@@ -265,10 +265,10 @@ async function newSession(req: Request): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
   const { cwd, near } = await req.json().catch(() => ({}));
   if (typeof cwd !== "string" || !cwd) return new Response("missing cwd", { status: 400 });
-  const paths = await worktreePaths();
+  const { paths, by } = await folders();
   if (!paths?.includes(cwd)) return new Response("forbidden cwd", { status: 403 });
   try {
-    const at = placeStarter(); // 起こせる場所 (今は herdr だけ。place-herdr.ts の start)
+    const at = placeStarter(near, by); // 起こす場所: 送り先が Rex の会話か、一覧を Rex から作った時は Rex (place-rex.ts の start)、ほかは herdr (place-herdr.ts の start)
     return Response.json({ handle: await at.start!(cwd, near), mode: at.via }); // 画面は応答の handle を使わない (ok かどうかだけ見る)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

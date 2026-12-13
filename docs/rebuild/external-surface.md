@@ -57,7 +57,7 @@
 | 14 | `/approve` | POST | 許可待ちの端末へ `1` だけ送る (`{session, id}` の id 照合)。Orca の作業役 (`structworker_`) には何も打たず 409 | 画面 (許可ボタン・`y`) | Origin | あり | server.ts `/approve`・`approve` |
 | 15 | `/paste` | POST | 貼った画像・動画・PDF を state/paste/ に置き、`{path}` を返す | 画面 | Origin、型 7 種、120 MB まで | あり | server.ts `/paste`・`paste` |
 | 16 | `/open` | POST | Mac でファイルを開く / Finder に出す (`{p, reveal}`) | 画面 | Origin、置き場 (`FILE_ROOTS`)、実行されうる物はエディタで開く | あり | server.ts `/open`・`open` |
-| 17 | `/new` | POST | herdr の pane で新しい Claude を起こす (`{cwd, near}`) | 画面 (＋) | Origin、cwd は worktree 一覧にある物だけ | あり | server.ts `/new`・`newSession` |
+| 17 | `/new` | POST | herdr の pane か Rex の window で新しい Claude を起こす (`{cwd, near}`) | 画面 (＋) | Origin、cwd は worktree 一覧にある物だけ | あり | server.ts `/new`・`newSession` |
 | 18 | `/side` | 指定なし | `?name=` の親のサイドチャットの一覧・上限・`all` (上限に数えているサイドチャットの一覧、全部の会話)・`herdr` (親が herdr の会話で、herdr が動いている)・`rex` (親が Rex の会話)。親が居ない時はどちらも false。サイドチャットの `hand` は、Hand off Main の文が読まれるのを待つ間だけ true。サイドチャットの `to` は Hand off Main の送り先の行 (ふだんは `reply`、その行が記録から落ちていれば元の会話の一番新しい返事) | 画面 | `name` は `NAME` | あり | server.ts `/side`・`sideGet` |
 | 19 | `/side/open` | POST | サイドチャットを 1 本起こす | 画面 | Origin | あり | server.ts `/side/open`・`sideAsk` |
 | 20 | `/side/send` | POST | サイドチャットの pane へ送る。体は `{parent, n, made?, text}` で、made がサイドチャットと違えば 409 | 画面 | Origin | あり | server.ts `/side/send`・`sideSend` |
