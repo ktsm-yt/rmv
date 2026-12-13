@@ -158,6 +158,18 @@ else: print("{}")
     check("hook: Rex の中で動く herdr の pane は今と同じ herdr の鍵 (rex の欄なし)", hp.exists() and "rex_block" not in rj(hp), sorted(p.name for p in (state / "prompt").iterdir()))
     hp.unlink()
 
+    # /clear (source=clear): Rex の block の時だけ、新しい会話を待機中で置く。herdr・Orca と resume・compact は置かない
+    hook("session-wait.py", {"source": "clear", "session_id": SID_NEW, "cwd": "/x/repo", "transcript_path": tp}, REX_ENV)
+    check("hook: Rex の /clear (session-wait の source=clear) は新しい会話を rex_<uuid> の鍵で待機中に置く",
+          w.exists() and rj(w).get("waiting") is True and rj(w).get("session_id") == SID_NEW and rj(w).get("rex_block") == BLOCK_A, w.exists() and rj(w))
+    w.unlink(missing_ok=True)
+    for name, extra in (("herdr の pane", {"HERDR_ENV": "1", "HERDR_PANE_ID": "w9:p1"}), ("Orca の端末", {"ORCA_TERMINAL_HANDLE": "term_x"})):
+        hook("session-wait.py", {"source": "clear", "session_id": SID_NEW, "cwd": "/x/repo", "transcript_path": tp}, {**REX_ENV, **extra})
+        check(f"hook: {name} の /clear は今までどおり待機中を置かない (Rex の中で動いていても)", not list((state / "prompt").iterdir()), sorted(p.name for p in (state / "prompt").iterdir()))
+    for src in ("resume", "compact"):
+        hook("session-wait.py", {"source": src, "session_id": SID_NEW, "cwd": "/x/repo", "transcript_path": tp}, REX_ENV)
+        check(f"hook: Rex でも source={src} は待機中を置かない", not list((state / "prompt").iterdir()), sorted(p.name for p in (state / "prompt").iterdir()))
+
     bot_home = tmp / "bots" / "manager"
     bot_home.mkdir(parents=True)
     wj(bot_home / "bot.json", {"id": "b07613b6-c790-414d-a5aa-bcac0be2e6d0", "name": "Manager"})
@@ -460,6 +472,20 @@ else: print("{}")
         near_new = [a for a in map(json.loads, herdrlog.read_text().splitlines()) if a[:2] != ["agent", "list"]]
         strip = lambda cs: [[x if not str(x).startswith("rmv-") else "rmv-*" for x in c] for c in cs]
         check("h. Rex の行を near にした /new は、near なしと同じ所に新しい会話を開く", st1 == 200 and st2 == 200 and strip(plain_new) == strip(near_new) and plain_new, [st1, st2, plain_new, near_new])
+
+        # 例 1・2: Rex で /clear した直後。新しい会話は一覧に待機中で出て送れる。前の会話の返事の行は今どおり stale で断る
+        rec(sessionId=SID_NEW)
+        hook("session-wait.py", {"source": "clear", "session_id": SID_NEW, "cwd": "/x/repo", "transcript_path": tp}, REX_ENV)
+        wait_row = row(f"asking-rex_{UUID_A}.md")
+        check("例 1. /clear の直後、新しい会話が一覧に待機中で出て、送れる (terminal・live true)",
+              wait_row is not None and (wait_row.get("asking") or {}).get("waiting") is True and wait_row["terminal"] is True and wait_row["live"] is True and wait_row["session"] == f"rex_{UUID_A}", wait_row)
+        rexlog.write_text("")
+        st, body = post("/send", {"name": f"asking-rex_{UUID_A}.md", "text": "最初の依頼", "focus": False})
+        check("例 1. 待機中の行から送ると、Rex の block に本文と enter を打つ", st == 200 and typed() == ["最初の依頼", ["enter"]], [st, body, typed()])
+        rexlog.write_text("")
+        st, body = post("/send", {"name": reply, "text": "前の会話への赤ペン", "focus": False})
+        check("例 2. /clear の前の会話の返事の行からは、今どおり『別の会話が開かれている』で断り、打たない", st == 409 and "別の会話" in body and not typed(), [st, body, typed()])
+        (state / "prompt" / f"rex_{UUID_A}.json").unlink(missing_ok=True); rec()
 
         rexlog.write_text("")
         st, body = post("/send", {"name": f"asking-{SID_PLAIN}.md", "text": "目印なしへ", "focus": False})

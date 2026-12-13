@@ -27,7 +27,7 @@ index.html は他の作業で行が動くので、関数名を添える。
 | stop-to-fragment.py (SubagentStop) | `history/<ts>-<sid 先頭 8>.md` + `.json` | 本体と同じ meta から session_title・prompt を除き、agent {type, id} を足す。session_id は親の会話の物。cwd は一時 worktree を親の repo に寄せる。本文は 4000 字まで | agent_type のある SubagentStop のたび (stop-to-fragment.py `main` の中の `sub`)。latest.* と bg は触らない |
 | stop-to-fragment.py (Bot の Stop) | `history/<ts>-<sid 先頭 8>-bot.md` + `.json` | 本体と同じ meta + orca_bot {id, name, chat, home}。cwd は Bot の置き場に置き換える。terminal・herdr_* は null | Orca の Bot の会話 (端末も pane も無く、Bot の置き場が 1 つに決まる) の返事のたび (stop-to-fragment.py `main` の中の `bot`)。prune は Bot 100 件 + Bot ごと 5 件 (stop-to-fragment.py `prune` の中の `KEEP_BOTS`・`KEEP_PER_BOT`)。最後の行が `NO_REPLY` なら記録せず依頼文のファイルだけ消す (stop-to-fragment.py `main` の中の `NO_REPLY`) |
 | prompt-state.py (UserPromptSubmit) | `prompt/<key>.json` | prompt, ts, session_id, cwd, terminal, herdr_pane, herdr_socket, herdr_label, herdr_tab, orca_bot (端末も pane も無い Bot の時だけ) | 依頼のたびに上書き (prompt-state.py `main`)。自動の通知と対話でない会話は書かない。返事の保存で消える |
-| session-wait.py (SessionStart) | `prompt/<key>.json` | prompt (""), waiting (true), ts, session_id, cwd, terminal, herdr_pane, herdr_socket | `source=startup` の時だけ (session-wait.py `main`)。端末も pane も無ければ書かない。依頼で上書き・返事で消える。24 時間を過ぎた待機中は起動のたびに消す (session-wait.py `prune`) |
+| session-wait.py (SessionStart) | `prompt/<key>.json` | prompt (""), waiting (true), ts, session_id, cwd, terminal, herdr_pane, herdr_socket | `source=startup` の時だけ (Rex の block は /clear も) (session-wait.py `main`)。端末も pane も無ければ書かない。依頼で上書き・返事で消える。24 時間を過ぎた待機中は起動のたびに消す (session-wait.py `prune`) |
 | perm-state.py (PermissionRequest) | `perm/<key>.json` | id (8 桁), tool, detail (120 字), ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id, rex_block・rex_server (Rex の時だけ), orca_bot (端末も pane も無い Bot の時だけ) | 許可ダイアログのたび (perm-state.py `main` の中の `rec`)。対話でない会話は書かない |
 | perm-state.py (PostToolUse / Stop / UserPromptSubmit ほか) | `perm/<key>.json` を消す | — | UserPromptSubmit は無条件に消す。ほかは記録の agent_id と同じ時だけ消す (perm-state.py `main`)。stop-to-fragment.py も SubagentStop で消す (記録の agent_id が終わったサブエージェントと同じ時だけ。本体と別のサブエージェントの記録は残す、stop-to-fragment.py `drop_agent_perm`) |
 | codex-stop.py (Codex の Stop) | `history/<ts(マイクロ秒)>-<thread>-<乱数>.md` + `.json` | cwd, session_id (= thread), ts, name, terminal (null), herdr_pane (null), herdr_socket (null), herdr_label (null), herdr_tab (null), agent_kind ("codex") | 対話の会話 (rollout の 1 行目で確かめる) の返事のたび (codex-stop.py `main`)。prune は Claude と同じ |
@@ -59,7 +59,7 @@ type RmvEvent = {
                                 // (terminal・herdr_pane・herdr_socket・herdr_label・herdr_tab・rex_block・rex_server)
   };
 } & (
-  | { kind: "start" }                        // 起動した (source=startup だけ)
+  | { kind: "start" }                        // 起動した (source=startup だけ。Rex の block は /clear も)
   | { kind: "prompt"; text: string }
   | { kind: "reply"; record: string;         // history の名前 (… .md)。本文はここを読む
       prompt: string | null;                 // その返事を引き出した依頼文 (今の meta.prompt)
@@ -120,7 +120,7 @@ type RmvEvent = {
 a-2 の形で決まった物: 列にして、今のファイルも並べて残す / Bot の会話の ID は chat (行のまとめは今の session_key のまま) / subagent の返事は親の会話の中の出来事 / 同じ秒の順は at のミリ秒。ほかは決まっていない。
 
 - prompt・perm・bg は今『場所ごとの今の様子』(上書き・消す) で、出来事の列ではない。列にするか、今の様子のまま別に持つか
-- 起動は `source=startup` だけ記録している。`/clear`・`/resume`・`claude --resume` は出来事にならず、server が pid ごとの記録を読んで見分けている。hook で拾うか
+- 起動は `source=startup` だけ記録している (Rex の block は /clear も)。それ以外の `/clear`・`/resume`・`claude --resume` は出来事にならず、server が pid ごとの記録を読んで見分けている。hook で拾うか
 - Bot の行は今 session_id でまとめている。送る時と知らせは orca_bot.chat を使う。chat と session_id が 1 対 1 かはこの worktree からは確かめられない。鍵を chat にしてよいか
 - subagent の返事は親の会話の session_id を持つ。別の会話にするか、親の会話の中の出来事にするか
 - ts は秒まで。同じ秒の出来事の順をどう決めるか (今はファイル名のミリ秒)
