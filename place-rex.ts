@@ -291,7 +291,7 @@ export async function rexSideStop(r: RexRef, session: string, sid: string | null
 }
 
 // ---- 新しい会話 (＋) を Rex に起こす。parts.ts の placeStarter がここを選ぶのは、送り先が Rex の会話の時と、herdr も Orca も止まっていてフォルダの一覧を Rex から作った時 (folders.ts)
-export const REX_NO_CLAUDE = "Rex で動いている Claude が無い。herdr か Orca を開くか、Rex で Claude を 1 つ起こしてから ＋ を押す";
+const REX_NO_CLAUDE = "Rex で動いている Claude が無い。herdr か Orca を開くか、Rex で Claude を 1 つ起こしてから ＋ を押す";
 const REX_KEY = /^rex_[0-9a-f-]{36}$/; // core.ts sessionKey の Rex の鍵
 // Rex で前面が Claude の block の作業フォルダと、その block の session (session の並び → block の並びの順。同じフォルダは先頭の 1 つ)。null = Rex が答えない。
 // サイドチャットの session (rmv-side) は入れない (選ぶと新しい会話がサイドチャットの session に入る)。session の一覧の後に消えた・答えない session は飛ばす
@@ -308,6 +308,11 @@ export async function rexFolders(): Promise<{ cwd: string; session: string }[] |
     for (const fg of fgs) if (fg && typeof fg === "object" && fg.cwd && !out.has(fg.cwd)) out.set(fg.cwd, session!);
   }
   return [...out].map(([cwd, session]) => ({ cwd, session }));
+}
+// folders.ts の一覧の口: 一覧を作った部品の名前 (POST /new はこの部品に起こす)・フォルダ・Claude が 0 の時に一覧を開かずに出す文。null = Rex が答えない
+export async function rexFolderList(): Promise<{ by: string; paths: string[]; empty: string } | null> {
+  const all = await rexFolders();
+  return all && { by: rex.via, paths: all.map((f) => f.cwd), empty: REX_NO_CLAUDE };
 }
 // 送り先の会話の鍵 (rex_<UUID>) の記録の block と server。待機中の記録 → 新しい返事の記録の順に探し、無ければ鍵の block と既定の server
 async function rexOfKey(near: string): Promise<RexRef> {

@@ -526,7 +526,12 @@ else: print("{}")
                 with urlopen(f"{own}/worktrees", timeout=10) as r: return r.status, json.loads(r.read())
             except HTTPError as e:
                 return e.code, e.read().decode()
-        (tmp / "orca-down").touch(); (tmp / "herdr-down").touch(); rexlog.write_text("")
+        (tmp / "orca-down").touch(); herdrlog.write_text(""); rexlog.write_text("")
+        got = wt(); st, body = post("/new", {"cwd": "/x/repo"})
+        check("＋ Orca だけ止まっている時は、Rex に Claude が居ても一覧は herdr の pane のフォルダで、herdr に起こす",
+              got[0] == 200 and "/x/repo" in got[1] and "/x/other" not in got[1] and st == 200 and json.loads(body).get("mode") == "herdr" and herdr_made() and not windows(),
+              [got, st, body, herdr_made(), windows()])
+        (tmp / "herdr-down").touch(); rexlog.write_text("")
         got = wt()
         check("＋ 例 2. herdr も Orca も止まっている時、＋ の一覧は Rex で Claude が動いている block のフォルダ (shell・サイドチャットは入れない)", got == (200, ["/x/repo", "/x/other"]), got)
         st, body = post("/new", {"cwd": "/x/other"})
