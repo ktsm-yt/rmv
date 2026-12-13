@@ -1055,6 +1055,7 @@ with sync_playwright() as p:
     reply("20261129-110100-sideA", "a0000000-0000-4000-8000-0000000000a1", "wS:p2", "答え X と Y。", "問い Y")
     drawn = until(pg, "document.querySelector('#spanel .sm').innerText.includes('答え X と Y')"); pg.wait_for_timeout(2500)  # 2 秒ごとの読み直しを 1 回待つ
     check("例 2: 続けて送った 2 つの問いが 1 回の返事に入っても、答えの後に『まだ答えの来ていない文』は残らない", sent and drawn and pg.evaluate(WAITS) == [], (sent, drawn, pg.evaluate(QS)))
+    if shots: pg.screenshot(path=f"{shots}/side-wait-2.png")
     # 答えの前に問い W を送ったまま × で閉じ、10:04 の返事のサイドボタンで次のサイドチャット (pane p3、番号 1 を使い直す) を開いて問い Z
     say(pg, "問い W"); sent = waitlog("send-text wS:p2 問い W")
     pg.locator("#stabs .x[data-x='1']").click(); closed = until(pg, f"!{TABS}.includes('💬')")
