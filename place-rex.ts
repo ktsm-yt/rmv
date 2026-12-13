@@ -11,7 +11,7 @@ import { relative } from "node:path";
 import { LIVE_TTL, PERM_TTL, type Perm, REX_ANSWERS, type RexRef, loadPerm, rexOf, sessionKey } from "./core.ts";
 import type { PermRec } from "./events.ts";
 import type { Place, SideBranch, SidePort } from "./parts.ts";
-import { herdrSockOf } from "./place-herdr.ts"; // Rex の枝の socket も今どおり記録の herdr_socket
+import { herdrSockOf } from "./place-herdr.ts"; // Rex のサイドチャットの socket も今どおり記録の herdr_socket
 import { ccSessionsDir, claudeElsewhere, parentSeen, pidAlive } from "./peer-claude.ts";
 import type { Target } from "./terminal.ts";
 import { draftTextOnScreen, dropDim, squash } from "./screen.ts";
@@ -312,7 +312,7 @@ rex.side = {
   down: async () => null, // 動いているかは見ない: 押した時に pre が理由を返す
   pre: (h, sid) => rexSideCwd(h.rex, sid),
   start: (b, _h, pre, cmd, all, c) => rexSideStart(b.rex!.server, sideSession(all, b.rex!.server), sideLabel(b), pre!.cwd, cmd, (at) => setPlace(b, at, c)),
-  markOf: (b) => b.rex?.block, // 止まった枝も (block の ID は使い回されない)
+  markOf: (b) => b.rex?.block, // 止まったサイドチャットも (block の ID は使い回されない)
   recMark: (r) => rexOf(r)?.block,
   from: (b, r) => !!b.rex?.block && rexOf(r)?.block === b.rex.block,
   warm(b) { const r = sideRef(b); return r ? rexNow(r, 0) : rexSideFind(b.rex!.server, sideLabel(b), true); },
@@ -332,7 +332,7 @@ rex.side = {
     if (c.booted()) await c.learnOwn(p.sid);
     return p.sid === b.sid ? "claude" : { gone: "枝の中で別の会話が開かれた", mine: true };
   },
-  look(b, fresh) { const r = sideRef(b); return r ? rexSideNow(r, fresh) : Promise.resolve({ s: "shell" as const }); }, // block の無い枝 = 作る前 (照らし合わせが場所を見つけるまで動いている扱いにならない)
+  look(b, fresh) { const r = sideRef(b); return r ? rexSideNow(r, fresh) : Promise.resolve({ s: "shell" as const }); }, // block の無いサイドチャット = 作る前 (照らし合わせが場所を見つけるまで動いている扱いにならない)
   target: (b) => ({ pane: null, sock: b.socket, handle: null, rex: sideRef(b) }),
   async stop(b, exit, mark) {
     const r = sideRef(b);

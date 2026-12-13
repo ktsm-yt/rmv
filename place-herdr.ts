@@ -403,7 +403,7 @@ herdr.side = {
     if (p.s === "claude" && b.sid && (await c.others())) return { gone: "pane で別の会話が開かれた", mine: true };
     return p.s;
   },
-  look: (b) => (b.pane ? paneNow(b) : Promise.resolve({ s: "shell" as const })), // pane の無い枝 = tab を作る前 (照らし合わせが gone にするので、送る口のほかでは来ない)
+  look: (b) => (b.pane ? paneNow(b) : Promise.resolve({ s: "shell" as const })), // pane の無いサイドチャット = tab を作る前 (照らし合わせが gone にするので、送る口のほかでは来ない)
   target: (b) => ({ pane: b.pane, sock: b.socket, handle: null, rex: null }),
   stop: (b, exit) => sideStop(b.pane, b.tab, b.term ?? null, b.socket, exit),
   async claude(b) {

@@ -816,7 +816,7 @@ function branchNow(b: Branch, s: Side): Promise<SideNow> {
     learnSid: (seen) => learnSid(b, s, seen),
     learnOwn: (sid) => learnOwn(b, s, sid),
     booted: () => booted(b),
-    others: async () => (await branchRecords(b)).recs.some((r) => r.sid !== b.sid), // 枝の場所で別の会話が開かれた
+    others: async () => (await branchRecords(b)).recs.some((r) => r.sid !== b.sid), // サイドチャットの場所で別の会話が開かれた
     late: () => Date.now() - Date.parse(b.made) > SIDE_BOOT_MS,
   });
 }

@@ -119,7 +119,7 @@ test.if(CHILD)("作業役の印は herdr の pane 名を先に見て、無けれ
   expect(placeGroup({ terminal: "term_a" }, "term_a", null, a)).toBeNull();
 });
 
-test.if(CHILD)("サイドの口: herdr の tab と Rex の block が持ち、Orca の端末は持たない。枝は rex の有無で、親は記録の場所で選ぶ", () => {
+test.if(CHILD)("サイドの口: herdr の tab と Rex の block が持ち、Orca の端末は持たない。サイドチャットは rex の有無で、親は記録の場所で選ぶ", () => {
   expect([PLACE_PARTS.filter((p) => p.side).map((p) => p.via), SIDE_PARTS.map((s) => s.key)]).toEqual([["herdr", "rex"], ["herdr", "rex"]]);
   const must = ["owns", "home", "seed", "down", "start", "from", "now", "look", "target", "stop", "claude", "vacate", "parentSeen", "elsewhere", "pidAlive"] as const;
   for (const s of SIDE_PARTS) expect(must.map((k) => typeof s[k])).toEqual(Array(must.length).fill("function"));
