@@ -235,7 +235,7 @@ Codexの返事を送信先リストに出せます。段落に付けた赤ペン
 
 足した後、Codex が hook の確認を出したら信頼してください。
 
-Herdrのペインで動くCodexを送信先リストで1行にまとめるには、`~/.codex/config.toml` の `[tui]` に次の1行も足します。足した後に起動したCodexから、端末の題名の後ろに会話IDの前29字が付きます (`/new`・`/resume` の後は新しい会話のIDに変わります)。rmvはその字と、返事の記録の会話IDを照らし合わせます。
+Herdrのペインで動くCodexを送信先リストで1行にまとめるには、`~/.codex/config.toml` の `[tui]` に次の1行も足します。足した後に起動したCodexから、端末の題名の後ろに会話IDの前29字が付きます (`/new`・`/resume` の後は新しい会話のIDに変わります)。rmvは題名の最後の欄のその字だけを、返事の記録の会話IDと照らし合わせます (`thread-id` は並びの最後に置きます。会話の題などほかの欄にあるIDは見ません)。
 
 ```toml
 terminal_title = ["thread-title", "project", "thread-id"]

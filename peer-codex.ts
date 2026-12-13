@@ -24,9 +24,10 @@ function codexPaneRef(pane: unknown, terminal: unknown): pane is string {
   return typeof pane === "string" && pane.length <= 64 && CODEX_PANE_ID.test(pane) && !/\s/.test(pane)
     && typeof terminal === "string" && terminal.length <= 100 && PANE_TERMINAL_ID.test(terminal) && !/\s/.test(terminal);
 }
-// 題名 (~/.codex/config.toml の [tui] terminal_title に "thread-id" を入れた時) の最後の UUID 形の字 = 会話 ID の前方。thread-id は 29 字で切れて末尾に出る (docs/config.md)
-const TITLE_SID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{5,12}/g;
-const titlePrefix = (title: unknown) => (typeof title === "string" && title.match(TITLE_SID)?.at(-1)) || null;
+// 題名 (~/.codex/config.toml の [tui] terminal_title を "thread-id" で終える設定、docs/config.md) の末尾の欄 = 会話 ID の前方。thread-id は 29 字で切れて末尾に "..." が付く。
+// 末尾の欄だけを見る: 設定の無い Codex の会話の題に別の会話の UUID が入っていても結ばない (末尾のフォルダ名が UUID 形の時はまだ結ぶ)
+const TITLE_SID = / \| ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{5,12})(?:\.\.\.|…)?\s*$/;
+const titlePrefix = (title: unknown) => (typeof title === "string" && title.match(TITLE_SID)?.[1]) || null;
 // 前方がちょうど 1 つの会話 (記録の session_id の種類。記録の数ではない) に当たった時だけ、その会話の UUID。0 か 2 以上は結ばない
 function boundSid(prefix: string | null, sids: Iterable<unknown>): string | null {
   if (!prefix) return null;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # herdr の pane の Codex を送信先リストで 1 行にする (item 544 の例 1)。
-# pane の題名 (~/.codex/config.toml の [tui] terminal_title に "thread-id") の最後の UUID 形の字 = 会話 ID の前方が、
+# pane の題名 (~/.codex/config.toml の [tui] terminal_title を "thread-id" で終える) の末尾の欄の UUID 形の字 = 会話 ID の前方が、
 # Codex の返事の記録のちょうど 1 つの会話に当たる時だけ、pane の行の sid をその会話にする。送るとその会話のキューに積む (codex queue)。
 # 前方が 0 か 2 以上の会話に当たる・題名に ID が無い・専用 App Server か読み取り専用の設定がある pane は今の 2 行のまま
 set -eu
@@ -148,6 +148,10 @@ with sync_playwright() as p:
     panes(dict(pa, terminal_title="ふつうの題 | Usher"))
     assert sid_of(PANE) is None
     assert post(name=PANE, liveThread=A, text="ID なし").status == 409
+    # thread-id の設定が無く、会話の題に別の会話の UUID がそのまま入っている → 末尾の欄でないので結ばない
+    panes(dict(pa, terminal_title=f"{B} の続きを見て | Usher"))
+    assert sid_of(PANE) is None
+    assert post(name=PANE, liveThread=B, text="題の中の ID").status == 409
 
     # pane が Codex でなくなった・消えた → 409
     panes(dict(pa, agent="claude"))
