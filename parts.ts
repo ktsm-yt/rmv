@@ -21,7 +21,7 @@ export type SendOpt = { exact?: boolean; check?: (t: SendTarget) => Promise<Resp
 export type Sending = { req: Request; name: string; meta: Record<string, any> | null; body: any; text: string; images: unknown[]; reset: boolean; opt: SendOpt };
 type Conv = { id: string; who: { id: string; name: string } | null };
 // /history の記録の行 (返事の行に変える前。botChat・botId・sub を持つ)。相手の rows・state が読む所だけ
-export type HistItem = { name: string; ts: string | null; end?: unknown; sub: string | null; agent: unknown; bot: string | null; botChat: string | null; botId?: string | null };
+export type HistItem = { name: string; ts: string | null; end?: unknown; sub: string | null; agent: unknown; bot: string | null; botChat: string | null; botId?: string | null; codex?: boolean; sid?: string | null };
 // rows に渡す記録の読み込み。at = 知らせを頼んだ会話の sid → それが今いる pane の鍵 (server.ts history の sidAt)。botPerms = here.ts の Bot の許可待ち
 export type HistInput = { items: HistItem[]; at: Map<string, string>; botPerms: Map<string, Perm> };
 // 記録の外から相手が出す /history の行 (repo で絞る)
