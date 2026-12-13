@@ -248,10 +248,10 @@ async function sideLoad() {
   if (sideTab && !d?.branches.some((b) => b.n === sideTab)) sideTab = 0;
   renderSide();
 }
-// 表示中の行が替わった (render.js の show): 2 秒おきの見回りを待たずに読み直す。was = 替わる前の行
 // 元の会話ごとに、離れた時に開いていたサイドチャット (親 → { n, made })。画面を開いている間だけ覚える (再読み込みの後はメインから)。sideBack = 会話を移った後、まだ戻す所を見ていない
 const sideBackTo = new Map();
 let sideBack = false;
+// 表示中の行が替わった (render.js の show): 2 秒おきの見回りを待たずに読み直す。was = 替わる前の行
 let sideMoving = false; // ここから出した GET の返事を待っている。server は /side を 1 本ずつ順に返すので、↑↓ を続けて押しても同時に出すのは 1 本だけにして、返ったら最後に止まった行を読む
 async function sideMove(was) {
   if (was?.name === cur?.name) return;
