@@ -125,6 +125,8 @@ AI に画面用の HTML を作らせるのではなく、Claude Code の自動�
 
 図は herdr の例です。赤ペンや数字キーの送り先は、Claude Code が動いている場所（herdr の pane / Orca のターミナル / Rex）に合わせて切り替わります。
 
+場所の部品と相手の部品の分け方、agent を足す手順、ほかの作りとの違いは [docs/architecture.md](docs/architecture.md) にまとめています。
+
 ## セットアップ
 
 ### 一番かんたんな方法

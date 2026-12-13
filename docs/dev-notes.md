@@ -2,6 +2,8 @@
 
 利用者向けの説明は README.md と docs/config.md。ここは開発時に読む仕様の詳細。
 
+作りの全体 (場所の部品と相手の部品・部品を足す手順・対応状況) は [architecture.md](architecture.md)。
+
 型は固定のページ (`index.html`)、AI が返すのは markdown 断片だけ。Stop hook が最後の返事を `state/` に書き、ブラウザが 2 秒ごとに取り込む。Low-Load の型 (`N.` 段 / `ⅰ` 項目 / 🔴🟡🟢 / 表 / mermaid / `検証:` `DECIDE:`) を CSS で毎回同じ位置に写す。
 
 1. hook の出力: `state/latest.html` (返事) / `state/latest.json` (`history/` の `.json` と同じ meta: `cwd` `session_id` `ts` `name` `terminal` `herdr_pane` `herdr_socket` `herdr_label` `herdr_tab`、本体の返事は `session_title` `prompt` も) / `state/history/<ts>-<sid8>.md` (+ `.json`。Bot 以外は直近 200 件で、静かなプロジェクトも左のプロジェクト列から落ちないように。Bot の返事 (`-bot.md`) は直近 100 件と、その外でも Bot ごと (`orca_bot.id`、汎用の口の相手は `peer.name`) に新しい 5 件を残す。返事の多い Bot がほかの Bot の記録を押し出さないため)。`terminal` は Orca 端末の `ORCA_TERMINAL_HANDLE` (Orca 外なら null)。Orca の端末も herdr の pane も無い返事は、Orca の Bot の返事 (`-bot.md`、`latest.*` には書かない) のほかは記録しない。background セッションは daemon を起こした端末の値を継ぐので、`~/.claude/sessions/<pid>.json` で bg 側の `jobId` と同じ `parkedJobId` を持つ対話プロセスを探し、その環境変数の値に付け替える (Claude Code の非公開形式。読めない時は自分の環境変数のまま)。依頼文と許可待ちの key も同じ値を使う。hook は今のファイルを書いた・消した後に、同じ中身を出来事としても `state/events/<日付>.jsonl` に 1 行ずつ足す (型は events.ts の `RmvEvent`、7 日で消す)
