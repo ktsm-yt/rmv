@@ -371,9 +371,11 @@ else: print("{}")
             return [c["stdin"] if c["stdin"] is not None else c["args"][c["args"].index("send-key") + 1:c["args"].index("-b")] for c in sends(calls())]
 
         # 許可のダイアログの画面 (2.1.341 の全画面から写した形: 空白の一部が ESC[1C、複数行の Bash の行頭は薄字の │、パスは OSC 8 のリンク)
-        def dialog(title, head, body, yes=" ❯\x1b[1C1. Yes", width=80):
+        # name: 名前を付けた会話は一番下に名前入りの罫線が出る (test/rex-ask-screens/bash-perm.vt の最後の行と同じ形)
+        def dialog(title, head, body, yes=" ❯\x1b[1C1. Yes", width=80, name=None):
             (tmp / "screen").write_text("\n".join(["⏺ \x1b[1C前の返事", "  ╌╌╌", "─" * width, "\x1b[1C" + title, *(" " + h for h in head), "", "╌" * 40, *body, "╌" * 40, "",
-                "\x1b[1CDo\x1b[1Cyou\x1b[1Cwant\x1b[1Cto\x1b[1Cproceed?", yes, "\x1b[3C2. Yes,\x1b[1Cand\x1b[1Cswitch\x1b[1Cto\x1b[1Cauto\x1b[1Cmode", "  \x1b[1C3. No", "", "\x1b[1Ctab to amend · esc to cancel"]))
+                "\x1b[1CDo\x1b[1Cyou\x1b[1Cwant\x1b[1Cto\x1b[1Cproceed?", yes, "\x1b[3C2. Yes,\x1b[1Cand\x1b[1Cswitch\x1b[1Cto\x1b[1Cauto\x1b[1Cmode", "  \x1b[1C3. No", "", "\x1b[1Ctab to amend · esc to cancel",
+                *([f"\x1b[0m\x1b[38;2;136;136;136m{'─' * (width - len(name) - 4)}\x1b[1C{name}\x1b[1C─\x1b[0m"] if name else [])]))
 
         def approve(pid=None):
             rexlog.write_text("")
@@ -463,6 +465,29 @@ else: print("{}")
         dialog("Bash command", ["x"], [" touch a.txt"])
         st, body = approve()
         check("照らし: 画面の形を見ていないツール (MCP) → 409 で打たない", st == 409 and not typed(), [st, body, typed()])
+        # 名前を付けた会話: 一番下の名前入りの罫線をダイアログの上の罫線と取り違えない。画面は Claude Code 2.1.346 の実画面 (Rex 1.0.1、120×50) を写した物
+        (tmp / "screen").write_text((root / "test/rex-ask-screens/bash-perm.vt").read_text())
+        ask("Bash", {"command": "touch planner-probe.txt"})
+        st, body = approve()
+        check("例 1. 名前を付けた会話の Bash の許可待ち (実画面) → 200 で `1`", st == 200 and typed() == ["1"], [st, body, typed()])
+        ask("Bash", {"command": "touch planner-probe"})
+        st, body = approve()
+        check("例 3. 名前を付けた会話の実画面に別の記録 → 409 で打たない", st == 409 and "画面と違う" in body and not typed(), [st, body, typed()])
+        NAME = "create-hello-txt-file"
+        ask("Bash", {"command": "touch a.txt"})
+        dialog("Bash command", ["Create a file"], ["\x1b[1Ctouch a.txt"], name=NAME)
+        st, body = approve()
+        check("例 1. 名前入りの罫線がある画面と記録が同じ → 200 で `1`", st == 200 and typed() == ["1"], [st, body, typed()])
+        for name, rec_, shot in (
+            ("別の許可に替わった", ("Bash", {"command": "touch b.txt"}, {}), ("Bash command", ["Create a file"], ["\x1b[1Ctouch a.txt"])),
+            ("許可が重なっている `1 of 2`", ("Edit", {"file_path": "/x/repo/a.txt"}, {}), ("Edit file\x1b[93C\x1b[38;2;153;153;153m1 of 2\x1b[0m", ["a.txt"], [" 1 -a", " 1 +b"])),
+            ("幅が足りない (45)", ("Edit", {"file_path": "/x/repo/a.txt"}, {}), ("Edit file · from the general-purpose agent", ["a.txt"], [" 1 -a", " 1 +b"], " ❯\x1b[1C1. Yes", 45)),
+            ("画面の形を見ていないツール (MCP)", ("mcp__x__y", {"q": "touch a.txt"}, {}), ("Bash command", ["x"], [" touch a.txt"])),
+        ):
+            ask(rec_[0], rec_[1], **rec_[2])
+            dialog(*shot, name=NAME)
+            st, body = approve()
+            check(f"例 3・4. 名前入りの罫線があっても、{name} → 409 で打たない", st == 409 and not typed(), [st, body, typed()])
 
         # 断る形を 3 つの口で見る: 409 で、send も send-key も出ない
         ask("Bash", {"command": "touch a.txt"})
