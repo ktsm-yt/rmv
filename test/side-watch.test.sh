@@ -46,7 +46,7 @@ elif k == "pane get":
     else: print('{"error":{"code":"pane_not_found"}}'); sys.exit(1)
 elif k == "tab create":
     ws = a[a.index("--workspace") + 1]; n = s["next"]; s["next"] += 1
-    P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None, "term": f"term{n}"}
+    P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None, "term": f"term{n}", "status": s.get("newstatus", "idle")}  # newstatus: 起こした枝を最初から作業中にする (試験が setpane するまでに入力待ちで届かないように)
     out = {"result": {"tab": {"tab_id": f"{ws}:t{n}"}, "root_pane": {"pane_id": f"{ws}:p{n}", "terminal_id": f"term{n}"}}}
 elif k == "pane run":
     if "FAIL" in a[3]: print("run failed", file=sys.stderr); sys.exit(1)
@@ -129,7 +129,7 @@ check "POST /side/open: 親 Q の枝" "$(post /side/open '{"name":"20261129-1000
 side $MAIN d > /dev/null  # 照らし合わせて live にする
 check "GET /side の後: 2 本とも live" "$(sidef "[(b['n'], b['state']) for p in ('$P', '$Q') for b in d[p]]")" "[(1, 'live'), (1, 'live')]"
 BP="$(paneof "$Q" 1)"
-T0=$(date +%s)
+T0=$(date +%s); hsedit 's["newstatus"] = "working"'
 check "POST /side/ask: 新しい枝 (起動中) に積む" "$(post /side/ask "$(js $MAIN 作業中の枝への問い)"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["queued"])' "$TMP/body")" "200 2 True"
 AP="$(paneof "$P" 2)"; setpane "$AP" working
 N0="$(wc -l < "$HLOG")"; sleep 4
@@ -144,7 +144,7 @@ check "見張り: 入力待ちになったら画面を読み直さずに 1 回�
 
 # herdr は作業を終えた focus されていない pane (枝は裏の tab) を done と返す: done も入力待ちとして届く
 check "POST /side/ask: もう 1 本起こして積む" "$(post /side/ask "$(js $MAIN "done の枝への問い")"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["queued"])' "$TMP/body")" "200 3 True"
-AP="$(paneof "$P" 3)"; setpane "$AP" working; sleep 1
+AP="$(paneof "$P" 3)"; setpane "$AP" working; hsedit 's.pop("newstatus")'; sleep 1
 setpane "$AP" done
 for _ in $(seq 40); do [ "$(grep -c "send-text $AP done の枝への問い" "$HLOG")" -gt 0 ] && break; sleep 0.2; done
 check "見張り: done (作業を終えた裏の枝) になったら画面を読み直さずに 1 回届く" "$(grep -c "send-text $AP done の枝への問い" "$HLOG")" 1
