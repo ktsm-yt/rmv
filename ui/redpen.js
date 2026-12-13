@@ -194,10 +194,10 @@ const movePin = (node, parent, before) => {
 };
 const marginAnchor = (entry) => document.querySelector(`#reply [data-pin="${CSS.escape(entry.k)}"]`);
 const scheduleMargin = () => { if (!marginFrame) marginFrame = requestAnimationFrame(() => { marginFrame = 0; layoutMargin(); }); };
-// ---- サイドチャット: 元の会話の返事 1 つについて聞く会話を、サイドチャットタブ『メイン | 💬 12:13 × | ＋』で読み書きする (server.ts の /side・/side/ask・/side/open・/side/send・/side/queue・/side/keep・/side/close) ----
+// ---- サイドチャット: 元の会話の返事 1 つについて聞く会話を、サイドチャットタブ『メイン | 💬 12:13 × | 💬 12:13 ·2 × | ＋』で読み書きする。返事 1 つから何本でも開け、サイドボタンと ＋ は押すたびに新しい 1 本 (server.ts の /side・/side/ask・/side/open・/side/send・/side/queue・/side/keep・/side/close) ----
 // サイドチャットの記録・どの返事のサイドチャットか (reply)・起動を待って送る文 (queue)・上限はサーバーが持つ。画面は GET /side を読んでサイドチャットタブとサイドチャットを描くだけ (上限の数も limit で読む)。
 // 置き場: 広い幅は本文エリアの右の余白に重ねる。中 (700〜899)・狭い幅・スマホは本文エリアと入れ替える (#side をヘッダーエリアの下へ動かし、CSS が #reply を隠す)
-const SIDE_LABEL = { rm: "メイン", side: (ts) => "💬 " + hhmm(new Date(ts)), short: (ts) => hhmm(new Date(ts)), ahead: (n) => "~" + n, wait: "待ち" }; // サイドチャットタブの文字。ts = 聞いている返事の時刻。short = 入りきらない時の選んでいないサイドチャットタブ。ahead = 元の会話が進んだ数 (sideAhead)。wait = Hand off Main で送った文が元の会話に読まれるのを待っている (読まれたら server が閉じる)
+const SIDE_LABEL = { rm: "メイン", side: (ts, nth) => "💬 " + hhmm(new Date(ts)) + (nth > 1 ? " ·" + nth : ""), short: (ts, nth) => hhmm(new Date(ts)) + (nth > 1 ? "·" + nth : ""), ahead: (n) => "~" + n, wait: "待ち" }; // サイドチャットタブの文字。ts = 聞いている返事の時刻。nth = 同じ返事から開いた何本目か (server が開いた時に決め、ほかを閉じても変えない。2 本目から『·2』)。short = 入りきらない時の選んでいないサイドチャットタブ。ahead = 元の会話が進んだ数 (sideAhead)。wait = Hand off Main で送った文が元の会話に読まれるのを待っている (読まれたら server が閉じる)
 const sideTs = (b) => b.replyTs ?? b.made;
 // サイドチャットを開いた (made) 後に増えた、元の会話の確定した返事の数。サイドチャットは開いた時の元の会話を写して始まるので、聞いている返事の時刻でなく made から数える。仮の行 (asking-) は sid が無いので入らない。
 // ponytail: 数えるのは /history にある分だけ。hook が残す全部の会話で合わせて 200 件 (hooks/stop-to-fragment.py の KEEP) より前の返事は数から抜ける
@@ -225,7 +225,8 @@ for (const [k, v] of [...sidePins]) if (!/^[^:]+:\d+@.+$/.test(k) || !Array.isAr
 const pinsKey = (b) => `${sideData.parent}:${b.n}@${b.made}`;
 const sideCur = () => sideData?.branches.find((b) => b.n === sideTab);
 let sideShown = null; // サイド入力欄に今出している書きかけの "<親>:<番号>"
-const askingPins = new Set(); // サイドボタンの POST の返事を待っている行メモ ("<行>\0<行メモ>")。待つ間は押せない (二重押しで同じ文を 2 回送らない)
+const askingPins = new Set(); // サイドボタンを押した行メモ ("<行>\0<行メモ>")。POST の返事・sideLoad・行メモを消す (drop) が済むまで押せない (server は押すたびに新しく開くので、二重押しで 2 本開かない・同じ文を 2 回送らないための止め)
+let sideOpening = false; // ＋ の POST と sideLoad を待っている。待つ間はどの返事の ＋ も押せない (二重押しで 2 本開かない)
 let sideSending = false; // サイド入力欄の送信の返事を待っている (待つ間は送信を押せない)
 let sideComposing = false; // サイド入力欄で変換中 (#side を動かすと変換が切れるので、その間は動かさない)
 let sideReadAt = 0; // 最後に sideLoad を始めた時刻
@@ -239,6 +240,8 @@ async function sideLoad() {
   sideFor = name;
   if (d?.parent !== sideData?.parent) { sideTab = 0; sideErr = ""; } // 別の元の会話に移った: サイドチャットタブはその会話のサイドチャットに入れ替わり、メインから
   sideData = d;
+  // 会話を移って最初に読めた時: その会話を離れた時に開いていたサイドチャットが今もあれば (同じ番号・同じ made)、開いたまま出す。焦点は動かさない (↑↓ で続けて移れる)。読めなかった時は印を残す
+  if (sideBack && d) { const m = sideBackTo.get(d.parent), b = m && d.branches.find((x) => x.n === m.n && x.made === m.made); if (b) sideTab = b.n; sideBackTo.delete(d.parent); sideBack = false; }
   if (d && seq === sideSeq && d.all.length < d.limit) sideFull = null; // 空きができた
   if (d) for (const m of [sideQuotes, sideDrafts]) for (const k of [...m.keys()]) if (k.startsWith(d.parent + ":") && !d.branches.some((b) => k === `${d.parent}:${b.n}`)) m.delete(k); // 止めた・消えたサイドチャットの引用行と書きかけは捨てる (番号を使い直しても前の物が出ない)
   if (d && seq === sideSeq) for (const k of [...sidePins.keys()]) if (k.startsWith(d.parent + ":") && !d.branches.some((b) => k === pinsKey(b))) sidePins.delete(k); // 青行メモも同じ (別の端末で閉じたサイドチャット・開き直したサイドチャット。止まった・失敗したサイドチャットは一覧に残るので × まで残す)
@@ -246,9 +249,16 @@ async function sideLoad() {
   renderSide();
 }
 // 表示中の行が替わった (render.js の show): 2 秒おきの見回りを待たずに読み直す。was = 替わる前の行
+// 元の会話ごとに、離れた時に開いていたサイドチャット (親 → { n, made })。画面を開いている間だけ覚える (再読み込みの後はメインから)。sideBack = 会話を移った後、まだ戻す所を見ていない
+const sideBackTo = new Map();
+let sideBack = false;
 let sideMoving = false; // ここから出した GET の返事を待っている。server は /side を 1 本ずつ順に返すので、↑↓ を続けて押しても同時に出すのは 1 本だけにして、返ったら最後に止まった行を読む
 async function sideMove(was) {
   if (was?.name === cur?.name) return;
+  if (was?.session !== cur?.session) { // 会話を離れる: 開いていたサイドチャットを覚え、メインを選んでいたら忘れる。branches が空 = 前の移動で空にしたまま、まだ読めていない (覚えた物を残す)
+    if (sideData?.branches.length) { const b = sideCur(); if (b) sideBackTo.set(sideData.parent, { n: b.n, made: b.made }); else sideBackTo.delete(sideData.parent); }
+    sideBack = true;
+  }
   if (sideData && was?.session !== cur?.session && cur?.sid !== sideData.parent) { sideData = { ...sideData, branches: [] }; sideTab = 0; } // 別の会話へ移った: 前の会話のサイドチャットタブを先に消す (＋ は返事が来るまで残す)
   if (sideMoving) return;
   sideMoving = true;
@@ -264,8 +274,8 @@ function placeSide() {
   parent.insertBefore(sideEl, before);
   if (active) { active.focus({ preventScroll: true }); active.setSelectionRange(start, end, direction); }
 }
-// サイドボタンを出すか: サイドチャットが出せて、表示中の返事から新しく開けるか、その返事のサイドチャットがもうある時
-const askable = () => sideOnNow && !!sideData && sideFor === curName() && (sideData.canOpen || sideData.branches.some((b) => b.reply === curName()));
+// サイドボタンを出すか: サイドチャットが出せて、表示中の返事から新しく開ける時 (押すたびに新しい 1 本。新しく開けない行では出さない)
+const askable = () => sideOnNow && !!sideData && sideFor === curName() && sideData.canOpen;
 // 待ちのサイドチャットに書き始めた (サイド入力欄の字・引用行・青行メモがある)・見ているサイドチャットの中に焦点がある: 自動で閉じるのを取りやめるよう server に知らせる。
 // 欄でなくボタンの焦点も数える: 焦点を持ったまま閉じると、続けて押した ⌘+Enter が元の会話の下書きを送る。サイドチャットタブ (#stabs) のボタンは数えない (開いて見ているだけなら閉じる)
 // Hand off Main の返事を待つ間は見ない (送った字がまだ欄に残っていて、自分で取りやめてしまう)。知らせられなければ、次の見回りでまた見る
@@ -304,11 +314,11 @@ function drawSide() {
   document.querySelectorAll(".pin .ps").forEach((b) => { b.hidden = !ask; b.disabled = askingPins.has(curName() + "\0" + b.dataset.ps); });
   const tab = on ? sideTab : 0;
   if (!on) return;
-  const pins = drafts.get(curName())?.pins.size, bs = (sideData?.branches ?? []).slice().sort((a, b) => Date.parse(sideTs(a)) - Date.parse(sideTs(b))), mineNow = bs.some((b) => b.reply === curName());
+  const pins = drafts.get(curName())?.pins.size, bs = (sideData?.branches ?? []).slice().sort((a, b) => Date.parse(sideTs(a)) - Date.parse(sideTs(b)) || a.nth - b.nth || Date.parse(a.made) - Date.parse(b.made)); // 聞いている返事の時刻 → 同じ返事の何本目か → 開いた順
   // 列 = メイン | (サイドチャットタブを横に送る箱) | ＋。入りきらない時は選んでいないサイドチャットタブを時刻だけにし、なお入らなければ箱の中を横に送る (メインと ＋ は両端に残す)
   const tabs = (short) => `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button><span class="sl">`
-    + bs.map((b) => { const ahead = sideAhead(b); return `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}${b.hand ? " hand" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${headText(b.replyHead)}」` : "")}${b.why ? esc(" " + b.why) : ""}${ahead ? ` 元の会話はこの後 ${ahead} 返事進んでいる` : ""}${b.hand ? " 元の会話に読まれたら閉じる" : ""}">${esc(short && b.n !== tab ? SIDE_LABEL.short(sideTs(b)) : SIDE_LABEL.side(sideTs(b)))}${ahead ? `<span class="ah">${SIDE_LABEL.ahead(ahead)}</span>` : ""}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : b.hand ? `<span class="st">${SIDE_LABEL.wait}</span>` : ""}${sidePins.get(pinsKey(b))?.length ? `<small class="bn" title="青い札 (このサイドへ送る)">${sidePins.get(pinsKey(b)).length}</small>` : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`; }).join("")
-    + "</span>" + (sideData?.herdr || sideData?.rex ? `<button class="add" title="表示中の返事のサイドを開く (あればそこへ移る)"${sideData.canOpen || mineNow ? "" : " disabled"}>＋</button>` : "");
+    + bs.map((b) => { const ahead = sideAhead(b); return `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}${b.hand ? " hand" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${headText(b.replyHead)}」` : "")}${b.why ? esc(" " + b.why) : ""}${ahead ? ` 元の会話はこの後 ${ahead} 返事進んでいる` : ""}${b.hand ? " 元の会話に読まれたら閉じる" : ""}">${esc(short && b.n !== tab ? SIDE_LABEL.short(sideTs(b), b.nth) : SIDE_LABEL.side(sideTs(b), b.nth))}${ahead ? `<span class="ah">${SIDE_LABEL.ahead(ahead)}</span>` : ""}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : b.hand ? `<span class="st">${SIDE_LABEL.wait}</span>` : ""}${sidePins.get(pinsKey(b))?.length ? `<small class="bn" title="青い札 (このサイドへ送る)">${sidePins.get(pinsKey(b)).length}</small>` : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`; }).join("")
+    + "</span>" + (sideData?.herdr || sideData?.rex ? `<button class="add" title="表示中の返事のサイドを開く (押すたびに新しく開く)"${sideData.canOpen && !sideOpening ? "" : " disabled"}>＋</button>` : "");
   const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中のサイドチャットタブを消さない)
   const whole = tabs(false), fitKey = whole + stabs.clientWidth;
   if (sideFit.key !== fitKey) { set(stabs, whole); const sl = stabs.querySelector(".sl"); sideFit = { key: fitKey, short: !!sl && sl.scrollWidth > sl.clientWidth }; }
@@ -317,7 +327,7 @@ function drawSide() {
   if (c && (c.offsetLeft < sl.scrollLeft || c.offsetLeft + c.offsetWidth > sl.scrollLeft + sl.clientWidth)) sl.scrollLeft = c.offsetLeft - (sl.clientWidth - c.offsetWidth) / 2; // 選んだサイドチャットタブを見える所へ
   const why = sideHeld?.at === snote ? sideHeld.say : sideErr || sideFull?.say;
   snote.hidden = !why;
-  set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${sideFull ? '<button data-off title="この注意書きを閉じる">閉じる</button><br>' + (sideData?.all ?? []).map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.ts))}<button data-p="${esc(x.parent)}" data-n="${x.n}" title="この枝を止める">×</button></span>`).join("<br>") : ""}`);
+  set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${sideFull ? '<button data-off title="この注意書きを閉じる">閉じる</button><br>' + (sideData?.all ?? []).map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.ts, x.nth))}<button data-p="${esc(x.parent)}" data-n="${x.n}" title="この枝を止める">×</button></span>`).join("<br>") : ""}`);
   const b = bs.find((x) => x.n === tab);
   spanel.hidden = !b;
   if (!b) return;
@@ -326,7 +336,7 @@ function drawSide() {
   const sq = sideQuotes.get(key), chip = spanel.querySelector(".sq");
   chip.hidden = !sq;
   set(chip, sq ? `<span>${esc(sq.label)}</span><button title="引用を外す (送る文に付けない)">×</button>` : "");
-  set(spanel.querySelector(".sh"), `<b>${esc(SIDE_LABEL.side(sideTs(b)))}</b><span>${esc(hhmm(new Date(sideTs(b))))} の返事について</span>`);
+  set(spanel.querySelector(".sh"), `<b>${esc(SIDE_LABEL.side(sideTs(b), b.nth))}</b><span>${esc(hhmm(new Date(sideTs(b))))} の返事について</span>`);
   const said = b.msgs.map((m) => (m.prompt ?? "").trim()).filter(Boolean), q = b.queue ?? [];
   const pend = (sidePending.get(key) ?? []).filter((t) => !said.some((p) => t.trim().startsWith(p))); // 記録の依頼文は hook が頭から切り詰める
   sidePending.set(key, pend);
@@ -445,12 +455,15 @@ stabs.addEventListener("click", async (ev) => {
   if (add) {
     sideJustSent = SIDE_TOUCHED;
     const name = curName();
+    if (sideOpening) return;
     if (sideFull?.name === name && !sideData?.rex) return sideFullOff(); // もう一度 ＋: 上限の注意書きを閉じる。Rex の会話は、今までどおり開くのを試す
-    add.disabled = true;
-    const r = await sidePost("/side/open", { name });
-    if (curName() === name) { if (r.ok) { sideTab = (await r.json()).n; sideErr = ""; sideFull = null; } else await sideRefused(r, name); }
-    add.disabled = false; // もう一度押せるように戻す (断られた後・もう開いているサイドチャットの返事で押した後)。列の中身が同じなら描き直されず、灰色のまま残る
-    return sideLoad();
+    sideOpening = true; renderSide(); // 開いたサイドチャットが列に出るまで ＋ を灰色に (drawSide)。server は押すたびに新しく開く
+    try {
+      const r = await sidePost("/side/open", { name });
+      if (curName() === name) { if (r.ok) { sideTab = (await r.json()).n; sideErr = ""; sideFull = null; } else await sideRefused(r, name); }
+      await sideLoad();
+    } finally { sideOpening = false; renderSide(); } // 断られた・別の返事へ移った・通信が投げた時も戻す
+    return;
   }
   const t = ev.target.closest("button[data-n]");
   if (t) { sideTab = +t.dataset.n; renderSide(); sideUsed(); if (sideTab) sideLoad(); }
@@ -621,24 +634,25 @@ async function askSide(k) {
   };
   if (say) sideJustSent = SIDE_TOUCHED; // 送らない時はサイド入力欄へ焦点が入る
   askingPins.add(ak); renderSide();
-  let r = null, j = null;
-  try { r = await sidePost("/side/ask", say ? { name, text } : { name }); if (r.ok) j = await r.json(); } catch (e) { sideErr = `送れなかった: ${e.message ?? e}`; }
-  const key = j && `${j.parent}:${j.n}`, ok = !!j && j.state !== "failed"; // failed = 受け付けたが起動できなかった: 送れていない
-  askingPins.delete(ak);
-  if (j && say) sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
-  if (curName() !== name) { if (ok && say) drop(); return; } // 遅れて返った: 別の返事へ移っていたら切り替えない。引用行は出していないので、送らなかった行メモは残す
-  if (r && !r.ok) await sideRefused(r, name); // 上限・起動の失敗: 理由を出し、行メモは残す
-  if (!j) {
-    if (!sideFull) return renderSide();
-    await sideLoad(); // 上限の一覧は今のサイドチャットで出す
-    if (sideFull?.name === curName() && !onScreen(snote)) mainEl.scrollTop = 0; // 下の行で押すと、注意書きは本文の先頭に出て見えない幅がある: 断られた時の 1 回だけ先頭へ戻す (読み直しでは動かさない)
-    return;
-  }
-  sideErr = ""; sideFull = null; sideTab = j.n;
-  if (!say) sideQuotes.set(key, { text: text.split("\n").slice(0, 2).join("\n"), label: `${cur?.ts ? hhmm(new Date(cur.ts)) + " の返事の " : ""}${p.anchor} 「${cut(p.full ?? p.quote, 20)}」` }); // 別の行のサイドボタンは引用行を入れ替える。サイド入力欄に書きかけた字は残す
-  await sideLoad();
-  if (ok) drop();
-  if (!say && sideTab === j.n && !spanel.hidden) { sta.focus(); sta.setSelectionRange(sta.value.length, sta.value.length); }
+  try {
+    let r = null, j = null;
+    try { r = await sidePost("/side/ask", say ? { name, text } : { name }); if (r.ok) j = await r.json(); } catch (e) { sideErr = `送れなかった: ${e.message ?? e}`; }
+    const key = j && `${j.parent}:${j.n}`, ok = !!j && j.state !== "failed"; // failed = 受け付けたが起動できなかった: 送れていない
+    if (j && say) sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
+    if (curName() !== name) { if (ok && say) drop(); return; } // 遅れて返った: 別の返事へ移っていたら切り替えない。引用行は出していないので、送らなかった行メモは残す
+    if (r && !r.ok) await sideRefused(r, name); // 上限・起動の失敗: 理由を出し、行メモは残す
+    if (!j) {
+      if (!sideFull) return renderSide();
+      await sideLoad(); // 上限の一覧は今のサイドチャットで出す
+      if (sideFull?.name === curName() && !onScreen(snote)) mainEl.scrollTop = 0; // 下の行で押すと、注意書きは本文の先頭に出て見えない幅がある: 断られた時の 1 回だけ先頭へ戻す (読み直しでは動かさない)
+      return;
+    }
+    sideErr = ""; sideFull = null; sideTab = j.n;
+    if (!say) sideQuotes.set(key, { text: text.split("\n").slice(0, 2).join("\n"), label: `${cur?.ts ? hhmm(new Date(cur.ts)) + " の返事の " : ""}${p.anchor} 「${cut(p.full ?? p.quote, 20)}」` }); // 別の行のサイドボタンは引用行を入れ替える。サイド入力欄に書きかけた字は残す
+    await sideLoad();
+    if (ok) drop();
+    if (!say && sideTab === j.n && !spanel.hidden) { sta.focus(); sta.setSelectionRange(sta.value.length, sta.value.length); }
+  } finally { askingPins.delete(ak); renderSide(); } // 行メモを消すまで止める (sideLoad の間に ⇧⌘Enter でもう一度押せない)
 }
 spanel.querySelector(".si button").addEventListener("click", () => sideSend(true));
 spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button")) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });

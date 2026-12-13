@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # サイドチャット (元の会話の返事 1 つについて聞く会話) の server 側: GET /side・POST /side/open・/side/ask・/side/send・/side/close。
-# 偽の herdr (状態を JSON に持つ) で、上限・番号・同じ返事の ＋ / サイドボタンは同じサイドチャット・起動を待って送る・(親, 番号) の突き合わせ・Origin・止まったサイドチャットの × で pane に触らない・起動し直した後の照らし合わせ・
+# 偽の herdr (状態を JSON に持つ) で、上限・番号・同じ返事の ＋ / サイドボタンも押すたびに新しいサイドチャット (·2 の nth)・起動を待って送る・(親, 番号) の突き合わせ・Origin・止まったサイドチャットの × で pane に触らない・起動し直した後の照らし合わせ・
 # サイドチャットの行が一覧 (/history の元の会話・ワーカー)・/sessions に出ず、許可ボタンの行には出ることを見る。RMV_SERVER で旧実装に当てる negative control 用
 # side-tabs.test.sh から server の口だけを分けた (毎回の CI で回す小さい束。画面の試験は side-tabs.test.sh)
 set -u
@@ -51,7 +51,7 @@ elif k == "pane get":
     else: print('{"error":{"code":"pane_not_found"}}'); sys.exit(1)
 elif k == "tab create":
     ws = a[a.index("--workspace") + 1]; n = s["next"]; s["next"] += 1
-    P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None, "term": f"term{n}"}
+    P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None, "term": f"term{n}", **({"status": "working"} if os.path.exists(hs + ".busy") else {})}  # .busy = 作る tab の Claude は作業中
     out = {"result": {"tab": {"tab_id": f"{ws}:t{n}"}, "root_pane": {"pane_id": f"{ws}:p{n}", "terminal_id": f"term{n}"}}}
 elif k == "pane run":
     if "FAIL" in a[3]: print("run failed", file=sys.stderr); sys.exit(1)
@@ -122,7 +122,7 @@ post() { curl -s -o "$TMP/body" -w '%{http_code}' -X POST -H "origin: $BASE" -H 
 side() { curl -s "$BASE/side?name=$1" | python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$2"; }
 start
 
-check "GET /side: herdr が動いている・新しく開ける・上限 5・枝 0" "$(side $MAIN '(d["herdr"], d["canOpen"], d["limit"], len(d["branches"]), d["parent"])')" "(True, True, 5, 0, '$P')"
+check "GET /side: herdr が動いている・新しく開ける・上限 15・枝 0" "$(side $MAIN '(d["herdr"], d["canOpen"], d["limit"], len(d["branches"]), d["parent"])')" "(True, True, 15, 0, '$P')"
 check "POST /side/open: Origin が違えば 403" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'origin: http://evil' --data "{\"name\":\"$MAIN\"}" "$BASE/side/open")" 403
 check "POST /side/open: 1 本目" "$(post /side/open "{\"name\":\"$MAIN\"}")" 200
 check "open: 番号 1・起動中" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["n"], d["state"])' "$TMP/body")" "1 starting"
@@ -149,26 +149,26 @@ check "send: 枝の pane に打つ" "$(grep -c 'pane send-text wS:p2 枝への�
 check "POST /side/send: 無い番号は 409" "$(post /side/send "{\"parent\":\"$P\",\"n\":9,\"text\":\"x\"}")" 409
 check "POST /side/send: 別の親の番号では送らない" "$(post /side/send "{\"parent\":\"$Q\",\"n\":1,\"text\":\"x\"}")" 409
 check "POST /side/send: Origin が違えば 403" "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'origin: http://evil' --data "{\"parent\":\"$P\",\"n\":1,\"text\":\"x\"}" "$BASE/side/send")" 403
-# 2 本目は起動中 (HOLD: Claude が立ち上がらない) にして、二重の ＋ を断る
+# 2 本目は起動中 (HOLD: Claude が立ち上がらない) にして、同じ返事の ＋ でも新しく開く (例 3)
 echo '{"sideCommand":"fakeclaude HOLD {session}"}' > "$STATE/config.json"
 kill $SPID; wait $SPID 2>/dev/null; start
 check "起動し直した後も 1 本目は live" "$(side $MAIN '[b["state"] for b in d["branches"]]')" "['live']"
-check "POST /side/open: 同じ返事の ＋ は今の枝 (番号 1、増えない)" "$(post /side/open "{\"name\":\"$MAIN\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body") $(grep -c -- '--label rmv-side-' "$HLOG")" "200 1 1"
 check "POST /side/open: 次の返事からは 2 本目 (番号 2)" "$(post /side/open "{\"name\":\"$MAIN2\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body")" "200 2"
 check "open: 2 本目の herdr の tab 名は rmv-side-2" "$(grep -c -- '--label rmv-side-2 --no-focus' "$HLOG")" 1
-check "POST /side/open: 起動中でも同じ返事の ＋ は同じ枝 (断らない)" "$(post /side/open "{\"name\":\"$MAIN2\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body") $(grep -c -- '--label rmv-side-' "$HLOG")" "200 2 2"
+check "POST /side/open: 例 3: 起動中のサイドチャットがある同じ返事の ＋ も、新しい空の 1 本 (番号 3・nth 2)" "$(post /side/open "{\"name\":\"$MAIN2\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body") $(grep -c -- '--label rmv-side-' "$HLOG") $(side $MAIN '[(b["n"], b["nth"]) for b in d["branches"]]')" "200 3 3 [(1, 1), (2, 1), (3, 2)]"
 check "POST /side/send: 起動中 (Claude がまだ) は打たずに queue に積む" "$(post /side/send "{\"parent\":\"$P\",\"n\":2,\"text\":\"x\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["queued"])' "$TMP/body") $(grep -c 'send-text wS:p3' "$HLOG")" "200 True 0"
 check "POST /side/close: 起動中の枝も止める" "$(post /side/close "{\"parent\":\"$P\",\"n\":2}")" 200
 check "close: tab を閉じる" "$(grep -c 'tab close wS:t3' "$HLOG")" 1
+post /side/close "{\"parent\":\"$P\",\"n\":3}" > /dev/null
 echo '{"sideCommand":"fakeclaude FAIL {session}"}' > "$STATE/config.json"
 kill $SPID; wait $SPID 2>/dev/null; start
 check "POST /side/open: 起動に失敗したら failed と理由" "$(post /side/open "{\"name\":\"$MAIN2\"}"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["state"], "run failed" in d["why"])' "$TMP/body")" "200 2 failed True"
-check "失敗した tab は閉じる" "$(grep -c 'tab close wS:t4' "$HLOG")" 1
+check "失敗した tab は閉じる" "$(grep -c 'tab close wS:t5' "$HLOG")" 1
 echo '{}' > "$STATE/config.json"
 kill $SPID; wait $SPID 2>/dev/null; start
 check "POST /side/open: 別の会話から 1 本 (合わせて 3 本)" "$(post /side/open '{"name":"20261129-100001-other.md"}')" 200
 check "GET /side: all に全部の会話の枝 3 本" "$(side $MAIN 'len(d["all"])')" 3
-check "既定の sideCommand は claude --resume <親> --fork-session" "$(grep -c "pane run wT:p5 claude --resume $Q --fork-session" "$HLOG")" 1
+check "既定の sideCommand は claude --resume <親> --fork-session" "$(grep -c "pane run wT:p6 claude --resume $Q --fork-session" "$HLOG")" 1
 N0="$(wc -l < "$HLOG")"
 check "POST /side/close: failed の枝は記録だけ消す" "$(post /side/close "{\"parent\":\"$P\",\"n\":2}")" 200
 check "close: failed の × は herdr に触らない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'tab close|send-text')" 0
@@ -184,7 +184,7 @@ check "/history: × の後も枝の返事は一覧に出ない (/clear の後の
 # 許可待ちの枝の × : /exit も Enter も打たずに tab を閉じる (Enter が許可のダイアログの『はい』を押さないように)
 check "POST /side/open: 本筋からもう 1 本" "$(post /side/open "{\"name\":\"$MAIN\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body")" "200 1"
 side $MAIN 'd["branches"][0]["state"]' > /dev/null
-hsedit 's["panes"]["wS:p6"]["status"]="blocked"' 
+hsedit 's["panes"]["wS:p7"]["status"]="blocked"' 
 N0="$(wc -l < "$HLOG")"
 # × の途中で tab を閉じられなかった: 502 で stopping のまま残り、閉じられるようになった後の GET /side で片付く
 touch "$HS.closefail"
@@ -192,10 +192,10 @@ check "POST /side/close: tab を閉じられない時は 502" "$(post /side/clos
 check "GET /side: 閉じられない間は stopping のまま残る" "$(side $MAIN '[b["state"] for b in d["branches"]]')" "['stopping']"
 rm "$HS.closefail"
 check "GET /side: 次の照らし合わせで片付く" "$(side $MAIN 'len(d["branches"])')" 0
-check "close: 許可待ちには /exit も Enter も打たず tab を閉じる (3 回目で閉じた)" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'send-text|send-keys') $(tail -n +$((N0 + 1)) "$HLOG" | grep -c 'tab close wS:t6')" "0 3"
+check "close: 許可待ちには /exit も Enter も打たず tab を閉じる (3 回目で閉じた)" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c -E 'send-text|send-keys') $(tail -n +$((N0 + 1)) "$HLOG" | grep -c 'tab close wS:t7')" "0 3"
 # live の枝の × : /exit を打ってから tab を閉じる
 check "POST /side/close: live の枝" "$(post /side/close '{"parent":"'"$Q"'","n":1}')" 200
-check "close: /exit を打ち tab を閉じる" "$(grep -c 'pane send-text wT:p5 /exit' "$HLOG") $(grep -c 'tab close wT:t5' "$HLOG")" "1 1"
+check "close: /exit を打ち tab を閉じる" "$(grep -c 'pane send-text wT:p6 /exit' "$HLOG") $(grep -c 'tab close wT:t6' "$HLOG")" "1 1"
 check "GET /side: 全部消えた" "$(side $MAIN 'len(d["all"])')" 0
 # herdr を起こし直して番号が使い回された: 枝の記録と同じ pane・tab 番号に別の端末 (user が新しく開いた会話)。枝として扱わない
 U=99999999-9999-4999-8999-999999999999
@@ -255,7 +255,7 @@ check "POST /side/close: 落ちる前に作った枝" "$(post /side/close "{\"pa
 check "close: 落ちる前に作った tab を閉じる" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c "tab close $BT")" 1
 # 本筋でない行 (枝の行) を親にして ＋ はできない
 check "POST /side/open: 枝の行からは開かない" "$(post /side/open '{"name":"20261129-100100-side.md"}')" 409
-# ---- 💬 (POST /side/ask): 起動を待って送る・同じ返事は同じ枝・次の返事は新しい枝・上限 5 ----
+# ---- 💬 (POST /side/ask): 起動を待って送る・同じ返事も押すたびに新しい枝・上限 15 ----
 echo '{"sideCommand":"fakeclaude HOLD --resume {session} --fork-session"}' > "$STATE/config.json"
 kill $SPID; wait $SPID 2>/dev/null; start
 paneof() { python3 -c 'import json,sys; print([b["pane"] for b in json.load(open(sys.argv[1]))[sys.argv[2]] if b["n"] == int(sys.argv[3])][0])' "$STATE/side.json" "$P" "$1"; }
@@ -275,33 +275,34 @@ check "ask: 行の全文とひとことがそのまま届く" "$(python3 -c 'imp
 side $MAIN 'd' > /dev/null & R1=$!; side $MAIN 'd' > /dev/null & R2=$!; wait $R1 $R2
 check "ask: 2 つの画面が同時に読み直しても 1 回のまま・queue は空" "$(grep -c "send-text $AP 【サイドで聞く】" "$HLOG") $(side $MAIN '[len(b["queue"]) for b in d["branches"]]')" "1 [0]"
 # Enter だけ落ちた文を『もう一度送る』: 欄に残った本文に Enter だけ送り、本文は 1 回だけ届く
-setpane "$AP" working; post /side/ask "{\"name\":\"$MAIN\",\"text\":\"Enter 落ちの問い\"}" > /dev/null
-touch "$HS.failenter"; setpane "$AP" idle
+# (同じ返事のサイドボタンは新しいサイドチャットを開く。起動を待つ間に溜めた文を、立ち上がった時に打つ)
+post /side/ask "{\"name\":\"$MAIN\",\"text\":\"Enter 落ちの問い\"}" > /dev/null; EP="$(paneof 2)"
+touch "$HS.failenter"; setpane "$EP" idle
 for _ in $(seq 30); do [ "$(side $MAIN '[q["state"] for b in d["branches"] for q in b["queue"]]')" = "['sending']" ] && break; sleep 0.2; done
 QID="$(side $MAIN '[q["id"] for b in d["branches"] for q in b["queue"]][0]')"
-check "ask: Enter だけ落ちた文は送らず止まり、本文は欄に残る" "$(side $MAIN '[q["state"] for b in d["branches"] for q in b["queue"]]') $(python3 -c 'import json,sys; print(repr(json.load(open(sys.argv[1]))["panes"][sys.argv[2]].get("buf")))' "$HS" "$AP")" "['sending'] 'Enter 落ちの問い'"
+check "ask: Enter だけ落ちた文は送らず止まり、本文は欄に残る" "$(side $MAIN '[q["state"] for b in d["branches"] for q in b["queue"]]') $(python3 -c 'import json,sys; print(repr(json.load(open(sys.argv[1]))["panes"][sys.argv[2]].get("buf")))' "$HS" "$EP")" "['sending'] 'Enter 落ちの問い'"
 touch "$HS.read"  # 欄が読めて本文と同じ時だけ Enter だけ送る
-check "POST /side/queue: retry は 200" "$(post /side/queue "{\"parent\":\"$P\",\"n\":1,\"id\":\"$QID\",\"act\":\"retry\"}")" 200
-for _ in $(seq 30); do [ "$(side $MAIN '[len(b["queue"]) for b in d["branches"]]')" = "[0]" ] && break; sleep 0.2; done
-check "retry: 本文を打ち直さず Enter だけ送り、届いた 1 通に本文は 1 回だけ" "$(sent "$AP" 'Enter 落ちの問い') $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["panes"][sys.argv[2]].get("sent", [])[-1:])' "$HS" "$AP")" "1 ['Enter 落ちの問い']"
+check "POST /side/queue: retry は 200" "$(post /side/queue "{\"parent\":\"$P\",\"n\":2,\"id\":\"$QID\",\"act\":\"retry\"}")" 200
+for _ in $(seq 30); do [ "$(side $MAIN '[len(b["queue"]) for b in d["branches"]]')" = "[0, 0]" ] && break; sleep 0.2; done
+check "retry: 本文を打ち直さず Enter だけ送り、届いた 1 通に本文は 1 回だけ" "$(sent "$EP" 'Enter 落ちの問い') $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["panes"][sys.argv[2]].get("sent", [])[-1:])' "$HS" "$EP")" "1 ['Enter 落ちの問い']"
 rm "$HS.read"
-check "POST /side/ask: 同じ返事の別のカードは同じ枝に続く (枝は 1 本)" "$(post /side/ask "{\"name\":\"$MAIN\",\"text\":\"2 つ目の問い\"}"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["queued"])' "$TMP/body") $(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))[sys.argv[2]]))' "$STATE/side.json" "$P") $(sent "$AP" '2 つ目の問い')" "200 1 False 1 1"
-check "POST /side/ask: 次の返事のカードは新しい枝" "$(post /side/ask "{\"name\":\"$MAIN2\",\"text\":\"次の返事への問い\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body")" "200 2"
+check "POST /side/ask: 例 1: 同じ返事の別のカードは新しい枝 (番号 3・nth 3) に積み、前の 2 本には届かない" "$(post /side/ask "{\"name\":\"$MAIN\",\"text\":\"2 つ目の問い\"}"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["queued"])' "$TMP/body") $(side $MAIN '[(b["n"], b["nth"], b["reply"]) for b in d["branches"]]' | tr -d ' ') $(sent "$AP" '2 つ目の問い') $(sent "$EP" '2 つ目の問い')" "200 3 True [(1,1,'$MAIN'),(2,2,'$MAIN'),(3,3,'$MAIN')] 0 0"
+check "POST /side/ask: 次の返事のカードは新しい枝 (nth 1)" "$(post /side/ask "{\"name\":\"$MAIN2\",\"text\":\"次の返事への問い\"}"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["n"])' "$TMP/body") $(side $MAIN '[b["nth"] for b in d["branches"] if b["n"] == 4]')" "200 4 [1]"
 T2="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ts"])' "$STATE/history/20261129-100002-main2.json")"
-check "ask: 新しい枝は聞いている返事の行と時刻を持ち、その後に起きた" "$(side $MAIN '[(b["reply"], b["replyTs"], __import__("datetime").datetime.fromisoformat(b["made"].replace("Z", "+00:00")) >= __import__("datetime").datetime.fromisoformat(b["replyTs"])) for b in d["branches"] if b["n"] == 2]')" "[('$MAIN2', '$T2', True)]"
-check "ask: 新しい枝はその返事の会話 (sid) を fork する" "$(grep -c "pane run $(paneof 2) fakeclaude HOLD --resume $P --fork-session" "$HLOG")" 1
+check "ask: 新しい枝は聞いている返事の行と時刻を持ち、その後に起きた" "$(side $MAIN '[(b["reply"], b["replyTs"], __import__("datetime").datetime.fromisoformat(b["made"].replace("Z", "+00:00")) >= __import__("datetime").datetime.fromisoformat(b["replyTs"])) for b in d["branches"] if b["n"] == 4]')" "[('$MAIN2', '$T2', True)]"
+check "ask: 新しい枝はその返事の会話 (sid) を fork する" "$(grep -c "pane run $(paneof 4) fakeclaude HOLD --resume $P --fork-session" "$HLOG")" 1
 post /side/open '{"name":"20261129-100001-other.md"}' > /dev/null
-for i in 3 4; do post /side/open "{\"name\":\"20261129-10000$i-main$i.md\"}" > /dev/null; done
-check "POST /side/ask: 5 本までは開ける" "$(side $MAIN 'len(d["all"])')" 5
-FULL='サイドが上限の5本で新しく開けなかった。下の×で1つ止めると開ける。'
-check "POST /side/ask: 6 本目は上限の案内" "$(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}') $(cat "$TMP/body")" "409 $FULL"
+for i in 3 4 4 4 4 4 4 4 4 4; do post /side/open "{\"name\":\"20261129-10000$i-main$i.md\"}" > /dev/null; done
+check "POST /side/ask: 15 本までは開ける (同じ返事から 9 本目は nth 9)" "$(side $MAIN '(len(d["all"]), max(b["nth"] for b in d["branches"]))')" "(15, 9)"
+FULL='サイドが上限の15本で新しく開けなかった。下の×で1つ止めると開ける。'
+check "POST /side/ask: 16 本目は上限の案内" "$(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}') $(cat "$TMP/body")" "409 $FULL"
 check "GET /side: 上限の一覧に聞いている返事の時刻" "$(side $MAIN 'all(x["ts"] for x in d["all"])')" True
 # 上限に数えるのは Claude が動いている (残りうる) 枝だけ。記録に sid の無い 2 本目を使い、先に枝の中で /clear した形 (止まった扱いでも Claude は動いたまま = 数える)、次に Claude が終わった形 (数えない) を見る
 C1=c1000000-0000-4000-8000-000000000001 C2=c2000000-0000-4000-8000-000000000002 CP="$(paneof 2)"
 setpane "$CP" idle; sleep 1.1; rec 20261129-100300-c1 "$C1" "$CP" "${CP/:p/:t}"; side $MAIN 'd' > /dev/null; sleep 1.1; rec 20261129-100301-c2 "$C2" "$CP" "${CP/:p/:t}"
-check "上限: 枝の中で別の会話が開かれた枝 (Claude は動いたまま) は数える" "$(side $MAIN '([b["state"] for b in d["branches"] if b["n"] == 2], len(d["all"]))') $(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}')" "(['gone'], 5) 409"
+check "上限: 枝の中で別の会話が開かれた枝 (Claude は動いたまま) は数える" "$(side $MAIN '([b["state"] for b in d["branches"] if b["n"] == 2], len(d["all"]))') $(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}')" "(['gone'], 15) 409"
 hsedit 's["panes"][a[0]]["agent"]=None' "$AP"
-check "上限: 1 本の Claude が終わると、画面が読み直す前でも 6 本目が開く。止まった枝は一覧に入れず、タブには残す" "$(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}') $(side $MAIN '(len(d["all"]), [b["state"] for b in d["branches"] if b["n"] == 1], 1 in [x["n"] for x in d["all"] if x["parent"] == d["parent"]])')" "200 (5, ['gone'], False)"
+check "上限: 1 本の Claude が終わると、画面が読み直す前でも 16 本目が開く。止まった枝は一覧に入れず、タブには残す" "$(post /side/ask '{"name":"20261129-100005-main5.md","text":"x"}') $(side $MAIN '(len(d["all"]), [b["state"] for b in d["branches"] if b["n"] == 1], 1 in [x["n"] for x in d["all"] if x["parent"] == d["parent"]])')" "200 (15, ['gone'], False)"
 
 # herdr が動いていない
 kill $SPID; wait $SPID 2>/dev/null
@@ -476,11 +477,11 @@ post /side/close "{\"parent\":\"$RP\",\"n\":1}" > /dev/null
 check "Rex 例 2: 空になった専用の session だけを消す" "$(rs '(a[0] in s["sessions"], [len(s["sessions"][x]["windows"]) for x in a[1:]])' "$S2" "$S1" "$WORK" "$USERS") $(rlog '"kill" in a') $(rlog 'a[4:6]==["kill",x[0]]' 0 "$S2")" "(False, [1, 1, 1]) 1 1"
 check "Rex 例 2: 本筋の session を指す命令は 1 つも無く、同じ名前の user の session は一覧を読むだけ" "$(rlog 'x[0] in a' 0 "$WORK") $(rlog 'x[0] in a and a[4:6]!=["window","ls"]' 0 "$USERS")" "0 0"
 
-# 例 3: herdr の分と合わせて 5 本
-for i in 0 1 2; do post /side/open "{\"name\":\"20261210-11000$i-main$i.md\"}" > /dev/null; done
+# 例 3: herdr の分と合わせて 15 本 (herdr は同じ返事から何本でも開ける)
+for i in 0 1 2 0 0 0 0 0 0 0 0 0 0; do post /side/open "{\"name\":\"20261210-11000$i-main$i.md\"}" > /dev/null; done
 for x in $R0 $R1; do post /side/open "{\"name\":\"$x\"}" > /dev/null; done
 N0=$(rlines)
-check "Rex 例 3: herdr の枝 3 本と Rex の枝 2 本がある時は、理由を返して開かない" "$(side $R2 '(len(d["all"]), d["canOpen"])') $(post /side/open "{\"name\":\"$R2\"}") $(cat "$TMP/body") $(side $R2 'len(d["all"])') $(rlog '"new" in a' "$N0")" "(5, True) 409 $FULL 5 0"
+check "Rex 例 3: herdr の枝 13 本と Rex の枝 2 本がある時は、理由を返して開かない" "$(side $R2 '(len(d["all"]), d["canOpen"])') $(post /side/open "{\"name\":\"$R2\"}") $(cat "$TMP/body") $(side $R2 'len(d["all"])') $(rlog '"new" in a' "$N0")" "(15, True) 409 $FULL 15 0"
 
 # 例 5: 固まった Rex の枝 2 本があっても、herdr の枝の × は待たない。画面の読み直し (GET /side) が枝の様子を Rex に聞いている最中に押す
 # (行の名前を付けずに読む: 付けると一覧を作る方が先に Rex を 2 秒待ち、枝の様子を聞く前に × が終わってしまう)
@@ -499,7 +500,7 @@ rsedit 's.pop("hang"); s["down"]=1'
 check "Rex 例 4: 止まっている時も ＋ は押せて (canOpen)、理由を返す" "$(side $R2 '(d["rex"], d["canOpen"])') $(post /side/open "{\"name\":\"$R2\"}") $(cat "$TMP/body")" "(True, True) 409 Rex が動いていない。Rex を開いてから ＋ を押す"
 check "Rex 例 4: 断った時に枝の記録は増えず、herdr にもタブを作らない" "$([ "$(shasum < "$STATE/side.json")" = "$J0" ] && echo 同じ) $(($(grep -c 'tab create' "$HLOG") - H0))" "同じ 0"
 rsedit 's.pop("down")'
-for n in 1 2; do post /side/close "{\"parent\":\"$RP\",\"n\":$n}" > /dev/null; post /side/close "{\"parent\":\"$P\",\"n\":$n}" > /dev/null; done
+for n in 1 2; do post /side/close "{\"parent\":\"$RP\",\"n\":$n}" > /dev/null; done; for n in $(seq 13); do post /side/close "{\"parent\":\"$P\",\"n\":$n}" > /dev/null; done
 
 # 一覧: 枝の block から来た依頼・返事は、会話 ID を覚える前・/clear の後・× の後も、本筋の一覧・/sessions・/ext に出ない。許可待ちは行に出る
 rsedit 's["boot"]="none"'
@@ -527,7 +528,7 @@ dialog() { # <見出し> <起こした時の status> <欄の代わりに見せ�
   rsedit 's["boot"]=a[0]' "$2"; local n0 b; n0=$(rlines)
   post /side/open "{\"name\":\"$R0\"}" > /dev/null; b="$(rbr 1 'b["rex"]["block"]')"
   [ -z "$3" ] || rsedit 's["blocks"][a[0]]["screen"]=a[1]' "$b" "$3"
-  local c1 c2; c1="$(post /side/ask "{\"name\":\"$R0\",\"text\":\"1 通目\"}")"
+  local c1 c2; c1="$(post /side/send "{\"parent\":\"$RP\",\"n\":1,\"text\":\"1 通目\"}")"
   side $R0 'd' > /dev/null; side $R0 'd' > /dev/null
   c2="$(post /side/send "{\"parent\":\"$RP\",\"n\":1,\"text\":\"2 通目\"}")"; side $R0 'd' > /dev/null
   local q; q="$(side $R0 '[x["text"] for x in d["branches"][0]["queue"]]')"
@@ -543,7 +544,7 @@ dialog "入力待ちの記録でも欄が読めない: /resume の一覧など" 
 check "Rex: 最後の枝を閉じた後に、専用の session は残らない" "$(rs '[x["label"] for x in s["sessions"].values()]')" "['work', 'rmv-side', 'rmv-side']"
 
 # Hand off Main: 元の会話に読まれたのを確かめてから、そのサイドチャットを自動で閉じる (R-203)。
-# 元の会話は 1 場面に 1 つ (hopen <番号>)。読まれた行は偽の記録 ($TMP/projects) に足す。画面は開かない = GET /side を 1 回も呼ばず、side.json だけを見る。サイドチャットは同時に 5 本までに収める
+# 元の会話は 1 場面に 1 つ (hopen <番号>)。読まれた行は偽の記録 ($TMP/projects) に足す。画面は開かない = GET /side を 1 回も呼ばず、side.json だけを見る。サイドチャットは同時に 15 本までに収める
 mkdir -p "$TMP/projects/-tmp-proj" "$TMP/projects/-tmp-other"
 hsid() { printf 'd1000000-0000-4000-8000-%012d' "$1"; }
 hj() { python3 -c 'import json,sys; bs=json.load(open(sys.argv[1])).get(sys.argv[2], []); b=bs[0] if bs else None; print(eval(sys.argv[3]))' "$STATE/side.json" "$(hsid "$1")" "$2" 2>&1 | tail -n 1; } # side.json の <番号> の会話の <式> (bs = サイドチャットの並び、b = 1 本目)
@@ -560,11 +561,11 @@ else: r.update(type="queue-operation", operation=kind, content=text)
 open(f, "a").write(json.dumps(r, ensure_ascii=False) + "\n")
 PY
 }
-hopen() { # <番号>: 元の会話を 1 つ作り、その返事からサイドチャットを開く
+hopen() { # <番号> [文]: 元の会話を 1 つ作り、その返事からサイドチャットを開く (文があればサイドボタンと同じ /side/ask で、起動を待って送る文にする)
   hsedit 's["panes"][a[0]]={"tab":a[1],"ws":"wH","agent":"claude","term":"th"+a[0]}' "wH:p10$1" "wH:t10$1"
   rec "20261211-10000$1-h$1" "$(hsid "$1")" "wH:p10$1" "wH:t10$1"
   row "$1" user "前の依頼"
-  post /side/open "{\"name\":\"20261211-10000$1-h$1.md\"}" > /dev/null
+  if [ -n "${2:-}" ]; then post /side/ask "{\"name\":\"20261211-10000$1-h$1.md\",\"text\":\"$2\"}"; else post /side/open "{\"name\":\"20261211-10000$1-h$1.md\"}"; fi > /dev/null
 }
 handoff() { # <行> <元の会話の sid> <文>: Hand off Main (画面と同じ体)
   post /send "$(python3 -c 'import json,sys; b=json.load(open(sys.argv[1]))[sys.argv[3]][0]; print(json.dumps({"name": sys.argv[2], "text": sys.argv[4], "focus": False, "side": {"parent": sys.argv[3], "n": b["n"], "made": b["made"]}}))' "$STATE/side.json" "$@")"
@@ -584,7 +585,7 @@ check "Hand off Main: 送った後は待ちになって残り、文は元の会�
 for k in enqueue remove popAll; do row 2 $k "$T1"; done
 row 2 user "$T1" -3600
 row 2 user "$T1" 0 -tmp-other "$(hsid 92)"
-check "例 4: 待ちの間に『送信』・サイドボタンで新しい文を送れる" "$(post /side/send "{\"parent\":\"$(hsid 3)\",\"n\":1,\"text\":\"追加の問い\"}") $(post /side/ask "{\"name\":\"20261211-100004-h4.md\",\"text\":\"追加の問い\"}")" "200 200"
+check "例 4: 待ちの間に『送信』で新しい文を送れる" "$(post /side/send "{\"parent\":\"$(hsid 3)\",\"n\":1,\"text\":\"追加の問い\"}") $(post /side/send "{\"parent\":\"$(hsid 4)\",\"n\":1,\"text\":\"追加の問い\"}")" "200 200"
 for i in 3 4; do until_ 50 "hj $i 'len(b.get(\"queue\") or [])'" 0; done # 列の文を打つ Enter が、次の .failenter を先に使わないように。1 を閉じる /exit も同じなので、1 の行はこの後に足す
 touch "$HS.failenter"
 check "例 4: 取りやめた後の Hand off Main が送れなければ、その文の控えだけが消える" "$(hand 4 "$T2") $(hj 4 '(len(b["hand"]["want"]), "off" in b["hand"])')" "502 (1, True)"
@@ -595,7 +596,7 @@ check "例 2: 待ちの間に × で閉じられる" "$(post /side/close "{\"par
 sleep 5
 check "例 2: 待ちの行・消えた行・取り消しの行・時刻が古い同じ文・別の会話の同じ文・控えより前の同じ文では閉じない" "$(left 2) $(hj 2 'b["state"] != "stopping"')" "1 True"
 check "例 4: 『送信』の後は、前の文が読まれても残る" "$(left 3)" 1
-check "例 4: サイドボタンの後に Hand off Main が送れなかった時も、前の文が読まれても残る" "$(left 4)" 1
+check "例 4: 『送信』の後に Hand off Main が送れなかった時も、前の文が読まれても残る" "$(left 4)" 1
 check "例 4: もう一度 Hand off Main すると、また待ちになる" "$(hand 3 "$T2") $(left 3)" "200 1"
 row 3 user "$T2"; row 2 queued "<pasted_content id=\"a1\">$T1</pasted_content id=\"a1\">"
 check "例 2: 作業の途中で読まれた行 (貼り付けのタグ付き) で閉じる" "$(gone 2)" 0
@@ -621,7 +622,7 @@ check "閉じる道なし: 入力欄に文が残った時・元の会話の端�
 hclose 6 8 9
 
 # 送る文が queue に残る間は閉じない。1 = queue が空になったら閉じる / 3 = その間に 2 回目を送る / 4 = 届いたか分からない文の『もう一度送る』
-for i in 1 3 4; do hopen $i; status $i working; post /side/ask "{\"name\":\"20261211-10000$i-h$i.md\",\"text\":\"先に聞いた文\"}" > /dev/null; done
+touch "$HS.busy"; for i in 1 3 4; do hopen $i "先に聞いた文"; done; rm "$HS.busy"
 touch "$HS.failenter"; status 4 idle
 until_ 30 "hj 4 'b[\"queue\"][0].get(\"why\", \"\")[:9]'" 届いたか分からない
 for i in 1 3 4; do hand $i "$T1" > /dev/null; done
@@ -649,8 +650,8 @@ hclose 4
 ssid() { printf 'c1000000-0000-4000-8000-%012d' "$1"; }
 srec() { rec "side$1" "$(ssid "$1")" "$(hj "$1" 'b["pane"]')" "$(hj "$1" 'b["tab"]')" prompt; } # サイドチャットの hook が依頼の控えを置いた
 srow() { row "$1" "$2" "$3" 0 -tmp-proj "$(ssid "$1")"; } # サイドチャット自身の記録に 1 行足す
-for i in 1 3 4; do hopen $i; done
-srec 4; srow 4 user "依頼 side4"; status 4 working; post /side/ask '{"name":"20261211-100004-h4.md","text":"先に聞いた文"}' > /dev/null; srow 4 enqueue "端末で先に打った文"
+hopen 1; hopen 3; touch "$HS.busy"; hopen 4 "先に聞いた文"; rm "$HS.busy"
+srec 4; srow 4 user "依頼 side4"; srow 4 enqueue "端末で先に打った文"
 for i in 1 3 4; do hand $i "$T1" > /dev/null; done
 status 1 working; srec 1; SP3="$(hj 3 'b["pane"]')"; hsedit 's["panes"][a[0]]["buf"]="端末の書きかけ"' "$SP3"
 srow 4 user "端末で先に打った文"; srow 4 user "<task-notification>終わった</task-notification>"; status 4 idle; until_ 50 "hj 4 'len(b.get(\"queue\") or [])'" 0; srow 4 user "先に聞いた文"
@@ -820,7 +821,7 @@ check "例 5: 見張りが 10 回以上回っても、止まったサイドチ�
 check "止まったサイドチャットの × は、やりとりの写しも消す" "$([ -s "$STATE/side-kept/$(ak idle sid).json" ] && echo 有) $(post /side/close "$(abody idle)") $(ls "$STATE/side-kept" | grep -c "$(ak idle sid)")" "有 200 0"
 kill $SPID; wait $SPID 2>/dev/null
 
-# 2 回目の server (起こし直した直後): H の Claude はもう居ない。pid の記録の 1 つ (broken) が書きかけ。動いているサイドチャットは 5 本
+# 2 回目の server (起こし直した直後): H の Claude はもう居ない。pid の記録の 1 つ (broken) が書きかけ。動いているサイドチャットは 15 本 (fresh・rex・lost・stay・watch と、止まらない k1〜k10)
 anew auto2
 amk <<'EOF'
 G
@@ -831,12 +832,22 @@ rex parent="G", at="rex"
 lost parent="H", up="H", used=1
 stay parent="G", pane={"stay": 1}
 watch parent="G", used=1
+k1 parent="G", used=1
+k2 parent="G", used=1
+k3 parent="G", used=1
+k4 parent="G", used=1
+k5 parent="G", used=1
+k6 parent="G", used=1
+k7 parent="G", used=1
+k8 parent="G", used=1
+k9 parent="G", used=1
+k10 parent="G", used=1
 EOF
 aend H; printf '{"pid":' > "$AS/$(ak broken pid).json"
 mkdir -p "$STATE/side-kept"; echo '{}' > "$STATE/side-kept/e9000000-0000-4000-8000-000000000001.json"
 rec 20261212-110000-g "$(ak G sid)" "$(ak G pane)" "$(ak G tab)"
 astart
-check "例 1: 5 本動いている間は、新しいサイドチャットを開けない" "$(post /side/open '{"name":"20261212-110000-g.md"}')" 409
+check "例 1: 15 本動いている間は、新しいサイドチャットを開けない" "$(post /side/open '{"name":"20261212-110000-g.md"}')" 409
 waitlooks 5
 check "起こし直した直後: 元の会話が居なくて 6 時間を過ぎていても、見張りが 5 回回る間は止まらない" "$(states fresh rex) $(typed fresh)" "2 ('live', None) 0"
 stopped fresh rex
