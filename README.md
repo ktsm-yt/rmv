@@ -215,7 +215,7 @@ rmvはWindowsではWSL（Windowsの中で動くLinux）の中で動きます。P
          { "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/perm-state.py", "timeout": 5 }, { "type": "command", "command": "python3 ~/rmv/hooks/prompt-state.py", "timeout": 5 }] }
        ],
        "SessionStart": [
-         { "matcher": "startup", "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/session-wait.py", "timeout": 5 }] }
+         { "matcher": "startup|clear", "hooks": [{ "type": "command", "command": "python3 ~/rmv/hooks/session-wait.py", "timeout": 5 }] }
        ]
      }
    }
@@ -228,9 +228,11 @@ rmvはWindowsではWSL（Windowsの中で動くLinux）の中で動きます。P
    - `SubagentStop`: 上部「Agent」サイドバータブでの subagent 報告の表示（任意）
    - `PermissionRequest` / `PostToolUse` / `PostToolUseFailure`: 許可ボタンの表示制御
    - `UserPromptSubmit`: 自分が送った指示を返事の上に表示
-   - `SessionStart`: 起動直後の会話を「待機中」として表示
+   - `SessionStart`: 起動直後の会話 (Rex は /clear の直後も) を「待機中」として表示
 
    </details>
+
+   **要対応 (v0.41.15 から):** 前から使っている人は、`~/.claude/settings.json` の `SessionStart` の matcher を `startup` から `startup|clear` に直してください。直さない人は今のまま (Rex の画面で /clear した後は、その画面で 1 回打つまで rmv から送ると断られるだけ) です。
 3. **ブラウザで開いて使ってみる**
 
    ブラウザで `http://127.0.0.1:4310` を開きます。
