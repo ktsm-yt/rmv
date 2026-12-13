@@ -1,10 +1,10 @@
 import { CODEX_QUEUE_TIMEOUT, EXT_SID, HIST, LIVE_TTL, STATE, TEXT } from "./core.ts";
-import { appendFile, open as openFile, type FileHandle } from "node:fs/promises";
+import { appendFile, open as openFile, readdir, type FileHandle } from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, isAbsolute } from "node:path";
 import { codexDraftOnScreen } from "./screen.ts";
 import { herdrRun, type HerdrPane, readHerdrPanes } from "./place-herdr.ts";
-import type { ListRow, Peer, Row, Sending } from "./parts.ts";
+import type { HistInput, ListRow, Peer, Row, Sending } from "./parts.ts";
 const CODEX = process.env.RMV_CODEX_BIN || "codex"; // 同上。Codex の会話への赤ペンを `codex queue` で積む (launchd の PATH では /opt/homebrew/bin/codex)
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Codex の会話と pane は文字だけを送れる。会話 ID の分からない pane だけ端末へ打ち、ほかはキューに積む
 export const codexPeer = (e: { codexPane?: boolean; sid?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: "Codex", delivery: e.codexPane && !e.sid ? "terminal" : "queue" });
@@ -19,17 +19,38 @@ export function codexPaneFromName(name: string): CodexPaneRef | null {
   const pane = parts[1] + ":" + parts[2], terminal = parts[3];
   return codexPaneRef(pane, terminal) ? { pane, terminal } : null;
 }
-type CodexPane = { pane: string; terminal: string; label: string; repo: string; status: string };
+type CodexPane = { pane: string; terminal: string; label: string; repo: string; status: string; prefix: string | null };
 function codexPaneRef(pane: unknown, terminal: unknown): pane is string {
   return typeof pane === "string" && pane.length <= 64 && CODEX_PANE_ID.test(pane) && !/\s/.test(pane)
     && typeof terminal === "string" && terminal.length <= 100 && PANE_TERMINAL_ID.test(terminal) && !/\s/.test(terminal);
 }
-function codexPaneInfo(p: HerdrPane | null | undefined): CodexPane | null {
+// 題名 (~/.codex/config.toml の [tui] terminal_title に "thread-id" を入れた時) の最後の UUID 形の字 = 会話 ID の前方。thread-id は 29 字で切れて末尾に出る (docs/config.md)
+const TITLE_SID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{5,12}/g;
+const titlePrefix = (title: unknown) => (typeof title === "string" && title.match(TITLE_SID)?.at(-1)) || null;
+// 前方がちょうど 1 つの会話 (記録の session_id の種類。記録の数ではない) に当たった時だけ、その会話の UUID。0 か 2 以上は結ばない
+function boundSid(prefix: string | null, sids: Iterable<unknown>): string | null {
+  if (!prefix) return null;
+  const hit = new Set([...sids].filter((s): s is string => typeof s === "string" && EXT_SID.test(s) && s.startsWith(prefix)));
+  return hit.size === 1 ? [...hit][0] : null;
+}
+// 送る直前に記録を読み直す (一覧のキャッシュを使わない)。Codex の返事の記録 (hooks/codex-stop.py) の session_id
+async function codexRecordSids(): Promise<string[]> {
+  const names = (await readdir(HIST).catch(() => [] as string[])).filter((n) => n.endsWith(".json"));
+  const metas = await Promise.all(names.map((n) => Bun.file(`${HIST}/${n}`).json().catch(() => null)));
+  return metas.filter((m) => m?.agent_kind === "codex" && m.orca_bot == null && m.peer == null).map((m) => m.session_id);
+}
+// 専用 App Server・読み取り専用の設定が無い pane だけ、題名で会話を結ぶ (どちらかがある pane は今の動きのまま)
+const titleBinds = (name: string) => !codexPaneBackends.has(name) && !codexReplyBindings.has(name);
+async function titleThread({ pane, terminal }: CodexPaneRef): Promise<string | null> {
+  const p = await currentCodexPane(pane, terminal).catch(() => null);
+  return p ? boundSid(p.prefix, await codexRecordSids()) : null;
+}
+function codexPaneInfo(p: (HerdrPane & { terminal_title?: unknown }) | null | undefined): CodexPane | null {
   if (p?.agent !== "codex" || !codexPaneRef(p.pane_id, p.terminal_id)) return null;
   const label = typeof p.label === "string" ? p.label.trim() : "";
   const cwd = typeof p.cwd === "string" ? p.cwd : "";
   const repo = cwd.split("/").filter(Boolean).at(-1) ?? "";
-  return { pane: p.pane_id, terminal: String(p.terminal_id), label: label || p.pane_id, repo, status: typeof p.agent_status === "string" ? p.agent_status : "unknown" };
+  return { pane: p.pane_id, terminal: String(p.terminal_id), label: label || p.pane_id, repo, status: typeof p.agent_status === "string" ? p.agent_status : "unknown", prefix: titlePrefix(p.terminal_title) };
 }
 let codexPaneCache: { at: number; panes: Promise<CodexPane[] | null> } | null = null;
 export async function liveCodexPanes(): Promise<CodexPane[]> {
@@ -286,12 +307,13 @@ export const codex = {
     return codexPane && req.method === "GET" ? codexPaneHistory(name, codexPane) : null;
   },
   // 本文のある履歴には混ぜず、viewer の一覧だけに出す (/sessions・/ext/deliver の宛先にはしない)。記録の読み込みを待たずに pane を探す
-  async rows(): Promise<ListRow[]> {
+  async rows(h: Promise<HistInput>): Promise<ListRow[]> {
+    const sids = h.then(({ items }) => items.filter((e) => e.codex).map((e) => e.sid), () => []);
     return Promise.all((await liveCodexPanes()).map(async (p) => {
       const session = `codex-pane-${p.pane.replace(":", "-")}-${p.terminal}`;
       const name = session + ".md";
       const backend = codexPaneBackends.get(name);
-      const sid = backend ? await cachedCodexPaneThread(name, p.pane, backend) : null;
+      const sid = backend ? await cachedCodexPaneThread(name, p.pane, backend) : titleBinds(name) ? boundSid(p.prefix, await sids) : null;
       const reply = backend ? null : await completedCodexReply(name);
       return { name, session, codex: true, codexPane: true, replyTurn: reply?.identity ?? null, sid, repo: p.repo, head: p.label, label: p.label,
         title: p.pane, status: p.status, live: true, terminal: false, ts: null, agent: null, perm: null, asking: null };
@@ -303,10 +325,12 @@ export const codex = {
       if (opt.exact || opt.check || images.length || reset) return new Response("Codexのペインへは送信欄から1行のテキストを送ってください", { status: 400 });
       if (typeof body?.liveThread === "string") {
         const backend = codexPaneBackends.get(name);
-        if (!backend || await liveCodexThread(codexPane, backend) !== body.liveThread) return codexThreadChanged();
+        // 積む先は画面の送った値でなく、今の pane から引き直した UUID (題名の道は記録の UUID)
+        const thread = backend ? await liveCodexThread(codexPane, backend) : titleBinds(name) ? await titleThread(codexPane) : null;
+        if (!thread || thread !== body.liveThread) return codexThreadChanged();
         if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
         opt.extendCodexTimeout?.();
-        return codexQueue(name, body.liveThread, text, images, reset, backend);
+        return codexQueue(name, thread, text, images, reset, backend);
       }
       return sendCodexPane(req, codexPane, text);
     }
@@ -317,7 +341,8 @@ export const codex = {
     const backend = livePane ? codexPaneBackends.get(livePane) : undefined;
     if (livePane) {
       const target = codexPaneFromName(livePane);
-      if (!target || !backend || await liveCodexThread(target, backend) !== sid) return codexThreadChanged();
+      const thread = !target ? null : backend ? await liveCodexThread(target, backend) : titleBinds(livePane) ? await titleThread(target) : null;
+      if (!thread || thread !== sid) return codexThreadChanged();
     }
     if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
     opt.extendCodexTimeout?.();
