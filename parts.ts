@@ -97,7 +97,8 @@ export interface Place {
   group?(ref: Ref, key: string, sub: unknown, a: Answers): string | null; // メインでなく Agent 側に出す印
   held?(p: PermRec, now: number, kinds: ReadonlySet<string>): Promise<boolean | null | undefined>; // 許可待ちを今も待っているか (here.ts heldOf)。undefined = この場所の許可待ちでない
   focus?(handle: string): Promise<void>; // 送った後に Orca の端末へ戻す (Orca の端末だけ)
-  start?(cwd: string, near: unknown): Promise<string>; // まっさらな会話を起こす (herdr だけ)
+  start?(cwd: string, near: unknown): Promise<string>; // まっさらな会話を起こす (herdr と Rex)。near = 画面の送り先の会話の鍵
+  startsFor?(near: unknown): boolean; // 送り先の会話がこの場所の物か (Rex: rex_<UUID>)。placeStarter が見る
   ready?(meta: Ref, key: string, sid: string | null): Promise<boolean>; // /sessions の送れるか (Rex だけ)
   recheck?(meta: Ref): Promise<Response | null>; // /ext/deliver が送る前にキャッシュ無しで取り直す (Orca の端末だけ)
   route?(req: Request, path: string): Promise<Response> | null; // 場所が持つ口 (Orca の作業役の許可 /approve-worker)
@@ -163,7 +164,9 @@ export async function placeAsk(a: Answers, rows: AskInput["rows"], perms: AskInp
   }
 }
 export const placeFocus = (handle: string) => PLACE_PARTS.find((p) => p.focus)?.focus!(handle);
-export const placeStarter = (): Place => PLACE_PARTS.find((p) => p.start)!;
+// 新しい会話を起こす場所: 送り先 (near) がその場所の会話ならそこ (Rex)、フォルダの一覧をその場所から作ったならそこ (by。herdr も Orca も止まっていて Rex だけの時)、ほかは一覧で最初に起こせる場所 (herdr)
+export const placeStarter = (near: unknown, by: string | null): Place =>
+  PLACE_PARTS.find((p) => p.start && (p.startsFor?.(near) || p.via === by)) ?? PLACE_PARTS.find((p) => p.start)!;
 export async function placeRoute(req: Request, path: string): Promise<Response | null> {
   for (const p of PLACE_PARTS) { const r = await p.route?.(req, path); if (r) return r; }
   return null;

@@ -1,17 +1,19 @@
 // Rex (端末アプリ) の block で動く Claude Code の会話の場所の部品 (parts.ts の Place。place-herdr.ts と同じ『場所』の 1 つ)。docs/rebuild/contracts.md c-3 の 4 つの口の順に並べる:
-//   見つける: なし (行は hook の記録 rex_block・rex_server から作る。Rex の一覧は読まない)
+//   見つける: なし (行は hook の記録 rex_block・rex_server から作る)。Rex の一覧を読むのは、＋ のフォルダの一覧 (rexFolders) とサイドチャットの作りかけを探す所 (rexSideFind) だけ
 //   状態: rexAlive・rexNow
 //   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)
 //   できること: peer-claude.ts の claude をそのまま使う
+//   新しい会話 (＋): rexFolders・rexStart (サイドの節の後。rex.start)
 //   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)。サイドの口 (parts.ts の SidePort) は一番下の rex.side
 //   場所の口: 末尾のサイドの節の前の rex (打つ・画面を読む・送る前の守り・許可の 1 打・生死・/sessions の送れるか)
 // terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)。place-orca.ts も同じ理由で import しない
 import { homedir } from "node:os";
-import { relative } from "node:path";
-import { LIVE_TTL, PERM_TTL, type Perm, REX_ANSWERS, type RexRef, loadPerm, rexOf, sessionKey } from "./core.ts";
+import { readdir } from "node:fs/promises";
+import { basename, relative } from "node:path";
+import { HIST, LIVE_TTL, PERM_TTL, PROMPT, type Perm, REX_ANSWERS, type RexRef, loadPerm, rexOf, sessionKey } from "./core.ts";
 import type { PermRec } from "./events.ts";
 import type { Place, SideBranch, SidePort } from "./parts.ts";
-import { herdrSockOf } from "./place-herdr.ts"; // Rex のサイドチャットの socket も今どおり記録の herdr_socket
+import { NEW_CMD, herdrSockOf } from "./place-herdr.ts"; // Rex のサイドチャットの socket も今どおり記録の herdr_socket。新しい会話を起こすコマンドは herdr と同じ
 import { ccSessionsDir, claudeElsewhere, parentSeen, pidAlive } from "./peer-claude.ts";
 import type { Target } from "./terminal.ts";
 import { draftTextOnScreen, dropDim, squash } from "./screen.ts";
@@ -287,6 +289,69 @@ export async function rexSideStop(r: RexRef, session: string, sid: string | null
   const left = idOf(session) ? jsonOf(await rexTop(r.server, ["block", "ls", "-s", session, "--json"], "2s"))?.blocks : null;
   if (Array.isArray(left) && !left.length) await rexTop(r.server, ["kill", session], "5s");
 }
+
+// ---- 新しい会話 (＋) を Rex に起こす。parts.ts の placeStarter がここを選ぶのは、送り先が Rex の会話の時と、herdr も Orca も止まっていてフォルダの一覧を Rex から作った時 (folders.ts)
+const REX_NO_CLAUDE = "Rex で動いている Claude が無い。herdr か Orca を開くか、Rex で Claude を 1 つ起こしてから ＋ を押す";
+const REX_KEY = /^rex_[0-9a-f-]{36}$/; // core.ts sessionKey の Rex の鍵
+// Rex で前面が Claude の block の作業フォルダと、その block の session (session の並び → block の並びの順。同じフォルダは先頭の 1 つ)。null = Rex が答えない。
+// サイドチャットの session (rmv-side) は入れない (選ぶと新しい会話がサイドチャットの session に入る)。session の一覧の後に消えた・答えない session は飛ばす
+// ponytail: 既定の Rex server だけ見る (rexOf が受ける unix:// の別の server は見ない)。block ごとに process を聞く (session 3・block 8 で逐次 0.57 秒。/worktrees の一覧は folders.ts が 60 秒覚える)
+export async function rexFolders(): Promise<{ cwd: string; session: string }[] | null> {
+  const all = jsonOf(await rexTop(null, ["ls", "--json"], "2s"))?.sessions;
+  if (!Array.isArray(all)) return null;
+  const out = new Map<string, string>();
+  for (const x of all) {
+    const session = x?.label === SIDE_SESSION ? null : idOf(x?.session_id);
+    const blocks = session ? jsonOf(await rexTop(null, ["block", "ls", "-s", session, "--json"], "2s"))?.blocks : null;
+    if (!Array.isArray(blocks)) continue;
+    const fgs = await Promise.all(blocks.flatMap((b: any) => { const block = idOf(b?.block_id); return block ? [foreground({ server: null, block }, "2s")] : []; }));
+    for (const fg of fgs) if (fg && typeof fg === "object" && fg.cwd && !out.has(fg.cwd)) out.set(fg.cwd, session!);
+  }
+  return [...out].map(([cwd, session]) => ({ cwd, session }));
+}
+// folders.ts の一覧の口: 一覧を作った部品の名前 (POST /new はこの部品に起こす)・フォルダ・Claude が 0 の時に一覧を開かずに出す文。null = Rex が答えない
+export async function rexFolderList(): Promise<{ by: string; paths: string[]; empty: string } | null> {
+  const all = await rexFolders();
+  return all && { by: rex.via, paths: all.map((f) => f.cwd), empty: REX_NO_CLAUDE };
+}
+// 送り先の会話の鍵 (rex_<UUID>) の記録の block と server。待機中の記録 → 新しい返事の記録の順に探し、無ければ鍵の block と既定の server
+async function rexOfKey(near: string): Promise<RexRef> {
+  for (const [dir, only] of [[PROMPT, `${near}.json`], [HIST, null]] as const) {
+    for (const n of (await readdir(dir).catch(() => [] as string[])).filter((n) => (only ? n === only : n.endsWith(".json"))).sort().reverse()) {
+      const m = await Bun.file(`${dir}/${n}`).json().catch(() => null), r = rexOf(m);
+      if (r && sessionKey(m) === near) return r;
+    }
+  }
+  return { block: `block:${near.slice(4)}`, server: null };
+}
+// 送り先が Rex の会話なら、その block と同じ session に、無ければ rexFolders で選んだフォルダの Claude の block (先頭) と同じ session に、新しい window として起こす。
+// --focus=false: 今見ている Rex の画面は変えない。起こすコマンドは herdr と同じ NEW_CMD を zsh -c で (--interactive の理由はサイドチャットの rexSideStart と同じ)。返すのは新しい block。
+// Rex が止まっている時は REX_DOWN を投げ、herdr には落とさない (送り先が Rex の会話のまま herdr に起こすことはしない)
+async function rexStart(cwd: string, near: unknown): Promise<string> {
+  let server: string | null = null, session: string | null;
+  if (typeof near === "string" && REX_KEY.test(near)) {
+    const r = await rexOfKey(near), run = await rexTop((server = r.server), ["block", "inspect", r.block, "--json"], "2s");
+    if (rexDown(run)) throw new Error(REX_DOWN);
+    if (run!.code === 3) throw new Error("送り先の Rex の会話の画面が閉じている");
+    session = idOf(jsonOf(run)?.session_id);
+  } else {
+    const all = await rexFolders();
+    if (!all) throw new Error(REX_DOWN);
+    if (!all.length) throw new Error(REX_NO_CLAUDE);
+    session = all.find((f) => f.cwd === cwd)?.session ?? null;
+    if (!session) throw new Error("このフォルダで動いている Rex の Claude が無い。＋ を押し直す");
+  }
+  if (!session) throw new Error("送り先の Rex の会話の session が読めない");
+  const run = await rexTop(server, ["window", "new", basename(cwd) || cwd, "-s", session, "--focus=false", "-c", cwd, "--interactive", "--json", "--", "/bin/zsh", "-c", NEW_CMD], "5s");
+  if (rexDown(run)) throw new Error(REX_DOWN);
+  if (run!.code !== 0) throw new Error(`Rex で新しい会話を起こせない: ${run!.err.trim() || run!.code}`);
+  const block = idOf(jsonOf(run)?.block_ids?.[0]);
+  if (!block) throw new Error("Rex の返事が読めない (新しい window はできているかもしれない)");
+  await rexRun({ server, block }, ["block", "call", "resize", '{"columns":120,"rows":50}'], { timeout: "2s" }).catch(() => null); // サイドチャットと同じ: 裏の window は 80×24 のままで、許可の確かめ (permOnScreen) が通りにくい
+  return block;
+}
+rex.startsFor = (near) => typeof near === "string" && REX_KEY.test(near);
+rex.start = rexStart;
 
 // サイドの口 (parts.ts の SidePort)。Rex の専用の session のタブのサイドチャット (pane・tab は空で、block の ID で見分ける)
 const sideRef = (b: SideBranch) => (b.rex?.block ? { block: b.rex.block, server: b.rex.server } : null);

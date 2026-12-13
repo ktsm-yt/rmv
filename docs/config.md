@@ -26,7 +26,7 @@ rmv は起動の時に 1 回読むので、書き換えたら rmv を起動し�
 | `permNotifyLabels` | 許可待ちを外へ知らせる画面の名前の配列 (`state/perm-notify` を置いた時)。herdr は pane 名、Rex は session 名かタブ名 | なし | herdr の pane と Rex の会話の許可待ちを全部知らせる |
 | `keys` | 数字キーの割り当て (下の『キーの割り当て』と同じ形) | なし | `state/keys.json` |
 | `editorApp` | スクリプトを開くアプリ (WSL では exe のパス。例 `/mnt/c/Windows/System32/notepad.exe`) | `RMV_EDITOR_APP` | `Visual Studio Code` (WSL はメモ帳) |
-| `newCommand` | ＋ で herdr の pane に起こすコマンド | `RMV_NEW_CMD` | `claude` |
+| `newCommand` | ＋ で herdr の pane か Rex の window に起こすコマンド | `RMV_NEW_CMD` | `claude` |
 | `sideCommand` | 余白のサイドチャットタブの ＋ で、元の会話を枝分けして、herdr の裏の tab か Rex の専用の session (`rmv-side`) に起こすコマンド。`{session}` が元の会話の ID に置き換わる。Rex では最後の命令が `claude` の形で書く (`cd … ; claude …` はよい。`claude … ; 何か` のように後ろに続けると、Claude が立ち上がったと分からず 30 秒で失敗になる) | なし | `claude --resume {session} --fork-session` |
 | `ttsProvider` `ttsKeychainService` `ttsModel` `ttsVoice` `ttsStyle` `voicevoxUrl` `voicevoxSpeaker` | 読み上げの声 (下の『読み上げの声』) | `RMV_TTS_PROVIDER` `RMV_TTS_KEYCHAIN_SERVICE` `RMV_TTS_MODEL` `RMV_TTS_VOICE` `RMV_TTS_STYLE` `RMV_VOICEVOX_URL` `RMV_VOICEVOX_SPEAKER` | 下の節のとおり |
 | `peers` | 汎用の口の相手 (下の『HTTP で受ける口』) | なし | なし |
@@ -127,15 +127,18 @@ README の表にある『クリックで選べるボタン』を、ここでは�
 
 ## 新しいセッションを起動する
 
-サイドバーの ☰ の真下にある ＋ を押すと、フォルダの一覧が開きます。一覧の元は Orca の worktree 一覧で、Orca から取れない時は herdr に開いてある pane のフォルダです。
+サイドバーの ☰ の真下にある ＋ を押すと、フォルダの一覧が開きます。一覧の元は Orca の worktree 一覧で、Orca から取れない時は herdr に開いてある pane のフォルダ、herdr も止まっている時は Rex で Claude が動いている画面のフォルダです。
+Rex で Claude が 1 つも動いていない時は、一覧を開かずに『Rex で動いている Claude が無い。herdr か Orca を開くか、Rex で Claude を 1 つ起こしてから ＋ を押す』と出します。
 行を押すと、そのフォルダでまっさらな Claude Code が herdr の pane で起動します (そのフォルダの空いた shell の pane があればそこで、無ければ同じフォルダの pane を下に分割し、そのフォルダの pane が無ければ workspace を新しく作ります)。
 herdr が止まっている時や、分割・起動に失敗した時は、Orca の端末には落とさず、理由を画面に出します。
+送り先が Rex の会話の時は、herdr でなく Rex に起動します。その会話と同じ Rex の session に新しい window を足し、今見ている Rex の画面は切り替えません。Rex が終了している時は『Rex が動いていない。Rex を開いてから ＋ を押す』と出し、herdr には起動しません (herdr に起こしたい時は、herdr の会話を送り先にしてから ＋ を押します)。
+一覧が Rex のフォルダの時 (herdr も Orca も止まっている時) も Rex に起動し、選んだフォルダで Claude が動いている画面と同じ session に新しい window を足します。
 一覧は herdr の workspace の番号順に並びます (herdr で並べた順がそのまま一覧の順になります)。
 今選んでいるプロジェクトの行は色と『選択中』の印が付くだけで、先頭には移りません。
 どの workspace にも無いフォルダは後ろに置き、その中は最近返事があった順です。
 herdr が動いておらず Orca だけの時は、Orca が返す順のままです。
 
-- `RMV_NEW_CMD` (config.json の `newCommand`): herdr の pane で走らせるコマンド (既定 `claude`)
+- `RMV_NEW_CMD` (config.json の `newCommand`): herdr の pane か Rex の window で走らせるコマンド (既定 `claude`。Rex では `zsh -c` に渡す)
 
 ## スマホなど別の端末から開く
 
