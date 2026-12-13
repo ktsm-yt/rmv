@@ -104,7 +104,7 @@
 | `side-kept/<ownSid>.json` | `{msgs: [{name, ts, prompt, body}], replyHead}`。自動で止めたサイドチャットのやりとりの新しい 10 件の写し。サイドチャットタブを消した時に消し、どのサイドチャットの物でもない物は起動時に消す | server (自動で止める直前) | `/side` (止まったサイドチャットだけ。`history/` の方が新しければ使わない) | `history/` を読む | server.ts `SIDE_KEPT`・`keepTalk`・`sideGet`・`sweepKept` |
 | `orca-workers.json` | 作業役の端末 handle の配列 (増えるだけ) | server | Agent 側に回す判定 | | place-orca.ts `WORKERS`・`savedWorkers` |
 | `notice-seen.json` | `{since, seen: {uid: 鍵}}` | `/notice/seen` | 知らせの行 | | peer-orca-bot.ts `NOTICE_SEEN`・`saveSeen` |
-| `bot-replied.json` | `{<bot id>: <返事の name>}` (窓口役の Bot ごとに、rmv から返した時のその Bot の一番新しい返事) | `/send` (窓口役の Bot の返事の行へ送って ok の時) | `/history` の `owed` (送り先の一覧の紫の行の 💡) | 空として扱う (読めない時は console に 1 行) | peer-orca-bot.ts `BOT_REPLIED`・`markReplied`、`history` の中の `owed`、`send` の中の `markReplied` |
+| `bot-replied.json` | `{<bot id>: <返事の name>}` (窓口役の Bot ごとに、rmv から返した時のその Bot の一番新しい返事) | `/send` (窓口役の Bot の返事の行へ送って ok の時) | `/history` の `owed` (送り先の一覧の紫の行の 💡) | 空として扱う (読めない時は console に 1 行) | peer-orca-bot.ts `BOT_REPLIED`・`markReplied`・`owedOf` (server.ts `history` が `state` で当てる)、peer-orca-bot.ts `send` の中の `markReplied` |
 | `send.jsonl` | 送信の記録 1 行 1 件 (本文は書かない)。形は送り先で違う (端末 / `enterRetry` / Bot / 汎用 / Codex) | server | 無し (書くだけ) | | server.ts `send` の中の `send.jsonl`・`enterRetry`, peer-orca-bot.ts `botSend`, peer-generic.ts `peerSend`, peer-codex.ts `codexQueue` |
 | `perm-orphan.jsonl` | 許可待ちに載せる行が無かった記録 | server | 無し | | core.ts `PERM_ORPHAN`, server.ts `historyItems` の中の `PERM_ORPHAN` |
 | `dbg.jsonl` | `{ts, ua, v}` | `/dbg` | 無し | | server.ts `dbg` |

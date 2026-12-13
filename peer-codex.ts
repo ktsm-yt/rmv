@@ -3,8 +3,7 @@ import { appendFile, open as openFile, type FileHandle } from "node:fs/promises"
 import { constants } from "node:fs";
 import { basename, isAbsolute } from "node:path";
 import { codexDraftOnScreen } from "./screen.ts";
-import { herdrRun } from "./place-herdr.ts";
-import { type HerdrPane, readHerdrPanes } from "./place-herdr.ts";
+import { herdrRun, type HerdrPane, readHerdrPanes } from "./place-herdr.ts";
 import type { ListRow, Peer, Row, Sending } from "./parts.ts";
 const CODEX = process.env.RMV_CODEX_BIN || "codex"; // 同上。Codex の会話への赤ペンを `codex queue` で積む (launchd の PATH では /opt/homebrew/bin/codex)
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Codex の会話と pane は文字だけを送れる。会話 ID の分からない pane だけ端末へ打ち、ほかはキューに積む
