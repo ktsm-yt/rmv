@@ -207,7 +207,7 @@ const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "conte
 const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel"), sta = spanel.querySelector("textarea"), handBtn = spanel.querySelector(".sho button");
 let sideData = null, sideTab = 0, sideFor = null, sideErr = "", sideFull = null, sideFit = {}, sideOnNow = false; // sideTab 0 = メイン。sideFor = 最後に読んだ時の表示中の行。sideFull = 上限で断られた時の注意書き { name: 断られた返事の行, say: サーバーの文 } (＋ かサイドボタンを押した時だけ。サイドチャットの一覧と『閉じる』を添える)
 let sideJustSent = null, sideHeld = null; // サイドチャットを触った直後の ⌘+Enter を止める印と、出している知らせの 1 行 (sideHold)
-const sidePending = new Map(); // "<親>:<番号>" → この画面から送ったが、まだ返事の記録に出ていない文 (サイドチャットに自分の吹き出しとして出しておく。queue にある間は queue の方で出す)
+const sidePending = new Map(); // "<親>:<番号>@<made>" → この画面から送ったが、まだ返事の記録に出ていない文 [{ text, after: 積んだ時のそのサイドチャットの最後の記録の name }] (サイドチャットに自分の吹き出しとして出しておく。queue にある間は queue の方で出す)。made を付けるのは青行メモと同じ (番号は閉じると使い直す)
 // 引用行・青行メモとサイド入力欄の書きかけは sessionStorage にも持つ (同じタブで読み直すと戻る。閉じたタブ・別の端末には残らない)。書き込めない時は画面のメモリだけで動く
 class SessionMap extends Map {
   constructor(k) { let init = []; try { init = JSON.parse(sessionStorage.getItem(k)) ?? []; } catch {} super(init); this.k = k; }
@@ -327,10 +327,17 @@ function drawSide() {
   chip.hidden = !sq;
   set(chip, sq ? `<span>${esc(sq.label)}</span><button title="引用を外す (送る文に付けない)">×</button>` : "");
   set(spanel.querySelector(".sh"), `<b>${esc(SIDE_LABEL.side(sideTs(b)))}</b><span>${esc(hhmm(new Date(sideTs(b))))} の返事について</span>`);
-  const said = b.msgs.map((m) => (m.prompt ?? "").trim()).filter(Boolean), q = b.queue ?? [];
-  const pend = (sidePending.get(key) ?? []).filter((t) => !said.some((p) => t.trim().startsWith(p))); // 記録の依頼文は hook が頭から切り詰める
-  sidePending.set(key, pend);
-  const wait = pend.filter((t) => !q.some((x) => t.startsWith(x.text))); // queue に残る文は queue の方 (理由つき) で出す
+  const q = b.queue ?? [], pk = pinsKey(b), names = b.msgs.map((m) => m.name), all = sidePending.get(pk) ?? [];
+  // 記録を古い順に見て、その記録より前に積んだ文 (after が新しい 10 件に無ければ全部の記録より前) から、依頼と字が同じ文 (無ければ頭が合う最初の文) を探し、そこまで前を全部消す。記録の依頼文は hook が頭から切り詰める。
+  // 前の文も消すのは、1 本のサイドチャットへ送った文は送った順に届き、続けて送った文が 1 回の返事にまとめて答えられると記録の依頼は後の文だけになるため。残した前の文はその記録の後に積んだ事にする (控えを書き戻すので、次の描き直しで同じ記録が後ろの文に当たらないように)
+  // ponytail: 並びは画面が POST の返事を受け取った順。返事が逆の順に着く・答えの記録が画面に着く前に次を送ると外れ得る。同じ字を忙しい間に続けて送ると 1 つ残る (閉じれば消える)。直すなら server が届いた順の番号と受けた記録の name を返す
+  let pend = all;
+  b.msgs.forEach((m, i) => { const p = (m.prompt ?? "").trim(); if (!p) return;
+    const before = (t) => (t.after ? names.indexOf(t.after) : -1) < i, eq = pend.findIndex((t) => before(t) && t.text.trim() === p);
+    const k = eq >= 0 ? eq : pend.findIndex((t) => before(t) && t.text.trim().startsWith(p));
+    if (k >= 0) pend = pend.slice(k + 1).map((t) => (before(t) ? { ...t, after: m.name } : t)); });
+  sidePending.set(pk, pend);
+  const wait = pend.filter((t) => !q.some((x) => t.text.startsWith(x.text))).map((t) => t.text); // queue に残る文は queue の方 (理由つき) で出す
   const sm = spanel.querySelector(".sm"), prev = sm.dataset.h;
   // .a に返事の name (青行メモの key) と青行メモに出す時刻を書く: 字が同じで name・時刻だけ替わった時も描き直す
   set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a" data-name="${esc(m.name ?? "")}" data-at="${esc(sideAt(b, m))}">${renderLowLoad(m.body ?? "")}</div>`).join("")
@@ -467,9 +474,9 @@ snote.addEventListener("click", async (ev) => {
 spanel.addEventListener("click", async (ev) => {
   const qa = ev.target.closest("button[data-qa]");
   if (qa) {
-    const parent = sideData?.parent, n = sideTab, key = `${parent}:${n}`;
-    const t = sideData?.branches.find((b) => b.n === n)?.queue?.find((x) => x.id === qa.dataset.id)?.text;
-    if (qa.dataset.qa === "drop" && t) sidePending.set(key, (sidePending.get(key) ?? []).filter((x) => !x.startsWith(t))); // 捨てた文は待ちの吹き出しからも消す
+    const parent = sideData?.parent, n = sideTab, b = sideData?.branches.find((x) => x.n === n), pk = b && pinsKey(b);
+    const t = b?.queue?.find((x) => x.id === qa.dataset.id)?.text;
+    if (qa.dataset.qa === "drop" && t) sidePending.set(pk, (sidePending.get(pk) ?? []).filter((x) => !x.text.startsWith(t))); // 捨てた文は待ちの吹き出しからも消す
     const r = await sidePost("/side/queue", { parent, n, id: qa.dataset.id, act: qa.dataset.qa });
     spanel.querySelector(".sw").textContent = r.ok ? "" : await r.text();
     return sideLoad();
@@ -540,7 +547,8 @@ async function sideSend(button = false) {
   try {
     const r = await sidePost("/side/send", { parent, n, made, text }); // made: 別の端末で閉じて同じ番号で開き直されたサイドチャットなら server が 409 で断る (青行メモ・引用・サイド入力欄は全部残る)
     if (r.ok) {
-      sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
+      const pend = { text, after: b.msgs.at(-1)?.name ?? "" };
+      sidePending.get(bk)?.push(pend) ?? sidePending.set(bk, [pend]);
       if (sideQuotes.get(key) === sq) sideQuotes.delete(key);
       sideDropSent(bk, snap);
       if ((sideDrafts.get(key) ?? "") === typed) { sideDrafts.set(key, ""); if (sideShown === key) sta.value = ""; } // 送っている間に足した字は残す
@@ -625,7 +633,10 @@ async function askSide(k) {
   try { r = await sidePost("/side/ask", say ? { name, text } : { name }); if (r.ok) j = await r.json(); } catch (e) { sideErr = `送れなかった: ${e.message ?? e}`; }
   const key = j && `${j.parent}:${j.n}`, ok = !!j && j.state !== "failed"; // failed = 受け付けたが起動できなかった: 送れていない
   askingPins.delete(ak);
-  if (j && say) sidePending.get(key)?.push(text) ?? sidePending.set(key, [text]);
+  if (j && say) { // ponytail: made の無い返事 (入れ替える前の server) は鍵が「…@undefined」になり、記録が着くまで吹き出しが出ない。server を再起動すれば揃う
+    const pk = `${j.parent}:${j.n}@${j.made}`, pend = { text, after: sideData?.branches.find((x) => x.n === j.n && x.made === j.made)?.msgs.at(-1)?.name ?? "" };
+    sidePending.get(pk)?.push(pend) ?? sidePending.set(pk, [pend]);
+  }
   if (curName() !== name) { if (ok && say) drop(); return; } // 遅れて返った: 別の返事へ移っていたら切り替えない。引用行は出していないので、送らなかった行メモは残す
   if (r && !r.ok) await sideRefused(r, name); // 上限・起動の失敗: 理由を出し、行メモは残す
   if (!j) {
