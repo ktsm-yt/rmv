@@ -54,6 +54,25 @@ argv = sys.argv[1:]
 stdin = sys.stdin.read() if "send" in argv and "send-key" not in argv else None
 with open(d / "rex.log", "a") as f:
     f.write(json.dumps({"args": argv, "stdin": stdin}, ensure_ascii=False) + "\n")
+if (d / "rex-down").exists():
+    print("Error: no Rex server is running", file=sys.stderr); sys.exit(1)
+top = d / "top.json"  # ＋ の試験だけ: {"sessions": [{"session_id", "label", "blocks": [block…]}]}。ls・block ls・block inspect・window new に答える
+if top.exists() and "-b" not in argv:
+    ss, rest = json.loads(top.read_text())["sessions"], [a for a in argv if not a.startswith("--")]
+    if rest[:1] == ["-S"]:
+        rest = rest[2:]
+    if rest[:1] == ["ls"]: print(json.dumps({"sessions": [{"session_id": x["session_id"], "label": x["label"]} for x in ss]}))
+    elif rest[:2] == ["block", "ls"]:
+        x = next((x for x in ss if x["session_id"] == rest[rest.index("-s") + 1]), None)
+        if not x: sys.exit(3)
+        print(json.dumps({"blocks": [{"block_id": b} for b in x["blocks"]]}))
+    elif rest[:2] == ["block", "inspect"]:
+        x = next((x for x in ss if rest[2] in x["blocks"]), None)
+        if not x: print(f"Error: block {rest[2]} not found", file=sys.stderr); sys.exit(3)
+        print(json.dumps({"session_id": x["session_id"], "block": {"block_id": rest[2]}}))
+    elif rest[:2] == ["window", "new"]: print(json.dumps({"window_id": "window:01a2eeee-0000-7000-8000-00000000000e", "block_ids": ["block:01a2eeee-0000-7000-8000-00000000000e"]}))
+    else: sys.exit(1)
+    sys.exit(0)
 block = argv[argv.index("-b") + 1] if "-b" in argv else ""
 fb, fd = d / "blocks" / (block + ".json"), d / "draft" / block
 if not fb.exists():
@@ -96,6 +115,7 @@ from pathlib import Path
 d = Path(__file__).parent
 a = sys.argv[1:]
 with open(d / "orca.log", "a") as f: f.write(json.dumps(a) + "\n")
+if (d / "orca-down").exists(): sys.exit(1)
 if a[:2] == ["terminal", "list"]: print(json.dumps({"result": {"terminals": [{"handle": "term_x", "connected": True, "writable": True, "worktreePath": "/x/repo"}]}}))
 elif a[:2] == ["worktree", "list"]: print(json.dumps({"result": {"worktrees": [{"path": "/x/repo"}]}}))
 else: print("{}")
@@ -107,6 +127,7 @@ from pathlib import Path
 d = Path(__file__).parent
 a = sys.argv[1:]
 with open(d / "herdr.log", "a") as f: f.write(json.dumps(a) + "\n")
+if (d / "herdr-down").exists(): sys.exit(1)
 if a[:2] == ["status", "server"]: print(json.dumps({"running": True}))
 elif a[:2] == ["pane", "list"]: print(json.dumps({"result": {"panes": [{"pane_id": "w1:p1", "cwd": "/x/repo", "focused": True, "agent": "claude"}]}}))
 elif a[:2] == ["pane", "split"]: print(json.dumps({"result": {"pane": {"pane_id": "w1:p2"}}}))
@@ -122,8 +143,8 @@ else: print("{}")
     def rj(p):
         return json.loads(Path(p).read_text())
 
-    def claude_in(block, pid, sid, command="claude --model haiku"):
-        wj(blocks / f"{block}.json", {"foreground": {"pid": pid, "name": "2.1.336"}})
+    def claude_in(block, pid, sid, command="claude --model haiku", cwd=None):
+        wj(blocks / f"{block}.json", {"foreground": {"pid": pid, "name": "2.1.336", **({"cwd": cwd} if cwd else {})}})
         (tmp / "psp" / str(pid)).write_text(command)
         if sid:
             wj(sessions / f"{pid}.json", {"pid": pid, "sessionId": sid})
@@ -220,7 +241,7 @@ else: print("{}")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
     own = f"http://127.0.0.1:{port}"
-    srv = subprocess.Popen(["bun", "run", server], env={**base, "RMV_PORT": str(port), "RMV_LIVE_TTL_MS": "0", "RMV_ENTER_WAIT_MS": "300", "RMV_EXT_ORIGINS": "http://ext.test"},
+    srv = subprocess.Popen(["bun", "run", server], env={**base, "RMV_PORT": str(port), "RMV_LIVE_TTL_MS": "0", "RMV_WT_TTL_MS": "0", "RMV_ENTER_WAIT_MS": "300", "RMV_EXT_ORIGINS": "http://ext.test"},
                            stdout=open(tmp / "server.log", "w"), stderr=subprocess.STDOUT)
     try:
         for _ in range(100):
@@ -464,14 +485,60 @@ else: print("{}")
         refused("入力欄に書きかけ", "draft", three[1:])
         (draft / BLOCK_A).write_text("")
 
-        herdrlog.write_text("")
+        # ＋ (新しい会話)。Rex の session: S1 = 送り先の会話 BLOCK_A (Claude、/x/repo) と shell の block / S2 = /x/other の Claude / サイドチャットの session (rmv-side) の Claude
+        S1, S2, S3 = (f"session:01a2{c * 4}-0000-7000-8000-00000000000{c}" for c in "123")
+        SHELL, OTHER, SIDE = (f"block:01a2{c * 4}-0000-7000-8000-00000000000{c}" for c in "456")
+        NEW = "block:01a2eeee-0000-7000-8000-00000000000e"
+        wj(tmp / "top.json", {"sessions": [{"session_id": S1, "label": "s1", "blocks": [SHELL, BLOCK_A]}, {"session_id": S3, "label": "rmv-side", "blocks": [SIDE]},
+                                           {"session_id": S2, "label": "s2", "blocks": [OTHER]}]})
+        wj(blocks / f"{SHELL}.json", {"foreground": {"pid": 77, "name": "zsh", "cwd": "/x/home"}})
+        claude_in(BLOCK_A, 4242, SID_A, cwd="/x/repo"); claude_in(OTHER, 4343, SID_PLAIN, cwd="/x/other"); claude_in(SIDE, 4444, SID_NEW, cwd="/x/side")
+        herdr_made = lambda: [a for a in map(json.loads, herdrlog.read_text().splitlines()) if a[:2] in (["pane", "split"], ["agent", "start"], ["workspace", "create"], ["pane", "run"])]
+        windows = lambda: [c["args"][c["args"].index("window"):] for c in calls() if "window" in c["args"]]
+        new_cmd = lambda cwd, sess: ["window", "new", cwd.rsplit("/", 1)[1], "-s", sess, "--focus=false", "-c", cwd, "--interactive", "--json", "--", "/bin/zsh", "-c", "claude"]
+
+        herdrlog.write_text(""); rexlog.write_text("")
         st1, _ = post("/new", {"cwd": "/x/repo"})
-        plain_new = [a for a in map(json.loads, herdrlog.read_text().splitlines()) if a[:2] != ["agent", "list"]]
+        plain_new = herdr_made()
         herdrlog.write_text("")
-        st2, _ = post("/new", {"cwd": "/x/repo", "near": f"rex_{UUID_A}"})
-        near_new = [a for a in map(json.loads, herdrlog.read_text().splitlines()) if a[:2] != ["agent", "list"]]
-        strip = lambda cs: [[x if not str(x).startswith("rmv-") else "rmv-*" for x in c] for c in cs]
-        check("h. Rex の行を near にした /new は、near なしと同じ所に新しい会話を開く", st1 == 200 and st2 == 200 and strip(plain_new) == strip(near_new) and plain_new, [st1, st2, plain_new, near_new])
+        st2, _ = post("/new", {"cwd": "/x/repo", "near": "term_x__w1-p1"})
+        check("＋ 例 4. 送り先が無い時と herdr の会話の時は、今どおり herdr の pane に起こし、Rex には起こさない",
+              st1 == 200 and st2 == 200 and plain_new and len(herdr_made()) == len(plain_new) and not windows(), [st1, st2, plain_new, herdr_made(), windows()])
+
+        herdrlog.write_text(""); rexlog.write_text("")
+        st, body = post("/new", {"cwd": "/x/repo", "near": f"rex_{UUID_A}"})
+        check("＋ 例 1. 送り先が Rex の会話の時は、その block と同じ session に裏の window で起こし、herdr には起こさない",
+              st == 200 and json.loads(body).get("mode") == "rex" and json.loads(body).get("handle") == NEW and windows() == [new_cmd("/x/repo", S1)] and not herdr_made(), [st, body, windows(), herdr_made()])
+        check("＋ 例 1. 送り先の記録の Rex server (-S) で起こす", [c["args"][c["args"].index("-S") + 1] for c in calls() if "window" in c["args"]] == [REX_SOCK], calls())
+        hook("session-wait.py", {"source": "startup", "session_id": SID_NEW, "cwd": "/x/repo", "transcript_path": tp}, {**REX_ENV, "REX_BLOCK": NEW})
+        w_new = row(f"asking-rex_{NEW[6:]}.md")
+        check("＋ 例 1. 起きた会話は一覧に待機中で出る", w_new is not None and (w_new.get("asking") or {}).get("waiting") is True, w_new)
+        (state / "prompt" / f"rex_{NEW[6:]}.json").unlink(missing_ok=True)
+
+        (tmp / "rex-down").touch(); herdrlog.write_text("")
+        st, body = post("/new", {"cwd": "/x/repo", "near": f"rex_{UUID_A}"})
+        check("＋ 例 3. Rex が終了している時は『Rex が動いていない。Rex を開いてから ＋ を押す』と出し、herdr には何も起こさない",
+              st == 500 and body == "Rex が動いていない。Rex を開いてから ＋ を押す" and not herdr_made(), [st, body, herdr_made()])
+        (tmp / "rex-down").unlink()
+
+        def wt():
+            try:
+                with urlopen(f"{own}/worktrees", timeout=10) as r: return r.status, json.loads(r.read())
+            except HTTPError as e:
+                return e.code, e.read().decode()
+        (tmp / "orca-down").touch(); (tmp / "herdr-down").touch(); rexlog.write_text("")
+        got = wt()
+        check("＋ 例 2. herdr も Orca も止まっている時、＋ の一覧は Rex で Claude が動いている block のフォルダ (shell・サイドチャットは入れない)", got == (200, ["/x/repo", "/x/other"]), got)
+        st, body = post("/new", {"cwd": "/x/other"})
+        check("＋ 例 2. 選ぶと、そのフォルダの Claude の block と同じ session に起こす", st == 200 and windows() == [new_cmd("/x/other", S2)], [st, body, windows()])
+        st, _ = post("/new", {"cwd": "/x/home"})
+        check("＋ 例 2. 一覧に無いフォルダ (shell の block のフォルダ) には起こさない", st == 403 and len(windows()) == 1, [st, windows()])
+        for b in (BLOCK_A, OTHER): wj(blocks / f"{b}.json", {"foreground": {"pid": 77, "name": "zsh", "cwd": "/x/repo"}})
+        st, body = wt()
+        check("＋ 例 2. Rex に Claude が 1 つも無い時は一覧を開かず理由を出す", st == 502 and body == "Rex で動いている Claude が無い。herdr か Orca を開くか、Rex で Claude を 1 つ起こしてから ＋ を押す", [st, body])
+        for f in ("orca-down", "herdr-down", "top.json"): (tmp / f).unlink()
+        for b in (SHELL, OTHER, SIDE): (blocks / f"{b}.json").unlink()
+        claude_in(BLOCK_A, 4242, SID_A)
 
         # 例 1・2: Rex で /clear した直後。新しい会話は一覧に待機中で出て送れる。前の会話の返事の行は今どおり stale で断る
         rec(sessionId=SID_NEW)
