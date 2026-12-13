@@ -13,7 +13,9 @@ file(`${STATE}/config.json`, JSON.stringify({ mainBots: ["Desk"], workerLabels: 
 const ENV = { RMV_STATE_DIR: STATE, RMV_ORCA_BIN: tool("orca", "exit 1"),
   RMV_HERDR_BIN: tool("herdr", `[ "$1 $2" = "agent list" ] && echo '{"result":{"agents":[{"pane_id":"w1:p1","agent":"claude","agent_status":"blocked"},{"pane_id":"w1:p2","agent":"claude","agent_status":"idle"}]}}'`),
   // 2 つの Claude が同じ端末を継いでいる。11 は pane の中、12 は端末で直に動いている
-  RMV_PS_BIN: tool("ps", `case "$*" in *"-p 11"*) echo "claude ORCA_TERMINAL_HANDLE=term_h HERDR_PANE_ID=w1:p1";; *"-p 12"*) echo "claude ORCA_TERMINAL_HANDLE=term_a";; *) printf '11 claude\\n12 claude\\n13 claude -p x\\n';; esac`) };
+  RMV_PS_BIN: tool("ps", `case "$*" in *"-p 11"*) echo "claude ORCA_TERMINAL_HANDLE=term_h HERDR_PANE_ID=w1:p1";; *"-p 12"*) echo "claude ORCA_TERMINAL_HANDLE=term_a";; *"-p 21"*) echo "claude";; *) printf '11 claude\\n12 claude\\n13 claude -p x\\n';; esac`),
+  // Rex: block …0a の前面は pid 21 の Claude (記録は sessions/21.json)。ほかの block は rex が答えない (exit 1)
+  RMV_REX_BIN: tool("rex", `case "$*" in *"block:01a2aaaa-0000-7000-8000-00000000000a"*) echo '{"foreground":{"pid":21}}';; *) exit 1;; esac`), RMV_SESSIONS_DIR: `${TMP}/sessions` };
 Object.assign(process.env, ENV);
 const { endOf } = await import("../core.ts"), { readState, recOfFile } = await import("../events.ts"), { heldOf, hereOf } = await import("../here.ts"), { buildTable } = await import("../table.ts"), { claudeTerminals } = await import("../peer-orca-term.ts");
 
@@ -22,7 +24,7 @@ const NOW = Date.parse("2026-12-10T12:00:00+09:00"), MIN = 60_000;
 const at = (minutes: number) => new Date(NOW - minutes * MIN).toISOString().replace(".000Z", "+00:00"); // NOW の何分前か
 const pane = (status = "idle") => ({ title: "pane の題", status, tab: "w1:t1" });
 const term = (handle: string, worktreePath = "") => ({ handle, worktreePath, title: "端末の題", lastOutputAt: 5 });
-const ans = (a: Partial<Answers> = {}): Answers => ({ terms: [], claude: new Set(), herdr: new Map([["", new Map()]]), gone: new Set(), rex: new Map(), workers: new Set(), approvals: new Map(), isSide: () => false, ...a });
+const ans = (a: Partial<Answers> = {}): Answers => ({ terms: [], claude: new Set(), herdr: new Map([["", new Map()]]), gone: new Set(), rex: new Map(), workers: new Set(), approvals: new Map(), asks: new Map(), isSide: () => false, ...a });
 const herdr = (...panes: string[]) => ans({ herdr: new Map([["", new Map(panes.map((p) => [p, pane()]))]]) });
 type Input = { replies?: [minutes: number, raw: Json][]; asks?: Json; perms?: Json; bgs?: Json };
 // 今のファイルの形の入力 → 一覧。返事は新しい順に書き、名前は r1, r2, … になる
@@ -111,8 +113,15 @@ test("R-016 許可待ちは 30 分で切る。相手が今も待っていると�
   // 依頼が期限切れでも、許可待ちが残っていれば仮の行を作る
   expect(table(herdr("w1:p1"), { asks: { "herdr__w1-p1": { ...P1, min: 50, prompt: "長い依頼" } }, perms: { "herdr__w1-p1": { ...P1, min: 40, held: true } } }).items.map((e) => [e.name, e.perm?.id])).toEqual([["asking-herdr__w1-p1.md", "p1"]]);
   const held = (min: number, raw: Json, toolName = "Bash") => heldOf({ ...recOfFile({ ts: at(min), ...raw }), id: "p1", tool: toolName, detail: "" }, NOW);
-  // pane は待ち中 (blocked) の時だけ 30 分の後も有効。30 分の前は聞かない。質問と計画の承認は Rex では出さない
-  expect([await held(31, P1), await held(31, P2), await held(1, P2), await held(31, A), await held(1, { rex_block: "block:01a2aaaa-0000-7000-8000-00000000000a" }, "AskUserQuestion")]).toEqual([true, null, null, null, false]);
+  // pane は待ち中 (blocked) の時だけ 30 分の後も有効。30 分の前は聞かない
+  expect([await held(31, P1), await held(31, P2), await held(1, P2), await held(31, A)]).toEqual([true, null, null, null]);
+  // Rex の質問・計画の承認 (回答ボタン): 前面の Claude の記録の待ちが、質問は "input needed"・計画の承認は "permission prompt" の時だけ待っている。rex が答えない block は分からない (null)
+  const REX = { session_id: "s-rex", rex_block: "block:01a2aaaa-0000-7000-8000-00000000000a" };
+  const rexWait = (waitingFor: string) => file(`${TMP}/sessions/21.json`, JSON.stringify({ pid: 21, sessionId: "s-rex", status: "waiting", waitingFor }));
+  rexWait("input needed");
+  const q = [await held(1, REX, "AskUserQuestion"), await held(1, REX, "ExitPlanMode"), await held(1, { ...REX, rex_block: "block:01a2bbbb-0000-7000-8000-00000000000b" }, "AskUserQuestion")];
+  rexWait("permission prompt");
+  expect([...q, await held(1, REX, "AskUserQuestion"), await held(1, REX, "ExitPlanMode")]).toEqual([true, false, null, false, true]);
 });
 test("R-017 載せる行の無い許可待ちを集める", () => {
   expect(table(ans(), { replies: [[1, A]], perms: { term_a: { ...A, min: 1 } } }).orphans.map(({ session, rows, liveRows, perm }) => [session, rows, liveRows, perm.id])).toEqual([["term_a", 1, 0, "p1"]]);

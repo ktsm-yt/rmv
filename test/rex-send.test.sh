@@ -402,14 +402,19 @@ else: print("{}")
         wj(PERM_A, {**old, "ts": "2026-12-04T04:00:00+09:00"})
         check("30 分を過ぎた記録でも、Rex が許可待ちの間は行に perm が出る", row(reply)["perm"] is not None)
         wj(PERM_A, old)
-        for name, kw in (("待ちが終わった", {}), ("質問の答え待ち", {"status": "waiting", "waitingFor": "input needed"})):
+        for name, kw in (("待ちが終わった", {}), ("Bash の許可待ちの記録で、Rex は質問の答え待ち", {"status": "waiting", "waitingFor": "input needed"})):
             rec(**kw)
             r, (st, body) = row(reply), approve()
             check(f"{name}: 行に perm を出さず、/approve は 409 で打たない", r["perm"] is None and st == 409 and not typed(), [r["perm"], st, body])
+        # R-016 質問と計画の承認は回答ボタンの行に出る (perm.ask)。/approve (許可ボタン・y) は今どおり 409 で打たない
+        rec(status="waiting", waitingFor="input needed")
+        ask("AskUserQuestion", {"questions": [{"question": "色は？", "header": "色", "options": [{"label": "赤"}, {"label": "青"}], "multiSelect": False}]})
+        r, (st, body) = row(reply), approve()
+        check("質問 (AskUserQuestion): 行に perm.ask が出て、/approve は 409 で打たない", (r["perm"] or {}).get("ask", {}).get("choices") == ["赤", "青"] and st == 409 and not typed(), [r["perm"], st, body])
         rec(**WAIT)
         ask("ExitPlanMode", {"plan": "touch a.txt"})
         r, (st, body) = row(reply), approve()
-        check("計画の承認 (ExitPlanMode): 行に perm を出さず、/approve は 409 で打たない", r["perm"] is None and st == 409 and not typed(), [r["perm"], st, body])
+        check("計画の承認 (ExitPlanMode): 行に perm.ask が出て、/approve は 409 で打たない", (r["perm"] or {}).get("ask", {}).get("kind") == "plan" and st == 409 and not typed(), [r["perm"], st, body])
 
         # 画面の中身との照らし。1 つの画面に、同じ物 (200) と別の物 (409) の記録を当てる
         link = "\x1b]8;id=1;file:///x/out/long.txt\x1b\\/x/out/long.txt\x1b[1C\x1b]8;;\x1b\\·\x1b[1Clines\x1b[1C5-14)"

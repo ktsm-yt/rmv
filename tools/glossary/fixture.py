@@ -111,7 +111,7 @@ def server():
         finally: p.terminate(); p.wait()
 
 def rows_extra(rows, worker=True):
-    """/history に足す行: 許可待ち 3 種と Bot の知らせ (本物では Orca から来る物)。形は test/worker-approve・bot-perm・orca-notice の行と同じ"""
+    """/history に足す行: 許可待ち 3 種・Rex の質問と Bot の知らせ (本物では Orca から来る物)。形は test/worker-approve・bot-perm・orca-notice の行と同じ"""
     ts = lambda m: (NOW - dt.timedelta(minutes=m)).isoformat(timespec="seconds")
     base = next(r for r in rows if r["repo"] == "sample-site" and not r.get("agent")); off = {"asking": None, "bg": None, "agent": None, "owed": False, "prompt": None, "title": None, "status": None}
     for r in rows:
@@ -119,5 +119,8 @@ def rows_extra(rows, worker=True):
     out = []
     if worker: out.append({**base, **off, "name": "asking-structworker_s1.md", "session": "structworker_s1", "sid": "sw1", "repo": "sample-app", "label": None, "head": "", "live": True, "terminal": True, "ts": ts(2),
         "perm": {"id": "p2", "tool": "Bash", "detail": "git push origin color", "ts": ts(2), "orca": True, "worker": "sample-app", "approval": {"dispatchId": "ctx_s1", "approvalId": "ap1"}}})
+    # Rex の会話が質問で止まった行 (回答ボタン)。形は test/rex-ask-ui の行と同じ
+    if worker: out.append({**base, **off, "name": "asking-rex_01a2aaaa-0000-7000-8000-00000000000a.md", "session": "rex_01a2aaaa-0000-7000-8000-00000000000a", "sid": "rx1", "label": None, "head": "", "live": True, "terminal": True, "ts": ts(3),
+        "perm": {"id": "p3", "tool": "AskUserQuestion", "detail": "", "ts": ts(3), "ask": {"kind": "question", "q": "見出しの色はどれにしますか？", "choices": ["赤", "青", "緑"]}}})
     note = lambda k, kind, head, m, seen: {**base, **off, "name": f"botitem-{k}.md", "session": f"botitem-{k}", "sid": None, "bot": "見本の係", "repo": "見本の係", "label": None, "head": head, "ts": ts(m), "live": False, "terminal": False, "perm": None, "notice": {"kind": kind, "number": k, "seen": seen}}
     return rows + out + [note(1, "ask", "色はどちらにするか", 6, False), note(2, "done", "表の順番を直した", 30, False), note(3, "done", "写しを取った", 50, True)]

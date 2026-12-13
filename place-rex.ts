@@ -1,22 +1,22 @@
 // Rex (端末アプリ) の block で動く Claude Code の会話の場所の部品 (parts.ts の Place。place-herdr.ts と同じ『場所』の 1 つ)。docs/rebuild/contracts.md c-3 の 4 つの口の順に並べる:
 //   見つける: なし (行は hook の記録 rex_block・rex_server から作る)。Rex の一覧を読むのは、＋ のフォルダの一覧 (rexFolders) とサイドチャットの作りかけを探す所 (rexSideFind) だけ
 //   状態: rexAlive・rexNow
-//   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)
+//   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)・rexAnswer (回答ボタンを押す前の照らし。画面の読みは screen.ts の rexAskOnScreen)
 //   できること: peer-claude.ts の claude をそのまま使う
 //   新しい会話 (＋): rexFolders・rexStart (サイドの節の後。rex.start)
 //   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)。サイドの口 (parts.ts の SidePort) は一番下の rex.side
-//   場所の口: 末尾のサイドの節の前の rex (打つ・画面を読む・送る前の守り・許可の 1 打・生死・/sessions の送れるか)
+//   場所の口: 末尾のサイドの節の前の rex (打つ・画面を読む・送る前の守り・許可の 1 打・回答ボタンの中身と POST /answer・生死・/sessions の送れるか)
 // terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)。place-orca.ts も同じ理由で import しない
 import { homedir } from "node:os";
 import { readdir } from "node:fs/promises";
 import { basename, relative } from "node:path";
-import { HIST, LIVE_TTL, PERM_TTL, PROMPT, type Perm, REX_ANSWERS, type RexRef, loadPerm, rexOf, sessionKey } from "./core.ts";
+import { type Ask, HIST, LIVE_TTL, ORIGINS, PERM_TTL, PROMPT, type Perm, REX_ANSWERS, type RexRef, loadPerm, rexOf, sessionKey } from "./core.ts";
 import type { PermRec } from "./events.ts";
 import type { Place, SideBranch, SidePort } from "./parts.ts";
 import { NEW_CMD, herdrSockOf } from "./place-herdr.ts"; // Rex のサイドチャットの socket も今どおり記録の herdr_socket。新しい会話を起こすコマンドは herdr と同じ
 import { ccSessionsDir, claudeElsewhere, parentSeen, pidAlive } from "./peer-claude.ts";
 import type { Target } from "./terminal.ts";
-import { draftTextOnScreen, dropDim, squash } from "./screen.ts";
+import { draftTextOnScreen, dropDim, rexAskOnScreen, squash } from "./screen.ts";
 
 // 呼ぶ rex: RMV_REX_BIN (テストの偽の rex もここ)。無ければ Rex の入れ場所。rex は launchd の PATH にも Rex の外の shell の PATH にも無いので絶対パスで呼ぶ。
 // 記録の REX_BIN_DIR は使わない (state のファイルから読んだパスを実行しない)
@@ -116,6 +116,53 @@ export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" 
   return shown === want || (!!perm.cwd && shown === squash(relative(perm.cwd, perm.detail)));
 }
 
+// ---- 回答ボタン (Rex の質問・計画の承認を、稼働リストの行の選択肢で答える)
+// 記録の待ちの種類: 質問は pid の記録の waitingFor が "input needed"、計画の承認とほかの許可は "permission prompt"
+const waitOf = (tool: string) => (tool === "AskUserQuestion" ? "input needed" : "permission prompt");
+const same = (a: unknown, b: string[]) => Array.isArray(a) && a.length === b.length && a.every((x, i) => typeof x === "string" && squash(x) === squash(b[i]));
+export const ASK_CHANGED = "Rex 側の質問が変わりました。Rex の画面で回答してください"; // 例 4 の文 (変えない)
+const ASK_UNREAD = "unverified: Rex の画面が読めない。Rex の画面で回答してください";
+
+// 回答ボタンを押す直前の照らし。送る n と行に出していた choices が、今その block の画面に出ている物と同じ時だけ、数字 n を 1 字打つ (Enter なし。記録は PostToolUse の hook が消す)。
+// どれかが違う (端末で先に答えた・別の質問に替わった・自由に書く行にカーソルがある) 時は ASK_CHANGED、読めない時は ASK_UNREAD で、何も打たない
+export async function rexAnswer(session: string, id: string, n: number, choices: string[]): Promise<Response> {
+  const no = (why: string) => new Response(why, { status: 409 });
+  const perm = await loadPerm(session);
+  if (!perm || perm.id !== id || !rexOf(perm) || sessionKey(perm) !== session || !REX_ANSWERS.has(perm.tool)) return no(ASK_CHANGED);
+  const ask = perm.ask, kind = perm.tool === "AskUserQuestion" ? "question" : "plan";
+  // 質問は記録の選択肢と照らす。計画の承認の選択肢は記録に無い (一覧を作る時に画面から読む) ので、下の画面だけで照らす
+  if (ask?.kind !== kind || (kind === "question" && (typeof ask.q !== "string" || !same(ask.choices, choices)))) return no(ASK_CHANGED);
+  const r = rexOf(perm)!, fg = await rexNow(r, 0);
+  if (fg === null || typeof fg === "string") return no(ASK_UNREAD);
+  if (fg.sessionId !== perm.session_id || fg.waiting !== waitOf(perm.tool)) return no(ASK_CHANGED);
+  const screen = await rexScreen(r, "2s");
+  if (screen === null) return no(ASK_UNREAD);
+  const s = rexAskOnScreen(screen);
+  if (!s || s.kind !== kind || (kind === "question" && squash(s.q ?? "") !== squash(ask.q!)) || !same(s.choices, choices) || n > s.choices.length) return no(ASK_CHANGED);
+  if (s.cursor === null || s.cursor > s.choices.length) return no(ASK_CHANGED); // 自由に書く行の上で数字を打つと、選ばれずに字として入る
+  if ((await loadPerm(session))?.id !== perm.id) return no(ASK_CHANGED); // 画面を読む間に次の待ちに替わった
+  const { out, err, code } = await rexSend(r, String(n)).catch((e) => ({ out: "", err: String(e), code: -1 }));
+  return code !== 0 ? new Response(`rex exit ${code}: ${err.trim() || out.trim()}`, { status: 502 }) : new Response("{}", { headers: { "content-type": "application/json; charset=utf-8" } });
+}
+// POST /answer {session, id, n, choices}: 入口は /approve と同じ (ORIGINS の外は 403、/ext/ には開かない)
+async function answerReq(req: Request): Promise<Response> {
+  if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
+  const b = await req.json().catch(() => null);
+  const ok = typeof b?.session === "string" && /^[\w-]+$/.test(b.session) && typeof b.id === "string" && Number.isInteger(b.n) && b.n >= 1 && b.n <= 8
+    && Array.isArray(b.choices) && b.choices.length >= 1 && b.choices.length <= 8 && b.choices.every((c: unknown) => typeof c === "string");
+  return ok ? rexAnswer(b.session, b.id, b.n, b.choices) : new Response("bad request", { status: 400 });
+}
+// 一覧の行に出す回答ボタンの中身。質問は記録のまま、計画の承認は画面から読む (id ごとに LIVE_TTL の間覚える。/history は 2 秒ごと)。読めない・形が違う時は choices を null にする (行は『Rex の画面で回答してください』)
+const planSeen = new Map<string, { at: number; p: Promise<string[] | null> }>();
+function askRow(p: PermRec, r: RexRef): Promise<Ask> | Ask {
+  const ok = (c: unknown): c is string[] => Array.isArray(c) && c.length > 0 && c.every((x) => typeof x === "string");
+  if (p.tool === "AskUserQuestion") return { kind: "question", q: typeof p.ask?.q === "string" ? p.ask.q : null, choices: p.ask?.kind === "question" && ok(p.ask.choices) ? p.ask.choices : null };
+  if (p.ask?.kind !== "plan") return { kind: "plan", choices: null }; // 古い記録 (ask が無い) は /answer も断るので、ボタンを出さない
+  let hit = planSeen.get(p.id);
+  if (!hit || Date.now() - hit.at >= LIVE_TTL) planSeen.set(p.id, (hit = { at: Date.now(), p: rexScreen(r, "2s").then((s) => { const a = s === null ? null : rexAskOnScreen(s); return a?.kind === "plan" ? a.choices : null; }) }));
+  return hit.p.then((choices) => ({ kind: "plan", choices }));
+}
+
 // 前面の Claude の pid ごとの記録。null = 前面が Claude でない (shell に戻っている・記録が無い) / "gone" = block が無い (rex が exit 3) / "unknown" = rex か ps が答えない
 // status = 記録のまま (idle・busy・waiting。起動の直後は無い = null)。since = その様子になった時刻 (記録の statusUpdatedAt)。cwd = その Claude を起こした作業フォルダ (会話の中で cd しても変わらない)
 type RexFg = { sessionId: string; waiting: string | null; status: string | null; since: number | null; pid: number; cwd: string | null } | null | "gone" | "unknown";
@@ -169,6 +216,7 @@ export const rex: Place = {
   // Rex は resolveTerminal を呼ばない: 記録の端末が無いと『同じフォルダで書ける Orca の端末』を代わりに選ぶので、別の Claude に打ちうる
   async guard(meta) { const r = rexOf(meta)!, bad = await rexCheck(r, meta); return bad ?? { meta, pane: null, sock: null, handle: null, rex: r }; },
   async approve(perm: Perm, key) { // 今の会話・待ち・画面の中身が記録と同じ時だけ打つ。画面を読む間に記録が替わっていたら打たない
+    if (REX_ANSWERS.has(perm.tool)) return new Response("質問と計画の承認は回答ボタンで答える (許可では打たない)", { status: 409 });
     const r = rexOf(perm)!, bad = await rexAsks(r, perm);
     if (bad) return bad;
     if ((await loadPerm(sessionKey(perm)))?.id !== perm.id) return new Response("許可待ちはもう無い", { status: 409 });
@@ -179,16 +227,18 @@ export const rex: Place = {
     if (!input) return;
     const rexes = new Map(input.rows.flatMap((row) => { const x = rexOf(row.place.ref); return x ? [[rexKey(x), x] as const] : []; }));
     for (const [k, alive] of await Promise.all([...rexes].map(async ([k, x]) => [k, await rexAlive(x)] as const))) a.rex.set(k, alive);
+    // 開いている質問・計画の承認の回答ボタンの中身 (行に出す物は here.ts hereOf の permExtra が足す)
+    await Promise.all(input.perms.map(async ([key, p]) => { const x = rexOf(p.place.ref); if (x && REX_ANSWERS.has(p.tool)) a.asks.set(key, await askRow(p, x)); }));
   },
   alive({ ref }, a) { const r = rexOf(ref); return r ? { alive: a.rex.get(rexKey(r)) ?? true, placed: true } : null; },
   // 30 分以内でも聞く: Esc で断ると hook が走らず記録が残る
   async held(p: PermRec, now) {
     const r = rexOf(p.place.ref);
     if (!r) return undefined;
-    if (REX_ANSWERS.has(p.tool)) return false;
     const fg = await rexNow(r, now - Date.parse(p.ts ?? "") < PERM_TTL ? 0 : LIVE_TTL);
-    return fg === "unknown" ? null : fg !== null && fg !== "gone" && fg.sessionId === p.conv.session && fg.waiting === "permission prompt";
+    return fg === "unknown" ? null : fg !== null && fg !== "gone" && fg.sessionId === p.conv.session && fg.waiting === waitOf(p.tool);
   },
+  route: (req, path) => (path === "/answer" && req.method === "POST" ? answerReq(req) : null), // 回答ボタン (Rex の質問・計画の承認)
   // 今の会話がその行の会話で、許可・質問のどれも待っていない時だけ送れる。読めない時は送りも 409 になるので false
   async ready(meta, key, sid) {
     const fg = sessionKey(meta) === key ? await rexNow(rexOf(meta)!, LIVE_TTL) : null;

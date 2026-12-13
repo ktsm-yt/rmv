@@ -446,7 +446,7 @@ document.addEventListener("keydown", (ev) => {
     // 作業役の許可待ちを選んだ y で、許可待ちが 1 つだけの別の端末を許可しない (作業役は Orca で押す。item 276)。
     // 送り先を固定していない時の chatTo() は開いた時の行 (perm が古い) なので、今の一覧をその session で引き直して見る
     const toS = chatTo()?.session;
-    if (toS && [...all, ...sideRows].some((e) => e.session === toS && e.perm?.orca)) return;
+    if (toS && [...all, ...sideRows].some((e) => e.session === toS && (e.perm?.orca || e.perm?.ask))) return; // Rex の質問の行も同じ (回答ボタンは y で押さない)
     const bs = [...tstat.querySelectorAll("[data-approve]:not(:disabled)")];
     const b = bs.find((x) => x.dataset.approve === chatTo()?.session) ?? (bs.length === 1 ? bs[0] : null);
     if (b) { ev.preventDefault(); b.click(); }
