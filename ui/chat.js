@@ -180,7 +180,7 @@ function renderChat() {
     : `<i class="${st}"></i><span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
   // agy の返事の行は Codex の pane のまとめた行と同じ形 (1 行目 = 相手 · pane 名 · 状態、2 行目 = 返事の頭)。状態だけの行は 1 行目だけ (item 544 例 2・例 3)
   const agyRow = (e, st = e.live ? stOf(e).st : "dead") => `<i class="${st}"></i>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Antigravity · ${e.label || e.pane || "?"} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(headText(e.head))}</span>`;
-  const onlyRow = (e, st = stOf(e).st) => `<i class="${st}"></i><span class="live-codex-label">${esc(`${e.peer} · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
+  const onlyRow = (e, st = stOf(e).st) => `<i class="${st}"></i><span class="live-codex-label">${esc(`${e.peer} · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
   const chipContent = (e) => e.codexPane ? paneRow(e) : e.paneOnly ? onlyRow(e) : e.agy ? agyRow(e) : (isMobileUA ? mobRow : row)(e);
   // 許可待ちはプロジェクトの絞り込みと動いていない行の 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
   const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];

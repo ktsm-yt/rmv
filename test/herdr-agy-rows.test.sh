@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # herdr の pane の Antigravity (agy) とほかの agent を送信先リストに出す (item 544 の例 2・例 3)。
 # 例 2: hooks/agy-stop.py の記録 (agent_kind agy・herdr_pane) は『Antigravity · <pane> · <状態>』と返事の頭の 1 行。押すと返事が左に出て、文字と赤ペンは端末に打つ (画像・クイックボタンは 400)
-# 例 3: 返事の記録の無い agent の pane (opencode、返事の前の agy) は『<名前> · <pane> · <repo> · <状態>』の行。押すと『返事は保存されていません』と画面の字。送れない
+# 例 3: 返事の記録の無い agent の pane (opencode、返事の前の agy) は『<名前> · <pane> · <状態>』の行。押すと『返事は保存されていません』と画面の字。送れない
 # 本物の herdr には打たない: herdr は stub で、pane の一覧を $TMP/panes.json から返し、送った字 (send-text・send-keys) を $TMP/typed に足すだけ。state は一時領域。
 # 実行: bash test/herdr-agy-rows.test.sh   (bun・python3・uv が要る)。RMV_DIR=<path> で rmv を差し替えられる (壊した写しに当てる negative control 用)
 set -eu
@@ -127,10 +127,10 @@ with sync_playwright() as p:
     expect(agy_row).to_have_count(1)
     expect(agy_row).to_contain_text("Antigravity · w1:p1 · 完了")
     expect(agy_row).to_contain_text("agy の返事です")
-    # 2-5: 『Opencode · w1:p2 · Lab · 待機中』の行
+    # 2-5: 『Opencode · w1:p2 · 待機中』の行
     oc_row = page.locator(f'#cchips button[data-s="{OC}"]')
-    expect(oc_row).to_contain_text("Opencode · w1:p2 · Lab · 待機中")
-    expect(page.locator(f'#cchips button[data-s="{P3}"]')).to_contain_text("Antigravity · w1:p3 · Lab · 待機中")
+    expect(oc_row).to_contain_text("Opencode · w1:p2 · 待機中")
+    expect(page.locator(f'#cchips button[data-s="{P3}"]')).to_contain_text("Antigravity · w1:p3 · 待機中")
     page.screenshot(path=str(tmp / "chips.png"))
 
     # 2-3: 押すと返事が左に出て、段落の赤ペンは端末に打つ
