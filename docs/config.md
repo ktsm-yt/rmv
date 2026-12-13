@@ -23,7 +23,7 @@ rmv は起動の時に 1 回読むので、書き換えたら rmv を起動し�
 | `mainBots` | 『メイン』に出す Bot (窓口役) の名前か ID の配列 | `RMV_MAIN_BOTS` (カンマ区切り) | 全部の Bot が『Bot』サイドバータブ |
 | `noticeBot` | 判断待ちと完了を出す Bot の名前 | `RMV_NOTICE_BOT` | 出さない |
 | `workerLabels` | 『Agent』に回す herdr の pane 名の配列 | なし | pane 名では回さない |
-| `permNotifyLabels` | 許可待ちを外へ知らせる herdr の pane 名の配列 (`state/perm-notify` を置いた時) | なし | herdr の pane の許可待ちを全部知らせる |
+| `permNotifyLabels` | 許可待ちを外へ知らせる画面の名前の配列 (`state/perm-notify` を置いた時)。herdr は pane 名、Rex は session 名かタブ名 | なし | herdr の pane と Rex の会話の許可待ちを全部知らせる |
 | `keys` | 数字キーの割り当て (下の『キーの割り当て』と同じ形) | なし | `state/keys.json` |
 | `editorApp` | スクリプトを開くアプリ (WSL では exe のパス。例 `/mnt/c/Windows/System32/notepad.exe`) | `RMV_EDITOR_APP` | `Visual Studio Code` (WSL はメモ帳) |
 | `newCommand` | ＋ で herdr の pane に起こすコマンド | `RMV_NEW_CMD` | `claude` |
