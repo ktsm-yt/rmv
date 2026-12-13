@@ -364,10 +364,10 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 
 | 場所 | 名前 | 相手 | 何をする |
 |---|---|---|---|
-| terminal.ts | `herdrRun` | herdr | herdr CLI を socket を指して起こす。server.ts `sideGet` (サイドの herdr の生死) |
-| terminal.ts | `herdrSend` | herdr | pane に本文・キーを送る。server.ts `approve` (許可の 1 打) |
+| (フェーズ 3 PR 2 で place-herdr.ts に移った) | `herdrRun` | herdr | herdr CLI を socket を指して起こす。サイドの herdr の生死は place-herdr.ts `herdr.side` の `down` (フェーズ 3 PR 3) |
+| (フェーズ 3 PR 2 で place-herdr.ts に移った) | `herdrSend` | herdr | pane に本文・キーを送る。place-herdr.ts `herdr` の `approve` (許可の 1 打) |
 | terminal.ts | `typeInto` / `submit` / `attachImages` / `inputDraft` / `failure` | herdr と Orca の端末 | pane があれば herdr、無ければ Orca の端末へ (中で分ける)。server.ts `send` (送る)・server.ts `extCheck` (書きかけ)・server.ts `sideDeliver` (サイドへ送る) |
-| terminal.ts | `ORCA` | Orca | Orca CLI の名前。server.ts `approve` (許可の 1 打を Orca の端末へ直に) |
+| (フェーズ 3 PR 2 で place-orca.ts に移った) | `ORCA` | Orca | Orca CLI の名前。place-orca.ts `orca` の `approve` (許可の 1 打を Orca の端末へ) |
 | terminal.ts | `CLIP_CLASS` | Claude の端末 | クリップボードに載せられる画像の型。server.ts `asText` |
 | core.ts | `sessionKey` / `paneKey` / `herdrSessionName` | herdr と Orca | 行のまとめ鍵 (herdr の pane・名前付き session を鍵に入れる) |
 | core.ts | `labelOf` | herdr | 記録の herdr_label |
@@ -380,11 +380,11 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 | server.ts | `extCheck` | herdr と Orca | Claude のプロセスの環境変数 (HERDR_PANE_ID・HERDR_SOCKET_PATH・ORCA_TERMINAL_HANDLE) で端末を見分け、herdr の blocked を見る |
 | server.ts | `approve` | herdr と Orca | herdr は herdrSend、Orca は Orca CLI を直に起こす |
 | server.ts | `extDeliver` | herdr と Orca と Rex | 応答の via を session の頭の `rex_` と `__` で決める |
-| server.ts | サイド (`sideGet` ほか、`SIDE` から下) | herdr と Rex | 枝は herdr の tab か Rex の block (`b.rex`)。起こす・見る・打つ・閉じるを server.ts の中で分けている |
+| (フェーズ 3 PR 3 で parts.ts のサイドの口 `SidePort` に移った) | サイド (`sideGet` ほか、`SIDE` から下) | herdr と Rex | 枝は herdr の tab か Rex の block (`b.rex`)。起こす・見る・打つ・閉じるは place-herdr.ts `herdr.side`・place-rex.ts `rex.side` が持ち、server.ts は parts.ts `sideOf`・`sideHome` で口を引く |
 | hooks/stop-to-fragment.py | `terminal_ids` / `pane_info` / `session_key` | herdr と Orca | 環境変数から端末と pane を読み、herdr CLI で pane の名前と tab を引く |
 | hooks/perm-state.py | `notify` | herdr | herdr CLI で pane の名前を引いて、外へ知らせるか決める |
 
-peer-*.ts どうしの読み込み: peer-orca-term.ts → peer-herdr.ts (`herdrCwds`・`herdrOrder`)、peer-codex.ts → peer-herdr.ts (`readHerdrPanes`・`HerdrPane`) と terminal.ts (`herdrRun`)、peer-generic.ts → peer-orca-bot.ts (`NOTICE_BOT`)。Codex の pane と Orca のフォルダの一覧は herdr に頼っている。
+place-*.ts・peer-*.ts どうしの読み込み (値だけ): peer-claude.ts → place-herdr.ts (`herdrAgents`)、place-herdr.ts → peer-claude.ts (`ccSessionsDir`・`claudeElsewhere`・`parentSeen`・`pidAlive`。サイドの口の中でだけ読む)、place-rex.ts → place-herdr.ts (`herdrSockOf`) と peer-claude.ts (同じ 4 つ)、place-orca.ts → peer-claude.ts (`claudeTerminals`)、peer-codex.ts → place-herdr.ts (`herdrRun`・`readHerdrPanes`)、peer-orca-bot.ts → place-orca.ts (`ORCA`)、peer-generic.ts → peer-orca-bot.ts (`NOTICE_BOT`)。peer-orca-term.ts は peer-claude.ts の `claudeElsewhere`・`claudeProcs`・`claudeTerminals`・`envOf` を出し直すだけ。Codex の pane は herdr に頼っている。
 
 herdr 0.9.5 の変化の知らせ (`events.subscribe`) を受けられるかは未確認 (試していない)。今の rmv は herdr を毎回 CLI で聞き、LIVE_TTL (既定 5 秒) 覚える。
 
