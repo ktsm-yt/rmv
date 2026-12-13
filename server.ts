@@ -778,7 +778,7 @@ function withSide<T>(fn: (s: Side) => Promise<T>): Promise<T> {
 const sideCtx = (s: Side): SideCtx => ({ mark: addSideMarks, save: () => writeSide(s) }); // 場所の部品が列の中で書く口
 // サイドチャットの pane から来た記録 (返事・依頼) を古い順に。outside = サイドチャットの外 (別の pane・別の socket・pane の無い記録・サイドチャットを起こす前・時刻の読めない記録) に記録のある sid
 // 照らし合わせ 1 回 (reconcileSide) の間だけ、記録を 1 度読んで全部のサイドチャットで使い回す。サイドチャットごとに全部の記録を読み直すと、本数 × 記録の数だけ読む
-let recSnap: Promise<any[]> | null = null;
+let recSnap: Promise<any[]> | null = null, recOn = false; // recOn = reconcileSide の中。止まった・失敗したサイドチャットだけなら記録を読まない (読むのは branchRecords を呼ぶ時だけ)
 async function readRecords(): Promise<any[]> {
   const out: any[] = [];
   for (const dir of [HIST, PROMPT]) for (const n of (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json"))) {
@@ -789,7 +789,7 @@ async function readRecords(): Promise<any[]> {
 }
 async function branchRecords(b: Branch): Promise<{ recs: { sid: string; t: number }[]; outside: Set<string> }> {
   const recs: { sid: string; t: number }[] = [], outside = new Set<string>();
-  for (const r of await (recSnap ?? readRecords())) {
+  for (const r of await (recOn ? (recSnap ??= readRecords()) : readRecords())) {
     const t = Date.parse(String(r.ts ?? "")) || 0;
     if (sideOf(b).from(b, r, t)) recs.push({ sid: r.session_id, t });
     else outside.add(r.session_id);
@@ -871,14 +871,14 @@ async function reconcileBranch(b: Branch, s: Side): Promise<boolean> {
 }
 // 全部のサイドチャットを照らす (起動時・GET /side のたび)
 async function reconcileSide(s: Side) {
-  recSnap = null; let first = true;
+  recSnap = null; recOn = true;
   try {
     for (const parent of Object.keys(s)) {
       const keep: Branch[] = [];
-      for (const b of s[parent]) { if (first) { first = false; recSnap = readRecords(); } if (await reconcileBranch(b, s)) keep.push(b); }
+      for (const b of s[parent]) if (await reconcileBranch(b, s)) keep.push(b);
       s[parent] = keep;
     }
-  } finally { recSnap = null; }
+  } finally { recSnap = null; recOn = false; }
 }
 // 起動を待っていた文を送る。呼ぶのは reconcileSide の中 (= withSide の中、branchNow で同じサイドチャット・同じ会話と確かめた直後) だけ。
 // 先頭から 1 つずつ: sending にして書いてから打ち、打てたら外して書く。PC とスマホが同時に読み直しても withSide の順で 1 回だけ打つ。

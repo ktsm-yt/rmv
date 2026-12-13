@@ -194,7 +194,7 @@
   #snote { padding: 6px 10px; font-size: 12px; line-height: 1.6; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   #snote button { font: inherit; color: var(--muted); background: none; border: 0; cursor: pointer; padding: 0 4px; }
   #snote button:hover { color: var(--red); }
-  #snote .ls { max-height: 8.8em; overflow-y: auto; } /* 一覧 15 行のうち 5 行半を見せて送る (半分切れた行で送れると分かる) */
+  #snote .ls { max-height: 8.8em; overflow-y: auto; } /* 広い幅で 5 行半 (スマホは 2 行半) を見せて送る (半分切れた行で送れると分かる) */
   #spanel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; font-size: 14px; line-height: 1.6; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   #spanel .sh b { margin-right: 8px; }
   #spanel .sh span { color: var(--muted); font-size: 12px; }
