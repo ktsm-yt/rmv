@@ -84,7 +84,7 @@ const PREFS = {
   side: { key: "rmx.side", type: "string", def: "right", label: "サイドバーを左右どちらに置くか (⇆。PC だけ)" },
   projR: { key: "rmx.projR", type: "string", def: "closed", label: "サイドバーを開いておくか (ハンバーガーメニュー。幅 700px 以上の PC だけ)" },
   chatOpen: { key: "rmx.chat.open", type: "string", def: "1", label: "右パネルを開いておくか (パネル展開トグル。PC だけ)" },
-  chatLives: { key: "rmx.chat.lives", type: "string", def: "0", label: "稼働リストの会話の行を開いておくか (PC の広い画面)" },
+  chatLives: { key: "rmx.chat.lives", type: "string", def: "0", label: "稼働リストの会話の行を開いておくか (PC だけ)" },
   projDead: { key: "rmx.proj.dead", type: "string", def: "hide", label: "終了したものも表示するか (サイドバーの末尾)" },
 };
 // 保存した値 (数の項目は数)。無い・空・数でない時は初期値。localStorage が読めない時は undefined (サイドバーの開閉はこれを保存なしと分け、開く)
