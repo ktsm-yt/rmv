@@ -2,7 +2,8 @@
 """Claude Code SessionStart hook: 起動したばかりで依頼も返事も無い対話 session を state/prompt/<key>.json に「待機中」で置く ({prompt: "", waiting: true, ts, session_id, cwd, terminal, herdr_pane, herdr_socket})。
 置き場と形は prompt-state.py と同じ (key = stop-to-fragment.py の session_key)。server の /history がこれを仮の entry にして一覧に『待機中』で出し、パネル入力欄から最初の依頼を送れる。
   prompt-state.py が依頼を置くと同じファイルを上書きし、stop-to-fragment.py が返事を保存する時にこのファイルを消す (待機中は meta.prompt に載せない)
-置くのは source=startup の時だけ (resume / clear / compact は既に履歴がある session なので重複させない)。非対話 (判定は stop-to-fragment.py の is_interactive が正本) は置かない。
+置くのは source=startup の時と、Rex の block での source=clear の時だけ。Rex は送る前に block の今の会話を確かめ (peer-rex.ts の rexCheck)、/clear の後は新しい会話の記録が無いと送れないため。
+  herdr・Orca の /clear は置かない (今の挙動のまま: 前の会話の行から送れる)。resume / compact は既に履歴がある session なので置かない。非対話 (判定は stop-to-fragment.py の is_interactive が正本) は置かない。
 端末が閉じて Claude が終わった分は server の live 判定 (herdr agent list / orca terminal list) で一覧から消える。ファイルは起動のたびに WAIT_TTL を過ぎた待機中を掃除して溜めない。
 stdout には何も出さない (hook 出力は user 画面に出る)。exit 0 固定。
 """
@@ -44,7 +45,8 @@ def prune():
 
 def main():
     data = json.load(sys.stdin)
-    if data.get("source") != "startup":
+    source = data.get("source")
+    if source not in ("startup", "clear"):
         return
     frag = fragment()
     handle, herdr_pane, herdr_socket = frag.terminal_ids(data.get("session_id"))
@@ -52,6 +54,8 @@ def main():
     key = frag.session_key(handle, herdr_pane, data.get("session_id"), herdr_socket, rex_block)
     if not (handle or herdr_pane or rex_block) or not key or not frag.is_interactive():
         return  # Orca の端末・herdr の pane・Rex の block のどれも無い (送り先が無い) 会話は一覧に出せても送れないので置かない
+    if source == "clear" and not rex_block:
+        return  # /clear で置くのは Rex だけ (herdr・Orca は送る前に会話を確かめないので、置くと前の会話の行が送り先から外れる)
     now = datetime.now().astimezone()
     rec = {"prompt": "", "waiting": True, "ts": now.isoformat(timespec="seconds"),
            "session_id": data.get("session_id"), "cwd": data.get("cwd"), "terminal": handle, "herdr_pane": herdr_pane, "herdr_socket": herdr_socket}

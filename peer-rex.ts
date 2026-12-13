@@ -46,7 +46,7 @@ export const rexDraft = (screen: string) => draftTextOnScreen(screen.split("\n")
 // 打つ直前の守り: その block の前面の process が Claude で、その Claude の今の会話が送る行の会話と同じ時だけ通す。
 // 同じ block で /clear・/resume・別の claude を開き直した後に、前の会話の行から打たない。材料は /ext/deliver の extCheck と同じ (pid ごとの記録の sessionId)。
 // fail closed: block が無い・前面が Claude でない・記録が読めない・会話が違う・許可か質問の答え待ち・行に会話 ID が無い・入力欄が読めない時は 409 (打たない)
-// 代償: /clear・/resume の直後は、端末で最初の依頼を打つまで rmv から送れない (herdr はこの間も送れる)
+// 代償: /resume の直後は、端末で最初の依頼を打つまで前の会話の行から送れない (herdr はこの間も送れる)。/clear の直後は hooks/session-wait.py が新しい会話を待機中で置くので、その行から送れる (SessionStart の matcher が startup だけの人は今までどおり送れない)
 export async function rexCheck(r: RexRef, meta: Record<string, unknown>): Promise<Response | null> {
   const no = (why: string) => new Response(why, { status: 409 });
   const sid = typeof meta.session_id === "string" ? meta.session_id : "";
