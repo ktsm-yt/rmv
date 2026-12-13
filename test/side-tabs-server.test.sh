@@ -264,8 +264,9 @@ setpane() { hsedit 's["panes"][a[0]].update(agent="claude", status=a[1])' "$1" "
 ASK1='【サイドで聞く】10:00 の返事の 表 B
 「B | 薄い見出し | ■■■■■ | ○ | 明るい背景向け」
 これどうなん？'
+touch "$HS.busy"  # 起こした tab は最初から作業中 (setpane より先に入力待ちと読まれて届かないように)
 check "POST /side/ask: サイドが無い時は起こして queue に積む" "$(post /side/ask "$(python3 -c 'import json,sys; print(json.dumps({"name": sys.argv[1], "text": sys.argv[2]}))' "$MAIN" "$ASK1")"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["state"], d["queued"])' "$TMP/body")" "200 1 starting True"
-AP="$(paneof 1)"
+AP="$(paneof 1)"; rm "$HS.busy"
 setpane "$AP" working; sleep 1.2
 check "ask: Claude が立ち上がっても入力待ちでない間は打たない" "$(grep -c "send-text $AP" "$HLOG")" 0
 setpane "$AP" idle
