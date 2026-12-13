@@ -28,7 +28,7 @@ const canOf = (e) => e.can ?? { send: !!(e.terminal || e.codex), keys: !e.codex,
 const mainBots = (es) => es.filter((e, i) => isMainBot(e) && es.findIndex((x) => isMainBot(x) && x.bot === e.bot) === i);
 // 一覧に字のまま出す返事の頭。返事は段落の番号を『1\. 』と書く決まりなので、番号の逆スラッシュだけを外す (ほかの逆スラッシュは残す。2026-12-12 user「1-A 直す」)
 const headText = (head) => (head ?? "").replace(/(^|\s)(\d+)\\\.(?=\s|$)/g, "$1$2.");
-const agentTag = (e) => (e?.bot ? `${e.agent ? "🤖 " : ""}${e.bot}: ` : e?.agent ? ((t) => t === "worker" ? "Agent: " : `🤖 ${t || "agent"}: `)(String(e.agent.type ?? "").split(":").pop()) : e?.codex ? "Codex: " : ""); // "claude-code-harness:worker" / Orca の作業役 → "Agent: "、他の種類は "🤖 Explore: " のまま
+const agentTag = (e) => (e?.bot ? `${e.agent ? "🤖 " : ""}${e.bot}: ` : e?.agent ? ((t) => t === "worker" ? "Agent: " : `🤖 ${t || "agent"}: `)(String(e.agent.type ?? "").split(":").pop()) : e?.codex ? "Codex: " : e?.agy || e?.paneOnly ? `${e.peer}: ` : ""); // "claude-code-harness:worker" / Orca の作業役 → "Agent: "、他の種類は "🤖 Explore: " のまま
 // ponytail: repo の照合は cwd basename の完全一致 (大文字小文字は無視) だけ。上限 = 1 repo ずつ切り替えて見る用途。
 // bots = 窓口役の Bot は repo で絞っても通す (Botチップ・送信先リストと、Bot の会話を選んでいる時の表示。『許可待ち』の行と同じく絞り込みに関係なく出す。『最新』の追従には混ぜない)
 const inRepo = (es, bots = false) => es.filter((e) => inMode(e) && (!REPO || (bots && isMainBot(e)) || e.repo.toLowerCase() === REPO.toLowerCase()));
@@ -36,7 +36,7 @@ const inRepo = (es, bots = false) => es.filter((e) => inMode(e) && (!REPO || (bo
 const repoColor = (r) => { let h = 0; for (const c of String(r ?? "").toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0; return `hsl(${h % 360} 55% 55%)`; };
 const rcDot = '<i class="rc">●</i>';
 const inSess = (es) => (SESS ? es.filter((e) => e.session === SESS) : es);
-const codexPaneSession = (s) => s.startsWith("codex-pane-");
+const codexPaneSession = (s) => /^(codex|agent)-pane-/.test(s); // 記録の無い pane の行 (Codex の pane・agy などの状態だけの行 paneOnly)
 const scope = () => {
   if (noteSession(SESS)) return botNotes.filter((e) => e.session === SESS);
   const entries = inRepo(all, !!SESS);
@@ -45,7 +45,7 @@ const scope = () => {
     const replies = all.filter((e) => e.codex && !e.codexPane && e.sid === pane.sid);
     if (replies.length) return replies.map((e) => ({ ...e, livePane: pane.name }));
   }
-  return inSess(entries).filter((e) => SESS || (!e.codexPane && !e.mainbotSlot));
+  return inSess(entries).filter((e) => SESS || (!e.codexPane && !e.paneOnly && !e.mainbotSlot));
 };
 let urlNow = location.href; // 最新の URL。スマホの戻るで着いた古い印 (下の backSync) にも置き直す
 const setParam = (k, v) => { const u = new URL(location.href); if (v) u.searchParams.set(k, v); else u.searchParams.delete(k); history.replaceState(history.state, "", u); urlNow = u.href; };
@@ -61,7 +61,7 @@ async function showIdx(i) {
   renderBar();
   if (e && e.name === cur?.name) renderPrompt(e);
   const samePaneBody = cur?.replyTurn === e?.replyTurn && (!!e?.replyTurn || cur?.status === e?.status);
-  if (!e || (e.name === shownName && e.livePane === cur?.livePane && (!e.codexPane || samePaneBody))) return;
+  if (!e || (e.name === shownName && e.livePane === cur?.livePane && (!(e.codexPane || e.paneOnly) || samePaneBody))) return;
   const request = ++showRequest;
   shownName = e.name;
   renderChat();
@@ -69,7 +69,7 @@ async function showIdx(i) {
   let md;
   try {
     const reply = await fetch(`/history/${encodeURIComponent(e.name)}`, { cache: "no-store" });
-    if (!reply.ok && !e.codexPane) throw new Error(`history: ${reply.status}`);
+    if (!reply.ok && !e.codexPane && !e.paneOnly) throw new Error(`history: ${reply.status}`);
     md = await reply.text();
   } catch (err) {
     if (request === showRequest && shownName === e.name) { shownName = null; renderChat(); if (cur?.codex) renderTray(); }
@@ -442,7 +442,7 @@ document.addEventListener("keydown", (ev) => {
   // y =状態行の「許可」を押す。送り先の端末の分を優先し、無ければ許可待ちが 1 つだけの時に限る (どの端末か決まらない時は押さない)。
   // ev.code で見る: 日本語入力が on だと ev.key が "Process" になる
   if (ev.code === "KeyY") {
-    if (chatTo()?.codexPane || codexPaneSession(SESS) || noteSession(SESS)) return; // 知らせへの答えのつもりの y で、別の会話を許可しない
+    if (chatTo()?.codexPane || chatTo()?.paneOnly || codexPaneSession(SESS) || noteSession(SESS)) return; // 知らせへの答えのつもりの y で、別の会話を許可しない
     // 作業役の許可待ちを選んだ y で、許可待ちが 1 つだけの別の端末を許可しない (作業役は Orca で押す。item 276)。
     // 送り先を固定していない時の chatTo() は開いた時の行 (perm が古い) なので、今の一覧をその session で引き直して見る
     const toS = chatTo()?.session;

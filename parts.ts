@@ -8,20 +8,21 @@ import type { Run, Target } from "./terminal.ts";
 import { claude } from "./peer-claude.ts";
 import { codex } from "./peer-codex.ts";
 import { generic } from "./peer-generic.ts";
+import { herdrAgent } from "./peer-herdr-agent.ts";
 import { orcaBot } from "./peer-orca-bot.ts";
 import { herdr, type herdrAgents } from "./place-herdr.ts";
 import { rex } from "./place-rex.ts";
 import { orca, type WorkerApproval } from "./place-orca.ts";
 
 // /history の行のうち、どの相手かを見分ける印と can を決めるのに読む所 (行はほかにも項目を持つ)
-export type Row = { gen?: boolean; name: string; codex?: boolean; codexPane?: boolean; sid?: string | null; bot?: string | null; terminal?: boolean; session?: string };
+export type Row = { gen?: boolean; name: string; codex?: boolean; codexPane?: boolean; agy?: boolean; paneOnly?: boolean; kind?: unknown; sid?: string | null; bot?: string | null; terminal?: boolean; session?: string };
 export type Can = { can: Record<"send" | "keys" | "images" | "media" | "model" | "commands" | "alive", boolean>; peer: unknown; delivery: string | null };
 export type SendOpt = { exact?: boolean; check?: (t: SendTarget) => Promise<Response | null>; extendCodexTimeout?: () => void };
 // /send が受けた 1 通。meta = 送り先の記録 (記録の無い行 = Codex の pane・窓口役の Bot の仮の行は null)
 export type Sending = { req: Request; name: string; meta: Record<string, any> | null; body: any; text: string; images: unknown[]; reset: boolean; opt: SendOpt };
 type Conv = { id: string; who: { id: string; name: string } | null };
 // /history の記録の行 (返事の行に変える前。botChat・botId・sub を持つ)。相手の rows・state が読む所だけ
-export type HistItem = { name: string; ts: string | null; end?: unknown; sub: string | null; agent: unknown; bot: string | null; botChat: string | null; botId?: string | null; codex?: boolean; sid?: string | null };
+export type HistItem = { name: string; ts: string | null; end?: unknown; sub: string | null; agent: unknown; bot: string | null; botChat: string | null; botId?: string | null; codex?: boolean; sid?: string | null; agy?: boolean; session?: string };
 // rows に渡す記録の読み込み。at = 知らせを頼んだ会話の sid → それが今いる pane の鍵 (server.ts history の sidAt)。botPerms = here.ts の Bot の許可待ち
 export type HistInput = { items: HistItem[]; at: Map<string, string>; botPerms: Map<string, Perm> };
 // 記録の外から相手が出す /history の行 (repo で絞る)
@@ -45,8 +46,8 @@ export interface Peer {
 }
 
 // 並びが優先: 行に印が 2 つ付く時は前の相手 (汎用の相手の行は bot も持つ)。Claude は最後で、どれにも当たらない行と一覧に無い by を受ける。
-// この並びが /history の行の並びにもなる (返事の行の後に、ここの順で各相手の rows: Codex の pane → Bot の許可待ち・窓口役の仮の行・知らせ)。ownsName・sendsName・route もこの順で最初に答えた相手
-export const PEER_PARTS: Peer[] = [generic, codex, orcaBot, claude];
+// この並びが /history の行の並びにもなる (返事の行の後に、ここの順で各相手の rows: Codex の pane → Bot の許可待ち・窓口役の仮の行 → herdr のほかの agent の pane → 知らせ)。ownsName・sendsName・route もこの順で最初に答えた相手
+export const PEER_PARTS: Peer[] = [generic, codex, orcaBot, herdrAgent, claude];
 export const PEER_AGENTS: ReadonlySet<string> = new Set(PEER_PARTS.flatMap((p) => (p.agent ? [p.agent] : [])));
 export const peerOfRow = (row: Row): Peer => PEER_PARTS.find((p) => p.owns(row))!;
 export const peerOfBy = (by: string): Peer => PEER_PARTS.find((p) => p.by === by) ?? claude;
@@ -93,7 +94,7 @@ export interface Place {
   guard(meta: Ref, opt: { exact: boolean; agent: string | undefined }): Promise<Response | SendTarget>; // 送る直前の守りと打つ先 (今の send の 1 枝)。agent = 送る相手の部品の agent
   approve(perm: Perm, key: string, agent: string | undefined): Promise<Response>; // 許可の 1 打。key・agent は本体が相手の部品から渡す (Claude は "1"・"claude")
   ask?(a: Answers, input: AskInput | null): Promise<void>; // 聞いて a を埋める。null = 許可待ちを見る前の最初の問い (ほかの場所と同時)
-  alive(spot: { ref: Ref; handle: string | null }, a: Answers): Seen | null; // 答えだけを見る (聞かない)
+  alive(spot: { ref: Ref; handle: string | null; agent?: string }, a: Answers): Seen | null; // 答えだけを見る (聞かない)。agent = 記録の相手の部品の agent (herdr はその種類の agent が居る時だけ生きている)
   group?(ref: Ref, key: string, sub: unknown, a: Answers): string | null; // メインでなく Agent 側に出す印
   held?(p: PermRec, now: number, kinds: ReadonlySet<string>): Promise<boolean | null | undefined>; // 許可待ちを今も待っているか (here.ts heldOf)。undefined = この場所の許可待ちでない
   focus?(handle: string): Promise<void>; // 送った後に Orca の端末へ戻す (Orca の端末だけ)
@@ -147,13 +148,14 @@ export interface SidePort {
 export const PLACE_PARTS: Place[] = [herdr, rex, orca];
 export const placeOf = (ref: Ref): Place => PLACE_PARTS.find((p) => p.owns(ref))!;
 export const placeAt = (t: Target): Place => PLACE_PARTS.find((p) => p.targets(t))!;
-export const placeSeen = (spot: { ref: Ref; handle: string | null }, a: Answers): Seen => Object.assign({}, ...PLACE_PARTS.map((p) => p.alive(spot, a)).reverse());
+export const placeSeen = (spot: { ref: Ref; handle: string | null; agent?: string }, a: Answers): Seen => Object.assign({}, ...PLACE_PARTS.map((p) => p.alive(spot, a)).reverse());
 export function placeGroup(ref: Ref, key: string, sub: unknown, a: Answers): string | null {
   for (const p of PLACE_PARTS) { const g = p.group?.(ref, key, sub, a); if (g != null) return g; }
   return null;
 }
 export async function placeHeld(perm: PermRec, now: number): Promise<boolean | null> {
-  for (const p of PLACE_PARTS) { const v = await p.held?.(perm, now, PEER_AGENTS); if (v !== undefined) return v; }
+  const kinds = new Set([peerOfBy(perm.conv.by).agent ?? ""]); // その許可待ちの相手の種類だけ (Claude の許可待ちを agy の blocked で残さない)
+  for (const p of PLACE_PARTS) { const v = await p.held?.(perm, now, kinds); if (v !== undefined) return v; }
   return null;
 }
 // 行が決まった後の問いは一覧の順に 1 つずつ。次の場所には、前の場所の group に当たった行を渡さない
@@ -174,6 +176,7 @@ export async function placeRoute(req: Request, path: string): Promise<Response |
 export const SIDE_PARTS: SidePort[] = PLACE_PARTS.flatMap((p) => (p.side ? [p.side] : []));
 export const sideOf = (b: SideBranch): SidePort => SIDE_PARTS.find((p) => p.owns(b))!;
 export function sideHome(meta: Ref): { side: SidePort; at: { sock: string | null } & Ref } | null {
+  if (meta.agent_kind === herdrAgent.by) return null; // agy の会話からはサイドチャットを起こさない (agy の pane に Claude を起こさない)
   for (const side of SIDE_PARTS) { const at = side.home(meta); if (at) return { side, at }; }
   return null;
 }

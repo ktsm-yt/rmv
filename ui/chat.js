@@ -25,8 +25,8 @@ const chatPin = () => {
 // 一瞬の不在で外さないよう、2 回続けて無い時だけ外す
 let pinMiss = new Set();
 function dropGonePins() {
-  if (liveState !== "ok" || !all.some((e) => !e.codexPane && !e.mainbotSlot)) { pinMiss = new Set(); return; } // 生死が取れない・記録の行が 1 つも無い時は判断しない
-  const miss = new Set(Object.values(chatPins).filter((s) => !/^(codex-pane-|mainbot-)/.test(s) && ![...all, ...sideRows].some((e) => e.session === s)));
+  if (liveState !== "ok" || !all.some((e) => !e.codexPane && !e.paneOnly && !e.mainbotSlot)) { pinMiss = new Set(); return; } // 生死が取れない・記録の行が 1 つも無い時は判断しない
+  const miss = new Set(Object.values(chatPins).filter((s) => !/^(codex-pane-|agent-pane-|mainbot-)/.test(s) && ![...all, ...sideRows].some((e) => e.session === s)));
   const gone = [...miss].filter((s) => pinMiss.has(s));
   pinMiss = miss;
   if (!gone.length) return;
@@ -108,7 +108,7 @@ const chatTo = () => {
   return cur && (shownName === cur.name || (shownName === next?.name && next.session === cur.session && next.sid === cur.sid)) ? cur : null;
 };
 function renderChat() {
-  const to = chatTo(), pane = to?.codexPane ? to : null;
+  const to = chatTo(), pane = to?.codexPane ? to : null, only = to?.paneOnly ? to : null; // only = 返事の記録の無い agent の pane (状態だけの行。送れない)
   const pin = chatPin();
   if (to) {
     const key = chatDraftKey(to);
@@ -123,10 +123,11 @@ function renderChat() {
     document.getElementById("cmsg").textContent = "";
     renderSug();
   }
-  if (!to?.notice) { loadMedia(pane ? null : to); loadNow(pane ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
-  const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : to ? (to.codex ? "Codex · " : "") + (chipLabels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
+  if (!to?.notice) { loadMedia(pane || only ? null : to); loadNow(pane || only ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
+  const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (chipLabels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
   document.getElementById("cto").textContent = (isMobileUA ? "" : "→ ") + (lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)"); // スマホは名前に幅を回す (左の ▲▼ と点が送り先の印)
   const why = pane ? (codexPaneReady(pane) ? "" : "Codexが入力できる状態になるまで待ってください")
+    : only ? "返事が保存されていないので送れません"
     : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "📌 の会話の返事が一覧に無い (送れない)" : "表示中の返事が無い (送れない)")
     : !canOf(to).send ? (to.session?.startsWith("structworker_") ? "Orca の作業役へは rmv から送れない (Orca で送る)" : pin ? "📌 の会話は Orca / herdr 外の端末 (送れない)" : "この返事は Orca / herdr 外の端末 (送れない)") : "";
   document.getElementById("cwhy").textContent = why;
@@ -169,15 +170,18 @@ function renderChat() {
   // 枠 (5) は動いていない行の歯止めに残す: 終わったか分からない会話・『終了したものも表示』の行・窓口役でない Bot は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出す。
   // 入りきらない行は送信先リストの中で送る (base.css の #cchips)。スマホは今までどおり新しい順に 12 件
   const bots = mainBots(entries);
-  const cap = isMobileUA ? 12 : 5, term = entries.filter((e) => !e.codexPane && !e.bot);
+  const cap = isMobileUA ? 12 : 5, term = entries.filter((e) => !e.codexPane && !e.paneOnly && !e.bot);
   let room = Math.max(0, cap - term.filter((e) => e.live).length);
   const plain = isMobileUA ? term.slice(0, cap) : term.filter((e) => e.live || e.session === pin || room-- > 0);
-  const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && e.bot && !isMainBot(e)).slice(0, Math.max(0, cap - plain.length))]);
-  const shown = [...entries.filter((e) => keep.has(e)), ...entries.filter((e) => e.codexPane)];
+  const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && !e.paneOnly && e.bot && !isMainBot(e)).slice(0, Math.max(0, cap - plain.length))]);
+  const shown = [...entries.filter((e) => keep.has(e)), ...entries.filter((e) => e.codexPane || e.paneOnly)];
   const paneRow = (e, r = joined.has(e.sid) && paneReply.get(e.sid), st = stOf(e).st) => r
     ? `<i class="${st}"></i>${r.ts ? `<time class="${st}">${esc(hhmm(new Date(r.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Codex · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(headText(r.head))}</span>`
     : `<i class="${st}"></i><span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
-  const chipContent = (e) => e.codexPane ? paneRow(e) : (isMobileUA ? mobRow : row)(e);
+  // agy の返事の行は Codex の pane のまとめた行と同じ形 (1 行目 = 相手 · pane 名 · 状態、2 行目 = 返事の頭)。状態だけの行は 1 行目だけ (item 544 例 2・例 3)
+  const agyRow = (e, st = e.live ? stOf(e).st : "dead") => `<i class="${st}"></i>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Antigravity · ${e.label || e.pane || "?"} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(headText(e.head))}</span>`;
+  const onlyRow = (e, st = stOf(e).st) => `<i class="${st}"></i><span class="live-codex-label">${esc(`${e.peer} · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
+  const chipContent = (e) => e.codexPane ? paneRow(e) : e.paneOnly ? onlyRow(e) : e.agy ? agyRow(e) : (isMobileUA ? mobRow : row)(e);
   // 許可待ちはプロジェクトの絞り込みと動いていない行の 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
   const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
   // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。普段は 1 行に畳み、押すと出す。列では判断待ち 3 件までは畳まない (noteRows)
@@ -224,7 +228,7 @@ function stOf(e) {
   // herdr の agent_status があればそれを正にする (working = 作業中 / idle・done = 入力待ち / blocked は許可待ちで別扱い)。無ければ題名と最終出力で見る
   // 裏で待ち (bg: shell / monitor / subagent が走っていて終わると起きる) は、作業中でなければ入力待ち・静かより優先して出す (2026-10-15 user: monitor で待つ画面が『静か』に見えた)
   const bg = Array.isArray(e.bg) && e.bg.length ? e.bg : null;
-  const st0 = e.codexPane ? (e.status === "working" ? "busy" : e.status === "blocked" ? "wait" : "idle")
+  const st0 = e.codexPane || e.paneOnly ? (e.status === "working" ? "busy" : e.status === "blocked" ? "wait" : "idle")
     : perm ? "perm" : e.status ? (e.status === "working" || e.status === "blocked" ? "busy" : "wait") : wait ? "wait" : (c && "◑◐◓◒".includes(c)) || (e.lastOutputAt && Date.now() - e.lastOutputAt < 15000) ? "busy" : "idle";
   // 入力待ち・静かは、最後の返事の締め (終了: OK / NG) で『閉じてよい』『返事が要る』に分ける (2026-10-23 user: usher に集めたら repo の色で見分けられず、どれを閉じてよいかが見えない)
   // 返事が要る (終了: NG、決めること待ち等) は裏で待ちより先に見る: 決めること待ちのまま裏で見張りを回している会話が、ただの作業待ちと同じ状態アイコンになっていた (2026-11-26 user)
@@ -313,7 +317,7 @@ function renderTstat(list) {
       return `<div class="trow perm orca${wap ? " sent" : ""}" ${attrs} title="Orca の作業役の許可待ち。Bot許可 で通す"><i class="perm"></i><span>${what}</span><button data-worker-approve="${esc(e.session)}" data-dispatch="${esc(a.dispatchId)}" data-approval="${esc(a.approvalId)}"${wap ? ` disabled>${wap === "done" ? "許可済み" : "許可中…"}` : ` title="この許可 1 回だけを Orca で通す">Bot許可`}</button></div>` + (err ? `<div class="werr">${esc(err)}</div>` : "");
     }
     if (perm) return `<div class="trow perm${ap ? " sent" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="許可待ち"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button data-approve="${esc(e.session)}" data-id="${esc(perm.id)}"${ap ? ` disabled>${ap === "done" ? "許可済み" : "許可中…"}` : ` title="許可する (y)">許可<sup>y</sup>`}</button></div>`;
-    return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane ? agentTag(e) : "") + headText(e.head))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
+    return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane || e.paneOnly || e.agy ? agentTag(e) : "") + headText(e.head))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
   });
   for (const k of workerErr.keys()) if (!errShown.has(k)) workerErr.delete(k); // 行が消えた断りは忘れる
   // 知らせの行は 1 つの箱にまとめる。PC では開いた時の高さの上限をこの箱だけに掛け、前の許可待ちと会話の行を上限の中に巻き込まない (item 283)。スマホは display: contents で今までどおり

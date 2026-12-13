@@ -174,12 +174,12 @@ export async function newInHerdr(cwd: string, near: unknown): Promise<string> {
 
 // herdr の Claude が居る pane: `herdr agent list` の pane_id → {title: terminal_title (先頭の ◑ / ✳ が作業中 / 入力待ち)}。取れない (herdr 無し / exit 非 0 / JSON 不正) 時は null。memo は liveTerminals と同じ
 // socket ごと (null = 既定 session) に memo する: pane id は herdr の session ごとに w1:p1 から振られて重なる。並走する呼びが同じ list を二重に叩かないよう promise を持つ
-// kinds = 数える agent の種類 (一覧の相手の Peer の agent。今は claude だけ)。memo は種類で絞る前の一覧
+// kinds = 数える agent の種類 (一覧の相手の Peer の agent。claude と agy)。memo は種類で絞る前の一覧
 type PaneAgent = { title: string; status: string | null; tab: string | null; label?: string | null } & { agent: unknown };
 const herdrCache = new Map<string, { at: number; agents: Promise<Map<string, PaneAgent> | null> }>();
-export async function herdrAgents(sock: string | null, maxAge: number, kinds: ReadonlySet<string>): Promise<Map<string, { title: string; status: string | null; tab: string | null; label?: string | null }> | null> {
+export async function herdrAgents(sock: string | null, maxAge: number, kinds: ReadonlySet<string>): Promise<Map<string, PaneAgent> | null> {
   const all = await herdrAll(sock, maxAge);
-  return all && new Map([...all].filter(([, v]) => kinds.has(v.agent as string)).map(([id, { agent: _, ...v }]) => [id, v]));
+  return all && new Map([...all].filter(([, v]) => kinds.has(v.agent as string))); // agent は残す (alive が記録の相手の種類と照らす)
 }
 function herdrAll(sock: string | null, maxAge: number): Promise<Map<string, PaneAgent> | null> {
   const hit = herdrCache.get(sock ?? "");
@@ -290,12 +290,14 @@ export const herdr: Place = {
     for (const sock of socks) if (herdrSessionName(sock) && !existsSync(sock)) a.gone.add(sock);
   },
   // herdr の list が取れない時 (agents null) は、Orca の端末がある行は Orca の答え (alive・題名) に任せ、無い行は生きている扱い。gone は pane の無い行にも付ける (socket だけで決まる)
-  alive({ ref, handle }, a) {
+  alive({ ref, handle, agent }, a) {
     const pane = herdrPaneOf(ref), sock = herdrSockOf(ref);
     const v: { gone?: boolean; placed?: boolean } = sock !== null && a.gone.has(sock) ? { gone: true } : {};
     if (pane === null) return v;
     v.placed = true;
-    const shown = paneView(pane, a.herdr.get(sock ?? "") ?? null);
+    const all = a.herdr.get(sock ?? "") ?? null, now = all?.get(pane)?.agent;
+    // 記録の相手 (agent) と今その pane に居る agent の種類が違う (Claude の pane で agy を起こした・その逆) = 居ない扱い
+    const shown = paneView(pane, agent && now && now !== agent ? new Map() : all);
     if (shown.herdr) return { ...v, alive: shown.alive, title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, label: shown.label };
     return handle ? v : { ...v, alive: true };
   },
