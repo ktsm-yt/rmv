@@ -204,7 +204,7 @@ function renderChat() {
 }
 // 端末ごとの待ち状態: title 先頭 ◑◐◓◒ = 作業中 / ✳ = 入力待ち (Claude Code が tab 題名に付ける)。行を押すと chip と同じ (pickChip)
 const tstat = document.getElementById("tstat");
-let tstatHtml = null, tstatList = [], livesOpen = getPref("chatLives") === "1"; // livesOpen = 広い幅で会話の行を開いているか
+let tstatHtml = null, tstatList = [], livesOpen = getPref("chatLives") === "1"; // livesOpen = PC で会話の行を開いているか (幅で分けない)
 // 許可ボタンを押した許可待ち (鍵 = session と perm.id) → "sending" / "done"。DOM の外に持つ: 応答の前に描き直されても、押せる『許可』に戻して同じ許可を送り直さない (rmv-b5d)
 // "done" は『端末へ 1 を送れた』印で、端末が受け取った印ではない。行は次の一覧の更新で許可待ちが無くなった時に消える。ページを開いている間は戻さない
 const approving = new Map(), approveKey = (session, id) => `${session}\n${id}`;
@@ -324,8 +324,8 @@ function renderTstat(list) {
   if (nn) rows.splice(ni, nn, `<div class="notes">${rows.slice(ni, ni + nn).join("")}</div>`);
   // 会話の行も 1 つの箱にまとめる (知らせより前に並ぶので、後ろの知らせの箱を先に畳んでから)。PC では高さの上限をこの箱に掛け、会話が多い時に下の知らせを列の外へ押し出さない。許可待ちは箱の外で先頭に残す
   const conv = (e) => !e.perm && !e.name.startsWith("botitem-") && !e.name.startsWith("botperm-"), ci = list.findIndex(conv), cn = list.filter(conv).length;
-  // 広い幅 (右パネル) では、会話の行も Bot通知欄と同じく『▼ 会話 N 件』の 1 行に畳み、押すと開く (2026-12-10 user「ここもBotみたいに折りたたみトグルにかえて」)。同じ会話は上の送信先リストに状態アイコンと時刻つきで並んでいる。
-  // 畳んだ行の右に返事待ち (黄の点の会話) の数を出す。開閉は localStorage "rmx.chat.lives" に覚える (既定は畳む)。行は畳んでいる間も DOM に置き、CSS で隠す: 狭い幅は今までどおり作業中の行だけを畳まずに出す (base.css)
+  // PC では、会話の行も Bot通知欄と同じく『▼ 会話 N 件』の 1 行に畳み、押すと開く (2026-12-10 user「ここもBotみたいに折りたたみトグルにかえて」。狭い幅も 2026-12-13 user「狭かろうがデフォで畳んでおいていい」)。同じ会話は上の送信先リストに状態アイコンと時刻つきで並んでいる。
+  // 畳んだ行の右に返事待ち (黄の点の会話) の数を出す。開閉は localStorage "rmx.chat.lives" に覚える (既定は畳む)。行は畳んでいる間も DOM に置き、CSS で隠す (base.css)
   if (cn) {
     const wait = list.filter((e) => conv(e) && ["ng", "wait"].includes(stOf(e).st)).length;
     const more = `<div class="trow lmore" data-lives="1" title="会話の行を開く / 畳む"><span>${livesOpen ? "▲ 畳む" : `▼ 会話 ${cn} 件`}</span>${!livesOpen && wait ? `<em><i class="ng"></i>返事待ち ${wait}</em>` : ""}</div>`;

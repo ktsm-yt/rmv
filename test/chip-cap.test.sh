@@ -2,6 +2,7 @@
 # PC の送信先リスト (#cchips) は、動いている端末の会話を全部出す (新しい順に 5 件で切らない。2026-12-10 user「RMVのこの右側の欄に5件までしか入らないやつを、今すぐ直して。」)。
 # 動いていない行 (Codex の会話など) は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出る。スマホは今までどおり 12 件。
 # 会話が 20 件でもパネル入力欄は画面の中に残り、送信先リストは中で送れ、↑↓ で移った行は見える所に来る。稼働リストの会話の行も箱の中で送る。
+# PC は幅に関係なく、稼働リストの会話の行を『▼ 会話 N 件』の 1 行に畳み、押すと全件を開く。開閉の位置は送っても動かず、記憶は幅で分けない (2026-12-13 user「狭かろうがデフォで畳んでおいていい」)。スマホは畳む行を出さない。
 # 返事の頭の番号『1\. 』は、送信先リスト・稼働リスト・サイドバー・サイドチャットタブの説明に逆スラッシュなしで出す (2026-12-12 user「1-A 直す」)。本文エリアは今のまま。
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca と ps は stub。動いている端末の数は $TMP/nlive で変える)。
 # 規則 (docs/rebuild/rules.md): R-043 送信先リストの枠
@@ -183,8 +184,68 @@ with sync_playwright() as p:
     shot(page4, "narrow-20")
     print(f"ok   狭い幅 (820): 20 件でも一覧は {n['chipsH']}px で止まって中で送り、下の返事の欄が {round(n['main'])}px 残る", flush=True)
 
-    assert not page4.locator("#tstat .lmore").is_visible()
-    print("ok   狭い幅 (820): 会話の行を畳む行は出ない (今までどおり作業中の行だけを出す)", flush=True)
+    expect(page4.locator("#tstat .lmore")).to_be_visible(); expect(page4.locator("#tstat .lmore")).to_contain_text("▼ 会話 20 件")
+    print("ok   狭い幅 (820): 会話の行も『▼ 会話 20 件』に畳む", flush=True)
+
+    # PC の狭い幅 (560。拡張のパネルと同じ): 会話の行も『▼ 会話 N 件』の 1 行に畳み、開くと全件を並べる (2026-12-13 user「狭かろうがデフォで畳んでおいていい」)
+    live(6)
+    ctx7 = br.new_context(viewport={"width": 560, "height": 900})
+    ctx7.add_init_script("if (!localStorage.getItem('rmx.chat.open')) localStorage.setItem('rmx.chat.open', '1')")
+    page7 = ctx7.new_page(); page7.goto(base)
+    more7 = page7.locator("#tstat .lmore")
+    VIS = "[...document.querySelectorAll('#tstat .lives .trow:not(.lmore)')].filter((e) => e.checkVisibility()).length"
+    expect(more7).to_have_text("▼ 会話 6 件返事待ち 2", timeout=SLOW); expect(more7).to_be_visible()
+    assert page7.locator("#tstat .lmore em i.ng").is_visible() and page7.evaluate(VIS) == 0, page7.evaluate(VIS)
+    shot(page7, "narrow-fold")
+    print("ok   狭い幅 例 1: 開閉を押していなければ、会話の行は『▼ 会話 6 件』と黄の点つきの『返事待ち 2』の 1 行だけで、会話の行は見えない", flush=True)
+    # 開く前と後で、稼働リストより上の部品 (右パネルの直下の部品と、パネル入力欄・『送信』) の位置を比べる
+    RECTS = """(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; };
+      return { parts: [...document.getElementById('chat').children].filter((e) => e.id !== 'tstat' && e.checkVisibility()).map((e) => [e.id || e.className, ...r(e)]).concat([['ctext', ...r(document.getElementById('ctext'))], ['csend', ...r(document.getElementById('csend'))]]),
+        more: document.querySelector('#tstat .lmore').getBoundingClientRect().toJSON() }; })()"""
+    a7 = page7.evaluate(RECTS)
+    more7.click()
+    expect(more7).to_have_text("▲ 畳む")
+    o7 = page7.evaluate("(() => { const l = document.querySelector('#tstat .lives'); return { h: l.clientHeight, all: l.scrollHeight }; })()")
+    assert page7.evaluate(VIS) == 6 and o7["h"] <= 113 and o7["all"] > o7["h"], (page7.evaluate(VIS), o7)
+    b7 = page7.evaluate(RECTS)
+    assert a7["parts"] == b7["parts"], (a7["parts"], b7["parts"])
+    shot(page7, "narrow-open")
+    print(f"ok   狭い幅 例 2: 押すと『▲ 畳む』に替わり、会話の行 6 件が高さ {o7['h']}px の箱に並び、残りは中で送る。稼働リストより上の部品 {len(a7['parts'])} 個は動かない", flush=True)
+    page7.evaluate("(() => { const l = document.querySelector('#tstat .lives'); l.scrollTop = l.scrollHeight; })()")
+    page7.wait_for_timeout(200)
+    c7 = page7.evaluate(RECTS)
+    m, n = a7["more"], c7["more"]
+    assert abs(m["x"] - n["x"]) <= 1 and abs(m["y"] - n["y"]) <= 1 and abs(m["width"] - n["width"]) <= 1 and abs(m["height"] - n["height"]) <= 1, (m, n)
+    cx, cy = m["x"] + m["width"] / 2, m["y"] + m["height"] / 2
+    assert page7.evaluate(f"!!document.elementFromPoint({cx}, {cy})?.closest('[data-lives]')")
+    shot(page7, "narrow-scrolled")
+    page7.mouse.click(cx, cy)
+    expect(more7).to_contain_text("▼ 会話 6 件")
+    assert page7.evaluate(VIS) == 0 and page7.evaluate(RECTS)["parts"] == a7["parts"]
+    print("ok   狭い幅 例 3: 箱を一番下まで送っても『▲ 畳む』は押した『▼ 会話 6 件』と同じ位置 (1px 以内) にあり、その位置を押すと畳める", flush=True)
+    more7.click(); expect(more7).to_have_text("▲ 畳む")
+    page7.reload()
+    expect(more7).to_have_text("▲ 畳む", timeout=SLOW)
+    print("ok   狭い幅 例 2: 開いたまま読み込み直すと開いた形で出る", flush=True)
+    page7.set_viewport_size({"width": 1280, "height": 800})
+    page7.wait_for_function("document.documentElement.classList.contains('wide')")
+    expect(more7).to_have_text("▲ 畳む")
+    more7.click(); expect(more7).to_contain_text("▼ 会話 6 件")
+    page7.set_viewport_size({"width": 560, "height": 900})
+    page7.wait_for_function("!document.documentElement.classList.contains('wide')")
+    expect(more7).to_contain_text("▼ 会話 6 件")
+    more7.click(); page7.set_viewport_size({"width": 1280, "height": 800}); page7.reload()
+    expect(more7).to_have_text("▲ 畳む", timeout=SLOW)
+    print("ok   例 4: 開閉の記憶は幅で分けない (560 で開く → 1280 でも開いた形、1280 で畳む → 560 でも畳んだ形)", flush=True)
+    ctx7.close()
+    live(0)
+    ctx8 = br.new_context(viewport={"width": 560, "height": 900})
+    ctx8.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
+    page8 = ctx8.new_page(); page8.goto(base)
+    expect(page8.locator("#tstat .lives")).to_have_count(0, timeout=SLOW)
+    expect(page8.locator("#tstat .lmore")).to_have_count(0)
+    ctx8.close()
+    print("ok   狭い幅 例 5: 生きている会話が 0 件なら畳む行は出ない", flush=True)
 
     # 広い幅: 下の一覧の会話の行は『▼ 会話 N 件』の 1 行に畳み、押すと開く。開閉は読み込み直しても残る
     live(11)
@@ -251,7 +312,8 @@ with sync_playwright() as p:
     mob_heads = [pm.locator(f'#cchips .chip[data-s="{T(n)}"] > span').first.text_content() for n in WANT]
     assert all(h.startswith(w) for h, w in zip(mob_heads, WANT.values())), mob_heads
     assert pm.locator("#tstat .lives").count() == 0 or pm.locator("#tstat .lives").evaluate("e => getComputedStyle(e).display") == "contents"
+    assert pm.locator("#tstat .lmore").count() == 0  # スマホには『▼ 会話 N 件』を出さない (2026-12-13 user: スマホは今どおり)
     print("ok   例 5: スマホは動いている会話が 20 件でも一覧は 12 件のまま。返事の頭の番号は PC と同じ字で出る", flush=True)
     br.close()
-print("checked 15 cases")
+print("checked 21 cases")
 PY
