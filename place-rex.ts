@@ -84,7 +84,7 @@ export async function rexAsks(r: RexRef, perm: Perm): Promise<Response | null> {
   return screen !== null && permOnScreen(screen, perm) ? null : no("許可待ちの中身が Rex の画面と違う。Rex で答えて");
 }
 
-// 画面の許可ダイアログが perm の物か。ダイアログ = 一番下の罫線 (───) より下で、上から 題・(パスなど)・点線 (╌╌╌)・中身・点線・問い・選択肢 (2.1.341 の全画面で見た形)。
+// 画面の許可ダイアログが perm の物か。ダイアログ = 一番下の罫線 (───。会話の名前入りの罫線は数えない) より下で、上から 題・(パスなど)・点線 (╌╌╌)・中身・点線・問い・選択肢 (2.1.341 の全画面で見た形)。
 // 空白を除いて比べる (折り返しで空白が落ちる)。中身が同じ時だけ合う: 『入っている』で見ると、`git status` の記録が `git status --short` の画面に合う。
 // 合わない側に倒す物: 題と tool の組を見ていないツール (MCP など)・120 字で切れたパスと URL (hooks/perm-state.py の DETAIL_MAX)・ダイアログの頭が画面の上に切れて罫線が見えない時
 const PERM_TITLE: Record<string, RegExp> = { Bash: /^Bashcommand(·|$)/, Edit: /^Editfile(·|$)/, Write: /^(Create|Overwrite)file(·|$)/, Read: /^Readfile(·|$)/, NotebookEdit: /^Editnotebook(·|$)/, WebFetch: /^Fetch(·|$)/ };
@@ -92,12 +92,15 @@ const DETAIL_MAX = 120;
 export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" | "cwd">): boolean {
   const raw = screen.split("\n").map((l) => l.replace(/\x1b\[\d*C/g, " ")); // 空白の一部はカーソル移動で書かれている
   const lines = raw.map(dropDim);
-  const top = lines.findLastIndex((l) => /^\s*─{3}/.test(l));
-  const box = lines.slice(top + 1).map(squash).filter(Boolean); // 空行は画面の高さで増減する
+  // 会話に名前を付けると、画面の一番下に名前入りの罫線 (`───…─ 名前 ─`) が出る。ダイアログの上の罫線と取り違えないよう、その 1 行だけを探す範囲から外す
+  const last = lines.findLastIndex((l) => l.trim());
+  const end = last >= 0 && /^\s*─{3}.*[^─\s]/.test(lines[last]) ? last : lines.length;
+  const top = lines.slice(0, end).findLastIndex((l) => /^\s*─{3}/.test(l));
+  const box = lines.slice(top + 1, end).map(squash).filter(Boolean); // 空行は画面の高さで増減する
   const dots = box.flatMap((l, i) => (/^╌{3}/.test(l) ? [i] : []));
   // 許可待ちが重なると、題の右端に `1 of 2` が出て、画面は先の 1 つ、記録は後の 1 つになる。相対パスやコマンドの文が同じだと別の作業フォルダの物でも中身が合う。
   // `2 of 2` も後の 1 つとは限らない (後の agent を止めると、画面は先の 1 つのまま数だけ変わり、記録は止めた方が残る)。なので題に数字があれば、数の読み方によらず合わせない (薄字でも落とさずに読む)
-  const title = (raw.slice(top + 1).map((l) => dropDim(l.replace(/\x1b\[[\d;:]*m/g, ""))).find((l) => squash(l)) ?? "").trimEnd();
+  const title = (raw.slice(top + 1, end).map((l) => dropDim(l.replace(/\x1b\[[\d;:]*m/g, ""))).find((l) => squash(l)) ?? "").trimEnd();
   if (/\d/.test(title)) return false;
   // 題の右に `  N of M ` の幅が余っていないと、重なっていても数が出ない (狭い端末)。12 = 数が 2 桁ずつの時の幅 + 1。右端の案内 `ctrl+x r to report` は数より先に消えるので、余りに数える
   if ((lines[top] ?? "").trim().length - Bun.stringWidth(title.replace(/\s+ctrl\+x r to report.*$/, "")) < 12) return false;
