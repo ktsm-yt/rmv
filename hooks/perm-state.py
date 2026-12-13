@@ -132,7 +132,7 @@ def config_ok(c):
 
 
 def notify_labels():
-    """state/config.json の permNotifyLabels (知らせる herdr の pane 名)。None = 書いていない = 全部の許可待ちを知らせる。
+    """state/config.json の permNotifyLabels (知らせる herdr の pane 名・Rex の session 名かタブ名)。None = 書いていない = 全部の許可待ちを知らせる。
     読む順は server (core.ts の loadConfig) と同じ: config.json → 読めなければ server が書いた控え → 既定。ファイルが無いのは既定。控えは書かない"""
     for name in ("config.json", "config.last-good.json"):
         try:
