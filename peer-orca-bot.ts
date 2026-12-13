@@ -2,7 +2,7 @@ import { CODEX_QUEUE_TIMEOUT, CONFIG, EXT_SID, HIST, LIVE_TTL, MAIN_BOTS, ORIGIN
 import { appendFile, readdir, rename } from "node:fs/promises";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { ORCA } from "./terminal.ts";
+import { ORCA } from "./place-orca.ts";
 import type { HistInput, HistItem, ListRow, Peer, Row, Sending } from "./parts.ts";
 // 完了と判断待ちをメインに 1 行出す Bot の名前。環境変数が空でも勝つ (空 = 知らせを出さない)。既定は無し (窓口役の MAIN_BOTS は core.ts)
 export const NOTICE_BOT = (process.env.RMV_NOTICE_BOT ?? CONFIG.noticeBot ?? "").trim();

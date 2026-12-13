@@ -70,7 +70,7 @@ def main():
     ports, procs = {}, []
     try:
         for side, root in (("a", o.a), ("b", o.b)):  # 1 つずつ起こす: 2 つの照らし合わせが同じ ms に side.json を書き換えない (PR #179 で ENOENT が出た)
-            if busy := side_busy(state): sys.exit("サイドチャットが動いているので比べない (閉じてから流し直す): " + "; ".join(busy))
+            if busy := side_busy(state): sys.exit("サイドチャットが動いているので比べない。サイドチャットが閉じるのを待ってから流し直す (自分で閉じない): " + "; ".join(busy))
             ports[side] = free_port()
             procs.append(subprocess.Popen(["bun", "run", f"{Path(root).resolve()}/server.ts"], env={**env, "RMV_PORT": str(ports[side]), "RMV_WRITE_LOG": str(out / f"writes-{side}.tsv")},
                                           cwd=out, stdout=open(out / f"server-{side}.log", "w"), stderr=subprocess.STDOUT))

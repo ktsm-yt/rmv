@@ -1,12 +1,36 @@
-import { CONFIG, HIST, PROMPT, type Term, paneKey, sessionKey } from "./core.ts";
+// herdr の pane で動く Claude Code の会話の場所の部品 (parts.ts の Place)。打つ・画面を読む・送る前の守り・許可の 1 打・生死・作業役の印・起こす・サイド。
+// terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)
+import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { HERDR_PANE, herdrRun, herdrSend } from "./terminal.ts";
+import { CONFIG, HIST, LIVE_TTL, PERM_TTL, PROMPT, type Perm, type Term, herdrSessionName, isWorkerHandle, paneKey, sessionKey } from "./core.ts";
+import type { PermRec } from "./events.ts";
+import type { Place } from "./parts.ts";
+import { draftTextOnScreen, dropDim } from "./screen.ts";
+import type { Run, Target } from "./terminal.ts";
+
+const HERDR = process.env.RMV_HERDR_BIN || "herdr"; // env はテストの stub 差し替え用 (herdr 配下の Claude へ pane 単位で送る)
+// herdr 配下の Claude は ORCA_TERMINAL_HANDLE を herdr 全体で共有するので、orca へ送ると focus 中の pane (別の Claude かもしれない) に入る。
+// hook が記録した herdr_pane があれば herdr CLI で pane に直接送る。orca への fallback はしない (誤送信防止が最優先)
+export const HERDR_PANE = /^[A-Za-z0-9][\w:.-]*$/; // 先頭が "-" だと flag に化ける
+// sock = その entry の herdr socket (名前付き session はここで切り替わる)。null は呼び出し元の env のまま = 既定 session
+export async function herdrRun(args: string[], sock: string | null = null): Promise<Run> {
+  const p = Bun.spawn([HERDR, ...args], { stdout: "pipe", stderr: "pipe", ...(sock ? { env: { ...process.env, HERDR_SOCKET_PATH: sock } } : {}) });
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  return { out, err, code };
+}
+// orca の terminal send に流している制御文字 (Enter / Ctrl+V / 入力欄クリア) は herdr では send-keys のキー名で送る。それ以外は literal text。send-text に `--` は付けない: herdr は `--` も本文として送り、`-h` 始まりの文も flag にせず届く (2026-10-13 実測)。
+// 複数行も印を付けず生で送る: Claude の入力欄に複数行のまま入り途中で送信されない。bracketed paste で囲むと『貼り付けた文』扱いになり指示として読まれにくい (2026-10-13 実 Claude で確認)
+const HERDR_KEYS: Record<string, string[]> = { "\r": ["enter"], "\x16": ["ctrl+v"], "\x15\x7f": ["ctrl+u", "backspace"] };
+export function herdrSend(pane: string, t: string, sock: string | null): Promise<Run> {
+  const keys = HERDR_KEYS[t];
+  return herdrRun(keys ? ["pane", "send-keys", pane, ...keys] : ["pane", "send-text", pane, t], sock);
+}
 
 const WORKER_LABELS = new Set(CONFIG.workerLabels ?? []); // ワーカーに回す pane 名 (state/config.json の workerLabels)。既定は無し
 // sub (ワーカー) なら一覧に出す名前 (herdr の pane 名)、メインなら null。sub の返事はメインに出さず「Agent」側に出す (2026-10-16 user)。
 // sub = herdr の pane 名が設定の workerLabels にある (例: foyer runner が立てた pane) 時だけ。herdr の tab の位置では決めない: どの tab に居ても印の無い会話はメイン
 // (2026-12-01 user が 10-17 の「tab 1 のメイン会話以外はワーカー tab に」を置き換えた。サイドチャットのタブが workspace の一番若い tab になり、ほかの tab の会話が全部 Agent 側に回った)。
-// ほかの印は別の所で見る: Orca の作業役は historyItems の最後で Orca の起動記録 (loadWorkers)、subagent は meta.agent、サイドチャットの会話は sideMarks、窓口役でない Bot は orca_bot。
+// ほかの印は別の所で見る: Orca の作業役は here.ts askPeers で Orca の起動記録 (place-orca.ts の loadWorkers)、subagent は meta.agent、サイドチャットの会話は sideMarks、窓口役でない Bot は orca_bot。
 // 記録自体は残す (foyer runner が history を読んで返事にする)。許可待ちの状態行は従来どおりメインにも出る (index.html の perms は全モードから拾う)。
 export function subType(meta: { herdr_label?: unknown } | null | undefined): string | null {
   const label = typeof meta?.herdr_label === "string" && meta.herdr_label ? meta.herdr_label : null;
@@ -149,8 +173,14 @@ export async function newInHerdr(cwd: string, near: unknown): Promise<string> {
 
 // herdr の Claude が居る pane: `herdr agent list` の pane_id → {title: terminal_title (先頭の ◑ / ✳ が作業中 / 入力待ち)}。取れない (herdr 無し / exit 非 0 / JSON 不正) 時は null。memo は liveTerminals と同じ
 // socket ごと (null = 既定 session) に memo する: pane id は herdr の session ごとに w1:p1 から振られて重なる。並走する呼びが同じ list を二重に叩かないよう promise を持つ
-const herdrCache = new Map<string, { at: number; agents: Promise<Map<string, { title: string; status: string | null; tab: string | null; label?: string | null }> | null> }>();
-export function herdrAgents(sock: string | null, maxAge: number): Promise<Map<string, { title: string; status: string | null; tab: string | null; label?: string | null }> | null> {
+// kinds = 数える agent の種類 (一覧の相手の Peer の agent。今は claude だけ)。memo は種類で絞る前の一覧
+type PaneAgent = { title: string; status: string | null; tab: string | null; label?: string | null } & { agent: unknown };
+const herdrCache = new Map<string, { at: number; agents: Promise<Map<string, PaneAgent> | null> }>();
+export async function herdrAgents(sock: string | null, maxAge: number, kinds: ReadonlySet<string>): Promise<Map<string, { title: string; status: string | null; tab: string | null; label?: string | null }> | null> {
+  const all = await herdrAll(sock, maxAge);
+  return all && new Map([...all].filter(([, v]) => kinds.has(v.agent as string)).map(([id, { agent: _, ...v }]) => [id, v]));
+}
+function herdrAll(sock: string | null, maxAge: number): Promise<Map<string, PaneAgent> | null> {
   const hit = herdrCache.get(sock ?? "");
   if (hit && Date.now() - hit.at < maxAge) return hit.agents;
   const agents = (async () => {
@@ -163,8 +193,8 @@ export function herdrAgents(sock: string | null, maxAge: number): Promise<Map<st
         const ps = pl?.code === 0 ? JSON.parse(pl.out)?.result?.panes : null;
         if (Array.isArray(ps)) labels = new Map(ps.filter((p) => typeof p?.pane_id === "string").map((p) => [p.pane_id, typeof p.label === "string" && p.label.trim() ? p.label.trim() : null]));
       } catch { labels = null; }
-      const withLabel = (m: Map<string, { title: string; status: string | null; tab: string | null; label?: string | null }>) => { if (labels) for (const [id, v] of m) if (labels.has(id)) v.label = labels.get(id); return m; };
-      return Array.isArray(list) ? withLabel(new Map<string, { title: string; status: string | null; tab: string | null; label?: string | null }>(list.filter((a) => a?.agent === "claude" && typeof a?.pane_id === "string").map((a) => [a.pane_id, { title: String(a.terminal_title ?? ""), status: typeof a.agent_status === "string" ? a.agent_status : null, tab: typeof a.tab_id === "string" ? a.tab_id : null }]))) : null;
+      const withLabel = (m: Map<string, PaneAgent>) => { if (labels) for (const [id, v] of m) if (labels.has(id)) v.label = labels.get(id); return m; };
+      return Array.isArray(list) ? withLabel(new Map<string, PaneAgent>(list.filter((a) => typeof a?.pane_id === "string").map((a) => [a.pane_id, { agent: a.agent, title: String(a.terminal_title ?? ""), status: typeof a.agent_status === "string" ? a.agent_status : null, tab: typeof a.tab_id === "string" ? a.tab_id : null }]))) : null;
     } catch { return null; }
   })();
   herdrCache.set(sock ?? "", { at: Date.now(), agents });
@@ -181,12 +211,12 @@ export async function readHerdrPanes(sock: string | null = null): Promise<HerdrP
 }
 // 送れる pane か。pane が無い (閉じた / herdr が別の server) → 409、herdr が呼べない・応答が読めない → 502、
 // pane はあるが Claude が居ない (終了して素のシェルが残った: 赤ペンの文がコマンドとして走る) → 409
-export async function checkHerdrPane(pane: string, sock: string | null): Promise<Response | null> {
+export async function checkHerdrPane(pane: string, sock: string | null, agent: string | undefined): Promise<Response | null> {
   if (!HERDR_PANE.test(pane)) return new Response("bad herdr pane", { status: 409 });
   try {
     const r = await herdrRun(["pane", "get", pane], sock);
     if (r.code !== 0) return new Response(`herdr pane gone: ${r.out.trim() || r.err.trim()}`, { status: /pane_not_found/.test(r.out + r.err) ? 409 : 502 });
-    if (JSON.parse(r.out)?.result?.pane?.agent !== "claude") return new Response(`herdr pane ${pane} に Claude が居ない`, { status: 409 });
+    if (JSON.parse(r.out)?.result?.pane?.agent !== agent) return new Response(`herdr pane ${pane} に Claude が居ない`, { status: 409 });
     return null;
   } catch (e) {
     return new Response(`herdr spawn failed: ${e}`, { status: 502 });
@@ -218,6 +248,66 @@ export async function movedPane(meta: { session_id?: unknown; herdr_pane?: unkno
   const now = newest.get(from)?.r.session_id;
   return { to: hits[0]?.[1].r ?? null, left: typeof now === "string" && !!now && now !== sid };
 }
+
+// フォルダの一覧 (本体の folders.ts) が読む herdr の pane のフォルダ: list = 今開いている pane の cwd (Orca が取れない時の許可リスト)、order = workspace の番号順
+export const paneFolders = { list: herdrCwds, order: herdrOrder };
+
+const JSON_HEAD = { "content-type": "application/json; charset=utf-8" };
+export const herdr: Place = {
+  via: "herdr",
+  owns: (ref) => herdrPaneOf(ref) !== null,
+  targets: (t: Target) => !!t.pane,
+  type: (t, s) => herdrSend(t.pane!, s, t.sock),
+  async screen(t, what) {
+    // 画像: herdr には draft フィールドが無い: 画面 (visible) 上の [Image #N] を数える。送信済みの分も数えるが attach は増減だけ見るので足りる
+    if (what === "images") { const r = await herdrRun(["pane", "read", t.pane!, "--source", "visible"], t.sock).catch(() => null); return r && r.code === 0 ? r.out : null; }
+    // 書きかけ: 見えている画面 (色付き、薄字は dropDim で落とす)
+    const r = await herdrRun(["pane", "read", t.pane!, "--source", "visible", "--format", "ansi"], t.sock);
+    return r.code === 0 ? draftTextOnScreen(r.out.split("\n").map(dropDim)) : null;
+  },
+  async guard(meta, { agent }) {
+    let pane = herdrPaneOf(meta)!, sock = herdrSockOf(meta);
+    const bad = await checkHerdrPane(pane, sock, agent);
+    // 元の pane が閉じた / Claude が居ない / 別の会話が開かれている時は、同じ会話が移った先の pane を探す。そこも送れなければ元の理由で止める
+    const m = !bad || bad.status === 409 ? await movedPane(meta) : null;
+    const gone = bad ?? (m?.left ? new Response(`herdr pane ${pane} では別の会話が開かれている`, { status: 409 }) : null);
+    if (gone && (!m?.to || (await checkHerdrPane(herdrPaneOf(m.to)!, herdrSockOf(m.to), agent)))) return gone;
+    if (gone && m?.to) { meta = m.to; pane = herdrPaneOf(m.to)!; sock = herdrSockOf(m.to); }
+    // orca の端末は焦点を戻す先 (herdr を載せている Orca タブ) としてだけ使う。Orca 無しの herdr だけの entry は handle なし (焦点は動かさない)
+    return { meta, pane, sock, handle: meta.terminal || null, rex: null };
+  },
+  async approve(perm: Perm, key, agent) { // pane に直接 (送り方は send と同じ)
+    const bad = await checkHerdrPane(perm.herdr_pane!, herdrSockOf(perm), agent);
+    if (bad) return bad;
+    const { out, err, code } = await herdrSend(perm.herdr_pane!, key, herdrSockOf(perm)).catch((e) => ({ out: "", err: String(e), code: -1 }));
+    return code !== 0 ? new Response(`herdr exit ${code}: ${err.trim() || out.trim()}`, { status: 502 }) : new Response(out || "{}", { headers: JSON_HEAD });
+  },
+  async ask(a, input) {
+    if (!input) { a.herdr.set("", await herdrAgents(null, LIVE_TTL, a.kinds)); return; }
+    const socks = new Set(input.rows.map((r) => herdrSockOf(r.place.ref)).filter((x) => x !== null));
+    for (const [sock, agents] of await Promise.all([...socks].map(async (sock) => [sock, await herdrAgents(sock, LIVE_TTL, a.kinds)] as const))) a.herdr.set(sock, agents);
+    for (const sock of socks) if (herdrSessionName(sock) && !existsSync(sock)) a.gone.add(sock);
+  },
+  // herdr の list が取れない時 (agents null) は、Orca の端末がある行は Orca の答え (alive・題名) に任せ、無い行は生きている扱い。gone は pane の無い行にも付ける (socket だけで決まる)
+  alive({ ref, handle }, a) {
+    const pane = herdrPaneOf(ref), sock = herdrSockOf(ref);
+    const v: { gone?: boolean; placed?: boolean } = sock !== null && a.gone.has(sock) ? { gone: true } : {};
+    if (pane === null) return v;
+    v.placed = true;
+    const shown = paneView(pane, a.herdr.get(sock ?? "") ?? null);
+    if (shown.herdr) return { ...v, alive: shown.alive, title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, label: shown.label };
+    return handle ? v : { ...v, alive: true };
+  },
+  group: (ref) => subType(ref),
+  // 30 分を過ぎた許可待ちだけ聞く: herdr の agent_status が blocked か。Orca の作業役の端末 (pane も持つ時) は Orca の端末が答える (今の順: 作業役を herdr より先に見る)
+  async held(p: PermRec, now, kinds) {
+    const { ref } = p.place;
+    if (herdrPaneOf(ref) === null || isWorkerHandle(ref.terminal)) return undefined;
+    if (now - Date.parse(p.ts ?? "") < PERM_TTL) return null;
+    return (await herdrAgents(herdrSockOf(ref), LIVE_TTL, kinds))?.get(ref.herdr_pane!)?.status === "blocked" || null;
+  },
+  start: newInHerdr,
+};
 
 // サイドチャット (元の会話を枝分けした会話) を herdr の裏の tab に起こす・止める。どこに何本あるか (state/side.json) は server.ts が持ち、ここは herdr を叩くだけ。
 // 起こす: 親の pane の workspace に `tab create --no-focus` で tab を作り (今見ている画面は変えない。2026-11-29 隔離した herdr で focused が t1 のままを確かめた)、

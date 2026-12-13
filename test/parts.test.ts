@@ -1,5 +1,5 @@
 // 部品の一覧 (parts.ts) の試験。相手の部品が口を揃えて持つか、行の印と出来事の by からどの相手を引くか (今の動きと同じ振り分け) を見る。
-// ponytail: 場所の部品 (type・screen・guard、start は herdr だけ) の口の試験は、場所の部品を一覧に足す時にここへ足す。実行: bun test test/parts.test.ts
+// 場所の部品 (herdr・Rex・Orca の端末) は、口を揃えて持つか・並び・作業役の印を先に見る場所を見る。実行: bun test test/parts.test.ts
 import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,15 +10,16 @@ mkdirSync(STATE, { recursive: true });
 const fail = join(TMP, "fail");
 writeFileSync(fail, "#!/bin/sh\nexit 1\n");
 chmodSync(fail, 0o700);
+writeFileSync(`${STATE}/config.json`, JSON.stringify({ workerLabels: ["rv"] })); // herdr の作業役の pane 名 (place-herdr.ts subType)
 // 部品は読み込んだ時の env (ps・state の置き場…) を持ち続け、bun test は 1 つのプロセスで全部のファイルを流す。ここで読むと、後に流れる
 // table.test.ts が自分の偽の ps を使えなくなる (CI の linux で順が当たって落ちた) ので、子の bun test で流す。読み込みで本物の state・orca・herdr・ps に触らない
 const CHILD = !!process.env.RMV_PARTS_CHILD;
 test.if(!CHILD)("部品の試験を子の bun test で流す", () => {
   const r = Bun.spawnSync([process.execPath, "test", import.meta.path], { stdout: "pipe", stderr: "pipe",
     env: { ...process.env, RMV_PARTS_CHILD: "1", RMV_STATE_DIR: STATE, RMV_ORCA_BIN: fail, RMV_HERDR_BIN: fail, RMV_PS_BIN: fail, RMV_CODEX_BIN: fail } });
-  expect([r.exitCode, r.stderr.toString().match(/^ \d+ pass$/m)?.[0]], r.stderr.toString()).toEqual([0, " 8 pass"]);
+  expect([r.exitCode, r.stderr.toString().match(/^ \d+ pass$/m)?.[0]], r.stderr.toString()).toEqual([0, " 10 pass"]);
 }, 30_000);
-const { PEER_PARTS, peerOfBy, peerOfName, peerOfRow, peerRows, senderOfName } = CHILD ? await import("../parts.ts") : ({} as typeof import("../parts.ts")),
+const { PEER_AGENTS, PEER_PARTS, PLACE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRows, placeGroup, placeOf, placeStarter, senderOfName } = CHILD ? await import("../parts.ts") : ({} as typeof import("../parts.ts")),
   { hereOf } = CHILD ? await import("../here.ts") : ({} as typeof import("../here.ts"));
 
 test.if(CHILD)("相手の by が重ならず、どの部品も owns と can を持つ。Claude は最後", () => {
@@ -97,4 +98,23 @@ test.if(CHILD)("/history の行の並び: 返事の行の後に Codex の pane �
     // 記録の読み込みが落ちたら一覧も落ちる (rows の reject を拾い残さない)
     await expect(peerRows(Promise.reject(new Error("x")), Promise.reject(new Error("x")), { notices: false })).rejects.toThrow("x");
   } finally { PEER_PARTS.forEach((p, i) => (p.rows = saved[i])); }
+});
+
+test.if(CHILD)("場所の部品: どれも打つ・画面・守り・許可・生死の口を持つ。並びは herdr → Rex → Orca の端末、起こすのは herdr だけ", () => {
+  expect(PLACE_PARTS.map((p) => p.via)).toEqual(["herdr", "rex", "orca"]);
+  for (const p of PLACE_PARTS) expect([p.owns, p.targets, p.type, p.screen, p.guard, p.approve, p.alive].map((f) => typeof f)).toEqual(Array(7).fill("function"));
+  expect([PLACE_PARTS.filter((p) => p.start).map((p) => p.via), placeStarter().via]).toEqual([["herdr"], "herdr"]);
+  // 記録の場所: herdr_pane があれば herdr (Orca の端末も持つ時も)、Rex の block は端末も pane も無い時だけ、ほかは Orca の端末
+  const rexRef = { rex_block: "block:00000000-0000-4000-8000-000000000000" };
+  expect([placeOf({ herdr_pane: "w1:p1", terminal: "term_a" }).via, placeOf(rexRef).via, placeOf({ ...rexRef, terminal: "term_a" }).via, placeOf({}).via]).toEqual(["herdr", "rex", "orca", "orca"]);
+  // herdr の guard・alive に渡る agent の種類は、一覧の相手の agent (今は Claude だけ)
+  expect([...PEER_AGENTS]).toEqual(["claude"]);
+});
+
+test.if(CHILD)("作業役の印は herdr の pane 名を先に見て、無ければ Orca の作業役の一覧", () => {
+  const a = { workers: new Set(["term_w"]) } as any;
+  expect(placeGroup({ herdr_label: "rv", terminal: "term_w" }, "term_w", null, a)).toBe("rv");
+  expect(placeGroup({ herdr_label: "x", terminal: "term_w" }, "term_w", null, a)).toBe("worker");
+  expect(placeGroup({ terminal: "term_w" }, "term_w", "sub1", a)).toBeNull(); // subagent の行は作業役にしない
+  expect(placeGroup({ terminal: "term_a" }, "term_a", null, a)).toBeNull();
 });
