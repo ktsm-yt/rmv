@@ -340,7 +340,7 @@ with sync_playwright() as p:
             look.write_text("Look around の返事", encoding="utf-8")
             look_meta = {**meta, "name": look.name, "session_title": "Look around", "orca_bot": {**meta["orca_bot"], "chat": look_chat}}
             write_json(look.with_suffix(".json"), look_meta)
-            listed = lambda *chats: write_json(tmp / "chats.json", {"ok": True, "result": {"chats": [{"id": c, "title": t, "home": h, "closed": False, "lastActivityAt": 1} for c, t, h in chats]}})
+            listed = lambda *chats: write_json(tmp / "chats.json", {"ok": True, "result": {"chats": [{"id": c, "title": t, "home": h, "closed": False, "lastActivityAt": int(time.time() * 1000)} for c, t, h in chats]}})
             listed((chat, "作業の会話", False), (home_chat, "Home", True))
             chats_log = tmp / "chats.log"
             asked = lambda: chats_log.read_text().count("\n") if chats_log.exists() else 0
@@ -375,11 +375,11 @@ with sync_playwright() as p:
             n = asked()
             write_json(look.with_suffix(".json"), {**look_meta, "session_title": "留守中の見回り"})
             plain("題が Look around でない")
-            assert asked() == n, "題が違う行で一覧を読んだ"
+            assert asked() == n + 1, "題が違う行で Look around のために一覧を読んだ (窓口役の行は冷えたかを見るために 1 回だけ読む)"
             write_json(look.with_suffix(".json"), {**look_meta, "orca_bot": {**look_meta["orca_bot"], "chat": "invalid"}})
             before = len(records())
             response = send_look("A")
-            assert response[0] == 409 and len(records()) == before and asked() == n, response
+            assert response[0] == 409 and len(records()) == before and asked() == n + 1, response
             look.unlink()
             look.with_suffix(".json").unlink()
             print("ok   /send: 題・一覧の有無・Home の有無・一覧が読めないのどれかが欠けたら今までどおり。宛先が UUID でなければ 409", flush=True)
