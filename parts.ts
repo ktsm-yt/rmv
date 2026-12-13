@@ -2,7 +2,7 @@
 // 相手を足す時は peer-*.ts を 1 つ作り、PEER_PARTS に 1 行足す (並びは下の注釈)。
 // 場所 (herdr の pane・Rex の block・Orca の端末) ごとに違う所は place-*.ts の部品に置き、PLACE_PARTS に 1 行足す (並びは下の注釈)。
 // 部品のファイル (peer-*.ts・place-*.ts) はここから値を import しない (型だけ)。ここは本体 (server.ts・here.ts・terminal.ts) だけが読む
-import type { Perm, SendTarget, Term } from "./core.ts";
+import type { Ask, Perm, SendTarget, Term } from "./core.ts";
 import type { PermRec, Rec } from "./events.ts";
 import type { Run, Target } from "./terminal.ts";
 import { claude } from "./peer-claude.ts";
@@ -77,6 +77,7 @@ export type Answers = {
   rex: Map<string, boolean>; // block → 生きているか
   workers: ReadonlySet<string>; // Orca の作業役の端末
   approvals: Map<string, WorkerApproval | null>; // 作業役の許可待ちの鍵 → Orca のBot許可ボタン
+  asks: Map<string, Ask>; // Rex の質問・計画の承認の許可待ちの鍵 → 回答ボタンの中身 (計画の承認の選択肢は画面から読んだ物)
   isSide: IsSide;
   kinds: ReadonlySet<string>; // herdr の答えに数える agent の種類 (PEER_AGENTS)
 };

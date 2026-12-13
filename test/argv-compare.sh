@@ -9,7 +9,7 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"; BUN="$(command -v bun)"
 [ $# -ge 3 ] || { echo "usage: $0 <before dir> <after dir> <out dir> [test…]" >&2; exit 2; }
 A="$(cd "$1" && pwd)"; B="$(cd "$2" && pwd)"; mkdir -p "$3"; OUT="$(cd "$3" && pwd)"; shift 3
-SEND_TESTS="akapen codex-chat codex-queue enter-confirm ext-deliver generic-peer herdr-codex-panes mainbot-slot named-gone new-close orca-bot orca-notice orca-notice-perm orca-worker rex-send side-tabs side-tabs-server stale-handle"
+SEND_TESTS="akapen codex-chat codex-queue enter-confirm ext-deliver generic-peer herdr-codex-panes mainbot-slot named-gone new-close orca-bot orca-notice orca-notice-perm orca-worker rex-ask rex-send side-tabs side-tabs-server stale-handle"
 TESTS="${*:-$SEND_TESTS}"
 
 # 読むだけの呼び出し (一覧・画面の読み取り・ps・クリップボードの中身を見る) は数がタイミングで揺れるので落とす。送る・打つ・作る・閉じる・切り替えるは残す

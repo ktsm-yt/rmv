@@ -29,7 +29,7 @@ export function hereOf(rec: Rec & { sub?: unknown }, kind: "reply" | "ask", a: A
     side: a.isSide({ ...ref, session_id: conv.session }),
     // 仮の行: cwd の無い古い記録・鍵と中身の合わない記録 (pane の取り違え)・socket の消えた名前付き herdr session からは作らない
     rowable: !!cwd && /^[\w-]+$/.test(key) && !gone && (ref.terminal || shown.placed ? sessionKey({ ...ref, session_id: conv.session }) === key : !key.includes("__")),
-    permExtra: a.approvals.has(key) ? { orca: true, worker: root.split("/").filter(Boolean).pop() ?? "", approval: a.approvals.get(key) } : null,
+    permExtra: a.approvals.has(key) ? { orca: true, worker: root.split("/").filter(Boolean).pop() ?? "", approval: a.approvals.get(key) } : a.asks.has(key) ? { ask: a.asks.get(key) } : null,
     // 返事の行は全部同じ項目を持ち、相手に固有の印 (汎用の gen・Codex の codex・Bot の botChat と botId) はその相手の部品が埋める
     extra: ask ? { bot: hidden, botChat: null } : { gen: false, codex: false, bot, botChat: null, botId: null, ...peerOfBy(conv.by).marks?.(conv) },
   };
@@ -41,7 +41,7 @@ export const heldOf = (p: PermRec, now: number): Promise<boolean | null> => plac
 // 相手に聞いて、会話の表の入力にする。botPerms は Bot の許可待ち (表を通さず、一覧の出口で行にする)
 export async function askPeers(s: State, side: Promise<IsSide>, now: number): Promise<{ input: TableInput; botPerms: Map<string, Perm>; live: "ok" | "unknown" }> {
   // 場所の答えは a に集める (どの欄を誰が埋めるかは各部品の ask)。最初の問いは全部の場所を同時に
-  const a: Answers = { terms: null, claude: null, herdr: new Map(), gone: new Set(), rex: new Map(), workers: new Set(), approvals: new Map(), isSide: () => false, kinds: PEER_AGENTS };
+  const a: Answers = { terms: null, claude: null, herdr: new Map(), gone: new Set(), rex: new Map(), workers: new Set(), approvals: new Map(), asks: new Map(), isSide: () => false, kinds: PEER_AGENTS };
   [, a.isSide] = await Promise.all([Promise.all(PLACE_PARTS.map((p) => p.ask?.(a, null))), side]);
   const perms: TableInput["perms"] = new Map(), botPerms = new Map<string, Perm>();
   for (const [key, p] of s.perms) {

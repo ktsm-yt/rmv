@@ -2,7 +2,7 @@
 // 読む側 (readState) は、今のファイルの一覧に出来事を結んで、会話の表の材料 (返事・依頼・許可待ち・裏の作業の記録) を作る。在るか無いかは今のファイルで決め、中身は出来事から読む
 import { closeSync, mkdirSync, openSync, readdirSync, readSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
-import { STATE, endOf, sessionKey, splitTopic } from "./core.ts";
+import { type Ask, STATE, endOf, sessionKey, splitTopic } from "./core.ts";
 
 type EventBody = {
   at: string; // 起きた時刻 (ミリ秒まで、時差つき)。秒で切ると今のファイルの ts と同じ
@@ -23,7 +23,7 @@ type EventBody = {
   | { kind: "reply"; record: string; prompt: string | null; title: string | null; sub: { type: string; id: string | null } | null } // 本文は history/<record>
   | { kind: "reply-none" } // Bot が NO_REPLY で終えた
   | { kind: "bg"; tasks: { id: string | null; type: string; description: string }[] } // 空 = 全部終わった
-  | { kind: "perm-ask"; id: string; tool: string; detail: string; agentId: string | null }
+  | { kind: "perm-ask"; id: string; tool: string; detail: string; agentId: string | null; ask?: Ask | null } // ask = Rex の質問・計画の承認だけ (core.ts の Ask)
   | { kind: "perm-clear"; id: string | null; by: string } // id = 消した許可待ちの id、by = hook の名前
 );
 export type RmvEvent = { v: 1; wrote: number } & EventBody; // wrote = この行を書いた時刻 (epoch のミリ秒)。今のファイルの更新時刻より後になる
@@ -54,7 +54,7 @@ export function appendEvent(e: EventBody): void {
 export type Rec = { ts: string | null; conv: RmvEvent["conv"]; place: RmvEvent["place"] }; // ts は今のファイルの ts と同じ (秒まで)
 export type ReplyRec = Rec & { name: string; prompt: string | null; sub: { type: string; id: string | null } | null; head: string; end: ReturnType<typeof endOf>; topic: string };
 export type AskRec = Rec & { text: string; waiting: boolean }; // waiting = 起動した直後で依頼がまだ無い
-export type PermRec = Rec & { id: string; tool: string; detail: string };
+export type PermRec = Rec & { id: string; tool: string; detail: string; ask?: Ask | null };
 export type BgRec = Rec & { tasks: { type: string; description: string }[] };
 type Json = Record<string, any>;
 type Dir = "history" | "prompt" | "perm" | "bg";
@@ -110,7 +110,7 @@ export const usable = (e: RmvEvent | undefined, mtime: number, id?: unknown): e 
 const recOfEvent = (e: RmvEvent): Rec => ({ ts: e.at.replace(/\.\d+/, ""), conv: e.conv, place: e.place });
 // 今のファイルから出来事と同じ形を作る。key = ファイル名 (history の時は無いので記録から作る)。知っている項目のほかは全部、相手に固有の宛先 (ref) に入れる
 export function recOfFile(raw: Json, key?: string): Rec {
-  const { ts, name, cwd, session_id, session_title, prompt, waiting, agent, agent_kind, agent_id, orca_bot: bot, peer, id, tool, detail, tasks, ...ref } = raw;
+  const { ts, name, cwd, session_id, session_title, prompt, waiting, agent, agent_kind, agent_id, orca_bot: bot, peer, id, tool, detail, tasks, ask, ...ref } = raw;
   const session = typeof session_id === "string" && session_id ? session_id : null, text = (v: unknown) => (typeof v === "string" ? v : "");
   const gen = typeof peer?.name === "string" && typeof peer.chat === "string";
   const conv = gen ? { by: "peer", id: peer.chat, session: null, who: { id: peer.name, name: peer.name } }
@@ -149,8 +149,8 @@ export async function readState(): Promise<State> {
   }));
   const asks = each<AskRec>("prompt", ({ e, raw }, key) => e ? { ...recOfEvent(e), text: e.kind === "prompt" ? e.text : "", waiting: e.kind === "start" }
     : typeof raw.prompt === "string" ? { ...recOfFile(raw, key), text: raw.prompt, waiting: raw.waiting === true } : null);
-  const perms = each<PermRec>("perm", ({ e, raw }, key) => e?.kind === "perm-ask" ? { ...recOfEvent(e), id: e.id, tool: e.tool, detail: e.detail }
-    : raw && typeof raw.id === "string" && (!raw.orca_bot || typeof raw.orca_bot.name === "string") ? { ...recOfFile(raw, key), id: raw.id, tool: raw.tool, detail: raw.detail } : null);
+  const perms = each<PermRec>("perm", ({ e, raw }, key) => e?.kind === "perm-ask" ? { ...recOfEvent(e), id: e.id, tool: e.tool, detail: e.detail, ...(e.ask && { ask: e.ask }) }
+    : raw && typeof raw.id === "string" && (!raw.orca_bot || typeof raw.orca_bot.name === "string") ? { ...recOfFile(raw, key), id: raw.id, tool: raw.tool, detail: raw.detail, ...(raw.ask && { ask: raw.ask }) } : null);
   const bgs = each<BgRec>("bg", ({ e, raw }, key) => {
     const tasks: unknown = e?.kind === "bg" ? e.tasks : raw?.tasks;
     return Array.isArray(tasks) && tasks.length ? { ...(e ? recOfEvent(e) : recOfFile(raw!, key)), tasks: tasks.map((t) => ({ type: String(t.type ?? "shell"), description: String(t.description ?? "") })) } : null;

@@ -61,7 +61,7 @@ test.if(CHILD)("行の印で選ぶ相手と can (server.ts history の withPeer)
 });
 
 test.if(CHILD)("返事の行の印 (here.ts hereOf の extra) は、どの相手でも同じ項目で、相手の部品が値を埋める", () => {
-  const ans = { terms: [], claude: new Set<string>(), herdr: new Map([["", new Map()]]), gone: new Set<string>(), rex: new Map(), workers: new Set<string>(), approvals: new Map(), isSide: () => false } as any;
+  const ans = { terms: [], claude: new Set<string>(), herdr: new Map([["", new Map()]]), gone: new Set<string>(), rex: new Map(), workers: new Set<string>(), approvals: new Map(), asks: new Map(), isSide: () => false } as any;
   const extra = (conv: Record<string, unknown>) => hereOf({ conv, place: { key: "term_a", ref: { terminal: "term_a" }, cwd: "/x/a" } } as any, "reply", ans).extra;
   expect(extra({ by: "claude", id: "s1", session: "s1", who: null })).toEqual({ gen: false, codex: false, bot: null, botChat: null, botId: null });
   expect(extra({ by: "grok", id: "s1", session: "s1", who: null })).toEqual({ gen: false, codex: false, bot: null, botChat: null, botId: null });

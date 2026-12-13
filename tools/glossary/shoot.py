@@ -77,7 +77,7 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("pc-4"):
         pg = page(1700, 960, extra=True); pg.wait_for_selector("#tstat .note.more"); pg.wait_for_timeout(600)
         x = pg.evaluate("document.querySelector('#chat').getBoundingClientRect().left")
-        shoot("pc-4", TITLE["pc-4"], pg, "dot tstat perm workerok fold".split(), gut=(150, 130, 10, 10), clip=(x, 0, 1700 - x - 36, 700)); pg.context.close()
+        shoot("pc-4", TITLE["pc-4"], pg, "dot tstat perm workerok answer fold".split(), gut=(150, 130, 10, 10), clip=(x, 0, 1700 - x - 36, 700)); pg.context.close()
     if go("pc-7"):
         pg = page(1700, 960, extra=True); pg.wait_for_selector("#tstat .note.more"); pg.locator("#tstat .note.more").click(); pg.wait_for_function("document.querySelectorAll('#tstat [data-note]').length === 3"); pg.locator("#tstat [data-lives]").click(); pg.wait_for_selector("#tstat .lives:not(.fold)"); pg.mouse.move(700, 900); pg.wait_for_timeout(600)
         x = pg.evaluate("document.querySelector('#chat').getBoundingClientRect().left")
@@ -130,7 +130,7 @@ with server() as (B, S, put), sync_playwright() as pw:
         cells("pc-9", 2, 1100, 1.6, items)
     if go("cut-1"):  # 『札』と呼ばれる 13 種だけ。各絵の中の部品を切り出して並べる
         import PIL.Image as I
-        FROM = {"pc-1": "chip mbot choice", "pc-5": "pic rpic", "pc-6": "agent", "pc-2": "badge pinpk", "pc-3": "sidetab tabnum spin quote", "pc-4": "workerok"}; at = {k: n for n, v in FROM.items() for k in v.split()}
+        FROM = {"pc-1": "chip mbot choice", "pc-5": "pic rpic", "pc-6": "agent", "pc-2": "badge pinpk", "pc-3": "sidetab tabnum spin quote", "pc-4": "workerok answer"}; at = {k: n for n, v in FROM.items() for k in v.split()}
         if lack := [n for n in sorted(FROM) if not (RAW / f"{n}.json").exists()]: sys.exit(f"cut-1 は先に撮った絵から切り出す。足りない絵と続けて撮る: sh tools/glossary/all.sh {' '.join(lack)} cut-1")
         keys = [p["key"] for p in PARTS if p["fuda"]]; assert set(keys) == set(at), set(keys) ^ set(at)
         PAD = {"tabnum": (66, 10, 10, 10), "badge": (24, 10, 190, 10), "pinpk": (10, 12, 84, 40), "agent": (10, 12, 230, 12), "workerok": (230, 14, 8, 14)}; cells = [[], []]
