@@ -4,7 +4,8 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { CONFIG, HIST, LIVE_TTL, PERM_TTL, PROMPT, type Perm, type Term, herdrSessionName, isWorkerHandle, paneKey, sessionKey } from "./core.ts";
 import type { PermRec } from "./events.ts";
-import type { Place } from "./parts.ts";
+import type { Place, SideBranch, SidePort } from "./parts.ts";
+import { ccSessionsDir, claudeElsewhere, parentSeen, pidAlive } from "./peer-claude.ts"; // サイドの口だけが関数の中で読む (peer-claude.ts もこれを読むので、top-level では使わない)
 import { draftTextOnScreen, dropDim } from "./screen.ts";
 import type { Run, Target } from "./terminal.ts";
 
@@ -375,3 +376,44 @@ export async function sideStop(pane: string, tab: string, term: string | null, s
   const c = await herdrRun(["tab", "close", tab], sock);
   if (c.code !== 0 && !/not_found/.test(c.out + c.err)) throw new Error(`herdr の tab を閉じられない: ${c.err?.trim() || c.out.trim() || c.code}`);
 }
+
+// サイドの口 (parts.ts の SidePort)。herdr の裏の tab のサイドチャット。server.ts の照らし合わせ・送る・× ・自動で止める所はこれを通す
+const paneNow = (b: SideBranch) => sidePane(b.pane, b.tab, b.term ?? null, b.socket);
+const sameSock = (r: Record<string, unknown>, b: SideBranch) => (herdrSockOf(r) ?? null) === (b.socket ?? null);
+herdr.side = {
+  key: "herdr",
+  label: "herdr",
+  owns: (b) => !b.rex,
+  home(meta) { const pane = herdrPaneOf(meta); return pane ? { pane, sock: herdrSockOf(meta) } : null; },
+  seed: () => ({}),
+  async down(h) {
+    const st = await herdrRun(["status", "server", "--json"], h.sock).catch(() => null);
+    return st?.code !== 0 || JSON.parse(st.out || "{}")?.running !== true ? "herdr server が動いていない" : null;
+  },
+  // herdr の tab 名はサイドチャットタブと別 (サイドチャットタブの文字は ui/redpen.js の SIDE_LABEL だけが持つ)
+  start: (b, h, _pre, cmd, _all, c) => sideStart(h.pane, h.sock, cmd, `rmv-side-${b.n}`, async (t) => { Object.assign(b, t); await c.save(); }),
+  from: (b, r, t) => herdrPaneOf(r) === b.pane && sameSock(r, b) && (t === undefined || t >= Date.parse(b.made) - 1000),
+  async now(b, c) {
+    if (!b.pane) return { gone: "tab を作る前に止まった", mine: false };
+    const p = await paneNow(b);
+    if (p.s === "gone") return { gone: p.why, mine: false };
+    if (p.s === "unknown") return p.s;
+    await c.learnSid();
+    if (p.s === "claude" && c.booted()) await c.learnOwn((await sideRecord(b.pane, b.socket, ccSessionsDir("")))?.sessionId);
+    if (p.s === "claude" && b.sid && (await c.others())) return { gone: "pane で別の会話が開かれた", mine: true };
+    return p.s;
+  },
+  look: (b) => (b.pane ? paneNow(b) : Promise.resolve({ s: "shell" as const })), // pane の無い枝 = tab を作る前 (照らし合わせが gone にするので、送る口のほかでは来ない)
+  target: (b) => ({ pane: b.pane, sock: b.socket, handle: null, rex: null }),
+  stop: (b, exit) => sideStop(b.pane, b.tab, b.term ?? null, b.socket, exit),
+  async claude(b) {
+    const p = await sideRecord(b.pane, b.socket, ccSessionsDir(""));
+    return p && { pid: p.pid, sid: p.sessionId, idle: p.status === "idle", since: typeof p.statusUpdatedAt === "number" ? p.statusUpdatedAt : NaN };
+  },
+  async calm(b) { const p = await paneNow(b); return p.s === "claude" && !!p.idle && (await tabAlone(b.tab, b.socket)); },
+  // 閉じるのは tab に pane が 1 つで前面が空の shell の時だけ (人が足した pane・動いているコマンドを閉じない)。pane が居ない (gone) なら閉じる物は無い
+  async vacate(b, s) { return s === "shell" ? ((await tabAlone(b.tab, b.socket)) && (await paneIsIdleShell(b.pane, b.socket))) || null : false; },
+  parentSeen: (sid, up) => parentSeen(ccSessionsDir(""), sid, up),
+  elsewhere: () => claudeElsewhere(ccSessionsDir("")),
+  pidAlive: (pid) => pidAlive(pid),
+} satisfies SidePort;

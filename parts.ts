@@ -101,6 +101,45 @@ export interface Place {
   ready?(meta: Ref, key: string, sid: string | null): Promise<boolean>; // /sessions の送れるか (Rex だけ)
   recheck?(meta: Ref): Promise<Response | null>; // /ext/deliver が送る前にキャッシュ無しで取り直す (Orca の端末だけ)
   route?(req: Request, path: string): Promise<Response> | null; // 場所が持つ口 (Orca の作業役の許可 /approve-worker)
+  side?: SidePort; // サイドチャットを起こせる場所だけ (herdr の tab・Rex の block)
+}
+
+// ---- サイドの口 (herdr の tab・Rex の block でサイドチャットの Claude を動かす所。server.ts のサイドの節が通す)
+// サイドチャット 1 本の記録 (state/side.json の 1 本、server.ts の Branch) のうち、場所の部品が読み書きする欄。rex = Rex の枝 (pane・tab は空)
+export type SideBranch = { n: number; made: string; pane: string; socket: string | null; tab: string; term?: string; sid: string | null; rex?: { server: string | null; session: string | null; block: string | null } };
+// 本体に頼む事。mark = 一覧から外す印を side-sids.txt に足す / save = side.json を書く (列 withSide の中で呼ぶ口だけが持つ)
+export type SideCtx = { mark(xs: string[]): Promise<void>; save(): Promise<void> };
+// now に渡す本体の処理 (server.ts の learnSid・learnOwn・booted・branchRecords と起動を待つ長さ)
+export type SideNowCtx = SideCtx & { learnSid(seen?: string): Promise<void>; learnOwn(sid: unknown): Promise<void>; booted(): boolean; others(): Promise<boolean>; late(): boolean };
+// 枝の今: gone = 居ない (理由付き。mine = 場所は rmv の作ったまま)
+export type SideNow = "claude" | "shell" | "unknown" | { gone: string; mine: boolean };
+// 場所に聞いた枝の様子。idle = 入力待ち。sid・draft は Rex だけ (draft の無い答えは入力欄を読まない場所)
+export type SideLook = { s: "claude" | "shell" | "unknown" | "gone"; idle?: boolean; sid?: string; draft?: string | null };
+export interface SidePort {
+  key: string; // GET /side の答えの欄の名前 (画面が読む。"herdr" | "rex")
+  label: string; // 『〜に聞けない』の名前
+  flushOnly?: true; // 打つのは照らし合わせの flushQueue だけ (/side/send もいつも列に積む。立ち上がったと分かった回にも打たない)
+  leftover?: true; // 場所が居なくなっても止める口を通す (空になった専用の session が残りうる)
+  owns(b: SideBranch): boolean;
+  home(meta: Ref): ({ sock: string | null } & Ref) | null; // 元の会話の記録がこの場所か。返すのは起こす時に渡す場所 (sock = 枝の socket に書く値)
+  seed(home: Ref): Pick<SideBranch, "rex">; // 新しい枝に足す場所の欄 (socket は home の sock)
+  down(home: Ref): Promise<string | null>; // 起こせない理由 (null = 起こせる)。GET /side の答えの欄にもなる
+  pre?(home: Ref, sid: string): Promise<{ cwd: string } | { why: string }>; // 列に入る前の確かめ (Rex: 元の会話の Claude と作業フォルダ)
+  start(b: SideBranch, home: Ref, pre: { cwd: string } | null, cmd: string, all: SideBranch[], ctx: SideCtx): Promise<void>; // 起こす。場所が分かったらすぐ b に書いて ctx.save
+  markOf?(b: SideBranch): string | null | undefined; // 枝の印 (side-sids.txt。Rex の block)
+  recMark?(r: Ref): string | null | undefined; // 記録の印 (同上)
+  from(b: SideBranch, r: Ref, t?: number): boolean; // 記録がこの枝の場所から来たか。t = 記録の時刻 (herdr は起こす 1 秒前より後だけ。省くと時刻を見ない)
+  warm?(b: SideBranch): Promise<unknown>; // 列に入る前に聞いておく (Rex。固まると 2 秒かかる)
+  now(b: SideBranch, ctx: SideNowCtx): Promise<SideNow>; // 今も同じサイドチャットが居るか (会話 ID も覚える)
+  look(b: SideBranch, fresh: boolean): Promise<SideLook>; // 様子だけ。fresh でない時は Rex が warm の答えを使う
+  target(b: SideBranch): Target; // 打つ先 (terminal.ts の submit・inputText に渡す)
+  stop(b: SideBranch, exit: boolean, mark: SideCtx["mark"]): Promise<void>; // 止めて場所を閉じる。exit = 入力待ちなら /exit を打ってよい。閉じられなければ投げる
+  claude(b: SideBranch, fresh: boolean): Promise<{ pid: number; sid: unknown; idle: boolean; since: number } | null>; // 枝の Claude の pid の記録。idle は status が "idle" の時だけ。since = その様子になった時刻
+  calm?(b: SideBranch): Promise<boolean>; // 自動で止める直前に場所でも見る (herdr: 入力待ちで tab に pane が 1 つ)
+  vacate(b: SideBranch, s: "shell" | "gone"): Promise<boolean | null>; // 自動で止めた後の閉じ方: true = 閉じる / false = 閉じずに済ます / null = 次の回に
+  parentSeen(sid: string, up?: number): Promise<{ s: "here"; pid: number } | { s: "gone" | "unknown" }>; // 元の会話が居るか (peer-claude.ts)
+  elsewhere(): Promise<boolean | null>; // 別の置き場で動く Claude があるか (peer-claude.ts)
+  pidAlive(pid: number): boolean; // (peer-claude.ts)
 }
 // 並びが優先: herdr → Rex → Orca の端末。記録は herdr_pane があれば herdr、Rex の block (Orca の端末も pane も無い時だけ。core.ts rexOf) なら Rex、ほかは全部 Orca の端末 (最後の受け手)。
 // 作業役の印 (group) も herdr の印を先に見て、無ければ Orca の作業役の一覧 (docs/rebuild/rules.md の会話の表)
@@ -127,5 +166,11 @@ export const placeFocus = (handle: string) => PLACE_PARTS.find((p) => p.focus)?.
 export const placeStarter = (): Place => PLACE_PARTS.find((p) => p.start)!;
 export async function placeRoute(req: Request, path: string): Promise<Response | null> {
   for (const p of PLACE_PARTS) { const r = await p.route?.(req, path); if (r) return r; }
+  return null;
+}
+export const SIDE_PARTS: SidePort[] = PLACE_PARTS.flatMap((p) => (p.side ? [p.side] : []));
+export const sideOf = (b: SideBranch): SidePort => SIDE_PARTS.find((p) => p.owns(b))!;
+export function sideHome(meta: Ref): { side: SidePort; at: { sock: string | null } & Ref } | null {
+  for (const side of SIDE_PARTS) { const at = side.home(meta); if (at) return { side, at }; }
   return null;
 }

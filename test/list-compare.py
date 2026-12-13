@@ -78,7 +78,7 @@ def main():
                 if get(ports[side], "/sessions")[0] == 200: break
                 time.sleep(0.2)
             else: sys.exit(f"server {side} が起きない ({out}/server-{side}.log)")
-            time.sleep(5)  # 起動の照らし合わせ (warmRex の後に裏で走る) が終わるのを待つ
+            time.sleep(5)  # 起動の照らし合わせ (warmSide の後に裏で走る) が終わるのを待つ
         rounds = open(out / "rounds.tsv", "w")
         rounds.write("回\t時刻\t行(a/b)\t生きている行(a/b)\t知らせ付きの行(a/b)\tx-rmv-live(a/b)\t違った口\n")
         n = ndiff = 0; pool = cf.ThreadPoolExecutor(12); prev = []

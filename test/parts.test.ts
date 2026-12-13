@@ -17,9 +17,9 @@ const CHILD = !!process.env.RMV_PARTS_CHILD;
 test.if(!CHILD)("部品の試験を子の bun test で流す", () => {
   const r = Bun.spawnSync([process.execPath, "test", import.meta.path], { stdout: "pipe", stderr: "pipe",
     env: { ...process.env, RMV_PARTS_CHILD: "1", RMV_STATE_DIR: STATE, RMV_ORCA_BIN: fail, RMV_HERDR_BIN: fail, RMV_PS_BIN: fail, RMV_CODEX_BIN: fail } });
-  expect([r.exitCode, r.stderr.toString().match(/^ \d+ pass$/m)?.[0]], r.stderr.toString()).toEqual([0, " 10 pass"]);
+  expect([r.exitCode, r.stderr.toString().match(/^ \d+ pass$/m)?.[0]], r.stderr.toString()).toEqual([0, " 11 pass"]);
 }, 30_000);
-const { PEER_AGENTS, PEER_PARTS, PLACE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRows, placeGroup, placeOf, placeStarter, senderOfName } = CHILD ? await import("../parts.ts") : ({} as typeof import("../parts.ts")),
+const { PEER_AGENTS, PEER_PARTS, PLACE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRows, placeGroup, placeOf, placeStarter, senderOfName, SIDE_PARTS, sideHome, sideOf } = CHILD ? await import("../parts.ts") : ({} as typeof import("../parts.ts")),
   { hereOf } = CHILD ? await import("../here.ts") : ({} as typeof import("../here.ts"));
 
 test.if(CHILD)("相手の by が重ならず、どの部品も owns と can を持つ。Claude は最後", () => {
@@ -117,4 +117,16 @@ test.if(CHILD)("作業役の印は herdr の pane 名を先に見て、無けれ
   expect(placeGroup({ herdr_label: "x", terminal: "term_w" }, "term_w", null, a)).toBe("worker");
   expect(placeGroup({ terminal: "term_w" }, "term_w", "sub1", a)).toBeNull(); // subagent の行は作業役にしない
   expect(placeGroup({ terminal: "term_a" }, "term_a", null, a)).toBeNull();
+});
+
+test.if(CHILD)("サイドの口: herdr の tab と Rex の block が持ち、Orca の端末は持たない。枝は rex の有無で、親は記録の場所で選ぶ", () => {
+  expect([PLACE_PARTS.filter((p) => p.side).map((p) => p.via), SIDE_PARTS.map((s) => s.key)]).toEqual([["herdr", "rex"], ["herdr", "rex"]]);
+  const must = ["owns", "home", "seed", "down", "start", "from", "now", "look", "target", "stop", "claude", "vacate", "parentSeen", "elsewhere", "pidAlive"] as const;
+  for (const s of SIDE_PARTS) expect(must.map((k) => typeof s[k])).toEqual(Array(must.length).fill("function"));
+  const has = (k: "calm" | "pre" | "warm" | "markOf" | "recMark" | "flushOnly" | "leftover") => SIDE_PARTS.filter((s) => s[k]).map((s) => s.key);
+  expect([has("calm"), has("pre"), has("warm"), has("markOf"), has("recMark"), has("flushOnly"), has("leftover")]).toEqual([["herdr"], ["rex"], ["rex"], ["rex"], ["rex"], ["rex"], ["rex"]]);
+  const b = { n: 1, made: "", pane: "", socket: null, tab: "", sid: null };
+  expect([sideOf(b).key, sideOf({ ...b, rex: { server: null, session: null, block: null } }).key]).toEqual(["herdr", "rex"]);
+  const rexRef = { rex_block: "block:00000000-0000-4000-8000-000000000000" };
+  expect([sideHome({ herdr_pane: "w1:p1", terminal: "term_a" })?.side.key, sideHome(rexRef)?.side.key, sideHome({ ...rexRef, terminal: "term_a" }), sideHome({ terminal: "term_a" })]).toEqual(["herdr", "rex", null, null]);
 });

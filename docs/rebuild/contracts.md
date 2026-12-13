@@ -364,7 +364,7 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 
 | 場所 | 名前 | 相手 | 何をする |
 |---|---|---|---|
-| terminal.ts | `herdrRun` | herdr | herdr CLI を socket を指して起こす。server.ts `sideGet` (サイドの herdr の生死) |
+| (フェーズ 3 PR 2 で place-herdr.ts に移った) | `herdrRun` | herdr | herdr CLI を socket を指して起こす。サイドの herdr の生死は place-herdr.ts `herdr.side` の `down` (フェーズ 3 PR 3) |
 | terminal.ts | `herdrSend` | herdr | pane に本文・キーを送る。server.ts `approve` (許可の 1 打) |
 | terminal.ts | `typeInto` / `submit` / `attachImages` / `inputDraft` / `failure` | herdr と Orca の端末 | pane があれば herdr、無ければ Orca の端末へ (中で分ける)。server.ts `send` (送る)・server.ts `extCheck` (書きかけ)・server.ts `sideDeliver` (サイドへ送る) |
 | terminal.ts | `ORCA` | Orca | Orca CLI の名前。server.ts `approve` (許可の 1 打を Orca の端末へ直に) |
@@ -380,7 +380,7 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 | server.ts | `extCheck` | herdr と Orca | Claude のプロセスの環境変数 (HERDR_PANE_ID・HERDR_SOCKET_PATH・ORCA_TERMINAL_HANDLE) で端末を見分け、herdr の blocked を見る |
 | server.ts | `approve` | herdr と Orca | herdr は herdrSend、Orca は Orca CLI を直に起こす |
 | server.ts | `extDeliver` | herdr と Orca と Rex | 応答の via を session の頭の `rex_` と `__` で決める |
-| server.ts | サイド (`sideGet` ほか、`SIDE` から下) | herdr と Rex | 枝は herdr の tab か Rex の block (`b.rex`)。起こす・見る・打つ・閉じるを server.ts の中で分けている |
+| (フェーズ 3 PR 3 で parts.ts のサイドの口 `SidePort` に移った) | サイド (`sideGet` ほか、`SIDE` から下) | herdr と Rex | 枝は herdr の tab か Rex の block (`b.rex`)。起こす・見る・打つ・閉じるは place-herdr.ts `herdr.side`・place-rex.ts `rex.side` が持ち、server.ts は parts.ts `sideOf`・`sideHome` で口を引く |
 | hooks/stop-to-fragment.py | `terminal_ids` / `pane_info` / `session_key` | herdr と Orca | 環境変数から端末と pane を読み、herdr CLI で pane の名前と tab を引く |
 | hooks/perm-state.py | `notify` | herdr | herdr CLI で pane の名前を引いて、外へ知らせるか決める |
 

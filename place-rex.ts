@@ -3,14 +3,16 @@
 //   状態: rexAlive・rexNow
 //   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)
 //   できること: peer-claude.ts の claude をそのまま使う
-//   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)
+//   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)。サイドの口 (parts.ts の SidePort) は一番下の rex.side
 //   場所の口: 末尾のサイドの節の前の rex (打つ・画面を読む・送る前の守り・許可の 1 打・生死・/sessions の送れるか)
 // terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)。place-orca.ts も同じ理由で import しない
 import { homedir } from "node:os";
 import { relative } from "node:path";
 import { LIVE_TTL, PERM_TTL, type Perm, REX_ANSWERS, type RexRef, loadPerm, rexOf, sessionKey } from "./core.ts";
 import type { PermRec } from "./events.ts";
-import type { Place } from "./parts.ts";
+import type { Place, SideBranch, SidePort } from "./parts.ts";
+import { herdrSockOf } from "./place-herdr.ts"; // Rex の枝の socket も今どおり記録の herdr_socket
+import { ccSessionsDir, claudeElsewhere, parentSeen, pidAlive } from "./peer-claude.ts";
 import type { Target } from "./terminal.ts";
 import { draftTextOnScreen, dropDim, squash } from "./screen.ts";
 
@@ -285,3 +287,67 @@ export async function rexSideStop(r: RexRef, session: string, sid: string | null
   const left = idOf(session) ? jsonOf(await rexTop(r.server, ["block", "ls", "-s", session, "--json"], "2s"))?.blocks : null;
   if (Array.isArray(left) && !left.length) await rexTop(r.server, ["kill", session], "5s");
 }
+
+// サイドの口 (parts.ts の SidePort)。Rex の専用の session のタブのサイドチャット (pane・tab は空で、block の ID で見分ける)
+const sideRef = (b: SideBranch) => (b.rex?.block ? { block: b.rex.block, server: b.rex.server } : null);
+const sideLabel = (b: SideBranch) => `rmv-side-${b.n}-${Date.parse(b.made)}`; // Rex のタブの名札。番号は使い直すので、起こした時刻も入れて 1 本に決まるようにする
+// 次のサイドチャットを足す session = 同じ server のサイドチャットのうち、一番新しいサイドチャットが居る所 (消えていれば rexSideStart が作り直す)。user が同じ名前の session を持っていても、記録に無いので触らない
+const sideSession = (all: SideBranch[], server: string | null) =>
+  all.filter((b) => b.rex?.session && b.rex.server === server).sort((a, b) => Date.parse(b.made) - Date.parse(a.made))[0]?.rex?.session ?? null;
+// サイドチャットの場所を書く (起こした直後か、名札で見つけた時だけ)。一覧から外す印は先に足す
+async function setPlace(b: SideBranch, at: RexPlace, c: { mark(xs: string[]): Promise<void>; save(): Promise<void> }) {
+  Object.assign(b.rex!, at);
+  await c.mark([at.block]);
+  await c.save();
+}
+rex.side = {
+  key: "rex",
+  label: "Rex",
+  // 作業中に打つと、本文と Enter の間に許可のダイアログが出た時に Enter が『はい』になる。sideCommand に最初の指示文があると、それが始まる前の一瞬が入力待ちに見える
+  flushOnly: true,
+  leftover: true,
+  owns: (b) => !!b.rex,
+  home(meta) { const r = rexOf(meta); return r ? { rex: r, sock: herdrSockOf(meta) } : null; },
+  seed: (h) => ({ rex: { server: h.rex.server, session: null, block: null } }),
+  down: async () => null, // 動いているかは見ない: 押した時に pre が理由を返す
+  pre: (h, sid) => rexSideCwd(h.rex, sid),
+  start: (b, _h, pre, cmd, all, c) => rexSideStart(b.rex!.server, sideSession(all, b.rex!.server), sideLabel(b), pre!.cwd, cmd, (at) => setPlace(b, at, c)),
+  markOf: (b) => b.rex?.block, // 止まった枝も (block の ID は使い回されない)
+  recMark: (r) => rexOf(r)?.block,
+  from: (b, r) => !!b.rex?.block && rexOf(r)?.block === b.rex.block,
+  warm(b) { const r = sideRef(b); return r ? rexNow(r, 0) : rexSideFind(b.rex!.server, sideLabel(b), true); },
+  // 様子は warm が列に入る前に聞いた物を使う。会話 ID は最初に見えた物で決め、違う会話に替わったら止まったサイドチャットにする
+  async now(b, c) {
+    const rex = b.rex!;
+    if (!rex.block) {
+      const at = await rexSideFind(rex.server, sideLabel(b), false);
+      if (at === "unknown") return at;
+      if (!at) return c.late() ? { gone: "Rex に枝を作る前に止まった", mine: false } : "shell";
+      await setPlace(b, at, c);
+    }
+    const p = await rexSideNow(sideRef(b)!, false);
+    if (p.s === "gone") return { gone: "Claude が終わって Rex の画面が閉じた", mine: false };
+    if (p.s !== "claude") return p.s;
+    if (!b.sid) await c.learnSid(p.sid);
+    if (c.booted()) await c.learnOwn(p.sid);
+    return p.sid === b.sid ? "claude" : { gone: "枝の中で別の会話が開かれた", mine: true };
+  },
+  look(b, fresh) { const r = sideRef(b); return r ? rexSideNow(r, fresh) : Promise.resolve({ s: "shell" as const }); }, // block の無い枝 = 作る前 (照らし合わせが場所を見つけるまで動いている扱いにならない)
+  target: (b) => ({ pane: null, sock: b.socket, handle: null, rex: sideRef(b) }),
+  async stop(b, exit, mark) {
+    const r = sideRef(b);
+    if (!r) return; // Rex に作られていない
+    await rexSideStop(r, b.rex!.session ?? "", exit ? b.sid : null);
+    await mark([r.block]); // 起こした時に足せていなければここで (この後 side.json から消える)
+  },
+  async claude(b, fresh) {
+    const r = sideRef(b);
+    if (!r) return null;
+    const p = await rexSideNow(r, fresh);
+    return p.s === "claude" ? { ...p, since: p.since ?? NaN } : null;
+  },
+  vacate: async () => true,
+  parentSeen: (sid, up) => parentSeen(ccSessionsDir(""), sid, up),
+  elsewhere: () => claudeElsewhere(ccSessionsDir("")),
+  pidAlive: (pid) => pidAlive(pid),
+} satisfies SidePort;
