@@ -383,7 +383,10 @@ else: ok({"terminals": f["terminals"]})
                     g.wait_for_timeout(200)
                 return False, r
             MORE = "▼ Bot の知らせ 27 件"
-            for w, h, mob in ((360, 780, True), (820, 900, True), (1280, 800, False)):
+            VROWS = """[...document.querySelectorAll('#tstat .trow')].filter((e) => e.checkVisibility()).map((e) => e.matches('.lmore') ? e.textContent.replace(/返事待ち.*/, '') : e.matches('.bot-perm') ? 'Bot の許可' : e.matches('.perm') ? '許可' : e.dataset.s ? '会話' : e.dataset.more ? e.textContent : e.textContent.includes('判断待ち') ? '判断待ち' : '完了')""" # 見えている行だけ (会話の行を畳んだ形)
+            terms = list(fix["terminals"]) # PC の回の最後で会話を 0 にするので、回ごとに戻す
+            for w, h, mob in ((360, 780, True), (820, 900, True), (560, 900, False), (1280, 800, False)): # 560 = PC の狭い幅 (拡張のパネル)
+                fix["terminals"] = list(terms); put()
                 at = f"並び {w} 幅: "; c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); c.add_init_script("localStorage.setItem('rmx.chat.lives', '1')"); g = c.new_page(); g.route("**/history", add_perms); perms = mob; g.goto(url) # 会話の行は開いた形で並びを見る (広い幅の既定は『▼ 会話 N 件』に畳む。畳む動きは chip-cap.test.sh)
                 try:
                     if mob:
@@ -394,6 +397,7 @@ else: ok({"terminals": f["terminals"]})
                     a = g.evaluate(ROWS); g.locator("[data-more]").click(timeout=2000); ok, r = lined(["会話"] * 3 + ["判断待ち", "▲ 畳む"] + ["完了"] * 27, 4)
                     check(at + "畳んだ行を押すと知らせはその下に開き、会話の行・判断待ち・畳んだ行は動かない", ok and [t for _, t in r[:5]] == [t for _, t in a], (a, r[:6], len(r)))
                     g.locator("[data-more]").click(timeout=2000); perms = True; ok, r = lined(["許可", "Bot の許可", "会話", "会話", "判断待ち", MORE]); check(at + "許可待ち (端末と Bot) は会話の行より上", ok, r)
+                    g.locator("[data-lives]").click(timeout=2000); v = g.evaluate(VROWS); check(at + "会話の行を畳んでも、許可待ち (端末と Bot)・判断待ち・Bot通知欄の畳んだ行は出たまま", v == ["許可", "Bot の許可", "▼ 会話 2 件", "判断待ち", MORE], v); g.locator("[data-lives]").click(timeout=2000)
                     perms = False; fix["terminals"] = []; put(); ok, r = lined(["判断待ち", MORE], 20); top = g.evaluate("[document.querySelector('#tstat').getBoundingClientRect().top, document.querySelector('#tstat').children.length]")
                     check(at + "生きている会話が 0 なら判断待ちが一覧の先頭に来て、空きの行は出ない", ok and abs(r[0][1] - top[0]) <= 1 and top[1] == 1, (r, top))
                 except Exception as e: check(at + "途中で止まらない", False, repr(e))
