@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 300" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">
+<rect width="940" height="300" fill="#0f172a"/>
+<text x="24" y="36" fill="#f1f5f9" font-size="20" font-weight="700">違いは『agent を誰が起こし、誰が抱えるか』</text>
+<g fill="#94a3b8" font-size="13"><text x="150" y="74">起こす人</text><text x="340" y="74">agent が動く所</text><text x="540" y="74">返事の受け取り</text><text x="740" y="74">送り方</text></g>
+<text x="24" y="128" fill="#f1f5f9" font-size="18" font-weight="700">rmv</text>
+<text x="24" y="148" fill="#94a3b8" font-size="11">外から見る</text>
+<g font-size="14" fill="#f1f5f9">
+<rect x="150" y="92" width="176" height="70" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><text x="238" y="122" text-anchor="middle">使う人</text><text x="238" y="144" text-anchor="middle" font-size="12" fill="#94a3b8">端末で打つ・herdr の pane</text>
+<rect x="340" y="92" width="186" height="70" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><text x="433" y="122" text-anchor="middle">端末 (元の画面のまま)</text><text x="433" y="144" text-anchor="middle" font-size="12" fill="#94a3b8">herdr・Orca・Rex</text>
+<rect x="540" y="92" width="186" height="70" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><text x="633" y="122" text-anchor="middle">Stop hook</text><text x="633" y="144" text-anchor="middle" font-size="12" fill="#94a3b8">返事 1 つをファイルに書く</text>
+<rect x="740" y="92" width="176" height="70" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/><text x="828" y="122" text-anchor="middle">端末に字を打つ</text><text x="828" y="144" text-anchor="middle" font-size="12" fill="#94a3b8">Codex は queue か herdr</text>
+</g>
+<text x="24" y="218" fill="#f1f5f9" font-size="18" font-weight="700">T3 Code</text>
+<text x="24" y="238" fill="#94a3b8" font-size="11">自分で持つ</text>
+<g font-size="14" fill="#f1f5f9">
+<rect x="150" y="182" width="176" height="70" rx="8" fill="#14532d" stroke="#22c55e" stroke-width="2"/><text x="238" y="212" text-anchor="middle" fill="#fff">T3 のサーバー</text><text x="238" y="234" text-anchor="middle" font-size="12" fill="#bbf7d0">アダプターが起こす</text>
+<rect x="340" y="182" width="186" height="70" rx="8" fill="#14532d" stroke="#22c55e" stroke-width="2"/><text x="433" y="212" text-anchor="middle" fill="#fff">T3 のサーバーの下</text><text x="433" y="234" text-anchor="middle" font-size="12" fill="#bbf7d0">見えるのは T3 の画面だけ</text>
+<rect x="540" y="182" width="186" height="70" rx="8" fill="#14532d" stroke="#22c55e" stroke-width="2"/><text x="633" y="212" text-anchor="middle" fill="#fff">出来事を型で受ける</text><text x="633" y="234" text-anchor="middle" font-size="12" fill="#bbf7d0">巻き戻し・分岐・subagent</text>
+<rect x="740" y="182" width="176" height="70" rx="8" fill="#14532d" stroke="#22c55e" stroke-width="2"/><text x="828" y="212" text-anchor="middle" fill="#fff">命令を呼ぶ</text><text x="828" y="234" text-anchor="middle" font-size="12" fill="#bbf7d0">SDK・app-server・ACP</text>
+</g>
+<text x="24" y="282" fill="#94a3b8" font-size="12">rmv は端末の会話をそのまま使える。T3 Code は差をアダプターに寄せる分、アダプターが重い (Claude 用 17,974 行、95372bc3)</text>
+</svg>

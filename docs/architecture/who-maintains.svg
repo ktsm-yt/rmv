@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 270" font-family="'Hiragino Sans','Noto Sans JP',sans-serif">
+<rect width="940" height="270" fill="#0f172a"/>
+<text x="24" y="36" fill="#f1f5f9" font-size="20" font-weight="700">agent 1 つにつき、自分で直し続ける所</text>
+<g fill="#94a3b8" font-size="13"><text x="180" y="72">起こす</text><text x="360" y="72">居る・状態</text><text x="540" y="72">送る</text><text x="720" y="72">返事を受ける</text></g>
+<text x="24" y="118" fill="#f1f5f9" font-size="16" font-weight="700">T3 Code 型</text>
+<g font-size="14" fill="#fff">
+<rect x="180" y="88" width="160" height="50" rx="8" fill="#451a03" stroke="#f59e0b" stroke-width="2"/><text x="260" y="118" text-anchor="middle">自分</text>
+<rect x="360" y="88" width="160" height="50" rx="8" fill="#451a03" stroke="#f59e0b" stroke-width="2"/><text x="440" y="118" text-anchor="middle">自分</text>
+<rect x="540" y="88" width="160" height="50" rx="8" fill="#451a03" stroke="#f59e0b" stroke-width="2"/><text x="620" y="118" text-anchor="middle">自分</text>
+<rect x="720" y="88" width="196" height="50" rx="8" fill="#451a03" stroke="#f59e0b" stroke-width="2"/><text x="818" y="118" text-anchor="middle">自分</text>
+</g>
+<text x="24" y="192" fill="#f1f5f9" font-size="16" font-weight="700">rmv</text>
+<text x="24" y="210" fill="#94a3b8" font-size="12">(herdr 前提)</text>
+<g font-size="14">
+<rect x="180" y="162" width="160" height="50" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="2"/><text x="260" y="192" text-anchor="middle" fill="#cbd5e1">端末・herdr</text>
+<rect x="360" y="162" width="160" height="50" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="2"/><text x="440" y="192" text-anchor="middle" fill="#cbd5e1">herdr</text>
+<rect x="540" y="162" width="160" height="50" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="2"/><text x="620" y="192" text-anchor="middle" fill="#cbd5e1">herdr</text>
+<rect x="720" y="162" width="196" height="50" rx="8" fill="#451a03" stroke="#f59e0b" stroke-width="2"/><text x="818" y="192" text-anchor="middle" fill="#fff">自分 (hook 1 つ)</text>
+</g>
+<text x="24" y="246" fill="#94a3b8" font-size="12">橙 = 自分で直す / 灰 = herdr の作者が直す。引き換えに、herdr から離れると灰の 2 列を作り直す事になる</text>
+</svg>
