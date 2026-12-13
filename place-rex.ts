@@ -1,13 +1,17 @@
-// Rex (端末アプリ) の block で動く Claude Code の会話のつなぎ役 (place-herdr.ts と同じ『場所』の 1 つ)。docs/rebuild/contracts.md c-3 の 4 つの口の順に並べる:
+// Rex (端末アプリ) の block で動く Claude Code の会話の場所の部品 (parts.ts の Place。place-herdr.ts と同じ『場所』の 1 つ)。docs/rebuild/contracts.md c-3 の 4 つの口の順に並べる:
 //   見つける: なし (行は hook の記録 rex_block・rex_server から作る。Rex の一覧は読まない)
 //   状態: rexAlive・rexNow
 //   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)
 //   できること: peer-claude.ts の claude をそのまま使う
 //   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)
-// terminal.ts を import しない (terminal.ts がこれを import する。循環させない)。place-orca.ts も同じ理由で import しない
+//   場所の口: 末尾のサイドの節の前の rex (打つ・画面を読む・送る前の守り・許可の 1 打・生死・/sessions の送れるか)
+// terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)。place-orca.ts も同じ理由で import しない
 import { homedir } from "node:os";
 import { relative } from "node:path";
-import { LIVE_TTL, type Perm, type RexRef } from "./core.ts";
+import { LIVE_TTL, PERM_TTL, type Perm, REX_ANSWERS, type RexRef, loadPerm, rexOf, sessionKey } from "./core.ts";
+import type { PermRec } from "./events.ts";
+import type { Place } from "./parts.ts";
+import type { Target } from "./terminal.ts";
 import { draftTextOnScreen, dropDim, squash } from "./screen.ts";
 
 // 呼ぶ rex: RMV_REX_BIN (テストの偽の rex もここ)。無ければ Rex の入れ場所。rex は launchd の PATH にも Rex の外の shell の PATH にも無いので絶対パスで呼ぶ。
@@ -149,6 +153,44 @@ export async function rexAlive(r: RexRef): Promise<boolean> {
   const fg = await rexNow(r, LIVE_TTL);
   return fg === "unknown" || (fg !== null && fg !== "gone");
 }
+
+const rexKey = (r: RexRef) => `${r.server ?? ""}|${r.block}`;
+// 記録の Rex の block (core.ts rexOf: Orca の端末も herdr の pane も無い時だけ)。打つ前に前面の Claude の今の会話を確かめ (rexCheck)、焦点は動かさない
+export const rex: Place = {
+  via: "rex",
+  owns: (ref) => rexOf(ref) !== null,
+  targets: (t: Target) => !!t.rex,
+  type: (t, s) => rexSend(t.rex!, s),
+  async screen(t, what) { const s = await rexScreen(t.rex!); return s === null || what === "images" ? s : rexDraft(s); },
+  // Rex は resolveTerminal を呼ばない: 記録の端末が無いと『同じフォルダで書ける Orca の端末』を代わりに選ぶので、別の Claude に打ちうる
+  async guard(meta) { const r = rexOf(meta)!, bad = await rexCheck(r, meta); return bad ?? { meta, pane: null, sock: null, handle: null, rex: r }; },
+  async approve(perm: Perm, key) { // 今の会話・待ち・画面の中身が記録と同じ時だけ打つ。画面を読む間に記録が替わっていたら打たない
+    const r = rexOf(perm)!, bad = await rexAsks(r, perm);
+    if (bad) return bad;
+    if ((await loadPerm(sessionKey(perm)))?.id !== perm.id) return new Response("許可待ちはもう無い", { status: 409 });
+    const { out, err, code } = await rexSend(r, key).catch((e) => ({ out: "", err: String(e), code: -1 }));
+    return code !== 0 ? new Response(`rex exit ${code}: ${err.trim() || out.trim()}`, { status: 502 }) : new Response("{}", { headers: { "content-type": "application/json; charset=utf-8" } });
+  },
+  async ask(a, input) {
+    if (!input) return;
+    const rexes = new Map(input.rows.flatMap((row) => { const x = rexOf(row.place.ref); return x ? [[rexKey(x), x] as const] : []; }));
+    for (const [k, alive] of await Promise.all([...rexes].map(async ([k, x]) => [k, await rexAlive(x)] as const))) a.rex.set(k, alive);
+  },
+  alive({ ref }, a) { const r = rexOf(ref); return r ? { alive: a.rex.get(rexKey(r)) ?? true, placed: true } : null; },
+  // 30 分以内でも聞く: Esc で断ると hook が走らず記録が残る
+  async held(p: PermRec, now) {
+    const r = rexOf(p.place.ref);
+    if (!r) return undefined;
+    if (REX_ANSWERS.has(p.tool)) return false;
+    const fg = await rexNow(r, now - Date.parse(p.ts ?? "") < PERM_TTL ? 0 : LIVE_TTL);
+    return fg === "unknown" ? null : fg !== null && fg !== "gone" && fg.sessionId === p.conv.session && fg.waiting === "permission prompt";
+  },
+  // 今の会話がその行の会話で、許可・質問のどれも待っていない時だけ送れる。読めない時は送りも 409 になるので false
+  async ready(meta, key, sid) {
+    const fg = sessionKey(meta) === key ? await rexNow(rexOf(meta)!, LIVE_TTL) : null;
+    return fg !== null && typeof fg === "object" && fg.sessionId === sid && fg.waiting === null;
+  },
+};
 
 // ---- サイドチャット (元の会話を枝分けした会話) を Rex の専用の session に起こす・見る・止める。どこに何本あるか (state/side.json) は server.ts が持ち、ここは rex を叩くだけ ----
 // サイドチャットは SIDE_SESSION という名前の session にまとめる (user の session のタブの並びを増やさない)。同じ名前の session は 2 つ作れて、名前で指すと当たらないので、足す・閉じるのは ID だけでする。

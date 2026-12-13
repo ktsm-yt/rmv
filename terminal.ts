@@ -1,60 +1,32 @@
-// 端末へ打ち込む側: herdr の pane か Orca の端末に、本文・画像・Enter を送る。どこへ送るか (送り先の解決・誤送信の確認) は server.ts の send() が決め、ここは決まった先へ打つだけ。
-import { draftTextOnScreen, dropDim } from "./screen.ts";
+// 端末へ打ち込む側: 場所 (herdr の pane・Rex の block・Orca の端末) に、本文・画像・Enter を送る。どこへ送るか (送り先の解決・誤送信の確認) は server.ts の send() が決め、ここは決まった先へ打つだけ。
+// 場所ごとに違う所 (打つ・画面を読む) は parts.ts の場所の部品の口 (type・screen)。ここは場所によらない所 (画像の貼り方・Enter の送り方)
 import type { RexRef } from "./core.ts";
-import { rexDraft, rexScreen, rexSend } from "./place-rex.ts";
+import { placeAt } from "./parts.ts";
 
-export const ORCA = process.env.RMV_ORCA_BIN || "orca"; // env はテストの stub 差し替え用
-const HERDR = process.env.RMV_HERDR_BIN || "herdr"; // 同上 (herdr 配下の Claude へ pane 単位で送る)
 // 本文を打ってから Enter を送るまで: 入力欄に本文が見えるまで最大 ENTER_WAIT_MS 待ち (ENTER_POLL_MS ごとに読む)、見えたら ENTER_SETTLE_MS 置いて送る。
 // 入力欄が読めない時は ENTER_BLIND_MS だけ待って送る。送った後も同じ ENTER_WAIT_MS の間、欄が空になるのを待つ。env はテストの時間短縮用
 const ENTER_WAIT_MS = Number(process.env.RMV_ENTER_WAIT_MS ?? 2000);
 const ENTER_POLL_MS = 50, ENTER_SETTLE_MS = 80, ENTER_BLIND_MS = 150;
-const OSASCRIPT = process.env.RMV_OSASCRIPT_BIN || "osascript"; // 同上
+const OSASCRIPT = process.env.RMV_OSASCRIPT_BIN || "osascript"; // env はテストの stub 差し替え用
 const PBPASTE = process.env.RMV_PBPASTE_BIN || "pbpaste"; // 同上 (クリップボードの文字の退避と復元)
 const PBCOPY = process.env.RMV_PBCOPY_BIN || "pbcopy";
 export const CLIP_CLASS: Record<string, string> = { png: "PNGf", jpg: "JPEG", gif: "GIFf" }; // osascript でクリップボードに載せられる型だけ
 
-// herdr 配下の Claude は ORCA_TERMINAL_HANDLE を herdr 全体で共有するので、orca へ送ると focus 中の pane (別の Claude かもしれない) に入る。
-// hook が記録した herdr_pane があれば herdr CLI で pane に直接送る。orca への fallback はしない (誤送信防止が最優先)
-export const HERDR_PANE = /^[A-Za-z0-9][\w:.-]*$/; // 先頭が "-" だと flag に化ける
-// sock = その entry の herdr socket (名前付き session はここで切り替わる)。null は呼び出し元の env のまま = 既定 session
 export type Run = { out: string; err: string; code: number };
-export async function herdrRun(args: string[], sock: string | null = null): Promise<Run> {
-  const p = Bun.spawn([HERDR, ...args], { stdout: "pipe", stderr: "pipe", ...(sock ? { env: { ...process.env, HERDR_SOCKET_PATH: sock } } : {}) });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { out, err, code };
-}
-// orca の terminal send に流している制御文字 (Enter / Ctrl+V / 入力欄クリア) は herdr では send-keys のキー名で送る。それ以外は literal text。send-text に `--` は付けない: herdr は `--` も本文として送り、`-h` 始まりの文も flag にせず届く (2026-10-13 実測)。
-// 複数行も印を付けず生で送る: Claude の入力欄に複数行のまま入り途中で送信されない。bracketed paste で囲むと『貼り付けた文』扱いになり指示として読まれにくい (2026-10-13 実 Claude で確認)
-const HERDR_KEYS: Record<string, string[]> = { "\r": ["enter"], "\x16": ["ctrl+v"], "\x15\x7f": ["ctrl+u", "backspace"] };
-export function herdrSend(pane: string, t: string, sock: string | null): Promise<Run> {
-  const keys = HERDR_KEYS[t];
-  return herdrRun(keys ? ["pane", "send-keys", pane, ...keys] : ["pane", "send-text", pane, t], sock);
-}
-
 // 打つ先: herdr の pane (sock はその session) か、Rex の block (rex) か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う。rex は pane も handle も無い時だけ
 export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null };
-const via = (t: Target) => (t.pane ? "herdr" : t.rex ? "rex" : "orca");
-export const failure = (t: Target, r: Run) => `${via(t)} exit ${r.code}: ${r.err.trim() || r.out.trim()}`;
+export const failure = (t: Target, r: Run) => `${placeAt(t).via} exit ${r.code}: ${r.err.trim() || r.out.trim()}`;
 
 // 本文と Enter を分けて送る: `--enter` は Claude 端末だと「turn が始まったか」を最大 8 秒観察してから戻る
 // (2026-09-29 実測: --enter 8.2s / 本文 + "\r" 別送り 0.4s、--wait-submit では変わらない)。複数行は生送りでも 1 メッセージで届く
 export async function typeInto(t: Target, s: string): Promise<Run> {
-  if (t.pane) return herdrSend(t.pane, s, t.sock);
-  if (t.rex) return rexSend(t.rex, s);
-  const p = Bun.spawn([ORCA, "terminal", "send", "--terminal", t.handle!, "--text", s, "--json"], { stdout: "pipe", stderr: "pipe" });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { out, err, code };
+  return placeAt(t).type(t, s);
 }
 
 // 端末の下書き欄にある [Image #N] の数。読めない時は -1
 async function imagesInDraft(t: Target): Promise<number> {
-  // herdr には draft フィールドが無い: 画面 (visible) 上の [Image #N] を数える。送信済みの分も数えるが attach は増減だけ見るので足りる
-  if (t.pane) { const r = await herdrRun(["pane", "read", t.pane, "--source", "visible"], t.sock).catch(() => null); return r && r.code === 0 ? (r.out.match(/\[Image #\d+\]/g) ?? []).length : -1; }
-  if (t.rex) { const s = await rexScreen(t.rex); return s === null ? -1 : (s.match(/\[Image #\d+\]/g) ?? []).length; }
-  const p = Bun.spawn([ORCA, "terminal", "read", "--terminal", t.handle!, "--json"], { stdout: "pipe", stderr: "ignore" });
-  const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
-  try { return code === 0 ? (String(JSON.parse(out)?.result?.terminal?.draft ?? "").match(/\[Image #\d+\]/g) ?? []).length : -1; } catch { return -1; }
+  const s = await placeAt(t).screen(t, "images");
+  return s === null ? -1 : (s.match(/\[Image #\d+\]/g) ?? []).length;
 }
 
 // 画像はクリップボード経由で貼る: パスを文字で送っても Claude Code は画像にしない (文字のまま残る)。
@@ -108,7 +80,7 @@ export async function attachImages(t: Target, paths: string[]): Promise<string |
   } finally { await restoreClip(clip); }
 }
 
-// herdr の pane は見えている画面 (色付き、薄字は dropDim で落とす)、Orca の端末は描画された画面 (--screen) を読む。Orca が画面を描けない時 (source が screen でない) は読めない扱い
+// 書きかけの読み方は場所ごと (parts.ts の screen の口)。読めない時は null
 export async function inputDraft(t: Target): Promise<boolean | null> {
   const d = await inputText(t);
   return d === null ? null : d !== "";
@@ -116,16 +88,7 @@ export async function inputDraft(t: Target): Promise<boolean | null> {
 // 入力欄の書きかけの字 (空白を除く)。"" = 空 / null = 読めない
 export async function inputText(t: Target): Promise<string | null> {
   try {
-    if (t.pane) {
-      const r = await herdrRun(["pane", "read", t.pane, "--source", "visible", "--format", "ansi"], t.sock);
-      return r.code === 0 ? draftTextOnScreen(r.out.split("\n").map(dropDim)) : null;
-    }
-    if (t.rex) { const s = await rexScreen(t.rex); return s === null ? null : rexDraft(s); }
-    if (!t.handle) return null;
-    const p = Bun.spawn([ORCA, "terminal", "read", "--terminal", t.handle, "--screen", "--json"], { stdout: "pipe", stderr: "ignore" });
-    const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
-    const term = code === 0 ? JSON.parse(out)?.result?.terminal : null;
-    return term?.source === "screen" && Array.isArray(term.tail) ? draftTextOnScreen(term.tail.map(String)) : null;
+    return await placeAt(t).screen(t, "draft");
   } catch {
     return null;
   }

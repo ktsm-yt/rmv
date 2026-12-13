@@ -3,7 +3,6 @@
 import { MAC, type SendTarget, isWorkerHandle, sessionKey } from "./core.ts";
 import { readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { inputDraft } from "./terminal.ts";
 import { herdrAgents } from "./place-herdr.ts";
 import type { Peer, Row } from "./parts.ts";
 
@@ -102,7 +101,8 @@ export async function claudeElsewhere(dir: string): Promise<boolean | null> {
 // (2) permission pending: 許可ダイアログに `/rmp 2026…` が入ると、先頭の数字が選択肢として選ばれる (/approve は "1" 1 打で許可している)。
 //     state/perm (hooks/perm-state.py)・herdr の agent_status "blocked"・pid の記録の status "waiting" (許可待ちと質問の入力待ち) のどれかがあれば打たない
 // perm = その会話の今の許可待ち (server.ts の readPerm。一覧と同じ heldOf で決めるので、here.ts を読まないよう server から渡す)
-async function extCheck(t: SendTarget, sid: string, perm: (session: string) => Promise<unknown>): Promise<Response | null> {
+// inputDraft = 入力欄に書きかけがあるか (terminal.ts。場所の部品が peer-claude.ts を読むので、terminal.ts を読むと循環する。server から渡す)
+async function extCheck(t: SendTarget, sid: string, perm: (session: string) => Promise<unknown>, inputDraft: (t: SendTarget) => Promise<boolean | null>): Promise<Response | null> {
   const unverified = (why: string) => new Response(`unverified: ${why}。打ち込まない`, { status: 409 });
   // (3) draft: 入力欄に書きかけ (履歴の呼び出しを含む) があると、続けて打った合図と Enter で `書きかけ/rmp <ticket>` が 1 つの依頼として送られる (2026-10-25 user 赤ペン)
   const drafted = async () => {
@@ -143,7 +143,7 @@ async function extCheck(t: SendTarget, sid: string, perm: (session: string) => P
   }
   const pending = (what: string) => new Response(`permission pending: 宛先の Claude が${what}を待っているので打ち込まない (打つと数字がダイアログの選択肢になる)`, { status: 409 });
   if (await perm(sessionKey(t.meta))) return pending("許可");
-  if (t.pane && (await herdrAgents(t.sock, 0))?.get(t.pane)?.status === "blocked") return pending("入力");
+  if (t.pane && (await herdrAgents(t.sock, 0, new Set([claude.agent])))?.get(t.pane)?.status === "blocked") return pending("入力");
   const waiting = recs.find((r) => r.status === "waiting");
   if (waiting) return pending(waiting.waitingFor === "permission prompt" ? "許可" : "入力");
   return drafted();
@@ -153,6 +153,7 @@ async function extCheck(t: SendTarget, sid: string, perm: (session: string) => P
 // Orca の作業役 (structworker_) へは rmv から送らない (/send も断る)。送り先にしてもパネル入力欄を開かない (item 263)
 export const claude = {
   by: "claude",
+  agent: "claude",
   owns: () => true,
   can: (e: Row) => ({ can: { send: !!e.terminal && !isWorkerHandle(e.session), keys: true, images: true, media: true, model: true, commands: true, alive: true }, peer: "Claude Code", delivery: e.terminal ? "terminal" : null }),
   check: extCheck,

@@ -4,17 +4,17 @@ import { appendFile, lstat, mkdir, readdir, realpath, rename, stat, truncate, un
 import { existsSync, realpathSync } from "node:fs";
 import { extname, normalize } from "node:path";
 import { homedir } from "node:os";
-import { ORCA, CLIP_CLASS, herdrRun, herdrSend, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
+import { CLIP_CLASS, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
 import { squash } from "./screen.ts";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, MAC, NAME, ORIGINS, PERM_ORPHAN, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, WSL, isLocalRequest, isWorkerHandle, loadPerm, metaOf, rexOf, sessionKey, splitTopic } from "./core.ts";
 import { readState, recOfFile } from "./events.ts";
 import { askPeers, heldOf } from "./here.ts";
 import { buildTable, permOpen } from "./table.ts";
-import { rexAsks, rexCheck, rexNow, rexSend, rexSideCwd, rexSideFind, rexSideNow, rexSideStart, rexSideStop } from "./place-rex.ts";
-import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneIsIdleShell, sidePane, sideRecord, sideStart, sideStop, tabAlone } from "./place-herdr.ts";
-import { approveWorker, focusTerminal, liveTerminals, resolveTerminal, worktreePaths, worktrees } from "./place-orca.ts";
-import { ccSessionsDir, claudeElsewhere, claudeTerminals, parentSeen, pidAlive } from "./peer-claude.ts";
-import { type Row, type SendOpt, PEER_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, senderOfName } from "./parts.ts";
+import { rexNow, rexSideCwd, rexSideFind, rexSideNow, rexSideStart, rexSideStop } from "./place-rex.ts";
+import { herdrPaneOf, herdrRun, herdrSockOf, paneIsIdleShell, sidePane, sideRecord, sideStart, sideStop, tabAlone } from "./place-herdr.ts";
+import { ccSessionsDir, claudeElsewhere, parentSeen, pidAlive } from "./peer-claude.ts";
+import { type Row, type SendOpt, PEER_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName } from "./parts.ts";
+import { worktreePaths, worktrees } from "./folders.ts";
 const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
 const MONO_FONT = process.env.RMV_MONO_FONT || `${process.env.HOME}/Library/Fonts/HackGenConsole-Regular.ttf`; // スマホに配る等幅フォント (罫線図用)。テストの差し替え口
@@ -92,11 +92,10 @@ async function sessions(): Promise<Response> {
   const waiting = await peerWaiting(LIVE_TTL); // historyItems の後: ps のキャッシュが温まってから読む (並べるとキャッシュが冷えている時に ps を 2 回走らせる)
   const seen = new Set<string>();
   const out = [];
-  // Rex の行: 今の会話がその行の会話で、許可・質問のどれも待っていない時だけ送れる。読めない時は送りも 409 になるので false
+  // Rex の行: 場所の部品が送れると答えた時だけ (place-rex.ts の ready)。記録が無い・ほかの場所の記録なら false
   const rexReady = async (e: { name: string; session: string }, sid: string | null) => {
-    const meta = await metaOf(e.name), rex = rexOf(meta);
-    const fg = rex && sessionKey(meta) === e.session ? await rexNow(rex, LIVE_TTL) : null;
-    return fg !== null && typeof fg === "object" && fg.sessionId === sid && fg.waiting === null;
+    const meta = await metaOf(e.name);
+    return (meta && (await placeOf(meta).ready?.(meta, e.session, sid))) ?? false;
   };
   for (const e of items) { // items は新しい順
     if (!e.live || e.agent !== null || e.side || seen.has(e.session)) continue; // サイドチャットは外部ツールの送り先に見せない
@@ -272,7 +271,8 @@ async function newSession(req: Request): Promise<Response> {
   const paths = await worktreePaths();
   if (!paths?.includes(cwd)) return new Response("forbidden cwd", { status: 403 });
   try {
-    return Response.json({ handle: await newInHerdr(cwd, near), mode: "herdr" }); // 画面は応答の handle を使わない (ok かどうかだけ見る)
+    const at = placeStarter(); // 起こせる場所 (今は herdr だけ。place-herdr.ts の start)
+    return Response.json({ handle: await at.start!(cwd, near), mode: at.via }); // 画面は応答の handle を使わない (ok かどうかだけ見る)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error(`new session failed: ${msg}`);
@@ -479,27 +479,15 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (meta.agent_kind === "codex") return peerOfBy("codex").deliver!({ ...sending, meta });
   if (meta.peer) return peerOfBy("peer").deliver!({ ...sending, meta }); // 汎用の口の相手 (peer-generic.ts)。文字だけを送るコマンドに渡す
   if (meta.orca_bot && !name.startsWith("asking-")) return peerOfBy("orca-bot").deliver!({ ...sending, meta }); // 窓口役なら送れた時に電球アイコンを消す印も付ける
-  let pane = herdrPaneOf(meta);
-  let sock = herdrSockOf(meta);
-  const rex = rexOf(meta); // Rex の block の会話。Orca の端末も herdr の pane も無い時だけ
-  if (!pane && !rex && (typeof meta.terminal !== "string" || !meta.terminal)) return new Response("entry has no terminal", { status: 409 });
-  if (pane) {
-    const bad = await checkHerdrPane(pane, sock);
-    // 元の pane が閉じた / Claude が居ない / 別の会話が開かれている時は、同じ会話が移った先の pane を探す。そこも送れなければ元の理由で止める
-    const m = !bad || bad.status === 409 ? await movedPane(meta) : null;
-    const gone = bad ?? (m?.left ? new Response(`herdr pane ${pane} では別の会話が開かれている`, { status: 409 }) : null);
-    if (gone && (!m?.to || (await checkHerdrPane(herdrPaneOf(m.to)!, herdrSockOf(m.to))))) return gone;
-    if (gone && m?.to) { meta = m.to; pane = herdrPaneOf(m.to); sock = herdrSockOf(m.to); }
-  }
-  // Rex: 打つ直前に、その block の前面の Claude の今の会話がこの行の会話かを確かめる (違えば 409。place-rex.ts の rexCheck)
-  if (rex) { const bad = await rexCheck(rex, meta); if (bad) return bad; }
-  // herdr pane がある時、orca の端末は焦点を戻す先 (herdr を載せている Orca タブ) としてだけ使う。Orca 無しの herdr だけの entry は handle なし (焦点は動かさない)
-  // Rex は resolveTerminal を呼ばない: 記録の端末が無いと『同じフォルダで書ける Orca の端末』を代わりに選ぶので、別の Claude に打ちうる。焦点も動かさない
-  const handle = pane ? meta.terminal || null : rex ? null : await resolveTerminal(meta, opt.exact === true);
+  // 打つ先は記録の場所の部品が決める (parts.ts の guard): herdr の pane (閉じていれば同じ会話の移った先)・Rex の block (前面の Claude の今の会話を確かめる)・Orca の端末 (閉じていれば同じフォルダの端末)。断る時は Response
+  const aim = await placeOf(meta).guard(meta, { exact: opt.exact === true, agent: peerOfBy(String(meta.agent_kind || "claude")).agent }); // by は events.ts と同じ (agent_kind か claude)
+  if (aim instanceof Response) return aim;
+  meta = aim.meta;
+  const { pane, sock, handle, rex } = aim;
   // 誤送信の調べ用: どの行から、どの pane / 端末へ送ったかを 1 行残す (2026-11-14 user: 新しいセッションへの初回が別のセッションに届いた。記録が無く原因を追えなかった)
   // ponytail: 切り詰めない。上限 = 1 送信 300 バイト程度で、1 日数百回でも年に数十 MB。重くなったら日付で分ける
   const asked = await metaOf(name);
-  await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, sid: asked?.session_id ?? null, recPane: asked ? herdrPaneOf(asked) : null, recTerm: asked?.terminal ?? null, sid2: meta.session_id ?? null, pane, handle, rex: rex?.block ?? null, exact: opt.exact === true }) + "\n").catch(() => {});
+  await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, sid: asked?.session_id ?? null, recPane: typeof asked?.herdr_pane === "string" && asked.herdr_pane ? asked.herdr_pane : null, recTerm: asked?.terminal ?? null, sid2: meta.session_id ?? null, pane, handle, rex: rex?.block ?? null, exact: opt.exact === true }) + "\n").catch(() => {});
   if (!pane && !handle && !rex) return new Response(`terminal closed: 元の端末は閉じられ、同じフォルダ (${meta.cwd ?? ""}) の端末も無い`, { status: 409 });
   if (opt.check) { const why = await opt.check({ meta, pane, sock, handle: handle || null, rex }); if (why) return why; }
   const target: SendTarget = { meta, pane, sock, handle: handle || null, rex };
@@ -522,8 +510,8 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     if (hand) await handDone(hand, r.code === 0);
     if (r.retry) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, enterRetry: true, stuck: r.retry.stuck }) + "\n").catch(() => {});
     if (r.code !== 0) return new Response(failure(target, r), { status: 502 });
-    // herdr 内で特定 pane を選ぶ CLI は無い (pane focus は方向指定のみ): Orca のタブを前に出すところまで
-    if (focus && handle) await focusTerminal(handle);
+    // herdr 内で特定 pane を選ぶ CLI は無い (pane focus は方向指定のみ): Orca のタブを前に出すところまで (place-orca.ts の focus)
+    if (focus && handle) await placeFocus(handle);
     return new Response(r.out || "{}", { headers: { "content-type": "application/json; charset=utf-8" } });
   } catch (e) {
     if (hand) await handDone(hand, false);
@@ -556,15 +544,11 @@ async function extDeliver(req: Request): Promise<Response> {
   if (now && now !== sid) return new Response("stale: この端末では別の会話が開かれている", { status: 409 });
   if (!e.terminal || !e.live) return new Response("session not live: 端末が閉じている、または稼働中でない", { status: 409 });
   // Orca の端末 (herdr の pane 無し): e.live は LIVE_TTL (既定 5 秒) のキャッシュの値で、viewer の /history や /sessions で温まっている。
-  // その間に端末を閉じた・Claude を終えた sid を通さないよう、打つ直前にキャッシュ無しで取り直す。取れない時 (null) は historyItems と同じく fail open。
+  // その間に端末を閉じた・Claude を終えた sid を通さないよう、打つ直前にキャッシュ無しで取り直す (place-orca.ts の recheck)。取れない時 (null) は historyItems と同じく fail open。
   // さらに send には exact を渡し、「同じフォルダの別の Claude の端末」への差し替えをさせない (取り直しと送信の間に閉じても別の会話には打たない)。
   // herdr の pane は send 側が session_id で照合する (movedPane) ので取り直さない。Rex の block も send 側の rexCheck が打つ直前に読み直す
   const meta = await metaOf(e.name);
-  if (meta && !herdrPaneOf(meta) && !rexOf(meta)) {
-    const h = typeof meta.terminal === "string" ? meta.terminal : "";
-    const [terms, claude] = await Promise.all([liveTerminals(0), claudeTerminals(0)]);
-    if (!h || (terms && !terms.some((t) => t.handle === h)) || (claude && !claude.has(h))) return new Response("session not live: 端末が閉じた、またはその端末の Claude が終わった", { status: 409 });
-  }
+  if (meta) { const bad = await placeOf(meta).recheck?.(meta); if (bad) return bad; }
   const own = `http://127.0.0.1:${PORT}`;
   const r = await send(new Request(`${own}/send`, { method: "POST", headers: { origin: own, host: `127.0.0.1:${PORT}`, "content-type": "application/json" }, body: JSON.stringify({ name: e.name, text: `/rmp ${ticket}`, focus: false, reset: false }) }), { exact: true, check: async (t) => (await extCheck(t, sid)) ?? aborted(req) });
   if (!r.ok) return r;
@@ -595,7 +579,7 @@ function aborted(req: Request): Response | null {
   return req.signal.aborted ? new Response("aborted: 呼んだ側が先に切ったので打ち込まない", { status: 499 }) : null;
 }
 // /ext/deliver と /switch が打つ直前の確認 (送り先が決まった後)。中身と理由の分け方 (stale・permission pending・draft・unverified) は Claude の部品 (peer-claude.ts の extCheck)
-const extCheck = (t: SendTarget, sid: string) => peerOfBy("claude").check!(t, sid, readPerm);
+const extCheck = (t: SendTarget, sid: string) => peerOfBy("claude").check!(t, sid, readPerm, inputDraft);
 
 // POST /approve {session, id}: 許可待ちの端末へ APPROVE_KEY だけ送って許可する。Enter は送らない (次のダイアログを連鎖で許可しないため)。
 // id 照合が誤爆防止の要: 端末で先に答えて別のダイアログが出ていれば id が変わっているので送らない。
@@ -609,40 +593,9 @@ async function approve(req: Request): Promise<Response> {
   if (!perm || perm.id !== body?.id || (!perm.terminal && !perm.herdr_pane && !rexOf(perm))) return new Response("許可待ちはもう無い", { status: 409 });
   // ファイル名 (session) と中身の端末・pane が食い違う perm には送らない (旧 hook が pane を区別せずに書いた分など)
   if (sessionKey(perm) !== session) return new Response("許可待ちの送り先が一致しない", { status: 409 });
-  const rex = rexOf(perm);
-  if (rex) { // Rex: 今の会話・待ち・画面の中身が記録と同じ時だけ打つ。画面を読む間に記録が替わっていたら打たない
-    const bad = await rexAsks(rex, perm);
-    if (bad) return bad;
-    if ((await loadPerm(session))?.id !== perm.id) return new Response("許可待ちはもう無い", { status: 409 });
-    const { out, err, code } = await rexSend(rex, APPROVE_KEY).catch((e) => ({ out: "", err: String(e), code: -1 }));
-    return code !== 0 ? new Response(`rex exit ${code}: ${err.trim() || out.trim()}`, { status: 502 }) : new Response("{}", { headers: { "content-type": "application/json; charset=utf-8" } });
-  }
   if (isWorkerHandle(perm.terminal)) return new Response("Orca で押して (作業役の許可は rmv から通せない)", { status: 409 });
-  if (typeof perm.herdr_pane === "string" && perm.herdr_pane) { // herdr 配下は pane に直接 (送り方は send と同じ)
-    const bad = await checkHerdrPane(perm.herdr_pane, herdrSockOf(perm));
-    if (bad) return bad;
-    const { out, err, code } = await herdrSend(perm.herdr_pane, APPROVE_KEY, herdrSockOf(perm)).catch((e) => ({ out: "", err: String(e), code: -1 }));
-    return code !== 0 ? new Response(`herdr exit ${code}: ${err.trim() || out.trim()}`, { status: 502 }) : new Response(out || "{}", { headers: { "content-type": "application/json; charset=utf-8" } });
-  }
-  try {
-    const p = Bun.spawn([ORCA, "terminal", "send", "--terminal", perm.terminal, "--text", APPROVE_KEY, "--json"], { stdout: "pipe", stderr: "pipe" });
-    const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-    if (code !== 0) return new Response(`orca exit ${code}: ${err.trim() || out.trim()}`, { status: 502 });
-    return new Response(out || "{}", { headers: { "content-type": "application/json; charset=utf-8" } });
-  } catch (e) {
-    return new Response(`orca spawn failed: ${e}`, { status: 502 });
-  }
-}
-
-// POST /approve-worker {session, dispatchId, approvalId}: Orca の作業役の許可 1 件を orca orchestration approve で通す (item 281)。
-// 通すのはBot許可ボタンに出ている ID そのものだけ。server が Orca から取り直して照らし (approveWorker)、外れたら何も打たずに断る。端末へキーを打つ道 (/approve) には落とさない。
-// 入口の守りは /approve と同じ (ORIGINS の外は本文を読む前に 403、/ext/ には開かない)。Orca の設定『Let coordinators approve worker permission prompts』が OFF なら Orca が断る
-async function approveWorkerReq(req: Request): Promise<Response> {
-  if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
-  const body = await req.json().catch(() => null);
-  const [session, dispatchId, approvalId] = [body?.session, body?.dispatchId, body?.approvalId].map((v) => (typeof v === "string" ? v : ""));
-  if (!/^structworker_[\w-]+$/.test(session) || !/^[\w-]+$/.test(dispatchId) || !/^[\w:%.-]{1,200}$/.test(approvalId)) return new Response("bad request", { status: 400 });
-  return approveWorker(session, dispatchId, approvalId);
+  // 打ち方と打つ前の照らしは記録の場所の部品 (parts.ts の approve): herdr は pane に直接・Rex は今の会話と画面を照らしてから・ほかは Orca の端末
+  return placeOf(perm).approve(perm, APPROVE_KEY, peerOfBy("claude").agent);
 }
 
 // POST /speak {text}: 読み上げの声を Gemini またはローカル VOICEVOX で作り、WAV で返す (3.8 は WAV、3.1 / 2.5 は生の PCM が返るので WAV に包む)。
@@ -1556,7 +1509,7 @@ Bun.serve({
     if (pathname === "/dbg" && req.method === "POST") return dbg(req);
     if (pathname === "/switch" && req.method === "POST") return switchTo(req);
     if (pathname === "/approve" && req.method === "POST") return approve(req);
-    if (pathname === "/approve-worker" && req.method === "POST") return approveWorkerReq(req);
+    { const r = await placeRoute(req, pathname); if (r) return r; } // 場所の部品の口 (POST /approve-worker = Orca の作業役の許可。place-orca.ts)
     if (pathname === "/paste" && req.method === "POST") return paste(req);
     if (pathname === "/open" && req.method === "POST") return open(req);
     if (pathname === "/new" && req.method === "POST") return newSession(req);
