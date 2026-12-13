@@ -50,3 +50,32 @@ export function codexDraftOnScreen(screen: string): boolean | null {
   if (raw.slice(marker, separator).map(dropDim).join("").replace(/^›/, "").trim()) return true;
   return usage || shortcuts ? false : null;
 }
+
+// Rex の質問・計画の承認 (回答ボタン、place-rex.ts の rexAnswer と一覧が使う)。core.ts を読み込まない純粋な関数なのでここに置く
+// 画面の質問・計画の承認のダイアログを読む。null = その形のダイアログが無い・回答ボタンで答えない形 (質問が 2 つ以上・複数選べる・許可待ちの重なり)。
+// ダイアログ = 罫線だけの最後の行 (───) より下 (会話に名前が付くと一番下に出る名前入りの罫線は数えない)。上から 質問: (`Planning: …`)・`Ask · <header>`・問い・選択肢 / 計画の承認: `Would you like to proceed?`・選択肢 (2.1.346 の全画面で見た形)。
+// 選択肢 = 頭 (❯ と空白を除く) が 1 から続く番号 + `.` の行。最後の 1 つは Claude Code が足す自由に書く行で choices に入れない: 字はカーソルが乗ると薄字になり、端末で打つとその字に替わるので、字でなく位置で決める
+// (質問は呼ぶ側が記録の選択肢の数 + 1 と照らし、計画の承認はすぐ下の `shift+tab to approve with this feedback` の行で確かめる)。cursor = ❯ の付いた番号。字は書式の記号 (` や **) もそのまま
+export type AskScreen = { kind: "question" | "plan"; q: string | null; choices: string[]; free: number; cursor: number | null };
+export function rexAskOnScreen(screen: string): AskScreen | null {
+  const lines = screen.split("\n").map((l) => dropDim(l.replace(/\x1b\[\d*C/g, " ")).trimEnd()); // 空白の一部はカーソル移動で書かれている
+  const top = lines.findLastIndex((l) => /^\s*─{3,}\s*$/.test(l));
+  if (top < 0) return null;
+  const box = lines.slice(top + 1).map((l) => l.trim()).filter(Boolean);
+  const head = box[0]?.startsWith("Planning:") ? 1 : 0;
+  const kind = /^Ask ·/.test(box[head] ?? "") ? "question" : head === 0 && box[0] === "Would you like to proceed?" ? "plan" : null;
+  if (!kind || /\d+ of \d+/.test(box[head]) || box.some((l) => /\[[ x✔]\]/.test(l))) return null; // `[ ]` = 複数選べる (2 問の質問も同じ)
+  const choices: string[] = [], rows: number[] = [];
+  let cursor: number | null = null;
+  box.forEach((l, i) => {
+    const m = l.replace(/^❯\s*/, "").match(/^(\d+)\.(?:\s+(.*))?$/);
+    if (!m || Number(m[1]) !== choices.length + 1) return;
+    choices.push((m[2] ?? "").trim());
+    rows.push(i);
+    if (l.startsWith("❯")) cursor = choices.length;
+  });
+  if (choices.length < 2) return null;
+  if (kind === "plan" && squash(box[rows.at(-1)! + 1] ?? "") !== "shift+tabtoapprovewiththisfeedback") return null;
+  const q = kind === "question" ? box.slice(head + 1, rows[0]).map((l) => l.replace(/^│\s*/, "")).join(" ") || null : null; // 長い問いは行の頭に │ が付いて折り返す
+  return { kind, q, choices: choices.slice(0, -1), free: choices.length, cursor };
+}
