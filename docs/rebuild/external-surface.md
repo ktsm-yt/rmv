@@ -127,7 +127,7 @@
 | stop-to-fragment.py | `Stop` (必須)・`SubagentStop` (任意) | README『セットアップ』2 | history に返事を積む。Stop だけ latest.* と bg を書き、prompt を消す。SubagentStop だけ、終わったサブエージェントの許可の記録 (perm) を消す (記録の `agent_id` が同じ時だけ、`drop_agent_perm`) |
 | perm-state.py | `PermissionRequest`・`PostToolUse`・`PostToolUseFailure`・`Stop`・`UserPromptSubmit` | docs/config.md『許可ボタンを使う』 | PermissionRequest で perm を置き、他の出来事で消す。perm-notify があれば外へ知らせる |
 | prompt-state.py | `UserPromptSubmit` | docs/config.md『依頼文を返事の上に出す』 | prompt に依頼文を置く |
-| session-wait.py | `SessionStart` (`"matcher": "startup"`) | docs/config.md『依頼文を返事の上に出す』 | prompt に待機中を置く (コードも `source` が `startup` の時だけ) |
+| session-wait.py | `SessionStart` (`"matcher": "startup\|clear"`) | docs/config.md『依頼文を返事の上に出す』 | prompt に待機中を置く (コードも `source` が `startup` の時だけ。Rex の block は /clear も) |
 | codex-stop.py | Codex の hooks.json の `Stop` (timeout 10) | docs/config.md『Codex の返事を載せて…』 | history に Codex の返事を積む (`agent_kind: "codex"`) |
 
 - `Stop` は stop-to-fragment.py と perm-state.py を同じ配列に並べる約束 (別の `Stop` を書くと上書き、docs/config.md)。

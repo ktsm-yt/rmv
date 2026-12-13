@@ -20,7 +20,7 @@
 
 ### 変更
 
-- **要対応:** Rex の画面で /clear した直後の新しい会話を、送信先リストに『待機中』で出し、パネル入力欄から最初の依頼を送れるようにした。使うには各自の `~/.claude/settings.json` の `SessionStart` の matcher (session-wait.py の行) を `startup` から `startup|clear` に直す。直さない人は今のまま (/clear の後は断られるだけ)。/clear の前の会話の返事からは今どおり送らない (Rex の画面で 1 回打つまで rmv から送れなかった)
+- **要対応:** Rex の画面で /clear した直後の新しい会話を、送信先リストに『待機中』で出し、パネル入力欄から最初の依頼を送れるようにした。使うには各自の `~/.claude/settings.json` の `SessionStart` の matcher (session-wait.py の行) を `startup` から `startup|clear` に直す。直さない人は今のまま (/clear の後は断られるだけ)。/clear の前の会話の返事からは今どおり送らない。/clear の後に /resume で前の会話に戻った時は、Rex の画面で 1 回打つまでその会話が終わった扱いになる (Rex の画面で 1 回打つまで rmv から送れなかった)
 
 ## v0.41.14 (2026-12-13)
 
