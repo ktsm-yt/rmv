@@ -15,7 +15,10 @@ export const CODEX_QUEUE_TIMEOUT = Number.isFinite(QUEUE_TIMEOUT_ENV) && QUEUE_T
 export const PERM = `${STATE}/perm`; // hooks/perm-state.py が許可待ちの間だけ <session>.json を置く
 export const PERM_TTL = 30 * 60_000; // 強制終了した端末に取り残された perm を無視する (herdr 配下は blocked の間これを過ぎても出す。readPerm)
 export const PERM_ORPHAN = `${STATE}/perm-orphan.jsonl`; // 許可待ちがあるのに画面に載せる行が無かった記録 (historyItems の末尾)
-export type Perm = { id: string; tool: string; detail: string; ts: string; terminal?: string | null; herdr_pane?: string | null; herdr_socket?: string | null; rex_block?: string | null; rex_server?: string | null; session_id?: string | null; cwd?: string | null; orca_bot?: { name: string; chat: string } };
+// Rex の質問 (AskUserQuestion) と計画の承認 (ExitPlanMode) の中身。hooks/perm-state.py が Rex の会話の記録にだけ足す。
+// choices = 回答ボタンにする選択肢 (自由に書く行は入れない)。null = ボタンで答えられない形 (質問が 2 つ以上・複数選べる・知らない形)。計画の承認の choices は hook に無く、一覧を作る時に Rex の画面から読む (place-rex.ts)
+export type Ask = { kind: "question" | "plan"; q?: string | null; choices?: string[] | null };
+export type Perm = { id: string; tool: string; detail: string; ts: string; ask?: Ask | null; terminal?: string | null; herdr_pane?: string | null; herdr_socket?: string | null; rex_block?: string | null; rex_server?: string | null; session_id?: string | null; cwd?: string | null; orca_bot?: { name: string; chat: string } };
 export async function loadPerm(session: string): Promise<Perm | null> {
   const p = await Bun.file(`${PERM}/${session}.json`).json().catch(() => null);
   return p && typeof p.id === "string" ? p : null;
@@ -157,5 +160,5 @@ export const EXT_SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 // 行の perm に orca: true と worker (作業フォルダの名前) を付け、/approve は何も打たずに断る (item 263)。
 // Orca の知らせが読めた時は approval (Bot許可ボタンの ID と中身、または答えた印) も付け、画面は /approve-worker で通す (item 281)
 export const isWorkerHandle = (h: unknown): h is string => typeof h === "string" && h.startsWith("structworker_");
-// Rex の許可待ちのうち、許可待ちとして出さない物 (質問と計画の承認): 選択肢の 1 が『許可』でない。計画の承認は pid の記録も "permission prompt" なので tool の名前で外す
+// Rex の許可待ちのうち、許可ボタンでなく回答ボタンで答える物 (質問と計画の承認): 選択肢の 1 が『許可』でない。計画の承認は pid の記録も "permission prompt" なので tool の名前で分ける
 export const REX_ANSWERS = new Set(["AskUserQuestion", "ExitPlanMode"]);

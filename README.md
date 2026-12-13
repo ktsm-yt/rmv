@@ -268,7 +268,7 @@ launchctl kickstart -k gui/$(id -u)/com.ktsm.harness-rmv
 
 - **herdr**: 該当する画面（pane）へ直接届けます（閉じていれば誤って別の画面に送らずエラーにします）。`herdr` コマンドが PATH に通っていない場合は、`~/.claude/settings.json` の `env` と `state/env` の両方に `RMV_HERDR_BIN=<herdrのパス>` を書いてください。
 - **Orca**: フローティングブラウザ（`cmd+J`）と連携でき、赤ペン・許可ボタンともに使えます。Orca の作業役（Orca の Bot が渡した Worker）の許可待ちは、Orca の設定『Let coordinators approve worker permission prompts』を ON にすると、行の『Bot許可』ボタンで通せます。
-- **Rex**: 送信先リスト表示・赤ペン・パネル入力欄からの送信・許可ボタン・モデル切替・サイドチャット（`💬`）・新規セッション（`＋`）・外部ツール連携が使えます（質問と計画の承認は Rex の画面で答えます）。サイドチャットの会話は、Rex の専用の session `rmv-side` にまとめて起動します。
+- **Rex**: 送信先リスト表示・赤ペン・パネル入力欄からの送信・許可ボタン・モデル切替・サイドチャット（`💬`）・新規セッション（`＋`）・外部ツール連携が使えます（質問と計画の承認は、行に並ぶ回答ボタンで答えます。質問が 2 つ以上・複数選べる質問・自由に書く答えは Rex の画面で答えます）。サイドチャットの会話は、Rex の専用の session `rmv-side` にまとめて起動します。
 
 それぞれの細かい挙動は [docs/config.md](docs/config.md) にあります。
 

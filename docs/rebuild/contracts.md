@@ -28,7 +28,7 @@ index.html は他の作業で行が動くので、関数名を添える。
 | stop-to-fragment.py (Bot の Stop) | `history/<ts>-<sid 先頭 8>-bot.md` + `.json` | 本体と同じ meta + orca_bot {id, name, chat, home}。cwd は Bot の置き場に置き換える。terminal・herdr_* は null | Orca の Bot の会話 (端末も pane も無く、Bot の置き場が 1 つに決まる) の返事のたび (stop-to-fragment.py `main` の中の `bot`)。prune は Bot 100 件 + Bot ごと 5 件 (stop-to-fragment.py `prune` の中の `KEEP_BOTS`・`KEEP_PER_BOT`)。最後の行が `NO_REPLY` なら記録せず依頼文のファイルだけ消す (stop-to-fragment.py `main` の中の `NO_REPLY`) |
 | prompt-state.py (UserPromptSubmit) | `prompt/<key>.json` | prompt, ts, session_id, cwd, terminal, herdr_pane, herdr_socket, herdr_label, herdr_tab, orca_bot (端末も pane も無い Bot の時だけ) | 依頼のたびに上書き (prompt-state.py `main`)。自動の通知と対話でない会話は書かない。返事の保存で消える |
 | session-wait.py (SessionStart) | `prompt/<key>.json` | prompt (""), waiting (true), ts, session_id, cwd, terminal, herdr_pane, herdr_socket | `source=startup` の時だけ (Rex の block は /clear も) (session-wait.py `main`)。端末も pane も無ければ書かない。依頼で上書き・返事で消える。24 時間を過ぎた待機中は起動のたびに消す (session-wait.py `prune`) |
-| perm-state.py (PermissionRequest) | `perm/<key>.json` | id (8 桁), tool, detail (120 字), ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id, rex_block・rex_server (Rex の時だけ), orca_bot (端末も pane も無い Bot の時だけ) | 許可ダイアログのたび (perm-state.py `main` の中の `rec`)。対話でない会話は書かない |
+| perm-state.py (PermissionRequest) | `perm/<key>.json` | id (8 桁), tool, detail (120 字), ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id, rex_block・rex_server (Rex の時だけ), ask (Rex の質問・計画の承認の時だけ。`{kind: "question", q, choices}` か `{kind: "plan"}`。choices は回答ボタンで答えられる形の時だけ label の並び、ほかは null), orca_bot (端末も pane も無い Bot の時だけ) | 許可ダイアログのたび (perm-state.py `main` の中の `rec`)。対話でない会話は書かない |
 | perm-state.py (PostToolUse / Stop / UserPromptSubmit ほか) | `perm/<key>.json` を消す | — | UserPromptSubmit は無条件に消す。ほかは記録の agent_id と同じ時だけ消す (perm-state.py `main`)。stop-to-fragment.py も SubagentStop で消す (記録の agent_id が終わったサブエージェントと同じ時だけ。本体と別のサブエージェントの記録は残す、stop-to-fragment.py `drop_agent_perm`) |
 | codex-stop.py (Codex の Stop) | `history/<ts(マイクロ秒)>-<thread>-<乱数>.md` + `.json` | cwd, session_id (= thread), ts, name, terminal (null), herdr_pane (null), herdr_socket (null), herdr_label (null), herdr_tab (null), agent_kind ("codex") | 対話の会話 (rollout の 1 行目で確かめる) の返事のたび (codex-stop.py `main`)。prune は Claude と同じ |
 | peer-generic.ts `peerReply` (POST /peer/<名前>/reply) | `history/<ts>-peer.<名前>.<id>-bot.md` + `.json` | ts, peer {name, chat, id} | 合言葉の合う返事のたび (peer-generic.ts `peerReply`)。同じ id の記録が今あれば書かない。prune は呼ばない |
@@ -67,7 +67,7 @@ type RmvEvent = {
       sub: { type: string; id: string | null } | null }  // subagent の返事
   | { kind: "reply-none" }                   // Bot が NO_REPLY で終えた
   | { kind: "bg"; tasks: { id: string | null; type: string; description: string }[] }  // 空 = 全部終わった
-  | { kind: "perm-ask"; id: string; tool: string; detail: string; agentId: string | null }
+  | { kind: "perm-ask"; id: string; tool: string; detail: string; agentId: string | null; ask?: Ask | null } // ask = Rex の質問・計画の承認だけ (core.ts の Ask)
   | { kind: "perm-clear"; id: string | null; by: string }   // id = 消した許可待ちの id。by = hook の名前
 );
 ```
@@ -100,7 +100,7 @@ type RmvEvent = {
 | waiting: true (prompt/<key>.json) | kind "start" |
 | 依頼文のファイルを消す (返事の保存時) | 書かない。reply が来た事で『返事待ちでない』と分かる |
 | Bot の NO_REPLY | kind "reply-none" |
-| id / tool / detail / agent_id (perm/<key>.json) | perm-ask の id / tool / detail / agentId |
+| id / tool / detail / agent_id / ask (perm/<key>.json) | perm-ask の id / tool / detail / agentId / ask |
 | perm/<key>.json を消す | perm-clear (id で perm-ask と結ぶ) |
 | tasks (bg/<key>.json) / ファイルを消す | bg.tasks / bg.tasks = [] |
 

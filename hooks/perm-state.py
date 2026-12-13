@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Claude Code hook: 許可ダイアログ (permission prompt) で止まっている間だけ state/perm/<key>.json を置く。
   PermissionRequest       → 対話 session なら {id, tool, detail, ts, session_id, cwd, terminal, herdr_pane, herdr_socket, agent_id} を書く
-                            (Rex の block の会話だけ rex_block・rex_server も足す)
+                            (Rex の block の会話だけ rex_block・rex_server も足す。質問・計画の承認なら ask も: ask_of)
   それ以外 (PostToolUse / PostToolUseFailure / Stop / UserPromptSubmit 等) → そのファイルを消すだけ
                             (UserPromptSubmit 以外は agent_id が記録と同じ時だけ。サブエージェント並走中に
                              別 agent の tool 完了で 3 秒後に消えてボタンが出なかった実害、2026-10-10)
@@ -45,6 +45,22 @@ def summarize(tool, tool_input):
     if not isinstance(v, str):
         v = next((x for x in ti.values() if isinstance(x, str)), "")
     return re.sub(r"\s+", " ", v).strip()[:DETAIL_MAX]
+
+
+def ask_of(tool, tool_input):
+    """Rex の質問・計画の承認の中身 (core.ts の Ask)。回答ボタンで答えられる形 (質問 1 つ・1 つだけ選ぶ・選択肢 1〜8 個・選択肢の項目は label と description だけ) の時だけ choices に選択肢の文を入れ、
+    ほかは None (行に『Rex の画面で回答してください』を出す)。8 = 数字 1 字で送れる 9 から、Claude Code が足す自由に書く行の 1 つを引いた数。
+    計画の承認の選択肢は hook の入力に無いので kind だけ (server が Rex の画面から読む)。ほかの tool は None"""
+    if tool == "ExitPlanMode":
+        return {"kind": "plan"}
+    if tool != "AskUserQuestion":
+        return None
+    qs = tool_input.get("questions") if isinstance(tool_input, dict) else None
+    q = qs[0] if isinstance(qs, list) and len(qs) == 1 and isinstance(qs[0], dict) else {}
+    opts = q.get("options")
+    ok = q.get("multiSelect") is False and isinstance(q.get("question"), str) and isinstance(opts, list) and 1 <= len(opts) <= 8 and all(
+        isinstance(o, dict) and set(o) <= {"label", "description"} and isinstance(o.get("label"), str) and o["label"].strip() and "\n" not in o["label"] for o in opts)
+    return {"kind": "question", "q": q["question"] if ok else None, "choices": [o["label"] for o in opts] if ok else None}
 
 
 def main():
@@ -95,6 +111,9 @@ def main():
            "herdr_pane": herdr_pane, "herdr_socket": herdr_socket, "agent_id": data.get("agent_id")}
     if rex_block:
         rec.update(rex_block=rex_block, rex_server=rex_server)
+        ask = ask_of(tool, data.get("tool_input"))
+        if ask:
+            rec["ask"] = ask  # herdr と Orca の会話の質問は今どおり (許可ボタンで 1 番)
     if not handle and not herdr_pane:
         bot = frag.orca_bot(data.get("transcript_path"))
         if bot:
@@ -105,7 +124,7 @@ def main():
         json.dump(rec, f, ensure_ascii=False)
     os.replace(tmp, path)
     try:
-        frag.event("perm-ask", now, key, rec, id=rec["id"], tool=tool, detail=rec["detail"], agentId=rec["agent_id"])
+        frag.event("perm-ask", now, key, rec, id=rec["id"], tool=tool, detail=rec["detail"], agentId=rec["agent_id"], **({"ask": rec["ask"]} if "ask" in rec else {}))
     except Exception:
         pass  # 出来事が書けなくても元の動きは変えない
     notify(rec, frag)

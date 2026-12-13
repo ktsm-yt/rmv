@@ -152,7 +152,7 @@ function renderChat() {
   // スマホ: 送信先リストは 1 回だけ出す。下の状態行に出していた物は送信先リストの行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
   const mobRow = (e) => {
     const { st, bg } = e.live ? stOf(e) : { st: "dead" };
-    const sub = (e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.approval?.tool || e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + headText(e.head)) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
+    const sub = (e.perm?.ask ? (e.perm.ask.kind === "plan" ? "計画の承認待ち" : `質問待ち: ${e.perm.ask.q ?? ""}`) : e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.approval?.tool || e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + headText(e.head)) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
     const ask = openAsk.has(e.session) && (e.asking?.prompt ?? e.prompt);
     return `${dot(e, st)}<b>${esc(chipLabels.get(e.session) ?? (e.repo || "?"))}</b>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
   };
@@ -208,7 +208,8 @@ let tstatHtml = null, tstatList = [], livesOpen = getPref("chatLives") === "1"; 
 // 許可ボタンを押した許可待ち (鍵 = session と perm.id) → "sending" / "done"。DOM の外に持つ: 応答の前に描き直されても、押せる『許可』に戻して同じ許可を送り直さない (rmv-b5d)
 // "done" は『端末へ 1 を送れた』印で、端末が受け取った印ではない。行は次の一覧の更新で許可待ちが無くなった時に消える。ページを開いている間は戻さない
 const approving = new Map(), approveKey = (session, id) => `${session}\n${id}`;
-const workerErr = new Map(); // 作業役の『Bot許可』を断られた理由 (鍵は approving と同じ、id = Orca の approvalId)。行の下に 1 行出し、次に押すか行が消えたら消す (item 281)
+const workerErr = new Map(); // 作業役の『Bot許可』と回答ボタンを断られた理由 (鍵は approving と同じ、id = Orca の approvalId か perm.id)。行の下に 1 行出し、次に押すか行が消えたら消す (item 281)
+const answering = new Map(); // 回答ボタンを押した質問 (鍵は approving と同じ) → { n: 押した番号, done }。許可ボタンと同じく DOM の外に持ち、2 回目は送らない
 const openAsk = new Set(); // 依頼文を開いている端末 (再描画しても開いたまま)
 // 端末の状態 1 語: perm 許可待ち / busy 作業中 / wait 入力待ち / idle 静か / bg 裏で待ち / hold 作業待ち (裏で走っている物なし) / ok 閉じてよい / ng 返事が要る。稼働リストと上の chip の時刻色で共用 (2026-10-25 user: 上でも稼働中を見分けたい)
 function stOf(e) {
@@ -305,6 +306,15 @@ function renderTstat(list) {
       if (err) errShown.add(key);
       return `<div class="trow perm orca${wap ? " sent" : ""}" ${attrs} title="Orca の作業役の許可待ち。Bot許可 で通す"><i class="perm"></i><span>${what}</span><button data-worker-approve="${esc(e.session)}" data-dispatch="${esc(a.dispatchId)}" data-approval="${esc(a.approvalId)}"${wap ? ` disabled>${wap === "done" ? "許可済み" : "許可中…"}` : ` title="この許可 1 回だけを Orca で通す">Bot許可`}</button></div>` + (err ? `<div class="werr">${esc(err)}</div>` : "");
     }
+    // Rex の質問・計画の承認 (perm.ask): 許可ボタンの代わりに回答ボタン (選択肢の文、左から 1, 2, …) を並べる。data-approve を付けないので y には拾われない。
+    // choices が null (2 問・複数選べる・画面が読めない等) はボタンを出さず、Rex の画面で答える事だけを出す。断られた理由は Bot許可と同じく行の下に 1 回
+    if (perm?.ask) {
+      const k = perm.ask, key = approveKey(e.session, perm.id), an = answering.get(key), err = workerErr.get(key), attrs = `data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}"`;
+      if (!k.choices?.length) return `<div class="trow perm ask" ${attrs} title="Rex の画面で答える"><i class="perm"></i><span>${esc(e.repo || "?")} · 回答待ちの質問があります。Rex の画面で回答してください</span></div>`;
+      if (err) errShown.add(key);
+      const btns = k.choices.map((c, i) => `<button data-answer="${esc(e.session)}" data-id="${esc(perm.id)}" data-n="${i + 1}" title="${i + 1}. ${esc(c)}"${an ? " disabled" : ""}>${esc(c)}${an?.n === i + 1 ? (an.done ? " · 送信済み" : " · 送信中…") : ""}</button>`).join("");
+      return `<div class="trow perm ask${an ? " sent" : ""}" ${attrs} title="Rex の${k.kind === "plan" ? "計画の承認" : "質問"}。押した選択肢の番号を Rex に送る"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(k.kind === "plan" ? "計画の承認" : k.q || "質問")}</span>${btns}</div>` + (err ? `<div class="werr">${esc(err)}</div>` : "");
+    }
     if (perm) return `<div class="trow perm${ap ? " sent" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="許可待ち"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button data-approve="${esc(e.session)}" data-id="${esc(perm.id)}"${ap ? ` disabled>${ap === "done" ? "許可済み" : "許可中…"}` : ` title="許可する (y)">許可<sup>y</sup>`}</button></div>`;
     return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane ? agentTag(e) : "") + headText(e.head))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
   });
@@ -334,6 +344,8 @@ tstat.addEventListener("click", async (ev) => {
   if (ev.target.closest("[data-lives]")) { livesOpen = !livesOpen; setPref("chatLives", livesOpen ? "1" : "0"); renderChat(); return; }
   const w = ev.target.closest("[data-worker-approve]");
   if (w) return approveWorker(w); // 行の押下 (送り先の切り替え) は起こさない
+  const an = ev.target.closest("[data-answer]");
+  if (an) return answerRex(an);
   const b = ev.target.closest("[data-approve]");
   if (!b) {
     const r = ev.target.closest("[data-s]");
@@ -377,6 +389,24 @@ async function approveWorker(b) {
     approving.delete(key);
     const why = e.name === "TimeoutError" ? "rmv の返事が来ない。Orca で通ったか見て" : e.message ?? String(e);
     workerErr.set(key, why); // 断りは行のすぐ下の 1 回だけに出す (#cmsg にも書くとスマホで同じ文が 2 回並ぶ)
+  }
+  tstatHtml = null; renderTstat(tstatList);
+}
+// 回答ボタン: 押した番号と行に出していた選択肢を /answer に送る。server は打つ直前に Rex の画面と照らし、違えば 409 で何も打たない (その文を行の下に出し、ボタンを戻す)
+async function answerRex(b) {
+  const { answer: session, id } = b.dataset, n = Number(b.dataset.n), key = approveKey(session, id);
+  const choices = tstatList.find((e) => e.session === session && e.perm?.id === id)?.perm.ask?.choices;
+  if (answering.has(key) || !choices) return;
+  answering.set(key, { n, done: false });
+  workerErr.delete(key);
+  tstatHtml = null; renderTstat(tstatList);
+  try {
+    const r = await fetch("/answer", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session, id, n, choices }), signal: AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error((await r.text()) || String(r.status));
+    answering.set(key, { n, done: true });
+  } catch (e) {
+    answering.delete(key);
+    workerErr.set(key, e.name === "TimeoutError" ? "rmv の返事が来ない。Rex の画面で見て" : e.message ?? String(e));
   }
   tstatHtml = null; renderTstat(tstatList);
 }
