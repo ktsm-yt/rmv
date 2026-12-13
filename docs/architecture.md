@@ -84,7 +84,7 @@ agent 1つにつき誰がどこを直し続けるかも異なります。T3 Code
 | 相手 | 相手の部品 | 返事の保存 | 送り方 |
 |---|---|---|---|
 | Claude Code | `peer-claude.ts` | `hooks/stop-to-fragment.py` (Stop hook) | 端末に打つ (`herdr`の`pane`・Orcaの端末・Rexの`block`) |
-| Codex | `peer-codex.ts` | `hooks/codex-stop.py` (`~/.codex/hooks.json`のStop) | 会話IDが分かる会話は`codex queue`に積む。会話IDの分からない`herdr`の`pane`は`herdr agent prompt` (文字だけ) |
+| Codex | `peer-codex.ts` | `hooks/codex-stop.py` (`~/.codex/hooks.json`のStop) | 会話IDが分かる会話は`codex queue`に積む (`herdr`の`pane`も、題名の会話IDが返事の記録の1つの会話に当たれば返事の行と1行にまとめ、こちら)。会話IDの分からない`herdr`の`pane`は`herdr agent prompt` (文字だけ) |
 | 設定で足す汎用の相手 | `peer-generic.ts` | 相手が`rmv`の`POST /peer/<名前>/reply`に返事を送る | `state/config.json`の`peers`に書いた送るコマンド (文字だけ) |
 | OrcaのBot | `peer-orca-bot.ts` | `hooks/stop-to-fragment.py` (Botの返事は`-bot.md`) | OrcaのCLI (`orca orchestration send`) でBotの会話へ送る (Bot通知欄に判断待ち・完了も出る) |
 
