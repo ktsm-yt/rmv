@@ -654,8 +654,8 @@ async function askSide(k) {
     if (r && !r.ok) await sideRefused(r, name); // 上限・起動の失敗: 理由を出し、行メモは残す
     if (!j) {
       if (!sideFull) return renderSide();
-      await sideLoad(); // 上限の一覧は今のサイドチャットで出す
-      if (sideFull?.name === curName() && !onScreen(snote)) mainEl.scrollTop = 0; // 下の行で押すと、注意書きは本文の先頭に出て見えない幅がある: 断られた時の 1 回だけ先頭へ戻す (読み直しでは動かさない)
+      renderSide(); if (!onScreen(snote)) mainEl.scrollTop = 0; // 下の行で押すと、注意書きは本文の先頭に出て見えない幅がある: 断られた時の 1 回だけ先頭へ戻す (読み直しでは動かさない)。GET /side を待つ前に戻す: 遅い間に人が送った位置を、後から先頭へ戻さない
+      await sideLoad(); // 上限の一覧は今のサイドチャットで出し直す
       return;
     }
     sideErr = ""; sideFull = null; sideTab = j.n;
