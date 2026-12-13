@@ -4,10 +4,10 @@
 import { existsSync } from "node:fs";
 import { LIVE_TTL, MAIN_BOTS, PERM_TTL, type Perm, REX_ANSWERS, type RexRef, type Term, herdrSessionName, isWorkerHandle, labelOf, rexOf, sessionKey } from "./core.ts";
 import type { PermRec, Rec, State } from "./events.ts";
-import { herdrAgents, herdrPaneOf, herdrSockOf, paneView, subType } from "./peer-herdr.ts";
+import { herdrAgents, herdrPaneOf, herdrSockOf, paneView, subType } from "./place-herdr.ts";
 import { claudeTerminals } from "./peer-claude.ts";
-import { type WorkerApproval, liveTerminals, loadWorkers, workerApproval, workerApprovals, workerAsked, workers } from "./peer-orca-term.ts";
-import { rexAlive, rexNow } from "./peer-rex.ts";
+import { type WorkerApproval, liveTerminals, loadWorkers, workerApproval, workerApprovals, workerAsked, workers } from "./place-orca.ts";
+import { rexAlive, rexNow } from "./place-rex.ts";
 import { peerOfBy } from "./parts.ts";
 import { type Here, type TableInput, askOpen, permOpen } from "./table.ts";
 

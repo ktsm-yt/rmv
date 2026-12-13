@@ -1,7 +1,7 @@
 // 端末へ打ち込む側: herdr の pane か Orca の端末に、本文・画像・Enter を送る。どこへ送るか (送り先の解決・誤送信の確認) は server.ts の send() が決め、ここは決まった先へ打つだけ。
 import { draftTextOnScreen, dropDim } from "./screen.ts";
 import type { RexRef } from "./core.ts";
-import { rexDraft, rexScreen, rexSend } from "./peer-rex.ts";
+import { rexDraft, rexScreen, rexSend } from "./place-rex.ts";
 
 export const ORCA = process.env.RMV_ORCA_BIN || "orca"; // env はテストの stub 差し替え用
 const HERDR = process.env.RMV_HERDR_BIN || "herdr"; // 同上 (herdr 配下の Claude へ pane 単位で送る)

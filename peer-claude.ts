@@ -4,7 +4,7 @@ import { MAC, type SendTarget, isWorkerHandle, sessionKey } from "./core.ts";
 import { readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { inputDraft } from "./terminal.ts";
-import { herdrAgents } from "./peer-herdr.ts";
+import { herdrAgents } from "./place-herdr.ts";
 import type { Peer, Row } from "./parts.ts";
 
 // (a) 今走っている対話 Claude の端末 handle: claude プロセスの環境変数 ORCA_TERMINAL_HANDLE の集合 (2026-09-29 実測、macOS の ps)。

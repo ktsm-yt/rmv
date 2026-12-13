@@ -10,9 +10,9 @@ import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST,
 import { readState, recOfFile } from "./events.ts";
 import { askPeers, heldOf } from "./here.ts";
 import { buildTable, permOpen } from "./table.ts";
-import { rexAsks, rexCheck, rexNow, rexSend, rexSideCwd, rexSideFind, rexSideNow, rexSideStart, rexSideStop } from "./peer-rex.ts";
-import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneIsIdleShell, sidePane, sideRecord, sideStart, sideStop, tabAlone } from "./peer-herdr.ts";
-import { approveWorker, focusTerminal, liveTerminals, resolveTerminal, worktreePaths, worktrees } from "./peer-orca-term.ts";
+import { rexAsks, rexCheck, rexNow, rexSend, rexSideCwd, rexSideFind, rexSideNow, rexSideStart, rexSideStop } from "./place-rex.ts";
+import { checkHerdrPane, herdrAgents, herdrPaneOf, herdrSockOf, movedPane, newInHerdr, paneIsIdleShell, sidePane, sideRecord, sideStart, sideStop, tabAlone } from "./place-herdr.ts";
+import { approveWorker, focusTerminal, liveTerminals, resolveTerminal, worktreePaths, worktrees } from "./place-orca.ts";
 import { ccSessionsDir, claudeElsewhere, claudeTerminals, parentSeen, pidAlive } from "./peer-claude.ts";
 import { type Row, type SendOpt, PEER_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, senderOfName } from "./parts.ts";
 const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
@@ -491,7 +491,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     if (gone && (!m?.to || (await checkHerdrPane(herdrPaneOf(m.to)!, herdrSockOf(m.to))))) return gone;
     if (gone && m?.to) { meta = m.to; pane = herdrPaneOf(m.to); sock = herdrSockOf(m.to); }
   }
-  // Rex: 打つ直前に、その block の前面の Claude の今の会話がこの行の会話かを確かめる (違えば 409。peer-rex.ts の rexCheck)
+  // Rex: 打つ直前に、その block の前面の Claude の今の会話がこの行の会話かを確かめる (違えば 409。place-rex.ts の rexCheck)
   if (rex) { const bad = await rexCheck(rex, meta); if (bad) return bad; }
   // herdr pane がある時、orca の端末は焦点を戻す先 (herdr を載せている Orca タブ) としてだけ使う。Orca 無しの herdr だけの entry は handle なし (焦点は動かさない)
   // Rex は resolveTerminal を呼ばない: 記録の端末が無いと『同じフォルダで書ける Orca の端末』を代わりに選ぶので、別の Claude に打ちうる。焦点も動かさない
@@ -775,7 +775,7 @@ async function skills(cwd: string | null): Promise<Response> {
 }
 
 // ---- サイドチャット: 元の会話の返事 1 つについて聞く会話 (画面のサイドチャットタブ『💬 12:13』…。12:13 = 聞いている返事の時刻) ----
-// 記録 state/side.json = { "<親の session_id>": [サイドチャット, …] }。サイドチャットは親と同じ場所に起こした Claude: herdr の裏の tab (peer-herdr.ts の sideStart) か、Rex の専用の session のタブ (peer-rex.ts の rexSideStart)。
+// 記録 state/side.json = { "<親の session_id>": [サイドチャット, …] }。サイドチャットは親と同じ場所に起こした Claude: herdr の裏の tab (place-herdr.ts の sideStart) か、Rex の専用の session のタブ (place-rex.ts の rexSideStart)。
 // 状態: starting (起こした、Claude を待っている) / live / stopping (× の途中) / failed (起動に失敗) / gone (勝手に止まった)。
 // サイドチャットの tab は pane・tab・端末 (terminal_id) の 3 つで見分ける。lost = その pane がもう rmv の作った tab でない (無い・番号が使い回された)。
 // × は、rmv の作った tab が残っていれば閉じる (/exit を打つのは live のサイドチャットが入力待ちの時だけ。failed・gone には何も送らない)。lost は何も送らず閉じず記録だけ消す。

@@ -1,10 +1,10 @@
-// Rex (端末アプリ) の block で動く Claude Code の会話のつなぎ役 (peer-herdr.ts と同じ『場所』の 1 つ)。docs/rebuild/contracts.md c-3 の 4 つの口の順に並べる:
+// Rex (端末アプリ) の block で動く Claude Code の会話のつなぎ役 (place-herdr.ts と同じ『場所』の 1 つ)。docs/rebuild/contracts.md c-3 の 4 つの口の順に並べる:
 //   見つける: なし (行は hook の記録 rex_block・rex_server から作る。Rex の一覧は読まない)
 //   状態: rexAlive・rexNow
 //   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)
 //   できること: peer-claude.ts の claude をそのまま使う
 //   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)
-// terminal.ts を import しない (terminal.ts がこれを import する。循環させない)。peer-orca-term.ts も同じ理由で import しない
+// terminal.ts を import しない (terminal.ts がこれを import する。循環させない)。place-orca.ts も同じ理由で import しない
 import { homedir } from "node:os";
 import { relative } from "node:path";
 import { LIVE_TTL, type Perm, type RexRef } from "./core.ts";
@@ -14,7 +14,7 @@ import { draftTextOnScreen, dropDim, squash } from "./screen.ts";
 // 記録の REX_BIN_DIR は使わない (state のファイルから読んだパスを実行しない)
 // ponytail: Rex の版が上がった時に Versions/Current が残るかは確かめていない。消えると rex が呼べず、行は fail open で live、送ると 409 (unverified: 様子が読めない)
 const REX = process.env.RMV_REX_BIN || `${homedir()}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex`;
-const PS = process.env.RMV_PS_BIN || "ps"; // テストの stub 差し替え用 (peer-orca-term.ts と同じ env)
+const PS = process.env.RMV_PS_BIN || "ps"; // テストの stub 差し替え用 (peer-claude.ts と同じ env)
 type Run = { out: string; err: string; code: number };
 
 // rex を 1 回呼ぶ。--autostart=false: rmv が Rex の server を起こさない。-b は必ず付ける (無いと REX_BLOCK か焦点の block = user の会話に落ちうる)
@@ -213,7 +213,7 @@ async function findPlace(server: string | null, label: string): Promise<RexPlace
   return hits.length > 1 ? "unknown" : hits[0] ?? null;
 }
 
-// サイドチャットの block の今 (peer-herdr.ts の sidePane と同じ 4 つ)。idle = 入力待ち (記録の status が "idle" の時だけ。起動の直後の null は入力待ちと読まない)。
+// サイドチャットの block の今 (place-herdr.ts の sidePane と同じ 4 つ)。idle = 入力待ち (記録の status が "idle" の時だけ。起動の直後の null は入力待ちと読まない)。
 // draft = 入力欄の書きかけ ("" = 空 / null = 読めない。許可・質問・/resume の一覧・信頼のダイアログの間は読めない)。読むのは fresh の時だけ。
 // fresh でない時は SIDE_TTL の間、覚えた様子を使う: サイドチャットは server.ts の 1 本の列で順に照らすので、固まった Rex (2 秒で打ち切り) を列の中で待つと herdr のサイドチャットまで止まる。
 // 列に入る前に fresh で聞いておき、列の中では聞き直さない。5 秒 = 打ち切りの 2 秒 + 列を待つ 3 秒
