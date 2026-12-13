@@ -219,7 +219,9 @@ with sync_playwright() as p:
     check("サイドを見ている間は余白のカードを隠す", pg.evaluate("getComputedStyle(document.getElementById('margin')).visibility") == "hidden")
     check("💬 (広い幅): 1 行目に返事の時刻と行、2 行目に行の全文、3 行目にひとことが枝に届く", waitlog("send-text wS:p2 " + ROWB + "暗い背景だと読めない？\n"), log()[-400:])
     check("💬: 枝は聞いた返事の行を持つ", [x.get("reply") for x in branches()] == ["20261129-100500-main5.md"], branches())
-    check("💬: 聞いた文は自分の吹き出しで出る", pg.evaluate("[...document.querySelectorAll('#spanel .q')].some(q => q.textContent.startsWith('【サイドで聞く】10:05'))"))
+    try: pg.wait_for_function("(() => { const b = sideData?.branches.find((x) => x.n === sideTab); return !!b && !b.queue?.length; })()", timeout=8000)  # queue が空になってから (queue の中身から描かれて通らない)
+    except Exception: pass  # 空にならなければ下の行が赤になる
+    check("例 4: 💬: 聞いた文は自分の吹き出しで出る", pg.evaluate("[...document.querySelectorAll('#spanel .q.wait')].some(q => q.textContent.startsWith('【サイドで聞く】10:05'))"), pg.evaluate("[...document.querySelectorAll('#spanel .q')].map(q => q.className + ':' + q.textContent.slice(0, 20))"))
     check("サイドボタンで送れたら行メモは消え、メインの未送信バッジも減る", pg.evaluate("document.querySelectorAll('.pin').length") == 0 and pg.evaluate(TABS).startswith("メイン|"), pg.evaluate(TABS))
     if shots: pg.screenshot(path=f"{shots}/ask-wide-1.png")
     # 条件 3: 同じ返事の別のカードから 💬 → 同じサイド。サイドを見ている間に赤ペンを付けるとメインに戻る (今と同じ)
@@ -245,13 +247,13 @@ with sync_playwright() as p:
     check("サイドを開いたまま、送信欄から本筋へ送れる", waitlog("send-text wS:p1 書きかけ"))
     try: pg.wait_for_function("[...document.querySelectorAll('#spanel .q.wait')].pop()?.textContent === '1 herdr の tab って何?'", timeout=3000)
     except Exception: pass
-    check("送った文は自分の吹き出しで出る", pg.evaluate("[...document.querySelectorAll('#spanel .q.wait')].pop()?.textContent") == "1 herdr の tab って何?", pg.evaluate("[...document.querySelectorAll('#spanel .q')].map(q => q.className + ':' + q.textContent.slice(0, 20))"))
+    check("例 4: 送った文は自分の吹き出しで出る", pg.evaluate("[...document.querySelectorAll('#spanel .q.wait')].pop()?.textContent") == "1 herdr の tab って何?", pg.evaluate("[...document.querySelectorAll('#spanel .q')].map(q => q.className + ':' + q.textContent.slice(0, 20))"))
     B = "b0000000-0000-4000-8000-0000000000aa"
     reply("20261129-110100-side", B, "wS:p2", "tab は同じ作業場所の中の別の画面。", "1 herdr の tab って何?")
     pg.wait_for_function("document.querySelector('#spanel .sm').innerText.includes('別の画面')", timeout=6000)
     check("枝の返事がサイドの欄に出る", True)
     check("枝の返事は本文 (本筋) に出ない", "別の画面" not in pg.evaluate("document.getElementById('reply').innerText"))
-    check("返事が来たら送った文の吹き出しは記録の 1 つだけ", pg.evaluate("[...document.querySelectorAll('#spanel .q')].filter(q => q.textContent === '1 herdr の tab って何?').map(q => q.className).join()") == "q")
+    check("例 2: 返事が来たら送った文の吹き出しは記録の 1 つだけ", pg.evaluate("[...document.querySelectorAll('#spanel .q')].filter(q => q.textContent === '1 herdr の tab って何?').map(q => q.className).join()") == "q")
     # 枝の許可待ちは右の欄の許可待ちの行に出る
     json.dump({"id": "pm9", "tool": "Bash", "detail": "touch x", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "herdr_pane": "wS:p2"}, open(f"{state}/perm/herdr__wS-p2.json", "w"))
     pg.wait_for_function("document.body.innerText.includes('touch x')", timeout=6000)
@@ -981,6 +983,110 @@ with sync_playwright() as p:
     blk("サイドボタン 残す時", mkeep)
     b.close()
 print("FAIL" if fail else "ALL OK")
+sys.exit(1 if fail else 0)
+PYEOF
+[ $? = 0 ] || FAIL=$((FAIL + 1))
+kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
+# ---- サイドチャットの自分の吹き出し (送ったがまだ返事の記録に出ていない文): 送ったサイドチャットにだけ出て、答えの後に残らない。新しい state で起動し直す ----
+STATE="$TMP/state-wait"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
+echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
+echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"}}}' > "$HS"
+: > "$HLOG"
+# 本筋の返事 6 つ (10:00〜10:05)。上の画面の節と同じ
+python3 - "$STATE" "$P" <<'PY'
+import json, sys
+st, P = sys.argv[1:3]
+for i in range(6):
+    name = f"20261129-10{i:02d}00-main{i}"
+    json.dump({"cwd": "/tmp/proj", "session_id": P, "ts": f"2026-11-29T10:{i:02d}:00+09:00", "terminal": None, "herdr_pane": "wS:p1", "herdr_tab": "wS:t1", "prompt": "依頼 " + name}, open(f"{st}/history/{name}.json", "w"))
+    body = ("| 案 | 内容 | 理由 |\n|---|---|---|\n| A | 濃い見出し | 暗い背景で読める |\n| B | 薄い見出し | 明るい背景向け |\n\n" + "".join(f"{k}\\. 段落 {k} の本文。\n\n" for k in range(1, 31))) if i == 5 else f"1\\. 返事 {i} の本文。\n"
+    open(f"{st}/history/{name}.md", "w").write(body)
+PY
+start
+uv run --with playwright python - "$BASE" "$STATE" "$HLOG" "${SHOTS:-}" <<'PYEOF'
+import json, os, sys, time, datetime
+from playwright.sync_api import sync_playwright
+base, state, hlog, shots = sys.argv[1:5]
+fail = 0
+def check(label, cond, got=""):
+    global fail
+    print(("ok   " if cond else "FAIL ") + label + ("" if cond else f" (got {got})"))
+    fail += 0 if cond else 1
+TABS = "[...document.querySelectorAll('#stabs button')].map(b => b.textContent).join('|')"
+WAITS = "[...document.querySelectorAll('#spanel .q.wait')].map(q => q.textContent)"
+QS = "[...document.querySelectorAll('#spanel .q')].map(q => q.textContent)"
+IDLE = "(() => { const b = sideData?.branches.find((x) => x.n === sideTab); return !!b && !b.queue?.length; })()"  # 見ているサイドチャットの queue が空 (吹き出しは送った文の控えから描かれる)
+def waitlog(s, t=10):
+    end = time.time() + t
+    while time.time() < end:
+        if s in open(hlog).read(): return True
+        time.sleep(0.2)
+    return False
+def until(pg, js, t=8000):
+    try: pg.wait_for_function(js, timeout=t); return True
+    except Exception: return False
+def reply(name, sid, pane, body, prompt):  # サイドチャットの返事の記録 (hook の代わり)
+    ts = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    json.dump({"cwd": "/tmp/proj", "session_id": sid, "ts": ts, "herdr_pane": pane, "herdr_tab": pane.replace(":p", ":t"), "prompt": prompt}, open(f"{state}/history/{name}.json", "w"))
+    open(f"{state}/history/{name}.md", "w").write(body)
+def card(pg, a): return pg.locator(".pin").filter(has=pg.locator(f'b[title="{a}"]'))
+def ask(pg, a, c):  # 行に赤ペン → ひとこと → サイドボタン
+    pg.locator(f'#reply [data-anchor="{a}"]').first.click(); pg.wait_for_timeout(300)
+    card(pg, a).locator("textarea").fill(c); pg.wait_for_timeout(100)
+    card(pg, a).locator(".ps").click()
+    pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000)
+def say(pg, t):  # サイド入力欄から送り、返事を待つ (待つ間は次を送れない)
+    pg.locator("#spanel textarea").fill(t); pg.keyboard.press("Meta+Enter"); until(pg, "!sideSending")
+def go(pg, btn, text):  # ◀ / ▶ で返事を移る
+    pg.evaluate(f"document.getElementById('{btn}').click()")
+    pg.wait_for_function(f"document.querySelector('#reply')?.innerText.includes('{text}')", timeout=8000); pg.wait_for_timeout(600)
+def tab(pg, n): pg.locator(f"#stabs button[data-n='{n}']").click(); pg.wait_for_timeout(400)
+X = "【サイドで聞く】10:05 の返事の 表 B\n「B | 薄い見出し | 明るい背景向け」\n問い X"
+Z = "【サイドで聞く】10:04 の返事の 1\n「返事 4 の本文。」\n問い Z"
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
+    pg.goto(base)
+    pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000)
+    pg.wait_for_function(f"{TABS} === 'メイン|＋'", timeout=8000)
+    # 10:05 の返事のサイドチャット (pane p2): サイドボタンで問い X、続けてサイド入力欄から問い Y。2 つとも届いてから、記録を 1 つ (依頼は後の Y だけ。2 つが 1 回の返事に入った形)
+    ask(pg, "表 B", "問い X"); say(pg, "問い Y")
+    sent = waitlog("問い X") and waitlog("send-text wS:p2 問い Y")
+    reply("20261129-110100-sideA", "a0000000-0000-4000-8000-0000000000a1", "wS:p2", "答え X と Y。", "問い Y")
+    drawn = until(pg, "document.querySelector('#spanel .sm').innerText.includes('答え X と Y')"); pg.wait_for_timeout(2500)  # 2 秒ごとの読み直しを 1 回待つ
+    check("例 2: 続けて送った 2 つの問いが 1 回の返事に入っても、答えの後に『まだ答えの来ていない文』は残らない", sent and drawn and pg.evaluate(WAITS) == [], (sent, drawn, pg.evaluate(QS)))
+    if shots: pg.screenshot(path=f"{shots}/side-wait-2.png")
+    # 答えの前に問い W を送ったまま × で閉じ、10:04 の返事のサイドボタンで次のサイドチャット (pane p3、番号 1 を使い直す) を開いて問い Z
+    say(pg, "問い W"); sent = waitlog("send-text wS:p2 問い W")
+    pg.locator("#stabs .x[data-x='1']").click(); closed = until(pg, f"!{TABS}.includes('💬')")
+    go(pg, "prev", "返事 4"); ask(pg, "1", "問い Z")
+    idle = waitlog("問い Z") and until(pg, IDLE); pg.wait_for_timeout(500)
+    check("例 1: 前のサイドチャットを閉じた後に別の返事のサイドボタンで開いたサイドチャットには、答えの前から問い Z だけが出る (前のサイドチャットの問い X・W は出ない)", sent and closed and idle and pg.evaluate(WAITS) == [Z], (sent, closed, idle, pg.evaluate(QS)))
+    reply("20261129-110300-sideB", "b0000000-0000-4000-8000-0000000000b2", "wS:p3", "答え Z。\n\n終了: OK", Z)
+    drawn = until(pg, "document.querySelector('#spanel .sm').innerText.includes('答え Z')"); pg.wait_for_timeout(2500)
+    check("例 1: 答えの後も、出るのは問い Z と答えだけ", drawn and pg.evaluate(QS) == [Z] and pg.evaluate(WAITS) == [], (drawn, pg.evaluate(QS)))
+    if shots: pg.screenshot(path=f"{shots}/side-wait-1.png")
+    # 例 4: 古い短い記録『A』が後の文『A で進めて』の頭に当たっても、まだ答えの来ていない前の文を消さない
+    say(pg, "A"); waitlog("send-text wS:p3 A")
+    reply("20261129-110400-sideB", "b0000000-0000-4000-8000-0000000000b2", "wS:p3", "答え A。", "A")
+    drawn = until(pg, "document.querySelector('#spanel .sm').innerText.includes('答え A')")
+    say(pg, "問い V"); waitlog("send-text wS:p3 問い V"); say(pg, "A で進めて")
+    idle = waitlog("send-text wS:p3 A で進めて") and until(pg, IDLE); pg.wait_for_timeout(2500)
+    check("例 4: 答えの来ていない問い V と『A で進めて』は、前の記録『A』があっても自分の吹き出しで出たまま", drawn and idle and pg.evaluate(WAITS) == ["問い V", "A で進めて"], (drawn, idle, pg.evaluate(QS)))
+    # 例 4: 『C』『問い U』『C で進めて』を記録『C』が着く前に送る。記録『C』は C で答えた所までを消し、読み直しをもう 1 回しても U と『C で進めて』を消さない (前の V・A で進めて は C より前に送ったので答えられた扱い)
+    say(pg, "C"); say(pg, "問い U"); say(pg, "C で進めて"); sent = waitlog("send-text wS:p3 C で進めて")
+    reply("20261129-110500-sideB", "b0000000-0000-4000-8000-0000000000b2", "wS:p3", "答え C。", "C")
+    drawn = until(pg, "document.querySelector('#spanel .sm').innerText.includes('答え C')"); pg.wait_for_timeout(2500)
+    check("例 4: 記録『C』が後から着いても、読み直しの後まで問い U と『C で進めて』は自分の吹き出しで出たまま", sent and drawn and pg.evaluate(WAITS) == ["問い U", "C で進めて"], (sent, drawn, pg.evaluate(QS)))
+    # 例 3: 同じ元の会話に 10:04 (番号 1) と 10:05 (番号 2、pane p4) の 2 本。10:05 で送った答えの前の問い S は、10:04 に切り替えると出ず、戻すと出る
+    go(pg, "next", "段落 30"); ask(pg, "表 A", "問い S")
+    idle = waitlog("問い S") and until(pg, IDLE); pg.wait_for_timeout(500)
+    two = pg.evaluate("sideData.branches.map((x) => x.n).join()") == "1,2"
+    here = any(t.endswith("問い S") for t in pg.evaluate(WAITS))
+    tab(pg, 1); there = pg.evaluate(QS)
+    tab(pg, 2); back = any(t.endswith("問い S") for t in pg.evaluate(WAITS))
+    check("例 3: サイドチャットが 2 本ある時、片方で送った問いは、サイドチャットタブでもう片方に切り替えると出ず、戻すと出る", two and idle and here and not any("問い S" in t for t in there) and back, (pg.evaluate(TABS), idle, here, there, back))
+    b.close()
 sys.exit(1 if fail else 0)
 PYEOF
 [ $? = 0 ] || FAIL=$((FAIL + 1))
