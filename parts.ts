@@ -154,7 +154,7 @@ export function placeGroup(ref: Ref, key: string, sub: unknown, a: Answers): str
   return null;
 }
 export async function placeHeld(perm: PermRec, now: number): Promise<boolean | null> {
-  const kinds = new Set([peerOfBy(perm.conv.by).agent ?? ""]); // その許可待ちの相手の種類だけ (Claude の許可待ちを agy の blocked で残さない)
+  const kinds = new Set([peerOfBy(perm.conv.by).agent ?? "claude"]); // その許可待ちの相手の種類だけ (Claude の許可待ちを agy の blocked で残さない。agent の無い相手は前どおり claude)
   for (const p of PLACE_PARTS) { const v = await p.held?.(perm, now, kinds); if (v !== undefined) return v; }
   return null;
 }
