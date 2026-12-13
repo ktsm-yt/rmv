@@ -1073,6 +1073,11 @@ with sync_playwright() as p:
     say(pg, "問い V"); waitlog("send-text wS:p3 問い V"); say(pg, "A で進めて")
     idle = waitlog("send-text wS:p3 A で進めて") and until(pg, IDLE); pg.wait_for_timeout(2500)
     check("例 4: 答えの来ていない問い V と『A で進めて』は、前の記録『A』があっても自分の吹き出しで出たまま", drawn and idle and pg.evaluate(WAITS) == ["問い V", "A で進めて"], (drawn, idle, pg.evaluate(QS)))
+    # 例 4: 『C』『問い U』『C で進めて』を記録『C』が着く前に送る。記録『C』は C で答えた所までを消し、読み直しをもう 1 回しても U と『C で進めて』を消さない (前の V・A で進めて は C より前に送ったので答えられた扱い)
+    say(pg, "C"); say(pg, "問い U"); say(pg, "C で進めて"); sent = waitlog("send-text wS:p3 C で進めて")
+    reply("20261129-110500-sideB", "b0000000-0000-4000-8000-0000000000b2", "wS:p3", "答え C。", "C")
+    drawn = until(pg, "document.querySelector('#spanel .sm').innerText.includes('答え C')"); pg.wait_for_timeout(2500)
+    check("例 4: 記録『C』が後から着いても、読み直しの後まで問い U と『C で進めて』は自分の吹き出しで出たまま", sent and drawn and pg.evaluate(WAITS) == ["問い U", "C で進めて"], (sent, drawn, pg.evaluate(QS)))
     # 例 3: 同じ元の会話に 10:04 (番号 1) と 10:05 (番号 2、pane p4) の 2 本。10:05 で送った答えの前の問い S は、10:04 に切り替えると出ず、戻すと出る
     go(pg, "next", "段落 30"); ask(pg, "表 A", "問い S")
     idle = waitlog("問い S") and until(pg, IDLE); pg.wait_for_timeout(500)

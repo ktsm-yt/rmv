@@ -328,11 +328,14 @@ function drawSide() {
   set(chip, sq ? `<span>${esc(sq.label)}</span><button title="引用を外す (送る文に付けない)">×</button>` : "");
   set(spanel.querySelector(".sh"), `<b>${esc(SIDE_LABEL.side(sideTs(b)))}</b><span>${esc(hhmm(new Date(sideTs(b))))} の返事について</span>`);
   const q = b.queue ?? [], pk = pinsKey(b), names = b.msgs.map((m) => m.name), all = sidePending.get(pk) ?? [];
-  // 送った文の記録 (積んだ後に来た記録だけ。after が新しい 10 件に無ければ全部) の依頼と頭が合う一番後ろの文まで、前を全部消す。記録の依頼文は hook が頭から切り詰める。
-  // 前の文も消すのは、1 本のサイドチャットへ送った文は送った順に届き、続けて送った文が 1 回の返事にまとめて答えられると記録の依頼は後の文だけになるため
-  // ponytail: 並びは画面が POST の返事を受け取った順。返事が逆の順に着く・答えの記録が画面に着く前に次を送ると外れ得る。直すなら server が届いた順の番号と受けた記録の name を返す
-  const hit = all.findLastIndex((t) => b.msgs.slice((t.after ? names.indexOf(t.after) : -1) + 1).some((m) => { const p = (m.prompt ?? "").trim(); return p && t.text.trim().startsWith(p); }));
-  const pend = all.slice(hit + 1);
+  // 記録を古い順に見て、その記録より前に積んだ文 (after が新しい 10 件に無ければ全部の記録より前) から、依頼と字が同じ文 (無ければ頭が合う最初の文) を探し、そこまで前を全部消す。記録の依頼文は hook が頭から切り詰める。
+  // 前の文も消すのは、1 本のサイドチャットへ送った文は送った順に届き、続けて送った文が 1 回の返事にまとめて答えられると記録の依頼は後の文だけになるため。残した前の文はその記録の後に積んだ事にする (控えを書き戻すので、次の描き直しで同じ記録が後ろの文に当たらないように)
+  // ponytail: 並びは画面が POST の返事を受け取った順。返事が逆の順に着く・答えの記録が画面に着く前に次を送ると外れ得る。同じ字を忙しい間に続けて送ると 1 つ残る (閉じれば消える)。直すなら server が届いた順の番号と受けた記録の name を返す
+  let pend = all;
+  b.msgs.forEach((m, i) => { const p = (m.prompt ?? "").trim(); if (!p) return;
+    const before = (t) => (t.after ? names.indexOf(t.after) : -1) < i, eq = pend.findIndex((t) => before(t) && t.text.trim() === p);
+    const k = eq >= 0 ? eq : pend.findIndex((t) => before(t) && t.text.trim().startsWith(p));
+    if (k >= 0) pend = pend.slice(k + 1).map((t) => (before(t) ? { ...t, after: m.name } : t)); });
   sidePending.set(pk, pend);
   const wait = pend.filter((t) => !q.some((x) => t.text.startsWith(x.text))).map((t) => t.text); // queue に残る文は queue の方 (理由つき) で出す
   const sm = spanel.querySelector(".sm"), prev = sm.dataset.h;
