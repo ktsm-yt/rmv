@@ -18,7 +18,7 @@ Claude CodeやCodexなどのagentは、ふつう使う人が端末で自分で�
 
 本体 (`server.ts`・`here.ts`・`terminal.ts`) は`parts.ts`の一覧`PEER_PARTS`と`PLACE_PARTS`から部品を引きます。部品のファイルは`parts.ts`から値をimportせず、型だけを参照します。
 
-例外として、Codexの`pane`は今、相手の部品`peer-codex.ts`自身が`herdr`を直に呼びます。`herdr pane list`でagentが`codex`の`pane`を探して送信先リストに行を出し (`rows`)、会話IDの分からない`pane`へは`herdr agent prompt`で送ります (`deliver`)。どちらも`herdr`の、agentの種類を問わない命令です。Claude Codeの「居る・状態」と「送る」は場所の部品が受け持ちます。
+例外として、Codexの`pane`は今、相手の部品`peer-codex.ts`自身が`herdr`を直に呼びます。`herdr pane list`でagentが`codex`の`pane`を探して送信先リストに行を出し (`rows`)、題名の会話IDが返事の記録の1つの会話に当たる`pane`は、その会話のキューに積み (`codex queue`)、送信先リストでは返事の行と1行にまとめます。会話IDの分からない`pane`へは`herdr agent prompt`で送ります (`deliver`)。どちらも`herdr`の、agentの種類を問わない命令です。Claude Codeの「居る・状態」と「送る」は場所の部品が受け持ちます。
 
 `herdr` (端末を分けてagentを動かす道具) 0.9.5が対応するagentの種類は24種類あります (`herdr agent start --help`の`--kind`に並ぶ値: `pi`, `claude`, `codex`, `gemini`, `cursor`, `devin`, `agy`, `cline`, `omp`, `mastracode`, `opencode`, `copilot`, `kimi`, `kiro`, `droid`, `amp`, `grok`, `hermes`, `kilo`, `qodercli`, `qwen`, `letta`, `maki`, `muse`)。`herdr agent --help`には`list` (agentの一覧)・`read` (端末の字を読む)・`prompt` (依頼を送る)・`send-keys`・`wait`などがあり、agentの種類を問わず使えます。
 
@@ -87,5 +87,7 @@ agent 1つにつき誰がどこを直し続けるかも異なります。T3 Code
 | Codex | `peer-codex.ts` | `hooks/codex-stop.py` (`~/.codex/hooks.json`のStop) | 会話IDが分かる会話は`codex queue`に積む (`herdr`の`pane`も、題名の会話IDが返事の記録の1つの会話に当たれば返事の行と1行にまとめ、こちら)。会話IDの分からない`herdr`の`pane`は`herdr agent prompt` (文字だけ) |
 | 設定で足す汎用の相手 | `peer-generic.ts` | 相手が`rmv`の`POST /peer/<名前>/reply`に返事を送る | `state/config.json`の`peers`に書いた送るコマンド (文字だけ) |
 | OrcaのBot | `peer-orca-bot.ts` | `hooks/stop-to-fragment.py` (Botの返事は`-bot.md`) | OrcaのCLI (`orca orchestration send`) でBotの会話へ送る (Bot通知欄に判断待ち・完了も出る) |
+| Antigravity (agy) | `peer-herdr-agent.ts` | `hooks/agy-stop.py` (`~/.gemini/config/hooks.json`のStop。`herdr`の`pane`の中の対話だけ) | 端末に打つ (`herdr`の`pane`。文字だけ) |
+| `herdr`のほかのagent (opencodeなど) | `peer-herdr-agent.ts` | 無し (状態と`herdr agent read`の画面の字だけ出す) | 送れない |
 
 Antigravity (`agy`) の部品はまだありません。`herdr`は`agy`を見分けるため、足すなら保存のhook 1つと`peer-*.ts` 1つの形になる見込みです (`agy`に返事を保存するhookの口があるかは未確認)。

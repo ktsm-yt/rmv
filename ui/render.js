@@ -274,7 +274,7 @@ async function show(md, entry) {
   stopSpeak(); // 返事が替わったら読み上げは止める
   mediaV = Date.now();
   el.innerHTML = md ? renderLowLoad(md) : "";
-  if (entry?.sid && entry.cwd && !entry.codex) {
+  if (entry?.sid && entry.cwd && !entry.codex && !entry.agy) { // claude --resume は Claude の会話だけ
     const { sid, cwd } = entry;
     const footer = document.createElement("footer");
     const button = document.createElement("button");
@@ -294,7 +294,7 @@ async function show(md, entry) {
   renderPrompt(entry);
   const time = entry?.ts ? new Date(entry.ts).toLocaleTimeString("ja-JP", { hour12: false }) : "";
   // herdr の pane 名があれば先頭に出す (会話チップはあまり見ないので、いつも目に入るヘッダートップで会話を見分ける。2026-11-27 user)
-  document.getElementById("stamp").textContent = entry ? agentTag(entry) + (entry.codexPane ? [entry.label, entry.repo, entry.title] : [entry.notice ? null : entry.label, entry.notice ? `item ${entry.notice.number}` : entry.repo || "?", time]).filter(Boolean).join(" · ") : "";
+  document.getElementById("stamp").textContent = entry ? agentTag(entry) + (entry.codexPane || entry.paneOnly ? [entry.label, entry.repo, entry.title] : [entry.notice ? null : entry.label, entry.notice ? `item ${entry.notice.number}` : entry.repo || "?", time]).filter(Boolean).join(" · ") : "";
   const was = cur;
   cur = entry;
   sideMove(was);
@@ -302,7 +302,7 @@ async function show(md, entry) {
   renderChat();
   document.getElementById("sent").textContent = "";
   document.getElementById("akmsg").textContent = sendingNotes.has(curName()) ? "送信中…" : "";
-  if (!entry?.notice) decorate(el, !entry?.codexPane); // Codex の状態表示 (待機中・作業中) は返事でないので段落の行バッジを付けない
+  if (!entry?.notice) decorate(el, !entry?.codexPane && !entry?.paneOnly); // Codex の状態表示 (待機中・作業中)・状態だけの行の画面の字は返事でないので段落の行バッジを付けない
   fitPre();
   refresh();
   try { await window.mermaid?.run({ nodes: el.querySelectorAll("pre.mermaid") }); }
