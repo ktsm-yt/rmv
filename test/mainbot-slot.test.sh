@@ -105,7 +105,7 @@ assert {e["bot"] for e in slots()} == {"Front", "Back"}, slots()
 print("ok   返事 0 件の窓口役に仮の行が 1 つ。id を大文字で書いても出る。bot.json の無い名前・壊れた bot.json・返事のある Bot には出ない。同じ名前の汎用の口の返事では消えない", flush=True)
 
 st, body = get(f"/history/{f['name']}")
-assert st == 200 and "会話 A" in body and "最後の発話" in body, (st, body)
+assert st == 200 and "会話『会話 A』に届きます" in body and "最後の発話" in body, (st, body)
 st, body = get(f"/history/{b['name']}")
 assert st == 200 and "読めていません" in body, (st, body)
 assert get(f"/history/mainbot-{'e' * 8}-0000-4000-8000-000000000000.unknown.md")[0] == 404
@@ -123,6 +123,12 @@ st, body = send(f["name"])
 assert st == 409 and "変わった" in body and len(sends()) == n, (st, body)
 wait_name(f"mainbot-{front}", cb)
 print("ok   一番新しい会話が替わった後に前の宛先で送ると 409 で送らない。次の一覧で宛先が替わる", flush=True)
+
+cc = "ce000000-0000-4000-8000-00000000000e"
+fchats.write_text(chats(cc, "会話 C", int(time.time() * 1000) - 56 * 60_000))
+st, body = get(f"/history/{wait_name(f'mainbot-{front}', cc)['name']}")
+assert st == 200 and "Front の新しい会話に届きます" in body and "会話『会話 C』に届きます" not in body, (st, body)
+print("ok   一番新しい会話が 55 分を超えて空いている時、仮の行の文は『新しい会話に届きます』", flush=True)
 
 for empty in ('{"ok":true,"result":{"chats":[]}}', json.dumps({"ok": True, "result": {"chats": [{"id": ca, "title": "x", "lastActivityAt": 1, "closed": True}]}})):
     fchats.write_text(empty)
