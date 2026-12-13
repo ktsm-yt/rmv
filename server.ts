@@ -39,7 +39,7 @@ async function activeTerminalPerm(p: Perm | null): Promise<Perm | null> {
 // live = その entry の terminal handle が (a) 今走っている対話 Claude の端末 かつ (b) 今の orca の書ける端末 にある (terminal 無しは false)。
 // (b) の list が取れない時 (Orca 停止中) は (a) だけで判定し、(a) の ps も失敗した時は全部 true (fail open)。(a) の ps が失敗した時は (b) だけで判定する (2026-10-13: Orca を閉じた後も Orca 端末の古い会話が稼働中のまま残った)
 // here.ts の hereOf が行に足す、相手に固有の項目 (Here の extra。table.ts は中を見ない)
-type PeerFields = { gen?: boolean; codex?: boolean; bot: string | null; botChat: string | null; botId?: string | null };
+type PeerFields = { gen?: boolean; codex?: boolean; agy?: boolean; bot: string | null; botChat: string | null; botId?: string | null };
 // 作り方: 記録を読む (events.ts) → 相手に聞く (here.ts) → 計算する (table.ts)
 async function historyItems() {
   const { input, botPerms, live } = await askPeers(await readState(), sideMarks(), Date.now());
@@ -95,7 +95,7 @@ async function sessions(): Promise<Response> {
     return (meta && (await placeOf(meta).ready?.(meta, e.session, sid))) ?? false;
   };
   for (const e of items) { // items は新しい順
-    if (!e.live || e.agent !== null || e.side || seen.has(e.session)) continue; // サイドチャットは外部ツールの送り先に見せない
+    if (!e.live || e.agent !== null || e.side || e.agy || seen.has(e.session)) continue; // サイドチャットと agy の会話 (合図・モデル切り替えを打てない) は外部ツールの送り先に見せない
     seen.add(e.session);
     if (e.sub !== null) continue; // ワーカーかどうかは pane の今の最新の返事で決める (古い返事が pane 名の付く前の記録でも本体に戻さない)
     const sid = e.sid ?? askSid.get(e.session) ?? null;
@@ -476,6 +476,8 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (meta.agent_kind === "codex") return peerOfBy("codex").deliver!({ ...sending, meta });
   if (meta.peer) return peerOfBy("peer").deliver!({ ...sending, meta }); // 汎用の口の相手 (peer-generic.ts)。文字だけを送るコマンドに渡す
   if (meta.orca_bot && !name.startsWith("asking-")) return peerOfBy("orca-bot").deliver!({ ...sending, meta }); // 窓口役なら送れた時に電球アイコンを消す印も付ける
+  // agy は文字だけ: 画像・入力欄を空にするクイックボタン・外からの合図 (/switch・/ext/deliver の exact と check) は打たない
+  if (meta.agent_kind === "agy" && (images.length || reset || opt.exact || opt.check)) return new Response("Antigravity へは文字だけ送れます (画像・クイックボタン・外からの合図は不可)", { status: 400 });
   // 打つ先は記録の場所の部品が決める (parts.ts の guard): herdr の pane (閉じていれば同じ会話の移った先)・Rex の block (前面の Claude の今の会話を確かめる)・Orca の端末 (閉じていれば同じフォルダの端末)。断る時は Response
   const aim = await placeOf(meta).guard(meta, { exact: opt.exact === true, agent: peerOfBy(String(meta.agent_kind || "claude")).agent }); // by は events.ts と同じ (agent_kind か claude)
   if (aim instanceof Response) return aim;

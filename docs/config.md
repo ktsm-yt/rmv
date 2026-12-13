@@ -252,6 +252,26 @@ terminal_title = ["thread-title", "project", "thread-id"]
 - Codexに送れるのは文字だけです。ファイル添付、数字キー、コマンドの補完、モデルの切り替え、許可ボタンはClaude Codeの会話で使えます。
 - launchd で常駐させている時、server は `/opt/homebrew/bin/codex` を使います。別の codex を使うなら `state/env` に `RMV_CODEX_BIN=<パス>` を書きます。
 
+## Antigravity (agy) の返事を載せる
+
+Herdrのペインで動くAntigravity CLI (`agy`) の返事を送信先リストに出せます。段落に付けた赤ペンも、右のパネル入力欄に書いた依頼も、そのペインの端末に打ちます。
+返事を保存するには、`~/.gemini/config/hooks.json` に組を1つ足します (`~/.gemini/settings.json` ではありません)。既にある組はそのまま残します。
+
+```json
+{
+  "rmv": {
+    "Stop": [{ "type": "command", "command": "python3 ~/rmv/hooks/agy-stop.py", "timeout": 10 }]
+  }
+}
+```
+
+- 保存するのはHerdrのペインの中の対話の `agy` だけです。Herdrの外の `agy` と、Claude Codeのペインの中から起こした `agy -p` は保存しません。
+- 送信先リストには『Antigravity · <ペイン名> · <状態>』と、一番新しい返事の時刻と冒頭の1行で出ます (ペイン名が無い時はペインの番号)。Agentラベルは『Antigravity:』です。押すと返事が左に出ます。
+- 送れるのは文字だけです。ファイル添付、数字キー、クイックボタン、モデルの切り替え、許可ボタンは使えません (画像つき・クイックボタンの送信は断ります)。
+- ペインでClaude Codeに替わると、`agy` の返事の行は終了扱いになります (Claude Codeの返事の行も、ペインで `agy` に替わると終了扱いになります)。
+
+Herdrのペインで動く、返事を保存する仕組みの無いagent (opencodeなど。返事を保存する前の `agy` も) は、送信先リストに『<名前> · <ペイン名> · <状態>』の行で出ます。押すと『返事は保存されていません』と、`herdr agent read <ペイン> --source recent --lines 30` で読んだ画面の最後の字が左に出ます。返事が無いので赤ペンも送信もできません。
+
 ## Orca Bot の返事をメインに出す
 
 Claude Code で動く Orca Bot の返事は、既定では全部『Bot』サイドバータブに出ます。窓口役の Bot を『メイン』に出すには、`state/config.json` の `mainBots` (または `state/env` の `RMV_MAIN_BOTS` にカンマ区切り) に Bot の名前または ID を書き、rmv を起動し直します。名前は大文字小文字を区別しません。送り先を Bot の返事にすると、数字キー 1〜5 と赤ペンは Orca の同じ会話に届きます。窓口役の Bot は、会話チップの並びの『最新』の隣と送信先リストの先頭に、Botチップ (🤖) で Bot ごとに 1 個だけ出ます。プロジェクトで絞っていても出ます。押すと一番新しい会話を開きます。返事の記録が無い窓口役の Bot (`~/.orca/bots` に `bot.json` がある Bot) もBotチップは出て、押して送ると Orca のその Bot の一番新しい会話に届きます (記録がある時は今どおり一番新しい返事の会話)。

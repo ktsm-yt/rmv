@@ -25,7 +25,7 @@ const { PEER_AGENTS, PEER_PARTS, PLACE_PARTS, peerOfBy, peerOfName, peerOfRow, p
 test.if(CHILD)("相手の by が重ならず、どの部品も owns と can を持つ。Claude は最後", () => {
   const bys = PEER_PARTS.map((p) => p.by);
   expect(new Set(bys).size).toBe(bys.length);
-  expect(bys).toEqual(["peer", "codex", "orca-bot", "claude"]);
+  expect(bys).toEqual(["peer", "codex", "orca-bot", "agy", "claude"]);
   for (const p of PEER_PARTS) expect([typeof p.owns, typeof p.can]).toEqual(["function", "function"]);
   for (const by of bys) expect(peerOfBy(by).by).toBe(by);
 });
@@ -53,6 +53,11 @@ test.if(CHILD)("行の印で選ぶ相手と can (server.ts history の withPeer)
   expect(pick({ name: "asking-y.md", bot: null, terminal: true, session: "term_a" })).toEqual(["Claude Code", "terminal", true]);
   expect(pick({ name: "d.md", terminal: true, session: "structworker_1" })).toEqual(["Claude Code", "terminal", false]);
   expect(pick({ name: "e.md", terminal: false })).toEqual(["Claude Code", null, false]);
+  // agy の返事の行は文字だけ端末に打つ。返事の記録の無い agent の pane (状態だけの行) は送れない
+  expect(pick({ name: "f.md", agy: true, terminal: true })).toEqual(["Antigravity", "terminal", true]);
+  expect(peerOfRow({ name: "f.md", agy: true, terminal: true }).can({ name: "f.md", agy: true, terminal: true }).can).toEqual({ send: true, keys: false, images: false, media: false, model: false, commands: false, alive: true });
+  expect(pick({ name: "agent-pane-w1-p3-term_c.md", paneOnly: true, kind: "opencode" })).toEqual(["Opencode", null, false]);
+  expect(pick({ name: "agent-pane-w1-p4-term_d.md", paneOnly: true, kind: "agy" })).toEqual(["Antigravity", null, false]);
 });
 
 test.if(CHILD)("返事の行の印 (here.ts hereOf の extra) は、どの相手でも同じ項目で、相手の部品が値を埋める", () => {
@@ -61,6 +66,7 @@ test.if(CHILD)("返事の行の印 (here.ts hereOf の extra) は、どの相手
   expect(extra({ by: "claude", id: "s1", session: "s1", who: null })).toEqual({ gen: false, codex: false, bot: null, botChat: null, botId: null });
   expect(extra({ by: "grok", id: "s1", session: "s1", who: null })).toEqual({ gen: false, codex: false, bot: null, botChat: null, botId: null });
   expect(extra({ by: "codex", id: "s1", session: "s1", who: null })).toEqual({ gen: false, codex: true, bot: null, botChat: null, botId: null });
+  expect(extra({ by: "agy", id: "s1", session: "s1", who: null })).toEqual({ gen: false, codex: false, bot: null, botChat: null, botId: null, agy: true });
   expect(extra({ by: "peer", id: "c1", session: null, who: { id: "hermes", name: "hermes" } })).toEqual({ gen: true, codex: false, bot: "hermes", botChat: null, botId: null });
   expect(extra({ by: "orca-bot", id: "c1", session: "s1", who: { id: "ABC-1", name: "Desk" } })).toEqual({ gen: false, codex: false, bot: "Desk", botChat: "c1", botId: "abc-1" });
   expect(extra({ by: "orca-bot", id: "", session: "s1", who: { id: "", name: "Desk" } })).toEqual({ gen: false, codex: false, bot: "Desk", botChat: null, botId: null });
@@ -68,15 +74,16 @@ test.if(CHILD)("返事の行の印 (here.ts hereOf の extra) は、どの相手
 
 test.if(CHILD)("記録の無い行の口: 本文・送る・返事の口・状態・行を持つ相手", () => {
   const has = (k: keyof (typeof PEER_PARTS)[number]) => PEER_PARTS.filter((p) => p[k]).map((p) => p.by);
-  expect([has("ownsName"), has("sendsName"), has("body")]).toEqual([["codex", "orca-bot"], ["codex", "orca-bot"], ["codex", "orca-bot"]]);
-  expect([has("route"), has("state"), has("rows"), has("waiting")]).toEqual([["peer", "orca-bot"], ["orca-bot"], ["codex", "orca-bot"], ["claude"]]);
+  expect([has("ownsName"), has("sendsName"), has("body")]).toEqual([["codex", "orca-bot", "agy"], ["codex", "orca-bot"], ["codex", "orca-bot", "agy"]]);
+  expect([has("route"), has("state"), has("rows"), has("waiting")]).toEqual([["peer", "orca-bot"], ["orca-bot", "agy"], ["codex", "orca-bot", "agy"], ["claude"]]);
 });
 
 test.if(CHILD)("名前で引く相手は 1 つまで。知らせの名前は本文だけで、送る先にしない (今どおり 404)", () => {
-  const slot = "mainbot-0d6c3b0e-0000-4000-8000-000000000000.home.md", pane = "codex-pane-w1-p2-term_ab.md";
-  for (const n of [slot, pane, "botitem-u1.k1.md", "a.md", "asking-x.md", "codex-pane-bad.md"]) expect(PEER_PARTS.filter((p) => p.ownsName?.(n)).length).toBeLessThanOrEqual(1);
-  expect([peerOfName(pane)?.by, peerOfName(slot)?.by, peerOfName("a.md")?.by]).toEqual(["codex", "orca-bot", undefined]);
-  expect([senderOfName(pane)?.by, senderOfName(slot)?.by, senderOfName("botitem-u1.k1.md")?.by, senderOfName("a.md")?.by]).toEqual(["codex", "orca-bot", undefined, undefined]);
+  const slot = "mainbot-0d6c3b0e-0000-4000-8000-000000000000.home.md", pane = "codex-pane-w1-p2-term_ab.md", other = "agent-pane-w1-p3-term_cd.md";
+  for (const n of [slot, pane, other, "botitem-u1.k1.md", "a.md", "asking-x.md", "codex-pane-bad.md", "agent-pane-bad.md"]) expect(PEER_PARTS.filter((p) => p.ownsName?.(n)).length).toBeLessThanOrEqual(1);
+  expect([peerOfName(pane)?.by, peerOfName(slot)?.by, peerOfName(other)?.by, peerOfName("agent-pane-bad.md")?.by, peerOfName("a.md")?.by]).toEqual(["codex", "orca-bot", "agy", undefined, undefined]);
+  // 状態だけの行は送る先にしない (記録が無いので今どおり 404)
+  expect([senderOfName(pane)?.by, senderOfName(slot)?.by, senderOfName(other)?.by, senderOfName("botitem-u1.k1.md")?.by, senderOfName("a.md")?.by]).toEqual(["codex", "orca-bot", undefined, undefined, undefined]);
 });
 
 test.if(CHILD)("/history の行の並び: 返事の行の後に Codex の pane → Bot の行 (許可待ち・窓口役の仮の行・知らせ)。rows は記録の読み込みを待たずに始まる", async () => {
@@ -111,8 +118,8 @@ test.if(CHILD)("場所の部品: どれも打つ・画面・守り・許可・�
   // 記録の場所: herdr_pane があれば herdr (Orca の端末も持つ時も)、Rex の block は端末も pane も無い時だけ、ほかは Orca の端末
   const rexRef = { rex_block: "block:00000000-0000-4000-8000-000000000000" };
   expect([placeOf({ herdr_pane: "w1:p1", terminal: "term_a" }).via, placeOf(rexRef).via, placeOf({ ...rexRef, terminal: "term_a" }).via, placeOf({}).via]).toEqual(["herdr", "rex", "orca", "orca"]);
-  // herdr の guard・alive に渡る agent の種類は、一覧の相手の agent (今は Claude だけ)
-  expect([...PEER_AGENTS]).toEqual(["claude"]);
+  // herdr の guard・alive に渡る agent の種類は、一覧の相手の agent (agy と Claude)
+  expect([...PEER_AGENTS]).toEqual(["agy", "claude"]);
 });
 
 test.if(CHILD)("作業役の印は herdr の pane 名を先に見て、無ければ Orca の作業役の一覧", () => {
@@ -132,5 +139,5 @@ test.if(CHILD)("サイドの口: herdr の tab と Rex の block が持ち、Orc
   const b = { n: 1, made: "", pane: "", socket: null, tab: "", sid: null };
   expect([sideOf(b).key, sideOf({ ...b, rex: { server: null, session: null, block: null } }).key]).toEqual(["herdr", "rex"]);
   const rexRef = { rex_block: "block:00000000-0000-4000-8000-000000000000" };
-  expect([sideHome({ herdr_pane: "w1:p1", terminal: "term_a" })?.side.key, sideHome(rexRef)?.side.key, sideHome({ ...rexRef, terminal: "term_a" }), sideHome({ terminal: "term_a" })]).toEqual(["herdr", "rex", null, null]);
+  expect([sideHome({ herdr_pane: "w1:p1", terminal: "term_a" })?.side.key, sideHome(rexRef)?.side.key, sideHome({ ...rexRef, terminal: "term_a" }), sideHome({ terminal: "term_a" }), sideHome({ herdr_pane: "w1:p1", agent_kind: "agy" })]).toEqual(["herdr", "rex", null, null, null]); // agy の会話からは起こさない
 });
