@@ -100,10 +100,14 @@ test.if(CHILD)("/history の行の並び: 返事の行の後に Codex の pane �
   } finally { PEER_PARTS.forEach((p, i) => (p.rows = saved[i])); }
 });
 
-test.if(CHILD)("場所の部品: どれも打つ・画面・守り・許可・生死の口を持つ。並びは herdr → Rex → Orca の端末、起こすのは herdr だけ", () => {
+test.if(CHILD)("場所の部品: どれも打つ・画面・守り・許可・生死の口を持つ。並びは herdr → Rex → Orca の端末、起こすのは herdr と Rex", () => {
   expect(PLACE_PARTS.map((p) => p.via)).toEqual(["herdr", "rex", "orca"]);
   for (const p of PLACE_PARTS) expect([p.owns, p.targets, p.type, p.screen, p.guard, p.approve, p.alive].map((f) => typeof f)).toEqual(Array(7).fill("function"));
-  expect([PLACE_PARTS.filter((p) => p.start).map((p) => p.via), placeStarter().via]).toEqual([["herdr"], "herdr"]);
+  expect(PLACE_PARTS.filter((p) => p.start).map((p) => p.via)).toEqual(["herdr", "rex"]);
+  // 起こす場所: 送り先が Rex の会話 (rex_<UUID>) か、フォルダの一覧を Rex から作った時は Rex。送り先が herdr の会話・Orca の端末・無い時は herdr
+  const rexKey = "rex_00000000-0000-4000-8000-000000000000";
+  expect([[rexKey, null], [rexKey, "rex"], [undefined, "rex"], ["term_a__w1-p1", null], ["term_a", null], [undefined, null], ["rex_bad", null]].map(([n, by]) => placeStarter(n, by).via))
+    .toEqual(["rex", "rex", "rex", "herdr", "herdr", "herdr", "herdr"]);
   // 記録の場所: herdr_pane があれば herdr (Orca の端末も持つ時も)、Rex の block は端末も pane も無い時だけ、ほかは Orca の端末
   const rexRef = { rex_block: "block:00000000-0000-4000-8000-000000000000" };
   expect([placeOf({ herdr_pane: "w1:p1", terminal: "term_a" }).via, placeOf(rexRef).via, placeOf({ ...rexRef, terminal: "term_a" }).via, placeOf({}).via]).toEqual(["herdr", "rex", "orca", "orca"]);
