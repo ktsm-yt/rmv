@@ -365,9 +365,9 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 | 場所 | 名前 | 相手 | 何をする |
 |---|---|---|---|
 | (フェーズ 3 PR 2 で place-herdr.ts に移った) | `herdrRun` | herdr | herdr CLI を socket を指して起こす。サイドの herdr の生死は place-herdr.ts `herdr.side` の `down` (フェーズ 3 PR 3) |
-| terminal.ts | `herdrSend` | herdr | pane に本文・キーを送る。server.ts `approve` (許可の 1 打) |
+| (フェーズ 3 PR 2 で place-herdr.ts に移った) | `herdrSend` | herdr | pane に本文・キーを送る。server.ts `approve` (許可の 1 打) |
 | terminal.ts | `typeInto` / `submit` / `attachImages` / `inputDraft` / `failure` | herdr と Orca の端末 | pane があれば herdr、無ければ Orca の端末へ (中で分ける)。server.ts `send` (送る)・server.ts `extCheck` (書きかけ)・server.ts `sideDeliver` (サイドへ送る) |
-| terminal.ts | `ORCA` | Orca | Orca CLI の名前。server.ts `approve` (許可の 1 打を Orca の端末へ直に) |
+| (フェーズ 3 PR 2 で place-orca.ts に移った) | `ORCA` | Orca | Orca CLI の名前。server.ts `approve` (許可の 1 打を Orca の端末へ直に) |
 | terminal.ts | `CLIP_CLASS` | Claude の端末 | クリップボードに載せられる画像の型。server.ts `asText` |
 | core.ts | `sessionKey` / `paneKey` / `herdrSessionName` | herdr と Orca | 行のまとめ鍵 (herdr の pane・名前付き session を鍵に入れる) |
 | core.ts | `labelOf` | herdr | 記録の herdr_label |
