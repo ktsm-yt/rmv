@@ -1,7 +1,7 @@
 // Rex (端末アプリ) の block で動く Claude Code の会話の場所の部品 (parts.ts の Place。place-herdr.ts と同じ『場所』の 1 つ)。docs/rebuild/contracts.md c-3 の 4 つの口の順に並べる:
 //   見つける: なし (行は hook の記録 rex_block・rex_server から作る)。Rex の一覧を読むのは、＋ のフォルダの一覧 (rexFolders) とサイドチャットの作りかけを探す所 (rexSideFind) だけ
 //   状態: rexAlive・rexNow
-//   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)・rexAnswer (回答ボタンを押す前の照らし。画面の読みは rexAskOnScreen)
+//   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)・rexAnswer (回答ボタンを押す前の照らし。画面の読みは screen.ts の rexAskOnScreen)
 //   できること: peer-claude.ts の claude をそのまま使う
 //   新しい会話 (＋): rexFolders・rexStart (サイドの節の後。rex.start)
 //   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)。サイドの口 (parts.ts の SidePort) は一番下の rex.side
@@ -16,7 +16,7 @@ import type { Place, SideBranch, SidePort } from "./parts.ts";
 import { NEW_CMD, herdrSockOf } from "./place-herdr.ts"; // Rex のサイドチャットの socket も今どおり記録の herdr_socket。新しい会話を起こすコマンドは herdr と同じ
 import { ccSessionsDir, claudeElsewhere, parentSeen, pidAlive } from "./peer-claude.ts";
 import type { Target } from "./terminal.ts";
-import { draftTextOnScreen, dropDim, squash } from "./screen.ts";
+import { draftTextOnScreen, dropDim, rexAskOnScreen, squash } from "./screen.ts";
 
 // 呼ぶ rex: RMV_REX_BIN (テストの偽の rex もここ)。無ければ Rex の入れ場所。rex は launchd の PATH にも Rex の外の shell の PATH にも無いので絶対パスで呼ぶ。
 // 記録の REX_BIN_DIR は使わない (state のファイルから読んだパスを実行しない)
@@ -117,33 +117,6 @@ export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" 
 }
 
 // ---- 回答ボタン (Rex の質問・計画の承認を、稼働リストの行の選択肢で答える)
-// 画面の質問・計画の承認のダイアログを読む。null = その形のダイアログが無い・回答ボタンで答えない形 (質問が 2 つ以上・複数選べる・許可待ちの重なり)。
-// ダイアログ = 罫線だけの最後の行 (───) より下 (会話に名前が付くと一番下に出る名前入りの罫線は数えない)。上から 質問: (`Planning: …`)・`Ask · <header>`・問い・選択肢 / 計画の承認: `Would you like to proceed?`・選択肢 (2.1.346 の全画面で見た形)。
-// 選択肢 = 頭 (❯ と空白を除く) が 1 から続く番号 + `.` の行。最後の 1 つは Claude Code が足す自由に書く行で choices に入れない: 字はカーソルが乗ると薄字になり、端末で打つとその字に替わるので、字でなく位置で決める
-// (質問は呼ぶ側が記録の選択肢の数 + 1 と照らし、計画の承認はすぐ下の `shift+tab to approve with this feedback` の行で確かめる)。cursor = ❯ の付いた番号。字は書式の記号 (` や **) もそのまま
-export type AskScreen = { kind: Ask["kind"]; q: string | null; choices: string[]; free: number; cursor: number | null };
-export function rexAskOnScreen(screen: string): AskScreen | null {
-  const lines = screen.split("\n").map((l) => dropDim(l.replace(/\x1b\[\d*C/g, " ")).trimEnd()); // 空白の一部はカーソル移動で書かれている
-  const top = lines.findLastIndex((l) => /^\s*─{3,}\s*$/.test(l));
-  if (top < 0) return null;
-  const box = lines.slice(top + 1).map((l) => l.trim()).filter(Boolean);
-  const head = box[0]?.startsWith("Planning:") ? 1 : 0;
-  const kind = /^Ask ·/.test(box[head] ?? "") ? "question" : head === 0 && box[0] === "Would you like to proceed?" ? "plan" : null;
-  if (!kind || /\d+ of \d+/.test(box[head]) || box.some((l) => /\[[ x✔]\]/.test(l))) return null; // `[ ]` = 複数選べる (2 問の質問も同じ)
-  const choices: string[] = [], rows: number[] = [];
-  let cursor: number | null = null;
-  box.forEach((l, i) => {
-    const m = l.replace(/^❯\s*/, "").match(/^(\d+)\.(?:\s+(.*))?$/);
-    if (!m || Number(m[1]) !== choices.length + 1) return;
-    choices.push((m[2] ?? "").trim());
-    rows.push(i);
-    if (l.startsWith("❯")) cursor = choices.length;
-  });
-  if (choices.length < 2) return null;
-  if (kind === "plan" && squash(box[rows.at(-1)! + 1] ?? "") !== "shift+tabtoapprovewiththisfeedback") return null;
-  const q = kind === "question" ? box.slice(head + 1, rows[0]).map((l) => l.replace(/^│\s*/, "")).join(" ") || null : null; // 長い問いは行の頭に │ が付いて折り返す
-  return { kind, q, choices: choices.slice(0, -1), free: choices.length, cursor };
-}
 // 記録の待ちの種類: 質問は pid の記録の waitingFor が "input needed"、計画の承認とほかの許可は "permission prompt"
 const waitOf = (tool: string) => (tool === "AskUserQuestion" ? "input needed" : "permission prompt");
 const same = (a: unknown, b: string[]) => Array.isArray(a) && a.length === b.length && a.every((x, i) => typeof x === "string" && squash(x) === squash(b[i]));

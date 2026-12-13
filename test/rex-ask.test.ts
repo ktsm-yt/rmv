@@ -1,7 +1,7 @@
 // R-016 回答ボタン: Rex の画面の質問・計画の承認のダイアログを読む (rexAskOnScreen)。画面は Claude Code 2.1.346 の全画面を Rex 1.0.1 の block (120×50) で写し、
 // パスと会話 ID を作り物に置き換えて、ダイアログの少し上から下を残した物 (test/rex-ask-screens)
 import { expect, test } from "bun:test";
-import { rexAskOnScreen } from "../place-rex.ts";
+import { rexAskOnScreen } from "../screen.ts";
 
 const at = async (name: string) => rexAskOnScreen(await Bun.file(`${import.meta.dir}/rex-ask-screens/${name}.vt`).text());
 const COLORS = ["赤", "青", "緑"], PLAN = ["Yes, and use auto mode", "Yes, manually approve edits"];
