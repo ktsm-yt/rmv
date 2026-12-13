@@ -46,7 +46,7 @@ elif k == "pane get":
     else: print('{"error":{"code":"pane_not_found"}}'); sys.exit(1)
 elif k == "tab create":
     ws = a[a.index("--workspace") + 1]; n = s["next"]; s["next"] += 1
-    P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None, "term": f"term{n}"}
+    P[f"{ws}:p{n}"] = {"tab": f"{ws}:t{n}", "ws": ws, "agent": None, "term": f"term{n}", "status": s.get("newstatus", "idle")}  # newstatus: 起こした枝を最初から作業中にする (試験が setpane するまでに入力待ちで届かないように)
     out = {"result": {"tab": {"tab_id": f"{ws}:t{n}"}, "root_pane": {"pane_id": f"{ws}:p{n}", "terminal_id": f"term{n}"}}}
 elif k == "pane run":
     if "FAIL" in a[3]: print("run failed", file=sys.stderr); sys.exit(1)
@@ -114,37 +114,37 @@ start
 # ---- 届いたか分からない文の案内の字 ----
 check "案内: 欄に本文と違う文があるか、長い本文が畳まれた時の字" "$(grep -cF '"サイドの入力欄に本文と違う文があるか、長い本文が畳まれて読めないので送っていない。欄に本文が残っているなら枝の端末で Enter して『捨てる』、違う文なら欄を消して『もう一度送る』"' "$SERVER")" 1
 
-# ---- 終わった枝への 💬: 1 回目は 409 で gone と書く、2 回目は新しい枝 ----
+# ---- 終わった枝: サイド入力欄から送ると 409 で gone と書く。💬 は終わった枝を使わず、押すたびに新しい枝を起こす ----
 check "POST /side/open: 枝 1" "$(post /side/open "{\"name\":\"$MAIN\"}")" 200
 check "GET /side: 照らして live" "$(side $MAIN 'd["branches"][0]["state"]')" live
 hsedit 's["panes"][a[0]]["agent"] = None' "$(paneof "$P" 1)"  # 枝の Claude が終わった (素のシェルが残る)
-check "POST /side/ask: 終わった枝へは 409『Claude が終わった』" "$(post /side/ask "$(js $MAIN 終わった枝への問い)") $(cat "$TMP/body")" "409 Claude が終わった"
-check "ask: 断る前に side.json に gone と書く (画面の読み直しを待たない)" "$(sidef "[(b['n'], b['state'], b.get('why')) for b in d['$P']]")" "[(1, 'gone', 'Claude が終わった')]"
-check "POST /side/ask: 2 回目は新しい枝を起こして送る" "$(post /side/ask "$(js $MAIN 終わった枝への問い)"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["state"])' "$TMP/body" 2>/dev/null)" "200 2 starting"
+check "POST /side/send: 終わった枝へは 409『Claude が終わった』" "$(post /side/send "{\"parent\":\"$P\",\"n\":1,\"text\":\"終わった枝への問い\"}") $(cat "$TMP/body")" "409 Claude が終わった"
+check "send: 断る前に side.json に gone と書く (画面の読み直しを待たない)" "$(sidef "[(b['n'], b['state'], b.get('why')) for b in d['$P']]")" "[(1, 'gone', 'Claude が終わった')]"
+check "POST /side/ask: 新しい枝を起こして送る" "$(post /side/ask "$(js $MAIN 終わった枝への問い)"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["state"])' "$TMP/body" 2>/dev/null)" "200 2 starting"
 post /side/close "{\"parent\":\"$P\",\"n\":1}" > /dev/null; post /side/close "{\"parent\":\"$P\",\"n\":2}" > /dev/null
 
-# ---- 見張り: 自分の枝だけを見る・動いている枝は時間で止めない ----
+# ---- 見張り: 自分の枝だけを見る・動いている枝は時間で止めない。💬 は新しい枝 (起動中) を起こして文を積み、その枝の Claude が入力待ちになったら届ける ----
 check "POST /side/open: 親 P の枝" "$(post /side/open "{\"name\":\"$MAIN\"}")" 200
 check "POST /side/open: 親 Q の枝" "$(post /side/open '{"name":"20261129-100001-other.md"}')" 200
 side $MAIN d > /dev/null  # 照らし合わせて live にする
 check "GET /side の後: 2 本とも live" "$(sidef "[(b['n'], b['state']) for p in ('$P', '$Q') for b in d[p]]")" "[(1, 'live'), (1, 'live')]"
-AP="$(paneof "$P" 1)" BP="$(paneof "$Q" 1)"
-setpane "$AP" working
-T0=$(date +%s)
-check "POST /side/ask: 作業中の枝へは queue に積む" "$(post /side/ask "$(js $MAIN 作業中の枝への問い)"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["queued"])' "$TMP/body")" "200 True"
+BP="$(paneof "$Q" 1)"
+T0=$(date +%s); hsedit 's["newstatus"] = "working"'
+check "POST /side/ask: 新しい枝 (起動中) に積む" "$(post /side/ask "$(js $MAIN 作業中の枝への問い)"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["queued"])' "$TMP/body")" "200 2 True"
+AP="$(paneof "$P" 2)"; setpane "$AP" working
 N0="$(wc -l < "$HLOG")"; sleep 4
 check "見張り: 4 秒の間に自分の枝の pane を見る" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c "pane get $AP" | awk '{print ($1 > 0)}')" 1
 check "見張り: ほかの親の枝の pane には herdr を呼ばない" "$(tail -n +$((N0 + 1)) "$HLOG" | grep -c " $BP")" 0
 # 起動の待ち (30 秒 + 15 秒) を過ぎても作業中のまま
 while [ $(( $(date +%s) - T0 )) -lt 48 ]; do sleep 1; done
-check "見張り: 48 秒たっても作業中の間は打たず、理由も付けない" "$(grep -c "send-text $AP" "$HLOG") $(sidef "[(q['state'], q.get('why')) for b in d['$P'] for q in b.get('queue', [])]")" "0 [('wait', None)]"
+check "見張り: 48 秒たっても作業中の間は打たず、理由も付けない" "$(grep -c "send-text $AP" "$HLOG") $(sidef "[(q['state'], q.get('why')) for b in d['$P'] if b['n'] == 2 for q in b.get('queue', [])]")" "0 [('wait', None)]"
 setpane "$AP" idle
 for _ in $(seq 40); do [ "$(grep -c "send-text $AP" "$HLOG")" -gt 0 ] && break; sleep 0.2; done
 check "見張り: 入力待ちになったら画面を読み直さずに 1 回届く" "$(grep -c "send-text $AP 作業中の枝への問い" "$HLOG")" 1
 
 # herdr は作業を終えた focus されていない pane (枝は裏の tab) を done と返す: done も入力待ちとして届く
-setpane "$AP" working
-check "POST /side/ask: もう一度作業中の枝へ積む" "$(post /side/ask "$(js $MAIN "done の枝への問い")"; python3 -c 'import json,sys; print("", json.load(open(sys.argv[1]))["queued"])' "$TMP/body")" "200 True"
+check "POST /side/ask: もう 1 本起こして積む" "$(post /side/ask "$(js $MAIN "done の枝への問い")"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["queued"])' "$TMP/body")" "200 3 True"
+AP="$(paneof "$P" 3)"; setpane "$AP" working; hsedit 's.pop("newstatus")'; sleep 1
 setpane "$AP" done
 for _ in $(seq 40); do [ "$(grep -c "send-text $AP done の枝への問い" "$HLOG")" -gt 0 ] && break; sleep 0.2; done
 check "見張り: done (作業を終えた裏の枝) になったら画面を読み直さずに 1 回届く" "$(grep -c "send-text $AP done の枝への問い" "$HLOG")" 1
