@@ -119,10 +119,10 @@
   /* PC の狭い幅 (右パネルが本文エリアの上の帯になる): 送信先リストと会話の行は今までの 5 件ぶんほどの高さで止めて中で送る (38vh・24vh まで伸ばすと、右パネルが伸びた分だけ下の本文エリアが縮む。会話 9 件で本文エリアが 900px 中 227px になった)。次の行の頭を見せて、送れると分かるようにする */
   html:not(.mob, .wide) #cchips { max-height: min(38vh, 174px); }
   html:not(.mob, .wide) #tstat .lives { max-height: min(24vh, 112px); }
-  /* 広い幅 (右パネル): 会話の行は『▼ 会話 N 件』の 1 行に畳み、押すと開く (chat.js renderTstat)。開いた時の『▲ 畳む』は箱の先頭に貼り付け、送っても同じ所で畳める。狭い幅とスマホは畳まない (畳む行を出さない) */
+  /* PC (広い幅・狭い幅とも): 会話の行は『▼ 会話 N 件』の 1 行に畳み、押すと開く (chat.js renderTstat)。開いた時の『▲ 畳む』は箱の先頭に貼り付け、送っても同じ所で畳める。スマホは会話の行を作らないので畳む行も出ない */
   #tstat .lmore { display: none; }
-  html.wide:not(.mob) #tstat .lmore { display: flex; position: sticky; top: 0; z-index: 1; background: var(--bg); }
-  html.wide:not(.mob) #tstat .lives.fold > :not(.lmore) { display: none; }
+  html:not(.mob) #tstat .lmore { display: flex; position: sticky; top: 0; z-index: 1; background: var(--bg); }
+  html:not(.mob) #tstat .lives.fold > :not(.lmore) { display: none; }
   #tstat .lmore em { flex: none; display: flex; align-items: center; gap: 6px; font-style: normal; font-weight: 700; color: var(--fg); } #tstat .lmore em i { margin: 0; }
   #tstat .notes { display: contents; } /* 知らせの行の箱 (chat.js renderTstat)。スマホでは箱が無いのと同じ */
   html:not(.mob) #tstat .notes { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* PC: 知らせは外に出した判断待ち (item 292) も含めて 30vh までで中で送る。知らせの上限はこの箱だけに掛け、許可待ちは外に残す (会話の行は別の箱 .lives)。行の高さは中身どおり (auto のままだと上限の中で行が潰れて重なる) */
@@ -215,10 +215,10 @@
     #proj { grid-row: 1 / -1; }
     main { grid-row: 2; }
     #cmedia { display: none; }
-    /* 狭い幅の進行状況: 送信の下に、作業中と許可待ちの端末だけ出す (全端末の稼働リストは高さを食う。2026-10-03 user: ぐるぐるが消えていた / パネル入力欄の上だと送り先の行と見分けにくい)。依頼文は既定で畳み、行を押すと開く */
+    /* 狭い幅の進行状況: 送信の下に出す (2026-10-03 user: ぐるぐるが消えていた / パネル入力欄の上だと送り先の行と見分けにくい)。全端末の稼働リストは高さを食うので、2026-12-13 からは会話の行を『▼ 会話 N 件』に畳む (上の .lmore)。依頼文は既定で畳み、行を押すと開く */
     #cform, #cmsg { order: 1; }
     #tstat { order: 2; }
-    #tstat .trow:not(.perm, .note):not(:has(i.busy, i.bg, i.hold, i.ng)), #tstat .trow:not(.perm, .note):not(:has(i.busy, i.bg, i.hold, i.ng)) + .task { display: none; } /* 裏で待ちも出す (2026-10-15 user: monitor / shell で待っている画面が見えなかった)。返事が要る (終了: NG) も出す (2026-10-23) */
+    #tstat > .trow:not(.perm, .note):not(:has(i.busy, i.bg, i.hold, i.ng)), #tstat > .trow:not(.perm, .note):not(:has(i.busy, i.bg, i.hold, i.ng)) + .task { display: none; } /* 裏で待ちも出す (2026-10-15 user: monitor / shell で待っている画面が見えなかった)。返事が要る (終了: NG) も出す (2026-10-23)。稼働リストの箱 (.lives、PC だけ) の中の会話の行には当てない: PC の狭い幅も『▼ 会話 N 件』に畳み、開くと全件を並べる (2026-12-13 user「狭かろうがデフォで畳んでおいていい」)。裏で待ち・返事待ちは畳んだ行の右の『返事待ち N』と開いた中の行で見える */
     #chat { grid-column: 1; grid-row: 1; gap: 4px; padding: 6px 12px; border-left: 0; border-bottom: 1px solid var(--line); }
     body.chat-closed #chat { padding: 4px 12px; }
     /* 本文エリアの上の帯では、同じ行の真ん中に ▲ (上へ畳む) / ▼ (開く) を置く */
