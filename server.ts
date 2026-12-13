@@ -1158,7 +1158,7 @@ async function sideAsk(req: Request): Promise<Response> {
       }
       catch (e) { Object.assign(b, { state: "failed", why: e instanceof Error ? e.message : String(e) }); }
       if (b.state === "starting" && text) waitBoot(p.sid, n);
-      return Response.json({ parent: p.sid, n, state: b.state, why: b.why ?? null, queued: !!text && b.state === "starting" });
+      return Response.json({ parent: p.sid, n, made: b.made, state: b.state, why: b.why ?? null, queued: !!text && b.state === "starting" }); // made: 画面が送った文をサイドチャット 1 本ごとに控える鍵 (番号は閉じると使い直す)
     }
     if (!text) { b.used = new Date().toISOString(); return Response.json({ parent: p.sid, n: b.n, state: b.state, why: b.why ?? null, queued: false }); }
     return sideDeliver(b, s, p.sid, text, true);
@@ -1181,10 +1181,10 @@ async function sideDeliver(b: Branch, s: Side, parent: string, text: string, nee
   if (side.flushOnly || b.state === "starting" || b.queue?.length || (needIdle && !("idle" in p && p.idle))) {
     queueText(b, text);
     waitBoot(parent, b.n);
-    return Response.json({ ok: true, parent, n: b.n, state: b.state, queued: true });
+    return Response.json({ ok: true, parent, n: b.n, made: b.made, state: b.state, queued: true });
   }
   const t = side.target(b), r = await submit(t, text);
-  return r.code === 0 ? Response.json({ ok: true, parent, n: b.n, state: b.state, queued: false }) : new Response(failure(t, r), { status: 502 });
+  return r.code === 0 ? Response.json({ ok: true, parent, n: b.n, made: b.made, state: b.state, queued: false }) : new Response(failure(t, r), { status: 502 });
 }
 // 記録の (parent, n) を引く。無ければ理由の Response
 const findBranch = (s: Side, body: Record<string, unknown>) => {
