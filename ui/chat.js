@@ -159,7 +159,7 @@ function renderChat() {
   // 会話 ID の分かった Codex の pane (sid あり) は、同じ会話の返事の行と 1 行にまとめる: 返事の行は出さず、pane の行に一番新しい返事の時刻と頭を足す (item 544)
   const paneReply = new Map();
   for (const e of all) if (e.codex && !e.codexPane && e.sid && !paneReply.has(e.sid)) paneReply.set(e.sid, e); // all は新しい順
-  const joined = new Set(all.filter((e) => e.codexPane && e.sid && paneReply.has(e.sid)).map((e) => e.sid));
+  const joined = new Set(all.filter((e) => e.titleSid && paneReply.has(e.sid)).map((e) => e.sid));
   const folded = (e) => e?.codex && !e.codexPane && joined.has(e.sid);
   const pinned = all.find((e) => e.session === pin), pinOn = (e) => e.session === pin || (e.codexPane && folded(pinned) && pinned.sid === e.sid); // 📌 が畳んだ返事の行なら pane の行を塗る
   const entries = [...chipEntries.values()].filter((e) => !folded(e) && (e.live || !canOf(e).alive || showDead || e.session === pin));

@@ -315,7 +315,7 @@ export const codex = {
       const backend = codexPaneBackends.get(name);
       const sid = backend ? await cachedCodexPaneThread(name, p.pane, backend) : titleBinds(name) ? boundSid(p.prefix, await sids) : null;
       const reply = backend ? null : await completedCodexReply(name);
-      return { name, session, codex: true, codexPane: true, replyTurn: reply?.identity ?? null, sid, repo: p.repo, head: p.label, label: p.label,
+      return { name, session, codex: true, codexPane: true, replyTurn: reply?.identity ?? null, sid, titleSid: !backend && !!sid, repo: p.repo, head: p.label, label: p.label, // titleSid = 題名で結べた (送信先リストで返事の行と 1 行にまとめる)
         title: p.pane, status: p.status, live: true, terminal: false, ts: null, agent: null, perm: null, asking: null };
     }));
   },
