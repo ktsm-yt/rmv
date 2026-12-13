@@ -22,7 +22,7 @@ export function hereOf(rec: Rec & { sub?: unknown }, kind: "reply" | "ask", a: A
   const gone = !!shown.gone, alive = shown.alive!;
   return {
     live: named === null && (ask || conv.by !== "codex") && !gone && alive,
-    root, repo: named, label: shown.label !== undefined ? shown.label : labelOf(ref), title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt,
+    root, repo: named, label: shown.label !== undefined ? shown.label : labelOf(ref), title: shown.title!, status: shown.status!, lastOutputAt: shown.lastOutputAt!, // ! = 最後の受け手 Orca の端末が必ず埋める
     sendable: (!ask && bot !== null) || handle !== null || !!shown.placed,
     group: hidden ?? (named === null ? placeGroup(ref, key, rec.sub, a) : null),
     spot: key.includes("__") ? key.slice(key.indexOf("__")) : null, // `<handle>__<pane>[__<名前>]` の pane から後ろ
