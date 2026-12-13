@@ -86,7 +86,7 @@ def sid_of(name):
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    page = browser.new_page(viewport={"width": 1440, "height": 900})
+    page = browser.new_page(viewport={"width": 1440, "height": 900}, timezone_id="Asia/Tokyo")
     page.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
     page.goto(base)
 
@@ -167,7 +167,7 @@ with sync_playwright() as p:
 
     # 前から A の返事の行に 📌 が付いていた時は、まとめた pane の行が塗られる (畳んだ返事の行は出ない)
     panes(pa)
-    pinned = browser.new_page(viewport={"width": 1440, "height": 900})
+    pinned = browser.new_page(viewport={"width": 1440, "height": 900}, timezone_id="Asia/Tokyo")
     pinned.add_init_script(f"localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({{'': '{A}'}}))")
     pinned.goto(base)
     expect(pinned.locator(f'#cchips button[data-s="{PANE.removesuffix(".md")}"]')).to_have_attribute("aria-pressed", "true")
