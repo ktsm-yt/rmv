@@ -50,10 +50,10 @@ put("20261122T090200000-side-bot", {"cwd": "/x/side", "ts": "2026-11-22T09:02:00
     "orca_bot": {"id": side, "name": "Side", "chat": None, "home": "/x/side"}}, "Side の返事")
 PY
 CA=ca000000-0000-4000-8000-00000000000a CB=cb000000-0000-4000-8000-00000000000b CX=cc000000-0000-4000-8000-00000000000c CO=cd000000-0000-4000-8000-00000000000d
-chats() { # 並び順を崩し、closed の会話を一番新しくして混ぜる
-  printf '{"ok":true,"result":{"chats":[{"id":"%s","title":"古い会話","lastActivityAt":1000,"lastSaid":"","closed":false},{"id":"%s","title":"閉じた会話","lastActivityAt":9000,"lastSaid":"","closed":true},{"id":"%s","title":"%s","lastActivityAt":%s,"lastSaid":"最後の発話","closed":false}]}}' "$CX" "$CO" "$1" "$2" "$3"
+chats() { # 並び順を崩し、closed の会話を一番新しくして混ぜる (時刻は今に近い値: 1 時間を超えた会話には新しい会話を開いて送る。bot-cold-chat.test.sh)
+  printf '{"ok":true,"result":{"chats":[{"id":"%s","title":"古い会話","lastActivityAt":1000,"lastSaid":"","closed":false},{"id":"%s","title":"閉じた会話","lastActivityAt":9000000000000,"lastSaid":"","closed":true},{"id":"%s","title":"%s","lastActivityAt":%s,"lastSaid":"最後の発話","closed":false}]}}' "$CX" "$CO" "$1" "$2" "$3"
 }
-chats "$CA" "会話 A" 5000 > "$TMP/chats-$FRONT"
+chats "$CA" "会話 A" "$(($(date +%s) * 1000))" > "$TMP/chats-$FRONT"
 echo fail > "$TMP/chats-$BACK"
 TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_MAIN_BOTS="Front,$(echo "$BACK" | tr a-f A-F),Side,Ghost" RMV_ORCA_BOTS_DIR="$TMP/bots" RMV_NOTICE_TTL_MS=200 \
   RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false \
@@ -93,7 +93,7 @@ def sends():
     return sent.read_text().splitlines() if sent.exists() else []
 def chats(cid, title, at):
     other = [{"id": "cc000000-0000-4000-8000-00000000000c", "title": "古い会話", "lastActivityAt": 1000, "closed": False},
-             {"id": "cd000000-0000-4000-8000-00000000000d", "title": "閉じた会話", "lastActivityAt": 9000, "closed": True}]
+             {"id": "cd000000-0000-4000-8000-00000000000d", "title": "閉じた会話", "lastActivityAt": 9_000_000_000_000, "closed": True}]
     return json.dumps({"ok": True, "result": {"chats": other + [{"id": cid, "title": title, "lastActivityAt": at, "lastSaid": "", "closed": False}]}})
 fchats = tmp / f"chats-{front}"
 
@@ -117,7 +117,7 @@ assert st == 200, (st, body)
 assert sends()[-1].startswith(f"orchestration send --to bot:{front} --chat {ca} --type handoff"), sends()
 print("ok   送ると --to bot:<id> --chat <閉じていない一番新しい会話>", flush=True)
 
-fchats.write_text(chats(cb, "会話 B", 6000))
+fchats.write_text(chats(cb, "会話 B", int(time.time() * 1000)))
 n = len(sends())
 st, body = send(f["name"])
 assert st == 409 and "変わった" in body and len(sends()) == n, (st, body)

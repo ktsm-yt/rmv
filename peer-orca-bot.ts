@@ -201,13 +201,16 @@ export function blockedBotChats(): Promise<Set<string> | null> {
   return chats.finally(() => { entry.at = Date.now(); });
 }
 
+// 窓口役の Bot (MAIN_BOTS に名前か id がある)
+const isMainBot = (b: { id?: unknown; name?: unknown }) => MAIN_BOTS.has(String(b.id ?? "").toLowerCase()) || MAIN_BOTS.has(String(b.name ?? "").toLowerCase());
 export function isBotUuid(value: unknown): value is string {
   return typeof value === "string" && value.length === 36 && EXT_SID.test(value.toLowerCase());
 }
 
 const BOT_SIGNOFF = "(rmv から送っています。返事は手紙 (orchestration reply) でなく、この会話の最後の発話に書いてください。rmv はそれを読みます)";
 // redirect: Look around の返事の行を Home の会話へ回した時 (lookAroundSend)。案内の 1 行を元の文の後に入れ、記録と返りに印を付ける
-export async function botSend(name: string, target: { id?: unknown; chat?: unknown }, text: string, images: unknown[], opt: { homeChat?: boolean; redirect?: { from: string; note: string } } = {}): Promise<Response> {
+// newChat: 窓口役の冷えた会話の代わりに新しい会話を開いて送る (coldSend)。chat は元の会話で、記録にだけ残す。返りに印は付けない (画面は今までどおり)。送れたら sent に Orca の返り (--json) を渡す
+export async function botSend(name: string, target: { id?: unknown; chat?: unknown }, text: string, images: unknown[], opt: { homeChat?: boolean; newChat?: boolean; sent?: (out: string) => void; redirect?: { from: string; note: string } } = {}): Promise<Response> {
   const { id, chat } = target;
   // homeChat: 窓口役の仮の行で開いた会話が 0 件の時だけ。--chat を付けずに送り、Orca がその Bot の Home Chat に届ける。記録の行の chat: null は今どおり送らない
   if (!isBotUuid(id) || !(opt.homeChat || isBotUuid(chat))) return new Response("Bot の記録の宛先 ID が UUID ではありません", { status: 409 });
@@ -220,13 +223,13 @@ export async function botSend(name: string, target: { id?: unknown; chat?: unkno
   // 本文が題名に収まる短い文 (クイックボタンの A など) は stdin に結びの 1 行だけ。それ以外は全文 + 画像のパス + 結びの 1 行
   const body = [...(fullBody && text.trim() ? [text] : []), ...(redirect ? [redirect.note] : []), ...images, BOT_SIGNOFF].join("\n");
   // --from rmv: launchd の rmv には送り主の端末が無く、無いと no_active_sender_terminal で断られる (Orca 1.4.269 実測)
-  const args = [ORCA, "orchestration", "send", "--to", `bot:${id}`, ...(opt.homeChat ? [] : ["--chat", chat as string]), "--type", "handoff", "--from", "rmv", `--subject=${subject}`, "--body-file", "-"];
+  const args = [ORCA, "orchestration", "send", "--to", `bot:${id}`, ...(opt.homeChat ? [] : ["--chat", opt.newChat ? "new" : chat as string]), "--type", "handoff", "--from", "rmv", ...(opt.newChat ? ["--json"] : []), `--subject=${subject}`, "--body-file", "-"];
   // ORCA_* があると Orca は --from を捨て、その会話を送り主にする (答えの手紙がそこへ行く)。試験で Bot の会話から起こした rmv でも同じ送り方にする
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("ORCA_")));
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const p = Bun.spawn(args, { env, stdin: Buffer.from(body), stdout: "pipe", stderr: "pipe" });
-    const log = appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, bot: id, chat, ...(redirect ? { home: true, from: redirect.from } : {}) }) + "\n").catch(() => {});
+    const log = appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, bot: id, chat, ...(opt.newChat ? { newChat: true } : redirect ? { home: true, from: redirect.from } : {}) }) + "\n").catch(() => {});
     const result = await Promise.race([
       Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]),
       new Promise<null>((resolve) => { timer = setTimeout(() => { p.kill(); resolve(null); }, CODEX_QUEUE_TIMEOUT); }),
@@ -235,7 +238,8 @@ export async function botSend(name: string, target: { id?: unknown; chat?: unkno
     if (!result || p.signalCode) return new Response("Bot に届いたか不明です。Orca のその Bot の会話を確認してから送り直してください", { status: 504 });
     const [out, err, code] = result;
     if (code !== 0) return new Response(`orca orchestration send exit ${code}: ${(err.trim() || out.trim()).slice(0, 500)}`, { status: 502 });
-    return Response.json({ ok: true, via: "orca-bot", ...(redirect ? { home: true } : {}) }, { headers: { "cache-control": "no-store" } });
+    opt.sent?.(out);
+    return Response.json({ ok: true, via: "orca-bot", ...(redirect && !opt.newChat ? { home: true } : {}) }, { headers: { "cache-control": "no-store" } });
   } catch (e) {
     return new Response(`orca spawn failed: ${e}`, { status: 502 });
   } finally {
@@ -275,20 +279,17 @@ async function botChats(id: string): Promise<any[]> {
   if (data?.ok !== true || !Array.isArray(data.result?.chats)) throw new Error(`orca bot chats exit ${code}`);
   return data.result.chats;
 }
-async function readBotChat(id: string): Promise<BotChat | null> {
+async function readBotChat(id: string, chats?: any[]): Promise<BotChat | null> {
   let best: BotChat | null = null;
-  for (const c of await botChats(id)) { // 返す順に頼らず lastActivityAt の一番大きい物 (同じ値なら先の物)
+  for (const c of chats ?? await botChats(id)) { // 返す順に頼らず lastActivityAt の一番大きい物 (同じ値なら先の物)
     if (c?.closed || !isBotUuid(c?.id) || !isTime(c.lastActivityAt)) continue;
     if (!best || c.lastActivityAt > best.at) best = { id: c.id, title: String(c.title ?? ""), at: c.lastActivityAt, lastSaid: String(c.lastSaid ?? "") };
   }
   chatCache.set(id, { at: Date.now(), chat: best });
   return best;
 }
-// fresh: 送る時はその場で読んで待つ。一覧は持っている値で答え、15 秒より古ければ裏で取り直す
-export function latestBotChat(id: string, fresh: true): Promise<BotChat | null>;
-export function latestBotChat(id: string, fresh: false): { chat: BotChat | null } | undefined;
-export function latestBotChat(id: string, fresh: boolean) {
-  if (fresh) return readBotChat(id);
+// 一覧は持っている値で答え、15 秒より古ければ裏で取り直す (送る時は mainBotSlotSend がその場で読む)
+export function latestBotChat(id: string): { chat: BotChat | null } | undefined {
   const hit = chatCache.get(id);
   if (!chatBusy.has(id) && (!hit || Date.now() - hit.at >= NOTICE_TTL)) {
     chatBusy.add(id);
@@ -303,7 +304,7 @@ export function latestBotChat(id: string, fresh: boolean) {
 const slotKey = (hit: { chat: BotChat | null } | undefined) => !hit ? "unknown" : hit.chat ? hit.chat.id : "home";
 export function mainBotSlots(items: { botId?: string | null }[]) {
   return mainBotList().filter((b) => !items.some((e) => e.botId === b.id)).map((b) => {
-    const hit = latestBotChat(b.id, false);
+    const hit = latestBotChat(b.id);
     return { name: `mainbot-${b.id}.${slotKey(hit)}.md`, session: `mainbot-${b.id}`, bot: b.name, repo: b.name, head: "", ts: hit?.chat ? new Date(hit.chat.at).toISOString() : null,
       live: false, terminal: true, agent: null, perm: null, asking: null, mainbotSlot: true };
   });
@@ -318,7 +319,7 @@ export const isMainBotSlot = (name: string) => name.startsWith("mainbot-");
 export function mainBotSlotBody(name: string): string | null {
   const s = slotOf(name);
   if (!s) return null;
-  const hit = latestBotChat(s.bot.id, false);
+  const hit = latestBotChat(s.bot.id);
   const head = `(${s.bot.name} の返事の記録がありません。`;
   if (!hit) return head + "Orca から会話を読めていません。送る時にもう一度読みます)";
   if (!hit.chat) return head + `送ると ${s.bot.name} の Home Chat に届きます)`;
@@ -328,14 +329,48 @@ export function mainBotSlotBody(name: string): string | null {
 export async function mainBotSlotSend(name: string, text: string, images: unknown[], signal: AbortSignal): Promise<Response> {
   const s = slotOf(name);
   if (!s) return new Response("not found", { status: 404 });
-  let chat: BotChat | null;
-  try { chat = await latestBotChat(s.bot.id, true); } catch {
+  let chats: any[], chat: BotChat | null;
+  try { chat = await readBotChat(s.bot.id, chats = await botChats(s.bot.id)); } catch {
     return new Response(`Orca から ${s.bot.name} の会話を読めないので送っていません`, { status: 502 });
   }
   const now = chat ? chat.id : "home";
-  if (s.key !== "unknown" && s.key !== now) return new Response(`${s.bot.name} の一番新しい会話が変わったので送っていません。もう一度送ってください`, { status: 409 });
+  // 見せた会話が冷えて rmv が新しい会話へ移した後は、画面がまだ前の会話を指していても、移した先が一番新しい間は送る (送り直しを頼まない)
+  if (s.key !== "unknown" && s.key !== now && movedTo.get(s.key) !== now) return new Response(`${s.bot.name} の一番新しい会話が変わったので送っていません。もう一度送ってください`, { status: 409 });
   if (signal.aborted) return new Response("送信は中断されました", { status: 499 });
-  return botSend(name, { id: s.bot.id, chat: chat?.id ?? null }, text, images, { homeChat: chat === null });
+  if (!chat) return botSend(name, { id: s.bot.id, chat: null }, text, images, { homeChat: true });
+  return coldSend(name, s.bot.id, chat.id, chats, text, images); // 元の返事が無いので案内の 1 行は付けない
+}
+
+// 窓口役の Bot の会話は、最後の動きから 1 時間を超えるとキャッシュが切れ、続けて送ると履歴を全部書き直す (item 546。実測で 1 回 16〜19 万トークン)。その時は新しい会話を開いて送る。
+// lastActivityAt は返事を書き終えた時刻で、キャッシュが数え始める最後の呼び出しより少し後なので、安全な側 (新しい会話を開く側) に 5 分寄せる
+const COLD_MS = 55 * 60_000;
+// ponytail: 冷えた元の会話 → rmv が開いた会話。起動中だけ覚える (同じ行からもう 1 通送った時に 2 本目を開かない・仮の行で 409 を出さない)。起動し直した後は 1 本余分に開くことがある
+const movedTo = new Map<string, string>();
+// chat (窓口役の Bot の会話) へ送る。前に移した元なら移した先へ読み替え、それが一覧にあって冷えていれば新しい会話を開いて送る (note = 案内の 1 行)。
+// 一覧に無い会話は今までどおりそこへ送る。新しい会話を開けなかった (Orca が終了コード 0 以外を返した・起動できない) 時は、案内なしで元の会話へ送る。時間切れ (504 = 届いたか不明) は送り直さない
+async function coldSend(name: string, id: string, chat: string, chats: any[], text: string, images: unknown[], note?: string): Promise<Response> {
+  const listed = (c: string) => chats.find((x) => !x?.closed && typeof x?.id === "string" && x.id.toLowerCase() === c.toLowerCase());
+  const moved = movedTo.get(chat);
+  const to = moved && listed(moved) ? moved : chat;
+  const c = listed(to);
+  if (!c || !isTime(c.lastActivityAt) || Date.now() - c.lastActivityAt <= COLD_MS) return botSend(name, { id, chat: to }, text, images);
+  let msg = "";
+  const r = await botSend(name, { id, chat: to }, text, images, { newChat: true, sent: (out) => { try { msg = String(JSON.parse(out)?.result?.messageId ?? ""); } catch { /* id が読めなければ覚えない */ } }, ...(note ? { redirect: { from: to, note } } : {}) });
+  if (r.status === 502) return botSend(name, { id, chat: to }, text, images);
+  const opened = r.ok && msg ? await openedChat(msg) : null;
+  if (opened) movedTo.set(chat, opened), movedTo.set(to, opened);
+  return r;
+}
+// 送った連絡 (messageId) の宛先の会話 = 開いた会話。send の返りには会話の id が無いので、inbox の宛先 (orca_session_id:<会話 id>) から引く。読めなければ null
+async function openedChat(msg: string): Promise<string | null> {
+  try {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("ORCA_")));
+    const p = Bun.spawn([ORCA, "orchestration", "inbox", "--limit", "50", "--full", "--json"], { cwd: "/", env, stdout: "pipe", stderr: "ignore", timeout: 5000 });
+    const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
+    const m = code === 0 ? JSON.parse(out)?.result?.messages?.find((m: any) => m?.id === msg) : null;
+    const chat = String(m?.to_handle ?? "").match(/^orca_session_id:(.+)$/)?.[1];
+    return isBotUuid(chat) ? chat : null;
+  } catch { return null; }
 }
 
 // 返事の行から送る (server.ts の POST /send)。Orca の Look around の回は読むだけで、そこへ送った依頼は配られない (item 295)。
@@ -357,6 +392,12 @@ export async function botRowSend(name: string, meta: { orca_bot: { id?: unknown;
   const bot = meta.orca_bot;
   const home = await lookAroundHome(bot, meta.session_title);
   if (signal.aborted) return new Response("送信は中断されました", { status: 499 });
+  if (!home && isMainBot(bot) && isBotUuid(bot.id) && isBotUuid(bot.chat)) { // 窓口役の返事の行: 行の会話が冷えていれば新しい会話へ。一覧が読めなければ今までどおり行の会話へ
+    let chats: any[] | null = null;
+    try { chats = await botChats(bot.id); } catch (e) { console.error("orca bot chats:", String(e).replace(/\s+/g, " ")); }
+    if (signal.aborted) return new Response("送信は中断されました", { status: 499 });
+    if (chats) return coldSend(name, bot.id, bot.chat, chats, text, images, `(この文は ${String(bot.name ?? "Bot")} の会話『${meta.session_title}』の返事への返事です。その会話は最後の動きから時間が空いたので、新しい会話に送りました。元の返事: ${HIST}/${name})`);
+  }
   if (!home) return botSend(name, bot, text, images);
   const note = `(この文は ${String(bot.name ?? "Bot")} の会話『${meta.session_title}』の返事への返事です。その会話は読むだけなので Home に送りました。元の返事: ${HIST}/${name})`;
   return botSend(name, { id: bot.id, chat: home }, text, images, { redirect: { from: bot.chat as string, note } });
@@ -428,7 +469,7 @@ export const orcaBot = {
       return mainBotSlotSend(name, text, images, req.signal);
     }
     const id = String(meta.orca_bot.id ?? "").toLowerCase();
-    const isMain = isBotUuid(id) && (MAIN_BOTS.has(id) || MAIN_BOTS.has(String(meta.orca_bot.name ?? "").toLowerCase()));
+    const isMain = isBotUuid(id) && isMainBot(meta.orca_bot);
     const last = isMain ? await latestBotReply(id) : null; // 電球アイコンを消す印は、送信を受けた時点の一番新しい返事まで
     const r = await (async () => {
       if (!(await Bun.file(`${HIST}/${name}`).exists())) return new Response("not found", { status: 404 });
