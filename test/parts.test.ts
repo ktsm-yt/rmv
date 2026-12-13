@@ -16,9 +16,9 @@ const CHILD = !!process.env.RMV_PARTS_CHILD;
 test.if(!CHILD)("部品の試験を子の bun test で流す", () => {
   const r = Bun.spawnSync([process.execPath, "test", import.meta.path], { stdout: "pipe", stderr: "pipe",
     env: { ...process.env, RMV_PARTS_CHILD: "1", RMV_STATE_DIR: STATE, RMV_ORCA_BIN: fail, RMV_HERDR_BIN: fail, RMV_PS_BIN: fail, RMV_CODEX_BIN: fail } });
-  expect([r.exitCode, r.stderr.toString().match(/^ \d+ pass$/m)?.[0]], r.stderr.toString()).toEqual([0, " 5 pass"]);
+  expect([r.exitCode, r.stderr.toString().match(/^ \d+ pass$/m)?.[0]], r.stderr.toString()).toEqual([0, " 8 pass"]);
 }, 30_000);
-const { PEER_PARTS, peerOfBy, peerOfRow } = CHILD ? await import("../parts.ts") : ({} as typeof import("../parts.ts")),
+const { PEER_PARTS, peerOfBy, peerOfName, peerOfRow, peerRows, senderOfName } = CHILD ? await import("../parts.ts") : ({} as typeof import("../parts.ts")),
   { hereOf } = CHILD ? await import("../here.ts") : ({} as typeof import("../here.ts"));
 
 test.if(CHILD)("相手の by が重ならず、どの部品も owns と can を持つ。Claude は最後", () => {
@@ -63,4 +63,38 @@ test.if(CHILD)("返事の行の印 (here.ts hereOf の extra) は、どの相手
   expect(extra({ by: "peer", id: "c1", session: null, who: { id: "hermes", name: "hermes" } })).toEqual({ gen: true, codex: false, bot: "hermes", botChat: null, botId: null });
   expect(extra({ by: "orca-bot", id: "c1", session: "s1", who: { id: "ABC-1", name: "Desk" } })).toEqual({ gen: false, codex: false, bot: "Desk", botChat: "c1", botId: "abc-1" });
   expect(extra({ by: "orca-bot", id: "", session: "s1", who: { id: "", name: "Desk" } })).toEqual({ gen: false, codex: false, bot: "Desk", botChat: null, botId: null });
+});
+
+test.if(CHILD)("記録の無い行の口: 本文・送る・返事の口・状態・行を持つ相手", () => {
+  const has = (k: keyof (typeof PEER_PARTS)[number]) => PEER_PARTS.filter((p) => p[k]).map((p) => p.by);
+  expect([has("ownsName"), has("sendsName"), has("body")]).toEqual([["codex", "orca-bot"], ["codex", "orca-bot"], ["codex", "orca-bot"]]);
+  expect([has("route"), has("state"), has("rows"), has("waiting")]).toEqual([["peer", "orca-bot"], ["orca-bot"], ["codex", "orca-bot"], ["claude"]]);
+});
+
+test.if(CHILD)("名前で引く相手は 1 つまで。知らせの名前は本文だけで、送る先にしない (今どおり 404)", () => {
+  const slot = "mainbot-0d6c3b0e-0000-4000-8000-000000000000.home.md", pane = "codex-pane-w1-p2-term_ab.md";
+  for (const n of [slot, pane, "botitem-u1.k1.md", "a.md", "asking-x.md", "codex-pane-bad.md"]) expect(PEER_PARTS.filter((p) => p.ownsName?.(n)).length).toBeLessThanOrEqual(1);
+  expect([peerOfName(pane)?.by, peerOfName(slot)?.by, peerOfName("a.md")?.by]).toEqual(["codex", "orca-bot", undefined]);
+  expect([senderOfName(pane)?.by, senderOfName(slot)?.by, senderOfName("botitem-u1.k1.md")?.by, senderOfName("a.md")?.by]).toEqual(["codex", "orca-bot", undefined, undefined]);
+});
+
+test.if(CHILD)("/history の行の並び: 返事の行の後に Codex の pane → Bot の行 (許可待ち・窓口役の仮の行・知らせ)。rows は記録の読み込みを待たずに始まる", async () => {
+  const saved = PEER_PARTS.map((p) => p.rows);
+  const started: string[] = [];
+  let open!: (v: any) => void;
+  const input = new Promise<any>((r) => (open = r));
+  try {
+    for (const p of PEER_PARTS) p.rows = undefined;
+    const by = (b: string) => PEER_PARTS.find((p) => p.by === b)!;
+    by("codex").rows = async () => (started.push("codex"), [{ name: "codex-pane", repo: "" }]);
+    by("orca-bot").rows = async (h) => { started.push("orca-bot"); await h; return [{ name: "botperm", repo: "" }, { name: "mainbot", repo: "" }, { name: "botitem", repo: "" }]; };
+    by("claude").rows = async () => [{ name: "claude-extra", repo: "" }]; // 一覧の最後の相手の行は最後
+    const got = peerRows(input.then(() => "記録"), input, { notices: true });
+    expect(started).toEqual(["codex", "orca-bot"]); // 記録 (input) がまだでも、全部の相手の rows を呼んである
+    open({ items: [], at: new Map(), botPerms: new Map() });
+    const [h, rows] = await got;
+    expect([h, rows.map((r) => r.name)]).toEqual(["記録", ["codex-pane", "botperm", "mainbot", "botitem", "claude-extra"]]);
+    // 記録の読み込みが落ちたら一覧も落ちる (rows の reject を拾い残さない)
+    await expect(peerRows(Promise.reject(new Error("x")), Promise.reject(new Error("x")), { notices: false })).rejects.toThrow("x");
+  } finally { PEER_PARTS.forEach((p, i) => (p.rows = saved[i])); }
 });

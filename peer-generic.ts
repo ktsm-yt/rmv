@@ -130,4 +130,9 @@ export const generic = {
     opt.extendCodexTimeout?.();
     return peerSend(name, meta!.peer, text);
   },
+  // 返事を受ける口 POST /peer/<名前>/reply。Origin でなく合言葉で守る (中継越しも受ける)
+  async route(req: Request, path: string) {
+    const m = req.method === "POST" ? path.match(/^\/peer\/([^/]+)\/reply$/) : null;
+    return m ? peerReply(req, m[1]) : null;
+  },
 } satisfies Peer;
