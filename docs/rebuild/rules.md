@@ -231,7 +231,7 @@ hook の記録は 6 つの層のどれにも入りきらないので、ここに
 | R-190 | Stop の background_tasks に running がある時だけ `state/bg/<key>.json` に running の物を置き、全部終わると消す | hooks/stop-to-fragment.py `bg_state` | その他 | bg-wait.test.sh | なし |
 | R-191 | 返事の記録に会話の題名 (手で付けた題名が先、空にしたら自動の題名、改行は空白、絵文字の片割れは落とす) を残す。subagent と Codex の記録には付けない | hooks/stop-to-fragment.py `session_title` | その他 | topic-band.test.sh | なし |
 | R-192 | Bot の返事は Bot の条件を満たす時だけ `-bot.md` で記録し (cd 後も宛先を残す)、返事が `NO_REPLY` なら記録せず依頼文を消す。Bot の依頼の記録にも返事と同じ Bot の印を書く | hooks/stop-to-fragment.py `orca_bot` / hooks/stop-to-fragment.py `main` (`NO_REPLY`) | その他 | orca-bot.test.sh | なし |
-| R-193 | Codex の hook は対話の返事だけを、端末なし・`agent_kind: codex`・session_id = 会話 UUID で記録し、Claude の latest は変えない。同時刻・同じ UUID の先頭でも失わない | hooks/codex-stop.py `interactive` / hooks/codex-stop.py `main` | その他 | codex-queue.test.sh | なし |
+| R-193 | Codex の hook は対話の返事だけを (Orca の Bot が companion で呼んだ会話は除く)、端末なし・`agent_kind: codex`・session_id = 会話 UUID で記録し、Claude の latest は変えない。同時刻・同じ UUID の先頭でも失わない | hooks/codex-stop.py `interactive` / hooks/codex-stop.py `main` | その他 | codex-queue.test.sh | なし |
 
 ### 6-2. server の動かし方・ほかの口
 
