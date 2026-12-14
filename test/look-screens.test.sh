@@ -91,8 +91,8 @@ ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の C
     '#cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]))': ("クイックボタンの任意の文 (test/look.test.sh)", '#cact .q'),
 }
 css = re.sub(r"/\*.*?\*/", "", Path(root, "ui/look-new.css").read_text(), flags=re.S)
-sels = [s.strip() for blk in re.findall(r"([^{}]+)\{", css) for s in re.split(r",(?![^()]*\))", blk)]
-query = {s: re.sub(r":(?:hover|focus-visible|focus-within|focus|active|disabled)\b", ":where(*)", re.sub(r"::?(before|after|placeholder)\b", "", s)) for s in sels}
+sels = [s.strip() for blk in re.findall(r"([^{}]+)\{", css) for s in re.split(r",(?![^()]*\))", blk) if not blk.strip().startswith("@media")]
+query = {s: re.sub(r":(?:hover|focus-visible|focus-within|focus|active|disabled)\b", ":where(*)", re.sub(r"::?(before|after|placeholder|backdrop)\b", "", s)) for s in sels}
 files = sorted(glob.glob(f"{tmp}/new/*/[A-F].html"))
 hit = {s: 0 for s in sels}
 with sync_playwright() as p:

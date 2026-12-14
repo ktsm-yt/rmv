@@ -225,7 +225,7 @@ html[data-look="new"]:not(.mob) #cattach {
   padding: 0; font-size: 0; line-height: 0; border: 0; background: none; color: var(--text-secondary); --mark: var(--ic-clip);
 }
 html[data-look="new"]:not(.mob) #csend {
-  display: grid; place-items: center; order: 1; margin-left: auto; width: 40px; height: 36px;
+  display: grid; place-items: center; order: 1; width: 40px; height: 36px;
   padding: 0; font-size: 0; line-height: 0; border: 0; border-radius: var(--radius-card);
   background: linear-gradient(165deg, var(--send-start), var(--send-end) 94%);
   box-shadow: inset 0 1px #ffffff45, 0 1px 4px #0003; color: var(--text-inverse); --mark: var(--ic-send);
@@ -240,3 +240,65 @@ html[data-look="new"]:not(.mob):not(.wide) #ctext {
   min-height: 60px; padding: 2px 10px 1px;
 }
 html[data-look="new"]:not(.mob):not(.wide) #cbar { padding-bottom: 4px; }
+
+
+/* クイックボタンの設定 (ステップ 3b) */
+html[data-look="new"]:not(.mob) #key-open {
+  display: grid; place-items: center; flex: none; width: 30px; height: 32px; margin-left: auto;
+  border: 0; border-radius: var(--radius-button); background: transparent; color: var(--text-secondary); cursor: pointer;
+}
+html[data-look="new"]:not(.mob) #key-open:hover { background: var(--surface-hover); color: var(--text); }
+html[data-look="new"]:not(.mob) #key-settings {
+  width: 838px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); padding: 0;
+  background: var(--surface); color: var(--text-secondary); border: 1px solid var(--line-raised);
+  border-radius: 16px; box-shadow: 0 18px 72px #0008; font-size: 13px; line-height: 1.5;
+}
+html[data-look="new"]:not(.mob) #key-settings::backdrop { background: #04060bd1; }
+html[data-look="new"]:not(.mob) #key-settings header { display: flex; gap: 10px; align-items: center; padding: 14px 20px; color: var(--text); font-size: 16px; font-weight: 600; }
+html[data-look="new"]:not(.mob) #key-settings .key-body { display: grid; grid-template-columns: minmax(0, 1fr) 410px; max-height: calc(100dvh / var(--z, 1) - 145px); overflow: auto; border-block: 1px solid var(--line-raised); }
+html[data-look="new"]:not(.mob) #key-settings section { padding: 18px; background: var(--surface-raised); }
+html[data-look="new"]:not(.mob) #key-settings button, html[data-look="new"]:not(.mob) #key-settings select, html[data-look="new"]:not(.mob) #key-settings input {
+  min-width: 0; font: inherit; color: inherit; border: 1px solid var(--line-raised); border-radius: var(--radius-button);
+  background: var(--surface-recessed); padding: 6px 9px; cursor: pointer;
+}
+html[data-look="new"]:not(.mob) #key-settings button:hover { background: var(--surface-hover); }
+html[data-look="new"]:not(.mob) #key-settings button[aria-pressed="true"] { border-color: var(--focus); background: var(--surface-selected); color: var(--text-selected); }
+html[data-look="new"]:not(.mob) #key-settings kbd { flex: none; border: 1px solid var(--line-raised); background: var(--surface); padding: 2px 7px; border-radius: 5px; }
+html[data-look="new"]:not(.mob) #key-settings [data-slot] { display: flex; align-items: center; gap: 14px; width: 100%; height: 45px; margin-top: 4px; border-color: transparent; background: transparent; }
+html[data-look="new"]:not(.mob) #key-settings [data-slot] b { display: grid; place-items: center; flex: none; width: 42px; overflow: hidden; white-space: nowrap; }
+html[data-look="new"]:not(.mob) #key-settings [data-slot] span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-look="new"]:not(.mob) #key-settings article { min-width: 0; padding: 18px; color: var(--muted); font-size: 12px; }
+html[data-look="new"]:not(.mob) #key-settings .key-line { display: flex; align-items: center; gap: 7px; }
+html[data-look="new"]:not(.mob) #key-settings strong { margin-right: auto; color: var(--text); font-size: 14px; }
+html[data-look="new"]:not(.mob) #key-settings .key-preview { display: flex; gap: 3px; margin: 9px 0; }
+html[data-look="new"]:not(.mob) #key-settings [data-preview] { position: relative; flex: 1; height: 32px; padding: 0 1px 0 5px; }
+html[data-look="new"]:not(.mob) #key-settings [data-preview] b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-look="new"]:not(.mob) #key-settings [data-preview] sup { position: absolute; top: 0; left: 2px; font-size: 8px; }
+html[data-look="new"]:not(.mob) #key-settings .key-draft { padding: 10px 12px; background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-input); }
+html[data-look="new"]:not(.mob) #key-settings .key-draft div { margin-top: 14px; color: var(--text-secondary); }
+html[data-look="new"]:not(.mob) #key-settings .key-draft b { display: grid; margin-left: auto; padding: 7px 10px; border-radius: var(--radius-row); color: white; background: var(--send-end); }
+html[data-look="new"]:not(.mob) #key-settings fieldset { min-width: 0; border: 0; border-top: 1px solid var(--line-raised); margin: 16px 0 8px; padding: 0; color: var(--text-secondary); }
+html[data-look="new"]:not(.mob) #key-settings fieldset .key-line { margin-top: 10px; }
+html[data-look="new"]:not(.mob) #key-settings label:has(input) { min-width: 0; flex: 1; }
+html[data-look="new"]:not(.mob) #key-settings label:has([name="text"]) { flex: 3; }
+html[data-look="new"]:not(.mob) #key-settings input { cursor: text; width: 100%; margin-top: 4px; padding: 9px; color: var(--text); font-size: 14px; }
+html[data-look="new"]:not(.mob) #key-settings [data-tint] { flex: 1; padding: 2px 0; font-size: 18px; }
+html[data-look="new"]:not(.mob) #key-settings [data-tint=""], html[data-look="new"]:not(.mob) #key-settings [data-icon=""] { flex: none; padding: 4px 8px; font-size: 12px; }
+html[data-look="new"]:not(.mob) #key-settings .key-groups { display: flex; margin: 6px 0; }
+html[data-look="new"]:not(.mob) #key-settings [data-group] { background: none; border-color: transparent; }
+html[data-look="new"]:not(.mob) #key-settings .key-icons { display: grid; gap: 5px; grid-template-columns: repeat(8, 1fr); }
+html[data-look="new"]:not(.mob) #key-settings .key-icons button { display: grid; place-items: center; height: 34px; padding: 0; font-size: 14px; }
+html[data-look="new"]:not(.mob) #key-settings .key-clear { margin-top: 12px; color: var(--danger); }
+html[data-look="new"]:not(.mob) #key-settings footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+html[data-look="new"]:not(.mob) #key-settings footer span { margin-right: auto; color: var(--danger); }
+html[data-look="new"]:not(.mob) #key-settings footer button { flex: none; padding: 7px 16px; }
+html[data-look="new"]:not(.mob) #key-settings .key-save { background: #c73537; color: white; font-weight: 600; }
+html[data-look="new"]:not(.mob) #key-settings .key-save:hover { background: var(--send-end); }
+html[data-look="new"]:not(.mob) #key-settings .key-save:disabled { opacity: .45; cursor: default; }
+@media (max-width: 720px) {
+  html[data-look="new"]:not(.mob) #key-settings .key-body { display: block; }
+  html[data-look="new"]:not(.mob) #key-settings section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; }
+  html[data-look="new"]:not(.mob) #key-settings section div { display: none; }
+  html[data-look="new"]:not(.mob) #key-settings [data-slot] { gap: 4px; padding: 3px; height: 32px; font-size: 12px; }
+  html[data-look="new"]:not(.mob) #key-settings article { padding: 12px; }
+}
