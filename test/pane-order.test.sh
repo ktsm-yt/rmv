@@ -212,12 +212,28 @@ with sync_playwright() as p:
     herdr(lambda st: (swap(st), st.update(failLayout=["w2:t1"])))
     check("server: 一部だけ読めない回は前の位置を丸ごと使う", pos_of(hist("pane")), got)
     check("server: 読めない回は log に 1 行", "herdr の pane の位置を読めない" in (tmp / "server.log").read_text(), True)
+    nlog = lambda: (tmp / "server.log").read_text().count("herdr pane layout --pane w2:p1 が読めない")
+    n1 = nlog(); hist("pane"); hist("pane")
+    check("server: 同じ失敗が続く間は log を出さない", nlog(), n1)
     herdr(lambda st: (st.update(failLayout=[]), st["layouts"]["w3:tV"].update(zoomed=True)))
     swapped = pos_of(hist("pane"))
     check("server: 全部読めた回は zoom 中でも新しい配置を使う (1 と 2 が入れ替わる)", (swapped[H("w3:p24")], swapped[H("w3:p1V")]), (0, 1))
     herdr(lambda st: st["layouts"]["w3:tV"].update(zoomed=False))
     herdr(swap)
     check("server: 配置を戻すと位置も戻る", pos_of(hist("pane")), got)
+    herdr(lambda st: st.update(failLayout=["w2:t1"])); hist("pane"); herdr(lambda st: st.update(failLayout=[])); hist("pane")
+    check("server: 読めた後にまた読めなくなると log をまた出す", nlog(), n1 + 1)
+    # 例 2: 左右で上下の仕切りがずれても、上の行を左から右、次に下の行 (行の先頭の pane の高さの半分までを同じ行にまとめる)。
+    # 左の半分 (p1V・p24 の下に p1X・p25) の仕切りだけ動かす: 下の行だけ y31 / 10 行下げる / 14 行下げる (本物の herdr でも左下 y22・右下 y20 になった)
+    for name, top_h in (("左下の行だけ y31", 31), ("左の仕切りを 10 行下げる", 40), ("左の仕切りを 14 行下げる", 44)):
+        def move(st, h=top_h):
+            for q in st["layouts"]["w3:tV"]["panes"]:
+                if q["rect"]["x"] < 79: q["rect"].update(height=h) if q["rect"]["y"] == 0 else q["rect"].update(y=h, height=60 - h)
+        def back(st):
+            for q in st["layouts"]["w3:tV"]["panes"]:
+                if q["rect"]["x"] < 79: q["rect"].update(height=30) if q["rect"]["y"] == 0 else q["rect"].update(y=30, height=30)
+        herdr(move); at = pos_of(hist("pane")); herdr(back)
+        check(f"例 2: 仕切りがずれても上の行 → 下の行 ({name})", sorted(at, key=at.get), BY_PANE)
 
     # ---- 例 5: 切り替えを入れていない端末は新しい順 (Bot → 動いている行を新しい順)
     NEWEST = [USHER, H("w3:p1X"), O1, H("w2:p1"), H("w3:p26"), H("w2:p2"), H("w3:p1W"), H("w3:p1Y"), H("w3:p1V"), O2, H("w3:p24"), H("w3:p27"), CODEX, RMV1]
