@@ -670,8 +670,14 @@ function renderKeys(m) {
   const to = chatTo();
   document.getElementById("copt").replaceChildren(...["6", "7", "8", "9", "0"].filter(ok).map((k) => { const b = Object.assign(document.createElement("button"), { className: "q", disabled: csend.disabled || !quickOn(to, all[k], true) }); label(b, k, all[k]); return b; }));
 }
+const fixedKeys = newPcComposer && Object.fromEntries([...document.querySelectorAll("#cact > .q")].map(b => [b.dataset.k, b.dataset.t]));
 renderKeys({});
-fetch("/keys").then((r) => r.json()).then(renderKeys).catch(() => {});
+fetch("/keys").then(async r => {
+  if (!r.ok) return;
+  const keys = await r.json();
+  renderKeys(keys);
+  if (newPcComposer) (await import("./key-settings.mjs")).setupKeys(keys, fixedKeys, r.headers.get("X-Rmv-Keys") === "config");
+}).catch(() => {});
 // "/" 補完: 入力が ^/(\S*)$ の間だけ候補 (server /skills) を出す。取得は送り先 (cwd) が変わった時か 60 秒経過で 1 回。
 const sug = document.getElementById("sug");
 let skillList = [], skillCwd = null, skillAt = 0, sugItems = [], sugI = 0;

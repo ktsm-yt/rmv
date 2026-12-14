@@ -453,6 +453,47 @@ async function dbg(req: Request): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
+// POST /keys: 10 枠をまとめて差し替える。models など画面で編集しない項目はディスクの値を残す。
+const keysFile = `${STATE}/keys.json`;
+async function saveKeys(req: Request) {
+  if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
+  if (CONFIG.keys) return new Response("config.json has keys", { status: 409 });
+  const slots = await req.json().catch(() => null);
+  const { icons, colors } = await import("./ui/key-options.mjs");
+  const line = (v: unknown) => typeof v === "string" && !/[\x00-\x1f\x7f\u0085\u2028\u2029]/.test(v);
+  const digits = [..."1234567890"];
+  if (!slots || typeof slots !== "object" || Array.isArray(slots) || Object.keys(slots).length !== 10 ||
+      !digits.every(k => {
+        const a = slots[k];
+        return a && typeof a === "object" && !Array.isArray(a) && Object.keys(a).length === 4 &&
+          line(a.text) && a.text.length <= 100000 && (a.text.trim() || (!a.text && "67890".includes(k))) &&
+          line(a.name) && [...a.name].length <= 3 &&
+          typeof a.icon === "string" && (!a.icon || Object.hasOwn(icons, a.icon)) &&
+          typeof a.tint === "string" && (!a.tint || Object.hasOwn(colors, a.tint));
+      })) return new Response("bad keys", { status: 400 });
+
+  const tmp = `${keysFile}.${crypto.randomUUID()}.tmp`;
+  try {
+    const data = await Bun.file(keysFile).json().catch(e => {
+      if (e.code === "ENOENT") return {};
+      throw e;
+    });
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("invalid keys.json");
+    data.quickButtons = {};
+    for (const k of digits) {
+      const { text, name, icon, tint } = slots[k];
+      data[k] = text;
+      if (text && (name || icon || tint)) data.quickButtons[k] = { name, icon, tint };
+    }
+    await Bun.write(tmp, JSON.stringify(data, null, 2) + "\n");
+    await rename(tmp, keysFile);
+    return Response.json(data);
+  } catch {
+    await unlink(tmp).catch(() => {});
+    return new Response("cannot save keys", { status: 500 });
+  }
+}
+
 async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
   const body = await req.json().catch(() => null);
@@ -1496,9 +1537,12 @@ Bun.serve({
     if (pathname === "/media") return media(searchParams.get("name"));
     if (pathname === "/now") return now(searchParams.get("name"));
     if (pathname === "/skills") return skills(searchParams.get("cwd"));
-    // GET /keys: 数字キー 1〜0 の送る文 (既定は index.html の KEYS_DEFAULT) を手元で上書きする ({"6": "/cf down"})。state/ は公開しないので個人のコマンドを書ける
-    // config.json に keys があればそれだけを返す (keys.json とキーごとに混ぜない: "" と models の意味が 2 つのファイルで分かれるため)。無ければ今どおり state/keys.json
-    if (pathname === "/keys") { if (CONFIG.keys) return Response.json(CONFIG.keys); const f = Bun.file(`${STATE}/keys.json`); return (await f.exists()) ? new Response(f, { headers: { "content-type": "application/json" } }) : Response.json({}); }
+    if (pathname === "/keys" && req.method === "POST") return saveKeys(req);
+    if (pathname === "/keys") {
+      if (CONFIG.keys) return Response.json(CONFIG.keys, { headers: { "X-Rmv-Keys": "config" } });
+      const f = Bun.file(keysFile);
+      return (await f.exists()) ? new Response(f, { headers: { "content-type": "application/json" } }) : Response.json({});
+    }
     if (pathname === "/file") return file(searchParams.get("p"), searchParams.get("thumb") === "1");
     const m = pathname.match(/^\/history\/(.+)$/);
     if (m && NAME.test(m[1])) {
