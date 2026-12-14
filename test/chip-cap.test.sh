@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PC の送信先リスト (#cchips) は、動いている端末の会話を全部出す (新しい順に 5 件で切らない。2026-12-10 user「RMVのこの右側の欄に5件までしか入らないやつを、今すぐ直して。」)。
-# 動いていない行 (Codex の会話など) は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出る。スマホは今までどおり 12 件。
+# 動いていない行 (Codex の会話など) は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出る。
+# スマホも PC と同じ行を出し、枠の中の行を選んでも行は増えない (2026-12-14 user「A PC と同じ行だけ出す」「なぜか行が増えたりする現象も一緒に直して」)。
 # 会話が 20 件でもパネル入力欄は画面の中に残り、送信先リストは中で送れ、↑↓ で移った行は見える所に来る。稼働リストの会話の行も箱の中で送る。
 # PC は幅に関係なく、稼働リストの会話の行を『▼ 会話 N 件』の 1 行に畳み、押すと全件を開く。開閉の位置は送っても動かず、記憶は幅で分けない (2026-12-13 user「狭かろうがデフォで畳んでおいていい」)。スマホは畳む行を出さない。
 # 返事の頭の番号『1\. 』は、送信先リスト・稼働リスト・サイドバー・サイドチャットタブの説明に逆スラッシュなしで出す (2026-12-12 user「1-A 直す」)。本文エリアは今のまま。
@@ -159,6 +160,54 @@ with sync_playwright() as p:
         if k[:3] == [T(3), T(2), T(1)]: break
         time.sleep(0.2)
     assert k[:3] == [T(3), T(2), T(1)] and set(k[3:]) <= set(codex.values()) and len(k) == 5, (k, codex)
+
+    # 枠の中の行を選んでも、ほかの行は増えも減りもしない (📌 の行も枠を使う)。PC とスマホで同じ行が出る
+    def settle(pg, n):  # 端末の数が落ち着き、行が n 件で止まるまで待つ
+        expect(pg.locator("#cchips .chip")).to_have_count(n, timeout=SLOW)
+        pg.wait_for_timeout(1500)  # 次の一覧の更新をまたいでも同じか見る
+        return keys(pg)
+    MOB = dict(viewport={"width": 400, "height": 800}, user_agent="Mozilla/5.0 (Linux; Android 14; SM-F946B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36", has_touch=True, is_mobile=True)
+    ctxs = br.new_context(viewport={"width": 1440, "height": 800})
+    ctxs.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
+    ps = ctxs.new_page(); ps.goto(base)
+    assert settle(ps, 5) == k, (keys(ps), k)
+    shot(ps, "pc-select-before")
+    for s in (k[4], k[3], k[0]):  # 一番下の Codex の行 → もう 1 つの Codex の行 → 動いている行
+        ps.locator(f'#cchips .chip[data-s="{s}"]').click()
+        expect(ps.locator(f'#cchips .chip.on[data-s="{s}"]')).to_have_count(1)
+        assert settle(ps, 5) == k, (s, keys(ps), k)
+        if s == k[4]: shot(ps, "pc-select-after")
+    print("ok   行を選ぶ 例 3 (PC): 枠の中の Codex の行・動いている行を選んでも、行は 5 件のまま同じ順", flush=True)
+    mob3 = br.new_context(**MOB)
+    pm3 = mob3.new_page(); pm3.goto(base)
+    assert settle(pm3, 5) == k, (keys(pm3), k)
+    pm3.locator("#ctoggle").click()
+    shot(pm3, "mob-list")
+    print("ok   行を選ぶ 例 1: 動いている会話 3 件・Codex 4 件の時、スマホにも PC と同じ 5 行 (動いている 3 + Codex 2) が同じ順に出る", flush=True)
+    pm3.locator(f'#cchips .chip[data-s="{k[4]}"]').click()
+    expect(pm3.locator("#dname")).to_contain_text("📌")
+    assert settle(pm3, 5) == k, (keys(pm3), k)
+    print("ok   行を選ぶ 例 3 (スマホ): 枠の中の Codex の行を選んでも、行は 5 件のまま", flush=True)
+    mob3.close(); ctxs.close()
+    old = codex[sorted(codex)[0]]  # 一番古い Codex の行 = 枠の外
+    assert old not in k
+    ctxo = br.new_context(viewport={"width": 1440, "height": 800})
+    ctxo.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({'': %s}))" % json.dumps(old))
+    po = ctxo.new_page(); po.goto(base)
+    assert settle(po, 6) == k + [old], (keys(po), k, old)
+    ctxo.close()
+    print("ok   行を選ぶ 例 4: 枠の外の Codex の行に 📌 が付いている時は、その 1 行だけ足して 6 行", flush=True)
+    live(7)
+    mob7 = br.new_context(**MOB)
+    pm7 = mob7.new_page(); pm7.goto(base)
+    for _ in range(100):  # 3 → 7 の途中を拾わない
+        k7 = keys(pm7)
+        if k7 == [T(n) for n in range(7, 0, -1)]: break
+        time.sleep(0.2)
+    assert k7 == [T(n) for n in range(7, 0, -1)], k7
+    assert settle(pm7, 7) == k7
+    mob7.close()
+    print("ok   行を選ぶ 例 2: 動いている会話が 7 件なら、スマホにも 7 件全部が出る (余りが無いので Codex の行は出ない)", flush=True)
     live(11)
     expect(chips2).to_have_count(11, timeout=SLOW)
     assert not set(keys(page2)) & set(codex.values()), keys(page2)
@@ -298,22 +347,22 @@ with sync_playwright() as p:
     assert blk == [["1", "合ってる。年内に見本の色を決めて、残りは来週に回します。今月は見出しだけです。"], ["2", "次は見出しの字です。"]] and pins == ["1", "2"], (blk, pins)
     print("ok   返事の頭の番号 例 4: 同じ返事の本文は保存した物と同じで、段落の番号と行メモの名前は 1・2 のまま", flush=True)
 
-    # スマホは今までどおり新しい順に 12 件
+    # スマホも PC と同じく、動いている会話は 20 件でも全部出す
     live(20)
-    mob = br.new_context(viewport={"width": 400, "height": 800}, user_agent="Mozilla/5.0 (Linux; Android 14; SM-F946B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36", has_touch=True, is_mobile=True)
+    mob = br.new_context(**MOB)
     pm = mob.new_page(); pm.goto(base)
     for _ in range(100):
         k = keys(pm)
-        if len(k) == 12 and k[0] == T(20): break
+        if len(k) == 20 and k[0] == T(20): break
         time.sleep(0.2)
-    assert len(k) == 12 and k[0] == T(20), k
+    assert len(k) == 20 and k[0] == T(20), k
     time.sleep(2)
-    assert len(keys(pm)) == 12
+    assert len(keys(pm)) == 20
     mob_heads = [pm.locator(f'#cchips .chip[data-s="{T(n)}"] > span').first.text_content() for n in WANT]
     assert all(h.startswith(w) for h, w in zip(mob_heads, WANT.values())), mob_heads
     assert pm.locator("#tstat .lives").count() == 0 or pm.locator("#tstat .lives").evaluate("e => getComputedStyle(e).display") == "contents"
     assert pm.locator("#tstat .lmore").count() == 0  # スマホには『▼ 会話 N 件』を出さない (2026-12-13 user: スマホは今どおり)
-    print("ok   例 5: スマホは動いている会話が 20 件でも一覧は 12 件のまま。返事の頭の番号は PC と同じ字で出る", flush=True)
+    print("ok   例 5: スマホも動いている会話が 20 件なら一覧に 20 件とも出る。返事の頭の番号は PC と同じ字で出る", flush=True)
     br.close()
-print("checked 21 cases")
+print("checked 26 cases")
 PY
