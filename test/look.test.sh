@@ -176,7 +176,7 @@ with sync_playwright() as p:
       t.insertAdjacentHTML('beforeend', sts.map(s => `<div class="trow x2 t-${s}"><i class="${s}"></i><span>x</span></div>`).join(''));
       for (const s of sts) for (const [k, el] of [['送信先リスト', c], ['稼働リスト', t]]) { const i = el.querySelector(`.x2.t-${s} > i`), a = getComputedStyle(i), b = getComputedStyle(i, '::before');
         r[k + ' ' + s] = { mask: b.maskImage === 'none' ? (b.webkitMaskImage ?? 'none') : b.maskImage, color: a.color, bg: a.backgroundColor, border: a.borderTopWidth, glow: a.boxShadow, size: a.width + ' ' + a.height,
-          anim: [a.animationName, a.animationDuration, a.animationTimingFunction].join(' ') } }
+          anim: [a.animationName, a.animationDuration, a.animationTimingFunction].join(' '), banim: b.animationName } }
       document.querySelectorAll('.x2').forEach(e => e.remove()); return r }"""
     def icons(pg, hid=None):
         if hid is not None: pg.evaluate(f"document.documentElement.classList.toggle('hid', {str(hid).lower()})")
@@ -192,6 +192,7 @@ with sync_playwright() as p:
             check("例 1 新: 許可待ち・黄には光の輪が残り、ほかは光らない", {k: v["glow"] for k, v in r.items()}, {k: GLOW.get(k.split()[-1], "none") for k in r})
             check("例 1 新: 裏で待ち・作業待ちは青の輪を外して形だけ (線 0)", {k: v["border"] for k, v in r.items() if k.split()[-1] in ("bg", "hold")}, {k: "0px" for k in r if k.split()[-1] in ("bg", "hold")})
             check("例 1 新: 状態アイコンは 14px (見本と同じ)", {v["size"] for v in r.values()}, {"14px 14px"})
+        check(f"例 1 {nm}: 形 (::before) には animation を付けない (付けると隠れたタブ・動きを減らす設定で止まらない)", {k: v["banim"] for k, v in r.items() if v["banim"] != "none"}, {})
         anim_ok(r, f"例 1 {nm}: 動きは作業中 = 回る (tspin 1s 12 コマ)・裏で待ち = 明滅 (tblink 2s)・ほかは止まる", ANIM)
         anim_ok(icons(pg, True), f"例 1 {nm}: タブが隠れている間は裏で待ちの明滅だけ止まる (作業中は回る)", {"busy": ANIM["busy"]})
         anim_ok(icons(pg, False), f"例 1 {nm}: 戻ると裏で待ちの明滅も戻る", ANIM)
@@ -242,6 +243,10 @@ with sync_playwright() as p:
             pg.locator("#tstat .trow.orca button").click(); pg.wait_for_timeout(500)
             check(f"例 3 {name}: Bot許可ボタンを押すと作業役の許可が送られる (今のまま)", [json.loads(x)["approvalId"] for x in sent["approve-worker"]], ["a9"])
             check(f"例 3 {name}: 押した後は『許可済み』に替わり、行ごと薄くなる (今のまま)", pg.evaluate("[...document.querySelectorAll('#tstat .trow.perm.sent')].map(e => [e.querySelector('button').innerText, getComputedStyle(e).opacity])"), [["許可済み", "0.45"], ["許可済み", "0.45"]])
+        if "スマホ" in name:
+            ask = pg.evaluate("""() => { const t = document.getElementById('tstat'); t.insertAdjacentHTML('beforeend', '<div class="trow perm ask x2 q1"><i class="perm"></i><span>質問</span><button data-answer="s" data-n="1">はい</button></div><div class="trow perm ask x2 q2"><i class="perm"></i><span>Rex の画面で答える</span></div>');
+              const r = ['q1', 'q2'].map(k => getComputedStyle(t.querySelector('.' + k)).borderTopColor); t.querySelectorAll('.x2').forEach(e => e.remove()); return r }""")
+            check(f"例 5 {name}: Rex の回答待ちの行 (回答ボタンあり・なし) は赤い枠のまま (見本に無い物は今の形。新の赤は ① の新と同じ値)", ask, ["rgb(238, 117, 101)" if name.startswith("新") else "rgb(224, 27, 36)"] * 2)
         cx.close()
     check("例 3 今の見た目 PC: ボタンに y の字が見えるまま (『許可y』)", [seen["今の見た目 PC"]["text"], seen["今の見た目 PC"]["sup"]], ["許可y", True])
     check("例 3 今の見た目スマホ: y の字は今も出さない・行は赤い枠のまま", [seen["今の見た目スマホ"]["sup"], seen["今の見た目スマホ"]["rowLine"]], [False, "rgb(224, 27, 36)"])
@@ -268,6 +273,14 @@ with sync_playwright() as p:
             check("例 4 新: もう一度押すと畳む (下向きに戻る)", [r2["text"] == r0["text"], r2["turn"]], [True, "none"])
         else:
             check("例 4 今の見た目: 字は『▼ 会話 N 件』『▲ 畳む』のまま、形は出ない", [r0["text"].startswith("▼ 会話 "), r1["text"], r0["before"], r0["em"][1]], [True, "▲ 畳む", "none", "700"])
+    # 例 2・6: 窓口役の Bot の行。名前 (b) を出すのは新の PC だけ、今の見た目の行の子は今のまま
+    def bot_hist(route):
+        try: res = route.fetch(); rows = res.json()
+        except Exception: return
+        rows += [{**rows[0], "session": "bot_u", "name": "bot-u", "bot": "Usher", "botChat": "c1", "can": None, "terminal": None, "live": False}]; route.fulfill(response=res, json=rows)
+    for q, want in (("/?look=new", ["I", "B", "TIME", "SPAN"]), ("/?look=old", ["I", "TIME", "SPAN"])):
+        cx = b.new_context(**PC); pg = cx.new_page(); pg.route("**/history", bot_hist); go(pg, q); pg.wait_for_selector("#cchips .chip.mbot", timeout=8000)
+        check(f"例 2・6 {q}: 窓口役の Bot の行の子の並び", pg.evaluate("[...document.querySelector('#cchips .chip.mbot').children].map(e => e.tagName)"), want); cx.close()
     # 例 5: 見本に無い部品は今の形のまま。① (UI 刷新 1 の main、2d079e7) の新の見た目で読んだ計算値と同じ (状態アイコンの形だけが替わる)
     KEEP = """() => { const t = document.getElementById('tstat'), c = document.getElementById('cchips');
       t.insertAdjacentHTML('beforeend', '<div class="trow perm ask x2 k1"><i class="perm"></i><span>質問</span><button data-answer="s" data-n="1">はい</button></div>'

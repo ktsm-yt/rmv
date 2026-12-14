@@ -131,7 +131,7 @@ html[data-look="new"]:not(.mob) #cchips .chip.on:not(.mbot):not(:has(.live-codex
 html[data-look="new"] #tstat .trow.perm button[data-approve],
 html[data-look="new"] #tstat .trow.orca button { background: var(--red); border-color: var(--red); color: var(--text-inverse); }
 html[data-look="new"]:not(.mob) #tstat button[data-approve] sup { display: inline-block; width: 0; visibility: hidden; } /* 字は見せず幅も取らないが、行の高さは今と同じに残す (display: none にすると、y の字が上げていた行が 3.5px 縮み、下の部品が全部動く)。スマホは mobile.css が今も隠している */
-html.mob[data-look="new"] #tstat .trow.perm { border-color: transparent; }
+html.mob[data-look="new"] #tstat .trow.perm:not(.ask) { border-color: transparent; } /* Rex の回答待ちの行は見本に無いので赤い枠のまま */
 
 /* 稼働リストの畳んだ行: 『会話 N 件』の前に波形、後ろに山形 (畳んでいる時は下向き、開いている時は上向き)。『返事待ち N』は細い字に小さい黄の点 */
 html[data-look="new"] #tstat .lmore span { display: flex; align-items: center; gap: 6px; }
