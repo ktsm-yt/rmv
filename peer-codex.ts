@@ -281,7 +281,8 @@ async function codexModels(): Promise<CodexModel[]> {
 }
 const effortsOf = (models: CodexModel[], slug: string | null) => { const e = models.find((m) => m.slug === slug)?.efforts; return e?.length ? e : CODEX_EFFORTS; };
 // 画面の下の行 (footer) の先頭の欄『GPT-6.3-Astra high』を {model: slug, effort} にする。footer = 最後の › の行の後の最初の空行の次の行 (screen.ts の codexDraftOnScreen と同じ見つけ方)。
-// 表示名 → slug は一覧の display_name、無ければ小文字にして空白を - に。読めない・式に合わない値は null (打たない)
+// 表示名 → slug は一覧の display_name に当たる物だけ。effort もその model が受け付ける物だけ (先頭が会話の題などの『語 語』を model・effort と読まない)。
+// 一覧が読めない時は GPT- か o<数字> で始まる表示名だけを、小文字にして空白を - にした slug として読む。読めない・式に合わない値は null (打たない)
 // ponytail: user の [tui] status_line で model-with-reasoning が先頭に無いと読めない。端末で直接 /model を打った分は行を選び直すまで古い表示
 function codexFooter(screen: string, models: CodexModel[]): { model: string; effort: string } | null {
   const plain = screen.split("\n").map((l) => l.replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, "").replace(/\r$/, ""));
@@ -290,8 +291,10 @@ function codexFooter(screen: string, models: CodexModel[]): { model: string; eff
   const head = separator < 0 ? "" : (plain[separator + 1] ?? "").trim().split(" · ")[0];
   const m = head.match(/^(.+) (\S+)$/);
   if (!m) return null;
-  const model = models.find((x) => x.display === m[1])?.slug ?? m[1].toLowerCase().replace(/\s+/g, "-");
-  return CODEX_MODEL.test(model) && CODEX_EFFORT.test(m[2]) ? { model, effort: m[2] } : null;
+  const hit = models.find((x) => x.display === m[1]);
+  const model = hit ? hit.slug : !models.length && /^(gpt-|o\d)/i.test(m[1]) ? m[1].toLowerCase().replace(/\s+/g, "-") : "";
+  const effortOk = hit ? effortsOf(models, hit.slug).includes(m[2]) : CODEX_EFFORT.test(m[2]);
+  return CODEX_MODEL.test(model) && effortOk ? { model, effort: m[2] } : null;
 }
 // Codex の断りの行 (『■ Reasoning level … is unavailable …』)。打つ前と比べて、増えたか最後の字が変わったら断られた
 const codexRejects = (screen: string) => screen.split("\n").map((l) => l.replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, "").replace(/\r$/, "").trim()).filter((l) => l.startsWith("■ "));

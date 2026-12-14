@@ -593,6 +593,7 @@ async function switchTo(sel) {
   const to = chatTo(), say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
   if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy) return fillPick(sel);
+  if (!!nowPicks !== !!to.codexPane) return fillPick(sel); // 行を移った直後で /now がまだの間は、前の行の候補 (Codex ↔ Claude) を打たない
   chatBusy = true;
   say.textContent = "";
   renderChat();
