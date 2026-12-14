@@ -6,7 +6,7 @@
 # UI 刷新のステップ 2 (送信先リスト・稼働リスト・許可待ちの行): 例 1 (状態アイコンの形・色・光の輪・動き) / 例 2 (時刻を右端・選んだ行) / 例 3・7 (許可ボタン・y キー) / 例 4 (畳んだ行) / 例 5 (変えない部品)。
 #   今の木と前の木で今の見た目が同じことと、新で行の外枠が変わらないことは tools/screens/compare.sh (1 回取る証拠)。
 # 並び (全要素の矩形) が今と新で同じことと、look-new.css の全セレクタが画面に当たることは test/look-screens.test.sh (全画面の書き出し、夜だけ)。
-# 実行: bash test/look.test.sh   (bun / uv / playwright の chromium が要る。webkit が入っていれば例 3 を webkit でも見る)
+# 実行: bash test/look.test.sh   (bun / uv / playwright の chromium が要る。pillow は uv が入れる。webkit が入っていれば例 3 を webkit でも見る)
 #   別の木で: RMV_DIR=<木> bash test/look.test.sh   (例 7 は今の main でも同じ結果になる)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -309,10 +309,15 @@ with sync_playwright() as p:
                 d = ImageChops.difference(on.crop(box), off.crop(box)).point(lambda v: 255 if v > 3 else 0).getbbox()
                 h = (d[3] - d[1]) / 2 if d else 0  # 輪の高さ。切れなければ 14 + 3 × 2 = 20px、行で切れると 18px 以下 (行の y が端数の時は上下の割れ方が 0.5px ずれるので、高さで見る)
                 got[f"{name} {where}"] = "切れない" if h >= 19.5 else f"切れる (輪の高さ {h}px、行は {round(bot - top, 1)}px)"
+            if end:  # 途中まで送ると、上に貼り付いた『畳む』の行の上 1px (箱の余白) に下の行がのぞかない
+                pg.evaluate("document.querySelector('#tstat .lives').scrollTop = 30"); pg.wait_for_timeout(200)
+                m = pg.evaluate("() => { const l = document.querySelector('#tstat .lives').getBoundingClientRect(), m = document.querySelector('#tstat .lmore').getBoundingClientRect(); return [l.left, l.right, m.top] }")
+                strip = Image.open(io.BytesIO(pg.screenshot(clip={"x": m[0], "y": m[2] - 1, "width": m[1] - m[0], "height": 2}, animations="disabled"))).convert("L")
+                got[f"{name} 途中まで送った『畳む』の上 1px"] = "のぞかない" if len(set(strip.crop((0, 0, strip.width, 2)).getdata())) == 1 else f"のぞく (色 {sorted(set(strip.crop((0, 0, strip.width, 2)).getdata()))[:4]})"
             a = pg.evaluate(BOXES); pg.add_style_tag(content=UNFIX); pg.wait_for_timeout(100); z = pg.evaluate(BOXES)
             moved[name] = len(a) == len(z) and max(abs(u - v) for p_, q_ in zip(a, z) for u, v in zip(p_, q_)) <= 0.5
             cx.close()
-        check(f"例 1 {tag}新: 稼働リストを開いた時、返事待ちの光の輪は一番上・真ん中・一番下の行でも上下で切れない", got, {k: "切れない" for k in got})
+        check(f"例 1 {tag}新: 稼働リストを開いた時、返事待ちの光の輪は一番上・真ん中・一番下の行でも上下で切れない (送った時も『畳む』の上に行がのぞかない)", got, {k: "のぞかない" if "畳む" in k else "切れない" for k in got})
         check(f"例 1・5 {tag}新: 輪の手当てで行の外枠と #tstat の箱は動かない (手当てを外した時と 0.5px 以内)", moved, {k: True for k in moved})
     glow(b, "")
     # 例 5: 見本に無い部品は今の形のまま。① (UI 刷新 1 の main、2d079e7) の新の見た目で読んだ計算値と同じ (状態アイコンの形だけが替わる)

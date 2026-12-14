@@ -19,7 +19,7 @@ TENAOSHI=<tenaoshi.mjs のパス> tools/screens/open.sh [sp,pc,etc,full]
 
 要る物: bun・uv (playwright は `uv run --with playwright` で入る)・node。
 明るい背景で書き出すなら `SCREENS_LIGHT=1`。
-画面ごとに全要素の矩形と角丸と『送信先リスト・稼働リストの行の中か』を `<記録>/<key>-rects.json` に書く (今と新の並びの比べは test/look-screens.test.sh)。
+画面ごとに全要素の矩形と角丸と『送信先リスト・稼働リストの行の中か』『稼働リストの会話の行の箱 (#tstat .lives) か』を `<記録>/<key>-rects.json` に書く (今と新の並びの比べは test/look-screens.test.sh)。
 狙った状態にならなかった画面 (押すボタンが見つからない等) は `warn:` で出る。ボタンの名前を変えたら `screens.py` の `SCREENS` の表も直す。
 
 ## 2 つの木の比べ

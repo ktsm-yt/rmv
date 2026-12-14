@@ -31,7 +31,7 @@ def same(a, b, name):
     return ok
 
 def rows(a, b, name):
-    keys, ok_keys, bad = runs(a, b); diff = []; inner = [0, 0]; seen = 0
+    keys, ok_keys, bad = runs(a, b); diff = []; inner = [0, 0]; seen = 0; lives = 0
     for rec, key in keys:
         ra, rb = (json.loads((d / rec / f"{key}-rects.json").read_text()) for d in (a, b))
         inner[0] += sum(r[7] for r in ra); inner[1] += sum(r[7] for r in rb)
@@ -39,9 +39,11 @@ def rows(a, b, name):
         seen += len(oa)
         if len(oa) != len(ob): diff.append(f"{rec}-{key}: 数 {len(oa)}/{len(ob)}"); continue
         for x, y in zip(oa, ob):
+            # 稼働リストの会話の行の箱 (9 つ目の値) は、新で光の輪を収める上下 1px の余白を負の margin で打ち消すので、上へ 1px・高さ +2px だけ違ってよい
+            if len(y) > 8 and y[8] and x[:3] == y[:3] and x[4] == y[4] and x[6] == y[6] and y[3] == x[3] - 1 and y[5] == x[5] + 2: lives += 1; continue
             if x[:2] != y[:2] or x[6] != y[6] or any(abs(x[i] - y[i]) > 0.5 for i in range(2, 6)): diff.append(f"{rec}-{key}: {x} → {y}"); break
     ok = ok_keys and not bad and not diff and perm(a) and perm(b) and 0 < inner[0]
-    print(("ok   " if ok else "FAIL ") + f"{name}: 行の中身を除いた {seen} 要素が 0.5px 以内 (外した行の中身 ①{inner[0]}・②{inner[1]})・許可待ちの行 {perm(a)}/{perm(b)}" + ("" if ok else f"  {diff[:6]} {bad[:4]}"))
+    print(("ok   " if ok else "FAIL ") + f"{name}: 行の中身を除いた {seen} 要素が 0.5px 以内 (外した行の中身 ①{inner[0]}・②{inner[1]}、上下 1px 広げた会話の行の箱 {lives})・許可待ちの行 {perm(a)}/{perm(b)}" + ("" if ok else f"  {diff[:6]} {bad[:4]}"))
     return ok
 
 def html(old, new, out):

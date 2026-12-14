@@ -99,6 +99,7 @@ html[data-look="new"]:not(.mob) #tstat .trow.perm > i { margin-top: 3px; } /* �
    box-sizing: content-box は max-height (24vh) を余白の外で数えるため (border-box のままだと上限の時に箱が 2px 縮む)。行の外枠と箱の位置は前と同じ (test/look.test.sh・compare.sh が見る) */
 html[data-look="new"] #tstat .trow { overflow-x: clip; overflow-y: visible; min-width: 0; }
 html[data-look="new"]:not(.mob) #tstat .lives { box-sizing: content-box; padding-block: 1px; margin-block: -1px; }
+html[data-look="new"]:not(.mob) #tstat .lmore { box-shadow: 0 -1px 0 var(--bg); } /* 送った時、上に貼り付いた『畳む』の行の上 1px (箱の余白) に下の行がのぞかないよう地の色でふさぐ */
 html[data-look="new"] #cchips .chip > i.perm::before,
 html[data-look="new"] #cchips .chip > i.wait::before,
 html[data-look="new"] #cchips .chip > i.ng::before,

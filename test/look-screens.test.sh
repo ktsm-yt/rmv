@@ -32,7 +32,7 @@ check("ⅲ 画面の型 (class) が今と新で同じ", [key(r) for r in o] == [
 check("ⅲ 外れた操作とエラーが無い", all(not r["missed"] and not r["errors"] for r in o + n), [(r["rec"], r["key"], r["missed"], r["errors"][:1]) for r in o + n if r["missed"] or r["errors"]][:3])
 # ⅰ 並びと角丸
 RAD = {"6px": {"7px", "8px", "10px", "12px"}, "4px": {"7px"}}  # 今の角丸 → 新で替わってよい値 (look-new.css の角丸の節)
-els = moved = 0; rad = {}; badrad = []; inner = [0, 0]
+els = moved = lives = 0; rad = {}; badrad = []; inner = [0, 0]
 for f in sorted(glob.glob(f"{tmp}/old/*/*-rects.json")):
     k = os.path.relpath(f, f"{tmp}/old"); x0 = json.load(open(f)); y0 = json.load(open(f"{tmp}/new/{k}"))
     # 送信先リスト・稼働リストの行の中身 (8 つ目の値が真: 状態アイコン・時刻・答えの頭・名前・ボタン・sup・em) は新で形が替わるので、両方から先に外す。行そのものと箱は残して比べる (UI 刷新 2)
@@ -40,13 +40,15 @@ for f in sorted(glob.glob(f"{tmp}/old/*/*-rects.json")):
     if len(x) != len(y): check(f"ⅰ {k} 要素の数が同じ", False, (len(x), len(y))); continue
     for p, q in zip(x, y):
         els += 1
+        # 稼働リストの会話の行の箱 (9 つ目の値が真) は、新で光の輪を収める上下 1px の余白を負の margin で打ち消すので、上へ 1px・高さ +2px だけ違ってよい (中の行は動かない)
+        if len(q) > 8 and q[8] and p[:3] == q[:3] and p[4] == q[4] and q[3] == p[3] - 1 and q[5] == p[5] + 2: lives += 1; continue
         if p[:2] != q[:2] or any(abs(u - v) > 0.5 for u, v in zip(p[2:6], q[2:6])):
             moved += 1
             if moved <= 3: print(f"  動いた {k}: 今 {p} / 新 {q}")
         if p[6] != q[6]:
             rad[f"{p[6]}→{q[6]}"] = rad.get(f"{p[6]}→{q[6]}", 0) + 1
             if q[6] not in RAD.get(p[6], ()): badrad.append((k, p, q))
-check(f"ⅰ 全要素の矩形が今と新で一致 (要素 {els} 個を見た。行の中身として外したのは 今 {inner[0]} 個・新 {inner[1]} 個)", els > 0 and moved == 0 and 0 < inner[0] < els, f"動いた要素 {moved}")
+check(f"ⅰ 全要素の矩形が今と新で一致 (要素 {els} 個を見た。行の中身として外したのは 今 {inner[0]} 個・新 {inner[1]} 個。上下 1px 広げた会話の行の箱 {lives} 個)", els > 0 and moved == 0 and 0 < inner[0] < els, f"動いた要素 {moved}")
 check(f"ⅰ 角丸は今 6px・4px の部品だけが tokens の値に替わる ({rad})", not badrad, badrad[:3])
 # ⅱ セレクタの当たり。見本データに出ない部品は名指しで外し、代わりに同じセレクタが今の CSS にまだあるかを字で見る
 ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の CSS に残っているかを見る字
