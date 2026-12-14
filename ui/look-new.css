@@ -1,0 +1,64 @@
+/* UI 刷新の新しい見た目 (?look=new にした端末だけ。ui/mode.js の rmvBoot が html に data-look="new" を付ける)。
+   規則はすべて html[data-look="new"] で始める。属性が無い端末 (既定 = 今の見た目) では 1 つも効かない。
+   色・線・角丸・字の色だけを替え、並び・寸法・字体は替えない。値は見本 (design-system/tokens.css。git に載せない) から写した。
+   ステップ 2 以降は部品ごとに html[data-look="new"] <部品> の規則をここに足す。全セレクタが全画面の書き出しのどこかに当たることを test/look-screens.test.sh が見る */
+
+/* tokens.css の色・線・角丸 (字体と寸法は写さない)。詳細度 (0,1,1) が base.css の :root (0,1,0) と明るい・暗いの両方に勝つので、明るい背景の Mac でも暗い新の見た目になる */
+html[data-look="new"] {
+  color-scheme: dark;
+  --header: #0f1116; --surface: #13161c; --surface-raised: #1b1d23; --surface-recessed: #101218; --surface-hover: #ffffff09; --surface-selected: #1b2941; --surface-tooltip: #272933;
+  --text: #e8eaf1; --text-secondary: #c2c9d5; --muted-soft: #9098a7; --text-selected: #d6e5ff; --text-inverse: #fff;
+  --line-raised: #ffffff24; --line-selected: #759fe12e;
+  --accent: #a7c6fd; --focus: #749dda99; --danger: #ff8c7c; --danger-bg: #ff6d6009; --danger-line: #ff7e7140; --danger-command: #e9dee0;
+  --status-done: #69c891; --status-waiting: #efbe57; --status-permission: #ee7565; --status-working: #8dbaff; --send-start: #ff786e; --send-end: #e4423a;
+  --radius-button: 7px; --radius-row: 8px; --radius-card: 10px; --radius-input: 12px;
+
+  /* 今の変数へ当てる。--bg --panel --fg --muted --line --yellow は ui/render.js が図の色を混ぜるので 6 桁で書く (--line は tokens の #ffffff14 を --bg に重ねた色) */
+  --bg: #090a0e; --panel: #0e1014; --fg: #e8eaf1; --muted: #a3a9b6; --line: #1c1d21; --yellow: #efbe57;
+  --card: var(--surface-raised); --link: var(--accent); --red: var(--send-end); --green: var(--status-done);
+  --code-fg: #f3d9a0; /* 当たる tokens なし: 今の暗い背景の値 */
+
+  /* 状態の色 (役は今と同じ 4 組: 返事待ち・入力待ち = 黄 / 許可待ち = 赤 / 済み = 緑 / 裏で待ち・作業待ち = 青) */
+  --st-wait: var(--status-waiting); --st-perm: var(--status-permission); --st-ok: var(--status-done); --st-hold: var(--status-working);
+  --st-wait-glow: rgb(239 190 87 / .25); --st-perm-glow: rgb(238 117 101 / .25); /* --status-waiting・--status-permission の 25% */
+}
+
+/* 角丸: 今 6px の部品を役で tokens に当てる (8px・10px・12px は tokens と同じ値。50%・999px・0 は形なので替えない。4px の小さい札・字の地は当たる tokens なしで今のまま)。
+   :is() でまとめない (中で一番強いセレクタの詳細度になり、mobile.css の形の指定に勝つ)。スマホ (html.mob) で mobile.css が形を決めている部品は :not(.mob) で外す */
+html[data-look="new"] #ptoggle,
+html[data-look="new"] #newbtn,
+html[data-look="new"] #pside,
+html[data-look="new"] #cact .q,
+html[data-look="new"] #cact .cpick,
+html[data-look="new"] #cattach,
+html[data-look="new"] #csend,
+html[data-look="new"] #bar button,
+html[data-look="new"] #bar select,
+html[data-look="new"] #stabs button,
+html[data-look="new"] #spanel .sho button,
+html[data-look="new"] #spanel .si button,
+html[data-look="new"] .cards .addc,
+html[data-look="new"] #tstat .trow.orca button,
+html[data-look="new"] #tstat .trow.ask button { border-radius: var(--radius-button); }
+html[data-look="new"]:not(.mob) #ctoggle,
+html[data-look="new"]:not(.mob) #tray button,
+html[data-look="new"]:not(.mob) .choices .addc { border-radius: var(--radius-button); }
+html[data-look="new"] #newpop .it,
+html[data-look="new"] .prow { border-radius: var(--radius-row); }
+html[data-look="new"]:not(.mob) #cchips .chip { border-radius: var(--radius-row); }
+html.narrow[data-look="new"]:not(.mob) #chead:hover { border-radius: var(--radius-row); }
+html[data-look="new"] #sug,
+html[data-look="new"] #cmedia .mt,
+html[data-look="new"] .cpdf,
+html[data-look="new"] .cimg img,
+html[data-look="new"] .cimg video,
+html[data-look="new"] #reply .pic .nopic,
+html[data-look="new"] #spanel .a .pic .nopic,
+html[data-look="new"] .mmzoom,
+html[data-look="new"] #spanel .sq { border-radius: var(--radius-card); }
+html[data-look="new"] #ctext,
+html[data-look="new"] #tray input,
+html[data-look="new"] #tray textarea,
+html[data-look="new"] #margin input,
+html[data-look="new"] #margin textarea,
+html[data-look="new"] #spanel textarea { border-radius: var(--radius-input); }

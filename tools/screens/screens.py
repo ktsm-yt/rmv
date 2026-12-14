@@ -130,6 +130,9 @@ print(json.dumps({"ok": True, "result": r}))
         ]
         only = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None
         dark = os.environ.get("SCREENS_LIGHT") != "1"
+        LOOK_NEW = os.environ.get("SCREENS_LOOK") == "new"  # UI 刷新の新しい見た目 (?look=new)。既定は今の見た目
+        # 画面の全要素の矩形と角丸 (DOM の順)。今と新の見た目で並びが同じかを、同じ画面どうしで比べる (test/look-screens.test.sh)
+        RECTS = "() => [...document.querySelectorAll('*')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, e.id, Math.round(r.x * 2) / 2, Math.round(r.y * 2) / 2, Math.round(r.width * 2) / 2, Math.round(r.height * 2) / 2, getComputedStyle(e).borderRadius] })"
         with sync_playwright() as pw:
             br = pw.chromium.launch(); res = []
             for rec, key, name, w, h, mob, steps in SCREENS:
@@ -138,7 +141,7 @@ print(json.dumps({"ok": True, "result": r}))
                 cx.route("**/*", lambda q: q.continue_() if q.request.url.startswith(B) or "jsdelivr" in q.request.url else q.abort())
                 pg = cx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
                 if os.environ.get("SCREENS_NOW"): pg.clock.set_fixed_time(NOW)
-                pg.goto(f"{B}/?s=term_a"); pg.wait_for_selector("#reply .blk", state="attached"); pg.wait_for_timeout(1500)
+                pg.goto(f"{B}/?s=term_a" + ("&look=new" if LOOK_NEW else "")); pg.wait_for_selector("#reply .blk", state="attached"); pg.wait_for_timeout(1500)
                 missed = []
                 for st in steps:
                     try:
@@ -151,8 +154,18 @@ print(json.dumps({"ok": True, "result": r}))
                 pg.wait_for_timeout(300)
                 cls = pg.evaluate("() => [document.documentElement.className, document.body.className]")
                 d = out / rec; d.mkdir(exist_ok=True)
-                (d / f"{key}.html").write_text(pg.evaluate(FREEZE, dark)); pg.screenshot(path=str(d / f"{key}-live.png"), animations="disabled")
+                frozen = pg.evaluate(FREEZE, dark)
+                if LOOK_NEW and 'html[data-look="new"]' not in frozen: errs.append("固めた HTML に look-new.css が埋め込まれていない (CSS の取得に失敗)")
+                (d / f"{key}.html").write_text(frozen); pg.screenshot(path=str(d / f"{key}-live.png"), animations="disabled")
+                (d / f"{key}-rects.json").write_text(json.dumps(pg.evaluate(RECTS)))
                 res.append({"rec": rec, "key": key, "name": name, "w": w, "h": h, "class": cls, "missed": missed, "errors": errs}); cx.close()
+            # 見本 (UI 刷新の design-system。git に無いので場所を env で受ける)。渡された時だけ、色の対応を見比べる 3 枚を撮る (大きさは見本の catalog.js)
+            if os.environ.get("RMV_DESIGN_DIR"):
+                frame = Path(os.environ["RMV_DESIGN_DIR"]).resolve() / "frame.html"
+                (out / "design").mkdir(exist_ok=True)
+                for fk, w, h in (("pcA", 1280, 800), ("spB", 390, 844), ("etcB", 820, 900)):
+                    cx = br.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, color_scheme="dark"); pg = cx.new_page()
+                    pg.goto(f"{frame.as_uri()}#{fk}"); pg.wait_for_timeout(800); pg.screenshot(path=str(out / "design" / f"{fk}.png"), animations="disabled"); cx.close()
             br.close()
         (out / "screens.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
         for r in res: print(r["rec"], r["key"], r["name"], "|", *r["class"], "| 外れた操作:", r["missed"] or "無し", "| エラー:", len(r["errors"]))

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 好みの保存値 (ui/mode.js の PREFS、端末ごとの localStorage) を、前の版で保存した値のまま新しい版が同じ意味で読み、同じ字で書くことの試験。
-# 鍵 8 つそれぞれに: 値が無い時 = 今の初期値 / 前の版が書く値 / 形の違う値 を入れて開き、画面の側の結果 (html の zoom・#reply の --rf・#rate の値・
-# サイドバーの左右と開閉・右パネルの開閉・稼働リストの会話の行の開閉・終了したものの表示) を見る。続けて操作し、保存される字が前の版と同じかを見る。
+# 鍵 9 つそれぞれに: 値が無い時 = 今の初期値 / 前の版が書く値 / 形の違う値 を入れて開き、画面の側の結果 (html の zoom・#reply の --rf・#rate の値・
+# サイドバーの左右と開閉・右パネルの開閉・稼働リストの会話の行の開閉・終了したものの表示・見た目) を見る。続けて操作し、保存される字が前の版と同じかを見る。
 # 実行: bash rmv/test/prefs.test.sh   (bun / uv / playwright の chromium が要る)
 #   前の版で同じ結果になるのを見る: mkdir -p /tmp/old && git archive <前の commit> | tar -x -C /tmp/old && RMV_DIR=/tmp/old bash test/prefs.test.sh
 set -u
@@ -44,6 +44,7 @@ READ = {
     "rmx.chat.open": "document.body.classList.contains('chat-closed')",
     "rmx.chat.lives": "livesOpen",
     "rmx.proj.dead": "showDead",
+    "rmx.look": "document.documentElement.dataset.look ?? ''",
 }
 # (鍵, 保存した値 (None = 無い), 期待する画面の側の値, 開く端末)。期待は前の版 (2ef5d0b) の読み方そのもの
 CASES = [
@@ -55,6 +56,7 @@ CASES = [
     ("rmx.chat.open", None, False, PC), ("rmx.chat.open", "0", True, PC), ("rmx.chat.open", "1", False, PC), ("rmx.chat.open", "1", True, SP),
     ("rmx.chat.lives", None, False, PC), ("rmx.chat.lives", "1", True, PC), ("rmx.chat.lives", "0", False, PC), ("rmx.chat.lives", "true", False, PC),
     ("rmx.proj.dead", None, False, PC), ("rmx.proj.dead", "show", True, PC), ("rmx.proj.dead", "hide", False, PC), ("rmx.proj.dead", "1", False, PC),
+    ("rmx.look", None, "", PC), ("rmx.look", "new", "new", PC), ("rmx.look", "old", "", PC), ("rmx.look", "xyz", "", PC),
 ]
 def open_page(b, dev, init=""):
     ctx = b.new_context(**dev)

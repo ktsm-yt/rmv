@@ -126,16 +126,16 @@
   @media (max-width: 359px) { /* 狭い端末では送り先の名前に幅を回す: 返事待ちは数だけを黄の丸に入れ、間隔を詰める */
     html.mob #dock { gap: 4px; }
     html.mob #dwait b { display: none; }
-    html.mob #dwait:not(:empty) { padding: 0 7px; border-radius: 999px; background: rgb(229 165 10 / .25); color: var(--fg); font-weight: 700; }
+    html.mob #dwait:not(:empty) { padding: 0 7px; border-radius: 999px; background: var(--st-wait-glow); color: var(--fg); font-weight: 700; }
   }
   html.mob #dwait span { display: none; } /* 動作中の数は 2 列の時だけ */
   html.mob #ddot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; border: 2px solid var(--line); } /* 状態の点は送信先リストと同じ見た目 */
-  html.mob #ddot:is(.bg, .hold) { border-color: #3584e4; }
-  html.mob #ddot:is(.wait, .ng) { border: 0; background: #e5a50a; box-shadow: 0 0 0 3px rgb(229 165 10 / .25); }
-  html.mob #ddot.perm { border: 0; background: #e01b24; box-shadow: 0 0 0 3px rgb(224 27 36 / .25); }
-  html.mob #ddot.ok { border: 0; background: #2ec27e; }
+  html.mob #ddot:is(.bg, .hold) { border-color: var(--st-hold); }
+  html.mob #ddot:is(.wait, .ng) { border: 0; background: var(--st-wait); box-shadow: 0 0 0 3px var(--st-wait-glow); }
+  html.mob #ddot.perm { border: 0; background: var(--st-perm); box-shadow: 0 0 0 3px var(--st-perm-glow); }
+  html.mob #ddot.ok { border: 0; background: var(--st-ok); }
   html.mob #ddot.busy { border-top-color: var(--fg); }
-  html.mob #ddot.bg { border-color: #e5a50a; }
+  html.mob #ddot.bg { border-color: var(--st-wait); }
   /* 開いた右パネルの 1 行目: 送り先 (押すと送信先リスト) と文脈量、右端のパネル展開トグルで畳む */
   html.mob #chead, html.mob #chead:hover { order: -1; flex: none; gap: 8px; min-height: 44px; padding-left: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   html.mob #cto { flex: 1 1 0; max-width: none; }
@@ -156,7 +156,7 @@
   html.mob #cchips .chip .task { grid-column: 1 / -1; max-height: 30vh; overflow: auto; padding-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
   /* 『許可待ち』の行 */
   html.mob #tstat { gap: 6px; font-size: 13px; color: var(--fg); }
-  html.mob #tstat .trow { align-items: center; padding: 3px 4px 3px 10px; border: 1px solid #e01b24; border-radius: 10px; }
+  html.mob #tstat .trow { align-items: center; padding: 3px 4px 3px 10px; border: 1px solid var(--st-perm); border-radius: 10px; }
   html.mob #tstat .trow.note { border-color: var(--rc); min-height: 44px; }
   html.mob #tstat .trow.note.more { border: 0; }
   html.mob:not(.split) #tstat .more { position: sticky; bottom: 0; background: var(--bg); }
