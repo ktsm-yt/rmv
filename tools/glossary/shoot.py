@@ -25,8 +25,8 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg.route("**/file?**", lambda q: q.fulfill(body=picture(urllib.parse.unquote(q.request.url.split("p=")[1].split("&")[0])), content_type="image/png") if re.search("/(work|tmp)/", urllib.parse.unquote(q.request.url)) else q.continue_())
         pg.route("**/media?**", lambda q: q.fulfill(json=[{"p": f"/work/sample-app/{n}.png", "t": 0} for n in ("shot-1", "shot-2", "a", "memo")]))
         pg.goto(B + url); pg.wait_for_selector("#reply .blk, #reply p", state="attached"); pg.wait_for_timeout(1800); return pg
-    def shoot(name, title, pg, want, R=13, gut=(0, 0, 0, 0), clip=None):
-        m = pg.evaluate(MEASURE, [[k, BY[k]["sel"]] for k in want]); png = pg.screenshot(); texts.append(pg.evaluate("document.body.innerText"))
+    def shoot(name, title, pg, want, R=13, gut=(0, 0, 0, 0), clip=None, selectors=None):
+        m = pg.evaluate(MEASURE, [[k, (selectors or {}).get(k, BY[k]["sel"])] for k in want]); png = pg.screenshot(); texts.append(pg.evaluate("document.body.innerText"))
         miss = [k for k in want if k not in m["found"]]; assert not miss, f"{name}: 見えない部品 {miss}"
         if clip:  # 切り出し: 枠をずらし、外の物を捨てる
             x, y, w, h = clip; import PIL.Image as I; im = I.open(io.BytesIO(png)).crop((int(x * 2), int(y * 2), int((x + w) * 2), int((y + h) * 2))); b = io.BytesIO(); im.save(b, "PNG"); png = b.getvalue()
@@ -64,8 +64,15 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("pc-10"):
         pg = page(1280, 800, url="/?look=new")
         r = pg.locator("#cform").bounding_box()
-        shoot("pc-10", TITLE["pc-10"], pg, ["ctext", "quick", "pick"], gut=(32, 32, 44, 44),
-              clip=(r["x"] - 8, r["y"] - 7, r["width"] + 16, r["height"] + 14)); pg.context.close()
+        shoot("pc-10", TITLE["pc-10"], pg, ["ctext", "quick", "pick", "keyopen"], gut=(32, 32, 44, 44),
+              clip=(r["x"] - 8, r["y"] - 7, r["width"] + 16, r["height"] + 14),
+              selectors={"ctext": "#ctext, #cbar >> union", "pick": "#cbar .cpick >> union"}); pg.context.close()
+    if go("pc-11"):
+        pg = page(1280, 900, url="/?look=new")
+        pg.locator("#key-open").click()
+        r = pg.locator("#key-settings").bounding_box()
+        shoot("pc-11", TITLE["pc-11"], pg, ["keysettings", "keyslots", "keypreview"], gut=(32, 32, 44, 44),
+              clip=(r["x"] - 8, r["y"] - 8, r["width"] + 16, r["height"] + 16)); pg.context.close()
     if go("pc-2"):
         pg = page(1700, 960); pins(pg); photo(pg); pg.wait_for_timeout(300)
         shoot("pc-2", TITLE["pc-2"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()

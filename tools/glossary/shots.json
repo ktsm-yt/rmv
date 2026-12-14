@@ -327,12 +327,27 @@
   "keys": [
    "ctext",
    "quick",
-   "pick"
+   "pick",
+   "keyopen"
   ],
   "labels": {
    "28": "パネル入力欄",
    "29": "クイックボタン",
-   "45": "model・effortプルダウン"
+   "45": "model・effortプルダウン",
+   "47": "設定の歯車"
+  }
+ },
+ "pc-11": {
+  "title": "PC のクイックボタンの設定を開いた時",
+  "keys": [
+   "keysettings",
+   "keyslots",
+   "keypreview"
+  ],
+  "labels": {
+   "46": "クイックボタンの設定",
+   "48": "数字キーの一覧",
+   "49": "パネル入力欄の見本"
   }
  }
 }

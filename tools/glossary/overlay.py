@@ -3,7 +3,8 @@ import base64, html, math
 MEASURE = r"""(parts) => {
   const z = parseFloat(document.documentElement.style.zoom) || 1, W = innerWidth, H = innerHeight;
   const clip = (el, r) => { let x0 = Math.max(0, r.left), y0 = Math.max(0, r.top), x1 = Math.min(W, r.right), y1 = Math.min(H, r.bottom);
-    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const c = getComputedStyle(p); if (/(auto|scroll|hidden|clip)/.test(c.overflowX + c.overflowY)) { const q = p.getBoundingClientRect(); x0 = Math.max(x0, q.left); y0 = Math.max(y0, q.top); x1 = Math.min(x1, q.right); y1 = Math.min(y1, q.bottom); } if (getComputedStyle(el).position === 'fixed') break; }
+    // モーダルは背後の列からはみ出しても見える。中でスクロールする範囲だけで切る
+    for (let p = el.parentElement; p && p !== document.body && !el.matches(':modal'); p = p.parentElement) { const c = getComputedStyle(p); if (/(auto|scroll|hidden|clip)/.test(c.overflowX + c.overflowY)) { const q = p.getBoundingClientRect(); x0 = Math.max(x0, q.left); y0 = Math.max(y0, q.top); x1 = Math.min(x1, q.right); y1 = Math.min(y1, q.bottom); } if (p.matches(':modal') || getComputedStyle(el).position === 'fixed') break; }
     return [x0, y0, x1 - x0, y1 - y0]; };
   const shown = (el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const top = (el, r) => { for (const [fx, fy] of [[.5, .5], [.15, .3], [.85, .7], [.5, .08], [.04, .5]]) { const h = document.elementFromPoint(r[0] + r[2] * fx, r[1] + r[3] * fy); if (h && (el.contains(h) || h.contains(el) && h !== document.body && h !== document.documentElement && h.tagName !== 'MAIN')) return true; } return false; };
@@ -11,6 +12,15 @@ MEASURE = r"""(parts) => {
   const found = {};
   for (const [key, full] of parts) {
     const [sel, sp] = full.split(' >> ');
+    if (sp === 'union') {
+      const boxes = [...document.querySelectorAll(sel)].filter(shown)
+        .map(el => clip(el, el.getBoundingClientRect())).filter(r => r[2] >= 5 && r[3] >= 5);
+      if (boxes.length) {
+        const x = Math.min(...boxes.map(r => r[0])), y = Math.min(...boxes.map(r => r[1]));
+        found[key] = [x, y, Math.max(...boxes.map(r => r[0] + r[2])) - x, Math.max(...boxes.map(r => r[1] + r[3])) - y];
+      }
+      continue;
+    }
     for (const el of document.querySelectorAll(sel)) {
       const kids = getComputedStyle(el).display === 'contents' ? [...el.children].filter((c) => shown(c) && c.getBoundingClientRect().height > 4) : null; // スマホの上の範囲は枠を持たないので子の枠を合わせる
       if (!kids?.length && !shown(el)) continue;
