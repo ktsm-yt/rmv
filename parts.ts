@@ -15,7 +15,7 @@ import { rex } from "./place-rex.ts";
 import { orca, type WorkerApproval } from "./place-orca.ts";
 
 // /history の行のうち、どの相手かを見分ける印と can を決めるのに読む所 (行はほかにも項目を持つ)
-export type Row = { gen?: boolean; name: string; codex?: boolean; codexPane?: boolean; agy?: boolean; paneOnly?: boolean; kind?: unknown; sid?: string | null; bot?: string | null; terminal?: boolean; session?: string };
+export type Row = { gen?: boolean; name: string; codex?: boolean; codexPane?: boolean; agy?: boolean; paneOnly?: boolean; kind?: unknown; sid?: string | null; bot?: string | null; terminal?: boolean; session?: string; closed?: boolean };
 export type Can = { can: Record<"send" | "keys" | "images" | "media" | "model" | "commands" | "alive", boolean>; peer: unknown; delivery: string | null };
 export type SendOpt = { exact?: boolean; check?: (t: SendTarget) => Promise<Response | null>; extendCodexTimeout?: () => void };
 // /send が受けた 1 通。meta = 送り先の記録 (記録の無い行 = Codex の pane・窓口役の Bot の仮の行は null)
