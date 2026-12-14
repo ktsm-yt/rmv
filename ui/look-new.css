@@ -1,6 +1,6 @@
 /* UI 刷新の新しい見た目 (?look=new にした端末だけ。ui/mode.js の rmvBoot が html に data-look="new" を付ける)。
    規則はすべて html[data-look="new"] で始める。属性が無い端末 (既定 = 今の見た目) では 1 つも効かない。
-   色・線・角丸・字の色だけを替え、並び・寸法・字体は替えない。値は見本 (design-system/tokens.css。git に載せない) から写した。
+   色・線・角丸の値は見本 (design-system/tokens.css。git に載せない) に合わせる。
    ステップ 2 以降は部品ごとに html[data-look="new"] <部品> の規則をここに足す。全セレクタが全画面の書き出しのどこかに当たることを test/look-screens.test.sh が見る */
 
 /* tokens.css の色・線・角丸 (字体と寸法は写さない)。詳細度 (0,1,1) が base.css の :root (0,1,0) と明るい・暗いの両方に勝つので、明るい背景の Mac でも暗い新の見た目になる */
@@ -148,3 +148,94 @@ html[data-look="new"] #tstat .lmore span::after { --m: var(--ic-chevron); }
 html[data-look="new"] #tstat .lives:not(.fold) .lmore span::after { transform: rotate(180deg); }
 html[data-look="new"] #tstat .lmore em { font-weight: 400; color: var(--text-secondary); }
 html[data-look="new"] #tstat .lmore em i { width: 5px; height: 5px; background: var(--st-wait); box-shadow: none; }
+
+/* ステップ 3: PC のパネル入力欄とクイックボタン。 */
+html[data-look="new"]:not(.mob) #cform {
+  --ic-check-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 12 4 4 10-10m-4 9 2 2 7-7'/%3E%3C/svg%3E");
+  --ic-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4v16l14-8z'/%3E%3C/svg%3E");
+  --ic-shrink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 3 6 6m0-5v5H4m17-6-6 6m5 0h-5V4M3 21l6-6m-5 0h5v5m12 1-6-6m0 5v-5h5'/%3E%3C/svg%3E");
+  --ic-log-out: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H4v16h6m1-8h10m-4-4 4 4-4 4'/%3E%3C/svg%3E");
+  --ic-send: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 10 18-7-7 18-3-8-8-3zm8 3L21 3'/%3E%3C/svg%3E");
+  --ic-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 15 7-7a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9'/%3E%3C/svg%3E");
+  --ic-pick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239098a7' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  position: relative; display: flex; flex-flow: row wrap; justify-content: space-between; gap: 0 3px;
+}
+html[data-look="new"]:not(.mob) #cact,
+html[data-look="new"]:not(.mob) #copt { display: contents; }
+html[data-look="new"]:not(.mob) #cact .q {
+  display: grid; grid-template-columns: minmax(0, 1fr); place-items: center;
+  flex: 1 1 0; max-width: 45px; min-width: 0; height: 32px;
+  margin: 0 0 10px; padding: 0 2px; overflow: visible; white-space: nowrap;
+  font-size: 13px; font-weight: 550; color: #d4dae4;
+  border: 1px solid #ffffff17; background: linear-gradient(180deg, #ffffff0a, #ffffff04);
+}
+html[data-look="new"]:not(.mob) #cact .q > span {
+  grid-area: 1 / 1; min-width: 0; max-width: 100%; padding-left: 4px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+html[data-look="new"]:not(.mob) #cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"])) {
+  flex-grow: 1.45; max-width: 48px; font-size: 12px; font-weight: 500;
+}
+html[data-look="new"]:not(.mob) #cact .q > sup {
+  grid-area: 1 / 1; place-self: start; margin: 2px 0 0;
+  font-size: 8px; line-height: 1; font-weight: 500; color: var(--muted-soft);
+}
+html[data-look="new"]:not(.mob) #cact .q[data-t="全て推奨"] { --mark: var(--ic-check-check); }
+html[data-look="new"]:not(.mob) #cact .q[data-t="続き"] { --mark: var(--ic-play); }
+html[data-look="new"]:not(.mob) #cact .q[data-t="/compact"] { --mark: var(--ic-shrink); }
+html[data-look="new"]:not(.mob) #cact .q[data-t="/exit"] { --mark: var(--ic-log-out); color: #ff9388; }
+html[data-look="new"]:not(.mob) #cact .q:is([data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]) > span { display: none; }
+html[data-look="new"]:not(.mob) #cact .q::before {
+  content: ""; grid-area: 1 / 1; width: 15px; height: 15px; margin-left: 4px;
+  background: currentColor;
+  -webkit-mask: var(--mark, linear-gradient(transparent)) center / contain no-repeat;
+  mask: var(--mark, linear-gradient(transparent)) center / contain no-repeat;
+}
+html[data-look="new"]:not(.mob) #cact .q:is(:hover, :focus-visible)::after {
+  content: attr(data-k) "\3000" attr(data-t);
+  position: absolute; z-index: 3; bottom: calc(100% + 5px); left: 0; max-width: 100%;
+  padding: 4px 8px; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none;
+  border: 1px solid var(--line-raised); border-radius: var(--radius-button);
+  background: var(--surface-tooltip); color: var(--text); font: 12px/1.45 sans-serif;
+}
+
+html[data-look="new"]:not(.mob) #ctext {
+  order: 1; flex: 1 1 100%; min-height: 6em; max-height: 40vh; padding: 10px 12px 4px;
+  border: 1px solid var(--line-raised); border-bottom: 0;
+  border-radius: var(--radius-input) var(--radius-input) 0 0; background: var(--surface-raised); outline: none;
+}
+html[data-look="new"]:not(.mob) #ctext:disabled {
+  opacity: 1; color: var(--muted-soft);
+}
+html[data-look="new"]:not(.mob) #cbar {
+  order: 2; flex: 1 1 100%; position: static; padding: 0 10px 10px;
+  border: 1px solid var(--line-raised); border-top: 0;
+  border-radius: 0 0 var(--radius-input) var(--radius-input); background: var(--surface-raised);
+}
+html[data-look="new"]:not(.mob) #cform:focus-within #ctext,
+html[data-look="new"]:not(.mob) #cform:focus-within #cbar { border-color: var(--focus); }
+html[data-look="new"]:not(.mob) #cact .cpick {
+  appearance: none; min-height: 30px; padding: 0 18px 0 4px; border: 0;
+  background: transparent var(--ic-pick) right 2px center / 12px no-repeat;
+  color: var(--text-secondary); font-size: 13px;
+}
+html[data-look="new"]:not(.mob) #cattach {
+  display: grid; place-items: center; order: -1; width: 26px; height: 30px; margin: 0;
+  padding: 0; font-size: 0; line-height: 0; border: 0; background: none; color: var(--text-secondary); --mark: var(--ic-clip);
+}
+html[data-look="new"]:not(.mob) #csend {
+  display: grid; place-items: center; order: 1; margin-left: auto; width: 40px; height: 36px;
+  padding: 0; font-size: 0; line-height: 0; border: 0; border-radius: var(--radius-card);
+  background: linear-gradient(165deg, var(--send-start), var(--send-end) 94%);
+  box-shadow: inset 0 1px #ffffff45, 0 1px 4px #0003; color: var(--text-inverse); --mark: var(--ic-send);
+}
+html[data-look="new"]:not(.mob) #cattach::before,
+html[data-look="new"]:not(.mob) #csend::before {
+  content: ""; grid-area: 1 / 1; width: 19px; height: 19px; background: currentColor;
+  -webkit-mask: var(--mark) center / contain no-repeat;
+  mask: var(--mark) center / contain no-repeat;
+}
+html[data-look="new"]:not(.mob):not(.wide) #ctext {
+  min-height: 60px; padding: 2px 10px 1px;
+}
+html[data-look="new"]:not(.mob):not(.wide) #cbar { padding-bottom: 4px; }

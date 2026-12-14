@@ -4,15 +4,17 @@
 # 見る事: 例 1・2 (入・切と保存) / 例 3 (別の端末は今のまま) / 例 5 (明るい背景の Mac) / 例 6 (状態の色の役) / 例 7 (切り替えの再読み込みで消える物・残る物)
 #   / ちらつき (最初の描画の時点で新) / URL と保存の順 (保存に失敗する端末・2 タブ) / 図の色に使う 6 つが 6 桁 / 色の変数の上書き漏れ。
 # UI 刷新のステップ 2 (送信先リスト・稼働リスト・許可待ちの行): 例 1 (状態アイコンの形・色・光の輪・動き) / 例 2 (時刻を右端・選んだ行) / 例 3・7 (許可ボタン・y キー) / 例 4 (畳んだ行) / 例 5 (変えない部品)。
-#   今の木と前の木で今の見た目が同じことと、新で行の外枠が変わらないことは tools/screens/compare.sh (1 回取る証拠)。
-# 並び (全要素の矩形) が今と新で同じことと、look-new.css の全セレクタが画面に当たることは test/look-screens.test.sh (全画面の書き出し、夜だけ)。
-# 実行: bash test/look.test.sh   (bun / uv / playwright の chromium が要る。pillow は uv が入れる。webkit が入っていれば例 3 を webkit でも見る)
+# UI 刷新のステップ 3 (パネル入力欄): 例 1・2 (配置・マーク・名前) / 例 3 (4 通りの送信と直後の ↑↓) / 例 4 (送れない時・日本語変換・描き直し) / 例 5 (スマホ・Fold) / 例 6 (右パネルでの位置)。
+#   今の木と前の木で、今の見た目と新のスマホ・Fold の画面が同じことは tools/screens/compare.sh (1 回取る証拠)。
+# 今と新の並びの違いが指定の範囲に収まることと、look-new.css の全セレクタが画面に当たることは test/look-screens.test.sh (全画面の書き出し、夜だけ)。
+# 実行: bash test/look.test.sh   (bun / uv / playwright の chromium が要る。pillow は uv が入れる。webkit があればステップ 3 の配置・名前・マークも見る)
 #   別の木で: RMV_DIR=<木> bash test/look.test.sh   (例 7 は今の main でも同じ結果になる)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"
 TMP="$(mktemp -d)" || exit 1
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+[ "$PORT" -gt 0 ] && [ "$PORT" != 4310 ] && [ "$PORT" != 4311 ] || exit 1
 BASE="http://127.0.0.1:$PORT"
 STATE="$TMP/state"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
 P=11111111-1111-4111-8111-111111111111
@@ -26,18 +28,29 @@ export HS="$TMP/herdr.json" HLOG="$TMP/herdr.log"
 echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"}}}' > "$HS"
 sed -n "/<<'STUB'\$/,/^STUB\$/p" "$A/test/side-tabs.test.sh" | sed '1d;$d' > "$TMP/herdr"; chmod +x "$TMP/herdr"
 [ -s "$TMP/herdr" ] || { echo "FAIL 偽の herdr を test/side-tabs.test.sh から取り出せない"; exit 1; }
+# 送信の試験を始める時だけ端末を足す。orca と ps は送信先リストの試験と同じ stub。
+export TEST_TMP="$TMP"
+echo 0 > "$TMP/nlive"
+for stub in orca ps; do
+  awk -v start="cat > \"\$TMP/$stub\" <<'STUB'" '$0 == start {copy = 1; next} copy && $0 == "STUB" {exit} copy' "$A/test/chip-cap.test.sh" > "$TMP/$stub"
+done
+[ -s "$TMP/orca" ] && [ -s "$TMP/ps" ] || { echo "FAIL 端末の stub を取り出せない"; exit 1; }
+chmod +x "$TMP/orca" "$TMP/ps"
+mkdir -p "$TMP/home"
 
-RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 \
+HOME="$TMP/home" RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 \
+  RMV_REX_BIN=/usr/bin/false RMV_CODEX_BIN=/usr/bin/false RMV_OPEN_BIN=/usr/bin/false RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false \
+  RMV_TTS_KEYCHAIN_SERVICE=rmv-test-none RMV_VOICEVOX_URL=http://127.0.0.1:9 \
   RMV_SESSIONS_DIR="$TMP/no-sessions" RMV_PROJECTS_DIR="$TMP/projects" bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
 SV=$!
 trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
 uv run --with playwright --with pillow python - "$BASE" "$RMV_DIR" <<'EOF'
-import io, json, os, re, sys
+import datetime as dt, io, json, os, re, sys
 from PIL import Image, ImageChops
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 base, root = sys.argv[1:3]
 fail = 0
 def check(label, got, want):
@@ -346,17 +359,274 @@ with sync_playwright() as p:
     }
     for k, v in WANT5.items(): check(f"例 5 新: {k} は ① の新と同じ形・色", got.get(k), v)
     check("例 5 新: 見比べた部品の数", len(WANT5), 9)
+
     # webkit (Float は WKWebView) でも入・切と保存が同じに動くか。入っていなければ確かめていないと出す
     try: w = p.webkit.launch()
-    except Exception as e: print("skip webkit: 入っていない (" + str(e).splitlines()[0][:80] + ")")
-    else:
+    except Exception as e:
+        print("skip webkit: 入っていない (" + str(e).splitlines()[0][:80] + ")")
+        w = None
+    if w is not None:
         cx = w.new_context(viewport={"width": 1280, "height": 800}, color_scheme="dark"); pg = cx.new_page()
         go(pg, "/?look=new"); check("webkit ?look=new で新", look(pg), ["new", NEW_BG])
         go(pg); check("webkit 次に ?look なしでも新", look(pg), ["new", NEW_BG])
         go(pg, "/?look=old"); check("webkit ?look=old で今の見た目", look(pg)[0], "")
         go(pg, "/?look=new"); r = icons(pg)
         check("例 1 webkit 新: 状態アイコンの形 (mask) が出る", {k: shape(v["mask"]) for k, v in r.items()}, {k: SHAPE[k.split()[-1]] for k in r})
-        cx.close(); glow(w, "webkit "); w.close()
+        cx.close(); glow(w, "webkit ")
+
+    # ステップ 3。見本の割り当てには空き 2 つと、マークを出さない短い文・長い文を用意する。
+    tmp = Path(os.environ["TEST_TMP"])
+    keys_file = tmp / "state/keys.json"
+    quick_keys = {"1": "続き", "2": "/compact", "3": "A", "4": "B", "5": "/exit",
+                  "6": "全て推奨", "7": "", "8": "", "9": "sync", "0": "C"}
+    keys_file.write_text(json.dumps(quick_keys))
+    (tmp / "nlive").write_text("2")
+    def composer_reply(n, minute=0, text="受け取った文を整理しました。"):
+        now = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=minute, seconds=n)
+        stem = f"{now:%Y%m%dT%H%M%S}000-c{n:07d}"
+        path = tmp / "state/history"
+        data = {"cwd": "/work/postcards", "session_id": f"c{n:07d}-0000-4000-8000-000000000000",
+                "ts": now.isoformat(), "terminal": f"term_{n}", "name": f"{stem}.md"}
+        (path / f"{stem}.md").write_text("1\\. " + text)
+        (path / f"{stem}.json").write_text(json.dumps(data))
+    composer_reply(101)
+    composer_reply(102)
+    on = "#cchips .chip.on"
+    qsel = lambda k: f'#cact .q[data-k="{k}"]'
+    def composer_page(br, **opts):
+        ctx = br.new_context(**opts)
+        ctx.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
+        return ctx, ctx.new_page()
+    def composer_open(pg, look):
+        pg.goto(f"{base}/?s=term_102&look={look}")
+        pg.wait_for_function("""document.querySelector('#cact .q[data-k="9"]') &&
+            document.querySelector('#cchips .chip[data-s="term_102"]') && !document.querySelector('#csend').disabled""", timeout=10000)
+
+    def composer_shape(br, tag):
+        for width in (1280, 1200, 820, 640, 400):
+            ctx, pg = composer_page(br, **{**PC, "viewport": {"width": width, "height": 800}})
+            pg.route("**/media?**", lambda route: route.fulfill(json=[{"p": "/work/postcards/preview.png", "t": 0}]))
+            pg.route("**/file?**", lambda route: route.fulfill(content_type="image/png", body=composer_png))
+            composer_open(pg, "new")
+            if width >= 900: expect(pg.locator("#cmedia img")).to_be_visible()
+            bounds = pg.evaluate("""() => {
+              const rect = e => e.getBoundingClientRect().toJSON();
+              const bar = document.querySelector('#cbar');
+              return {q: [...document.querySelectorAll('#cact .q')].map(rect),
+                c: ['ctext','cbar','cchips','cform','tstat','cmedia'].map(id => rect(document.getElementById(id))),
+                actions: ['#cattach','[data-cmd=model]','[data-cmd=effort]','#csend'].map(sel => rect(bar.querySelector(sel))),
+                frame: ['#ctext','#cbar'].map(sel => { const s = getComputedStyle(document.querySelector(sel));
+                  return [s.backgroundColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth]; })
+              }
+            }""")
+            t, rail, chips, form, stats, media = bounds["c"]
+            q = bounds["q"]
+            a = bounds["actions"]
+            check(f"ステップ 3 例 1 {tag} {width}: クイックボタンがパネル入力欄のすぐ上に 1 列",
+                  len(q) == 8 and all(28 <= r["width"] <= 48 and r["top"] == q[0]["top"] and 0 < t["top"]-r["bottom"] <= 12 for r in q)
+                  and all(x["right"] <= y["left"] for x, y in zip(q, q[1:])), True)
+            check(f"ステップ 3 例 1 {tag} {width}: 枠の下の行に 📎、model、effort、右端に送信",
+                  abs(t["bottom"]-rail["top"]) <= .5 and t["left"] == rail["left"] and t["right"] == rail["right"]
+                  and bounds["frame"][0] == [bounds["frame"][1][0], "1px", "0px", "1px", "1px"]
+                  and bounds["frame"][1][1:] == ["0px", "1px", "1px", "1px"]
+                  and all(r["width"] > 0 and r["height"] > 0 and rail["top"] <= r["top"] < r["bottom"] <= rail["bottom"] for r in a)
+                  and all(x["right"] <= y["left"] for x, y in zip(a, a[1:])) and 0 < rail["right"]-a[3]["right"] < 13
+                  and (a[3]["width"], a[3]["height"]) == (40, 36), True)
+            if width >= 900:
+                check(f"ステップ 3 例 6 {tag} {width}: 送信先リスト、パネル入力欄、稼働リスト、画像ギャラリーの順",
+                      chips["top"] < form["top"] < stats["top"] <= media["top"], True)
+            if width == 1280:
+                buttons = pg.locator("#cact .q")
+                marks = buttons.evaluate_all("""els => els.map(e => {
+                  const label = e.querySelector('span'), s = getComputedStyle(e, '::before');
+                  return [e.dataset.k, e.dataset.t, e.title, e.getAttribute('aria-label'),
+                    label && getComputedStyle(label).display,
+                    getComputedStyle(e).color, s.maskImage || s.webkitMaskImage, label && label.scrollWidth > label.clientWidth];
+                })""")
+                visible_keys = [(k, text) for k, text in quick_keys.items() if text]
+                check(f"ステップ 3 例 2 {tag}: 空きの番号を詰めても番号と元の文は同じ",
+                      [(r[0], r[1]) for r in marks], visible_keys)
+                check(f"ステップ 3 例 2 {tag}: マーク・字の切替と /exit の赤",
+                      [(r[0], r[4] == "none", r[5] == "rgb(255, 147, 136)") for r in marks],
+                      [(k, k in "1256", k == "5") for k, _ in visible_keys])
+                check(f"ステップ 3 例 2 {tag}: 4 種類のマークと短い任意の文",
+                      len({r[6] for r in marks if r[4] == "none" and "data:image/svg+xml" in r[6]}) == 4
+                      and all(not r[7] for r in marks if r[4] != "none"), True)
+                check(f"ステップ 3 例 2 {tag}: クイックボタンの title と aria-label",
+                      [(r[2], r[3]) for r in marks], [(f"{v} を送る ({k})",) * 2 for k, v in visible_keys])
+                send = pg.locator("#csend")
+                check(f"ステップ 3 例 1 {tag}: 送信の名前",
+                      (pg.get_by_role("button", name="送信", exact=True).and_(send).count(),
+                       send.get_attribute("title"), send.get_attribute("aria-label")), (1, "送信", "送信"))
+                check(f"ステップ 3 例 1 {tag}: 紙飛行機、赤い地、📎 の形",
+                      pg.evaluate("""['#csend','#cattach'].map(sel => {
+                        const e = document.querySelector(sel), s = getComputedStyle(e), icon = getComputedStyle(e, '::before');
+                        return [s.fontSize, (icon.maskImage || icon.webkitMaskImage).includes('data:image/svg+xml'),
+                          s.backgroundImage.includes('rgb(228, 66, 58)')];
+                      })"""), [["0px", True, True], ["0px", True, False]])
+            ctx.close()
+        # 長い文を枠に収め、マウスを乗せると番号と全文を表示する。
+        long_text = "次の図版を角丸付きのカードに入れてください"
+        keys_file.write_text(json.dumps({**quick_keys, "9": long_text}))
+        ctx, pg = composer_page(br, **PC)
+        composer_open(pg, "new")
+        pg.wait_for_function("(text) => document.querySelector('#cact .q[data-k=\\'9\\']')?.dataset.t === text", arg=long_text)
+        for key, msg in (("2", "/compact"), ("9", long_text)):
+            loc = pg.locator(qsel(key)); loc.hover()
+            # Chromium は 1 つの文字列、WebKit は content の式ごとに分けて返す。
+            content = loc.evaluate("(e) => getComputedStyle(e, '::after').content")
+            check(f"ステップ 3 例 2 {tag}: {key} の補足に番号と全文",
+                  "".join(re.findall(r'"([^"]*)"', content)), f"{key}　{msg}")
+        check(f"ステップ 3 例 2 {tag}: 長い割り当ては省略",
+              pg.locator(qsel("9") + " > span").evaluate("""e => e.scrollWidth > e.clientWidth
+                && e.parentElement.getBoundingClientRect().width <= 48 && getComputedStyle(e).textOverflow === 'ellipsis'"""), True)
+        ctx.close()
+        keys_file.write_text(json.dumps({k: f"{text} {long_text}" for k, text in quick_keys.items()}))
+        ctx, pg = composer_page(br, **PC)
+        composer_open(pg, "new")
+        check(f"ステップ 3 例 2 {tag}: 長い割り当て 10 件も 1 列に収まる",
+              pg.locator("#cact .q").evaluate_all("""els => els.length === 10 && els.every(e => {
+                const r = e.getBoundingClientRect(), form = document.getElementById('cform').getBoundingClientRect();
+                return r.top === form.top && r.width > 0 && r.left >= form.left && r.right <= form.right + 0.5;
+              })"""), True)
+        ctx.close()
+        keys_file.write_text(json.dumps(quick_keys))
+
+    png = io.BytesIO(); Image.new("RGB", (4, 4), "#165f75").save(png, format="PNG")
+    composer_png = png.getvalue()
+    composer_shape(b, "Chromium")
+    # 各経路で送信の応答を待った直後、マウスも焦点も動かさずに ↓↑ を押す。
+    def sent_texts():
+        pth = tmp / "terminal"
+        return [m for m in re.findall(r"terminal send --terminal (\S+) --text (.*?) --json", pth.read_text() if pth.exists() else "")
+                if m[1] != "\x15\x7f"]
+    def composer_send(look):
+        ctx, pg = composer_page(b, **PC)
+        composer_open(pg, look)
+        text = pg.locator("#ctext")
+        send = pg.locator("#csend")
+        pg.locator('#cchips .chip[data-s="term_102"]').click()
+        expect(pg.locator(on)).to_have_attribute("data-s", "term_102")
+        before = len(sent_texts())
+        results = []
+        for name, msg in (("送信", "下絵を確認"), ("⌘+Enter", "余白を確認"), ("クイックボタン", "A"), ("数字キー", "B")):
+            if name in ("送信", "⌘+Enter"):
+                text.fill(msg)
+            elif name == "数字キー":
+                pg.locator("#cchips .chip.on").focus()
+                check(f"ステップ 3 例 3 {look}: 数字キーの焦点はパネル入力欄の外", pg.evaluate("document.activeElement.id != 'ctext'"), True)
+            with pg.expect_response(lambda r: r.url == base + "/send", timeout=7000) as sent:
+                if name == "送信": send.click(timeout=3000)
+                elif name == "⌘+Enter": pg.keyboard.press("Meta+Enter")
+                elif name == "クイックボタン": pg.locator(qsel("3")).click()
+                else: pg.keyboard.press("4")
+            expect(send).to_be_enabled()
+            focused = pg.evaluate("document.activeElement.id")
+            pg.keyboard.press("ArrowDown")
+            expect(pg.locator(on)).to_have_attribute("data-s", "term_101")
+            down = pg.locator(on).get_attribute("data-s")
+            pg.keyboard.press("ArrowUp")
+            expect(pg.locator(on)).to_have_attribute("data-s", "term_102")
+            result = (sent.value.status, sent_texts()[before:][-1:], focused, down, pg.locator(on).get_attribute("data-s"))
+            check(f"ステップ 3 例 3 {look}: {name} の直後 ↓↑ で選択が移る", result, (200, [("term_102", msg)], "ctext", "term_101", "term_102"))
+            results.append(result)
+        before = len(sent_texts())
+        text.fill("下書き")
+        pg.keyboard.press("4")
+        pg.keyboard.press("ArrowDown")
+        check(f"ステップ 3 例 3 {look}: 入力中は数字を入力し、↓ で送り先が変わらない",
+              (text.input_value(), pg.locator(on).get_attribute("data-s"), len(sent_texts())-before), ("下書き4", "term_102", 0))
+        ctx.close()
+        return results
+
+    check("ステップ 3 例 3: 新と今で送る文・焦点・送り先の移動が同じ", composer_send("new"), composer_send("old"))
+
+    ctx, pg = composer_page(b, **PC)
+    def unavailable_history(route):
+        response = route.fetch()
+        entries = response.json()
+        for entry in entries:
+            if entry["session"] == "term_102":
+                entry["can"]["send"] = False
+                entry["perm"] = {"id": "layout-fixture", "tool": "Bash", "detail": "printf sample", "ts": entry["ts"]}
+        route.fulfill(response=response, json=entries)
+    pg.route("**/history", unavailable_history)
+    pg.goto(base + "/?s=term_102&look=new")
+    expect(pg.locator('#tstat .trow.perm[data-s="term_102"]')).to_have_count(1, timeout=10000)
+    controls = pg.locator("#cact .q, #csend")
+    check("ステップ 3 例 4: 送れない許可待ちの会話ではクイックボタンと送信が無効で薄い",
+          controls.evaluate_all("els => els.map(e => [e.disabled, getComputedStyle(e).opacity])"), [[True, "0.35"]] * 9)
+    ctx.close()
+
+    ctx, pg = composer_page(b, **PC)
+    composer_open(pg, "new")
+    text = pg.locator("#ctext")
+    text.focus()
+    pg.evaluate("""() => {
+      window.imeEvents = [];
+      for (const type of ['keydown', 'compositionend']) document.querySelector('#ctext').addEventListener(type, e => {
+        if (e.type === 'compositionend') imeEvents.push([e.type, e.data]);
+        else if (e.key === 'Enter') imeEvents.push([e.type, e.isTrusted, e.isComposing, e.metaKey]);
+      });
+    }""")
+    cdp = ctx.new_cdp_session(pg)
+    send_posts = []
+    pg.on("request", lambda req: send_posts.append(req.url) if req.url == base + "/send" else None)
+    before = len(sent_texts())
+    for key in ("Enter", "Meta+Enter"):
+        cdp.send("Input.imeSetComposition", {"text": "はがき", "selectionStart": 3, "selectionEnd": 3})
+        meta = key == "Meta+Enter"
+        cdp.send("Input.dispatchKeyEvent", {"type": "rawKeyDown", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "modifiers": 4 if meta else 0})
+        cdp.send("Input.dispatchKeyEvent", {"type": "keyUp", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "modifiers": 4 if meta else 0})
+    cdp.send("Input.insertText", {"text": "葉書"})
+    cdp.detach()
+    check("ステップ 3 例 4: Chromium で変換中の Enter・⌘+Enter は送らず確定した字を残す",
+          (pg.evaluate("imeEvents"), text.input_value(), send_posts, len(sent_texts())-before),
+          ([["keydown", True, True, False], ["keydown", True, True, True], ["compositionend", "葉書"]], "葉書", [], 0))
+
+    # 添付を選んでから選択範囲を作り、同じ会話の新着を server から読ませる。
+    with pg.expect_file_chooser() as chooser:
+        pg.locator("#cattach").click()
+    chooser.value.set_files({"name": "postcard.png", "mimeType": "image/png", "buffer": composer_png})
+    expect(pg.locator("#cimgs img")).to_be_visible()
+    text.fill("図版の下に説明を足す")
+    text.evaluate("""e => {
+      window.draftNode = e; window.draftImg = document.querySelector('#cimgs img').src;
+      e.setSelectionRange(2, 6);
+    }""")
+    reply_text = "新しい図版を確認しました。"
+    composer_reply(102, minute=1, text=reply_text)
+    expect(pg.locator("#reply")).to_contain_text(reply_text, timeout=10000)
+    check("ステップ 3 例 4: 新着で描き直しても入力欄の要素・焦点・字・選択と画像が残る",
+          text.evaluate("""e => [window.draftNode === e, document.activeElement === e, e.value,
+            e.selectionStart, e.selectionEnd, !document.getElementById('cimgs').hidden,
+            [...document.querySelectorAll('#cimgs img')].map(img => img.src === window.draftImg)]"""),
+          [True, True, "図版の下に説明を足す", 2, 6, True, [True]])
+    ctx.close()
+
+    for width in (390, 820):
+        mobile = {}
+        for look_ in ("old", "new"):
+            ctx, pg = composer_page(b, **{**SP, "viewport": {"width": width, "height": 900}})
+            composer_open(pg, look_)
+            if width == 390: pg.locator("#chead").tap()
+            mobile[look_] = pg.evaluate("""() => {
+              const form = document.getElementById('cform'), attach = document.getElementById('cattach'), head = document.getElementById('chead');
+              return {mobile: document.documentElement.classList.contains('mob'), form: form.outerHTML,
+                attach: getComputedStyle(attach).display, head: head.parentElement.id,
+                picks: [...form.querySelectorAll('select')].map(e => [e.tagName, getComputedStyle(e).appearance, [...e.options].map(o => o.textContent)])};
+            }""")
+            ctx.close()
+        check(f"ステップ 3 例 5 スマホ幅 {width}: 字、📎、送り先、ネイティブ select と略した候補は今と同じ",
+              mobile["new"] == mobile["old"] and mobile["new"]["mobile"]
+              and mobile["new"]["head"] == ("cbar" if width == 390 else "chat")
+              and mobile["new"]["attach"] != "none"
+              and all(tag == "SELECT" and appearance != "none" for tag, appearance, _ in mobile["new"]["picks"])
+              and "son" in mobile["new"]["picks"][0][2] and "xh" in mobile["new"]["picks"][1][2], True)
+
+    if w is not None:
+        composer_shape(w, "WebKit")
+        w.close()
     b.close()
 # 色の変数の上書き漏れ: ui/*.css で使う色の変数のうち、look-new.css で上書きしていない物は、寸法などの色でない変数だけ
 css = {f.name: f.read_text() for f in Path(root, "ui").glob("*.css")}

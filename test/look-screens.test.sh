@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る (この試験を変えた PR では回る)
 # 見た目の切り替え (UI 刷新): 全画面の書き出し (tools/screens/screens.py の 20 画面) を今の見た目と新 (SCREENS_LOOK=new) で撮り、
-#  ⅰ 並びが同じ: 全要素 (送信先リスト・稼働リストの行の中身は除く。行そのものと箱は見る) の矩形が 0.5px 以内で一致し、角丸は今 6px・4px の部品が tokens の値 (7・8・10・12px) に替わるだけ (0・50%・999px の形は替わらない)
+#  ⅰ 行の中身と新の PC のパネル入力欄の中を除いた矩形を比較。PC はパネル入力欄の高さの増減に伴う縦の移動を許す。角丸は tokens の値への変更を許す
 #  ⅱ ui/look-new.css の全セレクタが 20 画面のどこかで 1 つ以上の要素に当たる (main でセレクタが変わると、新の上書きだけ黙って外れるため)
 #  ⅲ 両方の書き出しで、外れた操作とエラーが無く、画面の型 (html・body の class) が同じ
 # 実行: bash test/look-screens.test.sh   (bun / uv / playwright の chromium が要る。2 分ほど)。別の木で: RMV_DIR=<木> bash test/look-screens.test.sh
@@ -14,11 +14,13 @@ NOW="$(date -Iseconds)"  # 両方を同じ時刻で撮る (見本データの時
 SCREENS_NOW="$NOW" uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP/old" >/dev/null 2>"$TMP/old.err" || { echo "FAIL 今の見た目を書き出せない"; tail -5 "$TMP/old.err"; exit 1; }
 SCREENS_NOW="$NOW" SCREENS_LOOK=new uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP/new" >/dev/null 2>"$TMP/new.err" || { echo "FAIL 新の見た目を書き出せない"; tail -5 "$TMP/new.err"; exit 1; }
 
-uv run --with playwright python - "$RMV_DIR" "$TMP" <<'EOF'
+PYTHONDONTWRITEBYTECODE=1 uv run --with playwright python - "$RMV_DIR" "$TMP" "$A/tools/screens" <<'EOF'
 import glob, json, os, re, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-root, tmp = sys.argv[1:3]
+root, tmp, compare_dir = sys.argv[1:4]
+sys.path.insert(0, compare_dir)
+from compare import composer_delta, same_position
 fail = 0
 def check(label, ok, got=""):
     global fail
@@ -32,23 +34,31 @@ check("ⅲ 画面の型 (class) が今と新で同じ", [key(r) for r in o] == [
 check("ⅲ 外れた操作とエラーが無い", all(not r["missed"] and not r["errors"] for r in o + n), [(r["rec"], r["key"], r["missed"], r["errors"][:1]) for r in o + n if r["missed"] or r["errors"]][:3])
 # ⅰ 並びと角丸
 RAD = {"6px": {"7px", "8px", "10px", "12px"}, "4px": {"7px"}}  # 今の角丸 → 新で替わってよい値 (look-new.css の角丸の節)
-els = moved = lives = 0; rad = {}; badrad = []; inner = [0, 0]
+els = moved = lives = 0; rad = {}; badrad = []; inner = [0, 0]; composer = [0, 0]
+mob = {f'{r["rec"]}/{r["key"]}-rects.json' for r in o if "mob" in r["class"][0].split()}
 for f in sorted(glob.glob(f"{tmp}/old/*/*-rects.json")):
     k = os.path.relpath(f, f"{tmp}/old"); x0 = json.load(open(f)); y0 = json.load(open(f"{tmp}/new/{k}"))
     # 送信先リスト・稼働リストの行の中身 (8 つ目の値が真: 状態アイコン・時刻・答えの頭・名前・ボタン・sup・em) は新で形が替わるので、両方から先に外す。行そのものと箱は残して比べる (UI 刷新 2)
     x, y = [r for r in x0 if not r[7]], [r for r in y0 if not r[7]]; inner[0] += len(x0) - len(x); inner[1] += len(y0) - len(y)
+    delta = 0
+    if k not in mob:
+        delta = composer_delta(x, y)
+        composer[0] += sum(r[9] for r in x)
+        composer[1] += sum(r[9] for r in y)
+        x, y = [r for r in x if not r[9]], [r for r in y if not r[9]]
+        if k.startswith("etc/"): check(f"ⅰ {k} パネル入力欄の高さの増加が 20px 未満", delta < 20, delta)
     if len(x) != len(y): check(f"ⅰ {k} 要素の数が同じ", False, (len(x), len(y))); continue
     for p, q in zip(x, y):
         els += 1
         # 稼働リストの会話の行の箱 (9 つ目の値が真) は、新で光の輪を収める上下 1px の余白を負の margin で打ち消すので、上へ 1px・高さ +2px だけ違ってよい (中の行は動かない)
-        if len(q) > 8 and q[8] and p[:3] == q[:3] and p[4] == q[4] and p[6] == q[6] and q[3] == p[3] - 1 and q[5] == p[5] + 2: lives += 1; continue
-        if p[:2] != q[:2] or any(abs(u - v) > 0.5 for u, v in zip(p[2:6], q[2:6])):
+        if q[8] and p[6] == q[6] and same_position(p, [*q[:3], q[3] + 1, q[4], q[5] - 2], delta): lives += 1; continue
+        if not same_position(p, q, delta):
             moved += 1
             if moved <= 3: print(f"  動いた {k}: 今 {p} / 新 {q}")
         if p[6] != q[6]:
             rad[f"{p[6]}→{q[6]}"] = rad.get(f"{p[6]}→{q[6]}", 0) + 1
             if q[6] not in RAD.get(p[6], ()): badrad.append((k, p, q))
-check(f"ⅰ 全要素の矩形が今と新で一致 (要素 {els} 個を見た。行の中身として外したのは 今 {inner[0]} 個・新 {inner[1]} 個。上下 1px 広げた会話の行の箱 {lives} 個)", els > 0 and moved == 0 and 0 < inner[0] < els, f"動いた要素 {moved}")
+check(f"ⅰ 許容した縦の移動を除き全要素の矩形が今と新で一致 (比較 {els} 個。行の中身 今 {inner[0]} 個・新 {inner[1]} 個、PC のパネル入力欄の中 今 {composer[0]} 個・新 {composer[1]} 個、上下 1px 広げた会話の行の箱 {lives} 個)", els > 0 and moved == 0 and 0 < inner[0] < els and all(composer), f"動いた要素 {moved}")
 check(f"ⅰ 角丸は今 6px・4px の部品だけが tokens の値に替わる ({rad})", not badrad, badrad[:3])
 # ⅱ セレクタの当たり。見本データに出ない部品は名指しで外し、代わりに同じセレクタが今の CSS にまだあるかを字で見る
 ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の CSS に残っているかを見る字
@@ -78,10 +88,11 @@ ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の C
     '#cchips .chip > b': ("PC の送信先リストの Bot の行の名前", '#cchips .chip b'),
     '#cchips .chip.on:not(.mbot):not(:has(.live-codex-label))': ("PC の送信先リストの選んだ行", '.chip.on'),
     '#tstat .lives:not(.fold) .lmore span::after': ("開いた稼働リストの上向きの山形", '#tstat .lmore'),
+    '#cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]))': ("クイックボタンの任意の文 (test/look.test.sh)", '#cact .q'),
 }
 css = re.sub(r"/\*.*?\*/", "", Path(root, "ui/look-new.css").read_text(), flags=re.S)
-sels = [s.strip() for blk in re.findall(r"([^{}]+)\{", css) for s in blk.split(",")]
-query = {s: re.sub(r":(hover|focus|active)\b|::?(before|after)\b", "", s) for s in sels}
+sels = [s.strip() for blk in re.findall(r"([^{}]+)\{", css) for s in re.split(r",(?![^()]*\))", blk)]
+query = {s: re.sub(r":(?:hover|focus-visible|focus-within|focus|active|disabled)\b", ":where(*)", re.sub(r"::?(before|after)\b", "", s)) for s in sels}
 files = sorted(glob.glob(f"{tmp}/new/*/[A-F].html"))
 hit = {s: 0 for s in sels}
 with sync_playwright() as p:
