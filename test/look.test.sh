@@ -541,7 +541,6 @@ with sync_playwright() as p:
 
     check("ステップ 3 例 3: 新と今で送る文・焦点・送り先の移動が同じ", composer_send("new"), composer_send("old"))
 
-    ctx, pg = composer_page(b, **PC)
     def unavailable_history(route):
         response = route.fetch()
         entries = response.json()
@@ -550,13 +549,18 @@ with sync_playwright() as p:
                 entry["can"]["send"] = False
                 entry["perm"] = {"id": "layout-fixture", "tool": "Bash", "detail": "printf sample", "ts": entry["ts"]}
         route.fulfill(response=response, json=entries)
-    pg.route("**/history", unavailable_history)
-    pg.goto(base + "/?s=term_102&look=new")
-    expect(pg.locator('#tstat .trow.perm[data-s="term_102"]')).to_have_count(1, timeout=10000)
-    controls = pg.locator("#cact .q, #csend")
-    check("ステップ 3 例 4: 送れない許可待ちの会話ではクイックボタンと送信が無効で薄い",
-          controls.evaluate_all("els => els.map(e => [e.disabled, getComputedStyle(e).opacity])"), [[True, "0.35"]] * 9)
-    ctx.close()
+    for br, tag in ((b, "Chromium"), (w, "WebKit")):
+        if br is None: continue
+        ctx, pg = composer_page(br, **PC)
+        pg.route("**/history", unavailable_history)
+        pg.goto(base + "/?s=term_102&look=new")
+        expect(pg.locator('#tstat .trow.perm[data-s="term_102"]')).to_have_count(1, timeout=10000)
+        controls = pg.locator("#cact .q, #csend")
+        check(f"ステップ 3 例 4 {tag}: 送れない許可待ちの会話ではクイックボタンと送信が無効で薄い",
+              controls.evaluate_all("els => els.map(e => [e.disabled, getComputedStyle(e).opacity])"), [[True, "0.35"]] * 9)
+        check(f"ステップ 3 例 4 {tag}: 送れない時はパネル入力欄の薄い字も薄くなる",
+              pg.locator("#ctext").evaluate("e => [e.disabled, getComputedStyle(e, '::placeholder').opacity]"), [True, "0.35"])
+        ctx.close()
 
     ctx, pg = composer_page(b, **PC)
     composer_open(pg, "new")

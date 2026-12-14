@@ -207,6 +207,7 @@ html[data-look="new"]:not(.mob) #ctext {
 html[data-look="new"]:not(.mob) #ctext:disabled {
   opacity: 1; color: var(--muted-soft);
 }
+html[data-look="new"]:not(.mob) #ctext:disabled::placeholder { opacity: .35; }
 html[data-look="new"]:not(.mob) #cbar {
   order: 2; flex: 1 1 100%; position: static; padding: 0 10px 10px;
   border: 1px solid var(--line-raised); border-top: 0;
