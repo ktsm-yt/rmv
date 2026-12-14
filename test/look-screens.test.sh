@@ -41,7 +41,7 @@ for f in sorted(glob.glob(f"{tmp}/old/*/*-rects.json")):
     for p, q in zip(x, y):
         els += 1
         # 稼働リストの会話の行の箱 (9 つ目の値が真) は、新で光の輪を収める上下 1px の余白を負の margin で打ち消すので、上へ 1px・高さ +2px だけ違ってよい (中の行は動かない)
-        if len(q) > 8 and q[8] and p[:3] == q[:3] and p[4] == q[4] and q[3] == p[3] - 1 and q[5] == p[5] + 2: lives += 1; continue
+        if len(q) > 8 and q[8] and p[:3] == q[:3] and p[4] == q[4] and p[6] == q[6] and q[3] == p[3] - 1 and q[5] == p[5] + 2: lives += 1; continue
         if p[:2] != q[:2] or any(abs(u - v) > 0.5 for u, v in zip(p[2:6], q[2:6])):
             moved += 1
             if moved <= 3: print(f"  動いた {k}: 今 {p} / 新 {q}")
