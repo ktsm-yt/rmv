@@ -1,6 +1,6 @@
 # tools/screens/compare.sh の比べ。
 #   same <a> <b> <名前>  今の見た目: 20 画面の絵の画素・矩形・固めた HTML (<style> を除く) が全部同じ
-#   rows <a> <b> <名前>  新の見た目: 行の中身を除いた全要素の矩形が 0.5px 以内で同じ (行の外枠・#cchips・#tstat の箱を含む)
+#   rows <a> <b> <名前>  新の見た目: スマホ・Fold は差 0、PC はパネル入力欄の外を比べる
 #   html <① の木> <② の木> <出力>  今の見た目 (look なし・?look=old) の #cchips・#tstat の innerHTML の全文が ① と ② で同じ
 import datetime as dt, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
@@ -9,7 +9,7 @@ def runs(a, b):
     ra, rb = json.loads((a / "screens.json").read_text()), json.loads((b / "screens.json").read_text())
     keys = [(r["rec"], r["key"]) for r in ra]
     bad = [f'{r["rec"]}-{r["key"]}' for r in ra + rb if r["missed"] or r["errors"]]
-    return keys, keys == [(r["rec"], r["key"]) for r in rb], bad
+    return keys, len(keys) == len(set(keys)) == 20 and keys == [(r["rec"], r["key"]) for r in rb], bad
 
 def perm(d):  # 許可待ちの行 (term_b) が PC 広いの開いた直後にあるか
     return 'class="trow perm" data-s="term_b"' in (d / "pc" / "A.html").read_text()
@@ -17,34 +17,80 @@ def perm(d):  # 許可待ちの行 (term_b) が PC 広いの開いた直後に�
 def strip(t):  # <style> の中身 (look-new.css が木ごとに違う) と server の port (書き出しごとに違う) を外す
     return re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:PORT", re.sub(r"<style[^>]*>.*?</style>", "<style/>", t, flags=re.S))
 
-def same(a, b, name):
+def exact_diffs(a, b, keys):
     from PIL import Image, ImageChops
-    keys, ok_keys, bad = runs(a, b); diff = []
+    diff = []
     for rec, key in keys:
-        ia, ib = Image.open(a / rec / f"{key}-live.png").convert("RGBA"), Image.open(b / rec / f"{key}-live.png").convert("RGBA")
-        px = ia.size != ib.size or ImageChops.difference(ia, ib).getbbox() is not None
+        with Image.open(a / rec / f"{key}-live.png") as ia, Image.open(b / rec / f"{key}-live.png") as ib:
+            px = ia.size != ib.size or ImageChops.difference(ia.convert("RGBA"), ib.convert("RGBA")).getbbox(alpha_only=False) is not None
         rc = (a / rec / f"{key}-rects.json").read_text() != (b / rec / f"{key}-rects.json").read_text()
         ht = strip((a / rec / f"{key}.html").read_text()) != strip((b / rec / f"{key}.html").read_text())
         if px or rc or ht: diff.append(f"{rec}-{key}:" + "絵" * px + "矩形" * rc + "HTML" * ht)
+    return diff
+
+def same(a, b, name):
+    keys, ok_keys, bad = runs(a, b)
+    diff = exact_diffs(a, b, keys) if ok_keys else ["画面の組み合わせが違う"]
     ok = ok_keys and not bad and not diff and perm(a) and perm(b)
     print(("ok   " if ok else "FAIL ") + f"{name}: {len(keys)} 画面の絵・矩形・HTML の差 {len(diff)} 画面・許可待ちの行 {perm(a)}/{perm(b)}" + ("" if ok else f"  {diff[:8]} {bad[:4]}"))
     return ok
 
+def composer_delta(a, b):
+    return next(r[5] for r in b if r[1] == "cform") - next(r[5] for r in a if r[1] == "cform")
+
+def same_position(a, b, delta):
+    # 帯が伸び縮みすると、その下の要素も同じ分だけ動く。
+    return a[:2] == b[:2] and all(
+        any(abs(y - x - d) <= 0.5 for d in ((0, delta, -delta) if i in (3, 5) else (0,)))
+        for i, (x, y) in enumerate(zip(a[2:6], b[2:6]), 2)
+    ) and (a[1] != "cform" or abs(b[3] - a[3]) <= 0.5)
+
+def outside_composer(path):
+    page = strip(path.read_text())
+    start = page.index('<div id="cform">') + len('<div id="cform">')
+    depth = 1
+    for tag in re.finditer(r"<div\b[^>]*>|</div>", page[start:]):
+        depth += -1 if tag.group() == "</div>" else 1
+        if depth == 0:
+            return page[:start] + page[start + tag.start():]
+    raise ValueError(f"パネル入力欄の終わりが見つからない: {path}")
+
 def rows(a, b, name):
-    keys, ok_keys, bad = runs(a, b); diff = []; inner = [0, 0]; seen = 0; lives = 0
-    for rec, key in keys:
-        ra, rb = (json.loads((d / rec / f"{key}-rects.json").read_text()) for d in (a, b))
-        inner[0] += sum(r[7] for r in ra); inner[1] += sum(r[7] for r in rb)
-        oa, ob = [r for r in ra if not r[7]], [r for r in rb if not r[7]]
+    keys, ok_keys, bad = runs(a, b)
+    mobile = [("sp", k) for k in "ABCDEF"] + [("etc", "A"), ("etc", "B"), ("full", "B")]
+    ok_keys = ok_keys and all(k in keys for k in mobile)
+    if not ok_keys:
+        print(f"FAIL {name}: 画面の組み合わせが違う")
+        return False
+    diff = exact_diffs(a, b, mobile)
+    ok_mobile = not diff
+    print(("ok   " if ok_mobile else "FAIL ") + f"{name}: スマホ・Fold {len(mobile)} 画面の絵・矩形・HTML の差 {len(diff)} 画面 {diff}")
+    diff = []
+    seen, outside = 0, [0, 0]
+    for rec, key in (k for k in keys if k not in mobile):
+        paths = [d / rec for d in (a, b)]
+        ra, rb = (json.loads((d / f"{key}-rects.json").read_text()) for d in paths)
+        delta = composer_delta(ra, rb)
+        form = next(r for r in ra if r[1] == "cform")
+        oa, ob = [r for r in ra if not r[9]], [r for r in rb if not r[9]]
+        outside[0] += len(ra) - len(oa); outside[1] += len(rb) - len(ob)
         seen += len(oa)
-        if len(oa) != len(ob): diff.append(f"{rec}-{key}: 数 {len(oa)}/{len(ob)}"); continue
+        if len(oa) != len(ob):
+            diff.append(f"{rec}-{key}: パネル入力欄の外の要素数 {len(oa)}/{len(ob)}")
+            continue
         for x, y in zip(oa, ob):
-            # 稼働リストの会話の行の箱 (9 つ目の値) は、新で光の輪を収める上下 1px の余白を負の margin で打ち消すので、上へ 1px・高さ +2px だけ違ってよい
-            if len(y) > 8 and y[8] and x[:3] == y[:3] and x[4] == y[4] and x[6] == y[6] and y[3] == x[3] - 1 and y[5] == x[5] + 2: lives += 1; continue
-            if x[:2] != y[:2] or x[6] != y[6] or any(abs(x[i] - y[i]) > 0.5 for i in range(2, 6)): diff.append(f"{rec}-{key}: {x} → {y}"); break
-    ok = ok_keys and not bad and not diff and perm(a) and perm(b) and 0 < inner[0]
-    print(("ok   " if ok else "FAIL ") + f"{name}: 行の中身を除いた {seen} 要素が 0.5px 以内 (外した行の中身 ①{inner[0]}・②{inner[1]}、上下 1px 広げた会話の行の箱 {lives})・許可待ちの行 {perm(a)}/{perm(b)}" + ("" if ok else f"  {diff[:6]} {bad[:4]}"))
-    return ok
+            # 広い PC で動くのはパネル入力欄より下の部品。帯の並びでは本文エリアも追随する。
+            can_move = rec == "etc" or x[1] == "cform" or x[3] >= form[3] + form[5]
+            if x[6:] != y[6:] or not same_position(x, y, delta if can_move else 0):
+                diff.append(f"{rec}-{key}: {x} → {y} (高さの差 {delta}px)")
+                break
+        if outside_composer(paths[0] / f"{key}.html") != outside_composer(paths[1] / f"{key}.html"):
+            diff.append(f"{rec}-{key}: パネル入力欄の外の HTML")
+        if rec == "etc" and delta >= 20:
+            diff.append(f"{rec}-{key}: パネル入力欄の高さが {delta}px 増えた")
+    ok = not bad and not diff and perm(a) and perm(b) and seen > 0 and all(outside)
+    print(("ok   " if ok else "FAIL ") + f"{name}: PC のパネル入力欄の外の HTML・矩形 {seen} 個 (高さの増減に伴う縦の移動を許容。中の要素 ①{outside[0]}・②{outside[1]})・許可待ちの行 {perm(a)}/{perm(b)}" + ("" if ok else f"  {diff[:6]} {bad[:4]}"))
+    return ok and ok_mobile
 
 def html(old, new, out):
     from playwright.sync_api import sync_playwright

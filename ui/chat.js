@@ -2,6 +2,8 @@
 // パネル入力欄: 行メモ無しで自由文を送る。サーバーが履歴の name から Claude の端末か Codex の会話を決める。
 // focus:false = 端末タブへ切り替えず viewer に留まる。送信済みの履歴は持たない (2026-09-29 user: 再入力の用途が薄い)。
 const chat = document.getElementById("chat"), ctext = document.getElementById("ctext"), csend = document.getElementById("csend");
+const newPcComposer = !isMobileUA && document.documentElement.dataset.look === "new";
+if (newPcComposer) csend.title = "送信";
 let chipLabels = new Map(), chatBusy = false;
 const chatDrafts = new Map(); // Codex の会話ごと。null は従来どおり共通の Claude 下書き。
 let draftSession = null, chatStatusSession = null;
@@ -147,6 +149,7 @@ function renderChat() {
   document.querySelectorAll("#cact .cpick").forEach((b) => { b.disabled = to?.codexPane ? chatBusy || !canOf(to).model : terminalControlsDisabled || (!!to && !canOf(to).model); });
   cimgs.hidden = !to || !canOf(to).images || !pending.length;
   csend.textContent = chatBusy ? "送信中…" : "送信";
+  if (newPcComposer) csend.setAttribute("aria-label", csend.textContent);
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
   // 時刻の左に稼働リストと同じ状態アイコン、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。2026-10-25 user
   const dot = (e, st) => isMainBot(e) ? '<i class="mbot">🤖</i>' : `<i class="${st}"></i>`;
@@ -651,10 +654,21 @@ function renderKeys(m) {
   const ms = Array.isArray(m.models) ? m.models.filter((v) => typeof v === "string" && v.trim()) : [];
   PICKS.model = ms.length ? ms : MODELS_DEFAULT; fillPick(document.querySelector('#cact .cpick[data-cmd=model]'));
   const all = { ...KEYS_DEFAULT, ...m }, ok = (k) => typeof all[k] === "string" && all[k];
-  const label = (b, k) => { b.dataset.k = k; b.dataset.t = all[k]; b.title = `${all[k]} を送る (${k})`; b.replaceChildren(all[k], Object.assign(document.createElement("sup"), { textContent: k })); };
-  document.querySelectorAll("#cact > .q").forEach((b) => ok(b.dataset.k) && label(b, b.dataset.k));
+  const label = (b, k, text) => {
+    b.dataset.k = k; b.dataset.t = text; b.title = `${text} を送る (${k})`;
+    const sup = Object.assign(document.createElement("sup"), { textContent: k });
+    if (newPcComposer) {
+      b.setAttribute("aria-label", b.title);
+      b.replaceChildren(Object.assign(document.createElement("span"), { textContent: text }), sup);
+    } else b.replaceChildren(text, sup);
+  };
+  document.querySelectorAll("#cact > .q").forEach((b) => {
+    const k = b.dataset.k;
+    if (ok(k)) label(b, k, all[k]);
+    else if (newPcComposer && !b.hasAttribute("aria-label")) label(b, k, b.dataset.t);
+  });
   const to = chatTo();
-  document.getElementById("copt").replaceChildren(...["6", "7", "8", "9", "0"].filter(ok).map((k) => { const b = Object.assign(document.createElement("button"), { className: "q", disabled: csend.disabled || !quickOn(to, all[k], true) }); label(b, k); return b; }));
+  document.getElementById("copt").replaceChildren(...["6", "7", "8", "9", "0"].filter(ok).map((k) => { const b = Object.assign(document.createElement("button"), { className: "q", disabled: csend.disabled || !quickOn(to, all[k], true) }); label(b, k, all[k]); return b; }));
 }
 renderKeys({});
 fetch("/keys").then((r) => r.json()).then(renderKeys).catch(() => {});
