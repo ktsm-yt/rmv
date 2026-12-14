@@ -415,6 +415,7 @@ addEventListener("resize", () => { if (!zoom.hidden) fitZoom(); }); // 縦横比
 
 // ← = 前 (古い) / → = 次 (新しい)。修飾キー無しだけ拾い、赤メモ・全体メモ欄にいる間は拾わない。全画面の図を開いている間は Esc で閉じるだけ。
 document.addEventListener("keydown", (ev) => {
+  if (document.getElementById("key-settings")?.open) return; // 見本を描き直して焦点が外れた時も送らない
   if (!zoom.hidden) {
     if (ev.key === "Escape") closeZoom();
     else if (zoomSet && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) { ev.preventDefault(); zoomGallery(zoomAt + (ev.key === "ArrowLeft" ? -1 : 1)); }
