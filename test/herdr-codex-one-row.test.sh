@@ -16,6 +16,7 @@ case "$1 $2" in
   'pane get')
     python3 -c 'import json,os,sys; from pathlib import Path; root=Path(os.environ["TEST_TMP"]); panes=json.loads((root/"panes.json").read_text())["result"]["panes"]; p=next((p for p in panes if p["pane_id"]==sys.argv[1]),None); print(json.dumps({"result":{"pane":p}}))' "$3" ;;
   'pane process-info') exit 1 ;;
+  'pane read') exit 1 ;; # 行を選ぶと /now が Codex の画面の下の行を読む (読めなければプルダウンは空のまま)
   'agent list') echo '{"result":{"agents":[]}}' ;;
   'tab list') echo '{"result":{"tabs":[]}}' ;;
   *) printf '%s\n' "$*" >> "$TEST_TMP/unexpected"; exit 1 ;;

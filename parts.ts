@@ -38,6 +38,8 @@ export interface Peer {
   check?(t: SendTarget, sid: string, perm: (session: string) => Promise<unknown>, draft: (t: SendTarget) => Promise<boolean | null>): Promise<Response | null>; // 外からの合図・モデル切り替えを打つ直前の確かめ (draft = 入力欄に書きかけがあるか。本体の terminal.ts の inputDraft)
   ownsName?(name: string): boolean; // GET /history/<名前> の本文をこの相手が持つ名前か (記録の無い行: Codex の pane・知らせ・窓口役の仮の行)
   sendsName?(name: string): boolean; // /send で記録を読む前に、この相手の deliver へ渡す名前か (知らせは今どおり送らない)
+  now?(name: string): Promise<Response>; // GET /now を ownsName の名前で答える (Codex の pane の行。今の model・effort と候補)
+  switch?(req: Request, name: string, cmd: string, value: string, liveThread: unknown): Promise<Response>; // POST /switch を ownsName の名前で打つ (値の検査も相手が持つ。Claude は server.ts の SWITCH)
   body?(name: string, req: Request): Promise<Response | null>; // ownsName の名前の本文。null = この相手は答えない (下の振り分けへ落とす)
   route?(req: Request, path: string): Promise<Response | null>; // 相手が持つ口 (/send より前に聞く)。null = この相手の口でない
   state?(items: HistItem[]): Map<string, Record<string, unknown>>; // 返事の行 (name) に足す相手の状態

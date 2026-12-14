@@ -60,7 +60,7 @@ with server() as (B, S, put), sync_playwright() as pw:
         raise SystemExit("見つからない " + word)
     if go("pc-1"):
         pg = page(1700, 960); pg.locator("#ptoggle").click(); pg.wait_for_timeout(500); pg.mouse.move(700, 900)
-        shoot("pc-1", TITLE["pc-1"], pg, "band chip mbot main pri choice col to dot bulb ctext quick tstat media proj menu ptabs top toggle".split()); pg.context.close()
+        shoot("pc-1", TITLE["pc-1"], pg, "band chip mbot main pri choice col to dot bulb ctext quick tstat media proj menu ptabs top toggle pick".split()); pg.context.close()
     if go("pc-2"):
         pg = page(1700, 960); pins(pg); photo(pg); pg.wait_for_timeout(300)
         shoot("pc-2", TITLE["pc-2"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()

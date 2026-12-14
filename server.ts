@@ -341,6 +341,8 @@ const NOW_TAIL = 512 * 1024;
 const MODEL_ALIAS = ["opus", "sonnet", "haiku", "fable"];
 async function now(name: string | null): Promise<Response> {
   if (!name || !NAME.test(name)) return new Response("bad name", { status: 400 });
+  const peerNow = peerOfName(name)?.now; // 記録の無い行の相手 (Codex の pane の行は画面の下の行から読む)
+  if (peerNow) return peerNow(name);
   const meta = await metaOf(name); // 仮 entry (asking-…) は state/prompt の記録 (cwd 付き)。起動直後の表示に cwd 側の settings を使う
   const sid = String(meta?.session_id ?? "");
   let model: string | null = null, effort: string | null = null, used: number | null = null, id: string | null = null;
@@ -554,15 +556,18 @@ async function extDeliver(req: Request): Promise<Response> {
   return Response.json({ ok: true, via: e.session.startsWith("rex_") ? "rex" : e.session.includes("__") ? "herdr" : "orca" }, { headers: { "cache-control": "no-store" } });
 }
 
-// POST /switch {name, cmd, value}: 右パネルのプルダウンから、その返事の会話の端末へ `/model <value>` / `/effort <value>` + Enter を打つ。
+// POST /switch {name, cmd, value, liveThread?}: 右パネルのプルダウンから、その返事の会話の端末へ `/model <value>` / `/effort <value>` + Enter を打つ。
 // 打つ直前に /ext/deliver と同じ extCheck (今の会話か・許可待ちか・入力欄に書きかけがあるか) を通す。v0.13.0 でプルダウンを外した理由
 // (書きかけの途中に `/model …` が連結された) をここで塞ぐ。端末で別の会話に切り替わっていたら打たない (表示している会話と違う会話のモデルが変わる)
 const SWITCH: Record<string, RegExp> = { model: /^[a-z][a-z0-9.-]{0,40}(\[1m\])?$/, effort: /^(low|medium|high|xhigh|max)$/ };
 async function switchTo(req: Request): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
-  const { name, cmd, value } = (await req.json().catch(() => null)) ?? {};
-  if (typeof cmd !== "string" || !Object.hasOwn(SWITCH, cmd) || typeof value !== "string" || !SWITCH[cmd].test(value)) return new Response("bad cmd / value", { status: 400 });
+  const { name, cmd, value, liveThread } = (await req.json().catch(() => null)) ?? {};
+  if (typeof cmd !== "string" || !Object.hasOwn(SWITCH, cmd) || typeof value !== "string") return new Response("bad cmd / value", { status: 400 });
   if (typeof name !== "string" || !NAME.test(name)) return new Response("bad name", { status: 400 });
+  const peerSwitch = peerOfName(name)?.switch; // Codex の pane の行: 値の式・打つ形・確かめ方は相手の部品 (peer-codex.ts の codexSwitch)
+  if (peerSwitch) return peerSwitch(req, name, cmd, value, liveThread);
+  if (!SWITCH[cmd].test(value)) return new Response("bad cmd / value", { status: 400 });
   const { items, askSid } = await historyItems();
   const e = items.find((x) => x.name === name);
   if (e?.side) return new Response("サイドの枝には打たない", { status: 409 });
