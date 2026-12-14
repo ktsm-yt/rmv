@@ -202,15 +202,16 @@ with sync_playwright() as p:
     # 例 2: 送信先リストの行 (PC)。時刻は右端、答えの頭が間を埋め、選んだ行は青い地で左の色の帯は残る。Codex の行とスマホの行は今の並び
     ROW2 = """() => { const c = document.getElementById('cchips');
       c.insertAdjacentHTML('beforeend', '<a class="chip on x2 r1" style="--rc: rgb(200, 50, 50)"><i class="ok"></i><time class="ok">12:00</time><span>答えの頭がここに入る</span></a>'
-        + '<a class="chip x2 r2"><i class="busy"></i><time class="busy">12:00</time><span class="live-codex-label">Codex · pane · 作業中</span></a>');
+        + '<a class="chip x2 r2"><i class="busy"></i><time class="busy">12:00</time><span class="live-codex-label">Codex · pane · 作業中</span></a>'
+        + '<a class="chip x2 r3"><i class="idle"></i><time class="idle">12:00</time><span class="live-codex-label">Antigravity · pane · 状態不明<br>返事の頭</span></a>');
       const R = (s) => c.querySelector(s).getBoundingClientRect(), cs = getComputedStyle(c.querySelector('.r1')), row = R('.r1'), tm = R('.r1 > time'), sp = R('.r1 > span');
       const out = { gap: Math.round(row.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) - tm.right), spanLeftOfTime: sp.right <= tm.left, bg: cs.backgroundColor, color: cs.color, band: cs.borderLeftColor + ' ' + cs.borderLeftWidth,
-        order: getComputedStyle(c.querySelector('.r1 > time')).order, codexTimeLeft: R('.r2 > time').left < R('.r2 > span').left, codexOrder: getComputedStyle(c.querySelector('.r2 > time')).order };
+        order: getComputedStyle(c.querySelector('.r1 > time')).order, codexTimeLeft: R('.r2 > time').left < R('.r2 > span').left, codexOrder: getComputedStyle(c.querySelector('.r2 > time')).order, agyTimeLeft: R('.r3 > time').left < R('.r3 > span').left, agyOrder: getComputedStyle(c.querySelector('.r3 > time')).order };
       document.querySelectorAll('.x2').forEach(e => e.remove()); return out }"""
     cx = b.new_context(**PC); pg = cx.new_page(); go(pg, "/?look=new"); r = pg.evaluate(ROW2); cx.close()
     check("例 2 新 PC: 時刻は行の右端 (内側の余白まで 1px 以内)・答えの頭は時刻より左", [abs(r["gap"]) <= 1, r["spanLeftOfTime"], r["order"]], [True, True, "1"])
     check("例 2 新 PC: 選んだ行は青い地 (#1b2941)・字は --text-selected、左の色の帯は repo の色のまま", [r["bg"], r["color"], r["band"]], ["rgb(27, 41, 65)", "rgb(214, 229, 255)", "rgb(200, 50, 50) 3px"])
-    check("例 5 新 PC: Codex の行は時刻が左のまま (今の並び)", [r["codexTimeLeft"], r["codexOrder"]], [True, "0"])
+    check("例 5 新 PC: Codex・Antigravity の行は時刻が左のまま (今の並び)", [r["codexTimeLeft"], r["codexOrder"], r["agyTimeLeft"], r["agyOrder"]], [True, "0", True, "0"])
     cx = b.new_context(**SP); pg = cx.new_page(); go(pg, "/?look=new"); r = pg.evaluate(ROW2); cx.close()
     check("例 5 新スマホ: 送信先リストの行は今の並び (時刻を右端へ送らない)", r["order"], "0")
     # 例 3・7: 許可待ちの行。端末の許可待ち 1 つと、作業役の許可待ち (Bot許可ボタン) 1 つを /history に足す
@@ -276,7 +277,7 @@ with sync_playwright() as p:
       c.insertAdjacentHTML('beforeend', '<a class="chip mbot x2 k5"><i class="mbot">🤖</i><time>12:00</time><em class="owed">💡</em><span>x</span></a>');
       const P = (e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.borderTopColor, s.borderTopWidth, s.borderLeftColor, s.color, s.fontWeight, s.fontSize, s.borderRadius, s.boxShadow].join(' | ') };
       const out = { '回答ボタン': P(t.querySelector('.k1 button')), '『Bot許可』の札': P(t.querySelector('.k2 em')), 'Bot通知欄の 1 件の行': P(t.querySelector('.k3')), 'Bot通知欄の 1 件の行の字': P(t.querySelector('.k3 span')),
-        'Bot通知欄の数の点': P(t.querySelector('.k4 em i')) + ' | ' + getComputedStyle(t.querySelector('.k4 em i')).width, 'Bot通知欄の数の字': P(t.querySelector('.k4 em')), '紫の Bot の行': P(c.querySelector('.k5')), '電球アイコン': P(c.querySelector('.k5 em')), '🤖': P(c.querySelector('.k5 i')) + ' | ' + getComputedStyle(c.querySelector('.k5 i')).width };
+        'Bot通知欄の数の点': P(t.querySelector('.k4 em i')) + ' | ' + getComputedStyle(t.querySelector('.k4 em i')).width, 'Bot通知欄の数の字': P(t.querySelector('.k4 em')), '紫の Bot の行': P(c.querySelector('.k5')), '電球アイコン': P(c.querySelector('.k5 em')), '🤖': P(c.querySelector('.k5 i')) };  // 🤖 の幅は字体で決まる (Linux の CI では違う) ので見ない
       document.querySelectorAll('.x2').forEach(e => e.remove()); return out }"""
     cx = b.new_context(**PC); pg = cx.new_page(); go(pg, "/?look=new"); got = pg.evaluate(KEEP); cx.close()
     if os.environ.get("KEEP_PRINT"): print(json.dumps(got, ensure_ascii=False, indent=1))  # 期待値を取り直す時 (①の木に RMV_DIR で当てる)
@@ -289,7 +290,7 @@ with sync_playwright() as p:
         "Bot通知欄の数の字": "rgba(0, 0, 0, 0) | rgb(232, 234, 241) | 0px | rgb(232, 234, 241) | rgb(232, 234, 241) | 700 | 12px | 0px | none",
         "紫の Bot の行": "rgb(109, 40, 217) | rgb(109, 40, 217) | 1px | rgb(109, 40, 217) | rgb(255, 255, 255) | 600 | 12px | 8px | none",
         "電球アイコン": "rgba(0, 0, 0, 0) | rgb(255, 255, 255) | 0px | rgb(255, 255, 255) | rgb(255, 255, 255) | 400 | 12px | 0px | none",
-        "🤖": "rgba(0, 0, 0, 0) | rgb(255, 255, 255) | 0px | rgb(255, 255, 255) | rgb(255, 255, 255) | 600 | 12px | 0px | none | 15px",
+        "🤖": "rgba(0, 0, 0, 0) | rgb(255, 255, 255) | 0px | rgb(255, 255, 255) | rgb(255, 255, 255) | 600 | 12px | 0px | none",
     }
     for k, v in WANT5.items(): check(f"例 5 新: {k} は ① の新と同じ形・色", got.get(k), v)
     check("例 5 新: 見比べた部品の数", len(WANT5), 9)
