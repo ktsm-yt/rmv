@@ -3,6 +3,7 @@
 # 本物の Codex には送らない: codex / orca は stub で、呼ばれた argv を $TMP/ccalls (codex) と $TMP/calls (orca) に記録するだけ。state は一時領域。
 # 実行: bash test/codex-queue.test.sh   (bun と python3 が要る)。RMV_SERVER=<path> で server を差し替えられる (旧実装に当てる negative control 用)
 set -u
+unset RMV_TEST_BOT_KEY RMV_TEST_KSTATE # 流す shell から引き継がない
 A="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="${RMV_SERVER:-$A/server.ts}"
 TMP="$(mktemp -d)"
@@ -28,9 +29,9 @@ rollout memory '{"id":"'"$CA"'","source":"cli","thread_source":"memory_consolida
 rollout mcp '{"id":"'"$CA"'","source":"mcp"}'
 printf '{"type":"event_msg","payload":{"id":"%s","source":"vscode"}}\n' "$CA" > "$TMP/wrong-record.jsonl"
 # stop <sid> <rollout 名> [本文] → hook に Codex の Stop の stdin を渡す
-# Orca の Bot の鍵 (ORCA_BOT_TOOLS_TOKEN) は呼んだ shell から引き継がない: 既定は外し、KEY=<値> の時だけその値で渡す
+# Orca の Bot の鍵 (ORCA_BOT_TOOLS_TOKEN) は呼んだ shell から引き継がない: 既定は外し、RMV_TEST_BOT_KEY=<値> の時だけその値で渡す
 stop() { python3 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"turn_id":"t","transcript_path":sys.argv[2],"cwd":"/x/a","hook_event_name":"Stop","model":"m","permission_mode":"default","stop_hook_active":False,"last_assistant_message":sys.argv[3]}))' "$1" "$TMP/$2.jsonl" "${3:-返事}" \
-  | if [ -n "${KEY+x}" ]; then ORCA_BOT_TOOLS_TOKEN="$KEY" RMV_STATE_DIR="${KSTATE:-$STATE}" python3 "$A/hooks/codex-stop.py"; else env -u ORCA_BOT_TOOLS_TOKEN RMV_STATE_DIR="${KSTATE:-$STATE}" python3 "$A/hooks/codex-stop.py"; fi; }
+  | if [ -n "${RMV_TEST_BOT_KEY+x}" ]; then ORCA_BOT_TOOLS_TOKEN="$RMV_TEST_BOT_KEY" RMV_STATE_DIR="${RMV_TEST_KSTATE:-$STATE}" python3 "$A/hooks/codex-stop.py"; else env -u ORCA_BOT_TOOLS_TOKEN RMV_STATE_DIR="${RMV_TEST_KSTATE:-$STATE}" python3 "$A/hooks/codex-stop.py"; fi; }
 count() { ls "$STATE/history" | grep -c '\.json$'; }
 for source in exec sub guard memory mcp wrong-record missing tui; do stop "$CA" "$source"; done
 stop "not-a-uuid" app; stop "$CA" app "   "
@@ -52,7 +53,7 @@ rollout tui-user '{"id":"'"$CA"'","source":"vscode","originator":"codex-tui","th
 rollout desktop '{"id":"'"$CA"'","source":"vscode","originator":"Codex Desktop","thread_source":"user"}'
 rollout tui-bare '{"id":"'"$CA"'","source":"vscode","originator":"codex-tui"}'
 # kstop <名前> <rollout 名> [鍵: 省くと外す] → 新しい state に 1 回流し、記録の件数を出す
-kstop() { KSTATE="$TMP/k-$1"; mkdir -p "$KSTATE/history"; if [ $# -ge 3 ]; then KEY="$3" KSTATE="$KSTATE" stop "$CA" "$2"; else KSTATE="$KSTATE" stop "$CA" "$2"; fi; ls "$KSTATE/history" | grep -c '\.json$'; }
+kstop() { local d="$TMP/k-$1"; mkdir -p "$d/history"; if [ $# -ge 3 ]; then RMV_TEST_BOT_KEY="$3" RMV_TEST_KSTATE="$d" stop "$CA" "$2"; else RMV_TEST_KSTATE="$d" stop "$CA" "$2"; fi; ls "$d/history" | grep -c '\.json$'; }
 check "bot T1: 鍵あり・Claude Code・thread_source なし → 記録しない" "$(kstop t1 bot x)" 0
 check "bot T2: 鍵あり・codex-tui・user → 記録する" "$(kstop t2 tui-user x)" 1
 check "bot T3: 鍵あり・Codex Desktop・user → 記録する" "$(kstop t3 desktop x)" 1
