@@ -209,20 +209,20 @@ with sync_playwright() as p:
     page.locator('#cchips button[data-s]').filter(has_text="返事の本文").filter(has_not_text="Codex").first.click()
     expect(page.locator("#csend")).to_be_enabled()
     check("画面: 6〜0 は Claude Code の行で押せる", page.locator("#copt .q").count() > 0 and all(b.is_enabled() for b in page.locator("#copt .q").all()))
-    # 行を移った直後で、移った先の /now がまだの間に前の行の候補を選んでも /switch を送らない (Codex → Claude と Claude → Codex)
+    # 行を移った直後で、移った先の /now がまだの間に前の行の候補を選んでも /switch を送らない (Codex → Claude・Claude → Codex・Codex → 別の Codex)
     CL = page.locator('#cchips button[data-s]').filter(has_text="返事の本文").filter(has_not_text="Codex").first.get_attribute("data-s") + ".md"
     screens(wF_pA="empty-astra-high", wF_pB="empty-astra-high", wF_pC="empty-astra-high")
     sent = []; page.on("request", lambda r: sent.append(r.post_data_json) if r.url.endswith("/switch") else None)
-    for frm, to_, stale, back in ((NA, CL, "gpt-6.2-sol", "opus"), (CL, NA, "opus", "gpt-6.3-astra")):
+    for frm, to_, stale, back in ((NA, CL, "gpt-6.2-sol", "opus"), (CL, NA, "opus", "gpt-6.3-astra"), (NA, NB, "gpt-6.2-sol", "gpt-6.3-astra")):
         row(frm).click()
         expect(model.locator(f"option[value='{stale}']")).to_have_count(1)
-        held = []; page.route(lambda u, c=(to_ == NA): "/now?" in u and ("codex-pane" in u) == c, lambda r: held.append(r))
+        held = []; page.route(lambda u, t=to_: "/now?" in u and (t in u if t.startswith("codex-pane") else "codex-pane" not in u), lambda r: held.append(r))
         row(to_).click()
         for _ in range(40):
             if held: break
             page.wait_for_timeout(50)
         n0 = len(sent); model.select_option(stale); page.wait_for_timeout(500)
-        check(f"画面: {'Codex → Claude' if frm == NA else 'Claude → Codex'} の行に移って /now がまだの間に前の候補 {stale} を選んでも /switch を送らない",
+        check(f"画面: {'Codex → Claude' if to_ == CL else 'Codex → 別の Codex' if to_ == NB else 'Claude → Codex'} の行に移って /now がまだの間に前の候補 {stale} を選んでも /switch を送らない",
               len(held) == 1 and len(sent) == n0, (len(held), sent[n0:]))
         page.unroute("**/*"); [r.continue_() for r in held]
         expect(model.locator(f"option[value='{back}']")).to_have_count(1)

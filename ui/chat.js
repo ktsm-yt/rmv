@@ -593,7 +593,7 @@ async function switchTo(sel) {
   const to = chatTo(), say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
   if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy) return fillPick(sel);
-  if (!!nowPicks !== !!to.codexPane) return fillPick(sel); // 行を移った直後で /now がまだの間は、前の行の候補 (Codex ↔ Claude) を打たない
+  if (to.codexPane ? nowDone !== to.name || !nowPicks : nowPicks) return fillPick(sel); // 行を移った直後で /now がまだの間は、前の行の候補 (Codex → Claude・Claude → Codex・Codex → 別の Codex) を打たない
   chatBusy = true;
   say.textContent = "";
   renderChat();
@@ -624,7 +624,7 @@ function showCtx(c) {
   cctx.title = ok ? `最後の返事の時点の値\n% = 自動の圧縮が始まる線 (${kfmt(c.limit)}) までの割合 (${pct.toFixed(1)}%)\n色 = 量が増えて読み取りが落ちてくる目安 (黄 ${kfmt(CTX_WARN_TOKENS)}〜・赤 ${kfmt(CTX_CRIT_TOKENS)}〜)` : "";
   cctx.className = !ok ? "" : c.used >= CTX_CRIT_TOKENS ? "crit" : c.used >= CTX_WARN_TOKENS ? "warn" : "";
 }
-let nowFor;
+let nowFor, nowDone; // nowDone = /now を読み終わった行の名前
 async function loadNow(to) {
   const name = to?.name ?? null;
   if (name === nowFor) return;
@@ -632,6 +632,7 @@ async function loadNow(to) {
   let r = {};
   try { if (name && canOf(to).model) r = await (await fetch("/now?name=" + encodeURIComponent(name))).json(); } catch {}
   if (nowFor !== name) return; // 取っている間に送り先が変わった
+  nowDone = name;
   nowVal.model = r.model || null; nowVal.effort = r.effort || null;
   nowPicks = Array.isArray(r.models) ? { model: r.models, effort: Array.isArray(r.efforts) ? r.efforts : PICKS.effort } : null;
   showCtx(r.ctx);
