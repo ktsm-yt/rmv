@@ -166,13 +166,14 @@ function renderChat() {
   const entries = [...chipEntries.values()].filter((e) => !folded(e) && (e.live || !canOf(e).alive || showDead || e.session === pin));
   // Bot の行は終了扱いにならないので、枠は端末の行が先に取り、Bot は余った分だけ (窓口役でない Bot の会話が増えても稼働中の端末の chip を押し出さない)
   // 窓口役の Bot は枠の外で先頭に Bot ごとに 1 行 (端末の会話が 5 つ以上あっても押し出されない)
-  // PC: 動いている端末の会話は枠の外で全部出す (新しい順に 5 件で切ると、6 件目からは送り先に選べなかった。2026-12-10 user「5件までしか入らない」)。
-  // 枠 (5) は動いていない行の歯止めに残す: 終わったか分からない会話・『終了したものも表示』の行・窓口役でない Bot は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出す。
-  // 入りきらない行は送信先リストの中で送る (base.css の #cchips)。スマホは今までどおり新しい順に 12 件
+  // 動いている端末の会話は枠の外で全部出す (新しい順に 5 件で切ると、6 件目からは送り先に選べなかった。2026-12-10 user「5件までしか入らない」)。
+  // 枠 (5) は動いていない行の歯止めに残す: 終わったか分からない会話・『終了したものも表示』の行・窓口役でない Bot は、動いている会話と合わせて 5 件までの余りにだけ入る。
+  // 📌 の行も枠の中なら枠を使い、枠の外の 📌 だけ 1 行足す (枠の中の行を選ぶと行が 1 つ増えていた。2026-12-14 user「なぜか行が増えたりする現象も一緒に直して」)。
+  // 入りきらない行は送信先リストの中で送る (base.css の #cchips)。スマホも PC と同じ行を出す (12 件で切っていた頃は PC に無い行が出た。2026-12-14 user「A PC と同じ行だけ出す」)
   const bots = mainBots(entries);
-  const cap = isMobileUA ? 12 : 5, term = entries.filter((e) => !e.codexPane && !e.paneOnly && !e.bot);
+  const cap = 5, term = entries.filter((e) => !e.codexPane && !e.paneOnly && !e.bot);
   let room = Math.max(0, cap - term.filter((e) => e.live).length);
-  const plain = isMobileUA ? term.slice(0, cap) : term.filter((e) => e.live || e.session === pin || room-- > 0);
+  const plain = term.filter((e) => e.live || room-- > 0 || e.session === pin);
   const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && !e.paneOnly && e.bot && !isMainBot(e)).slice(0, Math.max(0, cap - plain.length))]);
   const shown = [...entries.filter((e) => keep.has(e)), ...entries.filter((e) => e.codexPane || e.paneOnly)];
   const paneRow = (e, r = joined.has(e.sid) && paneReply.get(e.sid), st = stOf(e).st) => r
