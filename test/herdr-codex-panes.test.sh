@@ -192,10 +192,16 @@ with sync_playwright() as p:
     assert (tmp / "prompt.jsonl").read_text().splitlines() == [
         json.dumps(["agent", "prompt", "wF:pD", "test"]),
         json.dumps(["agent", "prompt", "wF:pD", "-literal"])]
+    # item 555: 会話 ID の分からない pane の行でも字のボタンは押せて端末へ打つ。/compact・/exit は薄い
+    expect(page.locator('#copt .q[data-t="/compact"]')).to_be_disabled(); expect(page.locator('#copt .q[data-t="/exit"]')).to_be_disabled()
+    with page.expect_response(lambda r: r.url.endswith("/send")) as response:
+        page.locator('#cact [data-k="1"]').click()
+    assert response.value.ok and response.value.request.post_data_json["reset"] is False
+    assert (tmp / "prompt.jsonl").read_text().splitlines()[-1] == json.dumps(["agent", "prompt", "wF:pD", "A"])
     (tmp / "replace-after-read.json").write_text(json.dumps(
         {"result": {"panes": [first, dict(second, terminal_id="term_changed"), claude]}}))
     assert submit().status == 409          # live identity changes after first check
-    assert len((tmp / "prompt.jsonl").read_text().splitlines()) == 2
+    assert len((tmp / "prompt.jsonl").read_text().splitlines()) == 3
     history = tmp / "state" / "history"
     history.mkdir(parents=True)
     (history / "20261119T100000000-saved.json").write_text(json.dumps(dict(
@@ -290,7 +296,7 @@ with sync_playwright() as p:
     assert [(q[2], q[3].splitlines()[-1]) for q in queued] == [
         (sid, "A だけの赤ペン"), (sid_b, "B だけの赤ペン"), (sid_b, "2行目")]
     assert all(q[4:] == ["--remote", backend, "--remote-auth-token-env", "RMV_CODEX_TOKEN_TEST"] for q in queued)
-    assert len((tmp / "prompt.jsonl").read_text().splitlines()) == 2
+    assert len((tmp / "prompt.jsonl").read_text().splitlines()) == 3
     # 起動引数の並びや -m などの他の引数は問わない。--remote が 2 つあればどちらか決められないので送らない
     foreground_argv(["/usr/local/bin/codex", "-m", "gpt-5", "--remote-auth-token-env=RMV_CODEX_TOKEN_TEST", "--remote", backend])
     assert managed_post(name=name_b, livePane=managed_name, text="並びの違う起動").status == 200

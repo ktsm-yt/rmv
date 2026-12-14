@@ -447,6 +447,7 @@ async function pickChip(s) {
 async function sendText(text, clear) {
   const to = chatTo(), say = document.getElementById("cmsg");
   if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy) return;
+  if (to.codex && text.trim() === "/exit" && !quickOn(to, text)) { say.textContent = "herdr の pane で動く Codex は rmv から閉じません"; return; } // 送信欄で打った /exit もボタンと同じ (pane で動く会話は閉じない)
   if (to.codexPane && !codexPaneReady(to)) return;
   const attachments = clear && canOf(to).images ? [...pending] : [];
   if (!text.trim() && !attachments.length) return;

@@ -188,6 +188,9 @@ with sync_playwright() as p:
     expect(pinned.locator(f'#cchips button[data-s="{PANE.removesuffix(".md")}"]')).to_have_attribute("aria-pressed", "true")
     expect(pinned.locator(f'#cchips button[data-s="{A}"]')).to_have_count(0)
     expect(pinned.locator('#copt .q[data-t="/exit"]')).to_be_disabled() # item 555: 返事の行に 📌 があっても、pane にまとめた行なので /exit は薄い
+    pinned.locator("#ctext").fill("/exit"); pinned.locator("#ctext").press("Control+Enter") # 送信欄で打った /exit も送らない
+    expect(pinned.locator("#cmsg")).to_have_text("herdr の pane で動く Codex は rmv から閉じません")
+    assert not (tmp / "state" / "codex-closed.json").exists() and len(queued()) == 3
     browser.close()
 print("PASS: herdr Codex pane joins its reply by the title's thread id; stale, ambiguous and configured panes stay apart")
 PY
