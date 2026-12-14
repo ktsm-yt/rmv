@@ -12,5 +12,6 @@ side-watch.test.sh
 band-sticky.test.sh
 mobile-dock.test.sh
 self-restart.test.sh
+look-screens.test.sh
 side-tabs.test.sh
 orca-notice.test.sh

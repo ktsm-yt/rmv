@@ -8,3 +8,5 @@ __pycache__/
 *.pyc
 tools/glossary/out/
 tools/glossary/raw/
+# 新しい見た目の見本 (UI 刷新の design-system の写し)。公開しない。見比べの道具には RMV_DESIGN_DIR で場所を渡す (tools/screens/README.md)
+/design-system/

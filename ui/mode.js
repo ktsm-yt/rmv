@@ -86,6 +86,7 @@ const PREFS = {
   chatOpen: { key: "rmx.chat.open", type: "string", def: "1", label: "右パネルを開いておくか (パネル展開トグル。PC だけ)" },
   chatLives: { key: "rmx.chat.lives", type: "string", def: "0", label: "稼働リストの会話の行を開いておくか (PC だけ)" },
   projDead: { key: "rmx.proj.dead", type: "string", def: "hide", label: "終了したものも表示するか (サイドバーの末尾)" },
+  look: { key: "rmx.look", type: "string", def: "old", label: "見た目 (新 / 今。アドレスの末尾の ?look=new / ?look=old)" },
 };
 // 保存した値 (数の項目は数)。無い・空・数でない時は初期値。localStorage が読めない時は undefined (サイドバーの開閉はこれを保存なしと分け、開く)
 function getPref(name) {
@@ -144,6 +145,12 @@ function setPageZoom(z) {
 
 // 描画前に型を決める (ちらつき防止)。body の頭で 1 回呼ぶ。幅が変わった時も applyWidth を呼ぶ
 function rmvBoot() {
+  // 見た目 (UI 刷新の新 / 今) を最初の描画より前に決める。今回の表示は URL の字 → 保存した値 → 既定 (今) の順。知らない字は無視して保存しない
+  // 保存に失敗しても今回は URL の見た目で出す。新の規則は ui/look-new.css に html[data-look="new"] で書く
+  const q = new URLSearchParams(location.search).get("look");
+  const look = q === "new" || q === "old" ? q : getPref("look");
+  if (look === q) setPref("look", q);
+  if (look === "new") document.documentElement.dataset.look = "new";
   rmvScreen({ type: "boot", side: getPref("side") });
   applyWidth(true);
   addEventListener("resize", () => applyWidth());

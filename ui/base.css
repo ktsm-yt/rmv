@@ -3,6 +3,8 @@
     --bg: #f7f7f5; --panel: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e3e3e0;
     --red: #dc2626; --yellow: #d97706; --green: #16a34a;
     --card: #ffffff; --code-fg: #8a5a00; --link: #1a56db;
+    /* 会話の状態の色 (送信先リストの点と時刻・稼働リスト・パネル展開トグル・スマホ下部バーの点)。黄 = 人の番 (返事待ち・入力待ち)、赤 = 許可待ち、緑 = 済み、青 = 待つだけ (裏で待ち・作業待ち)。明るい・暗い背景で同じ */
+    --st-wait: #e5a50a; --st-perm: #e01b24; --st-ok: #2ec27e; --st-hold: #3584e4; --st-wait-glow: rgb(229 165 10 / .25); --st-perm-glow: rgb(224 27 36 / .25);
     --measure: 760px; /* 返事の列幅: 番号列 (約 72px) + 本文 約 74ch (16px)。#bar #chips #reply #tray で揃える */
   }
   @media (prefers-color-scheme: dark) {
@@ -82,9 +84,9 @@
   #cchips .chip { display: flex; gap: 8px; text-align: left; overflow: hidden; white-space: nowrap; border-radius: 6px; border-left: 3px solid var(--rc, var(--line)); }
   #cchips .chip time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
   #cchips .chip time.busy, #cchips .chip time.perm { color: var(--fg); font-weight: 700; }
-  #cchips .chip time.wait, #cchips .chip time.ng { color: #e5a50a; font-weight: 700; }
-  #cchips .chip time.bg, #cchips .chip time.hold { color: #3584e4; } /* 待つだけ (人の番ではない) は青、太字にしない。黄は人の番だけ */
-  #cchips .chip time.ok { color: #2ec27e; }
+  #cchips .chip time.wait, #cchips .chip time.ng { color: var(--st-wait); font-weight: 700; }
+  #cchips .chip time.bg, #cchips .chip time.hold { color: var(--st-hold); } /* 待つだけ (人の番ではない) は青、太字にしない。黄は人の番だけ */
+  #cchips .chip time.ok { color: var(--st-ok); }
   #cchips .chip.on time, #cchips .chip.mbot time { color: inherit; } /* 送り先に選んだ行は塗りつぶしで示す (.chip.on)。時刻も行の字の色に合わせる。行の頭の 📌 だけにした形は見づらく、同じ日に戻した (2026-12-07 user) */
   #cchips .chip i.mbot { width: auto; height: auto; margin-top: 0; border-radius: 0; font-style: normal; }
   #cchips .chip i { margin-top: 5px; }
@@ -100,14 +102,14 @@
   #cchips .chip i, #tstat i { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; box-sizing: border-box; }
   #cchips .chip i.busy, #tstat i.busy { border: 2px solid var(--line); border-top-color: var(--fg); animation: tspin 1s steps(12) infinite; }
   @keyframes tspin { to { transform: rotate(360deg); } }
-  #cchips .chip i.wait, #tstat i.wait { background: #e5a50a; box-shadow: 0 0 0 3px rgb(229 165 10 / .25); }
-  #cchips .chip i.perm, #tstat i.perm { background: #e01b24; box-shadow: 0 0 0 3px rgb(224 27 36 / .25); }
+  #cchips .chip i.wait, #tstat i.wait { background: var(--st-wait); box-shadow: 0 0 0 3px var(--st-wait-glow); }
+  #cchips .chip i.perm, #tstat i.perm { background: var(--st-perm); box-shadow: 0 0 0 3px var(--st-perm-glow); }
   #tstat .trow.perm { color: inherit; font-weight: 700; }
   #tstat .trow.perm.sent { opacity: .45; } /* 許可を押した後: 行ごと薄くし、ボタンは『許可中…』→『許可済み』で押せない (rmv-b5d、問い 4-B)。断られたら元に戻る */
   #tstat .trow.bot-perm { cursor: default; }
   #tstat .trow.bot-perm span { white-space: normal; overflow-wrap: anywhere; }
   /* Bot の完了・判断待ちの知らせ (未読 = 太字)。同じ文の見えない太字を重ねて場所を取っておき、開いて太字が外れても折り返しと行の高さを変えない */
-  #tstat .note { --rc: #e5a50a; } #tstat .note:has(i.ok) { --rc: #2ec27e; } #tstat .note:is(:has(i.idle), .more) { --rc: var(--line); }
+  #tstat .note { --rc: var(--st-wait); } #tstat .note:has(i.ok) { --rc: var(--st-ok); } #tstat .note:is(:has(i.idle), .more) { --rc: var(--line); }
   #tstat .note.new { color: var(--fg); font-weight: 700; } #tstat .note.on { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
   #tstat .note :is(span, time) { display: grid; } #tstat .note :is(span, time)::after { content: attr(data-t); visibility: hidden; font-weight: 700; }
   #tstat .note b, #tstat .note :is(span, time)::after { grid-area: 1 / 1; min-width: 0; } #tstat .note b { font-weight: inherit; }
@@ -128,20 +130,20 @@
   html:not(.mob) #tstat .notes { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* PC: 知らせは外に出した判断待ち (item 292) も含めて 30vh までで中で送る。知らせの上限はこの箱だけに掛け、許可待ちは外に残す (会話の行は別の箱 .lives)。行の高さは中身どおり (auto のままだと上限の中で行が潰れて重なる) */
   html.mob.split #tstat:has([data-note]) { grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* スマホ 2 列: 知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292)。会話の行は無い (isMobileUA) ので稼働リストごと上限を掛ける。許可待ちは先頭なので上に残る */
   :is(html:not(.mob), html.split) #tstat .note.more { position: sticky; top: 0; bottom: 0; z-index: 1; background: var(--bg); } /* bottom: 高さが足りず外に出した判断待ちで箱が埋まった時も、『▼ Bot の知らせ N 件』の行は箱の下端に残す (item 292。低い PC の窓とスマホ 2 列) */
-  html:not(.mob) body.chat-closed #ctoggle.unread { box-shadow: 0 0 0 2px #e5a50a; }
-  html:not(.mob) body.chat-closed #ctoggle.perm { box-shadow: 0 0 0 2px #e01b24; color: #e01b24; } /* 許可待ち: 黄色の行の後に置き、両方ある時は赤 (item 277) */
+  html:not(.mob) body.chat-closed #ctoggle.unread { box-shadow: 0 0 0 2px var(--st-wait); }
+  html:not(.mob) body.chat-closed #ctoggle.perm { box-shadow: 0 0 0 2px var(--st-perm); color: var(--st-perm); } /* 許可待ち: 黄色の行の後に置き、両方ある時は赤 (item 277) */
   #tstat button { flex: none; font-size: 11px; padding: 0 8px; line-height: 18px; }
-  #tstat .trow.orca button { border: 1px solid #e01b24; border-radius: 4px; } /* 作業役の『Bot許可』ボタン (item 281): 今の札と同じ赤い枠 */
+  #tstat .trow.orca button { border: 1px solid var(--st-perm); border-radius: 4px; } /* 作業役の『Bot許可』ボタン (item 281): 今の札と同じ赤い枠 */
   #tstat .trow.orca small { flex: none; font-size: 11px; }
   #tstat .trow.ask { flex-wrap: wrap; row-gap: 4px; } #tstat .trow.ask span { flex: 1 0 8em; } /* 狭い列で長い選択肢が並ぶと問いの字が 0 幅に潰れるので、ボタンを次の行へ送る */
-  #tstat .trow.ask button { border: 1px solid #e01b24; border-radius: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 回答ボタン: Bot許可と同じ赤い枠。選択肢の字は行の幅まで全部出し、行より長い時だけ切る (全文は title)。14em で切っていた頃は計画の承認の『Yes, manually approve edits』が途中で切れた (item 550) */
+  #tstat .trow.ask button { border: 1px solid var(--st-perm); border-radius: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 回答ボタン: Bot許可と同じ赤い枠。選択肢の字は行の幅まで全部出し、行より長い時だけ切る (全文は title)。14em で切っていた頃は計画の承認の『Yes, manually approve edits』が途中で切れた (item 550) */
   #tstat .werr { color: var(--red); padding-left: 9px; overflow-wrap: anywhere; } /* 『Bot許可』・回答ボタンを断られた理由 (行のすぐ下に 1 行) */
-  #tstat .trow.orca em { flex: none; font-size: 11px; font-style: normal; padding: 0 8px; line-height: 18px; border: 1px solid #e01b24; border-radius: 4px; } /* 作業役の許可待ち: ボタンでなく『Bot許可』の札 (item 263) */
+  #tstat .trow.orca em { flex: none; font-size: 11px; font-style: normal; padding: 0 8px; line-height: 18px; border: 1px solid var(--st-perm); border-radius: 4px; } /* 作業役の許可待ち: ボタンでなく『Bot許可』の札 (item 263) */
   #cchips .chip i.idle, #tstat i.idle { border: 2px solid var(--line); }
-  #cchips .chip i.ng, #tstat i.ng { background: #e5a50a; box-shadow: 0 0 0 3px rgb(229 165 10 / .25); } /* 返事が要る (終了: NG) = 入力待ちと同じ黄の点 */
-  #cchips .chip i.ok, #tstat i.ok { background: #2ec27e; } /* 閉じてよい (終了: OK) = 緑の点、光らせない */
-  #cchips .chip i.hold, #tstat i.hold { border: 2px solid #3584e4; } /* 作業待ち (終了: NG の括弧が作業待ちだけ) で、裏で走っている物が無い = 青のリング、明滅しない (自分では起きない) */
-  #cchips .chip i.bg, #tstat i.bg { border: 2px solid #3584e4; animation: tblink 2s step-end infinite; } /* 裏で待ち (shell / monitor / subagent が走っていて、終わると起きる) = 青のリングがゆっくり明滅する。黄のリングだった頃は返事が要る黄の点と同じ色で、決めること待ちと作業待ちが見分けにくかった (2026-11-26 user)。黄 = 人の番、青 = 待つだけ。なめらかな明滅 (1.6s ease-in-out) は 10 秒で 600 回描き直した。0.5 秒ごとの 4 コマ (v0.21.16、25 回) は粗いと言われた (2026-11-16 user) ので、作業中の回転と同じ 1 秒 12 コマで刻み、同じ瞬間に描き直す。10 秒 125 回で、作業中の状態アイコンと一緒に出ても 125 回のまま (headless 実測、test/bg-blink.test.sh) */
+  #cchips .chip i.ng, #tstat i.ng { background: var(--st-wait); box-shadow: 0 0 0 3px var(--st-wait-glow); } /* 返事が要る (終了: NG) = 入力待ちと同じ黄の点 */
+  #cchips .chip i.ok, #tstat i.ok { background: var(--st-ok); } /* 閉じてよい (終了: OK) = 緑の点、光らせない */
+  #cchips .chip i.hold, #tstat i.hold { border: 2px solid var(--st-hold); } /* 作業待ち (終了: NG の括弧が作業待ちだけ) で、裏で走っている物が無い = 青のリング、明滅しない (自分では起きない) */
+  #cchips .chip i.bg, #tstat i.bg { border: 2px solid var(--st-hold); animation: tblink 2s step-end infinite; } /* 裏で待ち (shell / monitor / subagent が走っていて、終わると起きる) = 青のリングがゆっくり明滅する。黄のリングだった頃は返事が要る黄の点と同じ色で、決めること待ちと作業待ちが見分けにくかった (2026-11-26 user)。黄 = 人の番、青 = 待つだけ。なめらかな明滅 (1.6s ease-in-out) は 10 秒で 600 回描き直した。0.5 秒ごとの 4 コマ (v0.21.16、25 回) は粗いと言われた (2026-11-16 user) ので、作業中の回転と同じ 1 秒 12 コマで刻み、同じ瞬間に描き直す。10 秒 125 回で、作業中の状態アイコンと一緒に出ても 125 回のまま (headless 実測、test/bg-blink.test.sh) */
   @keyframes tblink { 4.167%, 95.833% { opacity: .987; } 8.333%, 91.667% { opacity: .950; } 12.5%, 87.5% { opacity: .890; } 16.667%, 83.333% { opacity: .812; } 20.833%, 79.167% { opacity: .722; } 25%, 75% { opacity: .625; } 29.167%, 70.833% { opacity: .528; } 33.333%, 66.667% { opacity: .438; } 37.5%, 62.5% { opacity: .360; } 41.667%, 58.333% { opacity: .300; } 45.833%, 54.167% { opacity: .263; } 50% { opacity: .250; } } /* 明るさを余弦の曲線で 24 コマに刻む (1 → .25 → 1)。コマの境目は 1/12 秒ごとで、作業中の回転 (1 秒 12 コマ) と同じ瞬間 */
   html.hid #cchips .chip i.bg, html.hid #tstat i.bg { animation: none; } /* タブが隠れている間は止める (visibilitychange) */
   @media (prefers-reduced-motion: reduce) { #cchips .chip i.busy, #tstat i.busy, #cchips .chip i.bg, #tstat i.bg { animation: none; } } /* 明滅の行より後ろに置く (同じ強さの指定は後ろが勝つ) */

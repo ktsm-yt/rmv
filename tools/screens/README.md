@@ -13,7 +13,11 @@ TENAOSHI=<tenaoshi.mjs のパス> tools/screens/open.sh [sp,pc,etc,full]
 | `TENAOSHI` | tenaoshi.mjs のパス。無ければ HTML の書き出しまでで止まる |
 | `TENAOSHI_ROOT` | 手直しの記録の置き場。無ければ tenaoshi の既定 |
 | `CHROME_BIN` | 焼くのに使う Chrome。無ければ playwright が入れた headless shell を探す |
+| `SCREENS_LOOK` | `new` で新しい見た目 (`?look=new`) で書き出す。手直しの記録も `rmv-screens-new-<記録>` に分ける。無ければ今の見た目 |
+| `RMV_DESIGN_DIR` | 新しい見た目の見本 (design-system) の場所。渡した時だけ `frame.html` の pcA・spB・etcB を `<出力>/design/` に撮る |
+| `SCREENS_NOW` | 見本データの時刻とページの時計をこの日時 (ISO) に固定する。前と後を絵で見比べる時は、直前に取った今の時刻を両方に渡す (許可待ちは 30 分で消える) |
 
 要る物: bun・uv (playwright は `uv run --with playwright` で入る)・node。
 明るい背景で書き出すなら `SCREENS_LIGHT=1`。
+画面ごとに全要素の矩形と角丸を `<記録>/<key>-rects.json` に書く (今と新の並びの比べは test/look-screens.test.sh)。
 狙った状態にならなかった画面 (押すボタンが見つからない等) は `warn:` で出る。ボタンの名前を変えたら `screens.py` の `SCREENS` の表も直す。
