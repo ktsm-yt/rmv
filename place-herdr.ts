@@ -228,7 +228,10 @@ async function readPos(): Promise<Map<string, number>> {
     if (!Array.isArray(v)) throw new Error(`herdr ${args.join(" ")} が読めない: exit ${r.code} ${r.err.trim()}`);
     return v;
   };
-  const [ws, tabs, panes] = await Promise.all([read(["workspace", "list"], "workspaces"), read(["tab", "list"], "tabs"), read(["pane", "list"], "panes")]);
+  // 3 つとも待ってから並びの順で最初の失敗を投げる (先に落ちた物の文にすると、回ごとに文が変わり log が出続ける)
+  const rs = await Promise.allSettled([read(["workspace", "list"], "workspaces"), read(["tab", "list"], "tabs"), read(["pane", "list"], "panes")]);
+  for (const r of rs) if (r.status === "rejected") throw r.reason;
+  const [ws, tabs, panes] = rs.map((r) => (r as PromiseFulfilledResult<any[]>).value);
   const num = new Map(ws.map((w) => [w?.workspace_id, w?.number]));
   const tabAt = new Map<string, number>(), seen = new Map<string, number>();
   for (const t of tabs) { const n = seen.get(t?.workspace_id) ?? 0; tabAt.set(t?.tab_id, n); seen.set(t?.workspace_id, n + 1); }
@@ -242,7 +245,7 @@ async function readPos(): Promise<Map<string, number>> {
     const w = num.get(panes.find((p) => p?.pane_id === pane)?.workspace_id);
     if (typeof w !== "number" || !tabAt.has(tab)) throw new Error(`tab ${tab} の workspace の番号か tab の順が無い`);
     // 行のまとめ: y の順に見て、行の先頭の pane の高さの半分より上から始まる pane は同じ行にする (左右で上下の仕切りがずれても 1 つの行。本物で左下 y22・右下 y20 になった)。
-    // ponytail: ずれが行の高さの半分を超えると別の行になる
+    // ponytail: ずれが行の先頭の pane の高さの半分以上だと別の行になる
     const ps = l.panes.filter((p: any) => typeof p?.pane_id === "string").map((p: any) => ({ id: p.pane_id as string, x: p.rect?.x ?? 0, y: p.rect?.y ?? 0, h: p.rect?.height ?? 0 })).sort((a: any, b: any) => a.y - b.y || a.x - b.x);
     let row = -1, end = -Infinity;
     for (const p of ps) { if (p.y >= end) { row++; end = p.y + p.h / 2; } keyed.push([p.id, [w, tabAt.get(tab)!, row, p.x]]); }
