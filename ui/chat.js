@@ -207,7 +207,11 @@ function renderChat() {
     document.getElementById("dwait").innerHTML = (wait ? `<b>待ち </b>${wait}` : "") + (run ? `<span>${wait ? " / " : ""}動作中 ${run}</span>` : "");
   }
   // 『追従』の行は無くした (rmv-crd、user「追従状態にしてることがほぼない」)。固定は上の『最新』で外す (ui/nav.js)
-  let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと 📌: 送り先を ${e.bot} の一番新しい会話にする`, true, null, " mbot")).join("") + shown.map((e) => chipBtn(e.session, pinOn(e), chipContent(e), `押すと 📌: 送り先をここにする: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
+  // 並び順トグル (ui/nav.js の paneOrder): 送信先リストの行だけ herdr の pane の位置の順にする。位置の無い行 (Rex・Orca の端末・終わった会話) は後ろに今の新しい順のまま (安定な並べ替え)。
+  // 紫の Bot の行 (bots)・枠 (cap・room)・稼働リスト (上の live)・上の帯のチップ・サイドバーは並べ替えない
+  const at = (e) => (e.live && Number.isFinite(e.pos) ? e.pos : Infinity);
+  const listed = paneOrder ? shown.toSorted((x, y) => (at(x) === at(y) ? 0 : at(x) < at(y) ? -1 : 1)) : shown;
+  let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと 📌: 送り先を ${e.bot} の一番新しい会話にする`, true, null, " mbot")).join("") + listed.map((e) => chipBtn(e.session, pinOn(e), chipContent(e), `押すと 📌: 送り先をここにする: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
   if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "📌 (返事なし)", `押すと 📌 を外す: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
   if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   cchipsHtml = html;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 好みの保存値 (ui/mode.js の PREFS、端末ごとの localStorage) を、前の版で保存した値のまま新しい版が同じ意味で読み、同じ字で書くことの試験。
-# 鍵 9 つそれぞれに: 値が無い時 = 今の初期値 / 前の版が書く値 / 形の違う値 を入れて開き、画面の側の結果 (html の zoom・#reply の --rf・#rate の値・
-# サイドバーの左右と開閉・右パネルの開閉・稼働リストの会話の行の開閉・終了したものの表示・見た目) を見る。続けて操作し、保存される字が前の版と同じかを見る。
+# 鍵 10 個それぞれに: 値が無い時 = 今の初期値 / 前の版が書く値 / 形の違う値 を入れて開き、画面の側の結果 (html の zoom・#reply の --rf・#rate の値・
+# サイドバーの左右と開閉・右パネルの開閉・稼働リストの会話の行の開閉・終了したものの表示・見た目・送信先リストの並び) を見る。続けて操作し、保存される字が前の版と同じかを見る。
 # 実行: bash rmv/test/prefs.test.sh   (bun / uv / playwright の chromium が要る)
 #   前の版で同じ結果になるのを見る: mkdir -p /tmp/old && git archive <前の commit> | tar -x -C /tmp/old && RMV_DIR=/tmp/old bash test/prefs.test.sh
 set -u
@@ -45,6 +45,7 @@ READ = {
     "rmx.chat.lives": "livesOpen",
     "rmx.proj.dead": "showDead",
     "rmx.look": "document.documentElement.dataset.look ?? ''",
+    "rmx.chat.order": "paneOrder",
 }
 # (鍵, 保存した値 (None = 無い), 期待する画面の側の値, 開く端末)。期待は前の版 (2ef5d0b) の読み方そのもの
 CASES = [
@@ -57,6 +58,7 @@ CASES = [
     ("rmx.chat.lives", None, False, PC), ("rmx.chat.lives", "1", True, PC), ("rmx.chat.lives", "0", False, PC), ("rmx.chat.lives", "true", False, PC),
     ("rmx.proj.dead", None, False, PC), ("rmx.proj.dead", "show", True, PC), ("rmx.proj.dead", "hide", False, PC), ("rmx.proj.dead", "1", False, PC),
     ("rmx.look", None, "", PC), ("rmx.look", "new", "new", PC), ("rmx.look", "old", "", PC), ("rmx.look", "xyz", "", PC),
+    ("rmx.chat.order", None, False, PC), ("rmx.chat.order", "pane", True, PC), ("rmx.chat.order", "new", False, PC), ("rmx.chat.order", "Pane", False, SP),
 ]
 def open_page(b, dev, init=""):
     ctx = b.new_context(**dev)
@@ -81,6 +83,7 @@ with sync_playwright() as p:
     check("読めない時: サイドバーは右", pg.evaluate(READ["rmx.side"]), False)
     check("読めない時: 会話の行は畳む", pg.evaluate(READ["rmx.chat.lives"]), False)
     check("読めない時: 終了したものは隠す", pg.evaluate(READ["rmx.proj.dead"]), False)
+    check("読めない時: 送信先リストは新しい順", pg.evaluate(READ["rmx.chat.order"]), False)
     ctx.close()
     # 書く: 操作した後に保存される字
     ctx, pg = open_page(b, PC)
@@ -105,6 +108,10 @@ with sync_playwright() as p:
     check("書く rmx.proj.dead: 終了したものも表示", st("rmx.proj.dead"), "show")
     pg.evaluate(PDEAD)
     check("書く rmx.proj.dead: 隠す", st("rmx.proj.dead"), "hide")
+    pg.evaluate("document.getElementById('porder').click()")
+    check("書く rmx.chat.order: 送信先の並びを固定", st("rmx.chat.order"), "pane")
+    pg.evaluate("document.getElementById('porder').click()")
+    check("書く rmx.chat.order: 新しい順に", st("rmx.chat.order"), "new")
     ctx.close()
     # スマホのピンチ (返事の字の大きさ)。2 本指を広げて離すと覚え、初期値 1 に戻すと消す
     ctx, pg = open_page(b, SP)
