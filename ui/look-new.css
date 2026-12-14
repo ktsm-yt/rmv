@@ -93,7 +93,12 @@ html[data-look="new"] #tstat .trow > i.busy,
 html[data-look="new"] #tstat .trow > i.idle { position: relative; width: 14px; height: 14px; }
 html[data-look="new"]:not(.mob) #cchips .chip > i:not(.mbot):not(.dead) { margin-top: 3px; }
 html[data-look="new"]:not(.mob) #tstat .trow > i:not(.dead) { margin-top: 2px; }
-html[data-look="new"]:not(.mob) #tstat .trow.perm > i { margin-top: 3px; } /* 許可待ちの行はボタンか札で 20px 以上あるので、光の輪 (3px) が行の上で切れない位置に置く。字だけの行 (18px) は 14px + 輪で 20px になり、上下 1px ずつ切れる */
+html[data-look="new"]:not(.mob) #tstat .trow.perm > i { margin-top: 3px; } /* 許可待ちの行はボタンか札で 20px 以上あるので、光の輪 (3px) が行の上で切れない位置に置く */
+/* 字だけの行 (18px) では 14px + 輪で 20px になり、上下 1px ずつはみ出す。行は横だけ切り (縦は切らない)、会話の行の箱は上下 1px の余白を負の margin で打ち消して、端の行の輪も箱の中に収める。
+   overflow-clip-margin は WebKit (Float の WKWebView) が読まないので使わない。clip はスクロールする箱にならず min-width: auto が字の幅になるので 0 に戻す。
+   box-sizing: content-box は max-height (24vh) を余白の外で数えるため (border-box のままだと上限の時に箱が 2px 縮む)。行の外枠と箱の位置は前と同じ (test/look.test.sh・compare.sh が見る) */
+html[data-look="new"] #tstat .trow { overflow-x: clip; overflow-y: visible; min-width: 0; }
+html[data-look="new"]:not(.mob) #tstat .lives { box-sizing: content-box; padding-block: 1px; margin-block: -1px; }
 html[data-look="new"] #cchips .chip > i.perm::before,
 html[data-look="new"] #cchips .chip > i.wait::before,
 html[data-look="new"] #cchips .chip > i.ng::before,

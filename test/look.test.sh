@@ -33,8 +33,9 @@ SV=$!
 trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
-uv run --with playwright python - "$BASE" "$RMV_DIR" <<'EOF'
-import json, os, re, sys
+uv run --with playwright --with pillow python - "$BASE" "$RMV_DIR" <<'EOF'
+import io, json, os, re, sys
+from PIL import Image, ImageChops
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 base, root = sys.argv[1:3]
@@ -281,6 +282,39 @@ with sync_playwright() as p:
     for q, want in (("/?look=new", ["I", "B", "TIME", "SPAN"]), ("/?look=old", ["I", "TIME", "SPAN"])):
         cx = b.new_context(**PC); pg = cx.new_page(); pg.route("**/history", bot_hist); go(pg, q); pg.wait_for_selector("#cchips .chip.mbot", timeout=8000)
         check(f"例 2・6 {q}: 窓口役の Bot の行の子の並び", pg.evaluate("[...document.querySelector('#cchips .chip.mbot').children].map(e => e.tagName)"), want); cx.close()
+    # 例 1: 稼働リストを開いた時、光る状態アイコン (返事待ち) の輪が行の上下で切れない。一番上・真ん中・一番下の行と、行が多くて下まで送った時の一番下の行。
+    # 輪あり・輪なしの画素の差で輪の高さを測る (14px + 輪 3px × 2 = 20px で、18px の行の上下へ 1px ずつ出る)。行の外枠と #tstat の箱は、手当てを外した時 (1a41997 と同じ) と 0.5px 以内
+    def glow_hist(n):
+        def h(route):
+            try: res = route.fetch(); rows = res.json()
+            except Exception: return
+            t = rows[0]; rows += [{**t, "session": f"term_g{k}", "name": f"glow-{k}", "live": True, "end": "ng"} for k in range(n)]; rows[0] = {**t, "live": True, "end": "ng"}
+            route.fulfill(response=res, json=rows)
+        return h
+    GROWS = "() => [...document.querySelectorAll('#tstat .lives > .trow')].filter(r => r.querySelector(':scope > i')).map(r => { const a = r.querySelector(':scope > i').getBoundingClientRect(), b = r.getBoundingClientRect(); return [a.left, a.right, b.top, b.bottom] })"
+    BOXES = "() => [...document.querySelectorAll('#tstat, #tstat .trow')].map(e => { const r = e.getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right] })"
+    UNFIX = "html[data-look] #tstat .trow { overflow: hidden !important; } html[data-look] #tstat .lives { box-sizing: border-box !important; padding: 0 !important; margin: 0 !important; }"
+    def glow(br, tag):
+        got, moved = {}, {}
+        for name, n, end in (("4 行", 3, False), ("17 行を下まで送る", 16, True)):
+            cx = br.new_context(**PC, device_scale_factor=2); cx.add_init_script("localStorage.removeItem('rmx.chat.lives')"); pg = cx.new_page(); pg.route("**/history", glow_hist(n)); go(pg, "/?look=new")
+            pg.locator("#tstat .lmore").click(); pg.wait_for_timeout(400)
+            if end: pg.evaluate("document.querySelector('#tstat .lives').scrollTop = 1e6"); pg.wait_for_timeout(200)
+            pg.add_style_tag(content="#tstat .trow:not(.x-on) > i, html.x-off #tstat i { box-shadow: none !important; }")
+            rows = pg.evaluate(GROWS); shot = lambda: Image.open(io.BytesIO(pg.screenshot(animations="disabled"))).convert("L")
+            for where, k in ({"送った一番下": len(rows) - 1} if end else {"一番上": 0, "真ん中": len(rows) // 2, "一番下": len(rows) - 1}).items():
+                pg.evaluate("(k) => { [...document.querySelectorAll('#tstat .lives > .trow')].filter(r => r.querySelector(':scope > i')).forEach((e, j) => e.classList.toggle('x-on', j === k)); document.documentElement.classList.remove('x-off') }", k)
+                pg.wait_for_timeout(100); on = shot(); pg.evaluate("document.documentElement.classList.add('x-off')"); pg.wait_for_timeout(100); off = shot()
+                x0, x1, top, bot = rows[k]; box = tuple(int(v * 2) for v in (x0 - 4, top - 4, x1 + 4, bot + 4))
+                d = ImageChops.difference(on.crop(box), off.crop(box)).point(lambda v: 255 if v > 3 else 0).getbbox()
+                h = (d[3] - d[1]) / 2 if d else 0  # 輪の高さ。切れなければ 14 + 3 × 2 = 20px、行で切れると 18px 以下 (行の y が端数の時は上下の割れ方が 0.5px ずれるので、高さで見る)
+                got[f"{name} {where}"] = "切れない" if h >= 19.5 else f"切れる (輪の高さ {h}px、行は {round(bot - top, 1)}px)"
+            a = pg.evaluate(BOXES); pg.add_style_tag(content=UNFIX); pg.wait_for_timeout(100); z = pg.evaluate(BOXES)
+            moved[name] = len(a) == len(z) and max(abs(u - v) for p_, q_ in zip(a, z) for u, v in zip(p_, q_)) <= 0.5
+            cx.close()
+        check(f"例 1 {tag}新: 稼働リストを開いた時、返事待ちの光の輪は一番上・真ん中・一番下の行でも上下で切れない", got, {k: "切れない" for k in got})
+        check(f"例 1・5 {tag}新: 輪の手当てで行の外枠と #tstat の箱は動かない (手当てを外した時と 0.5px 以内)", moved, {k: True for k in moved})
+    glow(b, "")
     # 例 5: 見本に無い部品は今の形のまま。① (UI 刷新 1 の main、2d079e7) の新の見た目で読んだ計算値と同じ (状態アイコンの形だけが替わる)
     KEEP = """() => { const t = document.getElementById('tstat'), c = document.getElementById('cchips');
       t.insertAdjacentHTML('beforeend', '<div class="trow perm ask x2 k1"><i class="perm"></i><span>質問</span><button data-answer="s" data-n="1">はい</button></div>'
@@ -317,7 +351,7 @@ with sync_playwright() as p:
         go(pg, "/?look=old"); check("webkit ?look=old で今の見た目", look(pg)[0], "")
         go(pg, "/?look=new"); r = icons(pg)
         check("例 1 webkit 新: 状態アイコンの形 (mask) が出る", {k: shape(v["mask"]) for k, v in r.items()}, {k: SHAPE[k.split()[-1]] for k in r})
-        cx.close(); w.close()
+        cx.close(); glow(w, "webkit "); w.close()
     b.close()
 # 色の変数の上書き漏れ: ui/*.css で使う色の変数のうち、look-new.css で上書きしていない物は、寸法などの色でない変数だけ
 css = {f.name: f.read_text() for f in Path(root, "ui").glob("*.css")}
