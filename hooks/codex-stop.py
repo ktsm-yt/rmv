@@ -4,6 +4,7 @@ Codex の Stop の stdin (0.169.1 / app-server 0.169.1 で実測): {session_id, 
 session_id は会話 (thread) の UUID で、`codex queue --thread <UUID>` にそのまま渡せる。
 meta は terminal / herdr_pane を持たない (null) ので、server は Orca / herdr への打ち込み・許可・/ext/deliver の送り先にしない。agent_kind = "codex" が赤ペンを codex queue へ回す印。
 rollout の session_meta で会話 ID と対話セッションかを確認する。rollout が読めない時も記録しない。
+Orca の Bot (ORCA_BOT_TOOLS_TOKEN あり) が Codex plugin の companion で呼んだ会話 (originator が Claude Code・thread_source なし) は記録しない。
 stdout には何も出さない。exit 0 固定。"""
 import importlib.util
 import json
@@ -33,7 +34,14 @@ def interactive(transcript_path, sid):
     meta = record.get("payload")
     return (isinstance(meta, dict) and meta.get("id") == sid
             and meta.get("source") in ("cli", "vscode")
-            and meta.get("thread_source") in (None, "user"))
+            and meta.get("thread_source") in (None, "user")
+            and not bot_companion(meta))
+
+
+def bot_companion(meta):
+    """Orca の Bot が companion で呼んだ会話なら True。鍵は有無だけ見て、値は記録にも出力にも出さない (user の Claude Code の companion は鍵が無い)"""
+    return (meta.get("originator") == "Claude Code" and meta.get("thread_source") is None
+            and bool(os.environ.get("ORCA_BOT_TOOLS_TOKEN", "").strip()))
 
 
 def main():
