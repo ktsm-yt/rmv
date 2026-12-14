@@ -7,7 +7,8 @@ import { herdrRun, type HerdrPane, readHerdrPanes } from "./place-herdr.ts";
 import type { HistInput, ListRow, Peer, Row, Sending } from "./parts.ts";
 const CODEX = process.env.RMV_CODEX_BIN || "codex"; // 同上。Codex の会話への赤ペンを `codex queue` で積む (launchd の PATH では /opt/homebrew/bin/codex)
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Codex の会話と pane は文字だけを送れる。会話 ID の分からない pane だけ端末へ打ち、ほかはキューに積む
-export const codexPeer = (e: { codexPane?: boolean; sid?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: "Codex", delivery: e.codexPane && !e.sid ? "terminal" : "queue" });
+// model = herdr の pane の行だけ (右パネルの model・effort のプルダウン。下の codexNow・codexSwitch)。返事の行 (pane 無し) は切り替えない
+export const codexPeer = (e: { codexPane?: boolean; sid?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: !!e.codexPane, commands: false, alive: false }, peer: "Codex", delivery: e.codexPane && !e.sid ? "terminal" : "queue" });
 
 // Herdr の pane は端末の ID と組み合わせて選ぶ。Codex の会話 ID は従来どおり履歴のメタデータから取る。
 const CODEX_PANE_ID = /^w[\da-z]+:p[\da-z]+$/i;
@@ -261,6 +262,107 @@ export async function sendCodexPane(req: Request, { pane, terminal }: { pane: st
   finally { sendingCodexPanes.delete(pane); }
 }
 
+// ---- model・effort の切り替え (POST /switch・GET /now の Codex の pane の行)
+// 打つのは 1 行のスラッシュコマンド: model は `/model <slug> --reasoning=<今の effort>`、effort は `/model --reasoning=<値>`。どちらも『この会話だけ』で ~/.codex/config.toml は書かない (Codex 0.177.4 で確かめた)。
+// `/model <slug>` だけだと effort がその model の既定に戻るので、今の effort を付けて打つ。引数なしの `/model` は一覧を矢印で選ぶ画面になるので打たない
+const CODEX_MODEL = /^[a-z0-9][a-z0-9.-]{0,40}$/, CODEX_EFFORT = /^[a-z]{1,16}$/; // 頭が - にならず空白が入らない (1 行に組む前に、画面と一覧から読んだ値もこれで見る)
+const CODEX_EFFORTS = ["low", "medium", "high", "xhigh", "max"]; // 一覧が読めない時の effort の候補
+type CodexModel = { slug: string; display: string; efforts: string[]; list: boolean; priority: number };
+// 候補は Codex 自身の一覧 (${CODEX_HOME:-~/.codex}/models_cache.json)。visibility "list" を priority の順 = 引数なしの /model の一覧と同じ並び
+// ponytail: Codex の内部のファイル。形が変わったら候補は今の値だけに減る (切り替えは打てる)
+async function codexModels(): Promise<CodexModel[]> {
+  const home = process.env.CODEX_HOME || `${process.env.HOME}/.codex`;
+  const j = await Bun.file(`${home}/models_cache.json`).json().catch(() => null);
+  if (!Array.isArray(j?.models)) return [];
+  return j.models.flatMap((m: any) => typeof m?.slug === "string" && typeof m.display_name === "string" && CODEX_MODEL.test(m.slug) ? [{
+    slug: m.slug, display: m.display_name, list: m.visibility === "list", priority: Number(m.priority) || 0,
+    efforts: (Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : []).map((l: any) => l?.effort).filter((x: unknown): x is string => typeof x === "string" && CODEX_EFFORT.test(x)),
+  }] : []).sort((a: CodexModel, b: CodexModel) => a.priority - b.priority);
+}
+const effortsOf = (models: CodexModel[], slug: string | null) => { const e = models.find((m) => m.slug === slug)?.efforts; return e?.length ? e : CODEX_EFFORTS; };
+// 画面の下の行 (footer) の先頭の欄『GPT-6.3-Astra high』を {model: slug, effort} にする。footer = 最後の › の行の後の最初の空行の次の行 (screen.ts の codexDraftOnScreen と同じ見つけ方)。
+// 表示名 → slug は一覧の display_name、無ければ小文字にして空白を - に。読めない・式に合わない値は null (打たない)
+// ponytail: user の [tui] status_line で model-with-reasoning が先頭に無いと読めない。端末で直接 /model を打った分は行を選び直すまで古い表示
+function codexFooter(screen: string, models: CodexModel[]): { model: string; effort: string } | null {
+  const plain = screen.split("\n").map((l) => l.replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, "").replace(/\r$/, ""));
+  const marker = plain.findLastIndex((l) => /^›(?:\s|$)/.test(l));
+  const separator = marker < 0 ? -1 : plain.findIndex((l, i) => i > marker && !l.trim());
+  const head = separator < 0 ? "" : (plain[separator + 1] ?? "").trim().split(" · ")[0];
+  const m = head.match(/^(.+) (\S+)$/);
+  if (!m) return null;
+  const model = models.find((x) => x.display === m[1])?.slug ?? m[1].toLowerCase().replace(/\s+/g, "-");
+  return CODEX_MODEL.test(model) && CODEX_EFFORT.test(m[2]) ? { model, effort: m[2] } : null;
+}
+// Codex の断りの行 (『■ Reasoning level … is unavailable …』)。打つ前と比べて、増えたか最後の字が変わったら断られた
+const codexRejects = (screen: string) => screen.split("\n").map((l) => l.replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, "").replace(/\r$/, "").trim()).filter((l) => l.startsWith("■ "));
+const readPane = async (pane: string) => {
+  const r = await herdrRun(["pane", "read", pane, "--source", "visible", "--format", "ansi"]);
+  if (r.code !== 0) throw new Error("pane read");
+  return r.out;
+};
+const nowJson = (v: object) => Response.json(v, { headers: { "cache-control": "no-store" } });
+export async function codexNow(name: string): Promise<Response> {
+  const ref = codexPaneFromName(name)!, models = await codexModels();
+  const cur = await currentCodexPane(ref.pane, ref.terminal).then((p) => p && readPane(ref.pane)).then((s) => s ? codexFooter(s, models) : null).catch(() => null);
+  const listed = models.filter((m) => m.list).map((m) => m.slug);
+  return nowJson({ model: cur?.model ?? null, effort: cur?.effort ?? null, ctx: null, models: listed.length ? listed : cur ? [cur.model] : [], efforts: effortsOf(models, cur?.model ?? null) });
+}
+const SWITCH_WAIT_MS = Number(process.env.RMV_CODEX_SWITCH_WAIT_MS ?? 3000); // 打った後に footer が変わるのを待つ長さ (env は試験用)
+export async function codexSwitch(req: Request, name: string, cmd: string, value: string, liveThread: unknown): Promise<Response> {
+  if (!(cmd === "model" ? CODEX_MODEL : CODEX_EFFORT).test(value)) return new Response("bad cmd / value", { status: 400 });
+  const ref = codexPaneFromName(name)!, { pane, terminal } = ref;
+  const no = (why: string) => new Response(`今は切り替えられません: ${why}`, { status: 409 });
+  const unsure = () => new Response("切り替わったか確かめられません。Codex の画面を見てください", { status: 502 });
+  // 鍵は sendCodexPane と同じ。持っている間、会話 ID の分からない pane への送信も『送信中』で断る (キューに積む送信は通る。docs/config.md の残る競合)
+  if (sendingCodexPanes.has(pane)) return no("この端末へ送信中です");
+  sendingCodexPanes.add(pane);
+  let typed = false;
+  try {
+    const models = await codexModels();
+    // 1・2: 同じ pane・同じ会話か、Codex の状態。3: 入力欄の書きかけ。打つ直前にもう一度全部見る (4)
+    const check = async (): Promise<Response | { screen: string }> => {
+      const p = await currentCodexPane(pane, terminal);
+      if (!p) return paneChanged();
+      if (typeof liveThread === "string") {
+        const backend = codexPaneBackends.get(name);
+        const thread = backend ? await liveCodexThread(ref, backend) : titleBinds(name) ? await titleThread(ref) : null;
+        if (!thread || thread !== liveThread) return codexThreadChanged();
+      }
+      if (p.status === "working") return no("作業中");
+      if (p.status === "blocked") return no("許可待ち");
+      if (!codexPaneReady(p.status)) return no("Codex の状態が分かりません");
+      const screen = await readPane(pane);
+      const draft = codexDraftOnScreen(screen);
+      if (draft) return no("入力欄に書きかけがあります");
+      if (draft === null) return no("入力欄を確かめられません");
+      return { screen };
+    };
+    const first = await check();
+    if (first instanceof Response) return first;
+    const last = await check();
+    if (last instanceof Response) return last;
+    const cur = codexFooter(last.screen, models);
+    if (!cur) return no("今の model・effort を画面から読めません");
+    if (req.signal.aborted) return new Response("切り替えは中断されました", { status: 499 });
+    const want = cmd === "model" ? { model: value, effort: cur.effort } : { model: cur.model, effort: value };
+    const before = codexRejects(last.screen);
+    typed = true;
+    const r = await herdrRun(["agent", "prompt", pane, cmd === "model" ? `/model ${value} --reasoning=${cur.effort}` : `/model --reasoning=${value}`]);
+    if (r.code !== 0) return unsure();
+    // 6: footer が頼んだ組になれば成功 (古い ■ の行が残っていても)。新しい ■ の行が出たら Codex の断り (Codex は元のまま)。どちらでもなく時間が来たら分からない
+    for (const t0 = Date.now(); Date.now() - t0 < SWITCH_WAIT_MS; await Bun.sleep(200)) {
+      if (!(await currentCodexPane(pane, terminal))) return unsure();
+      const screen = await readPane(pane);
+      const now = codexFooter(screen, models);
+      if (now?.model === want.model && now.effort === want.effort) return nowJson({ ok: true, ...want, efforts: effortsOf(models, want.model) });
+      const rej = codexRejects(screen);
+      if (rej.length > before.length || (rej.length && rej.at(-1) !== before.at(-1))) return new Response(rej.at(-1)!.slice(2), { status: 409 });
+    }
+    return unsure();
+  } catch { return typed ? unsure() : new Response("Codex の状態を確かめられません", { status: 502 }); }
+  finally { sendingCodexPanes.delete(pane); }
+}
+
 // Codex の会話の返事 (hooks/codex-stop.py が agent_kind: "codex" で記録) への赤ペン: 端末には打たず、Codex 自身のキューに積む (`codex queue`)。
 // 赤ペンの宛先は返事に保存された UUID。稼働ペインから送る時も App Server が確認した UUID と一致する必要がある。
 // 成功 = キューに積めた。Codex が実行中・承認待ちなら Codex 側で順番を待ち、読み込み済みで手が空いた会話なら Codex が次の turn を始める (2026-11-18 隔離 app-server で実測)。
@@ -303,6 +405,8 @@ export const codex = {
   marks: () => ({ codex: true }),
   ownsName: (name: string) => !!codexPaneFromName(name),
   sendsName: (name: string) => !!codexPaneFromName(name), // 記録の無い Codex の pane の行
+  now: codexNow, // ownsName の名前 = pane の行だけ (返事の行は今どおり server.ts の now)
+  switch: codexSwitch,
   async body(name: string, req: Request) { // GET だけ答える (ほかの method は今どおり下の振り分けへ)
     const codexPane = codexPaneFromName(name);
     return codexPane && req.method === "GET" ? codexPaneHistory(name, codexPane) : null;
