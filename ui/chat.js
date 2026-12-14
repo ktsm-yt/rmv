@@ -20,9 +20,9 @@ const chatPin = () => {
   return p && all.some((e) => e.session === p) && !all.some((e) => e.session === p && (e.live || (e.codex && !e.closed) || (e.bot && inMode(e)))) ? "" : p;
 };
 // クイックボタン (1〜5・6〜0、opt = 6〜0) を押せるか (送信が押せる時の上乗せ)。Codex の行は字で決め、can.keys・can.model を見ない (Codex の pane の行は can.model が真):
-// / で始まらない字はパネル入力欄で打ったのと同じに送る。/exit は返事の行を閉じる (herdr の pane の行では薄い)。ほかの / は薄い (item 555)
+// / で始まらない字はパネル入力欄で打ったのと同じに送る。/exit は返事の行を閉じる (herdr の pane の行と、📌 で pane にまとめた返事の行では薄い)。ほかの / は薄い (item 555)
 const quickOn = (to, t, opt) => !to ? true
-  : to.codex ? !/^\s*\//.test(t) || (t.trim() === "/exit" && !to.codexPane)
+  : to.codex ? !/^\s*\//.test(t) || (t.trim() === "/exit" && !to.codexPane && !all.some((e) => e.codexPane && e.sid === to.sid))
   : canOf(to).keys && (!opt || (canOf(to).model && canOf(to).commands));
 // 📌 の会話が一覧から丸ごと消えたら (返事の記録が直近 200 件の外に出た等) 📌 を外して追従に戻す。poll が一覧を受け取った直後に呼ぶ (item 284)。
 // 一覧の行は rmv の返事・依頼の記録から作るので、/history が返れば有無を判断できる。ただし Codex の pane と窓口役の仮の行は

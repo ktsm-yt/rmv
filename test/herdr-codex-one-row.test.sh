@@ -187,6 +187,7 @@ with sync_playwright() as p:
     pinned.goto(base)
     expect(pinned.locator(f'#cchips button[data-s="{PANE.removesuffix(".md")}"]')).to_have_attribute("aria-pressed", "true")
     expect(pinned.locator(f'#cchips button[data-s="{A}"]')).to_have_count(0)
+    expect(pinned.locator('#copt .q[data-t="/exit"]')).to_be_disabled() # item 555: 返事の行に 📌 があっても、pane にまとめた行なので /exit は薄い
     browser.close()
 print("PASS: herdr Codex pane joins its reply by the title's thread id; stale, ambiguous and configured panes stay apart")
 PY
