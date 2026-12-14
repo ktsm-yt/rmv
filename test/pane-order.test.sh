@@ -6,7 +6,7 @@
 # 例 4: 3 に居て ↑ を 2 回押すと、いつも 1 に移る (押す前にほかの会話へ返事が届いても)
 # 例 5: 切り替えを入れていない端末は今と同じ (server は位置を読まず行に pos を付けない。並びと ↓ の行き先は新しい順)
 # 例 6: 答え待ちの会話を上に寄せない。上の帯のチップ・稼働リスト・サイドバーの並びは切り替えで変わらない
-# server: 印 (x-rmv-order: pane) の無い要求の行に pos を付けない (同時に投げても) / 一部だけ読めない回・zoom 中の回は前の位置を丸ごと使い、log に 1 行
+# server: 印 (x-rmv-order: pane) の無い要求の行に pos を付けない (同時に投げても) / 一部だけ読めない回は前の位置を丸ごと使い、log に 1 行。zoom 中でもその回の位置を使う (herdr は zoom 中も分割の rect を返す)
 # 本物の herdr・Orca・state には繋がない (herdr・orca・ps は stub、state は一時領域)。規則 (docs/rebuild/rules.md): R-208
 # 実行: bash test/pane-order.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> で画面の絵を残す)
 #   例 5 を前の版と比べる: DEFAULT_ONLY=1 DEFAULT_OUT=<file> RMV_DIR=<前の版の写し> bash test/pane-order.test.sh を両方で回して diff
@@ -199,17 +199,16 @@ with sync_playwright() as p:
     [t.start() for t in ts]; [t.join() for t in ts]
     check("server: 同時に投げた印の無い要求 4 つに pos は無い", [pos_of(out[f"{i}None"]) for i in range(4)], [{}] * 4)
     check("server: 同時に投げた印のある要求 4 つに pos がある", [len(pos_of(out[f"{i}pane"])) for i in range(4)], [len(BY_PANE)] * 4)
-    # 一部だけ読めない回 (my-Vault の tab の layout) と zoom 中の回は、その回の配置 (1 と 2 を入れ替えた) を混ぜずに前の位置を丸ごと使う
+    # 一部だけ読めない回 (my-Vault の tab の layout) は、その回の配置 (1 と 2 を入れ替えた) を混ぜずに前の位置を丸ごと使う
     def swap(st):
         L = st["layouts"]["w3:tV"]["panes"]; a, c = L[0]["rect"], L[1]["rect"]; L[0]["rect"], L[1]["rect"] = c, a
     herdr(lambda st: (swap(st), st.update(failLayout=["w2:t1"])))
     check("server: 一部だけ読めない回は前の位置を丸ごと使う", pos_of(hist("pane")), got)
     check("server: 読めない回は log に 1 行", "herdr の pane の位置を読めない" in (tmp / "server.log").read_text(), True)
     herdr(lambda st: (st.update(failLayout=[]), st["layouts"]["w3:tV"].update(zoomed=True)))
-    check("server: zoom 中の回は前の位置を丸ごと使う", pos_of(hist("pane")), got)
-    herdr(lambda st: st["layouts"]["w3:tV"].update(zoomed=False))
     swapped = pos_of(hist("pane"))
-    check("server: 全部読めた回は新しい配置を使う (1 と 2 が入れ替わる)", (swapped[H("w3:p24")], swapped[H("w3:p1V")]), (0, 1))
+    check("server: 全部読めた回は zoom 中でも新しい配置を使う (1 と 2 が入れ替わる)", (swapped[H("w3:p24")], swapped[H("w3:p1V")]), (0, 1))
+    herdr(lambda st: st["layouts"]["w3:tV"].update(zoomed=False))
     herdr(swap)
     check("server: 配置を戻すと位置も戻る", pos_of(hist("pane")), got)
 

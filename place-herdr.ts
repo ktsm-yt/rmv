@@ -204,7 +204,8 @@ function herdrAll(sock: string | null, maxAge: number): Promise<Map<string, Pane
 
 // 送信先リストの並び順トグル (ui/chat.js) が使う、既定 session の pane → 画面の位置の通し番号 (0 から)。
 // 鍵 = (workspace の number, workspace の中で tab list に出た順, rect.y, rect.x)。pane list の順 (分割の木の順) と tab の number は画面の順と違うので使わない (2026-12-14 実測)。
-// layout を読むのは agent の居る pane がある tab だけ。一部でも読めない・zoom 中の回は捨て、最後に全部読めた回を丸ごと使う (時点の違う配置を混ぜると並びが崩れる)。
+// layout を読むのは agent の居る pane がある tab だけ。一部でも読めない回は捨て、最後に全部読めた回を丸ごと使う (時点の違う配置を混ぜると並びが崩れる)。
+// zoom 中も rect は分割の配置のまま返る (herdr 0.9.5 を隔離した session で 2026-12-14 に確かめた) ので、zoom は見ない。
 // 1 度も読めていなければ空 = どの行にも位置を付けない (今と同じ新しい順)。読み中の要求は同じ読みを待ち、読んだ後 LIVE_TTL の間は同じ答えを返す
 let posLast = new Map<string, number>(), posLastAt: string | null = null, posAt = 0, posReading: Promise<Map<string, number>> | null = null;
 export function herdrPos(): Promise<Map<string, number>> {
@@ -234,7 +235,6 @@ async function readPos(): Promise<Map<string, number>> {
     const r = await herdrRun(["pane", "layout", "--pane", pane]);
     const l = r.code === 0 ? JSON.parse(r.out)?.result?.layout : null;
     if (!Array.isArray(l?.panes)) throw new Error(`herdr pane layout --pane ${pane} が読めない: exit ${r.code} ${r.err.trim()}`);
-    if (l.zoomed) throw new Error(`tab ${tab} が zoom 中`);
     const w = num.get(panes.find((p) => p?.pane_id === pane)?.workspace_id);
     if (typeof w !== "number" || !tabAt.has(tab)) throw new Error(`tab ${tab} の workspace の番号か tab の順が無い`);
     for (const p of l.panes) if (typeof p?.pane_id === "string") keyed.push([p.pane_id, [w, tabAt.get(tab)!, p.rect?.y ?? 0, p.rect?.x ?? 0]]);

@@ -132,7 +132,7 @@
 | R-102 | ブラウザの戻る (ジェスチャー) = Esc。開いた物の数だけ履歴に印を積み、戻る 1 回で上から 1 つ閉じる。何も開いていなければ前のページ。PC では積まない | ui/nav.js `backDepth`・`backSync` / test/mobile-dock.test.sh『スマホの戻る操作 = Esc』 | 画面 | mobile-dock.test.sh | なし |
 | R-103 | 案表は列の役割の class と `data-th` を付けて CSS でカードにし、罫線図は字を縮めて幅に収める (9px でも収まらない行は元の大きさで横スクロール) | docs/dev-notes.md:35 (`cardify` / `fitPre`) | 画面 | mobile-dock.test.sh | なし |
 | R-104 | 下の帯の『待ち』は人の番 (返事が要る・許可待ち) だけ数える | docs/dev-notes.md:26 | 画面 | end-wait.test.sh / bot-perm.test.sh | なし |
-| R-208 | 送信先リストは既定で新しい順。サイドバー末尾の『送信先の並びを固定』(並び順トグル、端末ごとに `rmx.chat.order`) を入れると、herdr の pane の位置の順 (workspace の番号 → tab list の順 → 上から → 左から) に並べ、位置の無い行 (Orca の端末・終わった会話) はその後ろに新しい順で置く。↑↓ も同じ順に移る。位置は `/history` を header `x-rmv-order: pane` で呼んだ時だけ読み、zoom 中・一部の pane が読めない回は前に全部読めた位置を使う | ui/nav.js `paneOrder`・`#porder` / ui/chat.js `renderChat` (`listed`) / server.ts `history` (`paneOfSession`) / place-herdr.ts `herdrPos` | 画面 | pane-order.test.sh / prefs.test.sh | なし |
+| R-208 | 送信先リストは既定で新しい順。サイドバー末尾の『送信先の並びを固定』(並び順トグル、端末ごとに `rmx.chat.order`) を入れると、herdr の pane の位置の順 (workspace の番号 → tab list の順 → 上から → 左から) に並べ、位置の無い行 (Orca の端末・終わった会話) はその後ろに新しい順で置く。↑↓ も同じ順に移る。位置は `/history` を header `x-rmv-order: pane` で呼んだ時だけ読み、一部の pane が読めない回は前に全部読めた位置を使う (zoom 中も herdr は分割の位置を返すので、そのまま使う) | ui/nav.js `paneOrder`・`#porder` / ui/chat.js `renderChat` (`listed`) / server.ts `history` (`paneOfSession`) / place-herdr.ts `herdrPos` | 画面 | pane-order.test.sh / prefs.test.sh | なし |
 
 ## 3. 返事の読み取り (返事の段落・箇条・選択肢の拾い)
 
