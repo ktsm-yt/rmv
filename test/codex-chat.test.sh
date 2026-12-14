@@ -13,6 +13,7 @@ cat > "$TMP/codex" <<'STUB'
 printf '%s %s\n' "$3" "$4" >> "$TEST_TMP/queue"
 case "$4" in
   *reject*) echo "rejected" >&2; exit 1 ;;
+  *archived*) printf 'Error: failed to queue session message: thread/queue/add failed: session %s is archived. Run `codex unarchive %s` to unarchive it first. (code -32600)\n' "$3" "$3" >&2; exit 1 ;;
   *slow*) sleep 2 ;;
 esac
 echo "queued"
@@ -31,6 +32,7 @@ cat > "$TMP/ps" <<'STUB'
 if [ "$1" = -axo ]; then echo "101 claude"; else echo "claude ORCA_TERMINAL_HANDLE=term_a"; fi
 STUB
 chmod +x "$TMP/codex" "$TMP/orca" "$TMP/ps"
+echo '{"8":"push"}' > "$TMP/state/keys.json" # 6 /compact・7 /exit (既定) に、字の 8 push を足す (item 555 例 5)
 TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_CODEX_BIN="$TMP/codex" RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false RMV_PROJECTS_DIR="$TMP/projects" RMV_SESSIONS_DIR="$TMP/sessions" RMV_CC_SETTINGS="$TMP/claude-settings.json" bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
 SV=$!
 trap 'kill "$SV" 2>/dev/null || true; wait "$SV" 2>/dev/null || true; rm -r "$TMP"' EXIT
@@ -75,8 +77,10 @@ with sync_playwright() as p:
     expect(label).not_to_contain_text("📌")
     expect(pin_b).to_be_visible()  # live:false の Codex も右の送り先に出る
     expect(text).to_be_enabled()
-    for selector in ("#cattach", '#cact [data-k="1"]', '#cact [data-k="6"]', '#cact [data-cmd="model"]'):
+    for selector in ("#cattach", '#cact [data-k="6"]', '#cact [data-cmd="model"]'):
         expect(page.locator(selector)).to_be_disabled()
+    for selector in ('#cact [data-k="1"]', '#cact [data-k="7"]', '#cact [data-k="8"]'):  # 字のボタンと /exit は Codex の返事の行でも押せる (item 555)
+        expect(page.locator(selector)).to_be_enabled()
     text.fill("/co")
     expect(page.locator("#sug")).to_be_hidden()
     requests = []
@@ -224,6 +228,89 @@ with sync_playwright() as p:
     ghost.click()
     expect(ghost).to_have_count(0)
     assert "gone-session" not in (page.evaluate("localStorage.getItem('rmx.chat.pin')") or "")
+
+    # ---- item 555: Codex の返事の行の字のクイックボタンと /exit。1 つの server に PC とスマホの 2 つの画面をつなぐ (上の page の route は付いてこない)
+    sid_d, sid_e, sid_f = "0d0d0d0d-1111-7222-8333-444455556666", "0e0e0e0e-1111-7222-8333-444455556666", "0f0f0f0f-1111-7222-8333-444455556666"
+    write_reply(5, sid_d, "Codex D"); write_reply(6, sid_e, "Codex E")
+    queue = lambda: (tmp / "queue").read_text().splitlines()
+    ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+    pcx = browser.new_context(viewport={"width": 1440, "height": 900}); pcx.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
+    pc = pcx.new_page(); pc.goto(base)
+    mob = browser.new_context(viewport={"width": 412, "height": 915}, user_agent=ANDROID, has_touch=True, is_mobile=True, device_scale_factor=2).new_page(); mob.goto(base)
+    row = lambda pg, sid: pg.locator(f'#cchips [data-s="{sid}"]')
+    expect(row(pc, sid_d)).to_have_count(1); expect(row(mob, sid_d)).to_have_count(1)
+    row(pc, sid_d).click()  # 📌 D
+    expect(pc.locator("#cto")).to_contain_text("📌 Codex")
+    expect(pc.locator("#reply")).to_contain_text("Codex D")
+    key = lambda k: pc.locator(f'#cact [data-k="{k}"]')
+    def press(k, by_key=False):
+        with pc.expect_response(lambda r: r.url.endswith("/send")) as r:
+            if by_key: pc.evaluate("document.activeElement?.blur()"); pc.keyboard.press(k)
+            else: key(k).click()
+        return r.value
+    # 例 5: / で始まらない字 (A・push) は押せて、パネル入力欄で打ったのと同じにキューへ (reset を付けない)。数字キーでも同じ。/compact は薄い
+    expect(key("1")).to_be_enabled(); expect(key("8")).to_be_enabled(); expect(key("6")).to_be_disabled()
+    q0 = len(queue())
+    r = press("1")
+    assert r.ok and r.request.post_data_json["reset"] is False, r.request.post_data_json
+    assert queue()[q0:] == [f"{sid_d} --message=A"], queue()[q0:]
+    expect(pc.locator("#cmsg .queue-accepted")).to_have_text("キューに登録")
+    r = press("1", by_key=True)
+    assert r.ok and r.request.post_data_json["reset"] is False and queue()[-1] == f"{sid_d} --message=A", r.request.post_data_json
+    r = press("8")
+    assert r.ok and queue()[-1] == f"{sid_d} --message=push", queue()[-1]
+    # /compact は Codex の行の can.model が真でも薄い (pane の行の model は真。6〜0 の出し分けは can.model を見ない)
+    def model_on(route):
+        res = route.fetch(); rows = res.json()
+        for e in rows:
+            if e.get("codex"): e["can"]["model"] = True
+        route.fulfill(response=res, json=rows)
+    pc.route("**/history", model_on)
+    pc.wait_for_function(f"all.some((e) => e.session === '{sid_d}' && e.can.model)", timeout=8000)
+    pc.evaluate("renderChat()")
+    expect(key("6")).to_be_disabled(); expect(key("1")).to_be_enabled()
+    pc.unroute("**/history", model_on)
+    # 例 1: /exit のボタン → 行が送信先リストから消える (📌 にしていた PC でも、スマホでも)。Codex には何も送らない。記録は消さない
+    q1, files = len(queue()), len(list((tmp / "state" / "history").iterdir()))
+    r = press("7")
+    assert r.ok and r.json()["via"] == "closed", r.text()
+    expect(pc.locator("#cmsg .queue-accepted")).to_have_text("行を閉じました")
+    expect(row(pc, sid_d)).to_have_count(0)
+    expect(row(mob, sid_d)).to_have_count(0, timeout=8000)
+    assert len(queue()) == q1 and len(list((tmp / "state" / "history").iterdir())) == files
+    # 例 1: パネル入力欄に /exit と打って送っても同じ
+    row(pc, sid_e).click()
+    expect(pc.locator("#reply")).to_contain_text("Codex E")
+    text_pc = pc.locator("#ctext")
+    text_pc.fill("/exit")
+    with pc.expect_response(lambda r: r.url.endswith("/send")) as r:
+        text_pc.press("Control+Enter")
+    assert r.value.ok and r.value.request.post_data_json["reset"] is False
+    expect(row(pc, sid_e)).to_have_count(0); expect(row(mob, sid_e)).to_have_count(0, timeout=8000)
+    assert len(queue()) == q1
+    # 例 3: 『終了したものも表示』を押している間は閉じた行も出る。もう一度押すと消える
+    pc.locator("#pdead").evaluate("el => el.click()")
+    expect(row(pc, sid_d)).to_have_count(1); expect(row(pc, sid_e)).to_have_count(1)
+    pc.locator("#pdead").evaluate("el => el.click()")
+    expect(row(pc, sid_d)).to_have_count(0); expect(row(pc, sid_e)).to_have_count(0)
+    # 例 2: 閉じた会話に新しい返事が届くと行が戻る (PC もスマホも)
+    write_reply(7, sid_d, "D の新着")
+    expect(row(pc, sid_d)).to_have_count(1, timeout=8000); expect(row(mob, sid_d)).to_have_count(1, timeout=8000)
+    expect(row(pc, sid_e)).to_have_count(0)
+    # 例 4: Codex の側で終わった (archived の) 会話に送ると、長い英語の代わりに例の文
+    write_reply(8, sid_f, "Codex F")
+    row(pc, sid_f).click()
+    expect(pc.locator("#reply")).to_contain_text("Codex F")
+    text_pc.fill("archived 続き")
+    pc.locator("#csend").click()
+    expect(pc.locator("#cmsg")).to_have_text("この Codex の会話は終わっています。/exit で行を閉じられます")
+    # Claude Code の行のクイックボタンは今までどおり reset 付き
+    pc.locator('#chips [data-s=""]').click()
+    pc.locator('#chips [data-s="term_a"]').click()
+    expect(pc.locator("#reply")).to_contain_text("Claude")
+    expect(key("6")).to_be_enabled()
+    r = press("1")
+    assert r.request.post_data_json["reset"] is True, r.request.post_data_json
     browser.close()
 print("PASS: Codex follow and pin, drafts, failure, pending send, history and Claude")
 PY

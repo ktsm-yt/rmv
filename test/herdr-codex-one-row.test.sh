@@ -121,6 +121,16 @@ with sync_playwright() as p:
     q = queued()
     assert [(x[:3], x[3].splitlines()[-1]) for x in q] == [(["queue", "--thread", A], "--message=一行だけ"), (["queue", "--thread", A], "赤ペン")], q
     assert all(len(x) == 4 for x in q), q
+    # item 555 例 5: まとめた行でも字のクイックボタンは押せて、その会話のキューに積む (reset を付けない)。/exit は薄く、字で打っても 400
+    one = page.locator('#cact [data-k="1"]')
+    expect(one).to_be_enabled()
+    with page.expect_response(lambda r: r.url.endswith("/send")) as sent:
+        one.click()
+    assert sent.value.ok and sent.value.request.post_data_json["reset"] is False and sent.value.request.post_data_json["liveThread"] == A, sent.value.request.post_data_json
+    assert queued()[-1] == ["queue", "--thread", A, "--message=A"], queued()
+    expect(page.locator('#copt .q[data-t="/exit"]')).to_be_disabled()
+    expect(page.locator('#copt .q[data-t="/compact"]')).to_be_disabled()
+    assert post(name=PANE, liveThread=A, text="/exit").status == 400
 
     # 1-4: 題名の会話が B に変わった後、A 宛ての送信 (pane の行・赤ペン) は 409 で積まない
     panes(dict(pa, terminal_title=title("B の会話", B)))
@@ -130,7 +140,7 @@ with sync_playwright() as p:
     # 画面が送った会話 ID が引き直した物と違う時も積まない (題名は A に戻し、B 宛て)
     panes(pa)
     assert post(name=PANE, liveThread=B, text="違う宛先").status == 409
-    assert len(queued()) == 2
+    assert len(queued()) == 3
 
     # 1-5b: 送る直前に同じ前方の会話が 1 つ増えた → 409。1-5: その間は pane の行と A の返事の行の 2 行に戻る
     record("20261213T100200000-a2", A2, "A2 の返事", "2026-12-13T09:30:00+09:00")
@@ -167,7 +177,7 @@ with sync_playwright() as p:
     assert post(name="codex-pane-wF-pR-term_r.md", liveThread=A, text="x").status == 409
     assert post(name="codex-pane-wF-pM-term_m.md", liveThread=A, text="x").status == 409
     assert post(name="20261213T100100000-a-new.md", livePane="codex-pane-wF-pR-term_r.md", text="x").status == 409
-    assert len(queued()) == 2
+    assert len(queued()) == 3
     assert not (tmp / "unexpected").exists(), (tmp / "unexpected").read_text()
 
     # 前から A の返事の行に 📌 が付いていた時は、まとめた pane の行が塗られる (畳んだ返事の行は出ない)
@@ -177,6 +187,10 @@ with sync_playwright() as p:
     pinned.goto(base)
     expect(pinned.locator(f'#cchips button[data-s="{PANE.removesuffix(".md")}"]')).to_have_attribute("aria-pressed", "true")
     expect(pinned.locator(f'#cchips button[data-s="{A}"]')).to_have_count(0)
+    expect(pinned.locator('#copt .q[data-t="/exit"]')).to_be_disabled() # item 555: 返事の行に 📌 があっても、pane にまとめた行なので /exit は薄い
+    pinned.locator("#ctext").fill("/exit"); pinned.locator("#ctext").press("Control+Enter") # 送信欄で打った /exit も送らない
+    expect(pinned.locator("#cmsg")).to_have_text("herdr の pane で動く Codex は rmv から閉じません")
+    assert not (tmp / "state" / "codex-closed.json").exists() and len(queued()) == 3
     browser.close()
 print("PASS: herdr Codex pane joins its reply by the title's thread id; stale, ambiguous and configured panes stay apart")
 PY

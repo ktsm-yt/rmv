@@ -1,14 +1,15 @@
 import { CODEX_QUEUE_TIMEOUT, EXT_SID, HIST, LIVE_TTL, STATE, TEXT } from "./core.ts";
-import { appendFile, open as openFile, readdir, type FileHandle } from "node:fs/promises";
+import { appendFile, open as openFile, readdir, rename, type FileHandle } from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, isAbsolute } from "node:path";
 import { codexDraftOnScreen } from "./screen.ts";
 import { herdrRun, type HerdrPane, readHerdrPanes } from "./place-herdr.ts";
-import type { HistInput, ListRow, Peer, Row, Sending } from "./parts.ts";
+import type { HistInput, HistItem, ListRow, Peer, Row, Sending } from "./parts.ts";
 const CODEX = process.env.RMV_CODEX_BIN || "codex"; // 同上。Codex の会話への赤ペンを `codex queue` で積む (launchd の PATH では /opt/homebrew/bin/codex)
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Codex の会話と pane は文字だけを送れる。会話 ID の分からない pane だけ端末へ打ち、ほかはキューに積む
 // model = herdr の pane の行だけ (右パネルの model・effort のプルダウン。下の codexNow・codexSwitch)。返事の行 (pane 無し) は切り替えない
-export const codexPeer = (e: { codexPane?: boolean; sid?: string | null }) => ({ can: { send: true, keys: false, images: false, media: false, model: !!e.codexPane, commands: false, alive: false }, peer: "Codex", delivery: e.codexPane && !e.sid ? "terminal" : "queue" });
+// alive = /exit で閉じた返事の行だけ真 (返事の行は live がいつも偽なので、Claude Code の終わった行と同じに送信先リストから外れる。下の closedOf)
+export const codexPeer = (e: { codexPane?: boolean; sid?: string | null; closed?: boolean }) => ({ can: { send: true, keys: false, images: false, media: false, model: !!e.codexPane, commands: false, alive: !!e.closed }, peer: "Codex", delivery: e.codexPane && !e.sid ? "terminal" : "queue" });
 
 // Herdr の pane は端末の ID と組み合わせて選ぶ。Codex の会話 ID は従来どおり履歴のメタデータから取る。
 const CODEX_PANE_ID = /^w[\da-z]+:p[\da-z]+$/i;
@@ -35,12 +36,13 @@ function boundSid(prefix: string | null, sids: Iterable<unknown>): string | null
   const hit = new Set([...sids].filter((s): s is string => typeof s === "string" && EXT_SID.test(s) && s.startsWith(prefix)));
   return hit.size === 1 ? [...hit][0] : null;
 }
-// 送る直前に記録を読み直す (一覧のキャッシュを使わない)。Codex の返事の記録 (hooks/codex-stop.py) の session_id
-async function codexRecordSids(): Promise<string[]> {
+// 送る直前に記録を読み直す (一覧のキャッシュを使わない)。Codex の返事の記録 (hooks/codex-stop.py) の返事の name と session_id
+async function codexRecords(): Promise<{ name: string; sid: unknown }[]> {
   const names = (await readdir(HIST).catch(() => [] as string[])).filter((n) => n.endsWith(".json"));
   const metas = await Promise.all(names.map((n) => Bun.file(`${HIST}/${n}`).json().catch(() => null)));
-  return metas.filter((m) => m?.agent_kind === "codex" && m.orca_bot == null && m.peer == null).map((m) => m.session_id);
+  return names.flatMap((n, i) => { const m = metas[i]; return m?.agent_kind === "codex" && m.orca_bot == null && m.peer == null ? [{ name: n.slice(0, -5) + ".md", sid: m.session_id }] : []; });
 }
+const codexRecordSids = async () => (await codexRecords()).map((r) => r.sid);
 // 専用 App Server・読み取り専用の設定が無い pane だけ、題名で会話を結ぶ (どちらかがある pane は今の動きのまま)
 const titleBinds = (name: string) => !codexPaneBackends.has(name) && !codexReplyBindings.has(name);
 async function titleThread({ pane, terminal }: CodexPaneRef): Promise<string | null> {
@@ -392,6 +394,8 @@ export async function codexQueue(name: string, sid: string, text: string, images
       ]);
       if (!result || p.signalCode) return new Response("codex queue: 登録できたか不明。Codex のキューを確認してください", { status: 504 });
       const [out, err, code] = result;
+      // Codex の側で終わった (archived の) 会話。Codex 0.160.0・0.177.4 の字『… is archived. Run `codex unarchive …』で見分ける (字が変わった Codex では下の長い英語に戻る)
+      if (code !== 0 && / is archived\b/.test(err + "\n" + out)) return new Response("この Codex の会話は終わっています。/exit で行を閉じられます", { status: 409 });
       if (code !== 0) return new Response(`codex queue exit ${code}: ${(err.trim() || out.trim()).slice(0, 500)}`, { status: 502 });
       return Response.json({ ok: true, via: "codex-queue", out: out.trim() }, { headers: { "cache-control": "no-store" } });
     } finally { clearTimeout(timer); }
@@ -400,12 +404,44 @@ export async function codexQueue(name: string, sid: string, text: string, images
   }
 }
 
+// /exit で閉じた Codex の返事の行 (item 555)。state/codex-closed.json = { <会話 UUID>: 閉じた時のその会話の一番新しい返事の name }。記録 (state/history) は消さない。
+// 新しい返事の name は閉じた時の name より大きい (name はマイクロ秒までの時刻で始まる。hooks/codex-stop.py) ので、新しい返事が来ると印が当たらなくなり行が戻る。
+// ponytail: 同じマイクロ秒の返事・時計の巻き戻りでは行が戻らない (電球アイコンの bot-replied.json と同じ前提)
+const CODEX_CLOSED = `${STATE}/codex-closed.json`;
+const codexClosed: Record<string, string> = await Bun.file(CODEX_CLOSED).json().then((v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {}), () => ({})); // 読めない・形が違う時は空
+let closedWrite: Promise<unknown> = Promise.resolve();
+// 1 本ずつ書く。別の名前に書いて置き換えてからメモリに入れる (書けなかった時は前のまま。同じ操作をもう一度できる)。前の値より古い name では上書きしない
+function closeCodex(sid: string, name: string): Promise<void> {
+  const p = closedWrite.catch(() => {}).then(async () => {
+    if ((codexClosed[sid] ?? "") >= name) return;
+    await Bun.write(CODEX_CLOSED + ".tmp", JSON.stringify({ ...codexClosed, [sid]: name }));
+    await rename(CODEX_CLOSED + ".tmp", CODEX_CLOSED);
+    codexClosed[sid] = name;
+  });
+  closedWrite = p;
+  return p;
+}
+// 返事の行の closed (codexPeer の alive になる)
+const closedOf = (items: HistItem[]) => new Map(items.filter((e) => e.codex && e.sid && e.name <= (codexClosed[e.sid] ?? "")).map((e) => [e.name, { closed: true }]));
+// 返事の行への /exit: Codex には何も送らず、その会話の一番新しい返事 (画面が見ている返事でなく、記録の session_id で引く) までを閉じる
+async function closeCodexRow(name: string, sid: string, images: unknown[]): Promise<Response> {
+  if (images.length) return new Response("codex: 画像は送れない (文字だけ)。画像を外して送る", { status: 400 });
+  if (sid.length !== 36 || !EXT_SID.test(sid)) return new Response("codex: 記録の会話 ID が UUID でない", { status: 409 });
+  const last = (await codexRecords()).filter((r) => r.sid === sid).map((r) => r.name).sort().at(-1);
+  if (!last) return new Response("not found", { status: 404 });
+  try { await closeCodex(sid, last); } catch { return new Response("行を閉じられませんでした (state に書けない)", { status: 500 }); }
+  await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, sid, codexClose: true }) + "\n").catch(() => {});
+  return Response.json({ ok: true, via: "closed" }, { headers: { "cache-control": "no-store" } });
+}
+const isExit = (text: string) => text.trim() === "/exit";
+
 // 相手の部品: Codex。行は印 codex (返事は here.ts、pane の行は server.ts history) で見分け、送るのは自分で: 会話はキュー (codexQueue)、会話 ID の分からない pane は herdr agent prompt (sendCodexPane)
 export const codex = {
   by: "codex",
   owns: (e: Row) => !!e.codex,
   can: codexPeer,
   marks: () => ({ codex: true }),
+  state: closedOf,
   ownsName: (name: string) => !!codexPaneFromName(name),
   sendsName: (name: string) => !!codexPaneFromName(name), // 記録の無い Codex の pane の行
   now: codexNow, // ownsName の名前 = pane の行だけ (返事の行は今どおり server.ts の now)
@@ -429,6 +465,7 @@ export const codex = {
   },
   async deliver({ req, name, meta, body, text, images, reset, opt }: Sending) {
     if (!meta) { // 記録の無い pane の行 (codex-pane-…)
+      if (isExit(text)) return new Response("herdr の pane で動く Codex は rmv から閉じません", { status: 400 });
       const codexPane = codexPaneFromName(name)!;
       if (opt.exact || opt.check || images.length || reset) return new Response("Codexのペインへは送信欄から1行のテキストを送ってください", { status: 400 });
       if (typeof body?.liveThread === "string") {
@@ -453,6 +490,7 @@ export const codex = {
       if (!thread || thread !== sid) return codexThreadChanged();
     }
     if (req.signal.aborted) return new Response("送信は中断されました", { status: 499 });
+    if (isExit(text)) return closeCodexRow(name, sid, images);
     opt.extendCodexTimeout?.();
     return codexQueue(name, sid, text, images, reset, backend);
   },

@@ -75,7 +75,7 @@ test.if(CHILD)("返事の行の印 (here.ts hereOf の extra) は、どの相手
 test.if(CHILD)("記録の無い行の口: 本文・送る・返事の口・状態・行を持つ相手", () => {
   const has = (k: keyof (typeof PEER_PARTS)[number]) => PEER_PARTS.filter((p) => p[k]).map((p) => p.by);
   expect([has("ownsName"), has("sendsName"), has("body")]).toEqual([["codex", "orca-bot", "agy"], ["codex", "orca-bot"], ["codex", "orca-bot", "agy"]]);
-  expect([has("route"), has("state"), has("rows"), has("waiting")]).toEqual([["peer", "orca-bot"], ["orca-bot", "agy"], ["codex", "orca-bot", "agy"], ["claude"]]);
+  expect([has("route"), has("state"), has("rows"), has("waiting")]).toEqual([["peer", "orca-bot"], ["codex", "orca-bot", "agy"], ["codex", "orca-bot", "agy"], ["claude"]]);
 });
 
 test.if(CHILD)("名前で引く相手は 1 つまで。知らせの名前は本文だけで、送る先にしない (今どおり 404)", () => {
