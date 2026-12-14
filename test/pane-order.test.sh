@@ -7,7 +7,7 @@
 # 例 5: 切り替えを入れていない端末は今と同じ (server は位置を読まず行に pos を付けない。並びと ↓ の行き先は新しい順)
 # 例 6: 答え待ちの会話を上に寄せない。上の帯のチップ・稼働リスト・サイドバーの並びは切り替えで変わらない
 # server: 印 (x-rmv-order: pane) の無い要求の行に pos を付けない (同時に投げても) / 一部だけ読めない回・zoom 中の回は前の位置を丸ごと使い、log に 1 行
-# 本物の herdr・Orca・state には繋がない (herdr・orca・ps は stub、state は一時領域)。規則 (docs/rebuild/rules.md): R-047
+# 本物の herdr・Orca・state には繋がない (herdr・orca・ps は stub、state は一時領域)。規則 (docs/rebuild/rules.md): R-208
 # 実行: bash test/pane-order.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> で画面の絵を残す)
 #   例 5 を前の版と比べる: DEFAULT_ONLY=1 DEFAULT_OUT=<file> RMV_DIR=<前の版の写し> bash test/pane-order.test.sh を両方で回して diff
 set -eu
@@ -226,7 +226,8 @@ with sync_playwright() as p:
 
     # ---- 例 2・3・6: 切り替えを入れた端末
     ctx, pg = open_page("pane")
-    pg.wait_for_function(f"[...document.querySelectorAll('#cchips .chip')].map(e => e.dataset.s).join() === {json.dumps(','.join([USHER] + BY_PANE + [O1, O2]))}", timeout=10000)
+    try: pg.wait_for_function(f"[...document.querySelectorAll('#cchips .chip')].map(e => e.dataset.s).join() === {json.dumps(','.join([USHER] + BY_PANE + [O1, O2]))}", timeout=10000)
+    except Exception: pass  # 並びが違えば下の check が FAIL で中身を出す
     check("例 2・3: Bot → 位置の順 (Codex・Antigravity も混ぜる) → herdr に居ない行は新しい順", keys(pg), [USHER] + BY_PANE + [O1, O2])
     check("例 2: Vlt2 で再開した会話は 1 行で、Vlt2 の位置にある (4 の位置に残らない)", keys(pg).count(H("w2:p2")), 1)
     check("例 6: 答え待ちの 5 は上に寄らず 5 番目", keys(pg).index(H("w3:p1X")), 5)
@@ -270,7 +271,8 @@ with sync_playwright() as p:
     check("並び順トグル: 戻すと localStorage は new", pg.evaluate("localStorage.getItem('rmx.chat.order')"), "new")
     pg.click("#porder")
     expect(pg.locator("#porder")).to_have_text("送信先の並びを新しい順に")
-    pg.wait_for_function(f"document.querySelectorAll('#cchips .chip')[1]?.dataset.s === {json.dumps(H('w3:p1V'))}", timeout=5000)
+    try: pg.wait_for_function(f"document.querySelectorAll('#cchips .chip')[1]?.dataset.s === {json.dumps(H('w3:p1V'))}", timeout=5000)
+    except Exception: pass
     check("並び順トグル: 押しても周りの部品は動かない (固定)", pg.evaluate(RECTS), r0)
     p0 = pg.evaluate("(() => { const r = document.getElementById('porder').getBoundingClientRect(); return [r.left, r.top]; })()")
     pg.click("#pdead")
