@@ -141,7 +141,8 @@ with sync_playwright() as p:
     go(tb); check("順 ④ その後 ?look なしで開くと新", look(tb), ["new", NEW_BG])
     cx.close()
     # 例 7: 切り替えは同じタブの再読み込み。行メモ (赤メモ) と全体メモ欄は消え、引用行とサイド入力欄の書きかけは残る (今の再読み込みと同じ)
-    cx = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark"); pg = cx.new_page(); go(pg)
+    # 引用行の頭の時刻はブラウザの時間帯で出るので、見本の ts (+09:00) と同じ時間帯に固定する (CI は UTC)
+    cx = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo"); pg = cx.new_page(); go(pg)
     pg.wait_for_function("document.getElementById('side').classList.contains('on')", timeout=5000)
     pg.locator('#reply [data-anchor="1"]').first.click(); pg.wait_for_timeout(300)
     pg.locator(".pin").filter(has=pg.locator('b[title="1"]')).locator(".ps").click()  # 何も書かずにサイドボタン: 行メモは引用行に移る
