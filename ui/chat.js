@@ -17,7 +17,7 @@ try { chatPins = JSON.parse(localStorage.getItem("rmx.chat.pin")) || {}; } catch
 // 固定を残すと /clear や端末の開き直しの後も昨日の端末を指したまま送信が失敗する (2026-10-06 実機: Crewforce が前日 18:39 の端末に固定)
 const chatPin = () => {
   const p = chatPins[REPO.toLowerCase()] ?? "";
-  return p && all.some((e) => e.session === p) && !all.some((e) => e.session === p && (e.live || (e.codex && !canOf(e).alive) || (e.bot && inMode(e)))) ? "" : p;
+  return p && all.some((e) => e.session === p) && !all.some((e) => e.session === p && (e.live || (e.codex && !e.closed) || (e.bot && inMode(e)))) ? "" : p;
 };
 // クイックボタン (1〜5・6〜0、opt = 6〜0) を押せるか (送信が押せる時の上乗せ)。Codex の行は字で決め、can.keys・can.model を見ない (Codex の pane の行は can.model が真):
 // / で始まらない字はパネル入力欄で打ったのと同じに送る。/exit は返事の行を閉じる (herdr の pane の行では薄い)。ほかの / は薄い (item 555)
