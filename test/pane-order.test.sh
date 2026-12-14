@@ -141,7 +141,9 @@ def herdr(fn):
     p = tmp / "herdr.json"; st = json.loads(p.read_text()); fn(st); q = p.with_suffix(".tmp"); q.write_text(json.dumps(st)); q.replace(p)
 def keys(page, sel="#cchips .chip"): return page.locator(sel).evaluate_all("els => els.map(e => e.dataset.s)")
 def shot(page, name):
-    if shots: page.screenshot(path=f"{shots}/{name}.png")
+    if not shots: return
+    page.screenshot(path=f"{shots}/{name}.png")  # 赤い枠を付ける用に、並び順トグルと送信先リストの行の位置も残す
+    Path(f"{shots}/{name}.json").write_text(json.dumps(page.evaluate("() => [...document.querySelectorAll('#porder, #cchips .chip')].map(e => { const r = e.getBoundingClientRect(); return {s: e.id || e.dataset.s, r: [r.left, r.top, r.width, r.height].map(Math.round)}; })")))
 def reply(stem, sid, pane, ts, body):
     h = tmp / "state" / "history"
     (h / f"{stem}.md").write_text(body)
@@ -157,6 +159,7 @@ def default_rows(page):
     """例 5: 切り替えを入れずに開いた送信先リストの並びと、先頭から ↓ を押し続けた時に 📌 が移る順"""
     page.wait_for_function("document.querySelectorAll('#cchips .chip').length >= 10")
     order = keys(page)
+    shot(page, "ex5-default")
     page.locator("#cchips .chip").first.click()
     page.evaluate("document.activeElement?.blur()")
     walk = [page.locator("#cchips .chip.on").get_attribute("data-s")]
@@ -220,7 +223,6 @@ with sync_playwright() as p:
     check("例 5: 切り替えなしの ↓ の行き先は並びの順", walk, NEWEST + [NEWEST[-1]])
     check("例 5: 切り替えなしの端末は印を付けて頼まない", pg.evaluate("paneOrder"), False)
     no_order = {"chips": keys(pg, "#chips .chip"), "tstat": keys(pg, "#tstat [data-s]"), "plist": pg.locator("#plist .prow[data-r]").evaluate_all("els => els.map(e => e.dataset.r)")}
-    shot(pg, "ex5-default")
     ctx.close()
 
     # ---- 例 2・3・6: 切り替えを入れた端末
