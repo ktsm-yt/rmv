@@ -664,7 +664,7 @@ function renderKeys(m) {
   };
   document.querySelectorAll("#cact > .q").forEach((b) => {
     const k = b.dataset.k;
-    if (ok(k)) label(b, k, all[k]);
+    if (ok(k) && (newPcComposer || all[k] !== b.dataset.t)) label(b, k, all[k]);
     else if (newPcComposer && !b.hasAttribute("aria-label")) label(b, k, b.dataset.t);
   });
   const to = chatTo();

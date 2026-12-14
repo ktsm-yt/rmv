@@ -61,6 +61,20 @@ with server() as (base, state, _), sync_playwright() as pw:
                 p.locator(".key-save").click()
             assert response.value.status == 200
             expect(dialog).not_to_be_visible()
+        def appearances():
+            result = {}
+            for look,w in [("old",1280), ("old",390), ("old",820), ("new",390), ("new",820)]:
+                old = page(look,w,w < 900)
+                if w == 390:
+                    old.locator("#dto:visible, #chead:visible").first.tap()
+                expect(old.locator('#cact [data-k="9"]')).to_be_visible()
+                expect(old.locator('#cact [data-k="9"]')).to_have_text("sync9")
+                assert not old.locator("#key-open,#key-settings").count()
+                keys = old.locator("#cact .q").evaluate_all("els=>els.map(e=>[e.dataset.k,e.innerText,e.getBoundingClientRect().width])")
+                assert len(keys) == 8 and all(width > 0 for _,_,width in keys), (look,w,keys)
+                result[look,w] = keys
+                old.close()
+            return result
         expect(gear).to_have_attribute("title", "クイックボタンの設定")
         gear.click()
         assert dialog.locator("[data-slot]").evaluate_all("els=>els.map(e=>[e.dataset.slot,e.title])") == list(map(list, zip("1234567890", ["A","B","C","全て推奨","続き","追加","/diff","/status","sync","追加"])))
@@ -69,6 +83,13 @@ with server() as (base, state, _), sync_playwright() as pw:
             assert p.evaluate("""[...document.querySelectorAll('#key-settings,.key-body,#cbar')].every(e=>e.scrollWidth<=e.clientWidth)
               && document.querySelector('.key-save').getBoundingClientRect().bottom<=innerHeight""")
         print("ok 例1 歯車・10 枠・3 幅", engine.name)
+        initial = appearances()
+        save()
+        unchanged = appearances()
+        # 9 番だけ変える場合も 4 番の指定がない状態から始める。
+        path.write_bytes(before)
+        p.reload()
+        gear.click()
         other = page()
         slot(9).click()
         p.locator('[data-icon="star"]').click()
@@ -83,12 +104,11 @@ with server() as (base, state, _), sync_playwright() as pw:
         assert not other.locator('#cact [data-k="9"] svg').count()
         other.reload()
         expect(other.locator('#cact [data-k="9"] svg')).to_have_count(1)
-        for look,w,mob in [("old",1280,False), ("new",390,True), ("new",820,True)]:
-            old = page(look,w,mob)
-            expect(old.locator('#cact [data-k="9"]')).to_have_text("sync9")
-            assert not old.locator("#key-open,#key-settings").count()
-            old.close()
-        print("ok 例5 ほかの端末の再読み込み・今の見た目とスマホ・Fold の字", engine.name)
+        edited = appearances()
+        for screen in initial:
+            print(engine.name, screen, "4 番 (保存前・変更なし・9 番だけ変更)", initial[screen][3], unchanged[screen][3], edited[screen][3])
+        assert initial == unchanged == edited
+        print("ok 例5 ほかの端末の再読み込み・今の見た目とスマホ・Fold の字と幅", engine.name)
         gear.click()
         assert not dialog.locator('[draggable=true], [role=tab], .cpick').count()
         assert all(s not in dialog.inner_text() for s in ("この端末","サーバー","画面操作","画面で試す"))
