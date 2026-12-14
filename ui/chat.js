@@ -155,6 +155,7 @@ function renderChat() {
   // 出すのは送信先リストの紫の行だけで、時刻の後ろに置く。右パネルの見出しには出さない (2026-12-08 user「Usher Botの赤枠のあたりにだけ💡がつけばいい」)。スマホの行では 2 行目の頭 (🤖 の下) に入る
   const owedBots = new Set(all.filter((e) => e.owed).map((e) => e.bot));
   const bulb = (e) => isMainBot(e) && owedBots.has(e.bot) ? '<em class="owed" title="返事を求めている (返事待ち)">💡</em>' : "";
+  // 新しい見た目 (?look=new) の窓口役の Bot の行は 🤖 の後ろに名前を出す (UI 刷新 2。スマホは mobRow で別、PC の並びは look-new.css)
   const row = (e) => { const st = e.live ? stOf(e).st : "dead"; return `${dot(e, st)}${isMainBot(e) && document.documentElement.dataset.look === "new" ? `<b>${esc(e.bot)} Bot</b>` : ""}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + headText(e.head))}</span>`; };
   // スマホ: 送信先リストは 1 回だけ出す。下の状態行に出していた物は送信先リストの行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
   const mobRow = (e) => {
@@ -345,6 +346,7 @@ function renderTstat(list) {
   // PC では、会話の行も Bot通知欄と同じく『▼ 会話 N 件』の 1 行に畳み、押すと開く (2026-12-10 user「ここもBotみたいに折りたたみトグルにかえて」。狭い幅も 2026-12-13 user「狭かろうがデフォで畳んでおいていい」)。同じ会話は上の送信先リストに状態アイコンと時刻つきで並んでいる。
   // 畳んだ行の右に返事待ち (黄の点の会話) の数を出す。開閉は localStorage "rmx.chat.lives" に覚える (既定は畳む)。行は畳んでいる間も DOM に置き、CSS で隠す (base.css)
   if (cn) {
+    // 新しい見た目 (?look=new) は ▼ / ▲ の字を出さず、波形と山形を look-new.css の ::before / ::after で描く (UI 刷新 2)
     const wait = list.filter((e) => conv(e) && ["ng", "wait"].includes(stOf(e).st)).length;
     const more = `<div class="trow lmore" data-lives="1" title="会話の行を開く / 畳む"><span>${document.documentElement.dataset.look === "new" ? (livesOpen ? "畳む" : `会話 ${cn} 件`) : livesOpen ? "▲ 畳む" : `▼ 会話 ${cn} 件`}</span>${!livesOpen && wait ? `<em><i class="ng"></i>返事待ち ${wait}</em>` : ""}</div>`;
     rows.splice(ci, cn, `<div class="lives${livesOpen ? "" : " fold"}">${more}${rows.slice(ci, ci + cn).join("")}</div>`);
