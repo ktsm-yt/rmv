@@ -211,7 +211,7 @@ let posLast = new Map<string, number>(), posLastAt: string | null = null, posErr
 export function herdrPos(): Promise<Map<string, number>> {
   if (posReading) return posReading;
   if (Date.now() - posAt < LIVE_TTL) return Promise.resolve(posLast);
-  posReading = Promise.race([readPos(), new Promise<never>((_, no) => setTimeout(() => no(new Error("herdr の読みが 3 秒で終わらない")), 3000))]).then( // ponytail: 固まった herdr の子は残る (固まりが続く間 8 秒に 1 つ)
+  posReading = Promise.race([readPos(), new Promise<never>((_, no) => setTimeout(() => no(new Error("herdr の読みが 3 秒で終わらない")), 3000))]).then( // ponytail: 固まった herdr の子は残る (固まりが続く間、1 回の読みで最大 3 つ、8 秒ごと)
     (m) => { posLastAt = new Date().toISOString(); posErr = null; return (posLast = m); },
     (e) => {
       const msg = e instanceof Error ? e.message : String(e);
