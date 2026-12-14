@@ -24,9 +24,13 @@ printf '%s\n' "$*" >> "$TEST_TMP/calls"
 exec python3 "$TEST_TMP/herdr.py" "$@"
 STUB
 cat > "$TMP/herdr.py" <<'PY'
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 root = Path(os.environ["TEST_TMP"]); st = json.loads((root / "herdr.json").read_text()); a = sys.argv[1:]; cmd = " ".join(a[:2])
+LISTS = ["workspace list", "tab list", "pane list"]
+if cmd in LISTS and "failLists" in st:  # herdr の server が止まった形: 3 つとも落ち、回ごとに先に落ちる呼びが替わる
+    if cmd != LISTS[st["failLists"] % 3]: time.sleep(0.3)
+    sys.exit(1)
 say = lambda v: print(json.dumps({"result": v}))
 panes = st["panes"]
 if cmd == "workspace list": say({"workspaces": st["workspaces"]})
@@ -223,7 +227,7 @@ with sync_playwright() as p:
     check("server: 配置を戻すと位置も戻る", pos_of(hist("pane")), got)
     herdr(lambda st: st.update(failLayout=["w2:t1"])); hist("pane"); herdr(lambda st: st.update(failLayout=[])); hist("pane")
     check("server: 読めた後にまた読めなくなると log をまた出す", nlog(), n1 + 1)
-    # 例 2: 左右で上下の仕切りがずれても、上の行を左から右、次に下の行 (行の先頭の pane の高さの半分までを同じ行にまとめる)。
+    # 例 2: 左右で上下の仕切りがずれても、上の行を左から右、次に下の行 (行の先頭と同じ y で始まる一番低い pane の高さの半分より上で始まる pane を同じ行にまとめる)。
     # 左の半分 (p1V・p24 の下に p1X・p25) の仕切りだけ動かす: 下の行だけ y31 / 10 行下げる / 14 行下げる (本物の herdr でも左下 y22・右下 y20 になった)
     for name, top_h in (("左下の行だけ y31", 31), ("左の仕切りを 10 行下げる", 40), ("左の仕切りを 14 行下げる", 44)):
         def move(st, h=top_h):
@@ -234,6 +238,20 @@ with sync_playwright() as p:
                 if q["rect"]["x"] < 79: q["rect"].update(height=30) if q["rect"]["y"] == 0 else q["rect"].update(y=30, height=30)
         herdr(move); at = pos_of(hist("pane")); herdr(back)
         check(f"例 2: 仕切りがずれても上の行 → 下の行 ({name})", sorted(at, key=at.get), BY_PANE)
+    # 左に全高の pane (p1V)、右の 2 段は上 h27・下 y27 (右の仕切りを上げた形)。行の境目を左の全高の pane の半分で決めると列ごとの並びになる
+    TALL = {"w3:p1V": (0, 0, 60), "w3:p24": (40, 0, 27), "w3:p1W": (79, 0, 27), "w3:p27": (118, 0, 27), "w3:p1X": (40, 27, 33), "w3:p25": (79, 27, 33), "w3:p1Y": (118, 27, 33), "w3:p26": (157, 27, 33)}
+    def tall(st, put=True):
+        for q in st["layouts"]["w3:tV"]["panes"]:
+            q.setdefault("was", dict(q["rect"]))
+            x, y, hh = TALL[q["pane_id"]]; q["rect"] = dict(q["was"]) if not put else {"x": x, "y": y, "width": 39, "height": hh}
+            if not put: del q["was"]
+    herdr(tall); at = pos_of(hist("pane")); herdr(lambda st: tall(st, False))
+    check("例 2: 左に全高の pane があっても右は上の行 → 下の行", sorted(at, key=at.get), BY_PANE)
+    nall = lambda: (tmp / "server.log").read_text().count("herdr の pane の位置を読めない")
+    n2 = nall()
+    for k in range(4): herdr(lambda st, k=k: st.update(failLists=k)); hist("pane")
+    herdr(lambda st: st.pop("failLists")); hist("pane")
+    check("server: 3 つの一覧が先に落ちる順を替えて落ち続けても log は 1 行", nall(), n2 + 1)
 
     # ---- 例 5: 切り替えを入れていない端末は新しい順 (Bot → 動いている行を新しい順)
     NEWEST = [USHER, H("w3:p1X"), O1, H("w2:p1"), H("w3:p26"), H("w2:p2"), H("w3:p1W"), H("w3:p1Y"), H("w3:p1V"), O2, H("w3:p24"), H("w3:p27"), CODEX, RMV1]
