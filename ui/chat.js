@@ -13,12 +13,17 @@ const codexPaneStatus = new Map([["working", "作業中"], ["idle", "待機中"]
 const cchips = document.getElementById("cchips");
 let chatPins = {}, cchipsHtml = null, cchipsOn = null, chipEntries = new Map();
 try { chatPins = JSON.parse(localStorage.getItem("rmx.chat.pin")) || {}; } catch {}
-// 固定先の端末が終了していたら (entry が全部 live=false) 固定を無視して追従に戻す。終了した端末へは送れないので、
+// 固定先の端末が終了していたら (entry が全部 live=false) 固定を無視して追従に戻す。/exit で閉じた Codex の返事の行 (can.alive が真) も同じ (新しい返事で行が戻ると 📌 も戻る)。終了した端末へは送れないので、
 // 固定を残すと /clear や端末の開き直しの後も昨日の端末を指したまま送信が失敗する (2026-10-06 実機: Crewforce が前日 18:39 の端末に固定)
 const chatPin = () => {
   const p = chatPins[REPO.toLowerCase()] ?? "";
-  return p && all.some((e) => e.session === p) && !all.some((e) => e.session === p && (e.live || e.codex || (e.bot && inMode(e)))) ? "" : p;
+  return p && all.some((e) => e.session === p) && !all.some((e) => e.session === p && (e.live || (e.codex && !canOf(e).alive) || (e.bot && inMode(e)))) ? "" : p;
 };
+// クイックボタン (1〜5・6〜0、opt = 6〜0) を押せるか (送信が押せる時の上乗せ)。Codex の行は字で決め、can.keys・can.model を見ない (Codex の pane の行は can.model が真):
+// / で始まらない字はパネル入力欄で打ったのと同じに送る。/exit は返事の行を閉じる (herdr の pane の行では薄い)。ほかの / は薄い (item 555)
+const quickOn = (to, t, opt) => !to ? true
+  : to.codex ? !/^\s*\//.test(t) || (t.trim() === "/exit" && !to.codexPane)
+  : canOf(to).keys && (!opt || (canOf(to).model && canOf(to).commands));
 // 📌 の会話が一覧から丸ごと消えたら (返事の記録が直近 200 件の外に出た等) 📌 を外して追従に戻す。poll が一覧を受け取った直後に呼ぶ (item 284)。
 // 一覧の行は rmv の返事・依頼の記録から作るので、/history が返れば有無を判断できる。ただし Codex の pane と窓口役の仮の行は
 // herdr・Orca の一覧から作り、その一覧が取れないだけでも消えるので外さない。返事を書く途中 (依頼の記録を消してから返事を書くまで) の
@@ -137,10 +142,9 @@ function renderChat() {
   if (to?.notice) { document.getElementById("cwhy").textContent = noteBack.why; ctext.placeholder = "知らせを表示中 (ここからは返せません)"; } // 案内の行を足しも消しもしない (下の知らせの行が動くため)
   const terminalControlsDisabled = csend.disabled || (!!to && !canOf(to).keys);
   document.getElementById("cattach").disabled = terminalControlsDisabled;
-  document.querySelectorAll("#cact .q").forEach((b) => { b.disabled = terminalControlsDisabled; });
-  // Codex の pane の行のプルダウンは作業中も選べる (選ぶと server が『今は切り替えられません』で断る)。6〜0 は model と commands の両方が真の相手だけ (Codex の pane の行は薄いまま)
+  document.querySelectorAll("#cact .q").forEach((b) => { b.disabled = csend.disabled || !quickOn(to, b.dataset.t, !!b.closest("#copt")); }); // #copt の 6〜0 も含む
+  // Codex の pane の行のプルダウンは作業中も選べる (選ぶと server が『今は切り替えられません』で断る)。6〜0 は quickOn (上)
   document.querySelectorAll("#cact .cpick").forEach((b) => { b.disabled = to?.codexPane ? chatBusy || !canOf(to).model : terminalControlsDisabled || (!!to && !canOf(to).model); });
-  if (to && !(canOf(to).model && canOf(to).commands)) document.querySelectorAll("#copt .q").forEach((b) => { b.disabled = true; });
   cimgs.hidden = !to || !canOf(to).images || !pending.length;
   csend.textContent = chatBusy ? "送信中…" : "送信";
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
@@ -442,7 +446,7 @@ async function pickChip(s) {
 }
 async function sendText(text, clear) {
   const to = chatTo(), say = document.getElementById("cmsg");
-  if (!to || (!canOf(to).send || (!clear && !canOf(to).keys)) || chatBusy) return;
+  if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy) return;
   if (to.codexPane && !codexPaneReady(to)) return;
   const attachments = clear && canOf(to).images ? [...pending] : [];
   if (!text.trim() && !attachments.length) return;
@@ -455,7 +459,7 @@ async function sendText(text, clear) {
   say.textContent = "";
   renderChat();
   try {
-    const body = { name: to.name, liveThread: to.codexPane && to.sid ? to.sid : undefined, text, images: attachments.map((p) => p.path), focus: false, reset: !clear };
+    const body = { name: to.name, liveThread: to.codexPane && to.sid ? to.sid : undefined, text, images: attachments.map((p) => p.path), focus: false, reset: !clear && !to.codex }; // Codex はキューか 1 行打つだけで、端末の入力欄を空にする操作が無い
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) {
       const reason = (await r.text()) || String(r.status);
@@ -473,11 +477,11 @@ async function sendText(text, clear) {
       }
       renderImgs();
     }
-    const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る
+    const res = await r.json().catch(() => null), home = res?.home === true; // Look around の返事の行は Bot の Home の会話へ回る
     if ((to.codex || home) && sameTarget()) {
       const accepted = document.createElement("span");
       accepted.className = "queue-accepted";
-      accepted.textContent = home ? "Home に送りました" : to.codexPane && !to.sid ? "端末へ送信" : "キューに登録";
+      accepted.textContent = home ? "Home に送りました" : res?.via === "closed" ? "行を閉じました" : to.codexPane && !to.sid ? "端末へ送信" : "キューに登録";
       say.replaceChildren(accepted);
     }
   } catch (e) {
@@ -647,7 +651,7 @@ function renderKeys(m) {
   const label = (b, k) => { b.dataset.k = k; b.dataset.t = all[k]; b.title = `${all[k]} を送る (${k})`; b.replaceChildren(all[k], Object.assign(document.createElement("sup"), { textContent: k })); };
   document.querySelectorAll("#cact > .q").forEach((b) => ok(b.dataset.k) && label(b, b.dataset.k));
   const to = chatTo();
-  document.getElementById("copt").replaceChildren(...["6", "7", "8", "9", "0"].filter(ok).map((k) => { const b = Object.assign(document.createElement("button"), { className: "q", disabled: csend.disabled || (!!to && !(canOf(to).model && canOf(to).commands)) }); label(b, k); return b; }));
+  document.getElementById("copt").replaceChildren(...["6", "7", "8", "9", "0"].filter(ok).map((k) => { const b = Object.assign(document.createElement("button"), { className: "q", disabled: csend.disabled || !quickOn(to, all[k], true) }); label(b, k); return b; }));
 }
 renderKeys({});
 fetch("/keys").then((r) => r.json()).then(renderKeys).catch(() => {});
