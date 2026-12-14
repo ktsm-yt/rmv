@@ -23,7 +23,7 @@ html[data-look="new"] {
   --st-wait-glow: rgb(239 190 87 / .25); --st-perm-glow: rgb(238 117 101 / .25); /* --status-waiting・--status-permission の 25% */
 }
 
-/* 角丸: 今 6px の部品を役で tokens に当てる (8px・10px・12px は tokens と同じ値。50%・999px・0 は形なので替えない。4px の小さい札・字の地は当たる tokens なしで今のまま)。
+/* 角丸: 今 6px の部品と、4px のボタン 2 つ (Bot許可ボタン・回答ボタン) を役で tokens に当てる (8px・10px・12px は tokens と同じ値。50%・999px・0 は形なので替えない。ほかの 4px の小さい札・字の地は当たる tokens なしで今のまま)。
    :is() でまとめない (中で一番強いセレクタの詳細度になり、mobile.css の形の指定に勝つ)。スマホ (html.mob) で mobile.css が形を決めている部品は :not(.mob) で外す */
 html[data-look="new"] #ptoggle,
 html[data-look="new"] #newbtn,
