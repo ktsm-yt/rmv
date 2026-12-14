@@ -123,7 +123,7 @@ function renderChat() {
     document.getElementById("cmsg").textContent = "";
     renderSug();
   }
-  if (!to?.notice) { loadMedia(pane || only ? null : to); loadNow(pane || only ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
+  if (!to?.notice) { loadMedia(pane || only ? null : to); loadNow(only ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
   const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (chipLabels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
   document.getElementById("cto").textContent = (isMobileUA ? "" : "→ ") + (lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)"); // スマホは名前に幅を回す (左の ▲▼ と点が送り先の印)
   const why = pane ? (codexPaneReady(pane) ? "" : "Codexが入力できる状態になるまで待ってください")
@@ -137,8 +137,10 @@ function renderChat() {
   if (to?.notice) { document.getElementById("cwhy").textContent = noteBack.why; ctext.placeholder = "知らせを表示中 (ここからは返せません)"; } // 案内の行を足しも消しもしない (下の知らせの行が動くため)
   const terminalControlsDisabled = csend.disabled || (!!to && !canOf(to).keys);
   document.getElementById("cattach").disabled = terminalControlsDisabled;
-  document.querySelectorAll("#cact .q, #cact .cpick").forEach((b) => { b.disabled = terminalControlsDisabled; });
-  if (to && !canOf(to).model) document.querySelectorAll("#copt .q, #cact .cpick").forEach((b) => { b.disabled = true; });
+  document.querySelectorAll("#cact .q").forEach((b) => { b.disabled = terminalControlsDisabled; });
+  // Codex の pane の行のプルダウンは作業中も選べる (選ぶと server が『今は切り替えられません』で断る)。6〜0 は model と commands の両方が真の相手だけ (Codex の pane の行は薄いまま)
+  document.querySelectorAll("#cact .cpick").forEach((b) => { b.disabled = to?.codexPane ? chatBusy || !canOf(to).model : terminalControlsDisabled || (!!to && !canOf(to).model); });
+  if (to && !(canOf(to).model && canOf(to).commands)) document.querySelectorAll("#copt .q").forEach((b) => { b.disabled = true; });
   cimgs.hidden = !to || !canOf(to).images || !pending.length;
   csend.textContent = chatBusy ? "送信中…" : "送信";
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
@@ -573,32 +575,42 @@ document.getElementById("cact").addEventListener("click", (ev) => { const b = ev
 // 表示 = 送り先セッションの今の値 (server の /now: transcript の最後の /model・/effort と assistant 行、model は無ければ settings.json)。送り先が変わった時と新しい返事が来た時に取り直す
 // ponytail: 端末で直接 /model を打った分は次の返事まで古い表示。上限 = 返事ごとの 1 回の取得で足りる間
 // モデルの候補は既定 4 つ。state/keys.json の "models": ["sonnet[1m]", ...] がその並びで置き換える (renderKeys が読む)
+// Codex の pane の行は /now の models・efforts (Codex の一覧) に替え、Claude の行へ戻ったら PICKS に戻す (nowPicks)
 const MODELS_DEFAULT = ["sonnet", "opus", "haiku", "fable"];
 const PICKS = { model: MODELS_DEFAULT, effort: ["low", "medium", "high", "xhigh", "max"] };
+let nowPicks = null;
 const nowVal = { model: null, effort: null }; // 表示する今の値。候補に無ければ候補の先頭に足す
 // スマホ: 最下段を 1 行に収めるため、モデルは頭 3 文字、エフォートは頭文字で出す (送る値は元のまま、2026-11-13 user「fab, opu, son / h m xh」。[1m] の印は「ほぼ無用」で出さない)
+// Codex のモデル (gpt-…) は頭 3 字が全部『gpt』になるので『gpt-』を外した残り (6.2-sol) を出す
 const EFFORT_ABBR = { low: "l", medium: "m", high: "h", xhigh: "xh", max: "max" };
-const pickAbbr = (c, x) => c === "effort" ? EFFORT_ABBR[x] ?? x : x.slice(0, 3);
+const pickAbbr = (c, x) => c === "effort" ? EFFORT_ABBR[x] ?? x : x.startsWith("gpt-") ? x.slice(4) : x.slice(0, 3);
 function fillPick(sel) {
-  const c = sel.dataset.cmd, v = nowVal[c], l = PICKS[c];
+  const c = sel.dataset.cmd, v = nowVal[c], l = (nowPicks ?? PICKS)[c];
   sel.replaceChildren(sel.firstElementChild, ...(v && !l.includes(v) ? [v, ...l] : l).map((x) => new Option(isMobileUA ? pickAbbr(c, x) : x, x)));
   sel.value = v ?? ""; // 代入は change を出さないので打ち込みは走らない
 }
 async function switchTo(sel) {
   const to = chatTo(), say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
-  if (!v || !to?.terminal || !canOf(to).model || chatBusy) return fillPick(sel);
+  if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy) return fillPick(sel);
+  if (to.codexPane ? nowDone !== to.name || !nowPicks : nowPicks) return fillPick(sel); // 行を移った直後で /now がまだの間は、前の行の候補 (Codex → Claude・Claude → Codex・Codex → 別の Codex) を打たない
   chatBusy = true;
   say.textContent = "";
   renderChat();
   try {
-    const r = await fetch("/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: to.name, cmd: c, value: v }) });
-    if (!r.ok) throw new Error((await r.text()) || String(r.status));
-    nowVal[c] = v;
+    // Codex の pane の行は送信と同じく会話 ID を添える (server が今の pane の会話と照らす)
+    const r = await fetch("/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: to.name, cmd: c, value: v, liveThread: to.codexPane && to.sid ? to.sid : undefined }) });
+    if (!to.codexPane) {
+      if (!r.ok) throw new Error((await r.text()) || String(r.status));
+      nowVal[c] = v;
+    } else if (chatTo()?.name === to.name) { // 待つ間に送り先が変わったら答えは捨てる (表示は新しい送り先の /now のまま)
+      if (r.ok) { const j = await r.json(); nowVal.model = j.model; nowVal.effort = j.effort; if (nowPicks && Array.isArray(j.efforts)) nowPicks = { ...nowPicks, effort: j.efforts }; } // model を替えると effort の候補も替わる
+      else { say.textContent = (await r.text()) || String(r.status); if (r.status === 502) { nowFor = undefined; loadNow(to); } } // 断りは server の字のまま。502 = 切り替わったか分からないので取り直す
+    }
   } catch (e) { say.textContent = `${c} を切り替えなかった: ${String(e.message ?? e).replace(/ \(.*\)$/, "")}`; } // 末尾の括弧 (/rmp の合図向けの説明) は落とす
   chatBusy = false;
   renderChat();
-  fillPick(sel);
+  document.querySelectorAll("#cact .cpick").forEach(fillPick);
 }
 document.querySelectorAll("#cact .cpick").forEach((sel) => { fillPick(sel); sel.onchange = () => switchTo(sel); });
 // context 使用量: 「199k · 50%」(% は Claude Code の下の行の『ctx N%』と同じ基準。server の now)。null なら出さない
@@ -612,7 +624,7 @@ function showCtx(c) {
   cctx.title = ok ? `最後の返事の時点の値\n% = 自動の圧縮が始まる線 (${kfmt(c.limit)}) までの割合 (${pct.toFixed(1)}%)\n色 = 量が増えて読み取りが落ちてくる目安 (黄 ${kfmt(CTX_WARN_TOKENS)}〜・赤 ${kfmt(CTX_CRIT_TOKENS)}〜)` : "";
   cctx.className = !ok ? "" : c.used >= CTX_CRIT_TOKENS ? "crit" : c.used >= CTX_WARN_TOKENS ? "warn" : "";
 }
-let nowFor;
+let nowFor, nowDone; // nowDone = /now を読み終わった行の名前
 async function loadNow(to) {
   const name = to?.name ?? null;
   if (name === nowFor) return;
@@ -620,7 +632,9 @@ async function loadNow(to) {
   let r = {};
   try { if (name && canOf(to).model) r = await (await fetch("/now?name=" + encodeURIComponent(name))).json(); } catch {}
   if (nowFor !== name) return; // 取っている間に送り先が変わった
+  nowDone = name;
   nowVal.model = r.model || null; nowVal.effort = r.effort || null;
+  nowPicks = Array.isArray(r.models) ? { model: r.models, effort: Array.isArray(r.efforts) ? r.efforts : PICKS.effort } : null;
   showCtx(r.ctx);
   document.querySelectorAll("#cact .cpick").forEach(fillPick);
 }
@@ -633,7 +647,7 @@ function renderKeys(m) {
   const label = (b, k) => { b.dataset.k = k; b.dataset.t = all[k]; b.title = `${all[k]} を送る (${k})`; b.replaceChildren(all[k], Object.assign(document.createElement("sup"), { textContent: k })); };
   document.querySelectorAll("#cact > .q").forEach((b) => ok(b.dataset.k) && label(b, b.dataset.k));
   const to = chatTo();
-  document.getElementById("copt").replaceChildren(...["6", "7", "8", "9", "0"].filter(ok).map((k) => { const b = Object.assign(document.createElement("button"), { className: "q", disabled: csend.disabled || (!!to && !canOf(to).model) }); label(b, k); return b; }));
+  document.getElementById("copt").replaceChildren(...["6", "7", "8", "9", "0"].filter(ok).map((k) => { const b = Object.assign(document.createElement("button"), { className: "q", disabled: csend.disabled || (!!to && !(canOf(to).model && canOf(to).commands)) }); label(b, k); return b; }));
 }
 renderKeys({});
 fetch("/keys").then((r) => r.json()).then(renderKeys).catch(() => {});
