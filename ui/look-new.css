@@ -62,3 +62,89 @@ html[data-look="new"] #tray textarea,
 html[data-look="new"] #margin input,
 html[data-look="new"] #margin textarea,
 html[data-look="new"] #spanel textarea { border-radius: var(--radius-input); }
+
+/* ステップ 2: 状態アイコン (送信先リスト・稼働リストの行の左端) を色の点から形に替える。形は見本の icons.js の clock・circle-dot・circle-check (線 1.7・丸端) を ::before の mask に載せ、色は i の color (currentColor)。
+   i に直に mask を掛けると光の輪 (base.css の box-shadow) まで切れるので掛けない。動き (tspin・tblink) は base.css が i に付けた animation をそのまま使う (::before ごと回る・明滅する)。
+   ここに animation を 1 行でも書くと、base.css の『タブが隠れている間は止める』『動きを減らす設定で止める』に勝って止まらなくなるので書かない (test/look.test.sh が見る)。
+   当てるのは行の直下の i だけ (> i)。数の点 (em > i)・スマホ下部バーの点 (#ddot)・上の会話チップの点・🤖 (i.mbot) には当たらない */
+html[data-look="new"] {
+  --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E");
+  --ic-dot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='1'/%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3C/svg%3E");
+  --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m16 9-5.5 5.5L8 12'/%3E%3C/svg%3E");
+  --ic-activity: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2'/%3E%3C/svg%3E");
+  --ic-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+/* 大きさは見本と同じ 14px (作業中・静かの輪も)。PC の上の余白は、行の字の 1 行目の真ん中に合わせる (今の 10px と同じ中心)。スマホは mobile.css が margin: 0 で縦の真ん中に置くので触らない */
+html[data-look="new"] #cchips .chip > i.perm,
+html[data-look="new"] #cchips .chip > i.wait,
+html[data-look="new"] #cchips .chip > i.ng,
+html[data-look="new"] #cchips .chip > i.bg,
+html[data-look="new"] #cchips .chip > i.hold,
+html[data-look="new"] #cchips .chip > i.ok,
+html[data-look="new"] #cchips .chip > i.busy,
+html[data-look="new"] #cchips .chip > i.idle,
+html[data-look="new"] #tstat .trow > i.perm,
+html[data-look="new"] #tstat .trow > i.wait,
+html[data-look="new"] #tstat .trow > i.ng,
+html[data-look="new"] #tstat .trow > i.bg,
+html[data-look="new"] #tstat .trow > i.hold,
+html[data-look="new"] #tstat .trow > i.ok,
+html[data-look="new"] #tstat .trow > i.busy,
+html[data-look="new"] #tstat .trow > i.idle { position: relative; width: 14px; height: 14px; }
+html[data-look="new"]:not(.mob) #cchips .chip > i:not(.mbot):not(.dead) { margin-top: 3px; }
+html[data-look="new"]:not(.mob) #tstat .trow > i:not(.dead) { margin-top: 2px; }
+html[data-look="new"]:not(.mob) #tstat .trow.perm > i { margin-top: 3px; } /* 許可待ちの行はボタンか札で 20px 以上あるので、光の輪 (3px) が行の上で切れない位置に置く */
+/* 字だけの行 (18px) では 14px + 輪で 20px になり、上下 1px ずつはみ出す。行は横だけ切り (縦は切らない)、会話の行の箱は上下 1px の余白を負の margin で打ち消して、端の行の輪も箱の中に収める。
+   overflow-clip-margin は WebKit (Float の WKWebView) が読まないので使わない。clip はスクロールする箱にならず min-width: auto が字の幅になるので 0 に戻す。
+   box-sizing: content-box は max-height (24vh) を余白の外で数えるため (border-box のままだと上限の時に箱が 2px 縮む)。行の外枠と箱の位置は前と同じ (test/look.test.sh・compare.sh が見る) */
+html[data-look="new"] #tstat .trow { overflow-x: clip; overflow-y: visible; min-width: 0; }
+html[data-look="new"]:not(.mob) #tstat .lives { box-sizing: content-box; padding-block: 1px; margin-block: -1px; }
+html[data-look="new"]:not(.mob) #tstat .lmore { box-shadow: 0 -1px 0 var(--bg); } /* 送った時、上に貼り付いた『畳む』の行の上 1px (箱の余白) に下の行がのぞかないよう地の色でふさぐ */
+html[data-look="new"] #cchips .chip > i.perm::before,
+html[data-look="new"] #cchips .chip > i.wait::before,
+html[data-look="new"] #cchips .chip > i.ng::before,
+html[data-look="new"] #cchips .chip > i.bg::before,
+html[data-look="new"] #cchips .chip > i.hold::before,
+html[data-look="new"] #cchips .chip > i.ok::before,
+html[data-look="new"] #tstat .trow > i.perm::before,
+html[data-look="new"] #tstat .trow > i.wait::before,
+html[data-look="new"] #tstat .trow > i.ng::before,
+html[data-look="new"] #tstat .trow > i.bg::before,
+html[data-look="new"] #tstat .trow > i.hold::before,
+html[data-look="new"] #tstat .trow > i.ok::before { content: ""; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+/* 許可待ち = 赤い時計 / 入力待ち・返事が要る = 黄の丸に点 / 裏で待ち・作業待ち = 青の丸に点 / 閉じてよい = 緑の丸にチェック。地は透明、許可待ちと黄の光の輪は base.css のまま */
+html[data-look="new"] #cchips .chip > i.perm,
+html[data-look="new"] #tstat .trow > i.perm { --m: var(--ic-clock); color: var(--st-perm); background: none; }
+html[data-look="new"] #cchips .chip > i.wait,
+html[data-look="new"] #cchips .chip > i.ng,
+html[data-look="new"] #tstat .trow > i.wait,
+html[data-look="new"] #tstat .trow > i.ng { --m: var(--ic-dot); color: var(--st-wait); background: none; }
+html[data-look="new"] #cchips .chip > i.bg,
+html[data-look="new"] #cchips .chip > i.hold,
+html[data-look="new"] #tstat .trow > i.bg,
+html[data-look="new"] #tstat .trow > i.hold { --m: var(--ic-dot); color: var(--st-hold); border: 0; }
+html[data-look="new"] #cchips .chip > i.ok,
+html[data-look="new"] #tstat .trow > i.ok { --m: var(--ic-check); color: var(--st-ok); background: none; }
+
+/* 送信先リストの行 (PC): 時刻を右端へ送り、答えの頭が間を埋める。Codex・Antigravity・pane だけの行 (.live-codex-label) は今の形のまま */
+html[data-look="new"]:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > time { order: 1; }
+html[data-look="new"]:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > span { flex: 1; }
+html[data-look="new"]:not(.mob) #cchips .chip > b { flex: none; } /* Bot の行の名前 (chat.js の row が新の端末だけ出す) */
+/* 選んだ行は青い地 (紫の Bot の行は今の紫と外の輪のまま)。左の色の帯は残す */
+html[data-look="new"]:not(.mob) #cchips .chip.on:not(.mbot):not(:has(.live-codex-label)) { background: var(--surface-selected); color: var(--text-selected); border-top-color: var(--line-selected); border-right-color: var(--line-selected); border-bottom-color: var(--line-selected); }
+
+/* 許可待ちの行: 『許可』ボタンと Bot許可ボタンだけ赤い塗りに白い字。y の字は出さない (y キーで通るのは今のまま)。行の地と枠は無し (PC は今も無い。スマホ・Fold は赤い枠を透明にする。太さは残すので並びは動かない) */
+html[data-look="new"] #tstat .trow.perm button[data-approve],
+html[data-look="new"] #tstat .trow.orca button { background: var(--red); border-color: var(--red); color: var(--text-inverse); }
+html[data-look="new"]:not(.mob) #tstat button[data-approve] sup { display: inline-block; width: 0; visibility: hidden; } /* 字は見せず幅も取らないが、行の高さは今と同じに残す (display: none にすると、y の字が上げていた行が 3.5px 縮み、下の部品が全部動く)。スマホは mobile.css が今も隠している */
+html.mob[data-look="new"] #tstat .trow.perm:not(.ask) { border-color: transparent; } /* Rex の回答待ちの行は見本に無いので赤い枠のまま */
+
+/* 稼働リストの畳んだ行: 『会話 N 件』の前に波形、後ろに山形 (畳んでいる時は下向き、開いている時は上向き)。『返事待ち N』は細い字に小さい黄の点 */
+html[data-look="new"] #tstat .lmore span { display: flex; align-items: center; gap: 6px; }
+html[data-look="new"] #tstat .lmore span::before,
+html[data-look="new"] #tstat .lmore span::after { content: ""; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+html[data-look="new"] #tstat .lmore span::before { --m: var(--ic-activity); }
+html[data-look="new"] #tstat .lmore span::after { --m: var(--ic-chevron); }
+html[data-look="new"] #tstat .lives:not(.fold) .lmore span::after { transform: rotate(180deg); }
+html[data-look="new"] #tstat .lmore em { font-weight: 400; color: var(--text-secondary); }
+html[data-look="new"] #tstat .lmore em i { width: 5px; height: 5px; background: var(--st-wait); box-shadow: none; }

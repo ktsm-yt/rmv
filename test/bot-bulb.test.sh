@@ -6,6 +6,7 @@
 # 本物の state・~/.orca/bots・Orca は見ない (RMV_STATE_DIR と RMV_ORCA_BOTS_DIR を一時領域へ、orca / ps は stub)。
 #   RMV_DIR=<dir> で server.ts + ui の置き場を差し替えられる (v0.38.3 に当てると『紫の行に点く』『見出しに無い』が FAIL = negative control)
 #   SHOTS=<dir> で、点いた時の絵を配置ごとに <dir> へ残す
+# UI 刷新 2: 新の見た目 (?look=new) の PC では Bot の行の 🤖 の後ろに名前を太字で出す。今の見た目の行は今のまま (末尾で見る)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"
@@ -159,13 +160,13 @@ def near(a, b, *ks): return (a is None and b is None) or (a is not None and b is
 def same_rows(a, b): return len(a) == len(b) and all(near(x, y, "l", "t", "w", "h") for x, y in zip(a, b))
 with sync_playwright() as pw:
     br = pw.chromium.launch()
-    def page(w, h, open_=True, mobile=False, pin=None):
+    def page(w, h, open_=True, mobile=False, pin=None, look=""):
         c = br.new_context(viewport={"width": w, "height": h}, timezone_id="Asia/Tokyo", color_scheme="dark", device_scale_factor=2,
                            **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mobile else {}))
         c.add_init_script(f"localStorage.setItem('rmx.chat.open', '{1 if open_ else 0}');" + (f"localStorage.setItem('rmx.chat.pin', JSON.stringify({{'': '{pin}'}}));" if pin else ""))
         pg = c.new_page()
         pg.route(re.compile(r"/history$"), hist_route)
-        pg.goto(base)
+        pg.goto(base + (f"/?look={look}" if look else ""))
         pg.wait_for_function("document.querySelector('#cto')?.textContent && document.querySelectorAll('#cchips .chip').length > 0", timeout=10000)
         pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(400)
         return pg
@@ -231,6 +232,15 @@ with sync_playwright() as pw:
         check(f"{name}: 点く前と後で、三角・名前・見出し・下の帯の位置と大きさが 1px 以内",
               near(g0["toggle"], g1["toggle"], "l", "t", "w", "h") and near(g0["cto"], g1["cto"], "l", "t", "w", "h") and near(g0["chead"], g1["chead"], "l", "t", "w", "h") and near(g0["dock"], g1["dock"], "l", "t", "w", "h") and near(g0["chat"], g1["chat"], "w", "h"),
               {k: (g0[k], g1[k]) for k in ("toggle", "cto", "chead", "dock", "chat")})
+        pg.context.close()
+    # UI 刷新 2 の例 2: 新の PC では、Bot の行だけ 🤖 の後ろに名前を太字で出し、時刻は右端 (電球アイコンは名前の後ろ)。今の見た目の行には名前を足さない
+    KIDS = """() => { const r = document.querySelector('#cchips .chip.mbot'), t = r.querySelector('time').getBoundingClientRect();
+      return { kids: [...r.children].map((e) => e.tagName + (e.tagName === 'B' ? ' ' + e.textContent : '')), rightmost: [...r.children].every((e) => e.tagName === 'TIME' || e.getBoundingClientRect().right <= t.left + 0.5),
+        bulbAfterName: !r.querySelector('b') || r.querySelector('b').getBoundingClientRect().right <= r.querySelector('em.owed').getBoundingClientRect().left } }"""
+    for look, want in (("new", ["I", "B Usher Bot", "TIME", "EM", "SPAN"]), ("old", ["I", "TIME", "EM", "SPAN"])):
+        pg = page(1440, 900, True, False, pin="term_a", look=look); flip(pg, True); k = pg.evaluate(KIDS); shot(pg, f"look-{look}")
+        check(f"UI 刷新 2 {look}: Bot の行の子の並び", k["kids"] == want, k["kids"])
+        if look == "new": check("UI 刷新 2 new: Bot の行の時刻は右端・電球アイコンは名前の後ろ", k["rightmost"] and k["bulbAfterName"], k)
         pg.context.close()
     br.close()
 if fails:

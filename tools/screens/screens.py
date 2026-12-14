@@ -131,8 +131,9 @@ print(json.dumps({"ok": True, "result": r}))
         only = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None
         dark = os.environ.get("SCREENS_LIGHT") != "1"
         LOOK_NEW = os.environ.get("SCREENS_LOOK") == "new"  # UI 刷新の新しい見た目 (?look=new)。既定は今の見た目
-        # 画面の全要素の矩形と角丸 (DOM の順)。今と新の見た目で並びが同じかを、同じ画面どうしで比べる (test/look-screens.test.sh)
-        RECTS = "() => [...document.querySelectorAll('*')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, e.id, Math.round(r.x * 2) / 2, Math.round(r.y * 2) / 2, Math.round(r.width * 2) / 2, Math.round(r.height * 2) / 2, getComputedStyle(e).borderRadius] })"
+        LOOK_OLD = os.environ.get("SCREENS_LOOK") == "old"  # ?look=old を付けて今の見た目で書き出す (tools/screens/compare.sh。保存値が空の新しい context では付けなくても今の見た目)
+        # 画面の全要素の矩形と角丸 (DOM の順) と、送信先リスト・稼働リストの行の中の要素か。今と新の見た目で並びが同じかを、同じ画面どうしで比べる (test/look-screens.test.sh。行の中身は新で形が替わるので外す)
+        RECTS = "() => [...document.querySelectorAll('*')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, e.id, Math.round(r.x * 2) / 2, Math.round(r.y * 2) / 2, Math.round(r.width * 2) / 2, Math.round(r.height * 2) / 2, getComputedStyle(e).borderRadius, !!e.parentElement?.closest('#cchips .chip, #tstat .trow'), e.matches('#tstat .lives')] })"
         with sync_playwright() as pw:
             br = pw.chromium.launch(); res = []
             for rec, key, name, w, h, mob, steps in SCREENS:
@@ -141,7 +142,7 @@ print(json.dumps({"ok": True, "result": r}))
                 cx.route("**/*", lambda q: q.continue_() if q.request.url.startswith(B) or "jsdelivr" in q.request.url else q.abort())
                 pg = cx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
                 if os.environ.get("SCREENS_NOW"): pg.clock.set_fixed_time(NOW)
-                pg.goto(f"{B}/?s=term_a" + ("&look=new" if LOOK_NEW else "")); pg.wait_for_selector("#reply .blk", state="attached"); pg.wait_for_timeout(1500)
+                pg.goto(f"{B}/?s=term_a" + ("&look=new" if LOOK_NEW else "&look=old" if LOOK_OLD else "")); pg.wait_for_selector("#reply .blk", state="attached"); pg.wait_for_timeout(1500)
                 missed = []
                 for st in steps:
                     try:
