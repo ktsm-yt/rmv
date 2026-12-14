@@ -9,7 +9,8 @@ from playwright.sync_api import sync_playwright
 
 root, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
 out.mkdir(parents=True, exist_ok=True)
-NOW = dt.datetime.now().astimezone()
+# SCREENS_NOW (ISO の日時) で見本データの時刻とページの時計を固定する。前と後を見比べる時は、直前に取った今の時刻を両方に渡す (許可待ちは server の時計で 30 分過ぎると消える)
+NOW = dt.datetime.fromisoformat(os.environ["SCREENS_NOW"]).astimezone() if os.environ.get("SCREENS_NOW") else dt.datetime.now().astimezone()
 MOB = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36"
 
 REPLY = """1\\. 設定画面の色を二案作る依頼でした。案 A と案 B を作り、どちらも試験は通っています。
@@ -136,6 +137,7 @@ print(json.dumps({"ok": True, "result": r}))
                 cx = br.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, color_scheme="dark" if dark else "light", **({"user_agent": MOB, "has_touch": True, "is_mobile": True} if mob else {}))
                 cx.route("**/*", lambda q: q.continue_() if q.request.url.startswith(B) or "jsdelivr" in q.request.url else q.abort())
                 pg = cx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+                if os.environ.get("SCREENS_NOW"): pg.clock.set_fixed_time(NOW)
                 pg.goto(f"{B}/?s=term_a"); pg.wait_for_selector("#reply .blk", state="attached"); pg.wait_for_timeout(1500)
                 missed = []
                 for st in steps:
@@ -149,7 +151,7 @@ print(json.dumps({"ok": True, "result": r}))
                 pg.wait_for_timeout(300)
                 cls = pg.evaluate("() => [document.documentElement.className, document.body.className]")
                 d = out / rec; d.mkdir(exist_ok=True)
-                (d / f"{key}.html").write_text(pg.evaluate(FREEZE, dark)); pg.screenshot(path=str(d / f"{key}-live.png"))
+                (d / f"{key}.html").write_text(pg.evaluate(FREEZE, dark)); pg.screenshot(path=str(d / f"{key}-live.png"), animations="disabled")
                 res.append({"rec": rec, "key": key, "name": name, "w": w, "h": h, "class": cls, "missed": missed, "errors": errs}); cx.close()
             br.close()
         (out / "screens.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
