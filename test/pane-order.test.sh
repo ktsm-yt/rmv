@@ -185,6 +185,10 @@ with sync_playwright() as p:
         sys.exit(0)
 
     # ---- server
+    # 印の無い要求・値が pane でない要求では、herdr の位置 (tab list・workspace list・pane layout) を読まない
+    calls = lambda: [l for l in (tmp / "calls").read_text().splitlines() if l.startswith(("tab list", "workspace list", "pane layout"))] if (tmp / "calls").exists() else []
+    n0 = len(calls()); hist(); hist("Pane"); hist("")
+    check("server: 印の無い要求では herdr の位置を読まない", calls()[n0:], [])
     # 1 度も読めていない時 (layout が読めない) は、印があってもどの行にも pos を付けない
     herdr(lambda st: st.update(failLayout=["w3:tV", "w2:t1", "w5:t1"]))
     check("server: 1 度も読めていない時は pos を付けない", pos_of(hist("pane")), {})
