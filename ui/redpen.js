@@ -510,6 +510,19 @@ spanel.addEventListener("click", async (ev) => {
 // そこで、ほかのキーかクリックが来るまでの間の ⌘+Enter を 1 回だけ止めて、1 行で知らせる。印は押した時に付ける (返事を待つ間と、送れなかった時も止まる)
 // at = 1 行を出す所の順。字が画面の中に見える最初の所に出す: サイドチャットの知らせの行 → サイドチャットタブの下 (元の会話を見ている間) → まとめ送信枠の『送信』の横 (ページを送ってある時)
 const sideWhy = spanel.querySelector(".sw"), akmsg = document.getElementById("akmsg");
+// 短い返事ではまとめ送信枠が下端に届かない。知らせを除いて収まる時だけ下に足す。
+if (!isMobileUA && document.documentElement.dataset.look === "new") {
+  const tray = document.getElementById("tray");
+  const positionMessage = new ResizeObserver(() => {
+    if (tray.hidden) return;
+    if (akmsg.textContent) akmsg.hidden = true;
+    const below = akmsg.textContent && mainEl.scrollHeight <= mainEl.clientHeight;
+    akmsg.hidden = false;
+    akmsg.style.order = below ? "2" : "";
+    tray.style.bottom = below ? "auto" : "";
+  });
+  for (const el of [mainEl, document.getElementById("reply"), tray, akmsg]) positionMessage.observe(el);
+}
 const SIDE_HELD = { say: "サイドの送信の直後なので送っていません。もう一度押すと送ります", at: [sideWhy] }, SIDE_TOUCHED = { say: "サイドを触った直後なので送っていません。もう一度押すと送ります", at: [sideWhy, snote, akmsg] };
 for (const t of ["keydown", "pointerdown", "click"]) document.addEventListener(t, (ev) => { // capture: 途中で止められるキーも拾う
   if (ev.repeat || ["Meta", "Control", "Shift", "Alt"].includes(ev.key)) return; // 修飾キーだけの打鍵と押しっぱなしは操作に数えない

@@ -358,7 +358,15 @@ html[data-look="new"].wide #margin .pin textarea { color: var(--danger); }
 html[data-look="new"].wide #margin .pin {
   background: var(--surface); border-color: var(--line-raised); border-left-color: var(--danger);
   border-radius: var(--radius-card); padding: 2px 4px; gap: 2px;
-  grid-template-columns: fit-content(26%) minmax(0, 1fr) auto auto auto;
+  /* 空の赤メモの『ひとこと』と左右の余白を先に確保し、残りを番号に使う。 */
+  grid-template-columns: minmax(0, auto) minmax(calc(4em + 14px), 1fr) auto auto auto;
+  container-type: inline-size;
+}
+html[data-look="new"].wide #margin .pin b { max-width: none; }
+@container (max-width: 230px) {
+  /* 余白が狭い時は左を省略し、見出しの後の行番号を残す。 */
+  html[data-look="new"].wide #margin .pin b { direction: rtl; text-align: left; }
+  html[data-look="new"].wide #margin .pin b::before { display: none; }
 }
 html[data-look="new"].wide #margin .pin button:not([hidden]) {
   --size: 16px; color: var(--danger); width: 20px; height: 22px;
@@ -378,19 +386,20 @@ html[data-look="new"]:not(.mob) #tray #pins {
 html[data-look="new"]:not(.mob) #tray #pins:empty,
 html[data-look="new"] #tray #akmsg:empty { display: none; }
 html[data-look="new"]:not(.mob) #tray .pin {
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, 1.3fr) auto auto auto; gap: 4px;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(5em, 1.3fr) auto auto auto; gap: 4px;
 }
-html[data-look="new"] #tray .pin b { overflow: hidden; text-overflow: ellipsis; max-width: 7em; }
+html[data-look="new"] #tray .pin b { overflow: hidden; text-overflow: ellipsis; }
 html[data-look="new"]:not(.mob) #tray .pin textarea { grid-area: auto; padding: 4px; }
 html[data-look="new"]:not(.mob) #tray #free { min-height: 27px; height: auto; padding: 4px; }
-html[data-look="new"]:not(.mob) #tray :is(#akmsg, #fimgs) { grid-column: 1 / -1; order: 1; }
+html[data-look="new"]:not(.mob) #tray #fimgs { grid-column: 1 / -1; order: 1; }
+html[data-look="new"]:not(.mob) #tray #akmsg { grid-column: 1 / -1; order: -2; }
 html[data-look="new"] #tray #akmsg { overflow-wrap: anywhere; }
 html[data-look="new"].wide body.rp-margin #tray {
   grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; background: var(--surface-raised);
 }
-html[data-look="new"].wide body.rp-margin #tray::before { --size: 16px; color: var(--danger); }
+html[data-look="new"].wide body.rp-margin #tray::before { order: -1; --size: 16px; color: var(--danger); }
 html[data-look="new"].wide body.rp-margin #tray::after {
-  content: attr(data-count); grid-area: 1 / 2; color: var(--danger); font-weight: 550;
+  content: attr(data-count); order: -1; color: var(--danger); font-weight: 550;
 }
 
 /* スマホでは ◀ ▶ と畳む位置、Fold の下寄せを維持する。 */
@@ -412,6 +421,7 @@ html[data-look="new"].mob :is(#reply, #tray) .pin button:not([hidden]),
 html[data-look="new"].mob #tray :is(#fattach, #pfold, #copy, #send) {
   min-width: 44px; height: 44px;
 }
+html[data-look="new"].mob:not(.split) #tray #pfold { bottom: 0; }
 html[data-look="new"].mob #tray #copy { margin-left: auto; }
 html[data-look="new"].mob #tray .row { flex-wrap: wrap; }
 html[data-look="new"].mob #tray #akmsg { order: -1; flex: 0 0 100%; }

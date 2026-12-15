@@ -710,6 +710,8 @@ with sync_playwright() as p:
             pg = notes_page(br, 1280)
             pg.locator('#cchips .chip[data-s="term_102"]').click()
             expect(pg.locator(on)).to_have_attribute("data-s", "term_102")
+            # 空のパネル入力欄では焦点が移っても ↓↑ が効くため、書きかけを残す。
+            pg.locator("#ctext").fill("書きかけ")
             field = pin(pg)
             field.press("Escape")
             expect(pg.locator(".pin")).to_have_count(0)
@@ -814,6 +816,33 @@ with sync_playwright() as p:
           pg.locator("#send").evaluate("e => [e.disabled, getComputedStyle(e).opacity, document.querySelector('#copy').disabled]"),
           [True, "0.35", False])
     pg.context.close()
+
+    # 見出しつきの番号。空の赤メモが『ひとこと』の途中で折り返していないかも測る。
+    composer_reply(102, 4, "記録\n\n**やったこと**\n\n作業を記録\n\n**決めること**\nⅰ 色\nⅱ 大きさ\nⅲ 日付")
+    labels = ["やったこと-段落2", "決めること-ⅰ", "決めること-ⅱ", "決めること-ⅲ"]
+    for br, tag in ((b, "Chromium"), (w, "WebKit")):
+        if br is None: continue
+        for width, mobile in ((1700, False), (400, False), (390, True)):
+            pg = notes_page(br, width, mobile)
+            for label in labels:
+                pg.locator(f'#reply [data-anchor="{label}"]').click()
+            if mobile: pg.locator("#dpen").click()
+            cards = pg.locator("#margin .pin" if width == 1700 else "#pins .pin")
+            expect(cards).to_have_count(len(labels))
+            sizes = cards.evaluate_all("""ns => ns.map(n => {
+              const b = n.querySelector('b');
+              return [b.textContent, b.scrollWidth, b.clientWidth, n.offsetHeight];
+            })""")
+            check(f"ステップ 4 例 1・3・4 {tag} {width}: 見出しつきの番号と高さ {sizes}",
+                  sorted(s[0] for s in sizes) == sorted(labels) and all(0 < sw <= cw and (mobile or h <= 30) for _, sw, cw, h in sizes), True)
+            buttons = ["#pfold"] if mobile else ["#fattach", "#copy", "#send"]
+            before = [box(pg, s) for s in buttons]
+            pg.route("**/send", lambda r: r.fulfill(status=409, body="試験"))
+            pg.locator("#send").click()
+            expect(pg.locator("#akmsg")).to_have_text("送れませんでした: 409 試験")
+            check(f"ステップ 4 例 2・3・4 {tag} {width}: 知らせの前後で {buttons} が動かない",
+                  [box(pg, s) for s in buttons], before)
+            pg.context.close()
 
     if w is not None: w.close()
     b.close()
