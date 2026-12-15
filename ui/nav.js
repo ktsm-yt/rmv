@@ -230,6 +230,8 @@ function renderProjects() {
   const box = document.getElementById("plist"), focus = document.activeElement;
   const restore = syncProjectTabs && box.contains(focus);
   const top = box.scrollTop;
+  // scroll の通知より先に取り直した場合も、差し替え前の行で狙いを決める。
+  if (syncProjectTabs) syncFolderAim(box);
   box.innerHTML = html;
   if (syncProjectTabs) {
     highlightDestination(chatTo());
@@ -238,17 +240,28 @@ function renderProjects() {
       if (attr) box.querySelector(`[${attr}="${CSS.escape(focus.getAttribute(attr))}"]`)?.focus({ preventScroll: true });
     }
     box.scrollTop = top;
+    // 行が減って元の位置に戻せない時も、復元による scroll では狙いを替えない。
+    if (folderAim) folderAim.top = box.scrollTop;
   }
   syncProjectTabs?.();
 }
 const startingFolders = new Set();
 let folderAim;
+function syncFolderAim(box) {
+  if (!folderAim || folderAim.top === box.scrollTop) return;
+  const { x, y } = folderAim;
+  folderAim.top = box.scrollTop;
+  folderAim.cwd = document.elementFromPoint(x, y)?.closest("#plist [data-cwd]")?.dataset.cwd;
+}
+document.getElementById("plist").addEventListener("scroll", ev => {
+  if (syncProjectTabs) syncFolderAim(ev.currentTarget);
+});
 // 取り直しで ＋ が入れ替わっても、同じ座標に届く move で狙いを替えない。
 document.addEventListener("mousemove", ev => {
   if (!syncProjectTabs) return;
   const { clientX: x, clientY: y } = ev;
   if (folderAim?.x === x && folderAim.y === y) return;
-  folderAim = { x, y, cwd: ev.target.closest("#plist [data-cwd]")?.dataset.cwd };
+  folderAim = { x, y, top: document.getElementById("plist").scrollTop, cwd: ev.target.closest("#plist [data-cwd]")?.dataset.cwd };
 });
 document.getElementById("plist").addEventListener("click", async (ev) => {
   const pending = pendingFolder;
@@ -269,6 +282,7 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
   }
   if (fold) return toggleFolder(fold);
   if (cwd) {
+    if (ev.detail) syncFolderAim(ev.currentTarget);
     button.blur();
     if (ev.detail > 1 || (ev.detail && folderAim && folderAim.cwd !== cwd) || startingFolders.has(cwd)) return;
     startingFolders.add(cwd);

@@ -1049,6 +1049,57 @@ def tree_read_scope(br, base, tmp):
         expect(dot("sample-app")).to_have_count(1)
 
 
+def tree_wheel(br, base, tmp):
+    for change in ("wheel", "replace", "restore"):
+        changed = False
+        def update(rows):
+            if not changed:
+                return
+            if change == "replace":
+                # 子の 2 行が消えると、同じ位置に sample-tools の ＋ が来る。
+                rows[:] = [e for e in rows if e["session"] != "term_102"]
+            else:
+                # 行が減って元の scrollTop に戻せず、ブラウザが先頭に戻して scroll を出す。
+                rows[:] = [e for e in rows if e["session"] in ("term_112", "term_107")]
+        with page(br, base, tree=True, height=420, update_rows=update) as pg:
+            activate_mode(pg, *MODES[0])
+            posts = []
+            def start(route):
+                posts.append(route.request.post_data_json["cwd"])
+                route.fulfill(json={})
+            pg.route("**/new", start)
+            app = "/work/sample-app"
+            child = fixture["TREE_CWD"][102]
+            expect(folder_box(pg, "app-feature").locator("[data-cwd]")).to_be_attached()
+            x1, y1, x2, y2 = box(pg, f'#plist [data-cwd="{app}"]')
+            x, y = int((x1 + x2) / 2), int((y1 + y2) / 2)
+            delta = round(box(pg, f'#plist [data-cwd="{child}"]')[1] - y1)
+            at = "([x,y]) => document.elementFromPoint(x,y)?.closest('button')?.dataset.cwd"
+            pg.mouse.move(x, y)
+            assert pg.evaluate(at, [x, y]) == app
+            for top in (delta // 2, delta):
+                pg.mouse.wheel(0, top - pg.locator("#plist").evaluate("e => e.scrollTop"))
+                pg.wait_for_function("t => document.querySelector('#plist').scrollTop === t", arg=top)
+            assert pg.evaluate(at, [x, y]) == child
+            if change != "wheel":
+                pg.evaluate("""() => {
+                    window.scrolls = [];
+                    const list = document.querySelector('#plist');
+                    list.addEventListener('scroll', () => window.scrolls.push(list.scrollTop));
+                }""")
+                changed = True
+                pg.evaluate("poll()")
+                expect(folder(pg, "app-feature")).to_have_count(0)
+                if change == "restore":
+                    pg.wait_for_function("window.scrolls.includes(0)")
+                assert pg.evaluate(at, [x, y]) == (app if change == "restore" else "/work/sample-tools")
+            pg.mouse.down()
+            pg.mouse.up()
+            pg.wait_for_timeout(200)
+            print("wheel", change, pg.evaluate(at, [x, y]), "POST", posts, flush=True)
+            assert posts == ([child] if change == "wheel" else []), (change, posts)
+
+
 def run():
     examples = [header, sidebar, projects, panel, boundary, gallery, conversation_chips, focus_after_send, scope]
     regressions = [topic_fit, expanded_panel, heading_time, chip_return]
@@ -1057,7 +1108,7 @@ def run():
     cases += [(test, "回帰", False) for test in regressions]
     cases += [(test, f"5a-2例{i}", True) for i, test in enumerate(trees, 1)]
     cases += [(test, "5a-2修正", True) for test in
-              (tree_start_once, tree_aim, tree_later_choice, tree_missing_path, tree_read_scope)]
+              (tree_start_once, tree_aim, tree_later_choice, tree_missing_path, tree_read_scope, tree_wheel)]
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:
