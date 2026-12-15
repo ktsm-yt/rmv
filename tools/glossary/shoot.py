@@ -64,7 +64,7 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("pc-10"):
         pg = page(1280, 800, url="/?look=new")
         r = pg.locator("#cform").bounding_box()
-        shoot("pc-10", TITLE["pc-10"], pg, ["ctext", "quick", "pick", "keyopen"], gut=(32, 32, 44, 44),
+        shoot("pc-10", TITLE["pc-10"], pg, ["ctext", "quick", "pick", "keyopen", "csend"], gut=(32, 32, 44, 80),
               clip=(r["x"] - 8, r["y"] - 7, r["width"] + 16, r["height"] + 14),
               selectors={"ctext": "#ctext, #cbar >> union", "pick": "#cbar .cpick >> union"}); pg.context.close()
     if go("pc-11"):
