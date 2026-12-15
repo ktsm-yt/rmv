@@ -780,7 +780,13 @@ def tree_worktrees(br, base, tmp):
         for parent, child, num in (("sample-app", "app-feature", 102), ("sample-map", "map-feature", 101)):
             expect(children(pg, parent).locator(f'button[data-r="{child}"]')).to_have_count(1)
             expect(children(pg, child).locator(f'[data-session="term_{num}"]')).to_have_count(1)
-            assert folder(pg, child).bounding_box()["x"] > folder(pg, parent).bounding_box()["x"]
+            # /worktrees の応答で行が替わるため、親子の検索と位置の取得を一度に行う。
+            outer, inner = pg.evaluate("""names => names.map(name => {
+                const button = document.querySelector(`#plist button.prow[data-r="${name}"]`);
+                const {x, width, height} = button.getBoundingClientRect();
+                return [x, width, height];
+            })""", [parent, child])
+            assert min(*outer[1:], *inner[1:]) > 0 and inner[0] > outer[0], (parent, child, outer, inner)
         folder(pg, "sample-app").click()
         expect(pg.locator("#filter")).to_contain_text("sample-app")
         state = tree_state(pg)
