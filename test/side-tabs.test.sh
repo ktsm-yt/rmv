@@ -1315,12 +1315,17 @@ with sync_playwright() as p:
     check("切り替え: GET /side が失敗しても、すぐの読み直しは繰り返さない (1 回)", pg.gets == ["4"], pg.gets); pg.context.close()
     pg = page(watch=True); pg.mode = "fail"; move(pg, "ArrowDown", 4); until(pg, "sideFor === curName()"); pg.mode = "go"
     check("切り替え: GET /side が失敗した後は、2 秒おきの見回りが拾ってサイドチャットタブが出る", until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'", 8000), (pg.evaluate(TABS), pg.gets))
-    # × を押している間に会話が替わる: 離しても、替わった先の同じ番号のサイドチャットを閉じない。閉じる口は手前で受ける (直す前の版でも、後の確かめが使うサイドチャットを残す)
+    # × を押している間に、新着で会話が替わる: 離しても、替わった先の同じ番号のサイドチャットを閉じない (↓ で移ると画面の中の click で押している間が終わり、この場面にならない)。閉じる口は手前で受ける (直す前の版でも、後の確かめが使うサイドチャットを残す)
+    def newest(m):  # 会話 m に新しい返事を届け、『最新』を見ている画面がその会話へ替わって、サイドの一覧を読み終えるまで
+        f = f"{state}/history/20261129-12000{6 - m}-new{m}"; k = 5 - m
+        json.dump({"cwd": f"/tmp/w{k}", "session_id": f"{m}0000000-0000-4000-8000-00000000000{m}", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": f"w{k}:p1", "herdr_tab": f"w{k}:t1", "prompt": "次の依頼"}, open(f + ".json", "w")); open(f + ".md", "w").write(f"1\\. 会話 {m} の新しい返事\n")
+        return until(pg, f"document.querySelector('#reply').innerText.includes('会話 {m} の新しい返事') && sideFor === curName() && sideData.parent[0] === '{m}' && sideData.branches.length === 1", 8000)
     shut = []; pg.route("**/side/close", lambda r: (shut.append(r.request.post_data), r.fulfill(json={"ok": True})))
+    pg.evaluate("pickChip('')"); ok = newest(4) and until(pg, f"{TABS} === 'メイン*|💬 10:04~1×|＋'")
     r = pg.locator("#stabs button[data-n='1'] .x").bounding_box(); pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2); pg.mouse.down()
-    ok = move(pg, "ArrowDown", 3) and move(pg, "ArrowDown", 2) and until(pg, "sideFor === curName() && sideData.parent[0] === '2' && sideData.branches.length === 1")
-    pg.mouse.up(); pg.wait_for_timeout(600)
-    check("× を押している間に会話が替わると、離しても何も閉じず、列は今の会話の物になる", ok and shut == [] and until(pg, f"{TABS} === 'メイン*|💬 10:02×|＋'"), (ok, shut, pg.evaluate(TABS)))
+    ok = newest(2) and ok; pg.mouse.up(); pg.wait_for_timeout(600)
+    check("× を押している間に会話が替わると、離しても何も閉じず、列は今の会話の物になる", ok and shut == [] and until(pg, f"{TABS} === 'メイン*|💬 10:02~1×|＋'"), (ok, shut, pg.evaluate(TABS)))
+    for e in ("json", "md"): os.remove(f"{state}/history/20261129-120002-new4.{e}"); os.remove(f"{state}/history/20261129-120004-new2.{e}")
     # ---- 元の会話が進んだ数の印: サイドチャットを開いた (made) 後に増えた元の会話の返事の数を、サイドチャットタブに『~3』と出し、Hand off Main の文にも 1 行入れる。10:04 の会話 (サイドチャットは 11:04 に開いた) で見る ----
     AHEAD = "[...document.querySelectorAll('#stabs .ah')].map((x) => x.textContent).join()"
     TITLE = "document.querySelector('#stabs button[data-n=\"1\"]').title"
