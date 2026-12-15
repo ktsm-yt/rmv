@@ -103,7 +103,70 @@ def activate_mode(pg, name, mode):
     pg.wait_for_function("m => (new URL(location.href).searchParams.get('mode') || '') === m", arg=mode)
 
 
+def keep_view(pg):
+    def current():
+        return pg.evaluate("""() => ({
+            repo: new URL(location.href).searchParams.get("repo"),
+            session: new URL(location.href).searchParams.get("s"),
+            filter: document.querySelector("#filter").textContent,
+            position: document.querySelector("#pos").textContent,
+            reply: shownName, to: chatTo()?.session, pin: chatPin()
+        })""")
+
+    main = view(pg, "main")
+    mark = pg.locator("#filter")
+    activate_mode(pg, *MODES[0])
+    repo = pg.locator('#plist button[data-r="sample-app"]')
+    repo.click()
+    expect(mark).to_contain_text("sample-app")
+    expect(main).to_have_attribute("aria-pressed", "true")
+    pg.locator("#prev").click()
+    expect(pg.locator("#pos")).to_have_text("1 / 2")
+    pg.wait_for_function("cur?.name === shownName")
+    before = current()
+    assert before["repo"] == "sample-app" and before["reply"] and before["to"], before
+    for closed in (True, False, True):
+        main.click()
+        expect(main).to_have_attribute("aria-pressed", "false" if closed else "true")
+        assert pg.locator("body").evaluate("e => e.classList.contains('proj-closed')") == closed
+        assert current() == before, (before, current())
+    print("例2 B 絞ったまま畳む・開く・畳む", before, flush=True)
+    pg.set_viewport_size({"width": 899, "height": 800})
+    expect(pg.locator("span#filter")).to_have_text("[repo: sample-app]")
+    pg.set_viewport_size({"width": 1400, "height": 800})
+    expect(pg.locator("button#filter")).to_be_visible()
+    named(mark)
+    assert "×" in mark.evaluate("e => getComputedStyle(e, '::after').content")
+    mark.click()
+    expect(mark).to_be_hidden()
+    expect(pg.locator("body")).to_have_class(CLOSED)
+    assert not current()["repo"] and not current()["session"]
+    expect(pg.locator("#pos")).to_have_text("4 / 4")
+    select_conversation(pg)
+    expect(pg.locator("#pos")).to_have_text("2 / 2")
+    pg.keyboard.press("ArrowLeft")
+    expect(pg.locator("#pos")).to_have_text("1 / 2")
+    before = current()
+    assert before["session"] == before["pin"] == before["to"] == "term_112", before
+    for name in ("images", "main"):
+        view(pg, name).click()
+        expect(view(pg, name)).to_have_attribute("aria-pressed", "true")
+        assert current() == before, (before, current())
+    print("例2 E-1・E-2 画像を開いて戻る", before, flush=True)
+    repo.click()
+    expect(mark).to_be_visible()
+    activate_mode(pg, *MODES[1])
+    expect(mark).to_be_hidden()
+    expect(pg.locator("#reply")).to_contain_text("見本の会話です。")
+    activate_mode(pg, *MODES[0])
+    expect(pg.locator("#pos")).to_have_text("4 / 4")
+    assert not current()["repo"] and not current()["session"]
+    print("例2 畳んだまま絞りを解除、会話 → Bot → 会話で最新", current()["position"], flush=True)
+
+
 def sidebar(br, base, tmp):
+    with page(br, base, width=1400, sessions={"term_112", "term_104"}) as pg:
+        keep_view(pg)
     # 終了した会話の行は生きている会話が少ない時に出る (既存の 5 件の枠)。
     with page(br, base, sessions={"term_111", "term_112", "term_113"}, unseen=True) as pg:
         expect(pg.locator("body")).to_have_class(CLOSED)
@@ -361,13 +424,15 @@ def scope(br, base, tmp):
         pg.keyboard.press("Control+0")
         expect(pg.locator("html")).to_have_class(WIDE)
         # ツリーなどの追加対象は今回の外。元から設定の歯車と会話チップを持つ。
-        assert pg.locator("#bar button").evaluate_all("es => es.map(e => e.id)") == ["prev", "next", "speak", "newbtn"]
+        assert pg.locator("#bar button").evaluate_all("es => es.map(e => e.id)") == ["filter", "prev", "next", "speak", "newbtn"]
+        expect(pg.locator("#filter")).to_be_hidden()
         expect(pg.locator("#cbar #key-open")).to_be_visible()
     for width, look, mobile in ((1280, "old", False), (820, "new", False), (1006, "new", True), (390, "new", True)):
         with page(br, base, width=width, look=look, mobile=mobile) as pg:
             expect(view(pg, "main")).to_have_count(0)
             assert pg.locator("#cmedia").evaluate("e => e.parentElement.id") == "chat"
             assert pg.locator("#bar").evaluate("e => e.parentElement.id") == "band"
+            expect(pg.locator("span#filter")).to_have_count(1)
             if not mobile:
                 pg.locator("#ptoggle").hover()
                 expect(pg.locator("body")).to_have_class(PEEK)

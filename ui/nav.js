@@ -307,18 +307,20 @@ function setupWideFrame() {
       const closed = document.body.classList.contains("proj-closed");
       const same = b.getAttribute("aria-pressed") === "true";
       if (closed || same) rmvScreen({ type: "ptoggle" });
-      if (mode !== undefined && (!same || (closed && REPO))) get("plist").querySelector(`[data-m="${mode}"]`)?.click();
+      // 画像から戻る時も、同じモードなら絞りと読んでいる返事を保つ。
+      if (mode !== undefined && mode !== MODE) get("plist").querySelector(`[data-m="${mode}"]`)?.click();
       syncTabs(view === "images");
     };
     return b;
   });
   function syncTabs(images = proj.hasAttribute("data-images")) {
     proj.toggleAttribute("data-images", images);
+    const open = !document.body.classList.contains("proj-closed");
     buttons.forEach((b, i) => {
       const [view, , , mode] = tabs[i];
       const history = view === "history";
       b.disabled = history && !get("pdead");
-      b.setAttribute("aria-pressed", history ? showDead : images ? view === "images" : mode === MODE);
+      b.setAttribute("aria-pressed", history ? showDead : open && (images ? view === "images" : mode === MODE));
       b.classList.toggle("unread", view === "main" && get("ptoggle").classList.contains("unread"));
     });
   }
@@ -328,12 +330,17 @@ function setupWideFrame() {
     [plus, plus.title, "M5 12h14M12 5v14"],
     [get("pside"), get("pside").title, "M3 8h18l-4-4M21 16H3l4 4"],
   ];
+  const filter = get("filter");
+  const clear = Object.assign(document.createElement("button"), { id: "filter", title: "フォルダの絞りを解除" });
+  clear.setAttribute("aria-label", clear.title);
+  clear.onclick = () => get("plist").querySelector('[data-m=""]')?.click();
   const wait = Object.assign(document.createElement("span"), { id: "cwait" });
   function place() {
     const wide = document.documentElement.classList.contains("wide");
     if (wide === wait.isConnected) return;
     if (wide) {
       rmvScreen({ type: "pointer-leave" });
+      filter.replaceWith(clear);
       proj.before(bar);
       bar.append(plus);
       get("pside").before(...buttons);
@@ -342,6 +349,7 @@ function setupWideFrame() {
       syncProjectTabs = syncTabs;
       syncTabs(false);
     } else {
+      clear.replaceWith(filter);
       get("liveerr").before(bar);
       get("pside").before(plus);
       for (const b of buttons) b.remove();
@@ -361,6 +369,7 @@ function setupWideFrame() {
         if (b.id === "prev" || b.id === "next") b.removeAttribute("title");
       }
     }
+    renderFilter();
     fitTopic();
     renderChat();
   }

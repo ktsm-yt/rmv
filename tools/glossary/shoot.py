@@ -62,7 +62,7 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg = page(1700, 960); pg.locator("#ptoggle").click(); pg.wait_for_timeout(500); pg.mouse.move(700, 900)
         shoot("pc-1", TITLE["pc-1"], pg, "band chip mbot main pri choice col to dot bulb ctext quick tstat media proj menu ptabs top toggle pick porder".split()); pg.context.close()
     if go("pc-13"):
-        pg = page(1700, 960, extra=True, url="/?look=new")
+        pg = page(1700, 960, extra=True, url="/?look=new&repo=sample-app")
         pg.locator('#phead [data-view="main"]').click()
         pg.wait_for_selector("#porder")
         pg.wait_for_selector("#tstat .note")

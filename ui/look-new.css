@@ -451,7 +451,11 @@ html.wide[data-look="new"] #bar::before {
   content: "rmv"; color: var(--text); font: 750 17px/23px system-ui; letter-spacing: -.9px;
   padding-right: 12px; margin-right: 7px; border-right: 1px solid var(--line-raised);
 }
-html.wide[data-look="new"] #filter { max-width: 22%; overflow: hidden; text-overflow: ellipsis; }
+html.wide[data-look="new"] #bar #filter {
+  position: relative; max-width: 22%; overflow: hidden; text-overflow: ellipsis; padding-right: 22px;
+  background: var(--surface-raised);
+}
+html.wide[data-look="new"] #filter::after { content: "×"; position: absolute; right: 6px; }
 html.wide[data-look="new"] #bar :is(button, select) {
   flex: none; border: 0; color: var(--text-secondary); background: transparent; height: 31px; padding: 0 5px;
 }
