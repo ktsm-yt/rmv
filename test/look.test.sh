@@ -439,7 +439,7 @@ with sync_playwright() as p:
             if width in (1280, 420):
                 check(f"{tag} {width}: 字を打つ所と下の行の合計", t["height"] + rail["height"], 105 if width == 1280 else 87)
             centers = [(r["top"] + r["bottom"]) / 2 for r in a]
-            check(f"{tag} {width}: クリップ・model・effort・設定の歯車・送信ボタンの寸法と上下の中心",
+            check(f"{tag} {width}: クリップ・model・effort・設定アイコン・送信ボタンの寸法と上下の中心",
                   ([r["height"] for r in a], clip["width"], gear["width"], send["width"], max(centers)-min(centers) <= 1),
                   ([24] * 5, 26, 30, 28, True))
             if scale == 4:
@@ -449,8 +449,8 @@ with sync_playwright() as p:
                 white = shot.crop((left, top, right, bottom)).getchannel("G").point(lambda g: 255 if g >= 180 else 0)
                 box = white.getbbox()
                 offset = tuple((box[i] + box[i+2] - white.size[i]) / (2 * scale) for i in (0, 1)) if box else None
-                check(f"{tag} {width}: 紙飛行機の中心のずれ {offset} は縦横 0.5px 以内",
-                      offset is not None and max(map(abs, offset)) <= .5, True)
+                check(f"{tag} {width}: 紙飛行機の中心のずれ {offset} は左に 1px、上下は中央 (各 ±0.5px)",
+                      offset is not None and abs(offset[0] + 1) <= .5 and abs(offset[1]) <= .5, True)
             if width >= 900:
                 check(f"ステップ 3 例 6 {tag} {width}: 送信先リスト、パネル入力欄、稼働リスト、画像ギャラリーの順",
                       chips["top"] < form["top"] < stats["top"] <= media["top"], True)
@@ -482,7 +482,7 @@ with sync_playwright() as p:
                         const e = document.querySelector(sel), s = getComputedStyle(e), icon = getComputedStyle(e, '::before');
                         return [s.fontSize, icon.width, icon.height, (icon.maskImage || icon.webkitMaskImage).includes('data:image/svg+xml'),
                           s.backgroundImage.includes('rgb(228, 66, 58)')];
-                      })"""), [["0px", "15px", "15px", True, True], ["0px", "19px", "19px", True, False]])
+                      })"""), [["0px", "16px", "16px", True, True], ["0px", "19px", "19px", True, False]])
             ctx.close()
         # 長い文を枠に収め、マウスを乗せると番号と全文を表示する。
         long_text = "次の図版を角丸付きのカードに入れてください"
