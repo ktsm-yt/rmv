@@ -557,6 +557,15 @@ def chip(pg, num):
     return pg.locator(f'#cchips .chip[data-s="term_{num}"]')
 
 
+def compare_colors(pg, num, parts):
+    # /worktrees の応答で行が入れ替わるため、両方の検索と色の取得を同じ描画で行う。
+    row, dest = pg.evaluate("""([selectors, parts]) => selectors.map(selector => {
+        const el = document.querySelector(selector);
+        return parts.map(s => getComputedStyle(el.querySelector(s)).color);
+    })""", [[f'{TREE_SESSION}[data-session="term_{num}"]', f'#cchips .chip[data-s="term_{num}"]'], parts])
+    assert all(row) and row == dest, (num, parts, row, dest)
+
+
 def tree_state(pg):
     pg.wait_for_function("cur?.name === shownName")
     return pg.evaluate("""() => ({
@@ -595,8 +604,7 @@ def tree_content(br, base, tmp):
             expect(row.locator(f"i.{status}")).to_have_count(1)
             expect(chip(pg, n).locator(f"i.{status}")).to_have_count(1)
             expect(row.locator("time")).to_have_text(chip(pg, n).locator("time").inner_text())
-            colors = """e => ['span', 'time', 'i'].map(s => getComputedStyle(e.querySelector(s)).color)"""
-            assert row.evaluate(colors) == chip(pg, n).evaluate(colors)
+            compare_colors(pg, n, ["span", "time", "i"])
         # グループ内の並びを送信先リストと比較。位置を逆順に与えるので差が出る。
         expected = [f"term_{n}" for n in range(112, 107, -1)]
         def orders():
@@ -636,8 +644,7 @@ def tree_switch(br, base, tmp):
         activate_mode(pg, *MODES[0])
         session(pg, 111).click()
         first = tree_state(pg)
-        colors = """e => ['span', 'time'].map(s => getComputedStyle(e.querySelector(s)).color)"""
-        assert session(pg, 111).evaluate(colors) == chip(pg, 111).evaluate(colors)
+        compare_colors(pg, 111, ["span", "time"])
         assert first["repo"] is None and first["shown"] == first["to"] == first["pin"] == "term_111", first
         folder(pg, "sample-app").click()
         expect(pg.locator("#filter")).to_contain_text("sample-app")
