@@ -522,7 +522,10 @@ html.wide[data-look="new"] #ctime { flex: none; white-space: nowrap; }
 html.wide[data-look="new"] #cwait { flex: none; font-size: 12px; color: var(--yellow); }
 html.wide[data-look="new"] #tstat .lmore em { display: none; }
 /* 送信先リストに 42px を確保し、余りを渡す。許可待ちの行は縮めず、会話の行と Bot通知欄はそれぞれ中で送る。 */
-html.wide[data-look="new"] #tstat { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+html.wide[data-look="new"] #tstat {
+  flex: 0 1 auto; min-height: 0; overflow-y: auto;
+  padding-block: 1px; margin-block: -1px; /* .lives の上下にはみ出す返事待ちの輪を切らない。 */
+}
 html.wide[data-look="new"] #tstat > :is(.lives, .notes) { min-height: 18px; }
 html.wide[data-look="new"] #cchips { flex: 1 0 42px; min-height: 42px; max-height: none; align-content: start; }
 html.wide[data-look="new"] #cform { order: 3; flex: none; }
