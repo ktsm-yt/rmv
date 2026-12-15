@@ -8,7 +8,7 @@
 # UI 刷新のステップ 4 (行メモ・まとめ送信枠・全体メモ欄): 例 1〜9。
 #   今の木と前の木で、今の見た目と新の行メモの無い画面が同じことは tools/screens/compare.sh (1 回取る証拠)。
 # 今と新の並びの違いが指定の範囲に収まることと、look-new.css の全セレクタが画面に当たることは test/look-screens.test.sh (全画面の書き出し、夜だけ)。
-# 実行: bash test/look.test.sh   (bun / uv / playwright の chromium が要る。pillow は uv が入れる。webkit があればステップ 3 の配置・名前・マークも見る)
+# 実行: bash test/look.test.sh   (bun / uv / playwright の chromium が要る。pillow は uv が入れる。webkit があればステップ 3・4 の配置や赤メモの字の色も見る)
 #   別の木で: RMV_DIR=<木> bash test/look.test.sh   (例 7 は今の main でも同じ結果になる)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -673,6 +673,22 @@ with sync_playwright() as p:
 
     for br, tag in ((b, "Chromium"), (w, "WebKit")):
         if br is None: continue
+        for width, mobile in ((1700, False), (1200, False), (400, False), (390, True), (820, True)):
+            pg = notes_page(br, width, mobile)
+            pin(pg)
+            if width == 390:
+                pg.locator("#dpen").click()
+            field = pg.locator("#margin .pin textarea" if width == 1700 else "#pins .pin textarea")
+            field.fill("確認")
+            expect(field).to_be_focused()
+            color = "e => getComputedStyle(e).color"
+            normal = pg.locator("#free").evaluate(color)
+            check(f"{tag} {width}: 赤メモの入力中の字は全体メモ欄と同じ色", field.evaluate(color), normal)
+            field.blur()
+            expect(field).not_to_be_focused()
+            check(f"{tag} {width}: 焦点を外した赤メモの字も全体メモ欄と同じ色", field.evaluate(color), normal)
+            pg.context.close()
+
         pg = notes_page(br, 1700)
         for row in pg.locator("#reply .ln.item[data-pin]").all(): row.click()
         expect(pg.locator("#margin .pin")).to_have_count(8)
