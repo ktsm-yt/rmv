@@ -249,6 +249,18 @@ with sync_playwright() as p:
     got = waitlog(f"send-text {pane_n(3)} 【サイドで聞く】10:05 の返事の 6\n")
     check("例 1: ⇧⌘Enter でも新しいサイドチャット (·3) が開き、その文は 3 本目にだけ届く", got and len(branches()) == 3 and pg.evaluate(TABS) == "メイン1|💬 10:05×|💬 10:05 ·2×|💬 10:05 ·3×|＋" and pg.evaluate(CUR) == "3" and log().count("10:05 の返事の 6\n") == 1, (branches(), pg.evaluate(TABS)))
     shut_n(3); shut_n(2)
+    # 続けて 2 つ閉じる: 1 つ目が消えて列が変わる間に、2 つ目の × を押し下げている。＋ で 2 本足し、2 本とも閉じて元に戻す
+    for k in ("·2", "·3"): pg.locator("#stabs .add").click(); pg.wait_for_function(f"{TABS}.includes('{k}×') && !sideOpening && !sideData.branches.some((b) => b.state === 'starting')", timeout=8000)
+    pg.locator("#stabs button[data-n='3'] .x").click()
+    r = pg.locator("#stabs button[data-n='2'] .x").bounding_box(); pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2); pg.mouse.down()
+    try: pg.wait_for_function("!sideData.branches.some((b) => b.n === 3)", timeout=5000)  # 押している間は列に残るので、列でなく読んだ一覧で待つ
+    except Exception: pass  # 消えなければ下の行が赤になる
+    pg.mouse.up()
+    try: pg.wait_for_function(f"{TABS} === 'メイン1|💬 10:05×|＋'", timeout=5000)
+    except Exception: pass
+    check("× を押している間に隣のサイドチャットタブが消えても、離すと閉じる", pg.evaluate(TABS) == "メイン1|💬 10:05×|＋", pg.evaluate(TABS))
+    for n in (3, 2):  # 閉じなかった時も、後の確かめは元の 1 本から始める
+        if pg.locator(f"#stabs button[data-n='{n}']").count(): shut_n(n)
     # 条件 5: 💬 の後も本筋へ送れる
     pg.locator("#send").click()
     check("💬 の後も赤ペンを本筋へ送れる (残っている行メモだけ。サイドへ送った 2 枚は入らない)", waitlog("send-text wS:p1 【赤ペン】(10:05 の返事へ)") and "表 A「A | 濃い見出し" in log() and "→ 元の会話へ送る" in log() and "表 B「B | 薄い見出し" not in log() and "→ 段 5 は？" not in log())
@@ -1303,6 +1315,17 @@ with sync_playwright() as p:
     check("切り替え: GET /side が失敗しても、すぐの読み直しは繰り返さない (1 回)", pg.gets == ["4"], pg.gets); pg.context.close()
     pg = page(watch=True); pg.mode = "fail"; move(pg, "ArrowDown", 4); until(pg, "sideFor === curName()"); pg.mode = "go"
     check("切り替え: GET /side が失敗した後は、2 秒おきの見回りが拾ってサイドチャットタブが出る", until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'", 8000), (pg.evaluate(TABS), pg.gets))
+    # × を押している間に、新着で会話が替わる: 離しても、替わった先の同じ番号のサイドチャットを閉じない (↓ で移ると画面の中の click で押している間が終わり、この場面にならない)。閉じる口は手前で受ける (直す前の版でも、後の確かめが使うサイドチャットを残す)
+    def newest(m):  # 会話 m に新しい返事を届け、『最新』を見ている画面がその会話へ替わって、サイドの一覧を読み終えるまで
+        f = f"{state}/history/20261129-12000{6 - m}-new{m}"; k = 5 - m
+        json.dump({"cwd": f"/tmp/w{k}", "session_id": f"{m}0000000-0000-4000-8000-00000000000{m}", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": f"w{k}:p1", "herdr_tab": f"w{k}:t1", "prompt": "次の依頼"}, open(f + ".json", "w")); open(f + ".md", "w").write(f"1\\. 会話 {m} の新しい返事\n")
+        return until(pg, f"document.querySelector('#reply').innerText.includes('会話 {m} の新しい返事') && sideFor === curName() && sideData.parent[0] === '{m}' && sideData.branches.length === 1", 8000)
+    shut = []; pg.route("**/side/close", lambda r: (shut.append(r.request.post_data), r.fulfill(json={"ok": True})))
+    pg.evaluate("pickChip('')"); ok = newest(4) and until(pg, f"{TABS} === 'メイン*|💬 10:04~1×|＋'")
+    r = pg.locator("#stabs button[data-n='1'] .x").bounding_box(); pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2); pg.mouse.down()
+    ok = newest(2) and ok; pg.mouse.up(); pg.wait_for_timeout(600)
+    check("× を押している間に会話が替わると、離しても何も閉じず、列は今の会話の物になる", ok and shut == [] and until(pg, f"{TABS} === 'メイン*|💬 10:02~1×|＋'"), (ok, shut, pg.evaluate(TABS)))
+    for e in ("json", "md"): os.remove(f"{state}/history/20261129-120002-new4.{e}"); os.remove(f"{state}/history/20261129-120004-new2.{e}")
     # ---- 元の会話が進んだ数の印: サイドチャットを開いた (made) 後に増えた元の会話の返事の数を、サイドチャットタブに『~3』と出し、Hand off Main の文にも 1 行入れる。10:04 の会話 (サイドチャットは 11:04 に開いた) で見る ----
     AHEAD = "[...document.querySelectorAll('#stabs .ah')].map((x) => x.textContent).join()"
     TITLE = "document.querySelector('#stabs button[data-n=\"1\"]').title"
@@ -1335,12 +1358,13 @@ with sync_playwright() as p:
     rec("20261129-110700-conv4", (datetime.datetime.now().astimezone() + datetime.timedelta(seconds=2)).isoformat(timespec="seconds"), "1\\. 会話 4 の続き 3\n")
     check("進んだ数: 次に増えた時は、サイドチャットタブごとに開いた時からの数が出る", until(pg, f"{AHEAD} === '~1,~4'"), pg.evaluate(TABS))
     # 狭い幅: 時刻だけに縮んだサイドチャットタブにも印が残り、印の幅も入りきるかの判定に入る
-    pg.locator("#stabs button[data-n='0']").click()
+    pg.locator("#stabs button[data-n='0']").click(); pg.evaluate("window.__w = innerWidth; addEventListener('resize', () => { __w = innerWidth; })")
     for w in range(700, 200, -5):
         pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(60)
-        if pg.evaluate("sideFit.short"): break
+        sized = until(pg, f"__w === {w}")  # 描画が重いと resize の知らせが遅れる。その前は幅だけが新しく組み方が古いので、知らせを待って測る
+        if not sized or pg.evaluate("sideFit.short"): break
     got = pg.evaluate(f"(() => {{ const s = document.querySelector('#stabs .sl'); return [{TABS}, s.scrollWidth <= s.clientWidth]; }})()")
-    check("進んだ数: 入りきらずに時刻だけに縮んだサイドチャットタブにも印が残り、縮めば入りきる", got == ["メイン*|09:04~1×|10:04~4×|＋", True], (w, got)); pg.set_viewport_size({"width": 1700, "height": 800})
+    check("進んだ数: 入りきらずに時刻だけに縮んだサイドチャットタブにも印が残り、縮めば入りきる", sized and got == ["メイン*|09:04~1×|10:04~4×|＋", True], (w, got)); pg.set_viewport_size({"width": 1700, "height": 800})
     # 会話を切り替える: 前の会話の数は残らない
     pg.evaluate("document.activeElement?.blur()"); pg.evaluate("__tabs.length = 0")
     for _ in range(4):
@@ -1374,11 +1398,13 @@ with sync_playwright() as p:
     css = pg.evaluate("[...document.querySelectorAll('#stabs .sl button')].map((b) => getComputedStyle(b).borderTopStyle)")
     check("自動で閉じる 例 2: 読まれるまでは、押したサイドチャットタブだけに点線の枠と『待ち』が付いて残る。進んだ数の印と並べてどちらも出る", ok and got == "メイン*|💬 09:04~1×|💬 10:04~4待ち×|＋" and css == ["solid", "dashed"] and pg.evaluate(TITLE).endswith(" 元の会話はこの後 4 返事進んでいる 元の会話に読まれたら閉じる"), (got, css, pg.evaluate(TITLE)))
     rec("20261129-110800-conv4", (datetime.datetime.now().astimezone() + datetime.timedelta(seconds=2)).isoformat(timespec="seconds"), "1\\. 会話 4 の続き 4\n"); more = until(pg, f"{AHEAD} === '~2,~5'")
+    pg.evaluate("window.__w = innerWidth; addEventListener('resize', () => { __w = innerWidth; })")
     for w in range(700, 200, -5):
         pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(60)
-        if pg.evaluate("sideFit.short"): break
+        sized = until(pg, f"__w === {w}")  # 上の『進んだ数』と同じ: resize の知らせを待って測る
+        if not sized or pg.evaluate("sideFit.short"): break
     got = pg.evaluate(f"(() => {{ const s = document.querySelector('#stabs .sl'); return [{TABS}, s.scrollWidth <= s.clientWidth]; }})()"); pg.set_viewport_size({"width": 1700, "height": 800})
-    check("自動で閉じる 例 2: 時刻だけに縮んだサイドチャットタブにも、進んだ数の印と『待ち』の両方が残り、縮めば入りきる", got == ["メイン*|09:04~2×|10:04~5待ち×|＋", True], (w, got))
+    check("自動で閉じる 例 2: 時刻だけに縮んだサイドチャットタブにも、進んだ数の印と『待ち』の両方が残り、縮めば入りきる", sized and got == ["メイン*|09:04~2×|10:04~5待ち×|＋", True], (w, got))
     text = panes()["w1:p1"]["sent"][-1]; read(4, text); ok = until(pg, f"{TABS} === 'メイン*|💬 09:04~2×|＋'", 9000)
     check("自動で閉じる 例 1: 元の会話に読まれると、サイドチャットタブが消えてサイドチャットが止まる。待つ間に元の会話の返事が増えて、進んだ数の行の数が替わっていても閉じる", ok and more and "返事 4 つぶん" in text and "w1:p2" not in panes(), (pg.evaluate(TABS), more, text, list(panes())))
     # 書き始めたら取りやめる: 中のボタンを押しただけの時 (焦点を持ったまま閉じると、続けた ⌘+Enter が元の会話の下書きを送る) と、サイド入力欄に書いた時
