@@ -1151,14 +1151,26 @@ def panel_order(pg, narrow):
         assert permission[3] <= quick[1] + 1 and abs(chips[0] - text[0]) <= 1, rects
     else:
         assert max(chips[2], permission[2]) <= min(quick[0], text[0]) + 1, rects
-        if not pg.locator("#sug:visible, #cimgs:visible, #cmsg:visible").count():
+        anchor = box(pg, "#cwhy") if pg.locator("#cwhy").is_visible() else header
+        assert 0 <= chips[1] - anchor[3] <= 10, rects
+        if not pg.locator("#sug:visible, #cimgs:visible").count():
             assert abs(chips[1] - quick[1]) <= 10, rects
+
+
+def attach_image(pg, base):
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGMIbNlAU8Qw"
+                           "asGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAPjXFFskP2CJAAAAAElFTkSuQmCC")
+    with pg.expect_file_chooser() as chooser:
+        pg.locator("#cattach").click()
+    with pg.expect_response(base + "/paste") as response:
+        chooser.value.set_files({"name": "sample.png", "mimeType": "image/png", "buffer": png})
+    assert response.value.ok
+    expect(pg.locator("#cimgs img")).to_be_visible()
+    pg.wait_for_function("document.querySelector('#cimgs img').naturalWidth === 32")
 
 
 def stack_sizes(br, base, *, widths, narrow):
     # 入力・添付・稼働リストを通常の操作で開き、許可待ちと Bot通知欄を同時に残す。
-    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGMIbNlAU8Qw"
-                           "asGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAPjXFFskP2CJAAAAAElFTkSuQmCC")
     w = widths[0]
     with page(br, base, width=w, tree=True, update_rows=limit_permissions(2)) as pg:
         select_conversation(pg)
@@ -1172,13 +1184,7 @@ def stack_sizes(br, base, *, widths, narrow):
             if state == "長い依頼":
                 pg.locator("#ctext").press_sequentially("Check the reply and preserve the draft. " * 6)
             elif state == "画像":
-                with pg.expect_file_chooser() as chooser:
-                    pg.locator("#cattach").click()
-                with pg.expect_response(base + "/paste") as response:
-                    chooser.value.set_files({"name": "sample.png", "mimeType": "image/png", "buffer": png})
-                assert response.value.ok
-                expect(pg.locator("#cimgs img")).to_be_visible()
-                pg.wait_for_function("document.querySelector('#cimgs img').naturalWidth === 32")
+                attach_image(pg, base)
             elif state == "稼働リスト":
                 pg.locator("#tstat .lmore").click()
                 expect(pg.locator("#tstat .lives .trow").first).to_be_visible()
@@ -1222,8 +1228,10 @@ def panel_extras(pg, base, width):
     pg.route("**/skills?**", lambda r: r.fulfill(json=[{"name": "sample", "desc": "見本の案"}]))
     pg.route(base + "/send", lambda r: r.fulfill(status=409, body="試験用の送信結果"))
     draft = pg.locator("#ctext")
+    top = box(pg, "#cchips")[1]
     draft.press_sequentially("/sa")
     expect(pg.locator("#sug")).to_contain_text("sample")
+    assert box(pg, "#cchips")[1] == top
     suggestion, text = box(pg, "#sug"), box(pg, "#ctext")
     assert abs(suggestion[0] - text[0]) <= 1 and suggestion[3] <= text[1] + 1, (width, suggestion, text)
     pg.keyboard.press("Tab")
@@ -1231,6 +1239,7 @@ def panel_extras(pg, base, width):
     expect(pg.locator("#sug")).to_be_hidden()
     pg.keyboard.press("Meta+Enter")
     expect(pg.locator("#cmsg")).to_contain_text("試験用の送信結果")
+    assert box(pg, "#cchips")[1] == top
     draft_box = box(pg, "#ctext")
     notice = box(pg, "#cmsg")
     assert abs(draft_box[0] - notice[0]) <= 1, (width, draft_box, notice)
@@ -1495,6 +1504,160 @@ def retained_controls(br, base, tmp, compare_base=None):
         print(f"5b 例5 {w}px ↑↓・←→・y・数字キー・r・G、両方の送信後の焦点", flush=True)
 
 
+def switch_position(br, base, tmp):
+    for width in (864, 400):
+        with page(br, base, tree=True, width=width, height=900) as pg:
+            for _ in range(2):
+                closed = box(pg, "#pside")
+                activate_mode(pg, *MODES[0])
+                opened = box(pg, "#pside")
+                assert closed == opened and closed[1] >= 840, (width, closed, opened)
+                pg.locator("#pside").click()
+                view(pg, "main").click()
+                expect(pg.locator("body")).to_have_class(CLOSED)
+            print("⇆", width, closed, opened, flush=True)
+
+
+def three_rows(br, base, tmp):
+    with page(br, base, width=864, notices=8, tree=True) as pg:
+        select_conversation(pg)
+        expect(pg.locator("#tstat .trow.perm")).to_have_count(3)
+        for w in (864, 600, 640, 899):
+            viewport(pg, w)
+            before = box(pg, "#ctext")
+            for state in ("許可待ち", "知らせ", "畳む"):
+                if state != "許可待ち":
+                    pg.locator("#tstat .note.more").click()
+                chips = box(pg, "#cchips")
+                assert chips[3] - chips[1] >= 76 and box(pg, "#ctext") == before, (w, state, chips, before)
+                assert pg.locator("#cchips").evaluate("""e => [...e.children].filter(c => {
+                    const r = c.getBoundingClientRect(), b = e.getBoundingClientRect();
+                    return r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+                }).length >= 3"""), chips
+                print("3 行", w, state, chips, before, flush=True)
+
+
+def list_top(br, base, tmp):
+    for w in (864, 640):
+        with page(br, base, tree=True, width=w, update_rows=limit_permissions(2)) as pg:
+            select_conversation(pg)
+            top = box(pg, "#cchips")[1]
+            attach_image(pg, base)
+            assert box(pg, "#cchips")[1] == top, (w, top, box(pg, "#cchips"))
+            pg.locator("#cimgs button").click()
+            expect(pg.locator("#cimgs")).to_be_hidden()
+            panel_extras(pg, base, w)
+            assert box(pg, "#cchips")[1] == top
+            print("送信先リスト上端", w, top, flush=True)
+
+
+def send_status(br, base, tmp):
+    def codex(rows):
+        limit_permissions(2)(rows)
+        next(row for row in rows if row["session"] == "term_112")["codex"] = True
+    for w in (864, 640, 400):
+        with page(br, base, width=w, tree=True, update_rows=codex) as pg:
+            select_conversation(pg)
+            msg = pg.locator("#cmsg")
+            controls = "#ctext,#csend,#cact .q"
+
+            def bounds():
+                return pg.locator(controls).evaluate_all("els => els.map(e => e.getBoundingClientRect().toJSON())")
+
+            for accepted in (True, False):
+                pg.route(base + "/send", lambda r: r.fulfill(json={"ok": True}) if accepted
+                         else r.fulfill(status=409, body="試験用の拒否"), times=1)
+                pg.locator("#ctext").fill("見本")
+                before = bounds()
+                pg.keyboard.press("Meta+Enter")
+                expect(msg).to_contain_text("キューに登録" if accepted else "試験用の拒否")
+                assert bounds() == before, (w, accepted, before[0], bounds()[0])
+                assert box(pg, "#cmsg")[1] >= box(pg, "#csend")[3]
+                chip(pg, 111).click()
+                expect(msg).to_be_hidden()
+                assert bounds() == before, (w, accepted, "消えた後")
+                select_conversation(pg)
+                print("送信結果", w, accepted, "位置の差 0", flush=True)
+
+
+def zoom_half_more(pg):
+    for _ in range(12):
+        if pg.evaluate("parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--z')) === 1.5"):
+            return
+        pg.keyboard.press("Control++")
+    raise AssertionError("拡大率 1.5")
+
+
+def crowded_panel(br, base, tmp):
+    controls = "#ctext,#csend,#cact .q,#tstat .perm button"
+    with page(br, base, tree=True, width=400, notices=8, update_rows=limit_permissions(2)) as pg:
+        select_conversation(pg)
+        pg.locator("#ctext").press_sequentially("長い依頼の文をここに書いて折り返しを見る。" * 12)
+        attach_image(pg, base)
+        pg.locator("#tstat .note.more").click()
+        pg.locator("#tstat .lmore").click()
+        expect(pg.locator("#tstat .notes [data-note]")).to_have_count(8)
+        expect(pg.locator("#tstat .lives .trow").first).to_be_visible()
+        for w, h in ((400, 600), (400, 700), (400, 800), (600, 900)):
+            if w == 600:
+                zoom_half_more(pg)
+            viewport(pg, w, h)
+            expect(pg.locator("#tstat .trow.perm")).to_have_count(2)
+            print("全て展開", w, h, position(pg, ("#csend", "#ctext", "#cchips", ".notes", ".lives")), flush=True)
+            in_window(pg, controls, w, h)
+            assert pg.locator("#chat").evaluate("e => e.scrollHeight <= e.clientHeight + 1")
+        pg.locator("#ctoggle").click()
+        expect(pg.locator("#tstat .lmore")).to_be_hidden()
+        expect(pg.locator("#ctext")).to_be_hidden()
+        pg.locator("#ctoggle").click()
+        pg.locator("#tstat .lmore").click()
+        pg.locator("#tstat .note.more").click()
+        expect(pg.locator("#tstat .lives.fold")).to_be_visible()
+        expect(pg.locator("#tstat .notes [data-note]")).to_have_count(0)
+    with page(br, base, tree=True, width=600, height=600, notices=8) as pg:
+        select_conversation(pg)
+        zoom_half_more(pg)
+        expect(pg.locator("#tstat .trow.perm")).to_have_count(3)
+        print("高さ 400 相当", position(pg, ("#csend", "#cchips")), flush=True)
+        in_window(pg, controls, 600, 600)
+        with pg.expect_request(base + "/approve") as request:
+            pg.locator("#tstat button[data-approve]").first.click()
+        assert request.value.post_data_json["id"]
+
+
+def quick_help(br, base, tmp):
+    with page(br, base, width=864, tree=True) as pg:
+        for length in (60, 140):
+            value = "見" * length
+            pg.route(base + "/keys", lambda r: r.fulfill(json={"1": value, "8": value}), times=1)
+            pg.reload()
+            expect(pg.locator('#cact .q[data-k="8"]')).to_have_attribute("data-t", value)
+            expect(pg.locator("#tstat .trow.perm")).to_have_count(3)
+            select_conversation(pg)
+            for w in (864, 640, 600, 400):
+                viewport(pg, w, 600)
+                for key in (1, 8):
+                    button = pg.locator(f'#cact .q[data-k="{key}"]')
+                    button.hover()
+                    # 疑似要素の座標は包含ブロックと使用値から求める。
+                    rect = pg.wait_for_function("""key => {
+                      const e = document.querySelector('#cact .q[data-k="' + key + '"]');
+                      const s = getComputedStyle(e, '::after'), r = e.closest('#cform').getBoundingClientRect();
+                      if (s.content === 'none') return false;
+                      const c = document.querySelector('#chat').getBoundingClientRect();
+                      const x = r.left + parseFloat(s.left), y = r.top + parseFloat(s.top);
+                      const extra = prop => s.boxSizing === 'border-box' ? 0 : parseFloat(s[prop]);
+                      const dx = 2 * (extra('paddingLeft') + extra('borderLeftWidth'));
+                      const dy = 2 * (extra('paddingTop') + extra('borderTopWidth'));
+                      return [x, y, x + parseFloat(s.width) + dx, y + parseFloat(s.height) + dy, c.left, c.top,
+                              c.right, c.bottom, s.content];
+                    }""", arg=key).json_value()
+                    x, y, right, bottom, l, t, r, b, content = rect
+                    assert "".join(re.findall(r'"([^"]*)"', content)) == f"{key}　{value}", rect
+                    assert max(0, l) <= x < right <= min(w, r) and max(0, t) <= y < bottom <= min(600, b), (w, key, length, rect)
+                print("説明", w, length, rect[:4], flush=True)
+
+
 def run():
     examples = [header, sidebar, projects, panel, boundary, gallery, conversation_chips, focus_after_send, scope]
     regressions = [topic_fit, expanded_panel, heading_time, chip_return]
@@ -1506,6 +1669,8 @@ def run():
               (tree_start_once, tree_aim, tree_later_choice, tree_missing_path, tree_read_scope, tree_wheel)]
     cases += [(test, f"5b例{i}", True) for i, test in enumerate(
         (stack_mid, stack_narrow, overlay_sidebar, retained_width, retained_controls), 1)]
+    cases += [(test, f"5b修正{i}", True) for i, test in enumerate(
+        (switch_position, three_rows, list_top, send_status, crowded_panel, quick_help), 1)]
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:
