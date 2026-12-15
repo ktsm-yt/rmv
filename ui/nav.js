@@ -14,8 +14,12 @@ function renderChips() {
   const base = (e) => e.codexPane ? `Codex · ${e.label}` : e.paneOnly ? `${e.peer} · ${e.label}` : own(e) + (perRepo.get(own(e)) > 1 && e.ts ? ` ${hhmm(new Date(e.ts))}` : "");
   const dup = new Map();
   for (const e of ss) dup.set(base(e), (dup.get(base(e)) ?? 0) + 1);
-  const label = (e) => base(e) + (dup.get(base(e)) > 1 ? ` ·${e.session.slice(-4)}` : ""); // 同じ分に返事した同 repo 同士は鍵の末尾で見分ける
+  const label = (e, text = base(e)) => text + (dup.get(base(e)) > 1 ? ` ·${e.session.slice(-4)}` : ""); // 同じ分に返事した同 repo 同士は鍵の末尾で見分ける
   chipLabels = new Map(ss.map((e) => [e.session, label(e)]));
+  // 送り先の見出しでは、同名の会話を区別する末尾の印を残し、時刻だけ別に出す。
+  if (newPcComposer) {
+    chatNames = new Map(ss.map(e => [e.session, label(e, own(e))]));
+  }
   chipEntries = seen;
   renderChat();
   // 既定は live なセッションだけ (終了したものは #pdead で出す)。選択中は live でなくても出す (消えると迷子)
@@ -334,6 +338,7 @@ function setupWideFrame() {
   const clear = Object.assign(document.createElement("button"), { id: "filter", title: "フォルダの絞りを解除" });
   clear.setAttribute("aria-label", clear.title);
   clear.onclick = () => get("plist").querySelector('[data-m=""]')?.click();
+  const time = Object.assign(document.createElement("time"), { id: "ctime" });
   const wait = Object.assign(document.createElement("span"), { id: "cwait" });
   function place() {
     const wide = document.documentElement.classList.contains("wide");
@@ -345,6 +350,7 @@ function setupWideFrame() {
       bar.append(plus);
       get("pside").before(...buttons);
       proj.append(cmedia);
+      get("cto").after(time);
       get("chead").append(wait);
       syncProjectTabs = syncTabs;
       syncTabs(false);
@@ -355,8 +361,13 @@ function setupWideFrame() {
       for (const b of buttons) b.remove();
       proj.removeAttribute("data-images");
       get("tstat").after(cmedia);
+      time.remove();
+      get("cto").removeAttribute("title");
       wait.remove();
       syncProjectTabs = null;
+      // 非表示中に選んだ会話チップを、幅が測れるようになってから横に送る。
+      chipsHtml = null;
+      renderChips();
     }
     for (const [b, name, path] of marks) {
       if (wide) {

@@ -4,7 +4,7 @@
 const chat = document.getElementById("chat"), ctext = document.getElementById("ctext"), csend = document.getElementById("csend");
 const newPcComposer = !isMobileUA && document.documentElement.dataset.look === "new";
 if (newPcComposer) csend.title = "送信";
-let chipLabels = new Map(), chatBusy = false;
+let chipLabels = new Map(), chatNames = new Map(), chatBusy = false;
 const chatDrafts = new Map(); // Codex の会話ごと。null は従来どおり共通の Claude 下書き。
 let draftSession = null, chatStatusSession = null;
 const codexPaneReady = (pane) => !!pane.sid || pane.status === "idle" || pane.status === "done";
@@ -131,11 +131,16 @@ function renderChat() {
     renderSug();
   }
   if (!to?.notice) { loadMedia(pane || only ? null : to); loadNow(only ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
-  const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (chipLabels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
-  const wideHead = document.getElementById("cwait");
-  const time = wideHead && to?.ts ? hhmm(new Date(to.ts)) : "";
-  const suffix = time && !lbl?.includes(time) ? " · " + time : "";
-  document.getElementById("cto").textContent = (isMobileUA || wideHead ? "" : "→ ") + (lbl ? `${pin ? "📌 " : ""}${lbl}${suffix}` : "(送り先なし)"); // スマホは名前に幅を回す (左の ▲▼ と点が送り先の印)
+  const cto = document.getElementById("cto"), time = document.getElementById("ctime");
+  const labels = time ? chatNames : chipLabels;
+  const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (labels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
+  const name = lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)";
+  if (time) {
+    time.textContent = to?.ts ? hhmm(new Date(to.ts)) : "";
+    time.hidden = !time.textContent;
+    cto.title = name;
+  }
+  cto.textContent = (isMobileUA || time ? "" : "→ ") + name;
   const why = pane ? (codexPaneReady(pane) ? "" : "Codexが入力できる状態になるまで待ってください")
     : only ? "返事が保存されていないので送れません"
     : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "📌 の会話の返事が一覧に無い (送れない)" : "表示中の返事が無い (送れない)")

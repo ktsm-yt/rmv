@@ -116,7 +116,7 @@ fi
 
 
 COLORS = {"latest": "#ba6349", "middle": "#4983a1", "oldest": "#638a54"}
-def prepare_context(ctx, base, *, photos=True, sessions=None):
+def prepare_context(ctx, base, *, photos=True, sessions=None, notices=1):
     # 実サーバーの履歴に Bot の例だけ加え、写真は決まった内容を返す。押下・送信はブラウザから通常の経路を通す。
     def history(route):
         response = route.fetch()
@@ -135,13 +135,17 @@ def prepare_context(ctx, base, *, photos=True, sessions=None):
         rows.append({**sample, "name": "botitem-demo.md", "session": "botitem-demo", "repo": "知らせ", "bot": "Sample",
                      "perm": None, "can": None, "terminal": None, "live": False,
                      "notice": {"kind": "done", "number": 2, "seen": True, "session": None}})
+        demo = rows[-1]
+        for i in range(1, notices):
+            rows.append({**demo, "name": f"botitem-{i}.md", "session": f"botitem-{i}",
+                         "notice": {**demo["notice"], "number": 10 + i}})
         route.fulfill(response=response, json=rows)
 
     def assets(route):
         url = urlparse(route.request.url)
         if not route.request.url.startswith(base + "/"):
             return route.abort()
-        if url.path in ("/history/bot_worker.md", "/history/agent_worker.md"):
+        if url.path in ("/history/bot_demo.md", "/history/bot_worker.md", "/history/agent_worker.md"):
             return route.fulfill(content_type="text/plain", body="1\\. 見本の会話です。")
         if url.path == "/media":
             # 順番を崩して返す。画面が時刻順に並べることも見られるようにする。

@@ -511,16 +511,20 @@ html.wide[data-look="new"] #proj:not([data-images]) #cmedia,
 html.wide[data-look="new"] #proj[data-images] #plist,
 html.wide[data-look="new"] body.proj-closed #proj :is(#plist, #cmedia) { display: none; }
 
-/* 右パネル。送信先リストだけが残りの高さまで縮み、行が少ない時もパネル入力欄は下端。 */
+/* 右パネル。行が少ない時もパネル入力欄は下端。 */
 html.wide[data-look="new"] #chat { background: var(--panel); overflow-y: auto; }
 html.wide[data-look="new"] #chead { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 html.wide[data-look="new"] #cto::before {
   content: ""; display: inline-block; width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px;
   background: var(--muted); mask: var(--ic-send) center / contain no-repeat;
 }
+html.wide[data-look="new"] #ctime { flex: none; white-space: nowrap; }
 html.wide[data-look="new"] #cwait { flex: none; font-size: 12px; color: var(--yellow); }
 html.wide[data-look="new"] #tstat .lmore em { display: none; }
-html.wide[data-look="new"] #cchips { flex: 1 1 auto; min-height: 42px; max-height: none; align-content: start; }
+/* 送信先リストに 42px を確保し、余りを渡す。許可待ちの行は縮めず、会話の行と Bot通知欄はそれぞれ中で送る。 */
+html.wide[data-look="new"] #tstat { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+html.wide[data-look="new"] #tstat > :is(.lives, .notes) { min-height: 18px; }
+html.wide[data-look="new"] #cchips { flex: 1 0 42px; min-height: 42px; max-height: none; align-content: start; }
 html.wide[data-look="new"] #cform { order: 3; flex: none; }
 html.wide[data-look="new"] #sug,
 html.wide[data-look="new"] #cimgs,

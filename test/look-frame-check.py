@@ -35,10 +35,14 @@ def position(pg, selectors):
 
 
 @contextmanager
-def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=True, sessions=None, unseen=False):
+def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=True, sessions=None, unseen=False,
+         notices=1, context_usage=False):
     ctx = br.new_context(viewport={"width": width, "height": height}, color_scheme="dark",
                          **({"user_agent": MOBILE, "has_touch": True, "is_mobile": True} if mobile else {}))
-    fixture["prepare_context"](ctx, base, photos=photos, sessions=sessions)
+    fixture["prepare_context"](ctx, base, photos=photos, sessions=sessions, notices=notices)
+    if context_usage:
+        ctx.route("**/now?**", lambda r: r.fulfill(json={"model": "opus", "effort": "high",
+                  "ctx": {"used": 190000, "limit": 420000, "pct": 45}}))
     if unseen:
         ctx.add_init_script("localStorage.setItem('rmx.seen', '{}')")
     pg = ctx.new_page()
@@ -65,7 +69,7 @@ def header(br, base, tmp):
     with page(br, base) as pg:
         bar, plus, popup = pg.locator("#bar"), pg.locator("#newbtn"), pg.locator("#newpop")
         assert bar.evaluate("e => getComputedStyle(e, '::before').content") == '"rmv"'
-        assert TITLE in pg.locator("#stamp").inner_text()
+        assert TOPIC in pg.locator("#stamp").inner_text()
         expect(pg.locator("#ask summary")).to_contain_text("依頼:")
         for id in ("#prev", "#next", "#newbtn"):
             named(pg.locator(id))
@@ -243,7 +247,7 @@ def panel(br, base, tmp):
     with page(br, base, width=1673, height=1006) as pg:
         expect(pg.locator("#cwait")).to_contain_text("返事待ち")
         expect(pg.locator("#chead #ctoggle")).to_be_visible()
-        expect(pg.locator("#cto")).to_contain_text(re.compile(r"\d{2}:\d{2}"))
+        expect(pg.locator("#chead")).to_contain_text(re.compile(r"\d{2}:\d{2}"))
         for sel in ("#key-open", "#csend", '[data-cmd="model"]', '[data-cmd="effort"]'):
             expect(pg.locator(f"#cbar {sel}")).to_be_visible()
         expect(pg.locator("#chat #cmedia")).to_have_count(0)
@@ -260,7 +264,7 @@ def boundary(br, base, tmp):
         expect(pg.locator("#cchips .chip.mbot")).to_have_count(1)
         expect(pg.locator("#tstat .trow.perm")).to_have_count(3)
         expect(pg.locator("#tstat .notes .note").first).to_be_visible()
-        expect(pg.locator("#stamp")).to_contain_text(TITLE)
+        expect(pg.locator("#stamp")).not_to_contain_text(TITLE)
         expect(pg.locator("#topic")).to_have_text(TOPIC)
         sizes = pg.evaluate("""() => {
           const data = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
@@ -278,7 +282,7 @@ def boundary(br, base, tmp):
         for sel in ("body", "#chat", "#tstat", "#cform"):
             assert sizes[sel][3] <= sizes[sel][2] + 1, (sel, sizes)
         stamp = sizes["#stamp"]
-        assert stamp[5] == "ellipsis" and stamp[7] > stamp[6] > 0, stamp
+        assert stamp[5] == "ellipsis" and stamp[7] <= stamp[6] + 1 and stamp[6] > 0, stamp
         pg.locator("#cchips").hover()
         pg.mouse.wheel(0, 430)
         pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")
@@ -442,8 +446,92 @@ def scope(br, base, tmp):
     print("例9 900/899px と拡大率を往復、同じ入力欄・字・選択・焦点、従来のホバーとスマホの配置", flush=True)
 
 
+def topic_fit(br, base, tmp):
+    with page(br, base) as pg:
+        for w in (1280, 1673, 900, 1280):
+            pg.set_viewport_size({"width": w, "height": 800})
+            for closed in (True, False, True):
+                if pg.locator("body").evaluate("e => e.classList.contains('proj-closed')") != closed:
+                    view(pg, "main").click()
+                stamp, topic = pg.locator("#stamp"), pg.locator("#topic")
+                if w == 900:
+                    expect(topic).to_have_text(TOPIC)
+                    expect(topic).to_be_visible()
+                else:
+                    expect(stamp).to_contain_text(TOPIC)
+                    expect(topic).to_be_hidden()
+                assert TITLE not in stamp.inner_text()
+                assert stamp.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+                print("話題", w, "畳む" if closed else "開く", "下" if topic.is_visible() else "帯", flush=True)
+
+
+def expanded_panel(br, base, tmp):
+    with page(br, base, notices=8) as pg:
+        expect(pg.locator("#tstat .note.more")).to_contain_text("8 件")
+        pg.locator("#tstat .note.more").click()
+        pg.locator("#tstat .lmore").click()
+        expect(pg.locator("#tstat .notes [data-note]")).to_have_count(8)
+        expect(pg.locator('#cchips .chip[data-s^="term_"]')).to_have_count(12)
+        expect(pg.locator("#tstat .perm button[data-approve]")).to_have_count(3)
+        for w, h in ((1280, 800), (1280, 600), (1673, 1006)):
+            pg.set_viewport_size({"width": w, "height": h})
+            for z in (1, 1.1, 1.2):
+                pg.evaluate("z => setPageZoom(z)", z)
+                rects = pg.evaluate("""() => {
+                  const sel = '#ctext,#csend,#cact .q,#tstat .perm button,#tstat .lmore,#tstat .note.more';
+                  return [...document.querySelectorAll(sel)].map(e => {
+                    const r = e.getBoundingClientRect();
+                    const hit = y => e.contains(document.elementFromPoint(r.x+r.width/2, y));
+                    return [e.id || e.className, r.top, r.bottom,
+                      r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
+                      r.height > 0 && hit(r.top+2) && hit(r.bottom-2)];
+                  });
+                }""")
+                print("両方開く", w, h, z, rects, flush=True)
+                assert len(rects) >= 13 and all(r[-1] for r in rects), rects
+                for sel in ("#chat", "#tstat"):
+                    assert pg.locator(sel).evaluate("e => e.scrollHeight <= e.clientHeight + 1"), sel
+                for sel in ("#tstat .lives", "#tstat .notes"):
+                    assert pg.locator(sel).evaluate("""e => {
+                      e.scrollTop = e.scrollHeight;
+                      const ok = e.lastElementChild.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom + 2;
+                      e.scrollTop = 0;
+                      return ok;
+                    }"""), sel
+
+
+def heading_time(br, base, tmp):
+    with page(br, base, context_usage=True) as pg:
+        expect(pg.locator("#cctx")).to_contain_text("45%")
+        expect(pg.locator("#cwait")).to_contain_text("返事待ち")
+        label = pg.locator("#cto")
+        assert "Sample 設定画面" in (label.get_attribute("title") or "")
+        assert label.evaluate("e => e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow === 'ellipsis'")
+        expect(pg.locator("#ctime")).to_have_text(re.compile(r"\d{2}:\d{2}"))
+        rows = position(pg, ("#cto", "#ctime", "#cctx", "#cwait"))
+        print("送り先の見出し", rows, flush=True)
+        assert all(a[2] <= b[0] for a, b in zip(rows.values(), list(rows.values())[1:]))
+        assert rows["#cwait"][2] <= box(pg, "#chat")[2]
+        for sel in ("#ctime", "#cctx", "#cwait"):
+            assert pg.locator(sel).evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+
+
+def chip_return(br, base, tmp):
+    with page(br, base) as pg:
+        for _ in range(8):
+            pg.keyboard.press("ArrowDown")
+        selected = pg.locator(ON).get_attribute("data-s")
+        pg.set_viewport_size({"width": 880, "height": 800})
+        expect(pg.locator("#chips")).to_be_visible()
+        expect(pg.locator("#chips .on")).to_have_attribute("data-s", selected)
+        row, chip = box(pg, "#chips"), box(pg, "#chips .on")
+        print("1280 → 880", selected, row, chip, flush=True)
+        assert row[0] - 1 <= chip[0] < chip[2] <= row[2] + 1
+
+
 def run():
     examples = [header, sidebar, projects, panel, boundary, gallery, conversation_chips, focus_after_send, scope]
+    regressions = [topic_fit, expanded_panel, heading_time, chip_return]
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(examples)
     failed = 0
@@ -455,17 +543,18 @@ def run():
                 continue
             br = engine.launch()
             try:
-                for i, test in enumerate(examples, 1):
+                for i, test in enumerate(examples + regressions, 1):
+                    case = f"例{i}" if i <= len(examples) else "回帰"
                     if selected and selected != i:
                         continue
                     try:
                         test(br, base, tmp)
                     except Exception:
                         failed += 1
-                        print(f"FAIL {name} 例{i} {test.__name__}", flush=True)
+                        print(f"FAIL {name} {case} {test.__name__}", flush=True)
                         traceback.print_exc()
                     else:
-                        print(f"PASS {name} 例{i} {test.__name__}", flush=True)
+                        print(f"PASS {name} {case} {test.__name__}", flush=True)
             finally:
                 br.close()
     sys.exit(1 if failed else 0)
