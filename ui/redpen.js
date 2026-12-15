@@ -210,7 +210,7 @@ const sideClose = (parent, n) => sidePost("/side/close", { parent, n }); // サ�
 const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel"), sta = spanel.querySelector("textarea"), handBtn = spanel.querySelector(".sho button");
 let sideData = null, sideTab = 0, sideFor = null, sideErr = "", sideFull = null, sideFit = {}, sideOnNow = false; // sideTab 0 = メイン。sideFor = 最後に読んだ時の表示中の行。sideFull = 上限で断られた時の注意書き { name: 断られた返事の行, say: サーバーの文 } (＋ かサイドボタンを押した時だけ。サイドチャットの一覧と『閉じる』を添える)
-let sidePress = false, sideFree = 0; // サイドチャットタブの列を押している間は true (列を描き直さない)。sideFree = 離した後に解除する timer
+let sidePress = false, sideMissed = false, sideFree = 0; // サイドチャットタブの列を押している間は sidePress (列を描き直さない)。sideMissed = その間に描き直しを飛ばした。sideFree = 離した後に解除する timer
 let sideJustSent = null, sideHeld = null; // サイドチャットを触った直後の ⌘+Enter を止める印と、出している知らせの 1 行 (sideHold)
 const sidePending = new Map(); // "<親>:<番号>@<made>" → この画面から送ったが、まだ返事の記録に出ていない文 [{ text, after: 積んだ時のそのサイドチャットの最後の記録の name }] (サイドチャットに自分の吹き出しとして出しておく。queue にある間は queue の方で出す)。made を付けるのは青行メモと同じ (番号は閉じると使い直す)
 // 引用行・青行メモとサイド入力欄の書きかけは sessionStorage にも持つ (同じタブで読み直すと戻る。閉じたタブ・別の端末には残らない)。書き込めない時は画面のメモリだけで動く
@@ -331,7 +331,7 @@ function drawSide() {
     set(stabs, sideFit.short ? tabs(true) : whole);
     const sl = stabs.querySelector(".sl"), c = sl?.querySelector(".cur");
     if (c && (c.offsetLeft < sl.scrollLeft || c.offsetLeft + c.offsetWidth > sl.scrollLeft + sl.clientWidth)) sl.scrollLeft = c.offsetLeft - (sl.clientWidth - c.offsetWidth) / 2; // 選んだサイドチャットタブを見える所へ
-  }
+  } else sideMissed = true;
   const why = sideHeld?.at === snote ? sideHeld.say : sideErr || sideFull?.say;
   snote.hidden = !why;
   set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${sideFull ? '<button data-off title="この注意書きを閉じる">閉じる</button><div class="ls">' + (sideData?.all ?? []).map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.ts, x.nth))}<button data-p="${esc(x.parent)}" data-n="${x.n}" title="この枝を止める">×</button></span>`).join("<br>") + "</div>" : ""}`); // 一覧は最大 15 行。狭い幅で下の帯に隠れないよう、高さを抑えて中を送る (reply.css の #snote .ls)
@@ -463,11 +463,11 @@ async function sideRefused(r, name) {
 }
 const sideFullOff = () => { sideFull = null; sideErr = ""; renderSide(); }; // sideErr = 一覧の × が効かなかった理由
 stabs.addEventListener("pointerdown", () => { clearTimeout(sideFree); sidePress = true; }); // 続けて押した時に、前の解除で外れない
-// 離したら列を 1 回描き直す。マウスの click は離したのと同時に出るが、指では後から来るので click まで待つ (動かした・長く押したなどで click が来なければ 400ms で描く)。右クリックはメニューが出て離した知らせが来ない事があるので contextmenu でも解く
+// 離したら、押している間に飛ばした描き直しを 1 回する (飛ばしていなければ描かない: 指で列を横に送っただけで、選んだサイドチャットタブの所へ戻さない)。マウスの click は離したのと同時に出るが、指では後から来るので click まで待つ (動かした・長く押したなどで click が来なければ 400ms で描く)。右クリックはメニューが出て離した知らせが来ない事があるので contextmenu でも解く
 function sideRelease(ev) {
   if (!sidePress) return;
   clearTimeout(sideFree);
-  sideFree = setTimeout(() => { sidePress = false; renderSide(); }, ev.type === "pointerup" && ev.pointerType !== "mouse" ? 400 : 0);
+  sideFree = setTimeout(() => { sidePress = false; if (sideMissed) { sideMissed = false; renderSide(); } }, ev.type === "pointerup" && ev.pointerType !== "mouse" ? 400 : 0);
 }
 for (const t of ["pointerup", "pointercancel", "click", "contextmenu"]) addEventListener(t, sideRelease, true);
 stabs.addEventListener("click", async (ev) => {
