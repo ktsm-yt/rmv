@@ -133,7 +133,8 @@ print(json.dumps({"ok": True, "result": r}))
         LOOK_NEW = os.environ.get("SCREENS_LOOK") == "new"  # UI 刷新の新しい見た目 (?look=new)。既定は今の見た目
         LOOK_OLD = os.environ.get("SCREENS_LOOK") == "old"  # ?look=old を付けて今の見た目で書き出す (tools/screens/compare.sh。保存値が空の新しい context では付けなくても今の見た目)
         # 画面の全要素の矩形と角丸 (DOM の順)。見た目で中身が替わる部品を比べる時は、送信先リスト・稼働リストの行とパネル入力欄の子孫を区別する
-        RECTS = "() => [...document.querySelectorAll('*')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, e.id, r.x, r.y, r.width, r.height, getComputedStyle(e).borderRadius, !!e.parentElement?.closest('#cchips .chip, #tstat .trow'), e.matches('#tstat .lives'), !!e.parentElement?.closest('#cform')] })"
+        RECTS = """() => [...document.querySelectorAll('*')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, e.id, r.x, r.y, r.width, r.height, getComputedStyle(e).borderRadius, !!e.parentElement?.closest('#cchips .chip, #tstat .trow'), e.matches('#tstat .lives'), !!e.parentElement?.closest('#cform'),
+          !!e.closest('#tray, #margin, .pin, body.dsend #dock > :is(#dsend, #ptoggle, #chead)')] })"""
         with sync_playwright() as pw:
             br = pw.chromium.launch(); res = []
             for rec, key, name, w, h, mob, steps in SCREENS:
@@ -153,6 +154,9 @@ print(json.dumps({"ok": True, "result": r}))
                     except Exception as e: missed.append(f"{st[0]} {st[1]}")
                     pg.wait_for_timeout(350)
                 pg.wait_for_timeout(300)
+                # 図の描画中にも一時的な div の中に SVG がある。完成して pre の直下に移るまで待つ。
+                if pg.evaluate("!!window.mermaid"):
+                    pg.wait_for_selector("#reply pre.mermaid > svg", state="attached", timeout=15000)
                 cls = pg.evaluate("() => [document.documentElement.className, document.body.className]")
                 d = out / rec; d.mkdir(exist_ok=True)
                 frozen = pg.evaluate(FREEZE, dark)

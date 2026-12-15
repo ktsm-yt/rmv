@@ -6,6 +6,13 @@
 /* tokens.css の色・線・角丸 (字体と寸法は写さない)。詳細度 (0,1,1) が base.css の :root (0,1,0) と明るい・暗いの両方に勝つので、明るい背景の Mac でも暗い新の見た目になる */
 html[data-look="new"] {
   color-scheme: dark;
+  --ic-send: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 10 18-7-7 18-3-8-8-3zm8 3L21 3'/%3E%3C/svg%3E");
+  --ic-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 15 7-7a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9'/%3E%3C/svg%3E");
+  --ic-pencil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 21h8M15 5l4 4M3 16 16 3a3 3 0 0 1 5 5L8 21l-6 1z'/%3E%3C/svg%3E");
+  --ic-bubble: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 17a10 10 0 1 1 4 4l-6 1z'/%3E%3C/svg%3E");
+  --ic-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9h12v12H9zM5 15H3V3h12v2'/%3E%3C/svg%3E");
+  --ic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E");
+  --ic-fold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --header: #0f1116; --surface: #13161c; --surface-raised: #1b1d23; --surface-recessed: #101218; --surface-hover: #ffffff09; --surface-selected: #1b2941; --surface-tooltip: #272933;
   --text: #e8eaf1; --text-secondary: #c2c9d5; --muted-soft: #9098a7; --text-selected: #d6e5ff; --text-inverse: #fff;
   --line-raised: #ffffff24; --line-selected: #759fe12e;
@@ -155,8 +162,6 @@ html[data-look="new"]:not(.mob) #cform {
   --ic-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4v16l14-8z'/%3E%3C/svg%3E");
   --ic-shrink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 3 6 6m0-5v5H4m17-6-6 6m5 0h-5V4M3 21l6-6m-5 0h5v5m12 1-6-6m0 5v-5h5'/%3E%3C/svg%3E");
   --ic-log-out: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H4v16h6m1-8h10m-4-4 4 4-4 4'/%3E%3C/svg%3E");
-  --ic-send: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 10 18-7-7 18-3-8-8-3zm8 3L21 3'/%3E%3C/svg%3E");
-  --ic-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 15 7-7a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9'/%3E%3C/svg%3E");
   --ic-pick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239098a7' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   position: relative; display: flex; flex-flow: row wrap; justify-content: space-between; gap: 0 3px;
 }
@@ -306,4 +311,124 @@ html[data-look="new"]:not(.mob) #key-settings .key-save:disabled { opacity: .45;
   html[data-look="new"]:not(.mob) #key-settings section div { display: none; }
   html[data-look="new"]:not(.mob) #key-settings [data-slot] { gap: 4px; padding: 3px; height: 32px; font-size: 12px; }
   html[data-look="new"]:not(.mob) #key-settings article { padding: 12px; }
+}
+
+/* ステップ 4。行メモは余白・まとめ送信枠・段の下で同じ要素を使う。 */
+html[data-look="new"] .pin b {
+  color: var(--danger); font-size: 12px; font-weight: 550;
+}
+html[data-look="new"] .pin b::before,
+html[data-look="new"] .pin button::before,
+html[data-look="new"] #tray :is(#fattach, #pfold, #copy, #send)::before,
+html[data-look="new"].wide body.rp-margin #tray::before {
+  content: ""; display: inline-block; width: var(--size, 18px); height: var(--size, 18px);
+  vertical-align: middle; background: currentColor;
+  -webkit-mask: var(--mark, var(--ic-pencil)) center / contain no-repeat;
+  mask: var(--mark, var(--ic-pencil)) center / contain no-repeat;
+}
+html[data-look="new"] .pin b::before { --size: 14px; margin-right: 3px; }
+html[data-look="new"] .pin .ps { --mark: var(--ic-bubble); }
+html[data-look="new"] .pin [data-x] { --mark: var(--ic-close); }
+html[data-look="new"] .pin .pa,
+html[data-look="new"] #tray #fattach { --mark: var(--ic-clip); }
+html[data-look="new"] #tray #pfold { --mark: var(--ic-fold); }
+html[data-look="new"] #tray #copy { --mark: var(--ic-copy); }
+html[data-look="new"] :is(#reply, #margin, #tray) .pin button:not([hidden]),
+html[data-look="new"] #tray :is(#fattach, #copy, #send),
+html[data-look="new"].mob #tray #pfold {
+  display: flex; align-items: center; justify-content: center; flex: none;
+  width: 30px; height: 30px; padding: 0; font-size: 0; line-height: 0;
+  border: 0; background: none; color: var(--text-secondary);
+}
+html[data-look="new"] :is(#reply, #margin, #tray) .pin .pa:not([hidden]) {
+  font-size: 11px; width: auto; min-width: 24px;
+}
+html[data-look="new"] #tray:not([hidden]) #send {
+  --mark: var(--ic-send); width: 40px; height: 36px; border-radius: var(--radius-card);
+  background: linear-gradient(165deg, var(--send-start), var(--send-end) 94%);
+  box-shadow: inset 0 1px #ffffff45, 0 1px 4px #0003; color: var(--text-inverse);
+}
+html[data-look="new"] #tray textarea,
+html[data-look="new"].wide #margin .pin textarea,
+html[data-look="new"].mob:not(.split) #reply .pin textarea {
+  min-width: 0; background: transparent; border-color: transparent; resize: none; outline-color: var(--focus);
+}
+html[data-look="new"] #tray .pin textarea,
+html[data-look="new"].wide #margin .pin textarea { color: var(--danger); }
+html[data-look="new"].wide #margin .pin {
+  background: var(--surface); border-color: var(--line-raised); border-left-color: var(--danger);
+  border-radius: var(--radius-card); padding: 2px 4px; gap: 2px;
+  /* 空の赤メモの『ひとこと』と左右の余白を先に確保し、残りを番号に使う。 */
+  grid-template-columns: minmax(0, auto) minmax(calc(4em + 14px), 1fr) auto auto auto;
+  container-type: inline-size;
+}
+html[data-look="new"].wide #margin .pin b { max-width: none; }
+@container (max-width: 230px) {
+  /* 余白が狭い時は左を省略し、見出しの後の行番号を残す。 */
+  html[data-look="new"].wide #margin .pin b { direction: rtl; text-align: left; }
+  html[data-look="new"].wide #margin .pin b::before { display: none; }
+}
+html[data-look="new"].wide #margin .pin button:not([hidden]) {
+  --size: 16px; color: var(--danger); width: 20px; height: 22px;
+}
+
+
+/* PC は全体メモ欄と操作を同じ行に置く。写真と知らせには別の行を使う。 */
+html[data-look="new"]:not(.mob) #tray:not([hidden]) {
+  grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 5px;
+  padding: 7px 9px; border: 1px solid var(--line-raised); border-radius: var(--radius-input);
+  background: var(--surface);
+}
+html[data-look="new"]:not(.mob) #tray .row { display: contents; }
+html[data-look="new"]:not(.mob) #tray #pins {
+  grid-column: 1 / -1; border-bottom: 1px solid var(--line-raised); padding-bottom: 5px;
+}
+html[data-look="new"]:not(.mob) #tray #pins:empty,
+html[data-look="new"] #tray #akmsg:empty { display: none; }
+html[data-look="new"]:not(.mob) #tray .pin {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(5em, 1.3fr) auto auto auto; gap: 4px;
+}
+html[data-look="new"] #tray .pin b { overflow: hidden; text-overflow: ellipsis; }
+html[data-look="new"]:not(.mob) #tray .pin textarea { grid-area: auto; padding: 4px; }
+html[data-look="new"]:not(.mob) #tray #free { min-height: 27px; height: auto; padding: 4px; }
+html[data-look="new"]:not(.mob) #tray #fimgs { grid-column: 1 / -1; order: 1; }
+html[data-look="new"]:not(.mob) #tray #akmsg { grid-column: 1 / -1; order: -2; }
+html[data-look="new"] #tray #akmsg { overflow-wrap: anywhere; }
+html[data-look="new"].wide body.rp-margin #tray {
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; background: var(--surface-raised);
+}
+html[data-look="new"].wide body.rp-margin #tray::before { order: -1; --size: 16px; color: var(--danger); }
+html[data-look="new"].wide body.rp-margin #tray::after {
+  content: attr(data-count); order: -1; color: var(--danger); font-weight: 550;
+}
+
+/* スマホでは ◀ ▶ と畳む位置、Fold の下寄せを維持する。 */
+html[data-look="new"].mob body.pen #chat { border-color: var(--line-raised); }
+html[data-look="new"].mob #tray .pin,
+html[data-look="new"].mob:not(.split) #reply .pin {
+  background: var(--surface); border-radius: var(--radius-card); box-shadow: none;
+}
+html[data-look="new"].mob:not(.split) #reply .pin { border-color: var(--danger); }
+html[data-look="new"].mob #tray .pin {
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 4px;
+  padding: 4px 8px; border: 1px solid var(--line-raised);
+}
+html[data-look="new"].mob #tray .pin textarea { grid-row: 2; grid-column: 1 / -1; min-height: 36px; }
+html[data-look="new"].mob #tray #free {
+  padding: 9px; border: 1px solid var(--line-raised); border-radius: var(--radius-input); background: var(--surface-raised);
+}
+html[data-look="new"].mob :is(#reply, #tray) .pin button:not([hidden]),
+html[data-look="new"].mob #tray :is(#fattach, #pfold, #copy, #send) {
+  min-width: 44px; height: 44px;
+}
+html[data-look="new"].mob:not(.split) #tray #pfold { bottom: 0; }
+html[data-look="new"].mob #tray #copy { margin-left: auto; }
+html[data-look="new"].mob #tray .row { flex-wrap: wrap; }
+html[data-look="new"].mob #tray #akmsg { order: -1; flex: 0 0 100%; }
+
+/* サイドバーを開いている間だけ、閉じるためのハンバーガーメニューを残す。 */
+html[data-look="new"].mob:not(.split) body.dsend.proj-closed #dock > #ptoggle { display: none; }
+html[data-look="new"].mob:not(.split) body.dsend.proj-closed #dock > #dsend { order: 1; width: 56px; }
+html[data-look="new"].mob:not(.split) body.dsend :is(#cbar, #dock) > #chead {
+  flex-basis: calc(100% - 200px - 4 * var(--g));
 }
