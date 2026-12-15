@@ -246,7 +246,7 @@ html[data-look="new"]:not(.mob) #csend::before {
   -webkit-mask: var(--mark) center / contain no-repeat;
   mask: var(--mark) center / contain no-repeat;
 }
-html[data-look="new"]:not(.mob) #csend::before { width: 15px; height: 15px; }
+html[data-look="new"]:not(.mob) #csend::before { width: 16px; height: 16px; translate: -1px 0; }
 html[data-look="new"]:not(.mob):not(.wide) #ctext {
   min-height: 60px; padding: 2px 10px 1px;
 }

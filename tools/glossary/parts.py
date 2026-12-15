@@ -57,10 +57,10 @@ PARTS = [
  P("pick", "#cact .cpick", "『model』『effort』(選ぶ前)。選んだ後と、今の値が読めた時はその値。スマホでは略した値 (『opu』『h』、Codex は『6.2-sol』)", "model・effortプルダウン", "『送信』と同じ行にある 2 つのプルダウン。新しい見た目 (?look=new) の PC では、{ctext}の枠の中でクリップの右に並ぶ。選ぶと、{to}で選んだ会話のモデル・エフォートを切り替える。Claude Code の会話と、herdr の pane で動く Codex の会話 (『Codex · <pane 名>』の行) で使える。Codex の行では、候補と今の値を Codex の画面から読み、選んだ値に変わったのを確かめてから表示を替える。Codex が断った時と、作業中・許可待ち・入力欄に書きかけがある時は、理由を出して元の値に戻る。Codex の切り替えはその会話だけで、次に起こす Codex には効かない。", "モデル、エフォート、プルダウン"),
  P("porder", "#porder", "『送信先の並びを固定』。入れた後は『送信先の並びを新しい順に』", "並び順トグル", "{proj}の一番下、『終了したものも表示』の上にあるボタン。押すたびに、{to}の並びを、新しい順と herdr の pane の位置の順 (左上から) とで切り替える。端末ごとに覚え、既定は新しい順。", ""),
  P("keysettings", "#key-settings", "『クイックボタンの設定』", "クイックボタンの設定", "{keyopen}を押すと開く画面の全体。{quick}で送る文・短い名前・マーク・色を変えたり、数字キーの割り当てを入れ替えたりする。", ""),
- P("keyopen", "#key-open", "なし (歯車の形)", "設定の歯車", "新しい見た目 (?look=new) の PC で、{ctext}の下の行の{csend}の左にある。押すと{keysettings}が開く。この場所は暫定で、後のステップで移す予定。", "歯車"),
+ P("keyopen", "#key-open", "なし (歯車の形)", "設定アイコン", "新しい見た目 (?look=new) の PC で、{ctext}の下の行の{csend}の左にある。押すと{keysettings}が開く。この場所は暫定で、後のステップで移す予定。", "設定の歯車、歯車"),
  P("keyslots", "#key-settings section", "『数字キー』と 1〜0", "数字キーの一覧", "{keysettings}の左の列。1〜0 の 10 枠があり、押した枠の割り当てを変えられる。", ""),
  P("keypreview", "#key-settings article > .key-line, #key-settings .key-preview, #key-settings .key-draft >> union", "『パネル入力欄』『見本・送信なし』", "パネル入力欄の見本", "{keysettings}の右上にある、送信しない見本。{quick}の割り当てを変えると、見本に反映される。", ""),
- P("csend", "#csend", "なし (紙飛行機の形)", "紙飛行機ボタン", "新しい見た目 (?look=new) の PC で、{ctext}の下の行の右端にある赤いボタン。押すと、{ctext}に書いた文を、{to}で選んだ会話へ送る (⌘+Enter と同じ)。", "送信ボタン、紙飛行機、赤いボタン、赤い送信マーク"),
+ P("csend", "#csend", "なし (紙飛行機の形)", "送信ボタン", "新しい見た目 (?look=new) の PC で、{ctext}の下の行の右端にある赤いボタン。押すと、{ctext}に書いた文を、{to}で選んだ会話へ送る (⌘+Enter と同じ)。", "紙飛行機ボタン、紙飛行機、赤いボタン、赤い送信マーク"),
 ]
 for i, p in enumerate(PARTS): p["n"] = i + 1
 BY = {p["key"]: p for p in PARTS}; REC = {k: p["rec"] for k, p in BY.items()}
