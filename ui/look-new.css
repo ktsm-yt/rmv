@@ -209,14 +209,14 @@ html[data-look="new"]:not(.mob) #ctext:disabled {
 }
 html[data-look="new"]:not(.mob) #ctext:disabled::placeholder { opacity: .35; }
 html[data-look="new"]:not(.mob) #cbar {
-  order: 2; flex: 1 1 100%; position: static; padding: 0 10px 10px;
+  order: 2; flex: 1 1 100%; position: static; padding: 0 2px 2px;
   border: 1px solid var(--line-raised); border-top: 0;
   border-radius: 0 0 var(--radius-input) var(--radius-input); background: var(--surface-raised);
 }
 html[data-look="new"]:not(.mob) #cform:focus-within #ctext,
 html[data-look="new"]:not(.mob) #cform:focus-within #cbar { border-color: var(--focus); }
 html[data-look="new"]:not(.mob) #cact .cpick {
-  appearance: none; min-height: 30px; padding: 0 18px 0 4px; border: 0;
+  appearance: none; min-height: 24px; padding: 0 18px 0 4px; border: 0;
   background: transparent var(--ic-pick) right 2px center / 12px no-repeat;
   color: var(--text-secondary); font-size: 13px;
 }
@@ -226,11 +226,11 @@ html[data-look="new"]:not(.mob) #csend {
   display: grid; grid-template-rows: 1fr; place-items: center; padding: 0; font-size: 0; line-height: 0; border: 0;
 }
 html[data-look="new"]:not(.mob) #cattach {
-  order: -1; width: 26px; height: 30px; margin: 0;
+  order: -1; width: 26px; height: 24px; margin: 0;
   background: none; color: var(--text-secondary); --mark: var(--ic-clip);
 }
 html[data-look="new"]:not(.mob) #csend {
-  order: 1; width: 40px; height: 36px;
+  order: 1; width: 28px; height: 24px;
   border-radius: var(--radius-card);
   background: linear-gradient(165deg, var(--send-start), var(--send-end) 94%);
   box-shadow: inset 0 1px #ffffff45, 0 1px 4px #0003; color: var(--text-inverse); --mark: var(--ic-send);
@@ -241,6 +241,7 @@ html[data-look="new"]:not(.mob) #csend::before {
   -webkit-mask: var(--mark) center / contain no-repeat;
   mask: var(--mark) center / contain no-repeat;
 }
+html[data-look="new"]:not(.mob) #csend::before { width: 15px; height: 15px; }
 html[data-look="new"]:not(.mob):not(.wide) #ctext {
   min-height: 60px; padding: 2px 10px 1px;
 }
@@ -248,7 +249,7 @@ html[data-look="new"]:not(.mob):not(.wide) #ctext {
 
 /* クイックボタンの設定 (ステップ 3b) */
 html[data-look="new"]:not(.mob) #key-open {
-  display: grid; place-items: center; flex: none; width: 30px; height: 32px; margin-left: auto;
+  display: grid; place-items: center; flex: none; width: 30px; height: 24px; margin-left: auto;
   border: 0; border-radius: var(--radius-button); background: transparent; color: var(--text-secondary); cursor: pointer;
 }
 html[data-look="new"]:not(.mob) #key-open:hover { background: var(--surface-hover); color: var(--text); }
