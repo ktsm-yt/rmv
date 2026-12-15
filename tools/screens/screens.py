@@ -134,7 +134,7 @@ print(json.dumps({"ok": True, "result": r}))
         LOOK_OLD = os.environ.get("SCREENS_LOOK") == "old"  # ?look=old を付けて今の見た目で書き出す (tools/screens/compare.sh。保存値が空の新しい context では付けなくても今の見た目)
         # 画面の全要素の矩形と角丸 (DOM の順)。見た目で中身が替わる部品を比べる時は、送信先リスト・稼働リストの行とパネル入力欄の子孫を区別する
         RECTS = """() => [...document.querySelectorAll('*')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, e.id, r.x, r.y, r.width, r.height, getComputedStyle(e).borderRadius, !!e.parentElement?.closest('#cchips .chip, #tstat .trow'), e.matches('#tstat .lives'), !!e.parentElement?.closest('#cform'),
-          !!e.closest('#tray, #margin, .pin, body.dsend #dock > :is(#dsend, #ptoggle, #chead)')] })"""
+          !!e.closest('#tray, #margin, .pin, body.dsend #dock > :is(#dsend, #ptoggle, #chead)'), !!e.parentElement?.closest('#proj')] })"""
         with sync_playwright() as pw:
             br = pw.chromium.launch(); res = []
             for rec, key, name, w, h, mob, steps in SCREENS:
