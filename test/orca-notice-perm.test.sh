@@ -128,7 +128,7 @@ else: ok({"terminals": f["terminals"]})
                 except Exception: return False
             def tap(k): # k 番の item の行を押す (スマホ 1 列は下の欄を開いてから。畳んだ知らせは開いてから)
                 openp()
-                if g.evaluate("document.querySelector('#tstat [data-more]')?.textContent.startsWith('▼') ?? false"): g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400)
+                if g.evaluate("document.querySelector('#tstat [data-more]')?.textContent.startsWith('▼') ?? false"): g.locator("[data-more]").click(timeout=2000); until("document.querySelector('#tstat [data-more]')?.textContent.startsWith('▲')", 5)
                 try: g.locator(f'[data-note="botitem-{UID(k)}"]').click(timeout=2000); g.wait_for_timeout(500); return True
                 except Exception: return False
             has = lambda t: f"document.querySelector('#reply').innerText.includes({json.dumps(t)})"
@@ -153,13 +153,13 @@ else: ok({"terminals": f["terminals"]})
             g.route("**/approve", lambda r: (ap.append(1), held.append(r))); g.goto(url)
             ROW = "(() => { const b = document.querySelector('[data-approve]'), r = b?.closest('.trow'); return b && [b.textContent, b.disabled, r.classList.contains('sent'), +getComputedStyle(r).opacity < 1]; })()"
             try:
-                g.wait_for_selector("[data-approve]", timeout=12000); g.locator("[data-approve]").click(); g.wait_for_timeout(300); s1 = g.evaluate(ROW)
+                g.wait_for_selector("[data-approve]", timeout=12000); g.locator("[data-approve]").click(); until(f"((r) => r?.[0] === '許可中…' && r[3])({ROW})", 5); s1 = g.evaluate(ROW)
                 g.locator("#tstat .trow.perm span").click(); g.wait_for_timeout(300) # 状態行を押すと #tstat を描き直す (応答はまだ返していない)
                 g.locator("[data-approve]").click(force=True); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400); s2, n = g.evaluate(ROW), len(ap)
                 held[0].fulfill(status=200, body="{}"); g.wait_for_timeout(400); s3 = g.evaluate(ROW)
                 check("許可を押すとすぐ行が薄くなり『許可中…』、応答を待つ間に描き直し・タップ・y をしても送るのは 1 回、200 の後は『許可済み』で押せない", s1 == ["許可中…", True, True, True] and s2 == s1 and n == 1 and s3 == ["許可済み", True, True, True] and len(ap) == 1, (s1, s2, n, s3, len(ap)))
                 g.unroute("**/approve"); ng = []; g.route("**/approve", lambda r: (ng.append(1), r.fulfill(status=409, body="端末で先に答えてあります"))); perm_file("perm4")
-                g.wait_for_selector("[data-approve][data-id='perm4']", timeout=8000); g.locator("[data-approve]").click(); g.wait_for_timeout(400); s4 = g.evaluate(ROW); msg = g.evaluate("cmsg.textContent")
+                g.wait_for_selector("[data-approve][data-id='perm4']", timeout=8000); g.locator("[data-approve]").click(); until(f"cmsg.textContent.includes('先に答えて') && (({ROW})?.[0]) === '許可y'", 5); s4 = g.evaluate(ROW); msg = g.evaluate("cmsg.textContent")
                 g.locator("[data-approve]").click(timeout=2000); g.wait_for_timeout(400)
                 check("許可を断られた時 (409) は理由が出て、行は元の濃さの『許可』に戻り、押し直せる", s4 == ["許可y", False, False, False] and msg == "端末で先に答えてあります" and len(ng) == 2, (s4, msg, len(ng)))
             except Exception as e: check("許可を押した後の出し方", False, repr(e))
