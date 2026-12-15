@@ -23,7 +23,7 @@ function renderChips() {
   chipEntries = seen;
   renderChat();
   // 既定は live なセッションだけ (終了したものは #pdead で出す)。選択中は live でなくても出す (消えると迷子)
-  const shown = ss.filter((e) => !isMainBot(e) && (e.live || !canOf(e).alive || showDead || e.session === SESS)); // Codex と Bot の返事は live にならないが終了扱いで隠さない
+  const shown = ss.filter((e) => !isMainBot(e) && archiveVisible(e) && (e.live || !canOf(e).alive || showDead || e.session === SESS)); // Bot や終了扱いになっていない Codex の返事は live でなくても出す
   const note = noteSession(SESS) && botNotes.find((e) => e.session === SESS);
   // Botチップは『最新』のすぐ隣に Bot ごとに 1 個。押すと一番新しい会話を開く (選んだ後に次の会話が来たら光が外れ、もう一度押すとそちらへ移る)
   const bots = mainBots(ss).map((e) => chipBtn(e.session, e.session === SESS, `🤖 ${esc(e.bot)} Bot${e.ts ? ` <time>${esc(hhmm(new Date(e.ts)))}</time>` : ""}`, `${e.bot} の一番新しい返事を開く`, true, null, " mbot")).join("");
@@ -71,7 +71,7 @@ function renderProjects() {
   // latest = 行に出す (モードの entry) / mainLatest = 未読の判定用 (本体の返事だけ、subagent の新着では赤くしない)
   const latest = new Map(), mainLatest = new Map(), alive = new Set();
   for (const e of all) {
-    if (e.mainbotSlot) continue; // 窓口役の仮の行は列を作らない (押しても『最新』から外していて空の画面になる)
+    if (e.mainbotSlot || !archiveVisible(e)) continue; // 窓口役の仮の行は列を作らない (押しても『最新』から外していて空の画面になる)
     const k = e.repo.toLowerCase();
     if (!e.agent && !mainLatest.has(k)) mainLatest.set(k, e);
     if (!inMode(e)) continue;
@@ -92,7 +92,7 @@ function renderProjects() {
     return `<button class="prow${k === sel ? " on" : ""}${dead ? " dead" : ""}" data-r="${esc(e.repo)}" title="${esc(e.repo)}"><span class="pn" style="--rc:${repoColor(e.repo)}">${dot ? '<i class="dot" title="未読"></i>' : ""}<b>${rcDot}${esc(e.repo || "?")}</b><time>${e.ts ? hhmm(new Date(e.ts)) : ""}</time></span><span class="ph">${esc(cut(agentTag(e) + headText(e.head), 30))}</span></button>`;
   });
   if (sel && !latest.has(sel)) rows.push(`<button class="prow on" data-r="${esc(REPO)}"><span class="pn"><b>${esc(REPO)}</b></span><span class="ph">返事なし</span></button>`); // URL が履歴に無い repo を指している
-  const deadSess = judged && inRepo(all).some((e) => !e.live && canOf(e).alive); // repo は活きていても、その中の終了したセッション (chip・送り先) を出すためのトグル
+  const deadSess = all.some((e) => e.archived && inMode(e)) || (judged && inRepo(all).some((e) => !e.live && canOf(e).alive)); // 別の repo のアーカイブした会話もサイドバーから開けるようにする
   const deadBtn = !hidden && !deadSess ? "" : showDead ? "終了したものを隠す" : `終了したものも表示${hidden ? ` (${hidden}${hiddenUnread ? "・未読あり" : ""})` : ""}`;
   const tabs = `<div class="ptabs"><button class="prow${sel || MODE ? "" : " on"}" data-r="" data-m=""><span class="pn"><b>メイン</b></span></button><button class="prow${MODE === "bots" ? " on" : ""}" data-r="" data-m="bots" title="窓口役でない Bot の返事を見る"><span class="pn"><b>Bot</b></span></button><button class="prow${MODE === "agents" ? " on" : ""}" data-r="" data-m="agents" title="subagent と作業役の端末の返事を見る"><span class="pn"><b>Agent</b></span></button></div>`;
   // 並び順トグルはいつも出し、#pdead の前に置く (#pdead は出たり消えたりするので、後ろに置くと字が動く)。押すたびに字が入れ替わる (#pdead と同じ形)
@@ -116,6 +116,7 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
   if (ev.target.closest("#pdead")) {
     showDead = !showDead;
     setPref("projDead", showDead ? "show" : "hide");
+    if (inRepo(all).some((e) => e.archived)) return reselect(shownName);
     renderChips(); // chip と送り先も同じスイッチ
     return renderProjects();
   }
@@ -266,7 +267,7 @@ async function poll() {
     renderChips();
     renderProjects();
     const next = scope();
-    if (!next.length && (REPO || SESS || MODE)) { list = []; idx = 0; shownName = null; renderBar(); await show("", null); return; } // 絞り込み中・Bot / ワーカーのモードは他 repo / 他セッション / 本体の latest.html を映さない
+    if (!next.length && (REPO || SESS || MODE || all.some((e) => e.archived))) { list = []; idx = 0; shownName = null; renderBar(); await show("", null); return; } // 絞り込みやアーカイブで空なら latest.html に戻さない
     if (!next.length) { // 履歴導入前の state: latest.html だけ映す
       const r = await fetch("/fragment", { cache: "no-store" });
       const mod = r.headers.get("last-modified");
