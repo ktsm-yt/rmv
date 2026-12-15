@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る (この試験を変えた PR では回る)
 # 見た目の切り替え (UI 刷新): 全画面の書き出し (tools/screens/screens.py の 20 画面) を今の見た目と新 (SCREENS_LOOK=new) で撮り、
-#  ⅰ 行の中身・PC のパネル入力欄の中・行メモとまとめ送信枠・畳んだ時に入れ替わる部品を除いた矩形を比較。PC はパネル入力欄の高さの増減に伴う縦の移動を許す。角丸は tokens の値への変更を許す
+#  ⅰ 広い PC は外枠の座標、それ以外は行の中身・PC のパネル入力欄の中・行メモとまとめ送信枠・畳んだ時に入れ替わる部品を除いた矩形を比較。PC はパネル入力欄の高さの増減に伴う縦の移動を許す。角丸は tokens の値への変更を許す
 #  ⅱ ui/look-new.css の全セレクタが 20 画面のどこかで 1 つ以上の要素に当たる (main でセレクタが変わると、新の上書きだけ黙って外れるため)
-#  ⅲ 両方の書き出しで、外れた操作とエラーが無く、画面の型 (html・body の class) が同じ
+#  ⅲ 両方の書き出しで、外れた操作とエラーが無く、画面の型 (html・body の class) が同じ (PC の＋にマウスを乗せた時の展開を除く)
 # 実行: bash test/look-screens.test.sh   (bun / uv / playwright の chromium が要る。2 分ほど)。別の木で: RMV_DIR=<木> bash test/look-screens.test.sh
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,7 +28,12 @@ def check(label, ok, got=""):
     fail += 0 if ok else 1
 # ⅲ 書き出しそのもの
 o, n = (json.load(open(f"{tmp}/{k}/screens.json")) for k in ("old", "new"))
-key = lambda r: (r["rec"], r["key"], r["class"])
+def key(r):
+    h, b = r["class"]
+    if r["rec"] == "pc" and r["key"] == "C":
+        b = b.replace(" proj-peek", "")
+    return r["rec"], r["key"], h, b
+check("ⅲ 新の PC は＋でサイドバーを開かない", all("proj-peek" not in r["class"][1] for r in n if r["rec"] == "pc"))
 check(f"ⅲ 両方とも 20 画面", len(o) == len(n) == 20, (len(o), len(n)))
 check("ⅲ 画面の型 (class) が今と新で同じ", [key(r) for r in o] == [key(r) for r in n], [(key(a), key(b)) for a, b in zip(o, n) if key(a) != key(b)][:3])
 check("ⅲ 外れた操作とエラーが無い", all(not r["missed"] and not r["errors"] for r in o + n), [(r["rec"], r["key"], r["missed"], r["errors"][:1]) for r in o + n if r["missed"] or r["errors"]][:3])
@@ -38,6 +43,16 @@ els = moved = lives = 0; rad = {}; badrad = []; inner = [0, 0]; composer = [0, 0
 mob = {f'{r["rec"]}/{r["key"]}-rects.json' for r in o if "mob" in r["class"][0].split()}
 for f in sorted(glob.glob(f"{tmp}/old/*/*-rects.json")):
     k = os.path.relpath(f, f"{tmp}/old"); x0 = json.load(open(f)); y0 = json.load(open(f"{tmp}/new/{k}"))
+    if k.startswith("pc/") or k == "full/A-rects.json":
+        # 5a: 広い PC は全列の幅と開始位置が変わる。ヘッダートップと各列が窓をすき間なく埋めるかを見る。
+        boxes = {r[1]: r[2:6] for r in y0 if r[1]}
+        w, h = next(r[4:6] for r in x0 if r[0] == "BODY")
+        columns = sorted(r[2:6] for r in y0 if r[0] == "MAIN" or r[1] in ("proj", "chat"))
+        check(f"ⅰ {k} ヘッダートップと 3 列", boxes["bar"] == [0, 0, w, 43] and len(columns) == 3
+              and all(y == 43 and height == h-43 and width > 0 for x,y,width,height in columns)
+              and [0] + [x+width for x,y,width,height in columns] == [x for x,y,width,height in columns] + [w], columns)
+        check(f"ⅰ {k} 会話チップと画像ギャラリーを隠す", boxes["chips"][2] == boxes["cmedia"][2] == 0)
+        continue
     # 送信先リスト・稼働リストの行の中身 (8 つ目の値が真: 状態アイコン・時刻・答えの頭・名前・ボタン・sup・em) は新で形が替わるので、両方から先に外す。行そのものと箱は残して比べる (UI 刷新 2)
     x, y = [r for r in x0 if not r[7]], [r for r in y0 if not r[7]]; inner[0] += len(x0) - len(x); inner[1] += len(y0) - len(y)
     # 11 番目はステップ 4 の変更範囲。スマホ 1 列で開いた時だけ高さの差が本文エリアにも及ぶ。
@@ -94,14 +109,23 @@ ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の C
 }
 css = re.sub(r"/\*.*?\*/", "", Path(root, "ui/look-new.css").read_text(), flags=re.S)
 sels = [s.strip() for blk in re.findall(r"([^{}]+)\{", css) for s in re.split(r",(?![^()]*\))", blk) if not blk.strip().startswith(("@media", "@container"))]
-query = {s: re.sub(r":(?:hover|focus-visible|focus-within|focus|active|disabled)\b", ":where(*)", re.sub(r"::?(before|after|placeholder|backdrop)\b", "", s)) for s in sels}
+query = {s: re.sub(r":(?:hover|focus-visible|focus-within|focus|active|disabled)\b", ":where(*)", re.sub(r"::?(before|after|placeholder|backdrop)\b", "", s.replace(":not(:disabled)", ":enabled"))) for s in sels}
 files = sorted(glob.glob(f"{tmp}/new/*/[A-F].html"))
 hit = {s: 0 for s in sels}
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page()
     for f in files:
         pg.goto(Path(f).as_uri())
-        for s in sels: hit[s] += pg.evaluate("s => document.querySelectorAll(s).length", query[s])
+        # 固めた HTML でも、未読と空の画像ギャラリーの状態でセレクタの当たりを調べる。
+        for variant in range(2 if f.endswith("/pc/B.html") else 1):
+            if variant:
+                pg.evaluate("""() => {
+                  document.querySelector('[data-view=main]').classList.add('unread');
+                  document.querySelector('#proj').toggleAttribute('data-images', true);
+                  document.querySelector('#cmedia').replaceChildren();
+                }""")
+            counts = pg.evaluate("ss => ss.map(s => document.querySelectorAll(s).length)", list(query.values()))
+            for s, count in zip(query, counts): hit[s] += count
     b.close()
 base = re.sub(r"/\*.*?\*/", "", "".join(Path(root, "ui", x).read_text() for x in ("base.css", "reply.css", "mobile.css")), flags=re.S)
 bare = lambda s: re.sub(r'^html(\.[a-z-]+)*\[data-look="new"\](:not\(\.mob\))?\s*', "", s)

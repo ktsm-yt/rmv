@@ -4,7 +4,7 @@
 const chat = document.getElementById("chat"), ctext = document.getElementById("ctext"), csend = document.getElementById("csend");
 const newPcComposer = !isMobileUA && document.documentElement.dataset.look === "new";
 if (newPcComposer) csend.title = "送信";
-let chipLabels = new Map(), chatBusy = false;
+let chipLabels = new Map(), chatNames = new Map(), chatBusy = false;
 const chatDrafts = new Map(); // Codex の会話ごと。null は従来どおり共通の Claude 下書き。
 let draftSession = null, chatStatusSession = null;
 const codexPaneReady = (pane) => !!pane.sid || pane.status === "idle" || pane.status === "done";
@@ -91,10 +91,11 @@ async function loadMedia(to) {
     ]);
   } catch {}
   if (!alive() || !svgs) return; // 取っている間に送り先が変わった
-  // 図と画像・PDF を、セッションで出た順 (新しい順) に混ぜる。時刻が同じ・無い (0) 時は図が先 (sort は安定)
+  // 図と画像・動画・PDF を、セッションで出た順 (新しい順) に混ぜる。時刻が同じ・無い (0) 時は図が先 (sort は安定)
   const cards = [...svgs.map(({ svg, t }) => ({ t, html: `<button class="mt mm" title="mermaid 図">${svg}</button>` })), ...list.map(({ p, t }) => {
     const u = "/file?p=" + encodeURIComponent(p), n = esc(p.split("/").pop());
-    return { t, html: /\.pdf$/i.test(p) ? `<a class="mt pdf" href="${u}" target="_blank" title="${esc(p)}"><b>PDF</b><span>${n}</span></a>`
+    const kind = /\.pdf$/i.test(p) ? "pdf" : MEDIA.find(([tag, re]) => tag === "video" && re.test(p))?.[0];
+    return { t, html: kind ? `<a class="mt ${kind}" href="${u}${kind === "video" ? "&player=1" : ""}" target="_blank" title="${esc(p)}"><b>${kind === "pdf" ? "PDF" : "▶"}</b><span>${n}</span></a>`
       : `<button class="mt" title="${esc(p)}"><img src="${u}&thumb=1" data-full="${u}" alt="${n}" loading="lazy"></button>` }; // 画像ギャラリーは縮小版、全画面は原寸 (item 299)
   })];
   const html = cards.sort((a, b) => b.t - a.t).map((c) => c.html).join("");
@@ -103,7 +104,7 @@ async function loadMedia(to) {
 cmedia.addEventListener("click", (ev) => {
   const t = ev.target.closest("button.mt")?.querySelector(":scope > img, :scope > svg");
   if (!t) return;
-  zoomSet = [...cmedia.querySelectorAll("button.mt > :is(img, svg)")]; // PDF は送りに入れない
+  zoomSet = [...cmedia.querySelectorAll("button.mt > :is(img, svg)")]; // 動画と PDF は送りに入れない
   zoomGallery(zoomSet.indexOf(t));
 });
 const chatTo = () => {
@@ -131,8 +132,16 @@ function renderChat() {
     renderSug();
   }
   if (!to?.notice) { loadMedia(pane || only ? null : to); loadNow(only ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
-  const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (chipLabels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
-  document.getElementById("cto").textContent = (isMobileUA ? "" : "→ ") + (lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)"); // スマホは名前に幅を回す (左の ▲▼ と点が送り先の印)
+  const cto = document.getElementById("cto"), time = document.getElementById("ctime");
+  const labels = time ? chatNames : chipLabels;
+  const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (labels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
+  const name = lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)";
+  if (time) {
+    time.textContent = to?.ts ? hhmm(new Date(to.ts)) : "";
+    time.hidden = !time.textContent;
+    cto.title = name;
+  }
+  cto.textContent = (isMobileUA || time ? "" : "→ ") + name;
   const why = pane ? (codexPaneReady(pane) ? "" : "Codexが入力できる状態になるまで待ってください")
     : only ? "返事が保存されていないので送れません"
     : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "📌 の会話の返事が一覧に無い (送れない)" : "表示中の返事が無い (送れない)")
@@ -352,9 +361,11 @@ function renderTstat(list) {
   const conv = (e) => !e.perm && !e.name.startsWith("botitem-") && !e.name.startsWith("botperm-"), ci = list.findIndex(conv), cn = list.filter(conv).length;
   // PC では、会話の行も Bot通知欄と同じく『▼ 会話 N 件』の 1 行に畳み、押すと開く (2026-12-10 user「ここもBotみたいに折りたたみトグルにかえて」。狭い幅も 2026-12-13 user「狭かろうがデフォで畳んでおいていい」)。同じ会話は上の送信先リストに状態アイコンと時刻つきで並んでいる。
   // 畳んだ行の右に返事待ち (黄の点の会話) の数を出す。開閉は localStorage "rmx.chat.lives" に覚える (既定は畳む)。行は畳んでいる間も DOM に置き、CSS で隠す (base.css)
+  const wait = list.filter((e) => conv(e) && ["ng", "wait"].includes(stOf(e).st)).length;
+  const count = document.getElementById("cwait");
+  if (count) count.textContent = wait ? `返事待ち ${wait}` : "";
   if (cn) {
     // 新しい見た目 (?look=new) は ▼ / ▲ の字を出さず、波形と山形を look-new.css の ::before / ::after で描く (UI 刷新 2)
-    const wait = list.filter((e) => conv(e) && ["ng", "wait"].includes(stOf(e).st)).length;
     const more = `<div class="trow lmore" data-lives="1" title="会話の行を開く / 畳む"><span>${document.documentElement.dataset.look === "new" ? (livesOpen ? "畳む" : `会話 ${cn} 件`) : livesOpen ? "▲ 畳む" : `▼ 会話 ${cn} 件`}</span>${!livesOpen && wait ? `<em><i class="ng"></i>返事待ち ${wait}</em>` : ""}</div>`;
     rows.splice(ci, cn, `<div class="lives${livesOpen ? "" : " fold"}">${more}${rows.slice(ci, ci + cn).join("")}</div>`);
   }

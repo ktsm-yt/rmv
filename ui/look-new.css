@@ -30,7 +30,7 @@ html[data-look="new"] {
   --st-wait-glow: rgb(239 190 87 / .25); --st-perm-glow: rgb(238 117 101 / .25); /* --status-waiting・--status-permission の 25% */
 }
 
-/* 角丸: 今 6px の部品と、4px のボタン 2 つ (Bot許可ボタン・回答ボタン) を役で tokens に当てる (8px・10px・12px は tokens と同じ値。50%・999px・0 は形なので替えない。ほかの 4px の小さい札・字の地は当たる tokens なしで今のまま)。
+/* 角丸: 今 6px の部品と、4px の回答ボタン を役で tokens に当てる (8px・10px・12px は tokens と同じ値。50%・999px・0 は形なので替えない。ほかの 4px の小さい札・字の地は当たる tokens なしで今のまま)。
    :is() でまとめない (中で一番強いセレクタの詳細度になり、mobile.css の形の指定に勝つ)。スマホ (html.mob) で mobile.css が形を決めている部品は :not(.mob) で外す */
 html[data-look="new"] #ptoggle,
 html[data-look="new"] #newbtn,
@@ -45,7 +45,6 @@ html[data-look="new"] #stabs button,
 html[data-look="new"] #spanel .sho button,
 html[data-look="new"] #spanel .si button,
 html[data-look="new"] .cards .addc,
-html[data-look="new"] #tstat .trow.orca button,
 html[data-look="new"] #tstat .trow.ask button { border-radius: var(--radius-button); }
 html[data-look="new"]:not(.mob) #ctoggle,
 html[data-look="new"]:not(.mob) #tray button,
@@ -70,13 +69,13 @@ html[data-look="new"] #margin input,
 html[data-look="new"] #margin textarea,
 html[data-look="new"] #spanel textarea { border-radius: var(--radius-input); }
 
-/* ステップ 2: 状態アイコン (送信先リスト・稼働リストの行の左端) を色の点から形に替える。形は見本の icons.js の clock・circle-dot・circle-check (線 1.7・丸端) を ::before の mask に載せ、色は i の color (currentColor)。
+/* ステップ 2: 状態アイコン (送信先リスト・稼働リストの行の左端) を色の点から形に替える。形は見本の icons.js の clock・circle-dot・circle-check を ::before の mask に載せ、色は i の color (currentColor)。circle-dot は輪だけ線を太くし、輪の外径と点の大きさは保つ。
    i に直に mask を掛けると光の輪 (base.css の box-shadow) まで切れるので掛けない。動き (tspin・tblink) は base.css が i に付けた animation をそのまま使う (::before ごと回る・明滅する)。
    ここに animation を 1 行でも書くと、base.css の『タブが隠れている間は止める』『動きを減らす設定で止める』に勝って止まらなくなるので書かない (test/look.test.sh が見る)。
    当てるのは行の直下の i だけ (> i)。数の点 (em > i)・スマホ下部バーの点 (#ddot)・上の会話チップの点・🤖 (i.mbot) には当たらない */
 html[data-look="new"] {
   --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E");
-  --ic-dot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='1'/%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3C/svg%3E");
+  --ic-dot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='1.85' fill='black'/%3E%3Ccircle cx='12' cy='12' r='9.1' stroke='black' stroke-width='3.5'/%3E%3C/svg%3E");
   --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m16 9-5.5 5.5L8 12'/%3E%3C/svg%3E");
   --ic-activity: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2'/%3E%3C/svg%3E");
   --ic-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -140,10 +139,14 @@ html[data-look="new"]:not(.mob) #cchips .chip > b { flex: none; } /* Bot の行�
 /* 選んだ行は青い地 (紫の Bot の行は今の紫と外の輪のまま)。左の色の帯は残す */
 html[data-look="new"]:not(.mob) #cchips .chip.on:not(.mbot):not(:has(.live-codex-label)) { background: var(--surface-selected); color: var(--text-selected); border-top-color: var(--line-selected); border-right-color: var(--line-selected); border-bottom-color: var(--line-selected); }
 
-/* 許可待ちの行: 『許可』ボタンと Bot許可ボタンだけ赤い塗りに白い字。y の字は出さない (y キーで通るのは今のまま)。行の地と枠は無し (PC は今も無い。スマホ・Fold は赤い枠を透明にする。太さは残すので並びは動かない) */
+/* 許可ボタンと Bot許可ボタンは同じグレーと角丸にする。PC では y の字を隠し、許可ボタンの高さに揃える */
 html[data-look="new"] #tstat .trow.perm button[data-approve],
-html[data-look="new"] #tstat .trow.orca button { background: var(--red); border-color: var(--red); color: var(--text-inverse); }
-html[data-look="new"]:not(.mob) #tstat button[data-approve] sup { display: inline-block; width: 0; visibility: hidden; } /* 字は見せず幅も取らないが、行の高さは今と同じに残す (display: none にすると、y の字が上げていた行が 3.5px 縮み、下の部品が全部動く)。スマホは mobile.css が今も隠している */
+html[data-look="new"] #tstat .trow.orca button {
+  background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-button); color: var(--text);
+}
+html[data-look="new"]:not(.mob) #tstat .trow.perm button[data-approve],
+html[data-look="new"]:not(.mob) #tstat .trow.orca button { min-height: 25.5px; }
+html[data-look="new"] #tstat button[data-approve] sup { display: none; }
 html.mob[data-look="new"] #tstat .trow.perm:not(.ask) { border-color: transparent; } /* Rex の回答待ちの行は見本に無いので赤い枠のまま */
 
 /* 稼働リストの畳んだ行: 『会話 N 件』の前に波形、後ろに山形 (畳んでいる時は下向き、開いている時は上向き)。『返事待ち N』は細い字に小さい黄の点 */
@@ -430,3 +433,105 @@ html[data-look="new"].mob:not(.split) body.dsend.proj-closed #dock > #dsend { or
 html[data-look="new"].mob:not(.split) body.dsend :is(#cbar, #dock) > #chead {
   flex-basis: calc(100% - 200px - 4 * var(--g));
 }
+
+/* 広い PC の外枠。左右・開閉は今までと同じ画面の型で決める。 */
+html.wide[data-look="new"] body {
+  --projects: 228px; --chat-width: 320px;
+  grid-template-rows: 43px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--chat-width) var(--projects) !important;
+}
+html.wide[data-look="new"].proj-left body {
+  grid-template-columns: var(--projects) minmax(0, 1fr) var(--chat-width) !important;
+}
+html.wide[data-look="new"] body.proj-closed { --projects: 46px; }
+html.wide[data-look="new"] body.chat-closed { --chat-width: 34px; }
+html.wide[data-look="new"] :is(main, #chat, #proj) { grid-row: 2; }
+html.wide[data-look="new"] #bar {
+  grid-area: 1 / 1 / 2 / -1; min-width: 0; max-width: none; margin: 0; padding: 0 7px 0 12px;
+  gap: 5px; border-bottom: 1px solid var(--line); background: var(--header);
+}
+html.wide[data-look="new"] #bar::before {
+  content: "rmv"; color: var(--text); font: 750 17px/23px system-ui; letter-spacing: -.9px;
+  padding-right: 12px; margin-right: 7px; border-right: 1px solid var(--line-raised);
+}
+html.wide[data-look="new"] #bar #filter {
+  position: relative; max-width: 22%; overflow: hidden; text-overflow: ellipsis; padding-right: 22px;
+  background: var(--surface-raised);
+}
+html.wide[data-look="new"] #filter::after { content: "×"; position: absolute; right: 6px; }
+html.wide[data-look="new"] #bar :is(button, select) {
+  flex: none; border: 0; color: var(--text-secondary); background: transparent; height: 31px; padding: 0 5px;
+}
+html.wide[data-look="new"] #bar :is(#prev, #next, #newbtn),
+html.wide[data-look="new"] #phead button:not(#ptoggle) {
+  display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0;
+  margin: 0; font-size: 0; border: none; border-radius: var(--radius-button); background: transparent;
+  color: var(--muted); cursor: pointer;
+}
+html.wide[data-look="new"] #bar :is(#prev, #next, #newbtn) span,
+html.wide[data-look="new"] #chips,
+html.wide[data-look="new"] #ptoggle,
+html.wide[data-look="new"] #plist .ptabs { display: none; }
+html.wide[data-look="new"] #bar #newbtn { position: relative; margin-left: 12px; }
+html.wide[data-look="new"] #newbtn::before {
+  content: ""; position: absolute; left: -9px; height: 20px; border-left: 1px solid var(--line-raised);
+}
+html.wide[data-look="new"] #newpop { top: 43px; left: auto; right: 4px; }
+html.wide[data-look="new"] #topic { margin-top: 0; }
+/* 余白に重ねるサイドチャットの高さからもヘッダートップを除く (reply.css の上下 48px は維持)。 */
+html.wide[data-look="new"]:not(.sswap) #sbox { height: calc(100dvh / var(--z, 1) - 48px - 43px); }
+
+/* サイドバー。＋ の一覧を開いても、畳んだ列を広げない。 */
+html.wide[data-look="new"] body #proj {
+  display: flex; flex-direction: column; min-height: 0; padding: 0; background: var(--panel);
+}
+html.wide[data-look="new"] body.proj-closed #proj {
+  position: static; width: auto; padding: 0; box-shadow: none; overflow-y: auto; z-index: auto;
+}
+html.wide[data-look="new"] #phead {
+  flex: none; align-items: center; justify-content: space-between; flex-direction: row; padding: 8px 7px;
+}
+html.wide[data-look="new"] body.proj-closed #phead {
+  flex: 1 0 auto; flex-direction: column; gap: 7px; justify-content: flex-start;
+}
+html.wide[data-look="new"] body.proj-closed #phead #pside { margin-top: auto; }
+html.wide[data-look="new"] #phead button[aria-pressed="true"] {
+  background: var(--surface-selected); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line-selected);
+}
+html.wide[data-look="new"] #phead button:disabled { opacity: .35; cursor: default; }
+html.wide[data-look="new"] #phead button:not(#ptoggle):hover:not(:disabled),
+html.wide[data-look="new"] #bar :is(#prev, #next, #newbtn, #speak, #rate):hover:not(:disabled) {
+  background: var(--surface-raised); color: var(--text);
+}
+html.wide[data-look="new"] #phead button.unread { color: var(--danger); }
+html.wide[data-look="new"] #plist { overflow-y: auto; }
+html.wide[data-look="new"] #cmedia { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 8px 8px; }
+html.wide[data-look="new"] #cmedia:empty::before {
+  content: "画像はありません"; grid-column: 1 / -1; color: var(--muted); text-align: center;
+}
+html.wide[data-look="new"] #proj #cmedia { display: grid; }
+html.wide[data-look="new"] #proj:not([data-images]) #cmedia,
+html.wide[data-look="new"] #proj[data-images] #plist,
+html.wide[data-look="new"] body.proj-closed #proj :is(#plist, #cmedia) { display: none; }
+
+/* 右パネル。行が少ない時もパネル入力欄は下端。 */
+html.wide[data-look="new"] #chat { background: var(--panel); overflow-y: auto; }
+html.wide[data-look="new"] #chead { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+html.wide[data-look="new"] #cto::before {
+  content: ""; display: inline-block; width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px;
+  background: var(--muted); mask: var(--ic-send) center / contain no-repeat;
+}
+html.wide[data-look="new"] #ctime { flex: none; white-space: nowrap; }
+html.wide[data-look="new"] #cwait { flex: none; font-size: 12px; color: var(--yellow); }
+html.wide[data-look="new"] #tstat .lmore em { display: none; }
+/* 送信先リストに 42px を確保し、余りを渡す。許可待ちの行は縮めず、会話の行と Bot通知欄はそれぞれ中で送る。 */
+html.wide[data-look="new"] #tstat {
+  flex: 0 1 auto; min-height: 0; overflow-y: auto;
+  padding-block: 1px; margin-block: -1px; /* .lives の上下にはみ出す返事待ちの輪を切らない。 */
+}
+html.wide[data-look="new"] #tstat > :is(.lives, .notes) { min-height: 18px; }
+html.wide[data-look="new"] #cchips { flex: 1 0 42px; min-height: 42px; max-height: none; align-content: start; }
+html.wide[data-look="new"] #cform { order: 3; flex: none; }
+html.wide[data-look="new"] #sug,
+html.wide[data-look="new"] #cimgs,
+html.wide[data-look="new"] #cmsg { order: 2; flex: none; }

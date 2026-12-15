@@ -23,7 +23,7 @@ with server() as (B, S, put), sync_playwright() as pw:
             except Exception: pass  # 画面を閉じた後に残った取得
         pg.route("**/history", hist)
         pg.route("**/file?**", lambda q: q.fulfill(body=picture(urllib.parse.unquote(q.request.url.split("p=")[1].split("&")[0])), content_type="image/png") if re.search("/(work|tmp)/", urllib.parse.unquote(q.request.url)) else q.continue_())
-        pg.route("**/media?**", lambda q: q.fulfill(json=[{"p": f"/work/sample-app/{n}.png", "t": 0} for n in ("shot-1", "shot-2", "a", "memo")]))
+        pg.route("**/media?**", lambda q: q.fulfill(json=[{"p": f"/work/sample-app/{n}", "t": 0} for n in ("shot-1.png", "demo.mp4", "a.png", "memo.png")]))
         pg.goto(B + url); pg.wait_for_selector("#reply .blk, #reply p", state="attached"); pg.wait_for_timeout(1800); return pg
     def shoot(name, title, pg, want, R=13, gut=(0, 0, 0, 0), clip=None, selectors=None):
         m = pg.evaluate(MEASURE, [[k, (selectors or {}).get(k, BY[k]["sel"])] for k in want]); png = pg.screenshot(); texts.append(pg.evaluate("document.body.innerText"))
@@ -61,6 +61,29 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("pc-1"):
         pg = page(1700, 960); pg.locator("#ptoggle").click(); pg.wait_for_timeout(500); pg.mouse.move(700, 900)
         shoot("pc-1", TITLE["pc-1"], pg, "band chip mbot main pri choice col to dot bulb ctext quick tstat media proj menu ptabs top toggle pick porder".split()); pg.context.close()
+    if go("pc-13"):
+        pg = page(1700, 960, extra=True, url="/?look=new&repo=sample-app")
+        pg.locator('#phead [data-view="main"]').click()
+        pg.wait_for_selector("#porder")
+        pg.wait_for_selector("#tstat .note")
+        pg.mouse.move(850, 600)
+        shoot("pc-13", TITLE["pc-13"], pg, "top proj ptabs porder col toggle to tstat fold quick ctext".split(),
+              gut=(30, 150, 36, 30), selectors={"ptabs": '#phead [data-view] >> union',
+                                                "quick": "#cact .q >> union",
+                                                "ctext": "#ctext, #cbar >> union"})
+        pg.context.close()
+    if go("pc-14"):
+        pg = page(1280, 800, url="/?look=new")
+        pg.locator('#phead [data-view="images"]').click()
+        pg.wait_for_selector("#cmedia img")
+        for img in pg.locator("#cmedia img").all():
+            img.evaluate("(e) => e.decode()")
+        pg.mouse.move(600, 550)
+        r = pg.locator("#proj").bounding_box()
+        shoot("pc-14", TITLE["pc-14"], pg, ["media"], gut=(50, 45, 20, 20),
+              clip=(int(r["x"]) - 14, int(r["y"]), int(r["width"]) + 14, 290),
+              selectors={"media": "#cmedia .mt >> union"})
+        pg.context.close()
     if go("pc-10"):
         pg = page(1280, 800, url="/?look=new")
         r = pg.locator("#cform").bounding_box()

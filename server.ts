@@ -192,7 +192,7 @@ async function thumbOf(real: string): Promise<string | null> {
   thumbLine = thumbLine.then(() => makeThumb(real, key, out)).catch(() => null).finally(() => thumbMaking.delete(key));
   return null;
 }
-async function file(p: string | null, thumb = false): Promise<Response> {
+async function file(p: string | null, thumb = false, player = false): Promise<Response> {
   if (!p) return new Response("missing p", { status: 400 });
   const path = normalize(p);
   if (p.split("/").includes("..") || !FILE_ROOTS.some((r) => path.startsWith(r))) return new Response("forbidden path", { status: 403 });
@@ -203,6 +203,15 @@ async function file(p: string | null, thumb = false): Promise<Response> {
   if (!real || !REAL_ROOTS.some((r) => real.startsWith(r))) return new Response("not found", { status: 404 });
   const f = Bun.file(real); // 確かめた本当のパスを開く。型と CSP は今までどおり頼まれたパスの名前で決める
   if (!(await f.exists())) return new Response("not found", { status: 404 });
+  if (player && /^(mp4|mov|webm)$/.test(ext)) {
+    const src = "/file?p=" + encodeURIComponent(p);
+    return new Response(`<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>動画</title><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#111}video{max-width:100%;max-height:100dvh}</style>
+<video controls autoplay playsinline src="${src}"></video></html>`, { headers: {
+      "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
+      "content-security-policy": "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'",
+    } });
+  }
   const t = thumb && THUMB_EXT.has(ext) ? await thumbOf(real) : null;
   if (t) return new Response(Bun.file(t), { headers: { "content-type": "image/png", "cache-control": "no-store" } });
   const headers: Record<string, string> = { "content-type": FILE_TYPE[ext] ?? Bun.file(path).type, "cache-control": "no-store" };
@@ -287,13 +296,13 @@ async function newSession(req: Request): Promise<Response> {
 }
 
 // 赤ペン: 返事を出した Orca 端末へ text を打ち込む。
-// GET /media?name=<history の .md>: その返事のセッションで使った画像・PDF を [{p, t}] で (新しく出た順、実在するものだけ最大 60 件)。
+// GET /media?name=<history の .md>: その返事のセッションで使った画像・動画・PDF を [{p, t}] で (新しく出た順、実在するものだけ最大 60 件)。
 // t = そのパスが最後に出た時刻 (epoch ms)。transcript は該当行の "timestamp"、貼った画像は basename の Date.now() 接頭辞。取れなければ 0。
 // 画面側が t で mermaid 図と混ぜて並べる
 // 出所 = transcript に出てくる絶対パス (端末に貼った画像の source・Read したファイル・返事で示したパス)
 //   + パネル入力欄から貼った画像 (クリップボード経由なので transcript にパスが残らない。send が state/paste/<session_id>.txt に書く)
 // ponytail: 毎回 transcript を全文なめる。上限 = 数 MB の transcript で数十 ms。重くなったら mtime で memo する。空白を含むパスは途中で切れて拾えない
-const MEDIA = /\/(?:Users|private|tmp|var|home|mnt)\/[^\s"'`<>()[\]\\]+?\.(?:png|jpe?g|gif|webp|pdf)\b/gi;
+const MEDIA = /\/(?:Users|private|tmp|var|home|mnt)\/[^\s"'`<>()[\]\\]+?\.(?:png|jpe?g|gif|webp|mp4|mov|webm|pdf)\b/gi;
 async function media(name: string | null): Promise<Response> {
   if (!name || !NAME.test(name)) return new Response("bad name", { status: 400 });
   const meta = await metaOf(name); // 仮 entry (asking-…) は state/prompt の記録 (cwd 付き)。起動直後の表示に cwd 側の settings を使う
@@ -1552,7 +1561,7 @@ Bun.serve({
       const f = Bun.file(keysFile);
       return (await f.exists()) ? new Response(f, { headers: { "content-type": "application/json" } }) : Response.json({});
     }
-    if (pathname === "/file") return file(searchParams.get("p"), searchParams.get("thumb") === "1");
+    if (pathname === "/file") return file(searchParams.get("p"), searchParams.get("thumb") === "1", searchParams.get("player") === "1");
     const m = pathname.match(/^\/history\/(.+)$/);
     if (m && NAME.test(m[1])) {
       // 記録の無い行 (Codex の pane・知らせ・窓口役の Bot の仮の行) の本文は、その相手の部品が作る。本文の中のパスは今どおり控える (落とすと本文の絵・リンクが /file で 404)

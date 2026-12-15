@@ -653,7 +653,7 @@ touch "$TMP/noimg"
 check "send+images: 端末に画像が入らない → 502 (本文は送らない)" "$(post "$GOOD" "$(simg 'これ見て' "[\"$PP\"]")")" 502
 rm -f "$TMP/noimg"
 
-# --- /media: その返事のセッションで使った画像・PDF ---
+# --- /media: その返事のセッションで使った画像・動画・PDF ---
 SID="$(field "$STATE/history/${WITH%.md}.json" session_id)"
 mkdir -p "$TMP/projects/-x-repo" "$TMP/m"
 printf 'png' > "$TMP/m/a.png"; printf 'pdf' > "$TMP/m/b.pdf"; printf 'jpg' > "$TMP/m/c.jpg"
@@ -663,6 +663,11 @@ printf '%s\n' "{$(ts 1)\"text\":\"[Image: source: $TMP/m/a.png]\"}" "{$(ts 2)\"f
 mget() { curl -s "$BASE/media?name=$1" | python3 -c 'import json,sys; print(",".join(o["p"].rsplit("/",1)[-1] for o in json.load(sys.stdin)))'; }
 check "media: 新しく出た順・重複なし・実在のみ・許可外なし (チャット欄から貼った画像も含む)" "$(mget "$WITH")" "$(basename "$PP"),a.png,c.jpg,b.pdf"
 check "media: 各要素の t は数値で、新しい順に厳密減少 (貼った画像は basename の時刻、transcript は行の timestamp)" "$(curl -s "$BASE/media?name=$WITH" | python3 -c 'import json,sys; t=[o["t"] for o in json.load(sys.stdin)]; print(all(isinstance(x,(int,float)) for x in t) and t[0]>t[1]>t[2]>t[3]>0)')" True
+for ext in mp4 mov webm; do printf '%s' "$ext" > "$TMP/m/clip.$ext"; done
+printf '%s\n' "{$(ts 7)\"t\":\"$TMP/m/clip.mp4\"}" "{$(ts 8)\"t\":\"$TMP/m/clip.mov\"}" "{$(ts 9)\"t\":\"$TMP/m/clip.webm\"}" "{$(ts 10)\"t\":\"$TMP/m/removed.webm\"}" >> "$TMP/projects/-x-repo/$SID.jsonl"
+check "media: 実在する動画を新しい順に返す" "$(mget "$WITH")" "$(basename "$PP"),clip.webm,clip.mov,clip.mp4,a.png,c.jpg,b.pdf"
+check "media: 一覧に出た動画は /file から動画の形式で取得できる" "$(curl -sG -w ' %{http_code} %{content_type}' --data-urlencode "p=$TMP/m/clip.webm" "$BASE/file")" "webm 200 video/webm"
+check "media: 消えた動画の再生ページは 404" "$(curl -sG -o /dev/null -w '%{http_code}' --data-urlencode "p=$TMP/m/removed.webm" "$BASE/file?player=1")" 404
 check "media: 不正な name → 400" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/media?name=../x.md")" 400
 printf 'x' > "$STATE/history/20000101T000000000-nosuch00.md"; printf '{"session_id":"nosuch00"}' > "$STATE/history/20000101T000000000-nosuch00.json"
 check "media: transcript の無い session → 空" "$(mget 20000101T000000000-nosuch00.md)" ""

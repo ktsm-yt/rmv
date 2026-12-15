@@ -14,8 +14,12 @@ function renderChips() {
   const base = (e) => e.codexPane ? `Codex · ${e.label}` : e.paneOnly ? `${e.peer} · ${e.label}` : own(e) + (perRepo.get(own(e)) > 1 && e.ts ? ` ${hhmm(new Date(e.ts))}` : "");
   const dup = new Map();
   for (const e of ss) dup.set(base(e), (dup.get(base(e)) ?? 0) + 1);
-  const label = (e) => base(e) + (dup.get(base(e)) > 1 ? ` ·${e.session.slice(-4)}` : ""); // 同じ分に返事した同 repo 同士は鍵の末尾で見分ける
+  const label = (e, text = base(e)) => text + (dup.get(base(e)) > 1 ? ` ·${e.session.slice(-4)}` : ""); // 同じ分に返事した同 repo 同士は鍵の末尾で見分ける
   chipLabels = new Map(ss.map((e) => [e.session, label(e)]));
+  // 送り先の見出しでは、同名の会話を区別する末尾の印を残し、時刻だけ別に出す。
+  if (newPcComposer) {
+    chatNames = new Map(ss.map(e => [e.session, label(e, own(e))]));
+  }
   chipEntries = seen;
   renderChat();
   // 既定は live なセッションだけ (終了したものは #pdead で出す)。選択中は live でなくても出す (消えると迷子)
@@ -96,9 +100,10 @@ function renderProjects() {
   const html = tabs + rows.join("") + orderBtn + (deadBtn ? `<button id="pdead" title="Claude が走っている端末が無い repo / セッション">${deadBtn}</button>` : "");
   document.getElementById("plist").title = judged ? "" : "端末の生死を判定できないので全部表示中";
   document.getElementById("ptoggle").classList.toggle("unread", unread); // 畳んでいても未読が分かるように
-  if (html === projHtml) return; // 毎 poll 描き直すと hover とスクロール位置が飛ぶ
+  if (html === projHtml) return syncProjectTabs?.(); // 毎 poll 描き直すと hover とスクロール位置が飛ぶ
   projHtml = html;
   document.getElementById("plist").innerHTML = html;
+  syncProjectTabs?.();
 }
 document.getElementById("plist").addEventListener("click", async (ev) => {
   if (ev.target.closest("#porder")) {
@@ -282,6 +287,108 @@ async function poll() {
     await showIdx(0);
   } catch (e) { console.error(e); }
 }
+
+// 新しい見た目の広い PC。入力欄は動かさず、ヘッダートップ・＋・画像ギャラリーだけを同じ要素のまま往復させる。
+function setupWideFrame() {
+  const get = id => document.getElementById(id);
+  const bar = get("bar"), proj = get("proj"), plus = get("newbtn");
+  const icon = d => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+  const tabs = [
+    ["main", "会話", "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z", ""],
+    ["bot", "Bot", "M12 7V3H9M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM2 13h2m16 0h2M9 12v3m6-3v3", "bots"],
+    ["agent", "Agent", "M10 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM3 21v-2a5 5 0 0 1 5-5h4M18 11l1.4 3.6L23 16l-3.6 1.4L18 21l-1.4-3.6L13 16l3.6-1.4Z", "agents"],
+    ["history", "履歴", "M3 4v6h6M3.5 10a9 9 0 1 1 1 7M12 7v5l3 2"],
+    ["images", "画像", "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 18l6-6 4 4 4-5 4 5M15 7h.1"],
+  ];
+  const buttons = tabs.map(([view, name, path, mode]) => {
+    const b = document.createElement("button");
+    b.dataset.view = view;
+    b.title = name;
+    b.setAttribute("aria-label", name);
+    b.innerHTML = icon(path);
+    b.onclick = () => {
+      if (view === "history") return get("pdead")?.click();
+      const closed = document.body.classList.contains("proj-closed");
+      const same = b.getAttribute("aria-pressed") === "true";
+      if (closed || same) rmvScreen({ type: "ptoggle" });
+      // 画像から戻る時も、同じモードなら絞りと読んでいる返事を保つ。
+      if (mode !== undefined && mode !== MODE) get("plist").querySelector(`[data-m="${mode}"]`)?.click();
+      syncTabs(view === "images");
+    };
+    return b;
+  });
+  function syncTabs(images = proj.hasAttribute("data-images")) {
+    proj.toggleAttribute("data-images", images);
+    const open = !document.body.classList.contains("proj-closed");
+    buttons.forEach((b, i) => {
+      const [view, , , mode] = tabs[i];
+      const history = view === "history";
+      b.disabled = history && !get("pdead");
+      b.setAttribute("aria-pressed", history ? showDead : open && (images ? view === "images" : mode === MODE));
+      b.classList.toggle("unread", view === "main" && get("ptoggle").classList.contains("unread"));
+    });
+  }
+  const marks = [
+    [get("prev"), "前の返事", "M15 5l-7 7 7 7"],
+    [get("next"), "次の返事", "M9 5l7 7-7 7"],
+    [plus, plus.title, "M5 12h14M12 5v14"],
+    [get("pside"), get("pside").title, "M3 8h18l-4-4M21 16H3l4 4"],
+  ];
+  const filter = get("filter");
+  const clear = Object.assign(document.createElement("button"), { id: "filter", title: "フォルダの絞りを解除" });
+  clear.setAttribute("aria-label", clear.title);
+  clear.onclick = () => get("plist").querySelector('[data-m=""]')?.click();
+  const time = Object.assign(document.createElement("time"), { id: "ctime" });
+  const wait = Object.assign(document.createElement("span"), { id: "cwait" });
+  function place() {
+    const wide = document.documentElement.classList.contains("wide");
+    if (wide === wait.isConnected) return;
+    if (wide) {
+      rmvScreen({ type: "pointer-leave" });
+      filter.replaceWith(clear);
+      proj.before(bar);
+      bar.append(plus);
+      get("pside").before(...buttons);
+      proj.append(cmedia);
+      get("cto").after(time);
+      get("chead").append(wait);
+      syncProjectTabs = syncTabs;
+      syncTabs(false);
+    } else {
+      clear.replaceWith(filter);
+      get("liveerr").before(bar);
+      get("pside").before(plus);
+      for (const b of buttons) b.remove();
+      proj.removeAttribute("data-images");
+      get("tstat").after(cmedia);
+      time.remove();
+      get("cto").removeAttribute("title");
+      wait.remove();
+      syncProjectTabs = null;
+      // 非表示中に選んだ会話チップを、幅が測れるようになってから横に送る。
+      chipsHtml = null;
+      renderChips();
+    }
+    for (const [b, name, path] of marks) {
+      if (wide) {
+        b.title = name;
+        b.setAttribute("aria-label", name);
+        b.insertAdjacentHTML("beforeend", icon(path));
+      } else {
+        b.querySelector("svg").remove();
+        b.removeAttribute("aria-label");
+        if (b.id === "prev" || b.id === "next") b.removeAttribute("title");
+      }
+    }
+    renderFilter();
+    fitTopic();
+    renderChat();
+  }
+  document.addEventListener("rmx-wide", place);
+  place();
+}
+let syncProjectTabs = null;
+if (newPcComposer) setupWideFrame();
 
 poll();
 setInterval(poll, 2000);
