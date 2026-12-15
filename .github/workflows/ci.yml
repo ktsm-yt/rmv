@@ -1,6 +1,7 @@
 # test/ の試験を 2 段で回す。
 # PR と main への push: bun の試験と、test/nightly-only.txt に無いシェルの試験 (毎回の束)。
-#   その PR・push が変えた・足した『夜だけ』の試験も、毎回の束の後に、job の開始から 19 分まで回す。
+#   2 つの job (test 1/2・test 2/2) に分ける。束の i 番目 (glob の順、0 始まり) を i % 2 + 1 番で回し、bun の試験は 1/2 だけ。
+#   その PR・push が変えた・足した『夜だけ』の試験も、毎回の束の後に、job の開始から 14 分まで回す (同じ偶奇で分ける)。
 #   見ていない物は赤にせず、名前を注記と job summary に出す (夜の全量で回る)。
 # 夜 (03:17 JST) と手で起こした回 (workflow_dispatch): 全部。落ちた試験だけを同じ job の中で 1 回流し直し、
 #   最初に落ちた / 流し直しで緑 / 流し直しても赤 を job summary に書く。流し直しても赤が残った時だけ赤。
@@ -32,11 +33,17 @@ concurrency:
 
 jobs:
   test:
+    # 夜と手の回は 1 つの job (shard 0、名前は test) で全部。PR・push は 2 つ (shard 1・2)
+    name: ${{ matrix.shard == 0 && 'test' || format('test {0}/2', matrix.shard) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[0]' || '[1, 2]') }}
     runs-on: macos-latest
-    # 夜は全量で約 27 分。PR・push は毎回の束で約 11 分、夜だけの試験を変えた時は 19 分で打ち切るまで足す
+    # 夜は全量で約 41 分。PR・push は毎回の束で約 11 分、夜だけの試験を変えた時は 14 分で打ち切るまで足す
     timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 45 || 20 }}
     steps:
-      - name: 開始の時刻 (夜だけの試験を足すのは、ここから 19 分まで)
+      - name: 開始の時刻 (夜だけの試験を足すのは、ここから 14 分まで)
         run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
@@ -52,11 +59,13 @@ jobs:
           uv run --with playwright python -m playwright --version
           uv run --with playwright python -m playwright install chromium
       - name: bun の試験
+        if: matrix.shard != 2
         run: bun test test/
       - name: シェルの試験 (1 本ずつ、落ちた分を最後にまとめて出す)
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          SHARD: ${{ matrix.shard }}
         run: |
           full=false
           case "$EVENT" in schedule|workflow_dispatch) full=true ;; esac
@@ -79,7 +88,13 @@ jobs:
               if grep -qxF "test/$t" <<<"$changed"; then added+=("test/$t"); fi
             done
           fi
+          if [ "$SHARD" != 0 ]; then
+            half() { local i=0 t; for t in "$@"; do [ $((i++ % 2 + 1)) != "$SHARD" ] || echo "$t"; done; }
+            mapfile -t tests < <(half "${tests[@]}")
+            mapfile -t added < <(half "${added[@]}")
+          fi
           echo "全量: $full / 回す試験 $((${#tests[@]} + ${#added[@]})) 本 (夜だけの一覧から足した ${#added[@]} 本: ${added[*]})"
+          echo "shard $SHARD: 回す試験 ${#tests[@]} 本: ${tests[*]#test/}"
           if [ ${#tests[@]} -eq 0 ]; then echo "::error::回す試験が 0 本"; exit 1; fi
 
           run_tests() {
@@ -103,7 +118,7 @@ jobs:
             limited() { perl -e '$s = shift; $p = fork; if (!$p) { setpgrp; exec @ARGV; exit 127 } $SIG{ALRM} = sub { open F, ">", $ENV{CUT}; kill "KILL", -$p }; alarm $s; 1 while waitpid($p, 0) < 0 && $!{EINTR}; exit($? ? ($? >> 8 || 1) : 0)' "$@"; }
             unseen=()
             for t in "${added[@]}"; do
-              left=$((T0 + 19 * 60 - $(date +%s)))
+              left=$((T0 + 14 * 60 - $(date +%s)))
               if [ -e "$CUT" ] || [ $left -le 0 ]; then unseen+=("$t"); continue; fi
               echo "::group::夜だけ $t (残り ${left} 秒)"
               # 出力はファイルに受ける。打ち切るまでに FAIL の行が出ていれば、見ていない物でなく落ちた試験に数える
@@ -134,3 +149,18 @@ jobs:
           done
           { summary "流し直しで緑になった試験" "${green[@]}"; summary "流し直しても赤の試験" "${still[@]}"; } >> "$GITHUB_STEP_SUMMARY"
           if [ ${#still[@]} -gt 0 ]; then echo "流し直しても赤: ${still[*]}"; exit 1; fi
+      # PR・push の job を 15 分以内に保つための早めの知らせ。この時点までの秒で見て、赤にはしない。
+      # 正式な合否は job の startedAt〜completedAt (docs/dev-notes.md の『CI の時間』)
+      - name: 15 分の見張り
+        if: always() && matrix.shard != 0
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [ -z "${T0:-}" ]; then echo "::warning::test $SHARD/2 の job の時間が測れない (T0 が無い)"; exit 0; fi
+          s=$(($(date +%s) - T0))
+          echo "test $SHARD/2: 開始から ${s} 秒"
+          if [ $s -gt 900 ]; then
+            msg="test $SHARD/2 の job が $((s / 60)) 分 $((s % 60)) 秒かかった (15 分超え)。docs/dev-notes.md の『CI の時間』に従って直す"
+            echo "::warning::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          fi
