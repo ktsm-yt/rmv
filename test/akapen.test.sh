@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-echo FAIL; exit 1
 # 赤ペン送信の確認: hook が terminal を記録するか / server の POST /send の許可・拒否。
 # 本物の rmv/state と orca は触らない (RMV_STATE_DIR と RMV_ORCA_BIN を一時領域へ向ける)。
 # 実行: bash rmv/test/akapen.test.sh   (bun と python3 が要る)
