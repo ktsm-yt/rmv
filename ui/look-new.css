@@ -353,8 +353,6 @@ html[data-look="new"].wide #margin .pin textarea,
 html[data-look="new"].mob:not(.split) #reply .pin textarea {
   min-width: 0; background: transparent; border-color: transparent; resize: none; outline-color: var(--focus);
 }
-html[data-look="new"] #tray .pin textarea,
-html[data-look="new"].wide #margin .pin textarea { color: var(--danger); }
 html[data-look="new"].wide #margin .pin {
   background: var(--surface); border-color: var(--line-raised); border-left-color: var(--danger);
   border-radius: var(--radius-card); padding: 2px 4px; gap: 2px;
