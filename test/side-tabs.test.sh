@@ -135,9 +135,15 @@ def reply(name, sid, pane, body, prompt):  # 枝の返事の記録 (hook の代�
     json.dump({"cwd": "/tmp/proj", "session_id": sid, "ts": ts, "herdr_pane": pane, "herdr_tab": pane.replace(":p", ":t"), "prompt": prompt}, open(f"{state}/history/{name}.json", "w"))
     open(f"{state}/history/{name}.md", "w").write(body)
 def card(pg, anchor): return pg.locator(".pin").filter(has=pg.locator(f'b[title="{anchor}"]'))
+def noted(pg, anchor):  # 行メモの赤メモに焦点が入るまで。出ない事もある (スマホの案の行は選んだ印だけ) ので、上限は前の固定の待ちと同じ 300ms
+    try: pg.wait_for_function("(a) => document.activeElement?.matches('.pin textarea') && document.activeElement.closest('.pin').querySelector('b')?.title === a", arg=anchor, timeout=300)
+    except Exception: pass
+def moved(pg, was, ms):  # 返事の字が was から替わり、その返事のサイドの一覧 (GET /side) を読み終えるまで。一覧の端では替わらないので、上限 ms は前の固定の待ちと同じ
+    try: pg.wait_for_function("(t) => document.querySelector('#reply').innerText !== t && sideFor === curName()", arg=was, timeout=ms)
+    except Exception: pass
 def pin(pg, anchor, comment="", mob=False):  # 行に赤ペン → ひとこと
-    pg.locator(f'#reply [data-anchor="{anchor}"]').first.click(); pg.wait_for_timeout(300)
-    if mob: pg.locator(f'#reply [data-anchor="{anchor}"] .addc').click(); pg.wait_for_timeout(300)
+    pg.locator(f'#reply [data-anchor="{anchor}"]').first.click(); noted(pg, anchor)
+    if mob: pg.locator(f'#reply [data-anchor="{anchor}"] .addc').click(); noted(pg, anchor)
     if comment: card(pg, anchor).locator("textarea").fill(comment); pg.wait_for_timeout(100)
 def ask(pg, anchor):  # カードの 💬 → サイドのタブへ切り替わり、押した行メモが消えるまで
     card(pg, anchor).locator(".ps").click()
@@ -847,8 +853,9 @@ with sync_playwright() as p:
         def cur(): pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000); pg.wait_for_timeout(500)  # サイドのタブへ切り替わるまで
         def at(text):  # 返事を替えてメインのタブへ
             for _ in range(8):
-                if text in pg.evaluate("document.querySelector('#reply').innerText"): break
-                pg.evaluate(f"document.getElementById('{'next' if text == '段落 30' else 'prev'}').click()"); pg.wait_for_timeout(700)
+                was = pg.evaluate("document.querySelector('#reply').innerText")
+                if text in was: break
+                pg.evaluate(f"document.getElementById('{'next' if text == '段落 30' else 'prev'}').click()"); moved(pg, was, 700)
             pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
         def draft(a): card(pg, a).locator("textarea").fill("本筋の下書き") if card(pg, a).count() else pin(pg, a, "本筋の下書き")
         free_act = lambda: pg.evaluate("document.activeElement?.tagName") not in ("TEXTAREA", "INPUT")  # 焦点がどの入力欄にも無い
@@ -1278,7 +1285,7 @@ with sync_playwright() as p:
     P2 = "20000000-0000-4000-8000-000000000002"; nb = max(json.load(open(f"{state}/side.json"))[P2], key=lambda x: x["made"])  # サイドボタンは新しいサイドチャット (·2) を開くので、その pane に返事を置いて青行メモを付ける
     json.dump({"cwd": "/tmp/w3", "session_id": "20000000-00cc-4000-8000-000000000002", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": nb["pane"], "herdr_tab": nb["tab"], "prompt": "依頼"}, open(f"{state}/history/20261129-115900-side2b.json", "w")); open(f"{state}/history/20261129-115900-side2b.md", "w").write("1\\. 2 本目の返事\n")
     pg.locator(f"#stabs button[data-n='{nb['n']}']").click(); until(pg, "document.querySelector('#spanel .sm .a [data-pin]')", 8000)  # 見回りを止めた画面なので、サイドチャットタブを押して読み直す
-    pg.locator("#spanel .sm .a [data-pin]").first.click(); pg.wait_for_timeout(200); pg.keyboard.type("青メモの字"); pg.locator("#spanel .si textarea").fill("書きかけ"); pg.wait_for_timeout(300)
+    pg.locator("#spanel .sm .a [data-pin]").first.click(); until(pg, "document.activeElement?.matches('#spanel .sp .spin textarea')"); pg.keyboard.type("青メモの字"); pg.locator("#spanel .si textarea").fill("書きかけ"); pg.wait_for_timeout(300)
     KEEP = "(() => { const q = document.querySelector('#spanel .sq'); return [document.getElementById('spanel').hidden, document.querySelector('#spanel .si textarea').value, q.hidden ? '' : q.innerText, [...document.querySelectorAll('#spanel .sp textarea')].map((t) => t.value).join()]; })()"
     pg.evaluate("[...document.querySelectorAll('.pin button[data-x]')].forEach((x) => x.click())"); pg.wait_for_timeout(300)  # 元の会話の行メモを外す (書きかけがあると新しい返事に替わらない)
     k0, t0 = pg.evaluate(KEEP), pg.evaluate(TABS)
@@ -1350,8 +1357,11 @@ with sync_playwright() as p:
     def conv(m):  # 会話 m へ ↑↓ で移る (並びは届いた順で替わるので、数を決め打ちしない)
         pg.evaluate("document.activeElement?.blur()")
         for key in ["ArrowDown"] * 4 + ["ArrowUp"] * 4:
-            if pg.evaluate(f"document.querySelector('#reply').innerText.includes('会話 {m} の')"): break
-            pg.keyboard.press(key); pg.wait_for_timeout(500)
+            was = pg.evaluate("document.querySelector('#reply').innerText")
+            if f"会話 {m} の" in was: break
+            pg.keyboard.press(key)
+            try: pg.wait_for_function("(t) => document.querySelector('#reply').innerText !== t && sideFor === curName()", arg=was, timeout=500)  # 返事の字が替わり、その返事のサイドの一覧を読み終えるまで。端では替わらず、一覧を差し止めた場面では読み終えないので、上限は前の固定の待ちと同じ 500ms
+            except Exception: pass
         return until(pg, "sideFor === curName()")
     def press(n=1, text=""):  # サイドチャットタブを開いて Hand off Main。『待ち』が付くまで待つ
         pg.locator(f"#stabs button[data-n='{n}']").click()
@@ -1511,7 +1521,7 @@ with sync_playwright() as p:
     json.dump({"pid": pids[2], "sessionId": s3, "status": "busy", "statusUpdatedAt": 1}, open(f"{ses}/{pids[2]}.json", "w"))
     json.dump({"cwd": "/tmp/proj", "session_id": s3, "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": p3, "herdr_tab": branch(3)["tab"], "prompt": "依頼 3"}, open(f"{state}/history/20261129-100103-side.json", "w")); open(f"{state}/history/20261129-100103-side.md", "w").write("1\\. サイドの返事 3。\n")
     wait(lambda: branch(3).get("ownSid") == s3, 150); until("document.querySelector('#spanel .sm .a [data-pin]')")
-    pg.locator("#spanel .sm .a [data-pin]").first.click(); pg.wait_for_timeout(200); pg.keyboard.type("青メモの字"); pg.locator("#spanel .si textarea").fill("まとめの書きかけ"); pg.wait_for_timeout(300)
+    pg.locator("#spanel .sm .a [data-pin]").first.click(); until("document.activeElement?.matches('#spanel .sp .spin textarea')"); pg.keyboard.type("青メモの字"); pg.locator("#spanel .si textarea").fill("まとめの書きかけ"); pg.wait_for_timeout(300)
     k0 = pg.evaluate(KEEP); idle(3); ok = until("document.querySelector('#stabs .cur .st')?.textContent === '止まった'"); pg.wait_for_timeout(300); k1 = pg.evaluate(KEEP)
     check("自動で止まる 例 4: 止まっても、書きかけ・引用行・青行メモ・サイド入力欄の焦点が残り、中に理由が出る", ok and all(k0) and k0 == k1 and "使っていないので止めた" in pg.evaluate("document.getElementById('spanel').innerText"), (ok, k0, k1))
     n = len(main()); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(800)
