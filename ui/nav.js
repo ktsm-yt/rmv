@@ -67,7 +67,7 @@ let liveState = null, showDead = getPref("projDead") === "show";
 // 並び順トグル: 送信先リストを herdr の pane の位置の順で固定するか (端末ごと。既定は今の新しい順)。保存の字が pane の時だけ固定、知らない字・読めない時は新しい順。
 // 保存に失敗してもこの画面では押した方の並びにする (再読み込みで新しい順に戻る。showDead と同じ)
 let paneOrder = getPref("chipOrder") === "pane";
-// 新しい見た目の広い PC だけ。名前でまとめるが、＋には一覧にある一意なパスが要る。
+// 新しい見た目の PC だけ。名前でまとめ、＋には一覧にある一意なパスが要る。
 const FOLDER_CLICK_MS = 300;
 let pendingFolder, treePaths = new Set(), loadingPaths = false, nextPaths = 0;
 let collapsed = new Set();
@@ -278,6 +278,7 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
       setParam("repo", REPO);
       renderFilter();
     }
+    rmvScreen({ type: "plist-row", session: true });
     return pickChip(session);
   }
   if (fold) return toggleFolder(fold);
@@ -322,7 +323,7 @@ async function selectFolder(repo, mode) {
   setParam("repo", REPO);
   setParam("s", "");
   renderFilter();
-  rmvScreen({ type: "plist-row" }); // 重ねた列を閉じて返事を見せる
+  rmvScreen({ type: "plist-row" }); // 新しい見た目の PC はフォルダの行でサイドバーを閉じない
   await reselect();
 }
 
@@ -486,8 +487,8 @@ async function poll() {
   } catch (e) { console.error(e); }
 }
 
-// 新しい見た目の広い PC。入力欄は動かさず、ヘッダートップ・＋・画像ギャラリーだけを同じ要素のまま往復させる。
-function setupWideFrame() {
+// 新しい見た目の PC。ヘッダートップ・＋・画像ギャラリーは初回に置き、幅をまたいでも入力欄とツリーを作り直さない。
+function setupDesktopFrame() {
   const get = id => document.getElementById(id);
   const bar = get("bar"), proj = get("proj"), plus = get("newbtn");
   const icon = d => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
@@ -540,60 +541,31 @@ function setupWideFrame() {
   clear.onclick = () => get("plist").querySelector('[data-m=""]')?.click();
   const time = Object.assign(document.createElement("time"), { id: "ctime" });
   const wait = Object.assign(document.createElement("span"), { id: "cwait" });
-  function place() {
-    const wide = document.documentElement.classList.contains("wide");
-    if (wide === wait.isConnected) return;
-    if (wide) {
-      rmvScreen({ type: "pointer-leave" });
-      filter.replaceWith(clear);
-      proj.before(bar);
-      bar.append(plus);
-      get("pside").before(...buttons);
-      proj.append(cmedia);
-      get("cto").after(time);
-      get("chead").append(wait);
-      syncProjectTabs = syncTabs;
-      syncTabs(false);
-    } else {
-      clear.replaceWith(filter);
-      get("liveerr").before(bar);
-      get("pside").before(plus);
-      for (const b of buttons) b.remove();
-      proj.removeAttribute("data-images");
-      get("tstat").after(cmedia);
-      time.remove();
-      get("cto").removeAttribute("title");
-      wait.remove();
-      syncProjectTabs = null;
-      // 非表示中に選んだ会話チップを、幅が測れるようになってから横に送る。
-      chipsHtml = null;
-    }
-    for (const [b, name, path] of marks) {
-      if (wide) {
-        b.title = name;
-        b.setAttribute("aria-label", name);
-        b.insertAdjacentHTML("beforeend", icon(path));
-      } else {
-        b.querySelector("svg").remove();
-        b.removeAttribute("aria-label");
-        if (b.id === "prev" || b.id === "next") b.removeAttribute("title");
-      }
-    }
-    cancelFolderClick();
-    if (all.length) {
-      renderChips();
-      renderProjects();
-      if (REPO) poll();
-    }
-    renderFilter();
-    fitTopic();
-    renderChat();
+  filter.replaceWith(clear);
+  proj.before(bar);
+  bar.append(plus);
+  get("pside").before(...buttons);
+  proj.append(cmedia);
+  get("cto").after(time);
+  get("chead").append(wait);
+  syncProjectTabs = syncTabs;
+  syncTabs(false);
+  for (const [b, name, path] of marks) {
+    b.title = name;
+    b.setAttribute("aria-label", name);
+    b.insertAdjacentHTML("beforeend", icon(path));
   }
-  document.addEventListener("rmx-wide", place);
-  place();
+  renderFilter();
+  fitTopic();
+  renderChat();
+  document.addEventListener("rmx-wide", () => {
+    cancelFolderClick();
+    syncTabs();
+    fitTopic();
+  });
 }
 let syncProjectTabs = null;
-if (newPcComposer) setupWideFrame();
+if (newPcComposer) setupDesktopFrame();
 
 poll();
 setInterval(poll, 2000);

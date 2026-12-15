@@ -1,10 +1,12 @@
-"""UI 刷新 5a と 5a-2 の例をブラウザから操作する。"""
+"""UI 刷新の外枠とサイドバーをブラウザから操作する。"""
+import base64
 import os
 import re
 import runpy
 import sys
 import traceback
 from contextlib import ExitStack, contextmanager
+from itertools import combinations, product
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -36,10 +38,11 @@ def position(pg, selectors):
 
 @contextmanager
 def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=True, sessions=None, unseen=False,
-         notices=1, context_usage=False, tree=False, update_rows=None, destination="term_112"):
+         notices=1, context_usage=False, tree=False, update_rows=None, destination="term_112", start=START, choice_table=False):
     ctx = br.new_context(viewport={"width": width, "height": height}, color_scheme="dark",
                          **({"user_agent": MOBILE, "has_touch": True, "is_mobile": True} if mobile else {}))
-    fixture["prepare_context"](ctx, base, photos=photos, sessions=sessions, notices=notices, tree=tree, update_rows=update_rows)
+    fixture["prepare_context"](ctx, base, photos=photos, sessions=sessions, notices=notices, tree=tree,
+                               update_rows=update_rows, choice_table=choice_table)
     if context_usage:
         ctx.route("**/now?**", lambda r: r.fulfill(json={"model": "opus", "effort": "high",
                   "ctx": {"used": 190000, "limit": 420000, "pct": 45}}))
@@ -50,7 +53,7 @@ def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=T
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     try:
-        pg.goto(base + START.replace("look=new", "look=" + look))
+        pg.goto(base + start.replace("look=new", "look=" + look))
         expect(pg.locator("#reply .num").first).to_be_visible()
         expect(pg.locator(f'#cchips .chip[data-s="{destination}"]')).to_have_count(1)
         yield pg
@@ -136,7 +139,8 @@ def keep_view(pg):
         assert current() == before, (before, current())
     print("例2 B 絞ったまま畳む・開く・畳む", before, flush=True)
     pg.set_viewport_size({"width": 899, "height": 800})
-    expect(pg.locator("span#filter")).to_have_text("[repo: sample-app]")
+    expect(pg.locator("button#filter")).to_contain_text("sample-app")
+    assert current() == before, (before, current())
     pg.set_viewport_size({"width": 1400, "height": 800})
     expect(pg.locator("button#filter")).to_be_visible()
     named(mark)
@@ -407,19 +411,15 @@ def scope(br, base, tmp):
         text.evaluate("e => { e.setSelectionRange(1, 4); window.frameDraft = e }")
         for w in (899, 900, 899, 900):
             pg.set_viewport_size({"width": w, "height": 750})
-            wide = w == 900
-            if wide:
+            if w == 900:
                 expect(pg.locator("html")).to_have_class(WIDE)
-                expect(view(pg, "main")).to_be_visible()
-                expect(pg.locator("#chips")).to_be_hidden()
-                assert pg.locator("#cmedia").evaluate("e => e.closest('#proj')?.id") == "proj"
             else:
                 expect(pg.locator("html")).not_to_have_class(WIDE)
-                expect(view(pg, "main")).to_have_count(0)
-                expect(pg.locator("#chips")).to_be_visible()
-                assert pg.locator("#cmedia").evaluate("e => e.parentElement.id") == "chat"
-                assert pg.locator("#bar").evaluate("e => e.parentElement.id") == "band"
-                assert pg.locator("#newbtn").evaluate("e => e.parentElement.id") == "phead"
+                assert pg.locator("#bar").evaluate("e => e.parentElement.tagName") == "BODY"
+                assert pg.locator("#newbtn").evaluate("e => e.parentElement.id") == "bar"
+            expect(view(pg, "main")).to_be_visible()
+            expect(pg.locator("#chips")).to_be_hidden()
+            assert pg.locator("#cmedia").evaluate("e => e.closest('#proj')?.id") == "proj"
             expect(text).to_be_focused()
             expect(text).to_have_value("入力途中の字")
             assert text.evaluate("e => [e === window.frameDraft, e.selectionStart, e.selectionEnd]") == [True, 1, 4]
@@ -427,11 +427,11 @@ def scope(br, base, tmp):
         expect(pg.locator("html")).not_to_have_class(WIDE)
         pg.keyboard.press("Control+0")
         expect(pg.locator("html")).to_have_class(WIDE)
-        # 設定の歯車、会話チップ、ヘッダートップは従来のまま。
+        # 設定アイコン、ヘッダートップは幅を戻しても同じ。
         assert pg.locator("#bar button").evaluate_all("es => es.map(e => e.id)") == ["filter", "prev", "next", "speak", "newbtn"]
         expect(pg.locator("#filter")).to_be_hidden()
         expect(pg.locator("#cbar #key-open")).to_be_visible()
-    for width, look, mobile in ((1280, "old", False), (820, "new", False), (1006, "new", True), (390, "new", True)):
+    for width, look, mobile in ((1280, "old", False), (1006, "new", True), (390, "new", True)):
         with page(br, base, width=width, look=look, mobile=mobile) as pg:
             expect(view(pg, "main")).to_have_count(0)
             assert pg.locator("#cmedia").evaluate("e => e.parentElement.id") == "chat"
@@ -443,6 +443,12 @@ def scope(br, base, tmp):
                 expect(pg.locator("#plist")).to_be_visible()
                 pg.mouse.move(width // 2, 300)
                 expect(pg.locator("body")).not_to_have_class(PEEK)
+    with page(br, base, width=820) as pg:
+        view(pg, "main").hover()
+        expect(pg.locator("body")).to_have_class(CLOSED)
+        expect(pg.locator("body")).not_to_have_class(PEEK)
+        expect(pg.locator("#chips")).to_be_hidden()
+        expect(pg.locator("button#filter")).to_have_count(1)
     print("例9 900/899px と拡大率を往復、同じ入力欄・字・選択・焦点、従来のホバーとスマホの配置", flush=True)
 
 
@@ -522,9 +528,10 @@ def chip_return(br, base, tmp):
             pg.keyboard.press("ArrowDown")
         selected = pg.locator(ON).get_attribute("data-s")
         pg.set_viewport_size({"width": 880, "height": 800})
-        expect(pg.locator("#chips")).to_be_visible()
+        expect(pg.locator("#chips")).to_be_hidden()
         expect(pg.locator("#chips .on")).to_have_attribute("data-s", selected)
-        row, chip = box(pg, "#chips"), box(pg, "#chips .on")
+        expect(pg.locator(ON)).to_have_attribute("data-s", selected)
+        row, chip = box(pg, "#cchips"), box(pg, ON)
         print("1280 → 880", selected, row, chip, flush=True)
         assert row[0] - 1 <= chip[0] < chip[2] <= row[2] + 1
 
@@ -797,10 +804,10 @@ def tree_worktrees(br, base, tmp):
         pg.keyboard.press("ArrowUp")
         expect(pg.locator(ON)).to_have_attribute("data-s", "term_108")
         pg.set_viewport_size({"width": 899, "height": 800})
-        expect(pg.locator(TREE_SESSION)).to_have_count(0)
-        expect(chip(pg, 102)).to_have_count(0)
-        expect(chip(pg, 107)).to_have_count(1)
-        expect(pg.locator("span#filter")).to_have_text("[repo: sample-app]")
+        expect(pg.locator(TREE_SESSION).first).to_be_attached()
+        expect(chip(pg, 102)).to_have_count(1)
+        expect(chip(pg, 107)).to_have_count(0)
+        expect(pg.locator("button#filter")).to_contain_text("sample-app")
         pg.set_viewport_size({"width": 900, "height": 800})
         expect(chip(pg, 102)).to_have_count(1)
         expect(chip(pg, 107)).to_have_count(0)
@@ -814,7 +821,7 @@ def tree_worktrees(br, base, tmp):
         pg.wait_for_event("response", predicate=lambda r: r.url == base + "/history", timeout=3500)
         expect(chip(pg, 101)).to_have_count(1)
         expect(pg.locator("#filter")).to_contain_text("sample-map")
-    print("5a-2 例4 親・worktree の範囲、親だけの行、送信先リストと ↑↓、幅 899/900 で切り替え", flush=True)
+    print("5a-2 例4 親・worktree の範囲、親だけの行、送信先リストと ↑↓、幅 899/900 で保持", flush=True)
 
 
 def tree_boundaries(br, base, tmp):
@@ -849,8 +856,8 @@ def tree_retained(br, base, tmp):
         activate_mode(pg, *MODES[0])
         expect(folder(pg, "current-only")).to_have_count(0)
         pg.set_viewport_size({"width": 899, "height": 800})
-        expect(folder(pg, "current-only")).to_have_count(1)
-        expect(folder(pg, "current-only").locator("i.dot")).to_have_count(0)
+        expect(folder(pg, "current-only")).to_have_count(0)
+        expect(children(pg, "sample-tools").locator('[data-session="term_107"]')).to_have_count(1)
     with page(br, base, tree=True, unseen=True) as pg:
         activate_mode(pg, *MODES[0])
         app = folder_box(pg, "sample-app")
@@ -870,14 +877,17 @@ def tree_retained(br, base, tmp):
             expect(pg.locator("#reply")).to_contain_text("見本の会話です。")
             state = tree_state(pg)
             assert state["to"] == state["pin"] == key, state
-    for width, look, mobile in ((1280, "old", False), (899, "new", False), (390, "new", True), (1006, "new", True)):
+    for width, look, mobile in ((1280, "old", False), (390, "new", True), (1006, "new", True)):
         with page(br, base, tree=True, width=width, look=look, mobile=mobile) as pg:
             pg.locator("#ptoggle").click()
             expect(pg.locator(TREE_SESSION)).to_have_count(0)
             expect(folder(pg, "sample-app")).to_have_count(1)
             expect(folder(pg, "app-feature")).to_have_count(1)
             expect(folder(pg, "sample-map")).to_have_count(0)
-    print("5a-2 例6 未読と絞り解除、Bot・Agent、今の見た目・狭い PC・スマホ・Fold", flush=True)
+    with page(br, base, tree=True, width=899) as pg:
+        activate_mode(pg, *MODES[0])
+        expect(children(pg, "sample-app").locator('button[data-r="app-feature"]')).to_be_visible()
+    print("5a-2 例6 未読と絞り解除、Bot・Agent、今の見た目・スマホ・Fold、899 のツリー", flush=True)
 
 
 def tree_start_once(br, base, tmp):
@@ -1027,8 +1037,9 @@ def tree_read_scope(br, base, tmp):
         pg.locator("#filter").click()
         pg.set_viewport_size({"width": 899, "height": 800})
         expect(folder(pg, "sample-app")).to_have_count(1)
-        # term_107 は sample-tools で始まり、最後は sample-app。広い幅ではまだ読んでいない。
-        expect(dot("sample-app")).to_have_count(1)
+        # term_107 は sample-tools で始まり、最後は sample-app。幅をまたいでも未読のフォルダは移らない。
+        expect(dot("sample-app")).to_have_count(0)
+        expect(dot("sample-tools")).to_have_count(1)
     def sibling(rows):
         for row in rows:
             if row["session"] == "term_105":
@@ -1100,6 +1111,385 @@ def tree_wheel(br, base, tmp):
             assert posts == ([child] if change == "wheel" else []), (change, posts)
 
 
+def viewport(pg, width, height=800):
+    pg.set_viewport_size({"width": width, "height": height})
+    pg.wait_for_function("""w => {
+        const h = document.documentElement.classList, measured = pageWidth();
+        return innerWidth === w && h.contains("wide") === (measured >= 900) &&
+            h.contains("narrow") === (measured < 700) && h.contains("xs") === (measured < 600);
+    }""", arg=width)
+
+
+def limit_permissions(num):
+    def limit(rows):
+        permitted = [e for e in rows if e.get("perm")]
+        for row in permitted[num:]:
+            row["perm"] = None
+    return limit
+
+
+def in_window(pg, selectors, width, height):
+    rects = pg.evaluate("""sel => [...document.querySelectorAll(sel)].map(e => {
+        const {left, top, right, bottom} = e.getBoundingClientRect();
+        const hit = y => e.contains(document.elementFromPoint((left + right) / 2, y));
+        return [e.id || e.className, left, top, right, bottom, hit(top + 2) && hit(bottom - 2)];
+    })""", selectors)
+    assert rects and all(0 <= l < r <= width + 0.1 and 0 <= t < b <= height + 0.1 and hit
+                         for _, l, t, r, b, hit in rects), (width, height, rects)
+    for (a, l, t, r, b, _), (c, x, y, u, v, _) in combinations(rects, 2):
+        assert min(r, u) - max(l, x) <= 0.1 or min(b, v) - max(t, y) <= 0.1, (width, height, a, c, rects)
+    assert pg.evaluate("document.documentElement.scrollWidth === innerWidth"), (width, height)
+    return rects
+
+
+def panel_order(pg, narrow):
+    rects = position(pg, ("#chead", "#cchips", "#tstat .trow.perm >> nth=0", "#cact > .q:first-child", "#ctext", "main"))
+    header, chips, permission, quick, text, reply = rects.values()
+    assert header[3] <= chips[1] + 1 and chips[3] <= permission[1] + 1, rects
+    assert quick[3] <= text[1] + 1 and max(permission[3], text[3]) <= reply[1] + 1, rects
+    if narrow:
+        assert permission[3] <= quick[1] + 1 and abs(chips[0] - text[0]) <= 1, rects
+    else:
+        assert max(chips[2], permission[2]) <= min(quick[0], text[0]) + 1, rects
+        if not pg.locator("#sug:visible, #cimgs:visible, #cmsg:visible").count():
+            assert abs(chips[1] - quick[1]) <= 10, rects
+
+
+def stack_sizes(br, base, *, widths, narrow):
+    # 入力・添付・稼働リストを通常の操作で開き、許可待ちと Bot通知欄を同時に残す。
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGMIbNlAU8Qw"
+                           "asGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAPjXFFskP2CJAAAAAElFTkSuQmCC")
+    w = widths[0]
+    with page(br, base, width=w, tree=True, update_rows=limit_permissions(2)) as pg:
+        select_conversation(pg)
+        expect(pg.locator("#tstat .trow.perm")).to_have_count(2)
+        expect(pg.locator("#tstat .notes .note").first).to_be_visible()
+        expect(pg.locator("#chips")).to_be_hidden()
+        expect(pg.locator("#chat #cwait")).to_contain_text("返事待ち")
+        header = "#prev,#pos,#next,#speak,#rate,#newbtn"
+        controls = "#ctext,#csend,#cact .q,#tstat .perm button"
+        for state in ("表示直後", "長い依頼", "画像", "稼働リスト"):
+            if state == "長い依頼":
+                pg.locator("#ctext").press_sequentially("Check the reply and preserve the draft. " * 6)
+            elif state == "画像":
+                with pg.expect_file_chooser() as chooser:
+                    pg.locator("#cattach").click()
+                with pg.expect_response(base + "/paste") as response:
+                    chooser.value.set_files({"name": "sample.png", "mimeType": "image/png", "buffer": png})
+                assert response.value.ok
+                expect(pg.locator("#cimgs img")).to_be_visible()
+                pg.wait_for_function("document.querySelector('#cimgs img').naturalWidth === 32")
+            elif state == "稼働リスト":
+                pg.locator("#tstat .lmore").click()
+                expect(pg.locator("#tstat .lives .trow").first).to_be_visible()
+            for w, h in product(widths, (800, 600)):
+                viewport(pg, w, h)
+                panel_order(pg, narrow)
+                in_window(pg, header, w, h)
+                in_window(pg, controls, w, h)
+                for sel in ("body", "#chat", "#tstat"):
+                    assert pg.locator(sel).evaluate("e => e.scrollHeight <= e.clientHeight + 1"), (state, w, h, sel)
+                if state in ("画像", "稼働リスト"):
+                    imgs, text = box(pg, "#cimgs"), box(pg, "#ctext")
+                    assert imgs[3] <= text[1] + 1 and abs(imgs[0] - text[0]) <= 1, (imgs, text)
+                print(f"5b 入る事 {w}×{h} {state}", flush=True)
+        pg.locator("#cchips").hover()
+        pg.mouse.wheel(0, 200)
+        pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")
+        pg.locator("#tstat .lives").hover()
+        pg.mouse.wheel(0, 200)
+        pg.wait_for_function("document.querySelector('#tstat .lives').scrollTop > 0")
+        assert pg.evaluate("document.documentElement.scrollTop === 0 && document.getElementById('chat').scrollTop === 0")
+
+
+def measure_body(br, base, width):
+    sessions = {"term_" + str(n) for n in (112, 111, 110, 109, 108, 107, 102)}
+    with page(br, base, width=width, tree=True, sessions=sessions, notices=0, update_rows=limit_permissions(1)) as pg:
+        expect(pg.locator("#cchips .chip")).to_have_count(7)
+        expect(pg.locator("#tstat .trow.perm")).to_have_count(1)
+        for h in (800, 600):
+            viewport(pg, width, h)
+            reply = box(pg, "main")
+            print(f"5b 実測 {width}×{h} 本文エリア {reply[3] - reply[1]:.1f}px", flush=True)
+
+
+def panel_extras(pg, base, width):
+    pg.route("**/skills?**", lambda r: r.fulfill(json=[{"name": "sample", "desc": "見本の案"}]))
+    pg.route(base + "/send", lambda r: r.fulfill(status=409, body="試験用の送信結果"))
+    draft = pg.locator("#ctext")
+    draft.press_sequentially("/sa")
+    expect(pg.locator("#sug")).to_contain_text("sample")
+    suggestion, text = box(pg, "#sug"), box(pg, "#ctext")
+    assert abs(suggestion[0] - text[0]) <= 1 and suggestion[3] <= text[1] + 1, (width, suggestion, text)
+    pg.keyboard.press("Tab")
+    expect(draft).to_have_value("/sample ")
+    expect(pg.locator("#sug")).to_be_hidden()
+    pg.keyboard.press("Meta+Enter")
+    expect(pg.locator("#cmsg")).to_contain_text("試験用の送信結果")
+    draft_box = box(pg, "#ctext")
+    notice = box(pg, "#cmsg")
+    assert abs(draft_box[0] - notice[0]) <= 1, (width, draft_box, notice)
+    assert min(notice[3], draft_box[3]) <= max(notice[1], draft_box[1]) + 1, (width, draft_box, notice)
+
+
+def panel_reason(br, base, width):
+    def unavailable(rows):
+        next(row for row in rows if row["session"] == "term_111")["can"] = {"send": False}
+    with page(br, base, width=width, tree=True, update_rows=unavailable) as pg:
+        chip(pg, 111).click()
+        expect(pg.locator("#ctext")).to_be_disabled()
+        expect(pg.locator("#cwhy")).to_contain_text("送れない")
+        head, why, senders, text = (box(pg, q) for q in ("#chead", "#cwhy", "#cchips", "#ctext"))
+        assert head[3] <= why[1] + 1 and why[3] <= senders[1] + 1, (width, head, why, senders)
+        assert why[0] <= senders[0] + 1 and why[2] >= text[2] - 1, (width, why, senders, text)
+
+
+def stack_mid(br, base, tmp):
+    stack_sizes(br, base, widths=(864, 820, 720, 640), narrow=False)
+    measure_body(br, base, 820)
+    with page(br, base, width=820, tree=True, choice_table=True) as pg:
+        table = pg.locator("#reply .tbl:has(table)")
+        expect(table.locator("tbody tr")).to_have_count(2)
+        for w in (600, 640, 720, 820, 899):
+            viewport(pg, w)
+            assert table.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), w
+        viewport(pg, 820)
+        panel_extras(pg, base, 820)
+        pg.locator("#ctoggle").click()
+        expect(pg.locator("#ctext")).to_be_hidden()
+        expect(pg.locator("#chead")).to_be_visible()
+        head, chat = box(pg, "#chead"), box(pg, "#chat")
+        assert chat[3] - head[3] < 12, (head, chat)
+        pg.reload()
+        expect(pg.locator("#ctext")).to_be_hidden()
+        pg.locator("#ctoggle").click()
+        expect(pg.locator("#ctext")).to_be_visible()
+    panel_reason(br, base, 820)
+
+
+def stack_narrow(br, base, tmp):
+    stack_sizes(br, base, widths=(400,), narrow=True)
+    measure_body(br, base, 400)
+    with page(br, base, width=400, tree=True) as pg:
+        sizes = pg.locator("#cchips").evaluate("""e => {
+            const end = e.getBoundingClientRect().bottom;
+            return [e.scrollHeight > e.clientHeight, [...e.children].filter(c => c.getBoundingClientRect().bottom <= end + 1).length];
+        }""")
+        assert sizes == [True, 3], sizes
+        pg.locator("#newbtn").click()
+        expect(pg.locator("#newpop")).to_be_visible()
+        new, plus = box(pg, "#newpop"), box(pg, "#newbtn")
+        assert 0 <= new[0] < new[2] <= 400 and plus[3] <= new[1], (new, plus)
+        pg.keyboard.press("Escape")
+        expect(pg.locator("#newpop")).to_be_hidden()
+        panel_extras(pg, base, 400)
+    panel_reason(br, base, 400)
+
+
+def overlay_sidebar(br, base, tmp):
+    for w in (820, 400):
+        with page(br, base, tree=True, width=w, height=600) as pg:
+            main = view(pg, "main")
+            saved = pg.evaluate("localStorage.getItem('rmx.projR')")
+            rail = box(pg, '#phead [data-view="main"]')
+            main.hover()
+            expect(pg.locator("body")).to_have_class(CLOSED)
+            expect(pg.locator("body")).not_to_have_class(PEEK)
+            activate_mode(pg, *MODES[0])
+            assert box(pg, '#phead [data-view="main"]') == rail
+            head, tree = box(pg, "#bar"), box(pg, "#plist")
+            assert abs(head[3] - tree[1]) <= 2 and abs(tree[3] - 600) <= 2, (head, tree)
+            assert 220 <= tree[2] - tree[0] <= 290, tree
+            assert tree[2] <= rail[0] + 1, (tree, rail)
+            reply = box(pg, "#reply")
+            pg.mouse.click(reply[0] + 4, reply[1] + 4)
+            pg.keyboard.press("Escape")
+            expect(main).to_have_attribute("aria-pressed", "true")
+            target = folder(pg, "sample-app")
+            target.click()
+            expect(pg.locator("#filter")).to_contain_text("sample-app")
+            expect(main).to_have_attribute("aria-pressed", "true")
+            target.dblclick()
+            expect(fold(pg, "sample-app")).to_have_attribute("aria-expanded", "false")
+            expect(main).to_have_attribute("aria-pressed", "true")
+            target.dblclick()
+            expect(fold(pg, "sample-app")).to_have_attribute("aria-expanded", "true")
+            # 1 行スクロールした直後に同じフォルダから作る。
+            scroll = pg.locator("#plist")
+            assert scroll.evaluate("e => e.scrollHeight > e.clientHeight")
+            target.hover()
+            pg.mouse.wheel(0, 28)
+            pg.wait_for_function("document.getElementById('plist').scrollTop > 0")
+            start_once(pg, base, tmp, folder_box(pg, "sample-app").locator("[data-cwd]").click, "/work/sample-app")
+            expect(main).to_have_attribute("aria-pressed", "true")
+            session(pg, 111).click()
+            expect(main).to_have_attribute("aria-pressed", "false")
+            expect(pg.locator(ON)).to_have_attribute("data-s", "term_111")
+            main.click()
+            pg.locator("#pside").click()
+            tree, rail = box(pg, "#plist"), box(pg, '#phead [data-view="main"]')
+            assert tree[0] >= rail[2] - 1 and rail[0] < 16, (tree, rail)
+            main.click()
+            expect(main).to_have_attribute("aria-pressed", "false")
+            expect(pg.locator("#plist")).to_be_hidden()
+            assert pg.evaluate("localStorage.getItem('rmx.projR')") == saved
+            tab_to(pg, main)
+            pg.keyboard.press("Enter")
+            expect(main).to_have_attribute("aria-pressed", "true")
+            tab_to(pg, session(pg, 112))
+            pg.keyboard.press("Enter")
+            expect(main).to_have_attribute("aria-pressed", "false")
+            expect(pg.locator(ON)).to_have_attribute("data-s", "term_112")
+            viewport(pg, 1280, 600)
+            expect(main).to_have_attribute("aria-pressed", "false")
+            main.click()
+            expect(main).to_have_attribute("aria-pressed", "true")
+            assert pg.evaluate("localStorage.getItem('rmx.projR')") == "open"
+            viewport(pg, 820, 600)
+            expect(main).to_have_attribute("aria-pressed", "false")
+            main.click()
+            main.click()
+            assert pg.evaluate("localStorage.getItem('rmx.projR')") == "open"
+            viewport(pg, 1280, 600)
+            expect(main).to_have_attribute("aria-pressed", "true")
+            print(f"5b 例3 {w}px ツリー開閉・左右・選択・＋・キー・幅をまたいだ保存", flush=True)
+
+
+def retained_width(br, base, tmp):
+    for repo, num in (("sample-app", 102), ("sample-tools", 107)):
+        with page(br, base, tree=True) as pg:
+            activate_mode(pg, *MODES[0])
+            folder(pg, repo).click()
+            expect(pg.locator("#filter")).to_contain_text(repo)
+            session(pg, num).click()
+            expected = f"term_{num}"
+            before = tree_state(pg)
+            assert before["repo"] == repo and before["shown"] == before["to"] == before["pin"] == expected, before
+            assert before["reply"].strip(), before
+            for w in (820, 400, 1280):
+                viewport(pg, w)
+                expect(pg.locator("#reply .num").first).to_be_visible()
+                assert tree_state(pg) == before, (repo, w, before, tree_state(pg))
+                for _ in range(2):
+                    pg.wait_for_event("response", predicate=lambda r: r.url == base + "/history", timeout=3500)
+                assert tree_state(pg) == before, (repo, w, before, tree_state(pg))
+            viewport(pg, 820)
+            pg.goto(before["url"])
+            expect(pg.locator("#reply .num").first).to_be_visible()
+            expect(pg.locator(ON)).to_have_attribute("data-s", expected)
+            assert tree_state(pg) == before, (repo, before, tree_state(pg))
+            print(f"5b 例4 {repo} {expected} 1280→820→400→1280、各幅で履歴2回、820で直接表示", flush=True)
+
+    with page(br, base, tree=True, width=820) as pg:
+        activate_mode(pg, *MODES[0])
+        folder(pg, "sample-app").click()
+        expect(pg.locator("#filter")).to_contain_text("sample-app")
+        session(pg, 102).click()
+        editor = pg.locator("#ctext")
+        editor.press_sequentially("Keep the draft")
+        editor.press("Shift+ArrowLeft")
+        editor.press("Shift+ArrowLeft")
+        selection = editor.evaluate("e => [e.selectionStart, e.selectionEnd]")
+        assert selection == [12, 14], selection
+        before = tree_state(pg)
+        for w in (599, 600, 699, 700, 899, 900, 899, 700, 699, 600, 599):
+            viewport(pg, w)
+            expect(editor).to_be_focused()
+            expect(editor).to_have_value("Keep the draft")
+            assert editor.evaluate("e => [e.selectionStart, e.selectionEnd]") == selection
+            assert tree_state(pg) == before, (w, before, tree_state(pg))
+        for w in (600, 700, 900):
+            viewport(pg, w)
+            pg.keyboard.press("Control++")
+            assert pg.evaluate("pageWidth()") < w
+            expect(editor).to_be_focused()
+            expect(editor).to_have_value("Keep the draft")
+            assert editor.evaluate("e => [e.selectionStart, e.selectionEnd]") == selection
+            assert tree_state(pg) == before, (w, before, tree_state(pg))
+            pg.keyboard.press("Control+0")
+            assert pg.evaluate("pageWidth()") == w
+            assert editor.evaluate("e => [e.selectionStart, e.selectionEnd]") == selection
+            assert tree_state(pg) == before, (w, before, tree_state(pg))
+        print("5b 境 599/600・699/700・899/900 と Ctrl + の往復で下書き・選択・焦点・絞り・返事・送り先・固定を保持", flush=True)
+
+
+def pin_placement(pg):
+    items = pg.locator("#tray .pin, #margin .pin, #reply .pin")
+    tray = box(pg, "#tray")
+    rects = [e.bounding_box() for e in items.all()]
+    assert tray[0] < tray[2] and tray[1] < tray[3] <= pg.viewport_size["height"] + 1
+    assert all(rect and tray[0] <= rect["x"] <= rect["x"] + rect["width"] <= tray[2] + 1 and
+               tray[1] <= rect["y"] <= rect["y"] + rect["height"] <= tray[3] + 1 for rect in rects), (tray, rects)
+    assert all(a["y"] + a["height"] <= b["y"] + 1 for a, b in zip(rects, rects[1:])), rects
+    order = items.evaluate_all("""es => es.map(e => [e.parentElement.id, e.dataset.k, [...e.parentElement.children].indexOf(e)])""")
+    return order, pg.locator("#tray").evaluate("e => [e.parentElement.tagName, e.previousElementSibling.id]")
+
+
+def retained_controls(br, base, tmp, compare_base=None):
+    for w in (820, 400):
+        with page(br, base, tree=True, width=w) as pg:
+            select_conversation(pg)
+            arrows(pg)
+            pg.keyboard.press("ArrowLeft")
+            expect(pg.locator("#pos")).to_have_text("1 / 2")
+            pg.keyboard.press("ArrowRight")
+            expect(pg.locator("#pos")).to_have_text("2 / 2")
+            expect(pg.locator(GALLERY)).to_have_count(3)
+            pg.keyboard.press("g")
+            zoom_source(pg, "latest")
+            pg.keyboard.press("Escape")
+            expect(pg.locator("#mmzoom")).to_be_hidden()
+            speak = []
+            pg.route(base + "/speak", lambda route: speak.append(route))
+            with pg.expect_request(base + "/speak") as request:
+                pg.keyboard.press("r")
+            assert request.value.post_data_json["text"]
+            pg.keyboard.press("r")
+            expect(pg.locator("#speak")).to_have_text("🔊")
+            for route in speak:
+                route.abort()
+            with pg.expect_response(base + "/send") as response:
+                pg.keyboard.press("1")
+            assert response.value.ok and response.value.request.post_data_json["text"] == "A"
+            expect(pg.locator("#csend")).to_be_enabled()
+            chip(pg, 110).click()
+            with pg.expect_request(base + "/approve") as request:
+                pg.keyboard.press("y")
+            assert request.value.post_data_json == {"session": "term_110", "id": "p110"}
+            select_conversation(pg)
+            text = pg.locator("#ctext")
+            text.press_sequentially("Check focus after send.")
+            with pg.expect_response(base + "/send") as response:
+                pg.keyboard.press("Meta+Enter")
+            assert response.value.ok
+            expect(text).to_have_value("")
+            expect(text).to_be_focused()
+            arrows(pg)
+        with ExitStack() as stack:
+            # main の縦積みでまとめ送信枠を開いた後も、2 段目をクリックできる高さにする。
+            pg = stack.enter_context(page(br, base, tree=True, width=w, height=1006))
+            baseline = stack.enter_context(page(br, compare_base, tree=True, width=w, height=1006)) if compare_base else None
+            for p in (pg, baseline):
+                if p:
+                    select_conversation(p)
+            for n in (1, 2):
+                pg.locator(f'#reply [data-anchor="{n}"] .num').click()
+                expect(pg.locator("#tray .pin")).to_have_count(n)
+                if baseline:
+                    baseline.locator(f'#reply [data-anchor="{n}"] .num').click()
+                    expect(baseline.locator("#tray .pin")).to_have_count(n)
+                    assert pin_placement(pg) == pin_placement(baseline), (w, n, pin_placement(pg), pin_placement(baseline))
+                print(f"5b 例5 {w}px 行メモ {n} 件とまとめ送信枠の親と順番 {pin_placement(pg)}", flush=True)
+            pg.locator(".pin textarea").last.fill("Check red pen send.")
+            with pg.expect_response(base + "/send") as response:
+                pg.keyboard.press("Meta+Enter")
+            assert response.value.ok
+            expect(pg.locator("#tray")).to_be_hidden()
+            assert not pg.evaluate("document.activeElement.matches('input, textarea, [contenteditable]')")
+            arrows(pg)
+        print(f"5b 例5 {w}px ↑↓・←→・y・数字キー・r・G、両方の送信後の焦点", flush=True)
+
+
 def run():
     examples = [header, sidebar, projects, panel, boundary, gallery, conversation_chips, focus_after_send, scope]
     regressions = [topic_fit, expanded_panel, heading_time, chip_return]
@@ -1109,6 +1499,8 @@ def run():
     cases += [(test, f"5a-2例{i}", True) for i, test in enumerate(trees, 1)]
     cases += [(test, "5a-2修正", True) for test in
               (tree_start_once, tree_aim, tree_later_choice, tree_missing_path, tree_read_scope, tree_wheel)]
+    cases += [(test, f"5b例{i}", True) for i, test in enumerate(
+        (stack_mid, stack_narrow, overlay_sidebar, retained_width, retained_controls), 1)]
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:
@@ -1116,6 +1508,9 @@ def run():
     failed = 0
     with ExitStack() as stack:
         servers = {tree: stack.enter_context(fixture["serve"](sys.argv[1], tree=tree)) for tree in {c[2] for c in cases}}
+        baseline = os.environ.get("LOOK_FRAME_COMPARE_DIR")
+        compare_base = stack.enter_context(fixture["serve"](baseline, tree=True))[0] if baseline and any(
+            test is retained_controls for test, _, _ in cases) else None
         pw = stack.enter_context(sync_playwright())
         for name in ("chromium", "webkit"):
             engine = getattr(pw, name)
@@ -1127,7 +1522,10 @@ def run():
                 for test, case, tree in cases:
                     base, tmp = servers[tree]
                     try:
-                        test(br, base, tmp)
+                        if test is retained_controls:
+                            test(br, base, tmp, compare_base)
+                        else:
+                            test(br, base, tmp)
                     except Exception:
                         failed += 1
                         print(f"FAIL {name} {case} {test.__name__}", flush=True)

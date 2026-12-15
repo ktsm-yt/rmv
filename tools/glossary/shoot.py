@@ -86,6 +86,12 @@ with server() as (B, S, put), sync_playwright() as pw:
               clip=(int(r["x"]) - 14, int(r["y"]), int(r["width"]) + 14, 290),
               selectors={"media": "#cmedia .mt >> union"})
         pg.context.close()
+    for name, width in (("pc-15", 864), ("pc-16", 400)):
+        if go(name):
+            pg = page(width, 800, url="/?look=new")
+            shoot(name, TITLE[name], pg, "top proj col toggle to tstat quick ctext".split(),
+                  gut=(176, 152, 52, 40), selectors={"quick": "#cact .q >> union", "ctext": "#ctext, #cbar >> union"})
+            pg.context.close()
     if go("pc-10"):
         pg = page(1280, 800, url="/?look=new")
         r = pg.locator("#cform").bounding_box()

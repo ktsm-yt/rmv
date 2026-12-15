@@ -1,8 +1,8 @@
 # tools/screens/compare.sh の比べ。
 #   same <a> <b> <名前>  今の見た目: 20 画面の絵の画素・矩形・固めた HTML (<style> を除く) が全部同じ
-#   frame <a> <b> <名前>  新の見た目: 広い PC はサイドバー内を除いて一致、ほかの 13 画面は全部同じ
+#   frame <a> <b> <名前>  新の見た目: 幅 900 未満の PC 4 画面に差があり、ほかの 16 画面は全体が一致
 #   html <① の木> <② の木> <出力>  今の見た目 (look なし・?look=old) の #cchips・#tstat の innerHTML の全文が ① と ② で同じ
-import datetime as dt, json, math, os, re, socket, subprocess, sys, tempfile, time, urllib.request
+import datetime as dt, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
 def runs(a, b):
@@ -11,7 +11,7 @@ def runs(a, b):
     bad = [f'{r["rec"]}-{r["key"]}' for r in ra + rb if r["missed"] or r["errors"]]
     sizes = {(r["rec"], r["key"]): (r["w"], r["h"]) for r in ra}
     poses = [(r["rec"], r["key"], r["w"], r["h"]) for r in rb]
-    return keys, len(keys) == len(sizes) == 20 and [(*k, *sizes[k]) for k in keys] == poses, bad, sizes
+    return keys, len(keys) == len(sizes) == 20 and [(*k, *sizes[k]) for k in keys] == poses, bad
 
 def perm(d):  # 許可待ちの行 (term_b) が PC 広いの開いた直後にあるか
     return 'class="trow perm" data-s="term_b"' in (d / "pc" / "A.html").read_text()
@@ -19,19 +19,7 @@ def perm(d):  # 許可待ちの行 (term_b) が PC 広いの開いた直後に�
 def strip(t):  # <style> の中身 (look-new.css が木ごとに違う) と server の port (書き出しごとに違う) を外す
     return re.sub(r"127\.0\.0\.1:\d+", "127.0.0.1:PORT", re.sub(r"<style[^>]*>.*?</style>", "<style/>", t, flags=re.S))
 
-def without_sidebar(t):
-    # 固めた HTML のサイドバー本文だけ除く。サイドバーの外側のタグと属性も比べる。
-    t, count = re.subn(r'(<aside id="proj"[^>]*>).*?(</aside>)', r'\g<1>\g<2>', t, flags=re.S)
-    if count != 1:
-        raise ValueError("固めた HTML にサイドバーが 1 つ必要です")
-    return t
-
-def sidebar_rects(rows):
-    outside = [r for r in rows if not r[11]]
-    sidebar, = [r[2:6] for r in outside if r[1] == "proj"]
-    return outside, sidebar
-
-def exact_diffs(a, b, keys, outside_sidebar=None):
+def exact_diffs(a, b, keys):
     from PIL import Image, ImageChops
     diff = []
     for rec, key in keys:
@@ -39,29 +27,17 @@ def exact_diffs(a, b, keys, outside_sidebar=None):
         rb = (b / rec / f"{key}-rects.json").read_text()
         ha = strip((a / rec / f"{key}.html").read_text())
         hb = strip((b / rec / f"{key}.html").read_text())
-        sidebar = None
-        if outside_sidebar is not None:
-            ra, sidebar = sidebar_rects(json.loads(ra))
-            rb, _ = sidebar_rects(json.loads(rb))
-            ha, hb = without_sidebar(ha), without_sidebar(hb)
         rc, ht = ra != rb, ha != hb
         with Image.open(a / rec / f"{key}-live.png") as ia, Image.open(b / rec / f"{key}-live.png") as ib:
             px = ia.size != ib.size
             if not px:
                 pixels = ImageChops.difference(ia.convert("RGBA"), ib.convert("RGBA"))
-                if sidebar and not rc:
-                    # PNG は CSS の矩形を端末の倍率で拡大している。境界上の画素は比較に残す。
-                    vw, vh = outside_sidebar[(rec, key)]
-                    sx, sy = ia.width / vw, ia.height / vh
-                    x, y, w, h = sidebar
-                    pixels.paste((0, 0, 0, 0), (math.ceil(x * sx), math.ceil(y * sy),
-                                                  math.floor((x + w) * sx), math.floor((y + h) * sy)))
                 px = pixels.getbbox(alpha_only=False) is not None
         if px or rc or ht: diff.append(f"{rec}-{key}:" + "絵" * px + "矩形" * rc + "HTML" * ht)
     return diff
 
 def same(a, b, name):
-    keys, ok_keys, bad, _ = runs(a, b)
+    keys, ok_keys, bad = runs(a, b)
     diff = exact_diffs(a, b, keys) if ok_keys else ["画面の組み合わせが違う"]
     ok = ok_keys and not bad and not diff and perm(a) and perm(b)
     print(("ok   " if ok else "FAIL ") + f"{name}: {len(keys)} 画面の絵・矩形・HTML の差 {len(diff)} 画面・許可待ちの行 {perm(a)}/{perm(b)}" + ("" if ok else f"  {diff[:8]} {bad[:4]}"))
@@ -81,18 +57,21 @@ def tray_delta(a, b):
     return next(r[5] for r in b if r[1] == "tray") - next(r[5] for r in a if r[1] == "tray")
 
 def frame(a, b, name):
-    keys, ok_keys, bad, sizes = runs(a, b)
+    keys, ok_keys, bad = runs(a, b)
     wide = [k for k in keys if k[0] == "pc" or k == ("full", "A")]
-    rest = [k for k in keys if k[0] in ("sp", "etc") or k == ("full", "B")]
-    if not ok_keys or len(wide) != 7 or len(rest) != 13:
-        print(f"FAIL {name}: 画面の組み合わせが違う (広い PC {len(wide)}、ほか {len(rest)})")
+    mobile = [k for k in keys if k[0] == "sp" or k in {("etc", "A"), ("etc", "B"), ("full", "B")}]
+    changed = [k for k in keys if k[0] == "etc" and k[1] in {"C", "D", "E", "F"}]
+    if not ok_keys or (len(wide), len(mobile), len(changed)) != (7, 9, 4):
+        print(f"FAIL {name}: 画面の組み合わせが違う (広い PC {len(wide)}、スマホ・Fold {len(mobile)}、幅 900 未満の PC {len(changed)})")
         return False
-    outside = exact_diffs(a, b, wide, outside_sidebar=sizes)
-    diff = exact_diffs(a, b, rest)
-    ok = not bad and not outside and not diff and perm(a) and perm(b)
+    wide_diff = exact_diffs(a, b, wide)
+    mobile_diff = exact_diffs(a, b, mobile)
+    changed_diff = exact_diffs(a, b, changed)
+    ok = not bad and not wide_diff and not mobile_diff and len(changed_diff) == len(changed) and perm(a) and perm(b)
     print(("ok   " if ok else "FAIL ") + f"{name}: 絵・矩形・HTML の差 "
-          f"広い PC {len(wide)} 画面のサイドバー外 {len(outside)} 画面、ほか {len(rest)} 画面の全体 {len(diff)} 画面"
-          f"・許可待ちの行 {perm(a)}/{perm(b)} {outside + diff} {bad}")
+          f"広い PC {len(wide_diff)}/{len(wide)} 画面、スマホ・Fold {len(mobile_diff)}/{len(mobile)} 画面、"
+          f"幅 900 未満の PC {len(changed_diff)}/{len(changed)} 画面"
+          f"・許可待ちの行 {perm(a)}/{perm(b)} {wide_diff + mobile_diff + changed_diff} {bad}")
     return ok
 
 def html(old, new, out):

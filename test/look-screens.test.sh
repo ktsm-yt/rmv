@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る (この試験を変えた PR では回る)
 # 見た目の切り替え (UI 刷新): 全画面の書き出し (tools/screens/screens.py の 20 画面) を今の見た目と新 (SCREENS_LOOK=new) で撮り、
-#  ⅰ 広い PC は外枠の座標、それ以外は行の中身・PC のパネル入力欄の中・行メモとまとめ送信枠・畳んだ時に入れ替わる部品を除いた矩形を比較。PC はパネル入力欄の高さの増減に伴う縦の移動を許す。角丸は tokens の値への変更を許す
+#  ⅰ PC は幅ごとの外枠の座標、スマホと Fold は行の中身・行メモとまとめ送信枠・畳んだ時に入れ替わる部品を除いた矩形を比較。角丸は tokens の値への変更を許す
 #  ⅱ ui/look-new.css の全セレクタが 20 画面のどこかで 1 つ以上の要素に当たる (main でセレクタが変わると、新の上書きだけ黙って外れるため)
 #  ⅲ 両方の書き出しで、外れた操作とエラーが無く、画面の型 (html・body の class) が同じ (PC の＋にマウスを乗せた時の展開を除く)
 # 実行: bash test/look-screens.test.sh   (bun / uv / playwright の chromium が要る。2 分ほど)。別の木で: RMV_DIR=<木> bash test/look-screens.test.sh
@@ -39,8 +39,33 @@ check("ⅲ 画面の型 (class) が今と新で同じ", [key(r) for r in o] == [
 check("ⅲ 外れた操作とエラーが無い", all(not r["missed"] and not r["errors"] for r in o + n), [(r["rec"], r["key"], r["missed"], r["errors"][:1]) for r in o + n if r["missed"] or r["errors"]][:3])
 # ⅰ 並びと角丸
 RAD = {"6px": {"7px", "8px", "10px", "12px"}, "4px": {"7px"}}  # 今の角丸 → 新で替わってよい値 (look-new.css の角丸の節)
-els = moved = lives = 0; rad = {}; badrad = []; inner = [0, 0]; composer = [0, 0]
-mob = {f'{r["rec"]}/{r["key"]}-rects.json' for r in o if "mob" in r["class"][0].split()}
+els = moved = 0; rad = {}; badrad = []; inner = [0, 0]
+small_pc = {f"etc/{key}-rects.json" for key in "CDEF"}
+right = lambda rect: rect[0] + rect[2]
+bottom = lambda rect: rect[1] + rect[3]
+def small_pc_layout(k, x0, y0):
+    # 5b: ヘッダートップの下は右パネル・本文エリアを上下に並べ、サイドバーは端に置く。
+    boxes = {r[1] or r[0]: r[2:6] for r in y0 if r[1] or r[0] in ("MAIN", "BODY")}
+    w, h = boxes["BODY"][2:4]
+    chat, main, proj = (boxes[s] for s in ("chat", "MAIN", "proj"))
+    check(f"ⅰ {k} ヘッダートップ・右パネル・本文エリア・サイドバー",
+          boxes["bar"] == [0, 0, w, 43] and chat[:2] == [0, 43]
+          and main[:2] == [0, bottom(chat)] and main[2] == chat[2] and main[3] > 0
+          and proj[:2] == [chat[2], 43] and proj[2] > 0 and right(proj) == w
+          and bottom(main) == bottom(proj) == h, [boxes[s] for s in ("bar", "chat", "MAIN", "proj")])
+    heading, send_to, activity, form = (boxes[s] for s in ("chead", "cchips", "tstat", "cform"))
+    parts = [heading, send_to, activity, form]
+    within = all(chat[0] <= r[0] < right(r) <= right(chat) and chat[1] <= r[1] < bottom(r) <= bottom(chat) for r in parts)
+    ordered = bottom(heading) <= send_to[1] and bottom(send_to) <= activity[1]
+    if w < 600:
+        arranged = send_to[0] == activity[0] == form[0] and bottom(activity) <= form[1]
+    else:
+        arranged = send_to[0] == activity[0] and max(right(send_to), right(activity)) <= form[0] and form[1] < activity[1]
+    check(f"ⅰ {k} 右パネル内の並び", within and ordered and arranged, parts)
+    delta = composer_delta(x0, y0)
+    check(f"ⅰ {k} パネル入力欄の高さの増加が 20px 未満", delta < 20, delta)
+    check(f"ⅰ {k} 会話チップと画像ギャラリーを隠す", boxes["chips"][2] == boxes["cmedia"][2] == 0)
+
 for f in sorted(glob.glob(f"{tmp}/old/*/*-rects.json")):
     k = os.path.relpath(f, f"{tmp}/old"); x0 = json.load(open(f)); y0 = json.load(open(f"{tmp}/new/{k}"))
     if k.startswith("pc/") or k == "full/A-rects.json":
@@ -53,29 +78,24 @@ for f in sorted(glob.glob(f"{tmp}/old/*/*-rects.json")):
               and [0] + [x+width for x,y,width,height in columns] == [x for x,y,width,height in columns] + [w], columns)
         check(f"ⅰ {k} 会話チップと画像ギャラリーを隠す", boxes["chips"][2] == boxes["cmedia"][2] == 0)
         continue
+    if k in small_pc:
+        small_pc_layout(k, x0, y0)
+        continue
     # 送信先リスト・稼働リストの行の中身 (8 つ目の値が真: 状態アイコン・時刻・答えの頭・名前・ボタン・sup・em) は新で形が替わるので、両方から先に外す。行そのものと箱は残して比べる (UI 刷新 2)
     x, y = [r for r in x0 if not r[7]], [r for r in y0 if not r[7]]; inner[0] += len(x0) - len(x); inner[1] += len(y0) - len(y)
     # 11 番目はステップ 4 の変更範囲。スマホ 1 列で開いた時だけ高さの差が本文エリアにも及ぶ。
     delta = tray_delta(x, y) if k == "sp/E-rects.json" else 0
     x, y = [r for r in x if not r[10]], [r for r in y if not r[10]]
-    if k not in mob:
-        delta = composer_delta(x, y)
-        composer[0] += sum(r[9] for r in x)
-        composer[1] += sum(r[9] for r in y)
-        x, y = [r for r in x if not r[9]], [r for r in y if not r[9]]
-        if k.startswith("etc/"): check(f"ⅰ {k} パネル入力欄の高さの増加が 20px 未満", delta < 20, delta)
     if len(x) != len(y): check(f"ⅰ {k} 要素の数が同じ", False, (len(x), len(y))); continue
     for p, q in zip(x, y):
         els += 1
-        # 稼働リストの会話の行の箱 (9 つ目の値が真) は、新で光の輪を収める上下 1px の余白を負の margin で打ち消すので、上へ 1px・高さ +2px だけ違ってよい (中の行は動かない)
-        if q[8] and p[6] == q[6] and same_position(p, [*q[:3], q[3] + 1, q[4], q[5] - 2], delta): lives += 1; continue
         if not same_position(p, q, delta):
             moved += 1
             if moved <= 3: print(f"  動いた {k}: 今 {p} / 新 {q}")
         if p[6] != q[6]:
             rad[f"{p[6]}→{q[6]}"] = rad.get(f"{p[6]}→{q[6]}", 0) + 1
             if q[6] not in RAD.get(p[6], ()): badrad.append((k, p, q))
-check(f"ⅰ 変更範囲と許容した縦の移動を除き要素の矩形が今と新で一致 (比較 {els} 個。行の中身 今 {inner[0]} 個・新 {inner[1]} 個、PC のパネル入力欄の中 今 {composer[0]} 個・新 {composer[1]} 個、上下 1px 広げた会話の行の箱 {lives} 個)", els > 0 and moved == 0 and 0 < inner[0] < els and all(composer), f"動いた要素 {moved}")
+check(f"ⅰ 変更範囲と許容した縦の移動を除き要素の矩形がスマホと Fold の今と新で一致 (比較 {els} 個。行の中身 今 {inner[0]} 個・新 {inner[1]} 個)", els > 0 and moved == 0 and 0 < inner[0] < els, f"動いた要素 {moved}")
 check(f"ⅰ 角丸は今 6px・4px の部品だけが tokens の値に替わる ({rad})", not badrad, badrad[:3])
 # ⅱ セレクタの当たり。見本データに出ない部品は名指しで外し、代わりに同じセレクタが今の CSS にまだあるかを字で見る
 ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の CSS に残っているかを見る字
@@ -116,19 +136,26 @@ with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page()
     for f in files:
         pg.goto(Path(f).as_uri())
-        # 固めた HTML でも、未読と空の画像ギャラリーの状態でセレクタの当たりを調べる。
-        for variant in range(2 if f.endswith("/pc/B.html") else 1):
+        # 固めた HTML で未読、空の画像ギャラリー、左に開いたサイドバー、畳んだ右パネルのセレクタも調べる。
+        for variant in range(2 if f.endswith(("/pc/B.html", "/etc/C.html")) else 1):
             if variant:
-                pg.evaluate("""() => {
-                  document.querySelector('[data-view=main]').classList.add('unread');
-                  document.querySelector('#proj').toggleAttribute('data-images', true);
-                  document.querySelector('#cmedia').replaceChildren();
-                  // フォルダの絞り・開閉、終了と裏で待つ会話の色。実際の操作は look-frame で検査する。
-                  document.querySelector('.tree-folder .prow').classList.add('on');
-                  document.querySelector('[data-fold]').setAttribute('aria-expanded', 'false');
-                  document.querySelector('.tree-session').classList.add('dead');
-                  document.querySelector('.tree-session time').className = 'bg';
-                }""")
+                if f.endswith("/etc/C.html"):
+                    pg.evaluate("""() => {
+                      document.documentElement.classList.add('proj-left');
+                      document.body.classList.remove('proj-closed');
+                      document.body.classList.add('chat-closed');
+                    }""")
+                else:
+                    pg.evaluate("""() => {
+                      document.querySelector('[data-view=main]').classList.add('unread');
+                      document.querySelector('#proj').toggleAttribute('data-images', true);
+                      document.querySelector('#cmedia').replaceChildren();
+                      // フォルダの絞り・開閉、終了と裏で待つ会話の色。実際の操作は look-frame で検査する。
+                      document.querySelector('.tree-folder .prow').classList.add('on');
+                      document.querySelector('[data-fold]').setAttribute('aria-expanded', 'false');
+                      document.querySelector('.tree-session').classList.add('dead');
+                      document.querySelector('.tree-session time').className = 'bg';
+                    }""")
             counts = pg.evaluate("ss => ss.map(s => document.querySelectorAll(s).length)", list(query.values()))
             for s, count in zip(query, counts): hit[s] += count
     b.close()

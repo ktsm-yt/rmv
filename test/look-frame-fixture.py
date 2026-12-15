@@ -1,4 +1,4 @@
-"""UI 刷新 5a・5a-2 の試験データ。合成した履歴と偽の端末で別ポートの rmv を起こす。"""
+"""外枠とサイドバーの試験データ。合成した履歴と偽の端末で別ポートの rmv を起こす。"""
 import datetime as dt
 import json
 import os
@@ -30,6 +30,13 @@ TREE_PATHS = ["/work/sample-app", "/work/sample-tools", "/work/empty-folder", TR
 MOVED_FROM = "/work/sample-tools"
 LONG_TOPIC = "一覧を開いている間も行の高さを保ち、他の列に重なったり時刻が押し出されたりしない位置で、長い話題の末尾に省略記号を出す"
 FALLBACK_HEAD = "話題のない返事はこの字で始まります。"
+CHOICE_TABLE = """3\\. 表で比べます。
+
+| 案 | 内容 | 手軽さ | 効果 | 戻せる | 恒久 | Tier | 理由 |
+|---|---|---|---|---|---|---|---|
+| A | 二列に並べる | ■■■□□ | ■■■■■ | ○ | ○ | S | 操作が見分けやすい |
+| B | 一列に積む | ■■■■■ | ■■■□□ | ○ | △ | B | 窓の幅を選ばない |
+"""
 
 
 def seed(tmp, now, *, tree=False):
@@ -155,9 +162,11 @@ esac
 
 
 COLORS = {"latest": "#ba6349", "middle": "#4983a1", "oldest": "#638a54"}
-def prepare_context(ctx, base, *, photos=True, sessions=None, notices=1, tree=False, update_rows=None):
+def prepare_context(ctx, base, *, photos=True, sessions=None, notices=1, tree=False, update_rows=None, choice_table=False):
+    table_reply = None
     # 実サーバーの履歴に Bot の例だけ加え、写真は決まった内容を返す。押下・送信はブラウザから通常の経路を通す。
     def history(route):
+        nonlocal table_reply
         response = route.fetch()
         rows = response.json()
         if sessions is not None:
@@ -167,6 +176,8 @@ def prepare_context(ctx, base, *, photos=True, sessions=None, notices=1, tree=Fa
             if row["session"] == "term_112":
                 row["label"] = "Sample 設定画面"
                 row["title"] = TITLE
+                if choice_table and table_reply is None:
+                    table_reply = "/history/" + row["name"]
             if tree and route.request.headers.get("x-rmv-order") == "pane" and row.get("live"):
                 # Orca の偽端末に herdr の位置は無いので、整列に必要な pos だけを補う。
                 row["pos"] = int(row["session"].removeprefix("term_"))
@@ -179,19 +190,23 @@ def prepare_context(ctx, base, *, photos=True, sessions=None, notices=1, tree=Fa
             rows.append({**sample, "name": session + ".md", "session": session, "repo": repo, "cwd": f"/work/{repo}", "perm": None,
                          "agent": agent, "bot": bot, "botChat": "demo" if bot else None,
                          "can": None, "terminal": None, "live": agent is not None})
-        rows.append({**sample, "name": "botitem-demo.md", "session": "botitem-demo", "repo": "知らせ", "bot": "Sample",
-                     "perm": None, "can": None, "terminal": None, "live": False,
-                     "notice": {"kind": "done", "number": 2, "seen": True, "session": None}})
-        demo = rows[-1]
-        for i in range(1, notices):
-            rows.append({**demo, "name": f"botitem-{i}.md", "session": f"botitem-{i}",
-                         "notice": {**demo["notice"], "number": 10 + i}})
+        for i in range(notices):
+            session = f"botitem-{i}" if i else "botitem-demo"
+            rows.append({**sample, "name": session + ".md", "session": session, "repo": "知らせ", "bot": "Sample",
+                         "perm": None, "can": None, "terminal": None, "live": False,
+                         "notice": {"kind": "done", "number": 10 + i if i else 2, "seen": True, "session": None}})
         route.fulfill(response=response, json=rows)
 
     def assets(route):
         url = urlparse(route.request.url)
-        if not route.request.url.startswith(base + "/"):
+        if choice_table and route.request.url == "https://cdn.jsdelivr.net/npm/marked@14.1.2/lib/marked.umd.js":
+            return route.continue_()
+        if not route.request.url.startswith((base + "/", f"blob:{base}/")):
             return route.abort()
+        if choice_table and url.path == table_reply:
+            source = route.fetch()
+            head, end = source.text().split("\n終了: ", 1)
+            return route.fulfill(response=source, body=head + "\n" + CHOICE_TABLE + "\n終了: " + end)
         if url.path in ("/history/bot_demo.md", "/history/bot_worker.md", "/history/agent_worker.md"):
             return route.fulfill(content_type="text/plain", body="1\\. 見本の会話です。")
         if url.path == "/media":
