@@ -177,9 +177,10 @@
   #cmedia .mt img { width: 100%; height: 100%; object-fit: cover; }
   #cmedia .mm { background: var(--bg); padding: 4px; }
   #cmedia .mm svg { width: 100%; height: 100%; max-width: none !important; pointer-events: none; }
-  #cmedia .pdf { cursor: pointer; align-items: center; gap: 4px; padding: 6px; }
+  #cmedia :is(.pdf, .video) { cursor: pointer; align-items: center; gap: 4px; padding: 6px; }
   #cmedia .pdf b { color: var(--red); font-size: 14px; }
-  #cmedia .pdf span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  #cmedia .video b { font-size: 14px; }
+  #cmedia :is(.pdf, .video) span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   #cimgs:not([hidden]), #fimgs:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
   .cimg { position: relative; }
   .cpdf { display: block; height: 56px; max-width: 120px; padding: 0 8px; line-height: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; border-radius: 6px; border: 1px solid var(--line); }
