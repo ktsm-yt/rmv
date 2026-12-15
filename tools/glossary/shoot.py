@@ -61,6 +61,29 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("pc-1"):
         pg = page(1700, 960); pg.locator("#ptoggle").click(); pg.wait_for_timeout(500); pg.mouse.move(700, 900)
         shoot("pc-1", TITLE["pc-1"], pg, "band chip mbot main pri choice col to dot bulb ctext quick tstat media proj menu ptabs top toggle pick porder".split()); pg.context.close()
+    if go("pc-13"):
+        pg = page(1700, 960, extra=True, url="/?look=new")
+        pg.locator('#phead [data-view="main"]').click()
+        pg.wait_for_selector("#porder")
+        pg.wait_for_selector("#tstat .note")
+        pg.mouse.move(850, 600)
+        shoot("pc-13", TITLE["pc-13"], pg, "top proj ptabs porder col toggle to tstat fold quick ctext".split(),
+              gut=(30, 150, 36, 30), selectors={"ptabs": '#phead [data-view] >> union',
+                                                "quick": "#cact .q >> union",
+                                                "ctext": "#ctext, #cbar >> union"})
+        pg.context.close()
+    if go("pc-14"):
+        pg = page(1280, 800, url="/?look=new")
+        pg.locator('#phead [data-view="images"]').click()
+        pg.wait_for_selector("#cmedia img")
+        for img in pg.locator("#cmedia img").all():
+            img.evaluate("(e) => e.decode()")
+        pg.mouse.move(600, 550)
+        r = pg.locator("#proj").bounding_box()
+        shoot("pc-14", TITLE["pc-14"], pg, ["media"], gut=(50, 45, 20, 20),
+              clip=(int(r["x"]) - 14, int(r["y"]), int(r["width"]) + 14, 290),
+              selectors={"media": "#cmedia .mt >> union"})
+        pg.context.close()
     if go("pc-10"):
         pg = page(1280, 800, url="/?look=new")
         r = pg.locator("#cform").bounding_box()

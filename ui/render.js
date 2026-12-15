@@ -250,6 +250,13 @@ const shellArg = (arg) => /^[\w./-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'
 function fitTopic() {
   const stamp = document.getElementById("stamp"), row = document.getElementById("topic"), topic = cur?.topic ?? "";
   stamp.querySelector("span")?.remove();
+  // 広い PC の新しい見た目では、題と話題が両方ある時は題を帯に残す。
+  if (document.getElementById("cwait") && cur?.title && !cur.codexPane && !cur.paneOnly) {
+    stamp.append(Object.assign(document.createElement("span"), { textContent: ` · ${cur.title}` }));
+    row.textContent = topic === cur.title ? "" : topic;
+    row.hidden = !row.textContent;
+    return;
+  }
   const span = Object.assign(document.createElement("span"), { textContent: ` · ${topic}` });
   if (topic) stamp.append(span);
   const drop = !!topic && span.getBoundingClientRect().right > stamp.getBoundingClientRect().right;
