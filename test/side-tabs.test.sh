@@ -139,9 +139,11 @@ def pin(pg, anchor, comment="", mob=False):  # 行に赤ペン → ひとこと
     pg.locator(f'#reply [data-anchor="{anchor}"]').first.click(); pg.wait_for_timeout(300)
     if mob: pg.locator(f'#reply [data-anchor="{anchor}"] .addc').click(); pg.wait_for_timeout(300)
     if comment: card(pg, anchor).locator("textarea").fill(comment); pg.wait_for_timeout(100)
-def ask(pg, anchor):  # カードの 💬 → サイドのタブへ切り替わるまで
+def ask(pg, anchor):  # カードの 💬 → サイドのタブへ切り替わり、押した行メモが消えるまで
     card(pg, anchor).locator(".ps").click()
     pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000)
+    try: pg.wait_for_function("(a) => ![...document.querySelectorAll('.pin b')].some((b) => b.title === a)", arg=anchor, timeout=8000)  # 見回りの GET /side が先に返ると、タブは開いたが行メモがまだ残る一瞬がある
+    except Exception: pass  # 残ったままなら、この後の確かめが赤になる
 def go(pg, text):  # ◀ で前の返事へ
     pg.evaluate("document.getElementById('prev').click()")
     pg.wait_for_function(f"document.querySelector('#reply')?.innerText.includes('{text}')", timeout=8000); pg.wait_for_timeout(600)
@@ -1059,6 +1061,7 @@ PYEOF
 [ $? = 0 ] || FAIL=$((FAIL + 1))
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
 # ---- サイドチャットの自分の吹き出し (送ったがまだ返事の記録に出ていない文): 送ったサイドチャットにだけ出て、答えの後に残らない。新しい state で起動し直す ----
+export HS="$TMP/herdr-wait.json"  # 前の節の server を止めた後も生き残った偽 herdr は前の $HS へ書く
 STATE="$TMP/state-wait"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
 echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
 echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"}}}' > "$HS"
@@ -1083,6 +1086,7 @@ def check(label, cond, got=""):
     global fail
     print(("ok   " if cond else "FAIL ") + label + ("" if cond else f" (got {got})"))
     fail += 0 if cond else 1
+    if not cond: print("  偽 herdr の記録:", *[x for x in open(hlog) if x.startswith(("tab create", "pane send-text"))], sep="    ")
 TABS = "[...document.querySelectorAll('#stabs button')].map(b => b.textContent).join('|')"
 WAITS = "[...document.querySelectorAll('#spanel .q.wait')].map(q => q.textContent)"
 QS = "[...document.querySelectorAll('#spanel .q')].map(q => q.textContent)"
@@ -1205,6 +1209,7 @@ PYEOF
 [ $? = 0 ] || FAIL=$((FAIL + 1))
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
 # ---- 会話を切り替えた時: 2 秒おきの見回りを待たずに読み直す。偽の会話 4 本 (上から 10:05 なし・10:04 あり・10:03 なし・10:02 あり)。見回りを止めた画面で見るので、出た GET /side は切り替えの分だけ ----
+export HS="$TMP/herdr4.json"
 STATE="$TMP/state4"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
 echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
 python3 - "$STATE" "$HS" <<'PY'
@@ -1446,6 +1451,7 @@ PYEOF
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
 
 # ---- 消し忘れたサイドチャットを自動で止める (R-204) の画面: 例 1・例 4。止める側の判定は side-tabs-server.test.sh。触らずに置いてよい長さを 1 秒に縮め、Claude の pid の記録を作業中から入力待ちに替えた時に止まるようにする ----
+export HS="$TMP/herdr5.json"
 STATE="$TMP/state5"; export RMV_SESSIONS_DIR="$TMP/sessions5" RMV_SIDE_IDLE_MS=1000 RMV_SIDE_LOOK_MS=200; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt" "$RMV_SESSIONS_DIR"
 for _ in 1 2 3; do (sleep 900 > /dev/null 2>&1 & echo $!); done > "$HS.pids" # サイドチャット 3 本 (最初の 2 本と、サイドボタンで開く 3 本目) の Claude の代わり (試験の子にすると、終わった後も居るように見える)
 : > "$HLOG"; touch "$HS.read"
