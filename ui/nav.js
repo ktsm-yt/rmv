@@ -60,6 +60,9 @@ const renderFilter = () => { document.getElementById("filter").innerHTML = REPO 
 let projHtml = null;
 // 終了した repo (live な entry が 1 つも無い = 端末が全部閉じた) は既定で隠す。liveState = /history の x-rmv-live (ok 以外 = 判定不能なので全部出す)
 let liveState = null, showDead = getPref("projDead") === "show";
+// 並び順トグル: 送信先リストを herdr の pane の位置の順で固定するか (端末ごと。既定は今の新しい順)。保存の字が pane の時だけ固定、知らない字・読めない時は新しい順。
+// 保存に失敗してもこの画面では押した方の並びにする (再読み込みで新しい順に戻る。showDead と同じ)
+let paneOrder = getPref("chipOrder") === "pane";
 function renderProjects() {
   // latest = 行に出す (モードの entry) / mainLatest = 未読の判定用 (本体の返事だけ、subagent の新着では赤くしない)
   const latest = new Map(), mainLatest = new Map(), alive = new Set();
@@ -88,7 +91,9 @@ function renderProjects() {
   const deadSess = judged && inRepo(all).some((e) => !e.live && canOf(e).alive); // repo は活きていても、その中の終了したセッション (chip・送り先) を出すためのトグル
   const deadBtn = !hidden && !deadSess ? "" : showDead ? "終了したものを隠す" : `終了したものも表示${hidden ? ` (${hidden}${hiddenUnread ? "・未読あり" : ""})` : ""}`;
   const tabs = `<div class="ptabs"><button class="prow${sel || MODE ? "" : " on"}" data-r="" data-m=""><span class="pn"><b>メイン</b></span></button><button class="prow${MODE === "bots" ? " on" : ""}" data-r="" data-m="bots" title="窓口役でない Bot の返事を見る"><span class="pn"><b>Bot</b></span></button><button class="prow${MODE === "agents" ? " on" : ""}" data-r="" data-m="agents" title="subagent と作業役の端末の返事を見る"><span class="pn"><b>Agent</b></span></button></div>`;
-  const html = tabs + rows.join("") + (deadBtn ? `<button id="pdead" title="Claude が走っている端末が無い repo / セッション">${deadBtn}</button>` : "");
+  // 並び順トグルはいつも出し、#pdead の前に置く (#pdead は出たり消えたりするので、後ろに置くと字が動く)。押すたびに字が入れ替わる (#pdead と同じ形)
+  const orderBtn = `<button id="porder" title="送信先リストの並び (この端末だけ)">${paneOrder ? "送信先の並びを新しい順に" : "送信先の並びを固定"}</button>`;
+  const html = tabs + rows.join("") + orderBtn + (deadBtn ? `<button id="pdead" title="Claude が走っている端末が無い repo / セッション">${deadBtn}</button>` : "");
   document.getElementById("plist").title = judged ? "" : "端末の生死を判定できないので全部表示中";
   document.getElementById("ptoggle").classList.toggle("unread", unread); // 畳んでいても未読が分かるように
   if (html === projHtml) return; // 毎 poll 描き直すと hover とスクロール位置が飛ぶ
@@ -96,6 +101,13 @@ function renderProjects() {
   document.getElementById("plist").innerHTML = html;
 }
 document.getElementById("plist").addEventListener("click", async (ev) => {
+  if (ev.target.closest("#porder")) {
+    paneOrder = !paneOrder;
+    setPref("chipOrder", paneOrder ? "pane" : "new");
+    renderProjects();
+    renderChat();
+    return poll(); // 固定にした直後は行に位置 (pos) がまだ無いので、次の 2 秒を待たずに取り直す
+  }
   if (ev.target.closest("#pdead")) {
     showDead = !showDead;
     setPref("projDead", showDead ? "show" : "hide");
@@ -223,7 +235,7 @@ new ResizeObserver(() => mainEl.style.setProperty("--bandh", `${document.getElem
 document.getElementById("ask").addEventListener("toggle", (ev) => { if (ev.target.open && !document.documentElement.classList.contains("narrow")) mainEl.scrollTop = 0; });
 async function poll() {
   try {
-    const hr = await fetch("/history", { cache: "no-store", headers: { "x-rmv-notices": "1" } });
+    const hr = await fetch("/history", { cache: "no-store", headers: { "x-rmv-notices": "1", ...(paneOrder && { "x-rmv-order": "pane" }) } }); // 並び順トグルを入れた端末だけ herdr の位置を頼む (server はほかの要求では読まない)
     // index.html が更新されたら読み直す (サーバー再起動では開いたままの画面は変わらない、2026-09-29 実害)。赤ペンの下書き中は消さない
     // 下書きは中身 (行メモ・ひとこと・写真) のある物だけ数える (Esc で外した後・返事をクリックしただけの空の入れ物で止まっていた、rmv-y1t)。
     // 下書きで見送った時は覚えている版を進めない: 送り終えた・消した後の次の確かめで読み直す (進めると次に部品が変わるまで読み直さなかった)
