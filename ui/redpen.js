@@ -475,7 +475,7 @@ for (const t of ["pointerup", "pointercancel", "click", "contextmenu", "pointerm
 stabs.addEventListener("click", async (ev) => {
   const pn = +(ev.target.closest("button[data-n]")?.dataset.n ?? 0), made = (d) => d?.branches.find((b) => b.n === pn)?.made;
   // 押している間に、表示中の会話が替わった・押したサイドチャットが消えた・同じ番号の別のサイドチャットに替わった: 見えていた物と違う物に効くので、何もしない (離した後に今の列を描く)
-  if (sideDrawn.session !== cur?.session || sideDrawn.data?.parent !== sideData?.parent || made(sideDrawn.data) !== made(sideData)) return;
+  if (sideDrawn.session !== cur?.session || (pn && (sideDrawn.data?.parent !== sideData?.parent || made(sideDrawn.data) !== made(sideData)))) return;
   const x = ev.target.closest(".x");
   if (x) { const n = +x.dataset.x, parent = sideData.parent, b = sideData.branches.find((y) => y.n === n), bk = b && pinsKey(b); if (sideTab === n) sideTab = 0; const r = await sideClose(parent, n); sideErr = r.ok ? "" : await r.text(); if (r.ok) { sideDrafts.delete(`${parent}:${n}`); if (bk) sidePins.delete(bk); if (sideShown === `${parent}:${n}`) sideShown = null; } return sideLoad(); } // 閉じたサイドチャットの書きかけと青行メモは捨てる (番号を使い直しても前の字が出ない)。made は閉じる前に控える
   const add = ev.target.closest(".add");
