@@ -184,7 +184,7 @@ with sync_playwright() as p:
     SHAPE = {"perm": "時計", "wait": "丸に点", "ng": "丸に点", "bg": "丸に点", "hold": "丸に点", "ok": "丸にチェック", "busy": "なし", "idle": "なし"}
     ROLE = {"perm": "rgb(238, 117, 101)", "wait": "rgb(239, 190, 87)", "ng": "rgb(239, 190, 87)", "bg": "rgb(141, 186, 255)", "hold": "rgb(141, 186, 255)", "ok": "rgb(105, 200, 145)"}
     GLOW = {"perm": "rgba(238, 117, 101, 0.25) 0px 0px 0px 3px", "wait": "rgba(239, 190, 87, 0.25) 0px 0px 0px 3px", "ng": "rgba(239, 190, 87, 0.25) 0px 0px 0px 3px"}
-    shape = lambda m: "時計" if "M12 6v6l4 2" in m else "丸にチェック" if "m16 9-5.5" in m else "丸に点" if "r='1'" in m else "なし" if m in ("none", "") else m[:40]
+    shape = lambda m: "時計" if "M12 6v6l4 2" in m else "丸にチェック" if "m16 9-5.5" in m else "丸に点" if "r='1.85'" in m and "stroke-width='3.5'" in m else "なし" if m in ("none", "") else m[:40]
     # 8 状態の行を送信先リスト (#cchips) と稼働リスト (#tstat) に差し込み、状態アイコンの形・色・光の輪・動きを読んで消す (2 秒ごとの描き直しの前に読み終える)
     ICONS = """(sts) => { const c = document.getElementById('cchips'), t = document.getElementById('tstat'), r = {};
       c.insertAdjacentHTML('beforeend', sts.map(s => `<a class="chip x2 t-${s}"><i class="${s}"></i><time class="${s}">1</time><span>x</span></a>`).join(''));
@@ -240,7 +240,7 @@ with sync_playwright() as p:
                   "approval": {"approvalId": "a9", "dispatchId": "d9", "tool": "Bash", "detail": "git push"}}}]
         route.fulfill(response=res, json=rows)
     PERM = """() => { const t = document.getElementById('tstat'), b = t.querySelector('.trow.perm button[data-approve]'), w = t.querySelector('.trow.orca button'), row = b.closest('.trow'), sup = b.querySelector('sup');
-      const s = (e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color] };
+      const s = (e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color, c.borderRadius, e.getBoundingClientRect().height] };
       return { btn: s(b), bot: s(w), text: b.innerText, sup: sup.checkVisibility({ visibilityProperty: true }), rowBg: getComputedStyle(row).backgroundColor, rowLine: getComputedStyle(row).borderTopColor, rowH: Math.round(row.getBoundingClientRect().height * 2) / 2 } }"""
     seen = {}
     for name, ctx, q in (("新 PC", PC, "/?look=new"), ("今の見た目 PC", PC, "/?look=old"), ("新スマホ", SP, "/?look=new"), ("今の見た目スマホ", SP, "/?look=old")):
@@ -250,7 +250,7 @@ with sync_playwright() as p:
         go(pg, q); pg.wait_for_selector("#tstat .trow.perm button[data-approve]", timeout=8000)
         seen[name] = r = pg.evaluate(PERM)
         if name.startswith("新"):
-            check(f"例 3 {name}: 『許可』ボタンは赤い塗り (#e4423a) に白い字・Bot許可ボタンも同じ", [r["btn"], r["bot"]], [["rgb(228, 66, 58)", "rgb(255, 255, 255)"]] * 2)
+            check(f"例 3 {name}: 許可ボタンとBot許可ボタンは同じグレー・角丸・高さ", [r["btn"], r["bot"]], [["rgb(27, 29, 35)", "rgb(232, 234, 241)", "7px", r["btn"][3]]] * 2)
             check(f"例 3・7 {name}: ボタンの字は『許可』だけ (y の字は見えない)", [r["text"], r["sup"]], ["許可", False])
             check(f"例 3 {name}: 許可待ちの行は地も枠も無し", [r["rowBg"], r["rowLine"]], ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"] if "スマホ" in name else ["rgba(0, 0, 0, 0)", r["rowLine"]])
             pg.evaluate("document.activeElement.blur()"); pg.keyboard.press("y"); pg.wait_for_timeout(500)
