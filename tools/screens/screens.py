@@ -114,11 +114,11 @@ print(json.dumps({"ok": True, "result": r}))
             ("sp", "E", "スマホ 1 列 · 赤ペン欄", *SP, [("tap", PIN.format(0)), ("tap", PIN.format(1)), ("tap", "#dpen")]),
             ("sp", "F", "スマホ 1 列 · ☰ の一覧", *SP, [("tap", "#ptoggle")]),
             ("pc", "A", "PC 広い · 開いた直後", *PC, []),
-            ("pc", "B", "PC 広い · 右の列を開く", *PC, [("tap", "#ptoggle")]),
+            ("pc", "B", "PC 広い · 右の列を開く", *PC, [("tap", "#ptoggle:visible, #phead [data-view=main]")]),
             ("pc", "C", "PC 広い · ＋ の一覧", *PC, [("tap", "#newbtn")]),
             ("pc", "D", "PC 広い · 余白に赤ペン", 1600, 900, 0, [("tap", PIN.format(0)), note("見出しをもう少し小さく"), ("tap", PIN.format(1))]),
             ("pc", "E", "PC 広い · 送信欄を畳む", *PC, [("tap", "#ctoggle")]),
-            ("pc", "F", "PC 広い · 列を左に置く", *PC, [("tap", "#ptoggle"), ("tap", "#pside")]),
+            ("pc", "F", "PC 広い · 列を左に置く", *PC, [("tap", "#ptoggle:visible, #phead [data-view=main]"), ("tap", "#pside")]),
             ("etc", "A", "スマホ 2 列 (開いた Fold)", 820, 900, 1, []),
             ("etc", "B", "スマホ 2 列 · 赤ペン欄", 820, 900, 1, [("tap", PIN.format(0)), ("tap", PIN.format(1))]),
             ("etc", "C", "PC 中 (幅 820)", 820, 800, 0, []),
@@ -148,12 +148,13 @@ print(json.dumps({"ok": True, "result": r}))
                 for st in steps:
                     try:
                         loc = pg.locator(st[1]).first
-                        if st[0] == "fill": loc.fill(st[2], timeout=1500)
-                        elif mob: loc.tap(timeout=1500)
-                        else: loc.click(timeout=1500)
+                        if st[0] == "fill": loc.fill(st[2], timeout=5000)
+                        elif mob: loc.tap(timeout=5000)
+                        else: loc.click(timeout=5000)
                     except Exception as e: missed.append(f"{st[0]} {st[1]}")
                     pg.wait_for_timeout(350)
-                pg.wait_for_timeout(300)
+                # タップの色が段に残っている間は、同じ木を 2 回撮っても画素が揃わない。
+                pg.wait_for_timeout(1000 if mob and steps else 300)
                 # 図の描画中にも一時的な div の中に SVG がある。完成して pre の直下に移るまで待つ。
                 if pg.evaluate("!!window.mermaid"):
                     pg.wait_for_selector("#reply pre.mermaid > svg", state="attached", timeout=15000)

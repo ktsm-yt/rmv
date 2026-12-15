@@ -157,6 +157,7 @@ function rmvBoot() {
   addEventListener("resize", () => applyWidth());
   // この script は #proj より前にあるので document で受ける
   document.addEventListener("pointerover", (e) => {
+    if (document.documentElement.dataset.look === "new" && document.documentElement.classList.contains("wide")) return;
     const t = e.target instanceof Element ? e.target : null;
     rmvScreen({ type: "pointer", mouse: e.pointerType === "mouse", phead: !!t?.closest("#phead"), proj: !!t?.closest("#proj") });
   });

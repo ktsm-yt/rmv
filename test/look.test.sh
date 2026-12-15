@@ -410,7 +410,9 @@ with sync_playwright() as p:
             pg.route("**/media?**", lambda route: route.fulfill(json=[{"p": "/work/postcards/preview.png", "t": 0}]))
             pg.route("**/file?**", lambda route: route.fulfill(content_type="image/png", body=composer_png))
             composer_open(pg, "new")
-            if width >= 900: expect(pg.locator("#cmedia img")).to_be_visible()
+            if width >= 900:
+                expect(pg.locator("#proj #cmedia img")).to_be_attached()
+                expect(pg.locator("#cmedia")).to_be_hidden()
             bounds = pg.evaluate("""() => {
               const rect = e => e.getBoundingClientRect().toJSON();
               const bar = document.querySelector('#cbar');
@@ -453,8 +455,8 @@ with sync_playwright() as p:
                 check(f"{tag} {width}: 紙飛行機の中心のずれ {offset} は左に 1px、上下は中央 (各 ±0.5px)",
                       offset is not None and abs(offset[0] + 1) <= .5 and abs(offset[1]) <= .5, True)
             if width >= 900:
-                check(f"ステップ 3 例 6 {tag} {width}: 送信先リスト、パネル入力欄、稼働リスト、画像ギャラリーの順",
-                      chips["top"] < form["top"] < stats["top"] <= media["top"], True)
+                check(f"ステップ 5a 例 4 {tag} {width}: 送信先リスト、稼働リスト、パネル入力欄の順",
+                      chips["top"] < stats["top"] < form["top"] and media["height"] == 0, True)
             if width == 1280:
                 buttons = pg.locator("#cact .q")
                 marks = buttons.evaluate_all("""els => els.map(e => {
