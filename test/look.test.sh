@@ -5,7 +5,8 @@
 #   / ちらつき (最初の描画の時点で新) / URL と保存の順 (保存に失敗する端末・2 タブ) / 図の色に使う 6 つが 6 桁 / 色の変数の上書き漏れ。
 # UI 刷新のステップ 2 (送信先リスト・稼働リスト・許可待ちの行): 例 1 (状態アイコンの形・色・光の輪・動き) / 例 2 (時刻を右端・選んだ行) / 例 3・7 (許可ボタン・y キー) / 例 4 (畳んだ行) / 例 5 (変えない部品)。
 # UI 刷新のステップ 3 (パネル入力欄): 例 1・2 (配置・マーク・名前) / 例 3 (4 通りの送信と直後の ↑↓) / 例 4 (送れない時・日本語変換・描き直し) / 例 5 (スマホ・Fold) / 例 6 (右パネルでの位置)。
-#   今の木と前の木で、今の見た目と新のスマホ・Fold の画面が同じことは tools/screens/compare.sh (1 回取る証拠)。
+# UI 刷新のステップ 4 (行メモ・まとめ送信枠・全体メモ欄): 例 1〜9。
+#   今の木と前の木で、今の見た目と新の行メモの無い画面が同じことは tools/screens/compare.sh (1 回取る証拠)。
 # 今と新の並びの違いが指定の範囲に収まることと、look-new.css の全セレクタが画面に当たることは test/look-screens.test.sh (全画面の書き出し、夜だけ)。
 # 実行: bash test/look.test.sh   (bun / uv / playwright の chromium が要る。pillow は uv が入れる。webkit があればステップ 3 の配置・名前・マークも見る)
 #   別の木で: RMV_DIR=<木> bash test/look.test.sh   (例 7 は今の main でも同じ結果になる)
@@ -630,7 +631,172 @@ with sync_playwright() as p:
 
     if w is not None:
         composer_shape(w, "WebKit")
-        w.close()
+
+    # ステップ 4。実際の返事に続けて行メモを付け、送信先リストの移動まで試す。
+    composer_reply(102, 3, "確認項目\n\n2\\. 一覧\n" + "\n".join(f"{n} 余白を確認" for n in "ⅰⅱⅲⅳⅴⅵⅶⅷ"))
+    def notes_page(br, width, mobile=False, look="new"):
+        ctx = br.new_context(**{**(SP if mobile else PC), "viewport": {"width": width, "height": 900}})
+        if not mobile: ctx.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
+        pg = ctx.new_page()
+        pg.set_default_timeout(15000)
+        pg.goto(f"{base}/?s=term_102&look={look}")
+        pg.wait_for_selector("#reply .ln.item[data-pin]")
+        return pg
+
+    def pin(pg):
+        pg.locator("#reply .num").first.click()
+        field = pg.locator(".pin textarea").first
+        expect(field).to_be_visible()
+        return field
+
+    def box(pg, selector):
+        return pg.locator(selector).first.bounding_box()
+
+    for br, tag in ((b, "Chromium"), (w, "WebKit")):
+        if br is None: continue
+        pg = notes_page(br, 1700)
+        for row in pg.locator("#reply .ln.item[data-pin]").all(): row.click()
+        expect(pg.locator("#margin .pin")).to_have_count(8)
+        dims = pg.locator("#margin .pin").evaluate_all("""nodes => nodes.map(n => {
+          const a = document.querySelector('#reply [data-pin="' + n.dataset.k + '"]').getBoundingClientRect();
+          const r = n.getBoundingClientRect(), b = n.querySelector('b');
+          return [a.top, r.top - a.top, r.height, b.scrollWidth <= b.clientWidth];
+        })""")
+        print(tag, "行上端・差・高さ・番号が収まる", dims)
+        check(f"ステップ 4 例 1 {tag}: 連続 8 行でずれなし、空の高さ 28±2px", all(abs(d) <= .5 and 26 <= h <= 30 and fits for _, d, h, fits in dims), True)
+        check(f"ステップ 4 例 2 {tag}: 余白の行メモの数と丸い枠", pg.locator("#tray").evaluate("""t => [t.dataset.count, getComputedStyle(t,'::after').content,
+          getComputedStyle(t).borderRadius, getComputedStyle(t).borderTopWidth]"""), ["8", '"8"', "12px", "1px"])
+        note = pg.locator("#margin .pin textarea").last
+        note.fill("長い行メモ。" * 30)
+        check(f"ステップ 4 例 1 {tag}: 長い赤メモは伸びる", box(pg, "#margin .pin:last-child")["height"] > 30, True)
+        note.fill("")
+        for width in (1700, 1200, 820, 400):
+            pg.set_viewport_size({"width": width, "height": 900})
+            if width != 1700: expect(pg.locator("#pins .pin")).to_have_count(8)
+            pg.wait_for_function("w => innerWidth === w && document.documentElement.classList.contains('xs') === (w < 600)", arg=width)
+            actions = pg.evaluate("""['free','fattach','copy','send'].map(id => document.getElementById(id).getBoundingClientRect().toJSON())""")
+            check(f"ステップ 4 例 2・3 {tag} {width}: 全体メモ欄と 3 つのマークが横並び",
+                  all(a["x"] + a["width"] <= z["x"] + .5 and abs(a["y"]+a["height"]/2-z["y"]-z["height"]/2) <= 1 for a,z in zip(actions, actions[1:])), True)
+            check(f"ステップ 4 例 2・3 {tag} {width}: マークと名前", pg.locator("#fattach, #copy, #send").evaluate_all("""els => els.map(e => {
+              const i = getComputedStyle(e,'::before');
+              return !!e.title && !!e.ariaLabel && (i.maskImage || i.webkitMaskImage).includes('data:image/svg+xml');
+            })"""), [True]*3)
+            if width != 1700:
+                check(f"ステップ 4 例 3 {tag} {width}: 写しと赤メモを 1 行に収める", pg.locator("#pins .pin").first.evaluate("""n => {
+                  const q = n.querySelector('.q').getBoundingClientRect(), f = n.querySelector('textarea').getBoundingClientRect();
+                  return q.width > 0 && f.width > 0 && q.right <= f.left && q.bottom > f.top && q.top < f.bottom && n.scrollWidth <= n.clientWidth;
+                }"""), True)
+        pg.context.close()
+        for method in ("紙飛行機", "Meta+Enter"):
+            pg = notes_page(br, 1280)
+            pg.locator('#cchips .chip[data-s="term_102"]').click()
+            expect(pg.locator(on)).to_have_attribute("data-s", "term_102")
+            field = pin(pg)
+            field.press("Escape")
+            expect(pg.locator(".pin")).to_have_count(0)
+            field = pin(pg)
+            field.fill("確認")
+            field.press("Enter")
+            expect(field).to_have_value("確認")
+            field.press("Shift+Enter")
+            expect(field).to_have_value("確認\n")
+            field.press("Escape")
+            check(f"ステップ 4 例 6 {tag}: 書きかけの Esc は抜けるだけ", field.evaluate("e => e !== document.activeElement"), True)
+            pg.locator("#free").fill("全体")
+            field.focus()
+            stamp = pg.evaluate("new Date(cur.ts).toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit', hour12:false})")
+            offset = (tmp / "terminal").stat().st_size if (tmp / "terminal").exists() else 0
+            with pg.expect_response(base + "/send") as sent:
+                if method == "紙飛行機": pg.locator("#send").click()
+                else: pg.keyboard.press(method)
+            expect(pg.locator("#tray")).to_be_hidden()
+            expect(pg.locator(".pin")).to_have_count(0)
+            pg.keyboard.press("ArrowDown")
+            expect(pg.locator(on)).to_have_attribute("data-s", "term_101")
+            pg.keyboard.press("ArrowUp")
+            expect(pg.locator(on)).to_have_attribute("data-s", "term_102")
+            data = sent.value.request.post_data_json
+            check(f"ステップ 4 例 6 {tag}: {method} 直後の ↓↑ と送信内容",
+                  (sent.value.status, data["text"], data["images"]), (200, f"【赤ペン】({stamp} の返事へ)\n1「確認項目」→ 確認\n全体", []))
+            check(f"ステップ 4 例 6 {tag}: 元の会話へ同じ文が届く", f"terminal send --terminal term_102 --text {data['text']} --json" in (tmp / "terminal").read_bytes()[offset:].decode(), True)
+            pg.context.close()
+
+    for width, look in ((390, "old"), (390, "new"), (820, "new")):
+        pg = notes_page(b, width, True, look)
+        menu = box(pg, "#ptoggle")
+        field = pin(pg)
+        if width == 390:
+            expect(pg.locator("#reply .pin")).to_be_visible()
+            x = lambda sel: box(pg, sel)["x"]
+            if look == "old":
+                check("ステップ 4 例 8: 今のスマホ下部バー", x("#dpen") < x("#dsend") < x("#chead") < x("#ptoggle"), True)
+                pg.context.close()
+                continue
+            check("ステップ 4 例 5: 右端でハンバーガーメニューと送信が同じ位置・幅",
+                  (box(pg, "#ptoggle"), box(pg, "#dsend"), x("#dpen") < x("#chead") < x("#dsend")), (None, menu, True))
+            nav = [box(pg, s) for s in ("#prev", "#next")]
+            pg.locator("#dpen").click()
+            expect(pg.locator("#pins .pin")).to_be_visible()
+            check("ステップ 4 例 4: ◀ ▶ の位置を維持", [box(pg, s)["x"] for s in ("#prev", "#next")], [r["x"] for r in nav])
+        card, free, send = [box(pg, s) for s in ("#pins .pin", "#free", "#send")]
+        check(f"ステップ 4 例 4 {width}: 行メモと全体メモ欄を下端に積む",
+              0 <= free["y"] - card["y"] - card["height"] <= 10 and free["y"] < send["y"] and send["y"] + send["height"] >= 888, True)
+        if width == 390:
+            pg.locator("#pfold").click()
+            field.press("Escape")
+            expect(pg.locator("#ptoggle")).to_be_visible()
+            field = pin(pg)
+            field.fill("確認")
+            pg.locator("#dsend").click()
+            expect(pg.locator("#ptoggle")).to_be_visible()
+            check("ステップ 4 例 5: 送った後の右端", box(pg, "#ptoggle"), menu)
+        pg.context.close()
+
+    pg = notes_page(b, 1700)
+    field = pin(pg)
+    check("ステップ 4 例 9: 本文エリアの丸い番号と赤い左線", pg.locator("#reply .pinned").first.evaluate("""e => {
+      const n = getComputedStyle(e.querySelector('.num')), s = getComputedStyle(e);
+      return [n.borderRadius, n.backgroundColor, s.borderLeftColor];
+    }"""), ["50%", "rgb(228, 66, 58)", "rgb(228, 66, 58)"])
+    cdp = pg.context.new_cdp_session(pg)
+    for name, el in (("赤メモ", field), ("全体メモ欄", pg.locator("#free"))):
+        el.focus()
+        el.evaluate("""e => {
+          window.original = e; window.events = [];
+          e.addEventListener('input', ev => { if (ev.isTrusted && ev.isComposing && !events.length) events.push('変換中') });
+          e.addEventListener('compositionend', ev => events.push(ev.data));
+        }""")
+        cdp.send("Input.imeSetComposition", {"text": "にほんご", "selectionStart": 1, "selectionEnd": 3})
+        pg.evaluate("renderTray()")
+        check(f"ステップ 4 例 7: {name}の変換中の字・選択と焦点",
+              el.evaluate("e => [e === original, e === document.activeElement, e.value, e.selectionStart, e.selectionEnd]"),
+              [True, True, "にほんご", 1, 3])
+        cdp.send("Input.insertText", {"text": "日本語"})
+        check(f"ステップ 4 例 7: {name}の isComposing と compositionend", (pg.evaluate("events"), el.input_value()), (["変換中", "日本語"], "日本語"))
+    cdp.detach()
+    with pg.expect_file_chooser() as chooser: pg.locator(".pin .pa").click()
+    chooser.value.set_files({"name": "note.png", "mimeType": "image/png", "buffer": composer_png})
+    expect(pg.locator("#fimgs .pk")).to_have_text("1")
+    pg.route("**/send", lambda r: r.fulfill(status=409, body="試験"))
+    pg.locator("#send").click()
+    expect(pg.locator("#akmsg")).to_have_text("送れませんでした: 409 試験")
+    check("ステップ 4 例 7: 失敗しても字と写真が残る", [field.input_value(), pg.locator("#free").input_value(),
+          pg.locator(".pin .pa").text_content(), pg.locator("#fimgs .pk").inner_text()], ["日本語", "日本語", "1", "1"])
+    pg.context.close()
+
+    def outside(route):
+        res = route.fetch()
+        route.fulfill(response=res, json=[{**e, "terminal": None} for e in res.json()])
+    pg = b.new_page(**PC)
+    pg.route("**/history", outside)
+    pg.goto(base + "/?s=term_102&look=new")
+    pin(pg)
+    check("ステップ 4 例 7: 端末が無ければ紙飛行機だけが薄く無効",
+          pg.locator("#send").evaluate("e => [e.disabled, getComputedStyle(e).opacity, document.querySelector('#copy').disabled]"),
+          [True, "0.35", False])
+    pg.context.close()
+
+    if w is not None: w.close()
     b.close()
 # 色の変数の上書き漏れ: ui/*.css で使う色の変数のうち、look-new.css で上書きしていない物は、寸法などの色でない変数だけ
 css = {f.name: f.read_text() for f in Path(root, "ui").glob("*.css")}

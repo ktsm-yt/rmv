@@ -182,6 +182,10 @@ const pinNode = (p, k) => {
   a.className = "pa"; a.dataset.pa = k; a.title = "写真・動画・PDF を添付 (欄に貼り付け・ドロップでも)"; a.textContent = "📎";
   // サイドボタン = この行についてサイドチャットで聞く (ひとこと・選んだ答え・写真があればすぐ送る、何も無ければサイド入力欄の上に引用行を出す)。出すかは renderSide (askable) が決める。狭い幅・スマホは字を隠して 💬 だけ (CSS)
   ps.className = "ps"; ps.dataset.ps = k; ps.title = "この行についてサイドで聞く (本筋には送らない。送れたらカードは消える)"; ps.innerHTML = '💬<span class="lbl">サイド</span>'; ps.hidden = true;
+  if (document.documentElement.dataset.look === "new") {
+    ps.setAttribute("aria-label", "サイドチャットで聞く");
+    x.setAttribute("aria-label", x.title);
+  }
   node.append(b, q, field, ps, a, x); pinNodes.set(p, node);
   return node;
 };
@@ -728,6 +732,15 @@ function renderTray() {
   const d = drafts.get(curName());
   const tray = document.getElementById("tray");
   tray.hidden = !d || !d.pins.size;
+  const newLook = document.documentElement.dataset.look === "new";
+  if (newLook && !tray.hidden) {
+    tray.dataset.count = d.pins.size; // 赤メモを開いていない行も含む
+    for (const [id, label] of [["copy", "コピー"], ["send", "元の会話へ送信"], ["pfold", "まとめ送信枠を畳む"], ["fattach", "写真・動画・PDF を添付"]]) {
+      const button = document.getElementById(id);
+      button.setAttribute("aria-label", label);
+      if (!button.title) button.title = label;
+    }
+  }
   if (isMobileUA) { // 畳んでいる間 (penFold) はスマホ下部バーに『赤ペン N』を出す。まとめ送信枠が空になったら畳みも解く
     if (tray.hidden) penFold = !document.documentElement.classList.contains("split"); // 行メモが無くなったら初めの形に戻す: 1 列は畳んだ形 (段の下に書く)、2 列はまとめ送信枠を開く形
     const s = rmvScreen({ type: "tray", shown: !tray.hidden, penFold });
@@ -741,7 +754,12 @@ function renderTray() {
   if (free.value !== (d?.free ?? "")) free.value = d?.free ?? "";
   if (d) {
     trimImgs(d);
-    d.pins.forEach((p, k) => { const n = d.imgs.filter((i) => i.pin === k).length, a = pinNode(p, k).querySelector(".pa"); a.textContent = n ? `📎${n}` : "📎"; a.classList.toggle("on", n > 0); });
+    d.pins.forEach((p, k) => {
+      const n = d.imgs.filter((i) => i.pin === k).length, a = pinNode(p, k).querySelector(".pa");
+      a.textContent = newLook ? (n ? String(n) : "") : (n ? `📎${n}` : "📎");
+      if (newLook) a.setAttribute("aria-label", n ? `添付 ${n} 件` : "写真・動画・PDF を添付");
+      a.classList.toggle("on", n > 0);
+    });
   }
   const fimgs = document.getElementById("fimgs");
   fimgs.hidden = !(d?.imgs.length);

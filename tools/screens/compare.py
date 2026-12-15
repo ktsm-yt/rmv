@@ -1,6 +1,6 @@
 # tools/screens/compare.sh の比べ。
 #   same <a> <b> <名前>  今の見た目: 20 画面の絵の画素・矩形・固めた HTML (<style> を除く) が全部同じ
-#   rows <a> <b> <名前>  新の見た目: スマホ・Fold は差 0、PC はパネル入力欄の外を比べる
+#   rows <a> <b> <名前>  新の見た目: 行メモの無い 15 画面は差 0、残りは変更した部品の外の矩形を比べる
 #   html <① の木> <② の木> <出力>  今の見た目 (look なし・?look=old) の #cchips・#tstat の innerHTML の全文が ① と ② で同じ
 import datetime as dt, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
@@ -45,52 +45,34 @@ def same_position(a, b, delta):
         for i, (x, y) in enumerate(zip(a[2:6], b[2:6]), 2)
     ) and (a[1] != "cform" or abs(b[3] - a[3]) <= 0.5)
 
-def outside_composer(path):
-    page = strip(path.read_text())
-    start = page.index('<div id="cform">') + len('<div id="cform">')
-    depth = 1
-    for tag in re.finditer(r"<div\b[^>]*>|</div>", page[start:]):
-        depth += -1 if tag.group() == "</div>" else 1
-        if depth == 0:
-            return page[:start] + page[start + tag.start():]
-    raise ValueError(f"パネル入力欄の終わりが見つからない: {path}")
+NOTES = {("sp", "D"), ("sp", "E"), ("pc", "D"), ("etc", "B"), ("etc", "D")}
+
+def tray_delta(a, b):
+    return next(r[5] for r in b if r[1] == "tray") - next(r[5] for r in a if r[1] == "tray")
 
 def rows(a, b, name):
     keys, ok_keys, bad = runs(a, b)
-    mobile = [("sp", k) for k in "ABCDEF"] + [("etc", "A"), ("etc", "B"), ("full", "B")]
-    ok_keys = ok_keys and all(k in keys for k in mobile)
-    if not ok_keys:
+    if not ok_keys or not NOTES.issubset(keys):
         print(f"FAIL {name}: 画面の組み合わせが違う")
         return False
-    diff = exact_diffs(a, b, mobile)
-    ok_mobile = not diff
-    print(("ok   " if ok_mobile else "FAIL ") + f"{name}: スマホ・Fold {len(mobile)} 画面の絵・矩形・HTML の差 {len(diff)} 画面 {diff}")
-    diff = []
-    seen, outside = 0, [0, 0]
-    for rec, key in (k for k in keys if k not in mobile):
-        paths = [d / rec for d in (a, b)]
-        ra, rb = (json.loads((d / f"{key}-rects.json").read_text()) for d in paths)
-        delta = composer_delta(ra, rb)
-        form = next(r for r in ra if r[1] == "cform")
-        oa, ob = [r for r in ra if not r[9]], [r for r in rb if not r[9]]
-        outside[0] += len(ra) - len(oa); outside[1] += len(rb) - len(ob)
+    rest = [k for k in keys if k not in NOTES]
+    diff = exact_diffs(a, b, rest)
+    print(f"{name}: 行メモの無い {len(rest)} 画面の絵・矩形・HTML の差 {len(diff)} 画面 {diff}")
+    seen = 0
+    for rec, key in sorted(NOTES):
+        ra, rb = (json.loads((d / rec / f"{key}-rects.json").read_text()) for d in (a, b))
+        delta = tray_delta(ra, rb) if rec == "sp" and key == "E" else 0
+        oa, ob = ([r for r in rows if not r[10]] for rows in (ra, rb))
         seen += len(oa)
         if len(oa) != len(ob):
-            diff.append(f"{rec}-{key}: パネル入力欄の外の要素数 {len(oa)}/{len(ob)}")
-            continue
+            diff.append(f"{rec}-{key}: 要素数 {len(oa)}/{len(ob)}")
         for x, y in zip(oa, ob):
-            # 広い PC で動くのはパネル入力欄より下の部品。帯の並びでは本文エリアも追随する。
-            can_move = rec == "etc" or x[1] == "cform" or x[3] >= form[3] + form[5]
-            if x[6:] != y[6:] or not same_position(x, y, delta if can_move else 0):
-                diff.append(f"{rec}-{key}: {x} → {y} (高さの差 {delta}px)")
+            if x[6:] != y[6:] or not same_position(x, y, delta):
+                diff.append(f"{rec}-{key}: {x} → {y}")
                 break
-        if outside_composer(paths[0] / f"{key}.html") != outside_composer(paths[1] / f"{key}.html"):
-            diff.append(f"{rec}-{key}: パネル入力欄の外の HTML")
-        if rec == "etc" and delta >= 20:
-            diff.append(f"{rec}-{key}: パネル入力欄の高さが {delta}px 増えた")
-    ok = not bad and not diff and perm(a) and perm(b) and seen > 0 and all(outside)
-    print(("ok   " if ok else "FAIL ") + f"{name}: PC のパネル入力欄の外の HTML・矩形 {seen} 個 (高さの増減に伴う縦の移動を許容。中の要素 ①{outside[0]}・②{outside[1]})・許可待ちの行 {perm(a)}/{perm(b)}" + ("" if ok else f"  {diff[:6]} {bad[:4]}"))
-    return ok and ok_mobile
+    ok = not bad and not diff and perm(a) and perm(b) and seen > 0
+    print(("ok   " if ok else "FAIL ") + f"{name}: 行メモのある 5 画面の変更範囲外の矩形 {seen} 個・許可待ちの行 {perm(a)}/{perm(b)} {diff} {bad}")
+    return ok
 
 def html(old, new, out):
     from playwright.sync_api import sync_playwright
