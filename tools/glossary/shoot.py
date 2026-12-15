@@ -76,6 +76,9 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("pc-2"):
         pg = page(1700, 960); pins(pg); photo(pg); pg.wait_for_timeout(300)
         shoot("pc-2", TITLE["pc-2"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
+    if go("pc-12"):
+        pg = page(1700, 960, url="/?look=new"); pins(pg); photo(pg); pg.wait_for_timeout(300)
+        shoot("pc-12", TITLE["pc-12"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
     if go("pc-3"):
         (S.parent / "p" / "x").mkdir(parents=True); (S.parent / "p" / "x" / f"{MAIN}.jsonl").write_text("{}\n")  # 読まれたかを見る記録 (読まれた行は足さない = 『待ち』のまま)
         pg = page(1700, 960); goto(pg, "#prev", "見出しの色を 2 案、絵に"); pg.locator("#stabs .add").click(); pg.wait_for_function("sideData.branches[0]?.state === 'live'", timeout=9000)
@@ -104,10 +107,14 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg = page(360, 800, True); shoot("sp-1", TITLE["sp-1"], pg, "band chip mbot main pri dock top toggle".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-2"):
         pg = page(360, 800, True); pins(pg, True); shoot("sp-2", TITLE["sp-2"], pg, "main badge pin say ask choice dock".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
+    if go("sp-5"):
+        pg = page(360, 800, True, url="/?look=new"); pins(pg, True); shoot("sp-5", TITLE["sp-5"], pg, "main badge pin say ask choice dock".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-3"):
         pg = page(820, 920, True); shoot("sp-3", TITLE["sp-3"], pg, "band main pri to dot bulb quick ctext".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-4"):
         pg = page(820, 920, True); pins(pg, True); shoot("sp-4", TITLE["sp-4"], pg, "main badge tabnum tray pin say ask free".split(), gut=(140, 170, 10, 10)); pg.context.close()
+    if go("sp-6"):
+        pg = page(820, 920, True, url="/?look=new"); pins(pg, True); shoot("sp-6", TITLE["sp-6"], pg, "main badge tabnum tray pin say ask free".split(), gut=(140, 170, 10, 10)); pg.context.close()
     if go("float-1"):
         pg = page(1200, 560)
         pg.add_style_tag(content="""#flwin{position:fixed;inset:0;z-index:9999;pointer-events:none}""")
