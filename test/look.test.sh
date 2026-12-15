@@ -404,8 +404,9 @@ with sync_playwright() as p:
             document.querySelector('#cchips .chip[data-s="term_102"]') && !document.querySelector('#csend').disabled""", timeout=10000)
 
     def composer_shape(br, tag):
-        for width in (1280, 1200, 820, 640, 400):
-            ctx, pg = composer_page(br, **{**PC, "viewport": {"width": width, "height": 800}})
+        for width in (1280, 1200, 820, 640, 420, 400):
+            scale = 4 if width in (1280, 420) else 1
+            ctx, pg = composer_page(br, device_scale_factor=scale, **{**PC, "viewport": {"width": width, "height": 800}})
             pg.route("**/media?**", lambda route: route.fulfill(json=[{"p": "/work/postcards/preview.png", "t": 0}]))
             pg.route("**/file?**", lambda route: route.fulfill(content_type="image/png", body=composer_png))
             composer_open(pg, "new")
@@ -433,6 +434,17 @@ with sync_playwright() as p:
                   and all(r["width"] > 0 and r["height"] > 0 and rail["top"] <= r["top"] < r["bottom"] <= rail["bottom"] for r in a)
                   and all(x["right"] <= y["left"] for x, y in zip(a, a[1:])) and 0 < rail["right"]-a[3]["right"] < 13
                   and (a[3]["width"], a[3]["height"]) == (40, 36), True)
+            check(f"{tag} {width}: 紙飛行機のボタンから枠の下端まで", rail["bottom"] - a[3]["bottom"], 11)
+            if scale == 4:
+                # 擬似要素は矩形を直接読めないので、赤い地の上の白い画素の外接矩形を測る。
+                shot = Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
+                send = a[3]
+                left, top, right, bottom = (round(send[k] * scale) for k in ("left", "top", "right", "bottom"))
+                white = shot.crop((left, top, right, bottom)).getchannel("G").point(lambda g: 255 if g >= 180 else 0)
+                box = white.getbbox()
+                offset = tuple((box[i] + box[i+2] - white.size[i]) / (2 * scale) for i in (0, 1)) if box else None
+                check(f"{tag} {width}: 紙飛行機の中心のずれ {offset} は縦横 0.5px 以内",
+                      offset is not None and max(map(abs, offset)) <= .5, True)
             if width >= 900:
                 check(f"ステップ 3 例 6 {tag} {width}: 送信先リスト、パネル入力欄、稼働リスト、画像ギャラリーの順",
                       chips["top"] < form["top"] < stats["top"] <= media["top"], True)
