@@ -57,3 +57,11 @@
 3. repo の中で `uv run --with playwright python -m playwright install chromium` を流し、その版のブラウザを入れる。その後に `uv.toml` のコメントの版を替える。Chromium の版と v 番号は `uv run --with playwright python -m playwright install --dry-run chromium` の 1 行目で見る (install は、もう入っている機械では何も出さない)
 4. PR を出し、その枝で `gh workflow run ci.yml --ref <枝>` を流して全量の試験を回す (PR の CI だけでは夜だけの試験が回らない)
 5. 全量も PR の CI も緑なら merge する。赤なら上げない
+
+## CI の時間
+
+PR・push の test の job (`test 1/2`・`test 2/2`、.github/workflows/ci.yml) は、それぞれ 15 分 (900 秒) 以内に収める。
+
+1. 超えた回は job の最後の step が注記と job summary に『15 分超え』を出す (赤にはしない)。注記は最後の step の時点の秒なので、PR を出した人 (AI の作業役を含む) は merge の前に、注記が無くても次のコマンドで `test 1/2`・`test 2/2` の両方が 900 秒以下かを見る: `gh run view <run> -R ktsm-yt/rmv --attempt <n> --json jobs -q '.jobs[] | "\(.name) \(.conclusion) \((.completedAt|fromdate)-(.startedAt|fromdate)) 秒"'`
+2. 取り消し (新しい push・実行機が割り当たらない) の回は『測れていない』として流し直す。20 分の上限で打ち切られた回は『超えた回』に数える
+3. 超えていたら bd に積み、直す順は『測る (1 本ごとの秒) → 固定の待ちを条件待ちに → 分け直す・夜だけへ (test/nightly-only.txt)』
