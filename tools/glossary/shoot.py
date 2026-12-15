@@ -69,7 +69,7 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg.wait_for_selector("#tstat .note")
         pg.wait_for_selector('#plist [data-cwd="/work/sample-site"]')
         pg.locator('#plist [data-r="sample-site"]').hover()
-        shoot("pc-13", TITLE["pc-13"], pg, "top proj ptabs porder col toggle to tstat fold quick ctext".split(),
+        shoot("pc-13", TITLE["pc-13"], pg, "top proj ptabs folder session folderplus porder col toggle to tstat fold quick ctext".split(),
               gut=(30, 150, 36, 30), selectors={"ptabs": '#phead [data-view] >> union',
                                                 "quick": "#cact .q >> union",
                                                 "ctext": "#ctext, #cbar >> union"})

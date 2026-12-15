@@ -49,12 +49,13 @@ const repoColor = (r) => { let h = 0; for (const c of String(r ?? "").toLowerCas
 const rcDot = '<i class="rc">●</i>';
 const inSess = (es) => (SESS ? es.filter((e) => e.session === SESS) : es);
 const codexPaneSession = (s) => /^(codex|agent)-pane-/.test(s); // 記録の無い pane の行 (Codex の pane・agy などの状態だけの行 paneOnly)
+const archiveVisible = (e) => !e.archived || showDead;
 const scope = () => {
   if (noteSession(SESS)) return botNotes.filter((e) => e.session === SESS);
-  const entries = inRepo(all, !!SESS);
+  const entries = inRepo(all, !!SESS).filter(archiveVisible);
   const pane = entries.find((e) => e.codexPane && e.session === SESS);
   if (pane?.sid) {
-    const replies = all.filter((e) => e.codex && !e.codexPane && e.sid === pane.sid);
+    const replies = all.filter((e) => e.codex && !e.codexPane && e.sid === pane.sid && archiveVisible(e));
     if (replies.length) return replies.map((e) => ({ ...e, livePane: pane.name }));
   }
   return inSess(entries).filter((e) => SESS || (!e.codexPane && !e.paneOnly && !e.mainbotSlot));
