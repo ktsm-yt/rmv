@@ -249,6 +249,18 @@ with sync_playwright() as p:
     got = waitlog(f"send-text {pane_n(3)} 【サイドで聞く】10:05 の返事の 6\n")
     check("例 1: ⇧⌘Enter でも新しいサイドチャット (·3) が開き、その文は 3 本目にだけ届く", got and len(branches()) == 3 and pg.evaluate(TABS) == "メイン1|💬 10:05×|💬 10:05 ·2×|💬 10:05 ·3×|＋" and pg.evaluate(CUR) == "3" and log().count("10:05 の返事の 6\n") == 1, (branches(), pg.evaluate(TABS)))
     shut_n(3); shut_n(2)
+    # 続けて 2 つ閉じる: 1 つ目が消えて列が変わる間に、2 つ目の × を押し下げている。＋ で 2 本足し、2 本とも閉じて元に戻す
+    for k in ("·2", "·3"): pg.locator("#stabs .add").click(); pg.wait_for_function(f"{TABS}.includes('{k}×') && !sideOpening && !sideData.branches.some((b) => b.state === 'starting')", timeout=8000)
+    pg.locator("#stabs button[data-n='3'] .x").click()
+    r = pg.locator("#stabs button[data-n='2'] .x").bounding_box(); pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2); pg.mouse.down()
+    try: pg.wait_for_function("!sideData.branches.some((b) => b.n === 3)", timeout=5000)  # 押している間は列に残るので、列でなく読んだ一覧で待つ
+    except Exception: pass  # 消えなければ下の行が赤になる
+    pg.mouse.up()
+    try: pg.wait_for_function(f"{TABS} === 'メイン1|💬 10:05×|＋'", timeout=5000)
+    except Exception: pass
+    check("× を押している間に隣のサイドチャットタブが消えても、離すと閉じる", pg.evaluate(TABS) == "メイン1|💬 10:05×|＋", pg.evaluate(TABS))
+    for n in (3, 2):  # 閉じなかった時も、後の確かめは元の 1 本から始める
+        if pg.locator(f"#stabs button[data-n='{n}']").count(): shut_n(n)
     # 条件 5: 💬 の後も本筋へ送れる
     pg.locator("#send").click()
     check("💬 の後も赤ペンを本筋へ送れる (残っている行メモだけ。サイドへ送った 2 枚は入らない)", waitlog("send-text wS:p1 【赤ペン】(10:05 の返事へ)") and "表 A「A | 濃い見出し" in log() and "→ 元の会話へ送る" in log() and "表 B「B | 薄い見出し" not in log() and "→ 段 5 は？" not in log())
