@@ -147,7 +147,7 @@ jobs:
           done
           { summary "流し直しで緑になった試験" "${green[@]}"; summary "流し直しても赤の試験" "${still[@]}"; } >> "$GITHUB_STEP_SUMMARY"
           if [ ${#still[@]} -gt 0 ]; then echo "流し直しても赤: ${still[*]}"; exit 1; fi
-      # PR・push の job を 15 分以内に保つための早めの知らせ。この時点までの秒で見て、赤にはしない。
+      # 15 分は目標でなく、超えたら明らかにおかしいので直す線 (短いほどよい)。この時点までの秒で早めに知らせ、赤にはしない。
       # 正式な合否は job の startedAt〜completedAt (docs/dev-notes.md の『CI の時間』)
       - name: 15 分の見張り
         if: always() && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
@@ -158,7 +158,7 @@ jobs:
           s=$(($(date +%s) - T0))
           echo "test $SHARD/2: 開始から ${s} 秒"
           if [ $s -gt 900 ]; then
-            msg="test $SHARD/2 の job が $((s / 60)) 分 $((s % 60)) 秒かかった (15 分超え)。docs/dev-notes.md の『CI の時間』に従って直す"
+            msg="test $SHARD/2 の job が $((s / 60)) 分 $((s % 60)) 秒かかった (15 分超え)。ここまで掛かるのは明らかにおかしいので、docs/dev-notes.md の『CI の時間』に従って直す"
             echo "::warning::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi

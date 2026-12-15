@@ -60,8 +60,8 @@
 
 ## CI の時間
 
-PR・push の test の job (`test 1/2`・`test 2/2`、.github/workflows/ci.yml) は、それぞれ 15 分 (900 秒) 以内に収める。
+PR・push の test の job (`test 1/2`・`test 2/2`、.github/workflows/ci.yml) が 1 つでも 15 分 (900 秒) を超えたら、明らかにおかしいので直す。15 分は目標ではなく、短いほどよい (2026-12-15 は各約 7 分)。
 
 1. 超えた回は job の最後の step が注記と job summary に『15 分超え』を出す (赤にはしない)。注記は最後の step の時点の秒なので、PR を出した人 (AI の作業役を含む) は merge の前に、注記が無くても次のコマンドで `test 1/2`・`test 2/2` の両方が 900 秒以下かを見る: `gh run view <run> -R ktsm-yt/rmv --attempt <n> --json jobs -q '.jobs[] | "\(.name) \(.conclusion) \((.completedAt|fromdate)-(.startedAt|fromdate)) 秒"'`
 2. 取り消し (新しい push・実行機が割り当たらない) の回は『測れていない』として流し直す。20 分の上限で打ち切られた回は『超えた回』に数える
-3. 超えていたら bd に積み、直す順は『測る (1 本ごとの秒) → 固定の待ちを条件待ちに → 分け直す・夜だけへ (test/nightly-only.txt)』
+3. 超えていたら bd に積んで直す。超えていなくても、縮められる待ちを見つけたら縮めてよい。直す順は『測る (1 本ごとの秒) → 固定の待ちを条件待ちに → 分け直す・夜だけへ (test/nightly-only.txt)』

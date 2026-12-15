@@ -2,7 +2,7 @@
 # サイドチャット (元の会話の返事 1 つについて聞く会話) の server 側: GET /side・POST /side/open・/side/ask・/side/send・/side/close。
 # 偽の herdr (状態を JSON に持つ) で、上限・番号・同じ返事の ＋ / サイドボタンも押すたびに新しいサイドチャット (·2 の nth)・起動を待って送る・(親, 番号) の突き合わせ・Origin・止まったサイドチャットの × で pane に触らない・起動し直した後の照らし合わせ・
 # サイドチャットの行が一覧 (/history の元の会話・ワーカー)・/sessions に出ず、許可ボタンの行には出ることを見る。RMV_SERVER で旧実装に当てる negative control 用
-# side-tabs.test.sh から server の口だけを分けた (毎回の CI で回す小さい束。画面の試験は side-tabs.test.sh)
+# side-tabs.test.sh から server の口だけを分けた (夜だけの一覧 test/nightly-only.txt にある。画面の試験は side-tabs.test.sh)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="${RMV_SERVER:-$A/server.ts}"
