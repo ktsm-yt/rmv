@@ -527,7 +527,7 @@ def chip_return(br, base, tmp):
         for _ in range(8):
             pg.keyboard.press("ArrowDown")
         selected = pg.locator(ON).get_attribute("data-s")
-        pg.set_viewport_size({"width": 880, "height": 800})
+        viewport(pg, 880)
         expect(pg.locator("#chips")).to_be_hidden()
         expect(pg.locator("#chips .on")).to_have_attribute("data-s", selected)
         expect(pg.locator(ON)).to_have_attribute("data-s", selected)
