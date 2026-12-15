@@ -851,7 +851,6 @@ def tree_retained(br, base, tmp):
         expect(app.locator("i.dot:visible").first).to_be_visible()
         folder(pg, "sample-app").click()
         expect(pg.locator("#filter")).to_contain_text("sample-app")
-        # worktree の未読は別の行に残ってよい。親の行に付く印を検査する。
         expect(folder(pg, "sample-app").locator("i.dot:visible")).to_have_count(0)
         pg.locator("#filter").click()
         expect(pg.locator("#filter")).to_be_hidden()
@@ -875,6 +874,175 @@ def tree_retained(br, base, tmp):
     print("5a-2 例6 未読と絞り解除、Bot・Agent、今の見た目・狭い PC・スマホ・Fold", flush=True)
 
 
+def tree_start_once(br, base, tmp):
+    path = "/work/sample-app"
+    for look in ("old", "new"):
+        with page(br, base, tree=True, look=look) as pg:
+            posts = []
+            pg.route("**/new", lambda r: posts.append(r))
+            for _ in range(2):
+                pg.keyboard.press("Control+n")
+                with pg.expect_request(base + "/new"):
+                    pg.locator(f'#newpop [data-cwd="{path}"]').click()
+            pg.wait_for_timeout(150)
+            assert [r.request.post_data_json["cwd"] for r in posts] == [path, path]
+            for r in posts:
+                r.fulfill(json={})
+            print(look, "新規セッションの一覧から 2 回", flush=True)
+    with page(br, base, tree=True) as pg:
+        activate_mode(pg, *MODES[0])
+        plus = folder_box(pg, "sample-app").locator("[data-cwd]")
+        posts = []
+        pg.route("**/new", lambda r: posts.append(r))
+        plus.dblclick()
+        pg.keyboard.press("Space")
+        pg.keyboard.press("Enter")
+        plus.focus()
+        for _ in range(8):
+            pg.keyboard.down("Enter")
+        pg.keyboard.up("Enter")
+        pg.wait_for_timeout(150)
+        assert len(posts) == 1, len(posts)
+        posts[0].fulfill(status=500, body="start failed")
+        expect(pg.locator("#cmsg")).to_have_text("start failed")
+        plus.focus()
+        for _ in range(8):
+            pg.keyboard.down("Enter")
+        pg.keyboard.up("Enter")
+        pg.wait_for_timeout(150)
+        assert len(posts) == 2, len(posts)
+        posts[1].fulfill(json={})
+        expect(pg.locator("#cmsg")).to_be_empty()
+        pg.keyboard.press("Space")
+        pg.keyboard.press("Enter")
+        pg.wait_for_timeout(100)
+        assert len(posts) == 2 and not pg.locator("#ctext").evaluate("e => e === document.activeElement")
+        with pg.expect_request(base + "/new"):
+            plus.click()
+        expect(pg.locator("#cmsg")).to_contain_text("起動中")
+        assert len(posts) == 3
+        posts[2].fulfill(json={})
+
+
+def tree_aim(br, base, tmp):
+    flip = False
+    def reorder(rows):
+        if flip:
+            tools = next(e for e in rows if e["session"] == "term_107")
+            rows.remove(tools)
+            rows.insert(0, tools)
+            next(e for e in rows if e["session"] == "term_110")["perm"] = None
+    with page(br, base, tree=True, update_rows=reorder) as pg:
+        activate_mode(pg, *MODES[0])
+        posts = []
+        def start(route):
+            posts.append(route.request.post_data_json["cwd"])
+            route.fulfill(json={})
+        pg.route("**/new", start)
+        mark = session(pg, 110).locator("i.perm")
+        expect(mark).to_have_count(1)
+        plus = folder_box(pg, "sample-app").locator("[data-cwd]")
+        plus.hover()
+        x1, y1, x2, y2 = box(pg, '#plist [data-cwd="/work/sample-app"]')
+        x, y = int((x1 + x2) / 2), int((y1 + y2) / 2)
+        pg.mouse.move(x, y)
+        flip = True
+        pg.evaluate("poll()")
+        expect(mark).to_have_count(0)
+        assert pg.evaluate("([x,y]) => document.elementFromPoint(x,y).dataset.cwd", [x,y]) == "/work/sample-tools"
+        pg.mouse.move(x, y)
+        pg.mouse.click(x, y)
+        pg.wait_for_timeout(150)
+        assert not posts, posts
+        pg.mouse.move(x + 3, y)
+        with pg.expect_response(base + "/new"):
+            pg.mouse.click(x + 3, y)
+        plus.focus()
+        with pg.expect_response(base + "/new"):
+            pg.keyboard.press("Enter")
+        assert posts == ["/work/sample-tools", "/work/sample-app"], posts
+
+
+def tree_later_choice(br, base, tmp):
+    for key in ("ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "chip"):
+        with page(br, base, tree=True) as pg:
+            activate_mode(pg, *MODES[0])
+            initial = 112 if key in ("ArrowLeft", "ArrowRight") else 111
+            session(pg, initial).click()
+            pg.wait_for_function("s => cur?.session === s && cur.name === shownName", arg=f"term_{initial}")
+            if key == "ArrowRight":
+                pg.keyboard.press("ArrowLeft")
+                expect(pg.locator("#pos")).to_have_text("1 / 2")
+            folder(pg, "sample-tools").click()
+            if key == "chip":
+                chip(pg, 103).click()
+            else:
+                pg.keyboard.press(key)
+            pg.wait_for_timeout(400)
+            after = tree_state(pg)
+            expected = {"ArrowDown": 110, "chip": 103}.get(key, 112)
+            assert not after["repo"] and after["shown"] == after["to"] == f"term_{expected}", (key, after)
+            if initial == 112:
+                expect(pg.locator("#pos")).to_have_text("1 / 2" if key == "ArrowLeft" else "2 / 2")
+
+
+def tree_missing_path(br, base, tmp):
+    def mixed(rows):
+        for row in rows:
+            if row["session"] == "term_111":
+                row.pop("cwd", None)
+                row.pop("startCwd", None)
+            if row["session"] == "term_104":
+                row["cwd"] = "/other/sample-tools"
+    with page(br, base, tree=True, update_rows=mixed) as pg:
+        activate_mode(pg, *MODES[0])
+        expect(folder_box(pg, "app-feature").locator("[data-cwd]")).to_have_count(1)
+        expect(folder_box(pg, "sample-tools").locator("[data-cwd]")).to_have_count(0)
+        plus = folder_box(pg, "sample-app").locator("[data-cwd]")
+        assert plus.count() == 1
+        with pg.expect_request(base + "/new") as hit:
+            plus.click()
+        assert hit.value.post_data_json["cwd"] == "/work/sample-app"
+
+
+def tree_read_scope(br, base, tmp):
+    with page(br, base, tree=True, unseen=True) as pg:
+        activate_mode(pg, *MODES[0])
+        def dot(name):
+            return folder(pg, name).locator("i.dot")
+        def choose(name):
+            folder(pg, name).click()
+            expect(pg.locator("#filter")).to_contain_text(name)
+        choose("sample-app")
+        assert not dot("app-feature").count()
+        expect(dot("sample-app")).to_have_count(0)
+        choose("map-feature")
+        expect(dot("sample-map")).to_have_count(0)
+        pg.locator("#filter").click()
+        pg.set_viewport_size({"width": 899, "height": 800})
+        expect(folder(pg, "sample-app")).to_have_count(1)
+        # term_107 は sample-tools で始まり、最後は sample-app。広い幅ではまだ読んでいない。
+        expect(dot("sample-app")).to_have_count(1)
+    def sibling(rows):
+        for row in rows:
+            if row["session"] == "term_105":
+                row.update(cwd="/work/sample-map/.worktrees/map-next", repo="map-next")
+    with page(br, base, tree=True, unseen=True, update_rows=sibling) as pg:
+        activate_mode(pg, *MODES[0])
+        choose("map-feature")
+        expect(dot("map-feature")).to_have_count(0)
+        expect(dot("sample-map")).to_have_count(1)
+        expect(dot("map-next")).to_have_count(1)
+        choose("map-next")
+        expect(dot("sample-map")).to_have_count(0)
+        expect(dot("map-next")).to_have_count(0)
+    with page(br, base, tree=True, unseen=True) as pg:
+        activate_mode(pg, *MODES[0])
+        choose("app-feature")
+        expect(dot("app-feature")).to_have_count(0)
+        expect(dot("sample-app")).to_have_count(1)
+
+
 def run():
     examples = [header, sidebar, projects, panel, boundary, gallery, conversation_chips, focus_after_send, scope]
     regressions = [topic_fit, expanded_panel, heading_time, chip_return]
@@ -882,6 +1050,8 @@ def run():
     cases = [(test, f"例{i}", False) for i, test in enumerate(examples, 1)]
     cases += [(test, "回帰", False) for test in regressions]
     cases += [(test, f"5a-2例{i}", True) for i, test in enumerate(trees, 1)]
+    cases += [(test, "5a-2修正", True) for test in
+              (tree_start_once, tree_aim, tree_later_choice, tree_missing_path, tree_read_scope)]
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:

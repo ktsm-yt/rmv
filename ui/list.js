@@ -101,8 +101,8 @@ function traceSwitch() {
   };
   requestAnimationFrame(tick);
 }
-const older = () => { traceSwitch(); return showIdx(idx + 1); };
-const newer = () => { traceSwitch(); return showIdx(idx - 1); };
+const older = () => { cancelFolderClick(); traceSwitch(); return showIdx(idx + 1); };
+const newer = () => { cancelFolderClick(); traceSwitch(); return showIdx(idx - 1); };
 // 読み上げ: 描画済み本文から、コード・表・図・画像・ボタン等の UI 部品を除いた文字だけを読む。もう一度押すと止まる。
 // 声は server の /speak (Gemini TTS)。1 つ目のチャンクで失敗したら (キー無し等) ブラウザ内蔵の speechSynthesis で全文を読む
 const speakBtn = document.getElementById("speak");

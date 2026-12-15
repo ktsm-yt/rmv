@@ -86,38 +86,41 @@ async function refreshPaths() {
 }
 
 function projectTree() {
-  const roots = new Map(), sessions = new Map(), latest = new Map();
+  const roots = new Map(), sessions = new Map(), dots = new Set();
+  const sel = REPO.toLowerCase(), first = !lastSeen;
+  lastSeen ??= {};
+  const read = new Map(), unseen = new Set();
   const group = (map, name, path) => {
     const key = name.toLowerCase();
     if (!map.has(key)) map.set(key, { name, key, paths: new Set(), kids: new Map(), rows: [], states: new Set() });
     const g = map.get(key);
-    g.paths.add(path);
+    if (path) g.paths.add(path);
     return g;
   };
   for (const e of all) {
     if (!e.session || e.mainbotSlot) continue;
     if (inMode(e) && !sessions.has(e.session)) sessions.set(e.session, e);
     if (e.agent) continue;
-    const f = folderOf(e);
-    for (const name of [f.name, f.parent]) {
-      if (name && !latest.has(name.toLowerCase())) latest.set(name.toLowerCase(), tsOf(e));
+    const f = folderOf(e), key = f.name.toLowerCase(), parent = f.parent?.toLowerCase();
+    const repo = e.repo.toLowerCase(), ts = tsOf(e);
+    // 開始先の既読は、最後にいた repo の既読と分ける。フォルダ名には / が入らない。
+    if (first || (!MODE && sel && matchesRepo(e))) {
+      for (const k of ["/" + key, repo]) read.set(k, Math.max(read.get(k) ?? 0, ts));
+    } else if (ts > (lastSeen["/" + key] ?? 0) && ts > (lastSeen[repo] ?? 0)) {
+      dots.add(key);
+      if (parent) dots.add(parent);
+      unseen.add(repo);
     }
   }
-  const sel = REPO.toLowerCase();
-  if (!lastSeen) {
-    lastSeen = Object.fromEntries(latest);
-    // 初めて開いた後に幅を狭めても、移動先に残る同じ返事を未読にしない。
-    for (const e of all) {
-      if (e.agent || e.mainbotSlot) continue;
-      const key = e.repo.toLowerCase();
-      if (tsOf(e) > (lastSeen[key] ?? 0)) lastSeen[key] = tsOf(e);
+  // 同じ repo で終わった別の未読があれば、狭い幅の既読時刻は進めない。
+  let changed = first;
+  for (const [key, ts] of read) {
+    if (!unseen.has(key) && ts > (lastSeen[key] ?? 0)) {
+      lastSeen[key] = ts;
+      changed = true;
     }
-    saveSeen();
   }
-  if (!MODE && latest.get(sel) > (lastSeen[sel] ?? 0)) {
-    lastSeen[sel] = latest.get(sel);
-    saveSeen();
-  }
+  if (changed) saveSeen();
   const { paneReply, joined, folded } = joinedPanes();
   let dead = false, unread = false;
   const entries = [...sessions.values()].filter(e => !folded(e));
@@ -146,7 +149,7 @@ function projectTree() {
   }
   function branch(g) {
     const { key, name, paths, states } = g;
-    const closed = collapsed.has(key), dot = latest.get(key) > (lastSeen[key] ?? 0);
+    const closed = collapsed.has(key), dot = dots.has(key);
     unread ||= dot;
     const [path] = paths;
     const add = paths.size === 1 && treePaths.has(path);
@@ -238,6 +241,15 @@ function renderProjects() {
   }
   syncProjectTabs?.();
 }
+const startingFolders = new Set();
+let folderAim;
+// 取り直しで ＋ が入れ替わっても、同じ座標に届く move で狙いを替えない。
+document.addEventListener("mousemove", ev => {
+  if (!syncProjectTabs) return;
+  const { clientX: x, clientY: y } = ev;
+  if (folderAim?.x === x && folderAim.y === y) return;
+  folderAim = { x, y, cwd: ev.target.closest("#plist [data-cwd]")?.dataset.cwd };
+});
 document.getElementById("plist").addEventListener("click", async (ev) => {
   const pending = pendingFolder;
   cancelFolderClick();
@@ -256,7 +268,14 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
     return pickChip(session);
   }
   if (fold) return toggleFolder(fold);
-  if (cwd) return startConversation(cwd, folderName(cwd));
+  if (cwd) {
+    button.blur();
+    if (ev.detail > 1 || (ev.detail && folderAim && folderAim.cwd !== cwd) || startingFolders.has(cwd)) return;
+    startingFolders.add(cwd);
+    try { await startConversation(cwd, folderName(cwd)); }
+    finally { startingFolders.delete(cwd); }
+    return;
+  }
   if (syncProjectTabs && r && ev.detail) {
     if (pending?.name === r) return toggleFolder(r.toLowerCase());
     pendingFolder = { name: r, timer: setTimeout(() => {
