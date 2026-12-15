@@ -23,7 +23,7 @@ with server() as (B, S, put), sync_playwright() as pw:
             except Exception: pass  # 画面を閉じた後に残った取得
         pg.route("**/history", hist)
         pg.route("**/file?**", lambda q: q.fulfill(body=picture(urllib.parse.unquote(q.request.url.split("p=")[1].split("&")[0])), content_type="image/png") if re.search("/(work|tmp)/", urllib.parse.unquote(q.request.url)) else q.continue_())
-        pg.route("**/media?**", lambda q: q.fulfill(json=[{"p": f"/work/sample-app/{n}.png", "t": 0} for n in ("shot-1", "shot-2", "a", "memo")]))
+        pg.route("**/media?**", lambda q: q.fulfill(json=[{"p": f"/work/sample-app/{n}", "t": 0} for n in ("shot-1.png", "demo.mp4", "a.png", "memo.png")]))
         pg.goto(B + url); pg.wait_for_selector("#reply .blk, #reply p", state="attached"); pg.wait_for_timeout(1800); return pg
     def shoot(name, title, pg, want, R=13, gut=(0, 0, 0, 0), clip=None, selectors=None):
         m = pg.evaluate(MEASURE, [[k, (selectors or {}).get(k, BY[k]["sel"])] for k in want]); png = pg.screenshot(); texts.append(pg.evaluate("document.body.innerText"))

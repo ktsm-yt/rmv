@@ -83,7 +83,7 @@ STATE="$TMP/state"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
 echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
 echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"}}}' > "$HS"
 : > "$HLOG"
-# 元の会話の返事 1 つ (段落 1〜6) と、その会話で出た絵 2 枚と PDF 1 つ (古い順に A → B → PDF。画像ギャラリーは新しい順で PDF・B・A)
+# 元の会話の返事 1 つ (段落 1〜6) と、その会話で出た絵 2 枚、PDF、動画 (画像ギャラリーは新しい順で動画・PDF・B・A)
 python3 - "$STATE" "$P" "$TMP" <<'PY'
 import json, os, struct, sys, zlib
 st, P, tmp = sys.argv[1:4]
@@ -96,8 +96,9 @@ def png(rgb):  # 1 色の 8x8 の PNG (A = 青・B = 橙。全画面で開いた
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 for f, rgb in (("imgA.png", (40, 90, 220)), ("imgB.png", (240, 140, 30))): open(f"{tmp}/{f}", "wb").write(png(rgb))
 open(f"{tmp}/doc.pdf", "wb").write(b"%PDF-1.4\n%%EOF\n")
+open(f"{tmp}/clip.webm", "wb").write(b"webm")
 os.makedirs(f"{tmp}/projects/p", exist_ok=True)
-open(f"{tmp}/projects/p/{P}.jsonl", "w").write("".join(json.dumps({"timestamp": f"2026-12-12T01:00:{s}Z", "text": f"{tmp}/{f}"}) + "\n" for s, f in (("10", "imgA.png"), ("20", "imgB.png"), ("30", "doc.pdf"))))
+open(f"{tmp}/projects/p/{P}.jsonl", "w").write("".join(json.dumps({"timestamp": f"2026-12-12T01:00:{s}Z", "text": f"{tmp}/{f}"}) + "\n" for s, f in (("10", "imgA.png"), ("20", "imgB.png"), ("30", "doc.pdf"), ("40", "clip.webm"), ("50", "removed.webm"))))
 PY
 RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 bun run "$RMV_DIR/server.ts" > "$TMP/server.log" 2>&1 &
 SPID=$!
@@ -106,6 +107,7 @@ for _ in $(seq 50); do curl -s -o /dev/null "$BASE/history" && break; sleep 0.1;
 
 uv run --with playwright python - "$BASE" "$TMP" "$HLOG" "${SHOTS:-}" <<'PYEOF'
 import json, re, sys, time
+from urllib.parse import quote
 from playwright.sync_api import sync_playwright
 base, tmp, hlog, shots = sys.argv[1:5]
 fail = 0
@@ -129,7 +131,19 @@ with sync_playwright() as p:
     pg.on("request", req)
     pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 6')", timeout=10000)
-    pg.wait_for_function("document.querySelectorAll('#cmedia .mt').length === 3", timeout=10000)
+    pg.wait_for_function("document.querySelectorAll('#cmedia .mt').length >= 3", timeout=10000)
+    tiles = pg.locator("#cmedia .mt")
+    attrs = tiles.first.evaluate("a => [a.textContent, a.getAttribute('href'), a.getAttribute('target')]")
+    src = "/file?p=" + quote(tmp + "/clip.webm", safe="")
+    video_first = tiles.count() == 4 and attrs == ["▶clip.webm", src + "&player=1", "_blank"]
+    check("画像ギャラリーは実在する動画を新しい順で先頭に出す", video_first, attrs)
+    if video_first:
+        with pg.expect_popup() as popup:
+            tiles.first.click()
+        player = popup.value
+        video = player.locator("video[controls]")
+        check("動画を押すと別タブで再生操作が出る", video.get_attribute("src") == src)
+        player.close()
     pg.wait_for_function("document.getElementById('side').classList.contains('on') && !!sideData", timeout=10000)
     blur = lambda: pg.evaluate("document.activeElement?.blur()")
     def card(a): return pg.locator(".pin").filter(has=pg.locator(f'b[title="{a}"]'))
@@ -142,10 +156,10 @@ with sync_playwright() as p:
     def shot(name, sel):
         if shots: pg.locator(sel).screenshot(path=f"{shots}/{name}.png") if sel else pg.screenshot(path=f"{shots}/{name}.png")
 
-    # ---- 例 1: 欄の外の g で一番新しい絵 (PDF を除く = B) が全画面で開く。← → と Esc は今のまま。日本語入力 on (key = Process) でも効く。修飾キー付きでは開かない ----
+    # ---- 例 1: 欄の外の g で一番新しい絵 (B) が全画面で開く。← → と Esc は今のまま。日本語入力 on (key = Process) でも効く。修飾キー付きでは開かない ----
     blur(); shot("ex1-before", None)
     pg.keyboard.press("g"); pg.wait_for_timeout(500); z = pg.evaluate(ZOOM)
-    check("例 1: 欄の外で g → 画像ギャラリーの一番新しい絵 (PDF の次の B) を原寸で全画面に開く", bool(z) and z.endswith("imgB.png"), z)
+    check("例 1: 欄の外で g → 画像ギャラリーの一番新しい絵 (B) を原寸で全画面に開く", bool(z) and z.endswith("imgB.png"), z)
     shot("ex1-after", None)
     pg.keyboard.press("ArrowRight"); pg.wait_for_timeout(400); z2 = pg.evaluate(ZOOM)
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)

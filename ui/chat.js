@@ -91,10 +91,11 @@ async function loadMedia(to) {
     ]);
   } catch {}
   if (!alive() || !svgs) return; // 取っている間に送り先が変わった
-  // 図と画像・PDF を、セッションで出た順 (新しい順) に混ぜる。時刻が同じ・無い (0) 時は図が先 (sort は安定)
+  // 図と画像・動画・PDF を、セッションで出た順 (新しい順) に混ぜる。時刻が同じ・無い (0) 時は図が先 (sort は安定)
   const cards = [...svgs.map(({ svg, t }) => ({ t, html: `<button class="mt mm" title="mermaid 図">${svg}</button>` })), ...list.map(({ p, t }) => {
     const u = "/file?p=" + encodeURIComponent(p), n = esc(p.split("/").pop());
-    return { t, html: /\.pdf$/i.test(p) ? `<a class="mt pdf" href="${u}" target="_blank" title="${esc(p)}"><b>PDF</b><span>${n}</span></a>`
+    const kind = /\.pdf$/i.test(p) ? "pdf" : MEDIA.find(([tag, re]) => tag === "video" && re.test(p))?.[0];
+    return { t, html: kind ? `<a class="mt ${kind}" href="${u}${kind === "video" ? "&player=1" : ""}" target="_blank" title="${esc(p)}"><b>${kind === "pdf" ? "PDF" : "▶"}</b><span>${n}</span></a>`
       : `<button class="mt" title="${esc(p)}"><img src="${u}&thumb=1" data-full="${u}" alt="${n}" loading="lazy"></button>` }; // 画像ギャラリーは縮小版、全画面は原寸 (item 299)
   })];
   const html = cards.sort((a, b) => b.t - a.t).map((c) => c.html).join("");
@@ -103,7 +104,7 @@ async function loadMedia(to) {
 cmedia.addEventListener("click", (ev) => {
   const t = ev.target.closest("button.mt")?.querySelector(":scope > img, :scope > svg");
   if (!t) return;
-  zoomSet = [...cmedia.querySelectorAll("button.mt > :is(img, svg)")]; // PDF は送りに入れない
+  zoomSet = [...cmedia.querySelectorAll("button.mt > :is(img, svg)")]; // 動画と PDF は送りに入れない
   zoomGallery(zoomSet.indexOf(t));
 });
 const chatTo = () => {
