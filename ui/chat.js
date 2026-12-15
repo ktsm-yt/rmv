@@ -109,6 +109,10 @@ cmedia.addEventListener("click", (ev) => {
 });
 const chatTo = () => {
   if (noteSession(SESS)) return botNotes.find((e) => e.session === SESS) ?? null; // 知らせを開いている間は、固定した送り先にも送らない (問いへの答えのつもりの『A』が別の会話へ届くのを防ぐ)
+  const fixed = chatPins[REPO.toLowerCase()];
+  // アーカイブされた本文や固定先から別の会話へ送信先を切り替えない
+  const selected = SESS || fixed || cur?.session;
+  if (selected && all.some((e) => e.session === selected && e.archived)) return null;
   const p = chatPin();
   if (p) return all.find((e) => e.session === p) ?? null;
   if (codexPaneSession(SESS)) return all.find((e) => e.session === SESS) ?? null;
@@ -192,7 +196,7 @@ function renderChat() {
   // 会話 ID の分かった Codex の pane (sid あり) は、同じ会話の返事の行と 1 行にまとめる: 返事の行は出さず、pane の行に一番新しい返事の時刻と頭を足す (item 544)
   const { paneReply, joined, folded } = joinedPanes();
   const pinned = all.find((e) => e.session === pin), pinOn = (e) => e.session === pin || (e.codexPane && folded(pinned) && pinned.sid === e.sid); // 📌 が畳んだ返事の行なら pane の行を塗る
-  const entries = [...chipEntries.values()].filter((e) => !folded(e) && (e.live || !canOf(e).alive || showDead || e.session === pin));
+  const entries = [...chipEntries.values()].filter((e) => !folded(e) && archiveVisible(e) && (e.live || !canOf(e).alive || showDead || e.session === pin));
   // Bot の行は終了扱いにならないので、枠は端末の行が先に取り、Bot は余った分だけ (窓口役でない Bot の会話が増えても稼働中の端末の chip を押し出さない)
   // 窓口役の Bot は枠の外で先頭に Bot ごとに 1 行 (端末の会話が 5 つ以上あっても押し出されない)
   // 動いている端末の会話は枠の外で全部出す (新しい順に 5 件で切ると、6 件目からは送り先に選べなかった。2026-12-10 user「5件までしか入らない」)。
@@ -202,9 +206,9 @@ function renderChat() {
   const bots = mainBots(entries);
   const cap = 5, term = entries.filter((e) => !e.codexPane && !e.paneOnly && !e.bot);
   let room = Math.max(0, cap - term.filter((e) => e.live).length);
-  const plain = term.filter((e) => e.live || room-- > 0 || e.session === pin);
+  const plain = term.filter((e) => !e.archived && (e.live || room-- > 0 || e.session === pin));
   const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && !e.paneOnly && e.bot && !isMainBot(e)).slice(0, Math.max(0, cap - plain.length))]);
-  const shown = [...entries.filter((e) => keep.has(e)), ...entries.filter((e) => e.codexPane || e.paneOnly)];
+  const shown = [...entries.filter((e) => keep.has(e) || (e.archived && !e.codexPane)), ...entries.filter((e) => e.codexPane || e.paneOnly)];
   const paneRow = (e, r = joined.has(e.sid) && paneReply.get(e.sid), st = stOf(e).st) => r
     ? `<i class="${st}"></i>${r.ts ? `<time class="${st}">${esc(hhmm(new Date(r.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Codex · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(headText(r.head))}</span>`
     : `<i class="${st}"></i><span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;

@@ -1,14 +1,16 @@
+import { constants as SQLITE, Database } from "bun:sqlite";
 import { CODEX_QUEUE_TIMEOUT, EXT_SID, HIST, LIVE_TTL, STATE, TEXT } from "./core.ts";
 import { appendFile, open as openFile, readdir, rename, type FileHandle } from "node:fs/promises";
-import { constants } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { basename, isAbsolute } from "node:path";
+import { pathToFileURL } from "node:url";
 import { codexDraftOnScreen } from "./screen.ts";
 import { herdrRun, type HerdrPane, readHerdrPanes } from "./place-herdr.ts";
 import type { HistInput, HistItem, ListRow, Peer, Row, Sending } from "./parts.ts";
 const CODEX = process.env.RMV_CODEX_BIN || "codex"; // 同上。Codex の会話への赤ペンを `codex queue` で積む (launchd の PATH では /opt/homebrew/bin/codex)
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Codex の会話と pane は文字だけを送れる。会話 ID の分からない pane だけ端末へ打ち、ほかはキューに積む
 // model = herdr の pane の行だけ (右パネルの model・effort のプルダウン。下の codexNow・codexSwitch)。返事の行 (pane 無し) は切り替えない
-// alive = /exit で閉じた返事の行だけ真 (返事の行は live がいつも偽なので、Claude Code の終わった行と同じに送信先リストから外れる。下の closedOf)
+// alive = /exit で閉じた返事か、Codex でアーカイブした会話なら真 (終了扱いにする)
 export const codexPeer = (e: { codexPane?: boolean; sid?: string | null; closed?: boolean }) => ({ can: { send: true, keys: false, images: false, media: false, model: !!e.codexPane, commands: false, alive: !!e.closed }, peer: "Codex", delivery: e.codexPane && !e.sid ? "terminal" : "queue" });
 
 // Herdr の pane は端末の ID と組み合わせて選ぶ。Codex の会話 ID は従来どおり履歴のメタデータから取る。
@@ -422,8 +424,37 @@ function closeCodex(sid: string, name: string): Promise<void> {
   closedWrite = p;
   return p;
 }
-// 返事の行の closed (codexPeer の alive になる)
-const closedOf = (items: HistItem[]) => new Map(items.filter((e) => e.codex && e.sid && e.name <= (codexClosed[e.sid] ?? "")).map((e) => [e.name, { closed: true }]));
+// Codex でのアーカイブと解除は /history ごとに読む。DB が無い環境やスキーマが違う版では rmv の /exit だけで判定する。
+function archivedCodexSids(items: { sid?: string | null }[]): Set<string> {
+  const ids = [...new Set(items.flatMap(({ sid }) => sid ? [sid] : []))];
+  if (!ids.length) return new Set();
+  const path = `${process.env.CODEX_HOME || `${process.env.HOME}/.codex`}/state_5.sqlite`;
+  let db: Database | undefined;
+  try {
+    // Codex が全部閉じると -wal と -shm が消える。その時に普通の読み取り専用で開くと、macOS では開けず、Linux では Codex のフォルダに 2 つを作ってしまう。書き手がいないので immutable で読む
+    db = existsSync(`${path}-wal`)
+      ? new Database(path, { readonly: true })
+      : new Database(`${pathToFileURL(path).href}?immutable=1`, SQLITE.SQLITE_OPEN_READONLY | SQLITE.SQLITE_OPEN_URI);
+    const rows = db.query<{ id: string }, string[]>(`SELECT id FROM threads WHERE archived = 1 AND id IN (${ids.map(() => "?").join(",")})`).all(...ids);
+    return new Set(rows.map(({ id }) => id));
+  } catch {
+    return new Set();
+  } finally {
+    db?.close();
+  }
+}
+
+function closedOf(items: HistItem[]): Map<string, Record<string, unknown>> {
+  const codexItems = items.filter((e) => e.codex);
+  const archived = archivedCodexSids(codexItems);
+  const state = new Map<string, Record<string, unknown>>();
+  for (const { sid, name } of codexItems) {
+    if (!sid) continue;
+    if (archived.has(sid)) state.set(name, { closed: true, archived: true });
+    else if (name <= (codexClosed[sid] ?? "")) state.set(name, { closed: true });
+  }
+  return state;
+}
 // 返事の行への /exit: Codex には何も送らず、その会話の一番新しい返事 (画面が見ている返事でなく、記録の session_id で引く) までを閉じる
 async function closeCodexRow(name: string, sid: string, images: unknown[]): Promise<Response> {
   if (images.length) return new Response("codex: 画像は送れない (文字だけ)。画像を外して送る", { status: 400 });
@@ -454,7 +485,7 @@ export const codex = {
   // 本文のある履歴には混ぜず、viewer の一覧だけに出す (/sessions・/ext/deliver の宛先にはしない)。記録の読み込みを待たずに pane を探す
   async rows(h: Promise<HistInput>): Promise<ListRow[]> {
     const sids = h.then(({ items }) => items.filter((e) => e.codex).map((e) => e.sid), () => []);
-    return Promise.all((await liveCodexPanes()).map(async (p) => {
+    const rows = await Promise.all((await liveCodexPanes()).map(async (p) => {
       const session = `codex-pane-${p.pane.replace(":", "-")}-${p.terminal}`;
       const name = session + ".md";
       const backend = codexPaneBackends.get(name);
@@ -464,6 +495,10 @@ export const codex = {
       return { name, session, codex: true, codexPane: true, startCwd, replyTurn: reply?.identity ?? null, sid, titleSid: !backend && !!sid, repo: p.repo, head: p.label, label: p.label, // titleSid = 題名で結べた (送信先リストで返事の行と 1 行にまとめる)
         title: p.pane, status: p.status, live: true, terminal: false, ts: null, agent: null, perm: null, asking: null };
     }));
+    const archived = archivedCodexSids(rows);
+    return rows.map((row) => row.sid && archived.has(row.sid)
+      ? { ...row, live: false, closed: true, archived: true }
+      : row);
   },
   async deliver({ req, name, meta, body, text, images, reset, opt }: Sending) {
     if (!meta) { // 記録の無い pane の行 (codex-pane-…)
