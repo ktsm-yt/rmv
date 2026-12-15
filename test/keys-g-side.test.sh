@@ -119,6 +119,9 @@ ZOOM = "document.getElementById('mmzoom').hidden ? null : (document.querySelecto
 PINS = "[...(drafts.get(curName())?.pins ?? new Map())].map(([, p]) => p.anchor + ':' + p.comment)"  # 元の会話の下書きの行メモ (段落の名前:赤メモ。Esc が外す順 = 古い順)
 FOCUS = "(() => { const a = document.activeElement; return a && a !== document.body ? (a.id || a.closest('.pin') && 'pin' || a.closest('#spanel') && 'side' || a.tagName) : null; })()"
 STA = "#spanel .si textarea"
+def until(pg, js, arg=None, t=5000):  # js が真になるまで。ならなければ止めずに進み、この後の確かめに任せる
+    try: pg.wait_for_function(js, arg=arg, timeout=t)
+    except Exception: pass
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo")
@@ -148,7 +151,7 @@ with sync_playwright() as p:
     blur = lambda: pg.evaluate("document.activeElement?.blur()")
     def card(a): return pg.locator(".pin").filter(has=pg.locator(f'b[title="{a}"]'))
     def pin(a, comment=""):  # 段落に赤ペン → 赤メモに字
-        pg.locator(f'#reply [data-anchor="{a}"]').first.click(); pg.wait_for_timeout(300)
+        pg.locator(f'#reply [data-anchor="{a}"]').first.click(); until(pg, "(a) => document.activeElement?.matches('.pin textarea') && document.activeElement.closest('.pin').querySelector('b')?.title === a", a)  # 赤メモに焦点が入るまで
         if comment: card(a).locator("textarea").fill(comment); pg.wait_for_timeout(100)
     def main_tab(): pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(400)
     def clear(): pg.evaluate("drafts.get(curName())?.pins.clear(); refresh()"); pg.evaluate("document.getElementById('free').value = ''; document.getElementById('free').dispatchEvent(new Event('input', { bubbles: true }))"); pg.wait_for_timeout(200)
@@ -158,15 +161,15 @@ with sync_playwright() as p:
 
     # ---- 例 1: 欄の外の g で一番新しい絵 (B) が全画面で開く。← → と Esc は今のまま。日本語入力 on (key = Process) でも効く。修飾キー付きでは開かない ----
     blur(); shot("ex1-before", None)
-    pg.keyboard.press("g"); pg.wait_for_timeout(500); z = pg.evaluate(ZOOM)
+    pg.keyboard.press("g"); until(pg, f"!!({ZOOM})"); z = pg.evaluate(ZOOM)
     check("例 1: 欄の外で g → 画像ギャラリーの一番新しい絵 (B) を原寸で全画面に開く", bool(z) and z.endswith("imgB.png"), z)
     shot("ex1-after", None)
-    pg.keyboard.press("ArrowRight"); pg.wait_for_timeout(400); z2 = pg.evaluate(ZOOM)
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    pg.keyboard.press("ArrowRight"); until(pg, f"(z) => ({ZOOM}) !== z", z); z2 = pg.evaluate(ZOOM)
+    pg.keyboard.press("Escape"); until(pg, f"({ZOOM}) === null")
     check("例 1: → で前の絵 (A)、Esc で閉じる (今のまま)", bool(z2) and z2.endswith("imgA.png") and pg.evaluate(ZOOM) is None, [z2, pg.evaluate(ZOOM)])
-    pg.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Process', code: 'KeyG', bubbles: true, cancelable: true }))"); pg.wait_for_timeout(500); z = pg.evaluate(ZOOM)
+    pg.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Process', code: 'KeyG', bubbles: true, cancelable: true }))"); until(pg, f"!!({ZOOM})"); z = pg.evaluate(ZOOM)
     check("例 1: 日本語入力が on (key が Process) でも g で開く", bool(z) and z.endswith("imgB.png"), z)
-    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    pg.keyboard.press("Escape"); until(pg, f"({ZOOM}) === null")
     opened = []
     for k in ("Shift+g", "Control+g", "Alt+g", "Meta+g"):
         pg.keyboard.press(k); pg.wait_for_timeout(250); opened += [k] if pg.evaluate(ZOOM) else []

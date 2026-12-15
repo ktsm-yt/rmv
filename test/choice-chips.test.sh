@@ -104,6 +104,13 @@ PHOTO = """async (k) => {  // ピンのひとこと欄へ写真を貼る (Clipbo
   dt.items.add(new File([blob], 'chip.png', { type: 'image/png' }));
   document.querySelector(`.pin[data-k="${k}"] textarea`).dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
 }"""
+def until(pg, js, arg=None, t=5000):  # js が真になるまで。ならなければ止めずに進み、この後の確かめに任せる
+    try: pg.wait_for_function(js, arg=arg, timeout=t)
+    except Exception: pass
+FOCUSED = f"!!{FIELD} && document.activeElement === {FIELD}"  # 赤メモが開いて焦点が入った
+SENT = "!drafts.has(curName()) && !sendingNotes.has(curName())"  # 送り終えて下書きが消えた
+COPIED = "document.getElementById('akmsg').textContent === 'コピーしました'"
+picked = lambda t, row=ROW: f"document.querySelector('{row} .choice.on')?.dataset.c === '{t}'"  # 選択肢ボタンに選んだ印が付いた
 def cap(pg, text, ms=0):  # 録画の字幕 (SHOTS の時だけ)。画面の上に 1 行
     if not shots: return
     pg.evaluate("(t) => { let o = document.getElementById('__cap'); if (!o) { o = document.createElement('div'); o.id = '__cap'; o.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:999;background:#000c;color:#fff;border:2px solid #ef4444;border-radius:8px;padding:8px 12px;font:600 15px/1.4 sans-serif;pointer-events:none'; document.body.append(o); } o.textContent = t; }", text)
@@ -162,12 +169,12 @@ with sync_playwright() as p:
     check("別の札 → 印が 3-C に入れ替わり、欄は出ないまま・焦点も入力欄に無い", pg.evaluate(ON) == [C] and not pg.evaluate(OPEN) and not pg.evaluate(TYPING), [pg.evaluate(ON), pg.evaluate(OPEN)])
     check("入れ替えても札と入口の位置と幅が変わらない", pg.evaluate(BOX, ROW) == before, [before, pg.evaluate(BOX, ROW)])
     if shots: frame(pg, f"{shots}/pc.png", [f"{ROW} .choice.on", ADD])
-    pg.locator("#copy").click(); pg.wait_for_timeout(200)
+    pg.locator("#copy").click(); until(pg, COPIED)
     copied = pg.evaluate("navigator.clipboard.readText()")
     check("コピーの文 (欄を開かずに): 『決めること-ⅰ「…」→ 3-C 今月は手で書く』", copied.split("\n")[1:] == [want0], copied)
     cap(pg, "欄を一度も開かずに、そのまま送る。")
     check("欄を開いていなくても送信ボタンが押せる", pg.locator("#send").is_enabled())
-    pg.locator("#send").click(); pg.wait_for_timeout(500)
+    pg.locator("#send").click(); until(pg, SENT)
     sent = sends[-1]["text"] if sends else ""
     check("送る文 (欄を開かずに): 『決めること-ⅰ「…」→ 3-C 今月は手で書く』", sent.split("\n")[1:] == [want0], sent)
     show_sent(pg, sent)
@@ -176,8 +183,8 @@ with sync_playwright() as p:
     if g: pg.mouse.click(g[0], g[1]); pg.wait_for_timeout(300)
     check("札と札の間の隙間を押す → ピンにならず、欄も開かず、焦点も入力欄に無い", g is not None and pg.locator(f"{ROW}.pinned").count() == 0 and not pg.evaluate(OPEN) and not pg.evaluate(TYPING), [g, pg.locator(f"{ROW}.pinned").count(), pg.evaluate("document.activeElement?.tagName")])
     cap(pg, "もう一度 3-C を選び、『＋ ひとこと』を押した時だけ欄が開く。")
-    chip(pg, C).click(); pg.wait_for_timeout(300)
-    pg.locator(ADD).click(); pg.wait_for_timeout(300)
+    chip(pg, C).click(); until(pg, picked(C))
+    pg.locator(ADD).click(); until(pg, FOCUSED)
     check("入口を押す → ひとことの欄が出て、そこに焦点・欄は空 (札の字を入れない)", pg.evaluate(OPEN) and pg.evaluate(f"document.activeElement === {FIELD}") and pg.evaluate(f"{FIELD}?.value") == "", [pg.evaluate(OPEN), pg.evaluate("document.activeElement?.tagName"), pg.evaluate(f"{FIELD}?.value")])
     check("入口は開いた後も同じ位置で押せる (開いた印 aria-pressed=true)", pg.evaluate(BOX, ROW) == before and pg.locator(ADD).get_attribute("aria-pressed") == "true", [before, pg.evaluate(BOX, ROW)])
     cap(pg, "欄に文字を足す。")
@@ -187,21 +194,21 @@ with sync_playwright() as p:
     pg.keyboard.press("ArrowLeft"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('一つ前の返事')")
     pg.keyboard.press("ArrowRight"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('決めること')"); pg.wait_for_timeout(300)
     check("← → で別の返事へ行って戻っても、3-C の印と開いた欄の字が残る", pg.evaluate(ON) == [C] and pg.evaluate(OPEN) and pg.evaluate(f"{FIELD}?.value") == " 足した字", [pg.evaluate(ON), pg.evaluate(OPEN), pg.evaluate(f"{FIELD}?.value")])
-    pg.locator(ADD).click(); pg.wait_for_timeout(300)
+    pg.locator(ADD).click(); until(pg, FOCUSED)
     check("字を足した後に入口をもう一度 → 欄は畳まず、欄に焦点が戻る (見えない字を送らない)", pg.evaluate(OPEN) and pg.evaluate(f"document.activeElement === {FIELD}"), [pg.evaluate(OPEN), pg.evaluate("document.activeElement?.tagName")])
     pg.evaluate("document.activeElement.blur()")
     cap(pg, "送る。札の字の後ろに、足した字が付く。")
-    pg.locator("#send").click(); pg.wait_for_timeout(500)
+    pg.locator("#send").click(); until(pg, SENT)
     sent = sends[-1]["text"] if sends else ""
     check("送る文 (字を足した行): 『決めること-ⅰ「…」→ 3-C 今月は手で書く 足した字』", sent.split("\n")[1:] == [want1], sent)
     show_sent(pg, sent)
     if shots: open(f"{shots}/send-text-pc-note.txt", "w").write(sent)
     uncap(pg)
     # 入口で開いた欄を空のまま畳む: 選択は残る。Esc (欄の外) は字のあるピンと同じく外さない
-    chip(pg, B).click(); pg.wait_for_timeout(200); pg.locator(ADD).click(); pg.wait_for_timeout(200)
-    pg.evaluate("document.activeElement.blur()"); pg.locator(ADD).click(); pg.wait_for_timeout(300)
+    chip(pg, B).click(); until(pg, picked(B)); pg.locator(ADD).click(); until(pg, FOCUSED)
+    pg.evaluate("document.activeElement.blur()"); pg.locator(ADD).click(); until(pg, f"!{OPEN}")
     check("入口で開いた欄を空のまま入口で畳む → 欄は消え、3-B の選択とピンは残る", not pg.evaluate(OPEN) and pg.evaluate(ON) == [B] and pg.locator(f"{ROW}.pinned").count() == 1 and pg.locator(ADD).get_attribute("aria-pressed") == "false", [pg.evaluate(OPEN), pg.evaluate(ON)])
-    pg.locator(ADD).click(); pg.wait_for_timeout(200); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    pg.locator(ADD).click(); until(pg, FOCUSED); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     check("開いた欄で Esc → 欄を抜けるだけ、選択とピンは残る (前と同じ)", pg.evaluate(ON) == [B] and pg.locator(f"{ROW}.pinned").count() == 1 and not pg.evaluate(TYPING), [pg.evaluate(ON), pg.evaluate("document.activeElement?.tagName")])
     pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     check("欄の外で Esc → 札で選んだピンは外さない (前と同じ: ひとことのあるピンで止まる)", pg.evaluate(ON) == [B] and pg.locator(f"{ROW}.pinned").count() == 1, pg.evaluate(ON))
@@ -212,9 +219,9 @@ with sync_playwright() as p:
     chip(pg, D).click(); pg.wait_for_timeout(200)
     check("同じ札をもう一度 → 札の字だけ消え、打った字が残るのでピンも残る", pg.evaluate(f"{FIELD}?.value") == "やっぱり" and pg.evaluate(ON) == [] and pg.locator(f"{ROW}.pinned").count() == 1, pg.evaluate(f"{FIELD}?.value"))
     pg.evaluate(f"(() => {{ const f = {FIELD}; f.value = ''; f.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()")
-    chip(pg, B).click(); pg.wait_for_timeout(200); chip(pg, B).click(); pg.wait_for_timeout(200)
+    chip(pg, B).click(); until(pg, picked(B)); chip(pg, B).click(); until(pg, f"!document.querySelector('{ROW}.pinned')")
     check("字も写真も無い時に同じ札をもう一度 → ピンが外れ、入口も消える", pg.locator(f"{ROW}.pinned").count() == 0 and pg.evaluate(ON) == [] and not pg.evaluate(SHOWN), pg.locator(f"{ROW}.pinned").count())
-    chip(pg, B).click(); pg.wait_for_timeout(200); pg.locator(ADD).click(); pg.wait_for_timeout(200)
+    chip(pg, B).click(); until(pg, picked(B)); pg.locator(ADD).click(); until(pg, FOCUSED)
     pg.evaluate(PHOTO, pg.evaluate(KEY))
     pg.wait_for_function("document.querySelectorAll('#fimgs .cimg').length === 1", timeout=5000)
     pg.evaluate("document.activeElement.blur()"); pg.locator(ADD).click(); pg.wait_for_timeout(200)
@@ -225,12 +232,12 @@ with sync_playwright() as p:
           [pg.locator(f"{ROW}.pinned").count(), pg.locator("#fimgs .cimg").count(), pg.evaluate(f"{FIELD}?.value")])
     pg.locator(f'.pin[data-k="{pg.evaluate(KEY)}"] [data-x]').click()
     row2 = '#reply [data-anchor="決めること-ⅱ"]'
-    chip(pg, "/Users/x/docs/b.md", row2).click(); pg.wait_for_timeout(200)
-    pg.locator("#copy").click(); pg.wait_for_timeout(200)
+    chip(pg, "/Users/x/docs/b.md", row2).click(); until(pg, picked("/Users/x/docs/b.md", row2))
+    pg.locator("#copy").click(); until(pg, COPIED)
     copied = pg.evaluate("navigator.clipboard.readText()")
     check("パスの選択肢: 札の字と送る文の → の後ろが元のパスのまま", chip(pg, "/Users/x/docs/b.md", row2).inner_text() == "/Users/x/docs/b.md" and copied.endswith("→ /Users/x/docs/b.md"), copied)
     row4 = '#reply [data-anchor="決めること-ⅳ"]'
-    chip(pg, "はい", row4).click(); pg.wait_for_timeout(200)
+    chip(pg, "はい", row4).click(); until(pg, picked("はい", row4))
     pg.locator("#copy").click(); pg.wait_for_timeout(200)
     copied = pg.evaluate("navigator.clipboard.readText()")
     check("短い行の引用に入口の字が混ざらない: 『決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい』", copied.split("\n")[-1] == "決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい", copied)
@@ -244,8 +251,8 @@ with sync_playwright() as p:
           and pg.evaluate("[...document.querySelectorAll('#reply .choice')].map((c) => c.closest('[data-anchor]').dataset.anchor + ':' + c.dataset.c)") == ["決めること-ⅰ:はい", "決めること-ⅰ:いいえ"]
           and pg.evaluate("document.querySelector('#reply [data-label=\"決めること\"] .ln.head').textContent") == "決めること (user がすべき意思決定)",
           [pg.evaluate("[...document.querySelectorAll('#reply .blk')].map((b) => b.dataset.label ?? b.querySelector('.num').textContent)"), pg.evaluate("[...document.querySelectorAll('#reply .choice')].map((c) => c.dataset.c)")])
-    pg.locator('#reply [data-anchor="決めること-ⅰ"] .choice[data-c="はい"]').click(); pg.wait_for_timeout(200)
-    pg.locator("#copy").click(); pg.wait_for_timeout(200)
+    pg.locator('#reply [data-anchor="決めること-ⅰ"] .choice[data-c="はい"]').click(); until(pg, picked("はい"))
+    pg.locator("#copy").click(); until(pg, COPIED)
     copied = pg.evaluate("navigator.clipboard.readText()")
     check("括弧つきの見出し: 札を押した印が『決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい』", copied.split("\n")[1:] == ["決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい"], copied)
     close()
@@ -276,10 +283,10 @@ with sync_playwright() as p:
     lh = pg.evaluate(f"(() => {{ const c = document.querySelector('{ROW5} .choice.on'), a = document.querySelector('{ROW5} .addc').getBoundingClientRect(), r = c.getBoundingClientRect(); return [Math.round(r.height), a.right <= r.right + 1 && a.top >= r.top - 1, document.querySelector('{ROW5} .choices').getBoundingClientRect().height]; }})()")
     check("スマホ: 長い選択肢は行の中で折り返し、選んでも一覧の下に空きが増えない (入口は行の中)", lh[0] >= 50 and lh[1] and lh[2] == h5, [lh, h5])
     if shots: frame(pg, f"{shots}/mobile-long.png", [f"{ROW5} .choice.on", f"{ROW5} .addc"])
-    chip(pg, LONG, ROW5).tap(); pg.wait_for_timeout(300)
+    chip(pg, LONG, ROW5).tap(); until(pg, f"!document.querySelector('{ROW5} .choice.on')")
     pg.evaluate(f"document.querySelector('{ROW}').scrollIntoView({{ block: 'center' }})"); pg.wait_for_timeout(200)
     cap(pg, "そのまま下の帯の送信を押す。")
-    pg.locator("#dsend").tap(); pg.wait_for_timeout(500)
+    pg.locator("#dsend").tap(); until(pg, SENT)
     sent = sends[-1]["text"] if sends else ""
     check("スマホ: 欄を開かずに送る文が『決めること-ⅰ「…」→ 3-C 今月は手で書く』", sent.split("\n")[1:] == [want0], sent)
     show_sent(pg, sent)
@@ -294,11 +301,11 @@ with sync_playwright() as p:
     cap(pg, "スマホ: 札を押してから『＋ ひとこと』を押した時だけ、欄が開く。", 2600)
     chip(pg, C).tap(); pg.wait_for_timeout(400)
     check("スマホ: 入口を押す前は欄が無い", not pg.evaluate(OPEN))
-    pg.locator(ADD).tap(); pg.wait_for_timeout(400)
+    pg.locator(ADD).tap(); until(pg, FOCUSED)
     check("スマホ: 入口を押す → 段の下に欄が出て、そこに焦点", pg.evaluate(OPEN) and pg.evaluate(f"document.activeElement === {FIELD}"), [pg.evaluate(OPEN), pg.evaluate("document.activeElement?.tagName")])
     cap(pg, "文字を足して、送信を押す。")
     pg.keyboard.type(" 足した字", delay=60 if shots else 0); pg.wait_for_timeout(200)
-    pg.locator("#dsend").tap(); pg.wait_for_timeout(500)
+    pg.locator("#dsend").tap(); until(pg, SENT)
     sent = sends[-1]["text"] if sends else ""
     check("スマホ: 字を足して送る文が『決めること-ⅰ「…」→ 3-C 今月は手で書く 足した字』", sent.split("\n")[1:] == [want1], sent)
     show_sent(pg, sent)
