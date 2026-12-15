@@ -52,7 +52,10 @@ html[data-look="new"]:not(.mob) .choices .addc { border-radius: var(--radius-but
 html[data-look="new"] #newpop .it,
 html[data-look="new"] .prow { border-radius: var(--radius-row); }
 html[data-look="new"]:not(.mob) #cchips .chip { border-radius: var(--radius-row); }
-html.narrow[data-look="new"]:not(.mob) #chead:hover { border-radius: var(--radius-row); }
+html[data-look="new"]:not(.mob, .wide) #chead:hover {
+  border-radius: var(--radius-row); background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+html[data-look="new"]:not(.mob, .wide) #chead:hover #ctoggle { color: var(--fg); }
 html[data-look="new"] #sug,
 html[data-look="new"] #cmedia .mt,
 html[data-look="new"] .cpdf,
@@ -81,9 +84,9 @@ html[data-look="new"] {
   --ic-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 /* 大きさは見本と同じ 14px (作業中・静かの輪も)。PC の上の余白は、行の字の 1 行目の真ん中に合わせる (今の 10px と同じ中心)。スマホは mobile.css が margin: 0 で縦の真ん中に置くので触らない */
-html.wide[data-look="new"] #plist i.perm,
+html[data-look="new"]:not(.mob) #plist i.perm,
 html[data-look="new"] #cchips .chip > i.perm,
-html.wide[data-look="new"] #plist i:is(.wait, .ng),
+html[data-look="new"]:not(.mob) #plist i:is(.wait, .ng),
 html[data-look="new"] #cchips .chip > i.wait,
 html[data-look="new"] #cchips .chip > i.ng,
 html[data-look="new"] #cchips .chip > i.bg,
@@ -108,7 +111,7 @@ html[data-look="new"]:not(.mob) #tstat .trow.perm > i { margin-top: 3px; } /* �
 html[data-look="new"] #tstat .trow { overflow-x: clip; overflow-y: visible; min-width: 0; }
 html[data-look="new"]:not(.mob) #tstat .lives { box-sizing: content-box; padding-block: 1px; margin-block: -1px; }
 html[data-look="new"]:not(.mob) #tstat .lmore { box-shadow: 0 -1px 0 var(--bg); } /* 送った時、上に貼り付いた『畳む』の行の上 1px (箱の余白) に下の行がのぞかないよう地の色でふさぐ */
-html.wide[data-look="new"] #plist i:is(.perm, .wait, .ng)::before,
+html[data-look="new"]:not(.mob) #plist i:is(.perm, .wait, .ng)::before,
 html[data-look="new"] #cchips .chip > i.perm::before,
 html[data-look="new"] #cchips .chip > i.wait::before,
 html[data-look="new"] #cchips .chip > i.ng::before,
@@ -122,10 +125,10 @@ html[data-look="new"] #tstat .trow > i.bg::before,
 html[data-look="new"] #tstat .trow > i.hold::before,
 html[data-look="new"] #tstat .trow > i.ok::before { content: ""; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
 /* 許可待ち = 赤い時計 / 入力待ち・返事が要る = 黄の丸に点 / 裏で待ち・作業待ち = 青の丸に点 / 閉じてよい = 緑の丸にチェック。地は透明、許可待ちと黄の光の輪は base.css のまま */
-html.wide[data-look="new"] #plist i.perm,
+html[data-look="new"]:not(.mob) #plist i.perm,
 html[data-look="new"] #cchips .chip > i.perm,
 html[data-look="new"] #tstat .trow > i.perm { --m: var(--ic-clock); color: var(--st-perm); background: none; }
-html.wide[data-look="new"] #plist i:is(.wait, .ng),
+html[data-look="new"]:not(.mob) #plist i:is(.wait, .ng),
 html[data-look="new"] #cchips .chip > i.wait,
 html[data-look="new"] #cchips .chip > i.ng,
 html[data-look="new"] #tstat .trow > i.wait,
@@ -451,134 +454,211 @@ html.wide[data-look="new"].proj-left body {
 html.wide[data-look="new"] body.proj-closed { --projects: 46px; }
 html.wide[data-look="new"] body.chat-closed { --chat-width: 34px; }
 html.wide[data-look="new"] :is(main, #chat, #proj) { grid-row: 2; }
-html.wide[data-look="new"] #bar {
+html[data-look="new"]:not(.mob) #bar {
   grid-area: 1 / 1 / 2 / -1; min-width: 0; max-width: none; margin: 0; padding: 0 7px 0 12px;
   gap: 5px; border-bottom: 1px solid var(--line); background: var(--header);
 }
-html.wide[data-look="new"] #bar::before {
+html[data-look="new"]:not(.mob) #bar::before {
   content: "rmv"; color: var(--text); font: 750 17px/23px system-ui; letter-spacing: -.9px;
   padding-right: 12px; margin-right: 7px; border-right: 1px solid var(--line-raised);
 }
-html.wide[data-look="new"] #bar #filter {
+html[data-look="new"]:not(.mob) #bar #filter {
   position: relative; max-width: 22%; overflow: hidden; text-overflow: ellipsis; padding-right: 22px;
   background: var(--surface-raised);
 }
-html.wide[data-look="new"] #filter::after { content: "×"; position: absolute; right: 6px; }
-html.wide[data-look="new"] #bar :is(button, select) {
+html[data-look="new"]:not(.mob) #filter::after { content: "×"; position: absolute; right: 6px; }
+html[data-look="new"]:not(.mob) #bar :is(button, select) {
   flex: none; border: 0; color: var(--text-secondary); background: transparent; height: 31px; padding: 0 5px;
 }
-html.wide[data-look="new"] #bar :is(#prev, #next, #newbtn),
-html.wide[data-look="new"] #phead button:not(#ptoggle) {
+html[data-look="new"]:not(.mob) #bar :is(#prev, #next, #newbtn),
+html[data-look="new"]:not(.mob) #phead button:not(#ptoggle) {
   display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0;
   margin: 0; font-size: 0; border: none; border-radius: var(--radius-button); background: transparent;
   color: var(--muted); cursor: pointer;
 }
-html.wide[data-look="new"] #bar :is(#prev, #next, #newbtn) span,
-html.wide[data-look="new"] #chips,
-html.wide[data-look="new"] #ptoggle,
-html.wide[data-look="new"] #plist .ptabs { display: none; }
-html.wide[data-look="new"] #bar #newbtn { position: relative; margin-left: 12px; }
-html.wide[data-look="new"] #newbtn::before {
+html[data-look="new"]:not(.mob) #bar :is(#prev, #next, #newbtn) span,
+html[data-look="new"]:not(.mob) #chips,
+html[data-look="new"]:not(.mob) #ptoggle,
+html[data-look="new"]:not(.mob) #plist .ptabs { display: none; }
+html[data-look="new"]:not(.mob) #bar #newbtn { position: relative; margin-left: 12px; }
+html[data-look="new"]:not(.mob) #newbtn::before {
   content: ""; position: absolute; left: -9px; height: 20px; border-left: 1px solid var(--line-raised);
 }
-html.wide[data-look="new"] #newpop { top: 43px; left: auto; right: 4px; }
-html.wide[data-look="new"] #topic { margin-top: 0; }
+html[data-look="new"]:not(.mob) #newpop { top: 43px; left: auto; right: 4px; }
+html[data-look="new"]:not(.mob) #topic { margin-top: 0; }
 /* 余白に重ねるサイドチャットの高さからもヘッダートップを除く (reply.css の上下 48px は維持)。 */
 html.wide[data-look="new"]:not(.sswap) #sbox { height: calc(100dvh / var(--z, 1) - 48px - 43px); }
 
 /* サイドバー。＋ の一覧を開いても、畳んだ列を広げない。 */
-html.wide[data-look="new"] body #proj {
+html[data-look="new"]:not(.mob) body #proj {
   display: flex; flex-direction: column; min-height: 0; padding: 0; background: var(--panel);
 }
-html.wide[data-look="new"] body.proj-closed #proj {
+html[data-look="new"]:not(.mob) body.proj-closed #proj {
   position: static; width: auto; padding: 0; box-shadow: none; overflow-y: auto; z-index: auto;
 }
-html.wide[data-look="new"] #phead {
+html[data-look="new"]:not(.mob) #phead {
   flex: none; align-items: center; justify-content: space-between; flex-direction: row; padding: 8px 7px;
 }
-html.wide[data-look="new"] body.proj-closed #phead {
+html[data-look="new"]:not(.mob) body.proj-closed #phead {
   flex: 1 0 auto; flex-direction: column; gap: 7px; justify-content: flex-start;
 }
-html.wide[data-look="new"] body.proj-closed #phead #pside { margin-top: auto; }
-html.wide[data-look="new"] #phead button[aria-pressed="true"] {
+html[data-look="new"]:not(.mob) body.proj-closed #phead #pside { margin-top: auto; }
+html[data-look="new"]:not(.mob) #phead button[aria-pressed="true"] {
   background: var(--surface-selected); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line-selected);
 }
-html.wide[data-look="new"] #phead button:disabled { opacity: .35; cursor: default; }
-html.wide[data-look="new"] #phead button:not(#ptoggle):hover:not(:disabled),
-html.wide[data-look="new"] #bar :is(#prev, #next, #newbtn, #speak, #rate):hover:not(:disabled) {
+html[data-look="new"]:not(.mob) #phead button:disabled { opacity: .35; cursor: default; }
+html[data-look="new"]:not(.mob) #phead button:not(#ptoggle):hover:not(:disabled),
+html[data-look="new"]:not(.mob) #bar :is(#prev, #next, #newbtn, #speak, #rate):hover:not(:disabled) {
   background: var(--surface-raised); color: var(--text);
 }
-html.wide[data-look="new"] #phead button.unread { color: var(--danger); }
-html.wide[data-look="new"] #plist { overflow-y: auto; }
-html.wide[data-look="new"] #cmedia { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 8px 8px; }
-html.wide[data-look="new"] #cmedia:empty::before {
+html[data-look="new"]:not(.mob) #phead button.unread { color: var(--danger); }
+html[data-look="new"]:not(.mob) #plist { overflow-y: auto; }
+html[data-look="new"]:not(.mob) #cmedia { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 8px 8px; }
+html[data-look="new"]:not(.mob) #cmedia:empty::before {
   content: "画像はありません"; grid-column: 1 / -1; color: var(--muted); text-align: center;
 }
-html.wide[data-look="new"] #proj #cmedia { display: grid; }
-html.wide[data-look="new"] #proj:not([data-images]) #cmedia,
-html.wide[data-look="new"] #proj[data-images] #plist,
-html.wide[data-look="new"] body.proj-closed #proj :is(#plist, #cmedia) { display: none; }
+html[data-look="new"]:not(.mob) #proj #cmedia { display: grid; }
+html[data-look="new"]:not(.mob) #proj:not([data-images]) #cmedia,
+html[data-look="new"]:not(.mob) #proj[data-images] #plist,
+html[data-look="new"]:not(.mob) body.proj-closed #proj :is(#plist, #cmedia) { display: none; }
 
 /* 右パネル。行が少ない時もパネル入力欄は下端。 */
-html.wide[data-look="new"] #chat { background: var(--panel); overflow-y: auto; }
-html.wide[data-look="new"] #chead { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-html.wide[data-look="new"] #cto::before {
+html[data-look="new"]:not(.mob) #chat { background: var(--panel); overflow-y: auto; }
+html[data-look="new"]:not(.mob) #chead { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+html[data-look="new"]:not(.mob) #cto::before {
   content: ""; display: inline-block; width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px;
   background: var(--muted); mask: var(--ic-send) center / contain no-repeat;
 }
-html.wide[data-look="new"] #ctime { flex: none; white-space: nowrap; }
-html.wide[data-look="new"] #cwait { flex: none; font-size: 12px; color: var(--yellow); }
-html.wide[data-look="new"] #tstat .lmore em { display: none; }
+html[data-look="new"]:not(.mob) #ctime { flex: none; white-space: nowrap; }
+html[data-look="new"]:not(.mob) #cwait { flex: none; font-size: 12px; color: var(--yellow); }
+html[data-look="new"]:not(.mob) #tstat .lmore em { display: none; }
 /* 送信先リストに 42px を確保し、余りを渡す。許可待ちの行は縮めず、会話の行と Bot通知欄はそれぞれ中で送る。 */
-html.wide[data-look="new"] #tstat {
+html[data-look="new"]:not(.mob) #tstat {
   flex: 0 1 auto; min-height: 0; overflow-y: auto;
   padding-block: 1px; margin-block: -1px; /* .lives の上下にはみ出す返事待ちの輪を切らない。 */
 }
-html.wide[data-look="new"] #tstat > :is(.lives, .notes) { min-height: 18px; }
-html.wide[data-look="new"] #cchips { flex: 1 0 42px; min-height: 42px; max-height: none; align-content: start; }
-html.wide[data-look="new"] #cform { order: 3; flex: none; }
-html.wide[data-look="new"] #sug,
-html.wide[data-look="new"] #cimgs,
-html.wide[data-look="new"] #cmsg { order: 2; flex: none; }
+html[data-look="new"]:not(.mob) #tstat > :is(.lives, .notes) { min-height: 18px; }
+html[data-look="new"]:not(.mob) #cchips { flex: 1 0 42px; min-height: 42px; max-height: none; align-content: start; }
+html[data-look="new"]:not(.mob) #cform { order: 3; flex: none; }
+html[data-look="new"]:not(.mob) #sug,
+html[data-look="new"]:not(.mob) #cimgs,
+html[data-look="new"]:not(.mob) #cmsg { order: 2; flex: none; }
 
 /* サイドバー。山形と＋の幅を確保し、長い名前・話題だけを省略する。 */
-html.wide[data-look="new"] .tree-children { padding-left: 16px; }
-html.wide[data-look="new"] .tree-folder,
-html.wide[data-look="new"] .tree-session {
+html[data-look="new"]:not(.mob) .tree-children { padding-left: 16px; }
+html[data-look="new"]:not(.mob) .tree-folder,
+html[data-look="new"]:not(.mob) .tree-session {
   display: flex; align-items: center; border-radius: var(--radius-row); min-height: 30px;
 }
-html.wide[data-look="new"] .tree-folder button,
-html.wide[data-look="new"] .tree-session {
+html[data-look="new"]:not(.mob) .tree-folder button,
+html[data-look="new"]:not(.mob) .tree-session {
   border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer;
   padding: 0; height: 30px; margin: 0;
 }
-html.wide[data-look="new"] .tree-folder .prow {
+html[data-look="new"]:not(.mob) .tree-folder .prow {
   display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; padding-right: 6px;
 }
-html.wide[data-look="new"] .tree-folder .prow.on { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
-html.wide[data-look="new"] .tree-folder b,
-html.wide[data-look="new"] .tree-session span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-html.wide[data-look="new"] .tree-folder [data-fold] { width: 22px; color: var(--muted); }
-html.wide[data-look="new"] .tree-folder [data-fold]::before {
+html[data-look="new"]:not(.mob) .tree-folder .prow.on { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+html[data-look="new"]:not(.mob) .tree-folder b,
+html[data-look="new"]:not(.mob) .tree-session span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+html[data-look="new"]:not(.mob) .tree-folder [data-fold] { width: 22px; color: var(--muted); }
+html[data-look="new"]:not(.mob) .tree-folder [data-fold]::before {
   display: block; content: ""; width: 16px; height: 16px; margin: auto; background: currentColor;
   -webkit-mask: var(--ic-chevron) center / contain no-repeat; mask: var(--ic-chevron) center / contain no-repeat;
 }
-html.wide[data-look="new"] .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
-html.wide[data-look="new"] .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
-html.wide[data-look="new"] .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
-html.wide[data-look="new"] .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
-html.wide[data-look="new"] .tree-session > i { margin-left: -20px; }
-html.wide[data-look="new"] .tree-folder:hover,
-html.wide[data-look="new"] .tree-session:hover { background: var(--surface-raised); }
-html.wide[data-look="new"] .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
-html.wide[data-look="new"] .tree-session.dead { opacity: .55; }
-html.wide[data-look="new"] .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
-html.wide[data-look="new"] .tree-session time:is(.busy, .perm) { color: var(--fg); }
-html.wide[data-look="new"] .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
-html.wide[data-look="new"] .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
-html.wide[data-look="new"] .tree-session time.ok { color: var(--st-ok); }
-html.wide[data-look="new"] .tree-session.on time { color: inherit; }
-html.wide[data-look="new"] #plist i:is(.ng, .wait, .perm) {
+html[data-look="new"]:not(.mob) .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
+html[data-look="new"]:not(.mob) .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
+html[data-look="new"]:not(.mob) .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
+html[data-look="new"]:not(.mob) .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
+html[data-look="new"]:not(.mob) .tree-session > i { margin-left: -20px; }
+html[data-look="new"]:not(.mob) .tree-folder:hover,
+html[data-look="new"]:not(.mob) .tree-session:hover { background: var(--surface-raised); }
+html[data-look="new"]:not(.mob) .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
+html[data-look="new"]:not(.mob) .tree-session.dead { opacity: .55; }
+html[data-look="new"]:not(.mob) .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+html[data-look="new"]:not(.mob) .tree-session time:is(.busy, .perm) { color: var(--fg); }
+html[data-look="new"]:not(.mob) .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
+html[data-look="new"]:not(.mob) .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
+html[data-look="new"]:not(.mob) .tree-session time.ok { color: var(--st-ok); }
+html[data-look="new"]:not(.mob) .tree-session.on time { color: inherit; }
+html[data-look="new"]:not(.mob) #plist i:is(.ng, .wait, .perm) {
   position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 3px var(--st-wait-glow);
 }
-html.wide[data-look="new"] #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
+html[data-look="new"]:not(.mob) #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
+
+/* 幅 900 未満の PC。サイドバーを開いても、アイコンの列と本文エリアの幅は変えない。 */
+html[data-look="new"]:not(.mob, .wide) body {
+  grid-template-columns: minmax(0, 1fr) 46px;
+  grid-template-rows: 43px auto minmax(0, 1fr);
+}
+html.proj-left[data-look="new"]:not(.mob, .wide) body { grid-template-columns: 46px minmax(0, 1fr); }
+html[data-look="new"]:not(.mob, .wide) main { grid-row: 3; padding: 18px 24px; }
+html[data-look="new"]:not(.mob, .wide) body #proj {
+  grid-row: 2 / -1; position: static; width: auto; box-shadow: none;
+}
+html[data-look="new"]:not(.mob, .wide) #proj #phead {
+  flex: 1 0 auto; flex-direction: column; gap: 7px; justify-content: flex-start;
+}
+html[data-look="new"]:not(.mob, .wide) #phead button#pside { margin-top: auto; }
+html[data-look="new"]:not(.mob, .wide) #proj :is(#plist, #cmedia) {
+  position: fixed; z-index: 20; top: 43px; bottom: 0; right: 46px;
+  width: min(260px, 100% - 46px); overflow-y: auto; align-content: start;
+  background: var(--panel); box-shadow: var(--psh, -6px) 0 18px rgb(0 0 0 / .32);
+}
+html.proj-left[data-look="new"]:not(.mob, .wide) #proj :is(#plist, #cmedia) { right: auto; left: 46px; }
+html[data-look="new"]:not(.mob, .wide) #chat { grid-row: 2; gap: 2px 14px; padding: 8px 14px; }
+html[data-look="new"]:not(.mob, .wide) #chead { min-height: 32px; cursor: pointer; }
+html[data-look="new"]:not(.mob, .wide) #ctoggle {
+  position: static; transform: none; width: 24px; height: 24px;
+  border: 1px solid var(--line); background: var(--panel);
+}
+html[data-look="new"]:not(.mob, .wide) #cto { flex: 1; max-width: none; }
+html[data-look="new"]:not(.mob, .wide) body.chat-closed #chead > :is(#cto, #ctime, #cwait) { display: block; }
+html[data-look="new"]:not(.mob, .wide) #tstat { order: 0; flex: none; }
+html[data-look="new"]:not(.mob, .wide) #cchips { min-width: 0; min-height: 0; }
+
+/* 左列は稼働リストに必要な分を引いた残りを送信先リストに渡す。右列は添付分だけ下へ伸びる。 */
+html[data-look="new"]:not(.mob, .wide, .xs) body:not(.chat-closed) #chat {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 310px);
+  grid-template-rows: auto auto max-content max-content minmax(0, 1fr) auto auto;
+  min-height: 236px;
+}
+html[data-look="new"]:not(.mob, .wide, .xs) #chead { grid-area: 1 / 1 / 2 / -1; }
+html[data-look="new"]:not(.mob, .wide, .xs) #cwhy { grid-area: 2 / 1 / 3 / -1; }
+html[data-look="new"]:not(.mob, .wide, .xs) #cchips { grid-area: 3 / 1 / 6; contain: size; }
+html[data-look="new"]:not(.mob, .wide, .xs) #cchips:has(> :nth-child(3)) { min-height: 82px; }
+html[data-look="new"]:not(.mob, .wide, .xs) #tstat { grid-area: 6 / 1; }
+html[data-look="new"]:not(.mob, .wide, .xs) :is(#sug, #cimgs, #cmsg) { grid-column: 2; min-width: 0; }
+html[data-look="new"]:not(.mob, .wide, .xs) #sug { grid-row: 3; }
+html[data-look="new"]:not(.mob, .wide, .xs) #cimgs { grid-row: 4; }
+html[data-look="new"]:not(.mob, .wide, .xs) #cform { grid-area: 5 / 2 / 7; align-self: start; margin-top: 2px; }
+html[data-look="new"]:not(.mob, .wide, .xs) #cmsg { grid-row: 7; }
+/* 上には見出ししかないので、説明はクイックボタンの下に出す。 */
+html[data-look="new"]:not(.mob, .wide, .xs) #cact .q:is(:hover, :focus-visible)::after {
+  top: 37px; bottom: auto; box-sizing: border-box;
+}
+
+html.xs[data-look="new"]:not(.mob) main { padding: 14px 12px; }
+html.xs[data-look="new"]:not(.mob) #chat {
+  --room: calc(100dvh / var(--z, 1));
+  --panel-gap: clamp(2px, var(--room) / 10 - 38px, 6px);
+  padding: calc(var(--panel-gap) + 2px) 10px; gap: var(--panel-gap);
+  /* ヘッダートップと本文エリアの上下の余白を残す。 */
+  max-height: calc(var(--room) - 43px - 28px);
+}
+html.xs[data-look="new"]:not(.mob) #cmsg { order: 4; }
+html.xs[data-look="new"]:not(.mob) #cchips { flex: 0 1 76px; min-height: 25px; }
+/* 不足分を 1000 倍ずつの重みで、開いた稼働リスト・Bot通知欄、パネル入力欄、
+   送信先リストの順に負担する。許可待ちは縮めない。 */
+html.xs[data-look="new"]:not(.mob) body:not(.chat-closed) #tstat:has(.lives:not(.fold), .notes > * + *) { display: contents; }
+html.xs[data-look="new"]:not(.mob) #tstat > * { flex: none; }
+html.xs[data-look="new"]:not(.mob) #tstat > :is(.notes, .lives):has(> * + *) {
+  flex-shrink: 1000000; min-height: 42px; gap: 2px;
+}
+html.xs[data-look="new"]:not(.mob) #tstat > .lives.fold { min-height: 18px; }
+/* クイックボタンと余白 42px、入力 60px 以上、送信ボタンの行 27px。 */
+html.xs[data-look="new"]:not(.mob) #cform { flex: 0 1000 auto; min-height: 129px; }
+html.xs[data-look="new"]:not(.mob) #ctext { max-height: min(40vh, 100% - 42px - 27px); }
+html.xs[data-look="new"]:not(.mob) #bar #filter { flex: 0 1 auto; min-width: 28px; }
+html.xs[data-look="new"]:not(.mob) #bar { gap: 2px; padding-inline: 6px; }
+html.xs[data-look="new"]:not(.mob) #bar::before { margin-right: 2px; padding-right: 5px; }

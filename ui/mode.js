@@ -1,5 +1,5 @@
 "use strict";
-// 画面の型 = html / body の状態 class 18 個 (docs/rebuild/screen-modes.md)。付け外しと、UA・innerWidth・visualViewport を読むのはこのファイルだけ。
+// 画面の型 = html / body の状態 class 19 個 (docs/rebuild/screen-modes.md)。付け外しと、UA・innerWidth・visualViewport を読むのはこのファイルだけ。
 // head で同期に読む。頂上では定義だけで DOM に触らない (test/ui-mode.test.ts が字をそのまま評価する)。描画の前に index.html の rmvBoot() が付ける
 // 正本は DOM の class: rmvScreen が毎回 classList から今の値を読み、screenStep が次を決め、変わった class だけを並びの順に書く (試験が class を直に書くので、JS 側に覚えない)
 const HTML_CLASSES = ["mob", "proj-left", "wide", "xs", "split", "narrow", "zoomed", "kbd", "hid", "sswap"];
@@ -22,8 +22,9 @@ const SIDE_MIN = 360; // 広い幅: 余白 (ズームを掛けた後) がこの�
 
 // c = 今の class ({ 名前: 真偽 })、ev = 起きた事、mobile = スマホの UA。返すのは次の class。DOM も localStorage も読まない
 // 排他は強制しない: 今のコードと同じ出来事の時だけ同じ書き換えをする (幅で毎回決め直すと、狭い幅・2 列の切り替えの時だけ畳む作りが変わる)
-function screenStep(c, ev, mobile) {
+function screenStep(c, ev, mobile, newLook = false) {
   const n = { ...c }, set = (o) => Object.assign(n, o);
+  const newDesktop = newLook && !mobile;
   switch (ev.type) {
     case "boot": // 起動時 1 回
       return set({ mob: mobile, "proj-left": !mobile && ev.side === "left" }); // 列の左右 (⇆)。スマホはサイドバーごと出さないので、前に覚えた左も使わない
@@ -31,29 +32,40 @@ function screenStep(c, ev, mobile) {
       const split = mobile && ev.w >= MOB_SPLIT_MIN;
       set({ wide: !mobile && ev.w >= 900, xs: mobile || ev.w < 600 }); // スマホは幅が広くても PC の 3 列にしない (並びは html.mob の規則だけで決める)。スマホは 2 列の時も余白を狭い幅と同じに詰める
       if (split !== c.split) set({ split, "chat-closed": !split, "to-open": false }); // Fold の開閉: 2 列では右パネルを出したまま、1 列に戻ったらスマホ下部バーに畳む
+      // 新しい見た目の PC は重ねるサイドバーを畳んで始め、900 以上に戻ると保存値を読む。
+      if (newDesktop && (ev.force || n.wide !== c.wide)) {
+        set({ "proj-closed": !n.wide || (ev.projR !== undefined && ev.projR !== "open") });
+      }
       return n;
     }
     case "narrow": { // 列の開閉の既定。狭い幅 (< 700px) とスマホは畳む、広い幅は保存した選択 (projR、保存なしは畳む、localStorage が読めない時は開く)。起動時 (force) と狭いかが変わった時だけ
       const narrow = mobile || ev.w < 700;
+      if (newDesktop) return set({ narrow });
       return ev.force || narrow !== c.narrow ? set({ narrow, "proj-closed": narrow || (ev.projR !== undefined && ev.projR !== "open") }) : n;
     }
     case "chat-init": // 右パネルの開閉。スマホは毎回畳んで始める (返事を先に見せる、2026-11-11 user。畳む先はスマホ下部バー、2 列の時は出したまま)。PC は覚えた開閉 (既定は開)
       return set({ "chat-closed": mobile ? !c.split : ev.chatOpen === "0" });
     case "pointer": // ホバー展開: ハンバーガーメニュー ＋ ⇆ (#phead) にマウスが乗ったら開き、広がったサイドバーから出たら閉じる。タッチは対象外 (ハンバーガーメニューを押す)
+      if (newDesktop) return n;
       if (ev.mouse && ev.phead) return set({ "proj-peek": true });
       return ev.proj ? n : set({ "proj-peek": false });
     case "pointer-leave": return set({ "proj-peek": false });
     case "vv": // スマホの見えている高さ。kbd = 欄に焦点があり、この幅で見た最大より 120px 以上低い (アドレスバーの出入りは 60px 前後)
       return set({ zoomed: ev.scale > 1.02, kbd: ev.h < ev.maxH - 120 && !!ev.typing });
     case "hidden": return set({ hid: !!ev.hidden }); // 隠れている間は裏で待ちの明滅を止める
-    case "chead": // #chead を押した。toggle = 右端のパネル展開トグル (#ctoggle)。狭い幅はバー全体 (#chead) が押せる
+    case "chead": { // #chead を押した。toggle = パネル展開トグル (#ctoggle) を押した
       if (mobile && c["chat-closed"]) return set({ "chat-closed": false, "to-open": true }); // スマホ 1 列のスマホ下部バー: どこを押しても送信先リストまで開く
       if (mobile && !ev.toggle) return c.split ? n : set({ "to-open": !c["to-open"] }); // スマホ: 行 = 送信先リストの開閉、畳むのは右端のパネル展開トグル (2 列の時は送信先リストも右パネルも出したまま)
-      if (!c.narrow && !ev.toggle) return n;
+      const barToggle = newDesktop ? !c.wide : c.narrow;
+      if (!barToggle && !ev.toggle) return n;
       return set({ "chat-closed": !c["chat-closed"], "to-open": false });
+    }
     case "dto": return c.split ? n : set({ "chat-closed": false, "to-open": true }); // スマホ下部バーの送り先: 送信先リストまで 1 回で開く (2026-11-13 user)。2 列は送信先リストが出たままなので何もしない (キーボードで押すと右パネルが崩れた)
     case "pick": return mobile && !ev.same && !c.split ? set({ "chat-closed": true, "to-open": false }) : n; // スマホ 1 列で送信先リストから別の会話を選んだ: 右パネルごと閉じて返事を見せる (rmv-nw4)。同じ行・2 列・PC は何もしない
-    case "plist-row": return set({ ...(c.narrow && { "proj-closed": true }), "proj-peek": false }); // 重ねた列を閉じて返事を見せる
+    case "plist-row": {
+      const close = newDesktop ? !c.wide && ev.session : c.narrow;
+      return set({ ...(close && { "proj-closed": true }), "proj-peek": false });
+    }
     case "ptoggle": return set({ "proj-peek": false, "proj-closed": !c["proj-closed"] }); // ホバーで開いた分はハンバーガーメニューで閉じる
     case "pside": return mobile ? n : set({ "proj-left": !c["proj-left"] }); // スマホは列の左右を持たない (起動時と同じ。#phead も出さない)
     case "outside": return mobile ? set({ "proj-closed": true }) : n; // スマホ: 重ねたサイドバーは外を押すと閉じる
@@ -82,7 +94,7 @@ const PREFS = {
   replyFont: { key: "rmx.replyFont", type: "number", def: 1, label: "スマホで本文エリアの字の大きさ (2 本指で広げる / 狭める)" },
   ttsRate: { key: "rmx.ttsRate", type: "string", def: "2", label: "読み上げの速さ (🔊 の隣)" },
   side: { key: "rmx.side", type: "string", def: "right", label: "サイドバーを左右どちらに置くか (⇆。PC だけ)" },
-  projR: { key: "rmx.projR", type: "string", def: "closed", label: "サイドバーを開いておくか (ハンバーガーメニュー。幅 700px 以上の PC だけ)" },
+  projR: { key: "rmx.projR", type: "string", def: "closed", label: "サイドバーを開いておくか (今の見た目は幅 700px 以上、新しい見た目は 900px 以上の PC)" },
   chatOpen: { key: "rmx.chat.open", type: "string", def: "1", label: "右パネルを開いておくか (パネル展開トグル。PC だけ)" },
   chatLives: { key: "rmx.chat.lives", type: "string", def: "0", label: "稼働リストの会話の行を開いておくか (PC だけ)" },
   projDead: { key: "rmx.proj.dead", type: "string", def: "hide", label: "終了したものも表示するか (サイドバーの末尾)" },
@@ -106,11 +118,13 @@ function rmvScreen(ev) {
   const h = document.documentElement.classList, b = document.body.classList, c = {};
   for (const k of HTML_CLASSES) c[k] = h.contains(k);
   for (const k of BODY_CLASSES) c[k] = b.contains(k);
-  const n = screenStep(c, ev, isMobileUA);
+  const newLook = document.documentElement.dataset.look === "new";
+  const n = screenStep(c, ev, isMobileUA, newLook);
   for (const k of HTML_CLASSES) if (n[k] !== c[k]) h.toggle(k, n[k]);
   for (const k of BODY_CLASSES) if (n[k] !== c[k]) b.toggle(k, n[k]);
-  // 覚えるのは PC の操作だけ: 列の開閉は狭い幅では覚えず (毎回畳んで始める)、右パネルの開閉はスマホでは覚えない
-  if (ev.type === "ptoggle" && !c.narrow) setPref("projR", n["proj-closed"] ? "closed" : "open");
+  // サイドバーを列として開く幅だけ、開閉を覚える。
+  const docked = newLook && !isMobileUA ? c.wide : !c.narrow;
+  if (ev.type === "ptoggle" && docked) setPref("projR", n["proj-closed"] ? "closed" : "open");
   if (ev.type === "pside" && !isMobileUA) setPref("side", n["proj-left"] ? "left" : "right");
   if (ev.type === "chead" && !isMobileUA && n["chat-closed"] !== c["chat-closed"]) setPref("chatOpen", n["chat-closed"] ? "0" : "1");
   return n;
@@ -119,12 +133,13 @@ function rmvScreen(ev) {
 let navReady = false; // ui/dock.js の buildDock() が済んだ (placeNav が呼べる)。起動時の applyWidth は #prev・#chead より前に走る
 function applyWidth(force) {
   const h = document.documentElement.classList, w = pageWidth(), wide = h.contains("wide"), split = h.contains("split");
-  rmvScreen({ type: "width", w });
+  const projR = getPref("projR");
+  rmvScreen({ type: "width", w, force, projR });
   if (split !== h.contains("split")) {
     if (navReady) placeNav();
     document.dispatchEvent(new Event("rmx-split")); // 行メモの置き場も替える (2 列は右パネルのまとめ送信枠、1 列は段の下)
   }
-  rmvScreen({ type: "narrow", w, force, projR: getPref("projR") });
+  rmvScreen({ type: "narrow", w, force, projR });
   if (wide !== h.contains("wide")) document.dispatchEvent(new Event("rmx-wide"));
   if (location.hash.includes("dbg")) sendDbg(); // 幅が変わるたび (Fold の開閉を含む) 値を残す
 }
@@ -158,7 +173,6 @@ function rmvBoot() {
   addEventListener("resize", () => applyWidth());
   // この script は #proj より前にあるので document で受ける
   document.addEventListener("pointerover", (e) => {
-    if (document.documentElement.dataset.look === "new" && document.documentElement.classList.contains("wide")) return;
     const t = e.target instanceof Element ? e.target : null;
     rmvScreen({ type: "pointer", mouse: e.pointerType === "mouse", phead: !!t?.closest("#phead"), proj: !!t?.closest("#proj") });
   });
