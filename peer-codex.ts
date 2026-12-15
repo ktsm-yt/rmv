@@ -1,8 +1,9 @@
-import { Database } from "bun:sqlite";
+import { constants as SQLITE, Database } from "bun:sqlite";
 import { CODEX_QUEUE_TIMEOUT, EXT_SID, HIST, LIVE_TTL, STATE, TEXT } from "./core.ts";
 import { appendFile, open as openFile, readdir, rename, type FileHandle } from "node:fs/promises";
-import { constants } from "node:fs";
+import { constants, existsSync } from "node:fs";
 import { basename, isAbsolute } from "node:path";
+import { pathToFileURL } from "node:url";
 import { codexDraftOnScreen } from "./screen.ts";
 import { herdrRun, type HerdrPane, readHerdrPanes } from "./place-herdr.ts";
 import type { HistInput, HistItem, ListRow, Peer, Row, Sending } from "./parts.ts";
@@ -426,16 +427,23 @@ function closeCodex(sid: string, name: string): Promise<void> {
 function archivedCodexSids(items: { sid?: string | null }[]): Set<string> {
   const ids = [...new Set(items.flatMap(({ sid }) => sid ? [sid] : []))];
   if (!ids.length) return new Set();
-  const home = process.env.CODEX_HOME || `${process.env.HOME}/.codex`;
-  let db: Database | undefined;
+  const path = `${process.env.CODEX_HOME || `${process.env.HOME}/.codex`}/state_5.sqlite`;
+  const read = (open: () => Database) => {
+    let db: Database | undefined;
+    try {
+      db = open();
+      const rows = db.query<{ id: string }, string[]>(`SELECT id FROM threads WHERE archived = 1 AND id IN (${ids.map(() => "?").join(",")})`).all(...ids);
+      return new Set(rows.map(({ id }) => id));
+    } finally {
+      db?.close();
+    }
+  };
   try {
-    db = new Database(`${home}/state_5.sqlite`, { readonly: true });
-    const rows = db.query<{ id: string }, [string]>("SELECT id FROM threads WHERE archived = 1 AND id IN (SELECT value FROM json_each(?))").all(JSON.stringify(ids));
-    return new Set(rows.map(({ id }) => id));
+    return read(() => new Database(path, { readonly: true }));
   } catch {
-    return new Set();
-  } finally {
-    db?.close();
+    // Codex が全部閉じると -wal と -shm が消え、読み取り専用では DB を開けない。書き手がいないその時だけ immutable で読む (Codex のフォルダにファイルを作らない)
+    if (existsSync(`${path}-wal`)) return new Set();
+    try { return read(() => new Database(`${pathToFileURL(path).href}?immutable=1`, SQLITE.SQLITE_OPEN_READONLY | SQLITE.SQLITE_OPEN_URI)); } catch { return new Set(); }
   }
 }
 

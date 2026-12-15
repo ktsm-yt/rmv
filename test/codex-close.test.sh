@@ -75,6 +75,9 @@ check "Codex DB なし: 元の判定で一覧を返す" "$(row "$NC")" "False Fa
 sqlite3 "$DB" "PRAGMA journal_mode=WAL; CREATE TABLE threads(id TEXT PRIMARY KEY, archived INTEGER NOT NULL); INSERT INTO threads VALUES ('$CA', 1), ('$CC', 1);" >/dev/null
 check "アーカイブ: 手動で閉じていない会話も終了扱いになり、履歴には残る" "$(row "$NC") $(archived "$NC") $(closed "$CC")" "True False True -"
 check "アーカイブ: 手動で閉じた後の新しい返事も終了扱い" "$(row "$NA3") $(archived "$NA3")" "True False True"
+# Codex を全部閉じた後の形 (-wal と -shm が無い)。macOS 付属の sqlite3 は 2 つを残すので、書き込みを本体に移してから消す
+sqlite3 "$DB" "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null; rm -f "$DB-wal" "$DB-shm"
+check "アーカイブ: Codex が閉じていて -wal が無くても終了扱いのまま、DB の横にファイルを作らない" "$(row "$NC") $(archived "$NC") $(ls "$TMP/codex-home" | tr '\n' ' ')" "True False True state_5.sqlite "
 sqlite3 "$DB" "UPDATE threads SET archived = 0;"
 check "解除: 再起動なしで会話が戻る" "$(row "$NC") $(archived "$NC")" "False False False"
 check "解除: rmv の /exit の印は保たれる" "$(row "$NA2") $(archived "$NA2") $(closed "$CA")" "True False False $NA2"
