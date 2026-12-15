@@ -40,7 +40,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[0]' || '[1, 2]') }}
     runs-on: macos-latest
-    # 夜は全量で約 41 分。PR・push は毎回の束で約 11 分、夜だけの試験を変えた時は 14 分で打ち切るまで足す
+    # 夜は全量で約 41 分。PR・push は 2 つの job に分けて各約 7 分、夜だけの試験を変えた時は 14 分で打ち切るまで足す
     timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 45 || 20 }}
     steps:
       - name: 開始の時刻 (夜だけの試験を足すのは、ここから 14 分まで)
