@@ -227,10 +227,29 @@ def sidebar(br, base, tmp):
 
 def projects(br, base, tmp):
     with page(br, base) as pg:
+        pg.add_script_tag(path=Path(__file__).with_name("toggle-row.js"))
+        options = {"items": "#phead :is([data-view], #pside)", "band": "#phead", "key": ["data-view", "id"]}
+        for side in ("right", "left"):
+            closed = pg.evaluate("o => ToggleRow.snap(o)", options)
+            closed_parts = closed["parts"]
+            for key in ("main", "bot", "agent", "images"):
+                bounds = closed_parts[key]
+                x = (bounds["l"] + bounds["r"]) / 2
+                y = (bounds["t"] + bounds["b"]) / 2
+                pg.mouse.click(x, y)
+                expect(view(pg, key)).to_have_attribute("aria-pressed", "true")
+                opened = pg.evaluate("([o, row]) => ToggleRow.snap(o, row)", [options, closed["row"]])
+                assert opened["parts"].keys() == closed_parts.keys(), (side, key, opened)
+                diff = pg.evaluate("([a, b]) => ToggleRow.diff(a, b)", [closed, opened])
+                assert diff["ok"], (side, key, diff)
+                content = "#cmedia" if key == "images" else "#plist"
+                expect(pg.locator(content)).to_be_visible()
+                left, _, right, _ = box(pg, content)
+                assert (right <= bounds["l"] if side == "right" else left >= bounds["r"]), (side, key, bounds)
+                pg.mouse.click(x, y)
+                expect(pg.locator("body")).to_have_class(CLOSED)
+            pg.locator("#pside").click()
         activate_mode(pg, *MODES[0])
-        buttons = pg.locator("#phead [data-view]").all()
-        boxes = [b.bounding_box() for b in buttons]
-        assert all(abs(a["y"] - b["y"]) < 1 and a["x"] + a["width"] <= b["x"] for a, b in zip(boxes, boxes[1:])), boxes
         repo = pg.locator('#plist button[data-r="sample-app"]')
         expect(repo).to_be_visible()
         expect(pg.locator("#plist .ptabs")).to_be_hidden()
@@ -244,7 +263,7 @@ def projects(br, base, tmp):
         expect(order).not_to_have_text(before)
         order.click()
         expect(order).to_have_text(before)
-        print("例3 開いたサイドバーの横並びと既存の repo 絞り込み・並び順", boxes, flush=True)
+        print("例3 サイドバータブの位置を両側で維持、フォルダでの絞り込みと並び順", flush=True)
 
 
 def panel(br, base, tmp):
@@ -1505,13 +1524,13 @@ def retained_controls(br, base, tmp, compare_base=None):
 
 
 def switch_position(br, base, tmp):
-    for width in (864, 400):
+    for width in (1280, 864, 400):
         with page(br, base, tree=True, width=width, height=900) as pg:
             for _ in range(2):
                 closed = box(pg, "#pside")
                 activate_mode(pg, *MODES[0])
                 opened = box(pg, "#pside")
-                assert closed == opened and closed[1] >= 840, (width, closed, opened)
+                assert closed == opened and abs(closed[3] - 892) <= 1, (width, closed, opened)
                 pg.locator("#pside").click()
                 view(pg, "main").click()
                 expect(pg.locator("body")).to_have_class(CLOSED)

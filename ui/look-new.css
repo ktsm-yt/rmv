@@ -489,7 +489,7 @@ html[data-look="new"]:not(.mob) #topic { margin-top: 0; }
 /* 余白に重ねるサイドチャットの高さからもヘッダートップを除く (reply.css の上下 48px は維持)。 */
 html.wide[data-look="new"]:not(.sswap) #sbox { height: calc(100dvh / var(--z, 1) - 48px - 43px); }
 
-/* サイドバー。＋ の一覧を開いても、畳んだ列を広げない。 */
+/* サイドバー。開閉しても画面端のサイドバータブの位置を保つ。 */
 html[data-look="new"]:not(.mob) body #proj {
   display: flex; flex-direction: column; min-height: 0; padding: 0; background: var(--panel);
 }
@@ -497,12 +497,14 @@ html[data-look="new"]:not(.mob) body.proj-closed #proj {
   position: static; width: auto; padding: 0; box-shadow: none; overflow-y: auto; z-index: auto;
 }
 html[data-look="new"]:not(.mob) #phead {
-  flex: none; align-items: center; justify-content: space-between; flex-direction: row; padding: 8px 7px;
+  flex: 1 0 auto; flex-direction: column; align-items: center; gap: 7px; padding: 8px 7px;
 }
-html[data-look="new"]:not(.mob) body.proj-closed #phead {
-  flex: 1 0 auto; flex-direction: column; gap: 7px; justify-content: flex-start;
-}
-html[data-look="new"]:not(.mob) body.proj-closed #phead #pside { margin-top: auto; }
+html[data-look="new"]:not(.mob) #phead button#pside { margin-top: auto; }
+html.wide[data-look="new"]:not(.mob) body #proj { flex-direction: row-reverse; }
+html.wide.proj-left[data-look="new"]:not(.mob) body #proj { flex-direction: row; }
+/* 畳んだ時の幅 46px から境界線の 1px を除いた場所にサイドバータブを並べる。 */
+html.wide[data-look="new"]:not(.mob) #phead { flex: 0 0 45px; padding-inline: 0; }
+html.wide[data-look="new"]:not(.mob) #plist { flex: 1; min-width: 0; }
 html[data-look="new"]:not(.mob) #phead button[aria-pressed="true"] {
   background: var(--surface-selected); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line-selected);
 }
@@ -596,10 +598,6 @@ html[data-look="new"]:not(.mob, .wide) main { grid-row: 3; padding: 18px 24px; }
 html[data-look="new"]:not(.mob, .wide) body #proj {
   grid-row: 2 / -1; position: static; width: auto; box-shadow: none;
 }
-html[data-look="new"]:not(.mob, .wide) #proj #phead {
-  flex: 1 0 auto; flex-direction: column; gap: 7px; justify-content: flex-start;
-}
-html[data-look="new"]:not(.mob, .wide) #phead button#pside { margin-top: auto; }
 html[data-look="new"]:not(.mob, .wide) #proj :is(#plist, #cmedia) {
   position: fixed; z-index: 20; top: 43px; bottom: 0; right: 46px;
   width: min(260px, 100% - 46px); overflow-y: auto; align-content: start;
