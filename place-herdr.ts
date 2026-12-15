@@ -202,6 +202,58 @@ function herdrAll(sock: string | null, maxAge: number): Promise<Map<string, Pane
   return agents;
 }
 
+// 送信先リストの並び順トグル (ui/chat.js) が使う、既定 session の pane → 画面の位置の通し番号 (0 から)。
+// 鍵 = (workspace の number, workspace の中で tab list に出た順, 行, rect.x)。pane list の順 (分割の木の順) と tab の number は画面の順と違うので使わない (2026-12-14 実測)。
+// layout を読むのは agent の居る pane がある tab だけ。一部でも読めない回は捨て、最後に全部読めた回を丸ごと使う (時点の違う配置を混ぜると並びが崩れる)。log は同じ失敗が続く間は最初の 1 回だけ (読めたらまた出す)。
+// zoom 中も rect は分割の配置のまま返る (herdr 0.9.5 を隔離した session で 2026-12-14 に確かめた) ので、zoom は見ない。
+// 1 度も読めていなければ空 = どの行にも位置を付けない (今と同じ新しい順)。読み中の要求は同じ読みを待ち (3 秒で打ち切って前の位置)、読んだ後 LIVE_TTL の間は同じ答えを返す
+let posLast = new Map<string, number>(), posLastAt: string | null = null, posErr: string | null = null, posAt = 0, posReading: Promise<Map<string, number>> | null = null;
+export function herdrPos(): Promise<Map<string, number>> {
+  if (posReading) return posReading;
+  if (Date.now() - posAt < LIVE_TTL) return Promise.resolve(posLast);
+  posReading = Promise.race([readPos(), new Promise<never>((_, no) => setTimeout(() => no(new Error("herdr の読みが 3 秒で終わらない")), 3000))]).then( // ponytail: 固まった herdr の子は残る (固まりが続く間、1 回の読みで最大 3 つ、8 秒ごと)
+    (m) => { posLastAt = new Date().toISOString(); posErr = null; return (posLast = m); },
+    (e) => {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg !== posErr) console.error(`herdr の pane の位置を読めない: ${msg} (前の位置を使う。最後に全部読めた時刻: ${posLastAt ?? "無し"}。同じ失敗が続く間は出さない)`);
+      posErr = msg; return posLast;
+    },
+  ).finally(() => { posAt = Date.now(); posReading = null; });
+  return posReading;
+}
+async function readPos(): Promise<Map<string, number>> {
+  const read = async (args: string[], key: string): Promise<any[]> => {
+    const r = await herdrRun(args);
+    const v = r.code === 0 ? JSON.parse(r.out)?.result?.[key] : null;
+    if (!Array.isArray(v)) throw new Error(`herdr ${args.join(" ")} が読めない: exit ${r.code} ${r.err.trim()}`);
+    return v;
+  };
+  // 3 つとも待ってから並びの順で最初の失敗を投げる (先に落ちた物の文にすると、回ごとに文が変わり log が出続ける)
+  const rs = await Promise.allSettled([read(["workspace", "list"], "workspaces"), read(["tab", "list"], "tabs"), read(["pane", "list"], "panes")]);
+  for (const r of rs) if (r.status === "rejected") throw r.reason;
+  const [ws, tabs, panes] = rs.map((r) => (r as PromiseFulfilledResult<any[]>).value);
+  const num = new Map(ws.map((w) => [w?.workspace_id, w?.number]));
+  const tabAt = new Map<string, number>(), seen = new Map<string, number>();
+  for (const t of tabs) { const n = seen.get(t?.workspace_id) ?? 0; tabAt.set(t?.tab_id, n); seen.set(t?.workspace_id, n + 1); }
+  const one = new Map<string, string>(); // tab → その tab の pane 1 つ (layout はその tab の全部の pane を返す)
+  for (const p of panes) if (p?.agent && typeof p.tab_id === "string" && HERDR_PANE.test(p.pane_id ?? "") && !one.has(p.tab_id)) one.set(p.tab_id, p.pane_id);
+  const keyed: [string, number[]][] = [];
+  for (const [tab, pane] of one) {
+    const r = await herdrRun(["pane", "layout", "--pane", pane]);
+    const l = r.code === 0 ? JSON.parse(r.out)?.result?.layout : null;
+    if (!Array.isArray(l?.panes)) throw new Error(`herdr pane layout --pane ${pane} が読めない: exit ${r.code} ${r.err.trim()}`);
+    const w = num.get(panes.find((p) => p?.pane_id === pane)?.workspace_id);
+    if (typeof w !== "number" || !tabAt.has(tab)) throw new Error(`tab ${tab} の workspace の番号か tab の順が無い`);
+    // 行のまとめ: y の順に見て、行の先頭と同じ y で始まる pane のうち一番低い物の高さの半分より上で始まる pane は同じ行にする (左右で上下の仕切りがずれても 1 つの行。本物で左下 y22・右下 y20 になった。左に全高の pane があっても右の 2 段を分ける)。
+    // ponytail: ずれがその一番低い pane の高さの半分以上だと別の行になる
+    const ps = l.panes.filter((p: any) => typeof p?.pane_id === "string").map((p: any) => ({ id: p.pane_id as string, x: p.rect?.x ?? 0, y: p.rect?.y ?? 0, h: p.rect?.height ?? 0 })).sort((a: any, b: any) => a.y - b.y || a.x - b.x);
+    let row = -1, end = -Infinity;
+    for (const p of ps) { if (p.y >= end) { row++; end = p.y + Math.min(...ps.filter((q) => q.y === p.y).map((q) => q.h)) / 2; } keyed.push([p.id, [w, tabAt.get(tab)!, row, p.x]]); }
+  }
+  keyed.sort(([, a], [, b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
+  return new Map(keyed.map(([pane], i) => [pane, i]));
+}
+
 export type HerdrPane = { agent?: unknown; pane_id?: unknown; terminal_id?: unknown; label?: unknown; cwd?: unknown; agent_status?: unknown };
 export async function readHerdrPanes(sock: string | null = null): Promise<HerdrPane[] | null> {
   try {

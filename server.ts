@@ -9,6 +9,7 @@ import { squash } from "./screen.ts";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, MAC, NAME, ORIGINS, PERM_ORPHAN, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, WSL, isLocalRequest, isWorkerHandle, loadPerm, metaOf, rexOf, sessionKey, splitTopic } from "./core.ts";
 import { readState, recOfFile } from "./events.ts";
 import { askPeers, heldOf } from "./here.ts";
+import { herdrPos } from "./place-herdr.ts";
 import { buildTable, permOpen } from "./table.ts";
 import { type Row, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
 import { folders, worktrees } from "./folders.ts";
@@ -53,7 +54,14 @@ async function historyItems() {
   }
   return { ...table, items: table.items as (typeof table.items[number] & PeerFields)[], botPerms, live };
 }
-async function history(repo: string | null, withNotices: boolean): Promise<Response> {
+// 行の herdr の pane (既定 session だけ)。場所の鍵 `<handle>__<paneKey>` (名前付き session は 3 つ目の欄が付くので外す) と、Codex の pane・状態だけの行の名前から読む
+const paneOfSession = (s: string): string | null => {
+  const m = /^[^_]+(?:_[^_]+)*__(w[\da-z]+)-(p[\da-z]+)$/i.exec(s) ?? /^(?:codex|agent)-pane-(w[\da-z]+)-(p[\da-z]+)-term_[\da-z]+$/i.exec(s);
+  return m ? `${m[1]}:${m[2]}` : null;
+};
+async function history(repo: string | null, withNotices: boolean, byPane = false): Promise<Response> {
+  // 並び順トグルを入れた端末の要求 (byPane) だけ herdr の位置を読み、live の行に pos を付ける。要求ごとの引数で持つ (共有の値に置くと、印の無い要求の行にも付く)
+  const pos = byPane ? herdrPos() : null;
   // 記録の読み込みと、相手が記録の外から出す行 (Codex の pane 探しなど) を同時に始める。相手の rows は parts.ts の並びでつなぐ
   const h = historyItems();
   const [{ items, curSid, replySid, asking, askSid, botPerms, live }, more] = await peerRows(h, h.then(({ items, curSid, askSid, botPerms }) => {
@@ -72,6 +80,7 @@ async function history(repo: string | null, withNotices: boolean): Promise<Respo
   // can・peer・delivery は全部の行にここで付ける (作る所を足しても漏れない)。値は行の印で選んだ相手の部品 (parts.ts) が決める。印 (gen) は落とす
   const withPeer = (row: Row) => { const { gen, ...e } = row; return { ...e, ...peerOfRow(row).can(e) }; };
   const out = [...replies, ...more].map(withPeer);
+  if (pos) { const at = await pos; for (const e of out as (typeof out[number] & { pos?: number })[]) { const p = e.live ? paneOfSession(e.session ?? "") : null; if (p && at.has(p)) e.pos = at.get(p); } }
   const want = repo?.toLowerCase();
   return Response.json(want ? out.filter((e) => e.repo.toLowerCase() === want) : out, { headers: { "cache-control": "no-store", "x-rmv-live": live } });
 }
@@ -1495,7 +1504,7 @@ Bun.serve({
       return new Response(splitTopic(await f.text()).body, { headers: { ...TEXT, "last-modified": new Date(f.lastModified).toUTCString() } });
     }
     if (pathname === "/history") {
-      const r = await history(searchParams.get("repo"), req.headers.has("x-rmv-notices")); // 知らせの行を分けて扱える viewer だけが付ける (古い画面や他の道具の一覧に混ぜない)
+      const r = await history(searchParams.get("repo"), req.headers.has("x-rmv-notices"), req.headers.get("x-rmv-order") === "pane"); // 知らせの行を分けて扱える viewer だけが付ける (古い画面や他の道具の一覧に混ぜない)
       r.headers.set("x-rmv-page", String(await pageVersion())); // 開きっぱなしの viewer が新しい index.html・部品に気づくための版
       return r;
     }

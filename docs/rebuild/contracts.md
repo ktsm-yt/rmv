@@ -148,6 +148,7 @@ a-2 の形で決まった物: 列にして、今のファイルも並べて残�
 | ts | string \| null | 時刻 | table.ts `buildTable` の返事の行・仮の行 / peer-codex.ts `rows` (null) / peer-orca-bot.ts `permRows` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 | 使う |
 | cwd | string | 記録の cwd | table.ts `buildTable` の返事の行・仮の行 | R A | 使う (show の再開コマンド・/skills) |
 | label | string \| null | herdr の pane の名前 (今の名前 → 記録の名前) | here.ts `hereOf` (place-herdr.ts `paneView`・core.ts `labelOf`) / peer-codex.ts `rows` | R A C | 使う (帯・札) |
+| pos | number | herdr の pane の位置の通し番号 (小さいほど左上。R-208) | server.ts `history` の出口 (place-herdr.ts `herdrPos`) | R A C (header `x-rmv-order: pane` の要求の live の herdr の pane の行だけ) | 使う (並び順トグル) |
 | repo | string | プロジェクト列の名前 (Bot は Bot の名前、ほかは root の最後) | table.ts `buildTable` の返事の行・仮の行 / peer-codex.ts `rows` / peer-orca-bot.ts `permRows` / peer-orca-bot.ts `mainBotSlots` / peer-orca-bot.ts `noticeRows` | 全部 | 使う (inRepo ほか) |
 | head | string | 本文の先頭 40 字 (知らせは題名、C は pane の名前) | events.ts `readState` / table.ts `buildTable` の仮の行 ("") / peer-codex.ts `rows` / peer-orca-bot.ts `permRows` ("") / peer-orca-bot.ts `mainBotSlots` ("") / peer-orca-bot.ts `noticeRows` | 全部 | 使う (状態行・札) |
 | end | "ok" \| "ng" \| "work" \| null | 締めの『終了: OK / NG』の読み | events.ts `readState` (core.ts `endOf`) | R | 使う (stOf) |
