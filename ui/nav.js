@@ -100,7 +100,7 @@ function projectTree() {
   for (const e of all) {
     if (!e.session || e.mainbotSlot) continue;
     if (inMode(e) && !sessions.has(e.session)) sessions.set(e.session, e);
-    if (e.agent) continue;
+    if (e.agent || !archiveVisible(e)) continue; // 隠している会話の未読で、フォルダに赤丸だけを残さない
     const f = folderOf(e), key = f.name.toLowerCase(), parent = f.parent?.toLowerCase();
     const repo = e.repo.toLowerCase(), ts = tsOf(e);
     // 開始先の既読は、最後にいた repo の既読と分ける。フォルダ名には / が入らない。
@@ -126,7 +126,7 @@ function projectTree() {
   const entries = [...sessions.values()].filter(e => !folded(e));
   const ordered = orderDestinations([...entries.filter(e => !e.codexPane && !e.paneOnly), ...entries.filter(e => e.codexPane || e.paneOnly)]);
   for (const e of ordered) {
-    const ended = liveState === "ok" && !e.live && canOf(e).alive;
+    const ended = e.archived || (liveState === "ok" && !e.live && canOf(e).alive); // アーカイブは端末の生死が取れない時も分かる
     if (ended) dead = true;
     if (ended && !showDead) continue;
     const f = folderOf(e);
