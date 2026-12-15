@@ -7,16 +7,18 @@ const { screenStep, HTML_CLASSES, BODY_CLASSES } = new Function("navigator", `${
 type C = Record<string, boolean>;
 const ALL: string[] = [...HTML_CLASSES, ...BODY_CLASSES];
 const on = (c: C) => ALL.filter((k) => c[k]).sort();
-const step = (c: C, ev: object, mobile: boolean): C => screenStep(c, ev, mobile);
+const step = (c: C, ev: object, mobile: boolean, newLook = false): C => screenStep(c, ev, mobile, newLook);
 // rmvBoot と同じ順 (setPageZoom の 2 回目の applyWidth と fit は、同じ幅では何も変えない)
-const boot = (w: number, mobile: boolean, saved: { side?: string; projR?: string; chatOpen?: string } = {}) => {
+const boot = (w: number, mobile: boolean, saved: { side?: string; projR?: string; chatOpen?: string } = {}, newLook = false) => {
   let c: C = Object.fromEntries(ALL.map((k) => [k, false]));
-  c = step(c, { type: "boot", side: saved.side ?? null }, mobile);
-  c = step(c, { type: "width", w }, mobile);
-  c = step(c, { type: "narrow", w, force: true, projR: saved.projR ?? null }, mobile);
-  return step(c, { type: "chat-init", chatOpen: saved.chatOpen ?? null }, mobile);
+  c = step(c, { type: "boot", side: saved.side ?? null }, mobile, newLook);
+  const event = { w, force: true, projR: saved.projR ?? null };
+  c = step(c, { type: "width", ...event }, mobile, newLook);
+  c = step(c, { type: "narrow", ...event }, mobile, newLook);
+  return step(c, { type: "chat-init", chatOpen: saved.chatOpen ?? null }, mobile, newLook);
 };
-const resize = (c: C, w: number, mobile: boolean, projR: string | null = null) => step(step(c, { type: "width", w }, mobile), { type: "narrow", w, projR }, mobile);
+const resize = (c: C, w: number, mobile: boolean, projR: string | null = null, newLook = false) =>
+  step(step(c, { type: "width", w, projR }, mobile, newLook), { type: "narrow", w, projR }, mobile, newLook);
 
 test("19 個の class を 2 つの並びで持つ", () => {
   expect(HTML_CLASSES.length).toBe(10);
@@ -171,10 +173,76 @@ test("⇆ (pside) の列の左右 (rmx.side) は PC だけ保存し、スマホ�
     const cl = () => { const s = new Set<string>(); return { contains: (k: string) => s.has(k), toggle: (k: string, v: boolean) => (v ? s.add(k) : s.delete(k)) }; };
     const saved: Record<string, string> = {};
     const { rmvScreen } = new Function("navigator", "document", "localStorage", `${src}; return { rmvScreen }`)(
-      { userAgent }, { documentElement: { classList: cl() }, body: { classList: cl() } }, { setItem: (k: string, v: string) => { saved[k] = v; } });
+      { userAgent }, { documentElement: { classList: cl(), dataset: {} }, body: { classList: cl() } }, { setItem: (k: string, v: string) => { saved[k] = v; } });
     rmvScreen({ type: "pside" });
     return saved;
   };
   expect(press("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toEqual({ "rmx.side": "left" }); // 対照: PC は書く
   expect(press("Mozilla/5.0 (Linux; Android 14; SM-F956Q) Mobile")).toEqual({});
+});
+
+test("新しい見た目の PC のサイドバーは 900 未満で畳んで始め、700 をまたいでも開閉を保つ", () => {
+  const saved = { projR: "open", chatOpen: "0" };
+  const wide = boot(900, false, saved, true);
+  const compact = boot(899, false, saved, true);
+  expect(on(wide)).toEqual(["chat-closed", "wide"]);
+  expect(on(compact)).toEqual(["chat-closed", "proj-closed"]);
+  expect(resize(wide, 899, false, "open", true)).toEqual(compact);
+  const opened = step(compact, { type: "ptoggle" }, false, true);
+  const shrink = resize(opened, 699, false, "open", true);
+  expect(on(shrink)).toEqual(["chat-closed", "narrow"]);
+  expect(resize(shrink, 700, false, "open", true)).toEqual(opened);
+  expect(resize(shrink, 900, false, "open", true)).toEqual(wide);
+  expect(on(resize(shrink, 900, false, "closed", true))).toEqual(["chat-closed", "proj-closed", "wide"]);
+});
+
+test("重ねたサイドバーは会話の行で閉じ、フォルダの行・本文エリアの押下・ホバーで開閉しない", () => {
+  for (const w of [400, 599, 600, 699, 700, 899, 900]) {
+    const closed = boot(w, false, {}, true);
+    const opened = step(closed, { type: "ptoggle" }, false, true);
+    expect(step(closed, { type: "pointer", mouse: true, phead: true, proj: true }, false, true)).toEqual(closed);
+    expect(step(opened, { type: "plist-row" }, false, true)).toEqual(opened);
+    expect(step(opened, { type: "outside" }, false, true)).toEqual(opened);
+    expect(step(opened, { type: "plist-row", session: true }, false, true)).toEqual(w < 900 ? closed : opened);
+    const header = { type: "chead", toggle: false };
+    const chat = step(closed, header, false, true);
+    expect(chat["chat-closed"]).toBe(w < 900);
+    expect(step(chat, header, false, true)).toEqual(closed);
+  }
+});
+
+test("新しい見た目を選んでもスマホと Fold の開閉・幅の次の状態は同じ", () => {
+  const events = [
+    { type: "width", w: 719 }, { type: "narrow", w: 719 }, { type: "width", w: 720 }, { type: "narrow", w: 720 },
+    { type: "ptoggle" }, { type: "pointer", mouse: true, phead: true, proj: true }, { type: "plist-row" },
+    { type: "pside" }, { type: "pick", same: false }, { type: "chead", toggle: false },
+    { type: "newbtn" }, { type: "outside" }, { type: "back-proj" },
+  ];
+  for (const w of [400, 599, 600, 699, 700, 719, 720, 899, 900]) {
+    const old = boot(w, true, { projR: "open" });
+    const next = boot(w, true, { projR: "open" }, true);
+    expect(next).toEqual(old);
+    for (const ev of events) expect(step(next, ev, true, true)).toEqual(step(old, ev, true));
+  }
+});
+
+test("開閉を保存する幅は今の見た目では 700 から、新しい見た目では 900 から", () => {
+  const cl = (keys: string[]) => {
+    const s = new Set(keys);
+    return { contains: (k: string) => s.has(k), toggle: (k: string, v: boolean) => v ? s.add(k) : s.delete(k) };
+  };
+  for (const w of [400, 599, 600, 699, 700, 899, 900]) {
+    for (const look of ["old", "new"]) {
+      const c = boot(w, false, {}, look === "new");
+      const classList = cl(HTML_CLASSES.filter((k: string) => c[k]));
+      const document = { documentElement: { classList, dataset: { look } }, body: { classList: cl(BODY_CLASSES.filter((k: string) => c[k])) } };
+      const saved: Record<string, string> = {};
+      const localStorage = { setItem: (k: string, v: string) => { saved[k] = v; } };
+      const rmvScreen = new Function("navigator", "document", "localStorage", `${src}; return rmvScreen`)({ userAgent: "" }, document, localStorage);
+      rmvScreen({ type: "ptoggle" });
+      expect(saved).toEqual(w >= (look === "new" ? 900 : 700) ? { "rmx.projR": "open" } : {});
+      rmvScreen({ type: "ptoggle" });
+      expect(saved).toEqual(w >= (look === "new" ? 900 : 700) ? { "rmx.projR": "closed" } : {});
+    }
+  }
 });
