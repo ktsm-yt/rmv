@@ -429,22 +429,18 @@ function archivedCodexSids(items: { sid?: string | null }[]): Set<string> {
   const ids = [...new Set(items.flatMap(({ sid }) => sid ? [sid] : []))];
   if (!ids.length) return new Set();
   const path = `${process.env.CODEX_HOME || `${process.env.HOME}/.codex`}/state_5.sqlite`;
-  const read = (open: () => Database) => {
-    let db: Database | undefined;
-    try {
-      db = open();
-      const rows = db.query<{ id: string }, string[]>(`SELECT id FROM threads WHERE archived = 1 AND id IN (${ids.map(() => "?").join(",")})`).all(...ids);
-      return new Set(rows.map(({ id }) => id));
-    } finally {
-      db?.close();
-    }
-  };
+  let db: Database | undefined;
   try {
-    return read(() => new Database(path, { readonly: true }));
+    // Codex が全部閉じると -wal と -shm が消える。その時に普通の読み取り専用で開くと、macOS では開けず、Linux では Codex のフォルダに 2 つを作ってしまう。書き手がいないので immutable で読む
+    db = existsSync(`${path}-wal`)
+      ? new Database(path, { readonly: true })
+      : new Database(`${pathToFileURL(path).href}?immutable=1`, SQLITE.SQLITE_OPEN_READONLY | SQLITE.SQLITE_OPEN_URI);
+    const rows = db.query<{ id: string }, string[]>(`SELECT id FROM threads WHERE archived = 1 AND id IN (${ids.map(() => "?").join(",")})`).all(...ids);
+    return new Set(rows.map(({ id }) => id));
   } catch {
-    // Codex が全部閉じると -wal と -shm が消え、読み取り専用では DB を開けない。書き手がいないその時だけ immutable で読む (Codex のフォルダにファイルを作らない)
-    if (existsSync(`${path}-wal`)) return new Set();
-    try { return read(() => new Database(`${pathToFileURL(path).href}?immutable=1`, SQLITE.SQLITE_OPEN_READONLY | SQLITE.SQLITE_OPEN_URI)); } catch { return new Set(); }
+    return new Set();
+  } finally {
+    db?.close();
   }
 }
 
