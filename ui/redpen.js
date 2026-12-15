@@ -326,6 +326,7 @@ function drawSide() {
     + "</span>" + (sideData?.herdr || sideData?.rex ? `<button class="add" title="表示中の返事のサイドを開く (押すたびに新しく開く)"${sideData.canOpen && !sideOpening ? "" : " disabled"}>＋</button>` : "");
   const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中のサイドチャットタブを消さない)
   if (!sidePress) { // 押している間に描き直す・横に送ると、押し下げたボタンが指の下から無くなって click が出ない (離した後に sideRelease が描く)
+    sideMissed = false;
     const whole = tabs(false), fitKey = whole + stabs.clientWidth;
     if (sideFit.key !== fitKey) { set(stabs, whole); const sl = stabs.querySelector(".sl"); sideFit = { key: fitKey, short: !!sl && sl.scrollWidth > sl.clientWidth }; }
     set(stabs, sideFit.short ? tabs(true) : whole);
@@ -467,7 +468,8 @@ stabs.addEventListener("pointerdown", () => { clearTimeout(sideFree); sidePress 
 function sideRelease(ev) {
   if (!sidePress) return;
   clearTimeout(sideFree);
-  sideFree = setTimeout(() => { sidePress = false; if (sideMissed) { sideMissed = false; renderSide(); } }, ev.type === "pointerup" && ev.pointerType !== "mouse" ? 400 : 0);
+  if (ev.type === "click") sidePress = false; // click はもう出た。押した事の描き直しを遅らせない (遅らせると、窓の幅が変わって resize が来るまでの間に、古い組み方の幅で測って描く事がある)
+  sideFree = setTimeout(() => { sidePress = false; if (sideMissed) renderSide(); }, ev.type === "pointerup" && ev.pointerType !== "mouse" ? 400 : 0);
 }
 for (const t of ["pointerup", "pointercancel", "click", "contextmenu"]) addEventListener(t, sideRelease, true);
 stabs.addEventListener("click", async (ev) => {

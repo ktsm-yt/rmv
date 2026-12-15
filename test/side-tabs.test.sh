@@ -1347,12 +1347,13 @@ with sync_playwright() as p:
     rec("20261129-110700-conv4", (datetime.datetime.now().astimezone() + datetime.timedelta(seconds=2)).isoformat(timespec="seconds"), "1\\. 会話 4 の続き 3\n")
     check("進んだ数: 次に増えた時は、サイドチャットタブごとに開いた時からの数が出る", until(pg, f"{AHEAD} === '~1,~4'"), pg.evaluate(TABS))
     # 狭い幅: 時刻だけに縮んだサイドチャットタブにも印が残り、印の幅も入りきるかの判定に入る
-    pg.locator("#stabs button[data-n='0']").click()
+    pg.locator("#stabs button[data-n='0']").click(); pg.evaluate("window.__w = innerWidth; addEventListener('resize', () => { __w = innerWidth; })")
     for w in range(700, 200, -5):
         pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(60)
-        if pg.evaluate("sideFit.short"): break
+        sized = until(pg, f"__w === {w}")  # 描画が重いと resize の知らせが遅れる。その前は幅だけが新しく組み方が古いので、知らせを待って測る
+        if not sized or pg.evaluate("sideFit.short"): break
     got = pg.evaluate(f"(() => {{ const s = document.querySelector('#stabs .sl'); return [{TABS}, s.scrollWidth <= s.clientWidth]; }})()")
-    check("進んだ数: 入りきらずに時刻だけに縮んだサイドチャットタブにも印が残り、縮めば入りきる", got == ["メイン*|09:04~1×|10:04~4×|＋", True], (w, got)); pg.set_viewport_size({"width": 1700, "height": 800})
+    check("進んだ数: 入りきらずに時刻だけに縮んだサイドチャットタブにも印が残り、縮めば入りきる", sized and got == ["メイン*|09:04~1×|10:04~4×|＋", True], (w, got)); pg.set_viewport_size({"width": 1700, "height": 800})
     # 会話を切り替える: 前の会話の数は残らない
     pg.evaluate("document.activeElement?.blur()"); pg.evaluate("__tabs.length = 0")
     for _ in range(4):
