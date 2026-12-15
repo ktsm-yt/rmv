@@ -119,6 +119,18 @@ const chatTo = () => {
   const next = list[idx];
   return cur && (shownName === cur.name || (shownName === next?.name && next.session === cur.session && next.sid === cur.sid)) ? cur : null;
 };
+const destinationState = e => e.live ? stOf(e).st : "dead";
+function joinedPanes() {
+  const paneReply = new Map();
+  for (const e of all) if (e.codex && !e.codexPane && e.sid && !paneReply.has(e.sid)) paneReply.set(e.sid, e); // all は新しい順
+  const joined = new Set(all.filter((e) => e.titleSid && paneReply.has(e.sid)).map((e) => e.sid));
+  const folded = (e) => e?.codex && !e.codexPane && joined.has(e.sid);
+  return { paneReply, joined, folded };
+}
+function orderDestinations(shown) {
+  const at = (e) => (e.live && Number.isFinite(e.pos) ? e.pos : Infinity);
+  return paneOrder ? shown.toSorted((x, y) => (at(x) === at(y) ? 0 : at(x) < at(y) ? -1 : 1)) : shown;
+}
 function renderChat() {
   const to = chatTo(), pane = to?.codexPane ? to : null, only = to?.paneOnly ? to : null; // only = 返事の記録の無い agent の pane (状態だけの行。送れない)
   const pin = chatPin();
@@ -141,6 +153,7 @@ function renderChat() {
   const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (labels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
   const name = lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)";
   if (time) {
+    highlightDestination(to);
     time.textContent = to?.ts ? hhmm(new Date(to.ts)) : "";
     time.hidden = !time.textContent;
     cto.title = name;
@@ -172,7 +185,7 @@ function renderChat() {
   const owedBots = new Set(all.filter((e) => e.owed).map((e) => e.bot));
   const bulb = (e) => isMainBot(e) && owedBots.has(e.bot) ? '<em class="owed" title="返事を求めている (返事待ち)">💡</em>' : "";
   // 新しい見た目 (?look=new) の窓口役の Bot の行は 🤖 の後ろに名前を出す (UI 刷新 2。スマホは mobRow で別、PC の並びは look-new.css)
-  const row = (e) => { const st = e.live ? stOf(e).st : "dead"; return `${dot(e, st)}${isMainBot(e) && document.documentElement.dataset.look === "new" ? `<b>${esc(e.bot)} Bot</b>` : ""}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + headText(e.head))}</span>`; };
+  const row = (e) => { const st = destinationState(e); return `${dot(e, st)}${isMainBot(e) && document.documentElement.dataset.look === "new" ? `<b>${esc(e.bot)} Bot</b>` : ""}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + headText(e.head))}</span>`; };
   // スマホ: 送信先リストは 1 回だけ出す。下の状態行に出していた物は送信先リストの行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
   const mobRow = (e) => {
     const { st, bg } = e.live ? stOf(e) : { st: "dead" };
@@ -181,10 +194,7 @@ function renderChat() {
     return `${dot(e, st)}<b>${esc(chipLabels.get(e.session) ?? (e.repo || "?"))}</b>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
   };
   // 会話 ID の分かった Codex の pane (sid あり) は、同じ会話の返事の行と 1 行にまとめる: 返事の行は出さず、pane の行に一番新しい返事の時刻と頭を足す (item 544)
-  const paneReply = new Map();
-  for (const e of all) if (e.codex && !e.codexPane && e.sid && !paneReply.has(e.sid)) paneReply.set(e.sid, e); // all は新しい順
-  const joined = new Set(all.filter((e) => e.titleSid && paneReply.has(e.sid)).map((e) => e.sid));
-  const folded = (e) => e?.codex && !e.codexPane && joined.has(e.sid);
+  const { paneReply, joined, folded } = joinedPanes();
   const pinned = all.find((e) => e.session === pin), pinOn = (e) => e.session === pin || (e.codexPane && folded(pinned) && pinned.sid === e.sid); // 📌 が畳んだ返事の行なら pane の行を塗る
   const entries = [...chipEntries.values()].filter((e) => !folded(e) && archiveVisible(e) && (e.live || !canOf(e).alive || showDead || e.session === pin));
   // Bot の行は終了扱いにならないので、枠は端末の行が先に取り、Bot は余った分だけ (窓口役でない Bot の会話が増えても稼働中の端末の chip を押し出さない)
@@ -224,9 +234,8 @@ function renderChat() {
   }
   // 『追従』の行は無くした (rmv-crd、user「追従状態にしてることがほぼない」)。固定は上の『最新』で外す (ui/nav.js)
   // 並び順トグル (ui/nav.js の paneOrder): 送信先リストの行だけ herdr の pane の位置の順にする。位置の無い行 (Rex・Orca の端末・終わった会話) は後ろに今の新しい順のまま (安定な並べ替え)。
-  // 紫の Bot の行 (bots)・枠 (cap・room)・稼働リスト (上の live)・上の帯のチップ・サイドバーは並べ替えない
-  const at = (e) => (e.live && Number.isFinite(e.pos) ? e.pos : Infinity);
-  const listed = paneOrder ? shown.toSorted((x, y) => (at(x) === at(y) ? 0 : at(x) < at(y) ? -1 : 1)) : shown;
+  // 紫の Bot の行 (bots)・枠 (cap・room)・稼働リスト (上の live)・上の帯のチップは並べ替えない
+  const listed = orderDestinations(shown);
   let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと 📌: 送り先を ${e.bot} の一番新しい会話にする`, true, null, " mbot")).join("") + listed.map((e) => chipBtn(e.session, pinOn(e), chipContent(e), `押すと 📌: 送り先をここにする: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
   if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "📌 (返事なし)", `押すと 📌 を外す: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
   if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
@@ -461,6 +470,7 @@ cchips.addEventListener("click", (ev) => {
   pickChip(s);
 });
 async function pickChip(s) {
+  cancelFolderClick();
   if (s) chatPins[REPO.toLowerCase()] = s; else delete chatPins[REPO.toLowerCase()];
   try { localStorage.setItem("rmx.chat.pin", JSON.stringify(chatPins)); } catch {}
   // 送り先と表示は同じセッション集合なので、表示もそこへ切り替える (s = "" は固定を外して最新に戻す、上の『最新』から)。上の chip を押したのと同じ (2026-09-29 user)

@@ -67,7 +67,124 @@ let liveState = null, showDead = getPref("projDead") === "show";
 // 並び順トグル: 送信先リストを herdr の pane の位置の順で固定するか (端末ごと。既定は今の新しい順)。保存の字が pane の時だけ固定、知らない字・読めない時は新しい順。
 // 保存に失敗してもこの画面では押した方の並びにする (再読み込みで新しい順に戻る。showDead と同じ)
 let paneOrder = getPref("chipOrder") === "pane";
-function renderProjects() {
+// 新しい見た目の広い PC だけ。名前でまとめるが、＋には一覧にある一意なパスが要る。
+const FOLDER_CLICK_MS = 300;
+let pendingFolder, treePaths = new Set(), loadingPaths = false, nextPaths = 0;
+let collapsed = new Set();
+try { collapsed = new Set(JSON.parse(getPref("collapsedFolders"))); } catch {}
+
+async function refreshPaths() {
+  if (loadingPaths || !syncProjectTabs || document.body.classList.contains("proj-closed")) return;
+  loadingPaths = true;
+  nextPaths = Date.now() + 60_000; // server の一覧の保存時間と同じ
+  try {
+    const r = await fetch("/worktrees", { cache: "no-store" });
+    treePaths = new Set(r.ok ? await r.json() : []);
+  } catch { treePaths.clear(); }
+  finally { loadingPaths = false; }
+  if (syncProjectTabs) renderProjects();
+}
+
+function projectTree() {
+  const roots = new Map(), sessions = new Map(), dots = new Set();
+  const sel = REPO.toLowerCase(), first = !lastSeen;
+  lastSeen ??= {};
+  const read = new Map(), unseen = new Set();
+  const group = (map, name, path) => {
+    const key = name.toLowerCase();
+    if (!map.has(key)) map.set(key, { name, key, paths: new Set(), kids: new Map(), rows: [], states: new Set() });
+    const g = map.get(key);
+    if (path) g.paths.add(path);
+    return g;
+  };
+  for (const e of all) {
+    if (!e.session || e.mainbotSlot) continue;
+    if (inMode(e) && !sessions.has(e.session)) sessions.set(e.session, e);
+    if (e.agent) continue;
+    const f = folderOf(e), key = f.name.toLowerCase(), parent = f.parent?.toLowerCase();
+    const repo = e.repo.toLowerCase(), ts = tsOf(e);
+    // 開始先の既読は、最後にいた repo の既読と分ける。フォルダ名には / が入らない。
+    if (first || (!MODE && sel && matchesRepo(e))) {
+      for (const k of ["/" + key, repo]) read.set(k, Math.max(read.get(k) ?? 0, ts));
+    } else if (ts > (lastSeen["/" + key] ?? 0) && ts > (lastSeen[repo] ?? 0)) {
+      dots.add(key);
+      if (parent) dots.add(parent);
+      unseen.add(repo);
+    }
+  }
+  // 同じ repo で終わった別の未読があれば、狭い幅の既読時刻は進めない。
+  let changed = first;
+  for (const [key, ts] of read) {
+    if (!unseen.has(key) && ts > (lastSeen[key] ?? 0)) {
+      lastSeen[key] = ts;
+      changed = true;
+    }
+  }
+  if (changed) saveSeen();
+  const { paneReply, joined, folded } = joinedPanes();
+  let dead = false, unread = false;
+  const entries = [...sessions.values()].filter(e => !folded(e));
+  const ordered = orderDestinations([...entries.filter(e => !e.codexPane && !e.paneOnly), ...entries.filter(e => e.codexPane || e.paneOnly)]);
+  for (const e of ordered) {
+    const ended = liveState === "ok" && !e.live && canOf(e).alive;
+    if (ended) dead = true;
+    if (ended && !showDead) continue;
+    const f = folderOf(e);
+    const root = group(roots, f.parent || f.name, f.parentPath || f.path);
+    const g = f.parent ? group(root.kids, f.name, f.path) : root;
+    const st = destinationState(e);
+    const mark = statusMark(st === "wait" ? "ng" : st);
+    if (mark) {
+      g.states.add(mark);
+      root.states.add(mark);
+    }
+    const reply = e.codexPane && joined.has(e.sid) ? paneReply.get(e.sid) : e;
+    const topic = reply.topic || headText(reply.head) || e.label || "?";
+    const time = reply.ts ? hhmm(new Date(reply.ts)) : "";
+    const alias = reply === e ? "" : ` data-reply-sid="${esc(reply.sid)}"`;
+    g.rows.push(`<button class="tree-session${ended ? " dead" : ""}" data-session="${esc(e.session)}"${alias} title="${esc(topic)}">${statusMark(st)}<span>${esc(topic)}</span><time class="${esc(st)}">${time}</time></button>`);
+  }
+  function statusMark(st) {
+    return ["ng", "wait", "perm"].includes(st) ? `<i class="${st}" title="${st === "perm" ? "許可待ち" : "返事待ち"}"></i>` : "";
+  }
+  function branch(g) {
+    const { key, name, paths, states } = g;
+    const closed = collapsed.has(key), dot = dots.has(key);
+    unread ||= dot;
+    const [path] = paths;
+    const add = paths.size === 1 && treePaths.has(path);
+    const label = esc(name), fold = label + (closed ? " を開く" : " を畳む");
+    const marks = closed ? [...states].join("") : "";
+    const plus = label + " で新しい会話を始める";
+    return `<div class="tree-folder">
+      <button data-fold="${esc(key)}" aria-expanded="${!closed}" title="${fold}" aria-label="${fold}"></button>
+      <button class="prow${key === sel ? " on" : ""}" data-r="${label}" title="${label} に絞る（2 回押すと開閉）" style="--rc:${repoColor(name)}">${rcDot}<b>${label}</b>${dot ? '<i class="dot" title="未読"></i>' : ""}${marks}</button>
+      ${add ? `<button data-cwd="${esc(path)}" title="${plus}" aria-label="${plus}">＋</button>` : ""}
+    </div>` + (closed ? "" : `<div class="tree-children">${g.rows.join("")}${[...g.kids.values()].map(branch).join("")}</div>`);
+  }
+  const rows = [...roots.values()].map(branch);
+  return { rows, unread, deadBtn: !dead ? "" : showDead ? "終了したものを隠す" : "終了したものも表示" };
+}
+
+function highlightDestination(to) {
+  for (const b of document.querySelectorAll("#plist [data-session]")) {
+    const joined = to?.codex && !to.codexPane && to.sid && b.dataset.replySid === to.sid;
+    b.classList.toggle("on", b.dataset.session === to?.session || !!joined);
+  }
+}
+
+function toggleFolder(key) {
+  if (!collapsed.delete(key)) collapsed.add(key);
+  setPref("collapsedFolders", JSON.stringify([...collapsed]));
+  renderProjects();
+}
+
+function cancelFolderClick() {
+  clearTimeout(pendingFolder?.timer);
+  pendingFolder = null;
+}
+
+function projectRows() {
   // latest = 行に出す (モードの entry) / mainLatest = 未読の判定用 (本体の返事だけ、subagent の新着では赤くしない)
   const latest = new Map(), mainLatest = new Map(), alive = new Set();
   for (const e of all) {
@@ -94,6 +211,14 @@ function renderProjects() {
   if (sel && !latest.has(sel)) rows.push(`<button class="prow on" data-r="${esc(REPO)}"><span class="pn"><b>${esc(REPO)}</b></span><span class="ph">返事なし</span></button>`); // URL が履歴に無い repo を指している
   const deadSess = all.some((e) => e.archived && inMode(e)) || (judged && inRepo(all).some((e) => !e.live && canOf(e).alive)); // 別の repo のアーカイブした会話もサイドバーから開けるようにする
   const deadBtn = !hidden && !deadSess ? "" : showDead ? "終了したものを隠す" : `終了したものも表示${hidden ? ` (${hidden}${hiddenUnread ? "・未読あり" : ""})` : ""}`;
+  return { rows, unread, deadBtn };
+}
+
+function renderProjects() {
+  // 2 回目の押下まで同じ位置に同じ行を残す。解除時に最新の all から描く。
+  if (pendingFolder) return;
+  const sel = REPO.toLowerCase(), judged = liveState === "ok";
+  const { rows, unread, deadBtn } = syncProjectTabs ? projectTree() : projectRows();
   const tabs = `<div class="ptabs"><button class="prow${sel || MODE ? "" : " on"}" data-r="" data-m=""><span class="pn"><b>メイン</b></span></button><button class="prow${MODE === "bots" ? " on" : ""}" data-r="" data-m="bots" title="窓口役でない Bot の返事を見る"><span class="pn"><b>Bot</b></span></button><button class="prow${MODE === "agents" ? " on" : ""}" data-r="" data-m="agents" title="subagent と作業役の端末の返事を見る"><span class="pn"><b>Agent</b></span></button></div>`;
   // 並び順トグルはいつも出し、#pdead の前に置く (#pdead は出たり消えたりするので、後ろに置くと字が動く)。押すたびに字が入れ替わる (#pdead と同じ形)
   const orderBtn = `<button id="porder" title="送信先リストの並び (この端末だけ)">${paneOrder ? "送信先の並びを新しい順に" : "送信先の並びを固定"}</button>`;
@@ -102,10 +227,77 @@ function renderProjects() {
   document.getElementById("ptoggle").classList.toggle("unread", unread); // 畳んでいても未読が分かるように
   if (html === projHtml) return syncProjectTabs?.(); // 毎 poll 描き直すと hover とスクロール位置が飛ぶ
   projHtml = html;
-  document.getElementById("plist").innerHTML = html;
+  const box = document.getElementById("plist"), focus = document.activeElement;
+  const restore = syncProjectTabs && box.contains(focus);
+  const top = box.scrollTop;
+  // scroll の通知より先に取り直した場合も、差し替え前の行で狙いを決める。
+  if (syncProjectTabs) syncFolderAim(box);
+  box.innerHTML = html;
+  if (syncProjectTabs) {
+    highlightDestination(chatTo());
+    if (restore) {
+      const attr = ["data-r", "data-session", "data-fold", "data-cwd", "id"].find(k => focus.hasAttribute(k));
+      if (attr) box.querySelector(`[${attr}="${CSS.escape(focus.getAttribute(attr))}"]`)?.focus({ preventScroll: true });
+    }
+    box.scrollTop = top;
+    // 行が減って元の位置に戻せない時も、復元による scroll では狙いを替えない。
+    if (folderAim) folderAim.top = box.scrollTop;
+  }
   syncProjectTabs?.();
 }
+const startingFolders = new Set();
+let folderAim;
+function syncFolderAim(box) {
+  if (!folderAim || folderAim.top === box.scrollTop) return;
+  const { x, y } = folderAim;
+  folderAim.top = box.scrollTop;
+  folderAim.cwd = document.elementFromPoint(x, y)?.closest("#plist [data-cwd]")?.dataset.cwd;
+}
+document.getElementById("plist").addEventListener("scroll", ev => {
+  if (syncProjectTabs) syncFolderAim(ev.currentTarget);
+});
+// 取り直しで ＋ が入れ替わっても、同じ座標に届く move で狙いを替えない。
+document.addEventListener("mousemove", ev => {
+  if (!syncProjectTabs) return;
+  const { clientX: x, clientY: y } = ev;
+  if (folderAim?.x === x && folderAim.y === y) return;
+  folderAim = { x, y, top: document.getElementById("plist").scrollTop, cwd: ev.target.closest("#plist [data-cwd]")?.dataset.cwd };
+});
 document.getElementById("plist").addEventListener("click", async (ev) => {
+  const pending = pendingFolder;
+  cancelFolderClick();
+  const button = ev.target.closest("button");
+  if (!button) return;
+  const { session, fold, cwd, r, m } = button.dataset;
+  if (session) {
+    const e = all.find(e => e.session === session);
+    if (!e) return renderProjects();
+    if (REPO && !matchesRepo(e)) {
+      const f = folderOf(e);
+      REPO = f.parent || f.name;
+      setParam("repo", REPO);
+      renderFilter();
+    }
+    return pickChip(session);
+  }
+  if (fold) return toggleFolder(fold);
+  if (cwd) {
+    if (ev.detail) syncFolderAim(ev.currentTarget);
+    button.blur();
+    if (ev.detail > 1 || (ev.detail && folderAim && folderAim.cwd !== cwd) || startingFolders.has(cwd)) return;
+    startingFolders.add(cwd);
+    try { await startConversation(cwd, folderName(cwd)); }
+    finally { startingFolders.delete(cwd); }
+    return;
+  }
+  if (syncProjectTabs && r && ev.detail) {
+    if (pending?.name === r) return toggleFolder(r.toLowerCase());
+    pendingFolder = { name: r, timer: setTimeout(() => {
+      pendingFolder = null;
+      selectFolder(r);
+    }, FOLDER_CLICK_MS) };
+    return;
+  }
   if (ev.target.closest("#porder")) {
     paneOrder = !paneOrder;
     setPref("chipOrder", paneOrder ? "pane" : "new");
@@ -120,17 +312,19 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
     renderChips(); // chip と送り先も同じスイッチ
     return renderProjects();
   }
-  const b = ev.target.closest("[data-r]");
-  if (!b) return;
-  REPO = b.dataset.r;
-  SESS = ""; // セッションはプロジェクトをまたがない
-  if ("m" in b.dataset) { MODE = b.dataset.m; setParam("mode", b.dataset.m); } // サイドバータブ = モード切り替え + repo 絞り込み解除
+  if (r !== undefined) await selectFolder(r, m);
+});
+
+async function selectFolder(repo, mode) {
+  REPO = repo;
+  SESS = "";
+  if (mode !== undefined) { MODE = mode; setParam("mode", mode); }
   setParam("repo", REPO);
   setParam("s", "");
   renderFilter();
   rmvScreen({ type: "plist-row" }); // 重ねた列を閉じて返事を見せる
   await reselect();
-});
+}
 
 // 列の開閉。狭い幅では毎回畳んだ状態から始め、覚えるのは広い幅での選択だけ。
 document.getElementById("ptoggle").onclick = () => { rmvScreen({ type: "ptoggle" }); };
@@ -180,18 +374,20 @@ newpop.addEventListener("click", async (ev) => {
   ev.stopPropagation();
   const b = ev.target.closest("[data-cwd]");
   if (!b) return;
-  const say = document.getElementById("cmsg");
-  // 押したらすぐ一覧と列を閉じる。/new は Claude の起動完了まで返らない (数秒) ので、待ってから閉じると開いたままに見えた (2026-11-11 user)。成否はパネル入力欄の下に出す
-  const body = JSON.stringify({ cwd: b.dataset.cwd, near: chatTo()?.terminal ? chatTo().session : undefined }); // near = 送り先の pane (同じ session の socket で分割する)
   closeNew();
   rmvScreen({ type: "new-pick" });
-  say.textContent = `起動中: ${b.textContent.replace(/^└ |選択中$/g, "")}`;
+  await startConversation(b.dataset.cwd, b.textContent.replace(/^└ |選択中$/g, ""));
+});
+async function startConversation(cwd, label) {
+  const say = document.getElementById("cmsg");
+  const body = JSON.stringify({ cwd, near: chatTo()?.terminal ? chatTo().session : undefined });
+  say.textContent = `起動中: ${label}`;
   try {
     const r = await fetch("/new", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (!r.ok) throw new Error((await r.text()) || String(r.status));
     say.textContent = "";
   } catch (e) { say.textContent = e.message ?? String(e); }
-});
+}
 document.addEventListener("click", () => { if (!newpop.hidden) closeNew(); });
 document.addEventListener("keydown", (ev) => { if (ev.code === "Escape" && !newpop.hidden) closeNew(); });
 
@@ -260,10 +456,11 @@ async function poll() {
     botNotes = [...notes, ...botNotes.filter((e) => e.session === SESS && !notes.some((n) => n.session === SESS))];
     sideRows = rows.filter((e) => e.side); // サイドチャットの行: 一覧・追従には出さず、許可ボタンの行にだけ出す
     all = rows.filter((e) => !e.side && !e.name.startsWith("botperm-") && !e.name.startsWith("botitem-"));
+    if (Date.now() >= nextPaths) refreshPaths();
     renderSide(); // 元の会話が進んだ数: 表示中の行が替わらない間も、返事が増えたら数え直す
     if (hr.ok) dropGonePins();
     // 選んでいた repo が履歴から消えたら (repo の決め方が変わった・古い URL 等) すべてに戻す。空の画面で止めない
-    if (REPO && !codexPaneSession(SESS) && !codexPaneSession(chatPin()) && !all.some((e) => e.repo.toLowerCase() === REPO.toLowerCase())) { REPO = ""; SESS = ""; setParam("repo", ""); setParam("s", ""); renderFilter(); }
+    if (REPO && !codexPaneSession(SESS) && !codexPaneSession(chatPin()) && !all.some(matchesRepo)) { REPO = ""; SESS = ""; setParam("repo", ""); setParam("s", ""); renderFilter(); }
     renderChips();
     renderProjects();
     const next = scope();
@@ -309,12 +506,14 @@ function setupWideFrame() {
     b.innerHTML = icon(path);
     b.onclick = () => {
       if (view === "history") return get("pdead")?.click();
+      cancelFolderClick();
       const closed = document.body.classList.contains("proj-closed");
       const same = b.getAttribute("aria-pressed") === "true";
       if (closed || same) rmvScreen({ type: "ptoggle" });
       // 画像から戻る時も、同じモードなら絞りと読んでいる返事を保つ。
       if (mode !== undefined && mode !== MODE) get("plist").querySelector(`[data-m="${mode}"]`)?.click();
       syncTabs(view === "images");
+      if (closed && view !== "images") refreshPaths();
     };
     return b;
   });
@@ -368,7 +567,6 @@ function setupWideFrame() {
       syncProjectTabs = null;
       // 非表示中に選んだ会話チップを、幅が測れるようになってから横に送る。
       chipsHtml = null;
-      renderChips();
     }
     for (const [b, name, path] of marks) {
       if (wide) {
@@ -380,6 +578,12 @@ function setupWideFrame() {
         b.removeAttribute("aria-label");
         if (b.id === "prev" || b.id === "next") b.removeAttribute("title");
       }
+    }
+    cancelFolderClick();
+    if (all.length) {
+      renderChips();
+      renderProjects();
+      if (REPO) poll();
     }
     renderFilter();
     fitTopic();

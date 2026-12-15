@@ -1,4 +1,4 @@
-"""UI 刷新 5a の試験データ。合成した履歴と偽の端末で別ポートの rmv を起こす。"""
+"""UI 刷新 5a・5a-2 の試験データ。合成した履歴と偽の端末で別ポートの rmv を起こす。"""
 import datetime as dt
 import json
 import os
@@ -17,9 +17,22 @@ TOPIC = "窓の高さが低い時も送信に必要な部品がすべて見え�
 assert len(TITLE) == 40 and len(TOPIC) == 30, (len(TITLE), len(TOPIC))
 MOBILE = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36"
 START = "/?look=new&s=term_112"
+TREE_CWD = {
+    101: "/work/sample-map/.harness-worktrees/map-feature",
+    102: "/work/sample-app/.worktrees/app-feature",
+    103: "/work/sample-archive",
+    104: "/work/sample-tools",
+    105: "/work/sample-jobs",
+    106: "/work/sample-docs",
+    113: "/work/sample-archive",
+}
+TREE_PATHS = ["/work/sample-app", "/work/sample-tools", "/work/empty-folder", TREE_CWD[102]]
+MOVED_FROM = "/work/sample-tools"
+LONG_TOPIC = "一覧を開いている間も行の高さを保ち、他の列に重なったり時刻が押し出されたりしない位置で、長い話題の末尾に省略記号を出す"
+FALLBACK_HEAD = "話題のない返事はこの字で始まります。"
 
 
-def seed(tmp, now):
+def seed(tmp, now, *, tree=False):
     state = tmp / "state"
     for d in ("history", "perm", "prompt"):
         (state / d).mkdir(parents=True)
@@ -28,17 +41,32 @@ def seed(tmp, now):
         sid = f"c{n:07d}-0000-4000-8000-000000000000"
         stamp = when.isoformat(timespec="seconds")
         filename = f"{when:%Y%m%dT%H%M%S}000-{name}.md"
-        meta = {"cwd": "/work/" + repo, "session_id": sid, "ts": stamp, "terminal": f"term_{n}",
+        cwd = TREE_CWD.get(n, "/work/" + repo) if tree else "/work/" + repo
+        meta = {"cwd": cwd, "session_id": sid, "ts": stamp, "terminal": f"term_{n}",
                 "name": filename, "prompt": "窓の高さを変えて送信先とパネル入力欄を見てください"}
         p = state / "history" / filename
-        p.write_text(f"1\\. 新しい設定画面の見出しと操作を確認しました。\n\n2\\. 送信先と下書きを確認しました。\n\n話題: {topic}\n終了: {end}\n")
+        topic_line = f"話題: {topic}\n" if topic else ""
+        head = FALLBACK_HEAD if tree and n == 106 else "新しい設定画面の見出しと操作を確認しました。"
+        p.write_text(f"1\\. {head}\n\n2\\. 送信先と下書きを確認しました。\n\n{topic_line}終了: {end}\n")
         p.with_suffix(".json").write_text(json.dumps(meta))
+        if tree and n == 107:
+            folder = tmp / "p" / MOVED_FROM.replace("/", "-")
+            folder.mkdir(parents=True)
+            transcript = [
+                {"type": "user", "sessionId": sid, "cwd": MOVED_FROM, "message": {"role": "user", "content": "始めの依頼"}},
+                {"type": "assistant", "sessionId": sid, "cwd": cwd, "message": {"role": "assistant", "content": []}},
+            ]
+            (folder / f"{sid}.jsonl").write_text("".join(json.dumps(e) + "\n" for e in transcript))
         if n in (104, 108, 110):
             perm = {"id": f"p{n}", "tool": "Bash", "detail": "bun test --filter sample", "ts": now.isoformat(),
                     "session_id": sid, "cwd": meta["cwd"], "terminal": meta["terminal"]}
             (state / "perm" / f"term_{n}.json").write_text(json.dumps(perm))
+    tree_topics = {106: "", 107: "始めたフォルダから移動した会話", 110: LONG_TOPIC}
     for n in range(101, 114):
-        entry(n, f"c{n:07d}", now - dt.timedelta(seconds=80 - n + 100), TOPIC if n == 112 else "見本の会話", "NG (返事待ち)" if n == 109 else "OK")
+        topic = TOPIC if n == 112 else "見本の会話"
+        if tree:
+            topic = tree_topics.get(n, topic)
+        entry(n, f"c{n:07d}", now - dt.timedelta(seconds=180 - n), topic, "NG (返事待ち)" if n == 109 else "OK")
     entry(112, "c0000114", now - dt.timedelta(minutes=3), "前の返事", "OK")
 
 
@@ -50,13 +78,14 @@ def executable(tmp, name, body):
 
 
 @contextmanager
-def serve(root):
+def serve(root, *, tree=False):
     with tempfile.TemporaryDirectory(prefix="rmv-frame-") as path:
         tmp = Path(path)
-        seed(tmp, dt.datetime.now().astimezone())
+        seed(tmp, dt.datetime.now().astimezone(), tree=tree)
         handles = [{"handle": f"term_{n}", "connected": True, "writable": True} for n in range(101, 113)]
         orca_list = json.dumps({"result": {"terminals": handles}})
-        tree_list = json.dumps({"result": {"worktrees": [{"path": "/work/sample-app"}, {"path": "/work/sample-tools"}]}})
+        paths = TREE_PATHS if tree else TREE_PATHS[:2]
+        tree_list = json.dumps({"result": {"worktrees": [{"path": p} for p in paths]}})
         orca = executable(tmp, "orca", f"""
 case "$1 $2" in
   "terminal list") printf '%s\\n' '{orca_list}' ;;
@@ -73,7 +102,16 @@ else
   printf 'claude ORCA_TERMINAL_HANDLE=term_%s\\n' "$n"
 fi
 """)
-        herdr = executable(tmp, "herdr", """printf '%s\\n' '{"result":{"panes":[],"agents":[],"tabs":[]}}'\n""")
+        herdr = executable(tmp, "herdr", """
+case "$1 $2" in
+  "status server") printf '%s\\n' '{"running":true}' ;;
+  "workspace create")
+    printf '%s\\n' "$*" >> "$RMV_STUB_NEW_LOG"
+    printf '%s\\n' '{"result":{"root_pane":{"pane_id":"w1:p1"}}}' ;;
+  "agent start") printf '%s\\n' "$*" >> "$RMV_STUB_NEW_LOG"; printf '%s\\n' '{}' ;;
+  *) printf '%s\\n' '{"result":{"panes":[],"agents":[],"tabs":[]}}' ;;
+esac
+""" if tree else """printf '%s\\n' '{"result":{"panes":[],"agents":[],"tabs":[]}}'\n""")
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
@@ -83,6 +121,7 @@ fi
             "RMV_STATE_DIR": str(tmp / "state"), "RMV_PORT": str(port),
             "RMV_ORCA_BIN": orca, "RMV_PS_BIN": ps, "RMV_HERDR_BIN": herdr,
             "RMV_STUB_LOG": str(tmp / "terminal"), "RMV_LIVE_TTL_MS": "0", "RMV_ENTER_WAIT_MS": "0",
+            "RMV_STUB_NEW_LOG": str(tmp / "new"),
             "RMV_TTS_PROVIDER": "off", "RMV_NOTICE_BOT": "", "RMV_MAIN_BOTS": "",
             "RMV_PROJECTS_DIR": f"{path}/p", "RMV_SESSIONS_DIR": f"{path}/s",
             "RMV_CC_SETTINGS": f"{path}/settings.json", "RMV_ORCA_BOTS_DIR": f"{path}/bots",
@@ -116,7 +155,7 @@ fi
 
 
 COLORS = {"latest": "#ba6349", "middle": "#4983a1", "oldest": "#638a54"}
-def prepare_context(ctx, base, *, photos=True, sessions=None, notices=1):
+def prepare_context(ctx, base, *, photos=True, sessions=None, notices=1, tree=False, update_rows=None):
     # 実サーバーの履歴に Bot の例だけ加え、写真は決まった内容を返す。押下・送信はブラウザから通常の経路を通す。
     def history(route):
         response = route.fetch()
@@ -128,8 +167,16 @@ def prepare_context(ctx, base, *, photos=True, sessions=None, notices=1):
             if row["session"] == "term_112":
                 row["label"] = "Sample 設定画面"
                 row["title"] = TITLE
-        for session, repo, agent, bot in (("bot_demo", "窓口", None, "Sample"), ("bot_worker", "通知を整理", {"type": "Bot"}, "Worker"), ("agent_worker", "見出しを点検", {"type": "Explore"}, None)):
-            rows.append({**sample, "name": session + ".md", "session": session, "repo": repo, "perm": None,
+            if tree and route.request.headers.get("x-rmv-order") == "pane" and row.get("live"):
+                # Orca の偽端末に herdr の位置は無いので、整列に必要な pos だけを補う。
+                row["pos"] = int(row["session"].removeprefix("term_"))
+        if update_rows:
+            update_rows(rows)
+        peers = [("bot_worker", "通知を整理", {"type": "Bot"}, "Worker"), ("agent_worker", "見出しを点検", {"type": "Explore"}, None)]
+        if not tree:
+            peers.insert(0, ("bot_demo", "窓口", None, "Sample"))
+        for session, repo, agent, bot in peers:
+            rows.append({**sample, "name": session + ".md", "session": session, "repo": repo, "cwd": f"/work/{repo}", "perm": None,
                          "agent": agent, "bot": bot, "botChat": "demo" if bot else None,
                          "can": None, "terminal": None, "live": agent is not None})
         rows.append({**sample, "name": "botitem-demo.md", "session": "botitem-demo", "repo": "知らせ", "bot": "Sample",

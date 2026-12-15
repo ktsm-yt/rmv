@@ -29,9 +29,21 @@ const mainBots = (es) => es.filter((e, i) => isMainBot(e) && es.findIndex((x) =>
 // 一覧に字のまま出す返事の頭。返事は段落の番号を『1\. 』と書く決まりなので、番号の逆スラッシュだけを外す (ほかの逆スラッシュは残す。2026-12-12 user「1-A 直す」)
 const headText = (head) => (head ?? "").replace(/(^|\s)(\d+)\\\.(?=\s|$)/g, "$1$2.");
 const agentTag = (e) => (e?.bot ? `${e.agent ? "🤖 " : ""}${e.bot}: ` : e?.agent ? ((t) => t === "worker" ? "Agent: " : `🤖 ${t || "agent"}: `)(String(e.agent.type ?? "").split(":").pop()) : e?.codex ? "Codex: " : e?.agy || e?.paneOnly ? `${e.peer}: ` : ""); // "claude-code-harness:worker" / Orca の作業役 → "Agent: "、他の種類は "🤖 Explore: " のまま
-// ponytail: repo の照合は cwd basename の完全一致 (大文字小文字は無視) だけ。上限 = 1 repo ずつ切り替えて見る用途。
+// 開始時のパスが不明なら、今までの repo と cwd。片付けた worktree も元の親で探せる。
+const folderName = path => path?.split("/").filter(Boolean).pop();
+function folderOf(e) {
+  const path = e.startCwd || e.cwd;
+  const parentPath = WT_RE.exec(path)?.[1];
+  return { name: folderName(e.startCwd) || e.repo, path, parent: folderName(parentPath), parentPath };
+}
+function matchesRepo(e) {
+  const key = REPO.toLowerCase();
+  if (!syncProjectTabs) return e.repo.toLowerCase() === key;
+  const f = folderOf(e);
+  return f.name.toLowerCase() === key || f.parent?.toLowerCase() === key;
+}
 // bots = 窓口役の Bot は repo で絞っても通す (Botチップ・送信先リストと、Bot の会話を選んでいる時の表示。『許可待ち』の行と同じく絞り込みに関係なく出す。『最新』の追従には混ぜない)
-const inRepo = (es, bots = false) => es.filter((e) => inMode(e) && (!REPO || (bots && isMainBot(e)) || e.repo.toLowerCase() === REPO.toLowerCase()));
+const inRepo = (es, bots = false) => es.filter((e) => inMode(e) && (!REPO || (bots && isMainBot(e)) || matchesRepo(e)));
 // repo 名 → 決定的な色 (文字列 hash → hue)。照合と同じく大文字小文字は無視
 const repoColor = (r) => { let h = 0; for (const c of String(r ?? "").toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0; return `hsl(${h % 360} 55% 55%)`; };
 const rcDot = '<i class="rc">●</i>';
@@ -90,8 +102,8 @@ function traceSwitch() {
   };
   requestAnimationFrame(tick);
 }
-const older = () => { traceSwitch(); return showIdx(idx + 1); };
-const newer = () => { traceSwitch(); return showIdx(idx - 1); };
+const older = () => { cancelFolderClick(); traceSwitch(); return showIdx(idx + 1); };
+const newer = () => { cancelFolderClick(); traceSwitch(); return showIdx(idx - 1); };
 // 読み上げ: 描画済み本文から、コード・表・図・画像・ボタン等の UI 部品を除いた文字だけを読む。もう一度押すと止まる。
 // 声は server の /speak (Gemini TTS)。1 つ目のチャンクで失敗したら (キー無し等) ブラウザ内蔵の speechSynthesis で全文を読む
 const speakBtn = document.getElementById("speak");

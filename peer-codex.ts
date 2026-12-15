@@ -161,7 +161,7 @@ export async function liveCodexThread({ pane, terminal }: CodexPaneRef, backend:
 
 type CompletedReply = { identity: string; text: string };
 type CodexReplyBinding = { path: string; sid: string; pending?: Promise<CompletedReply | null>; cached?: {
-  version: string; fileId: string; size: number; reply: CompletedReply | null;
+  version: string; fileId: string; size: number; startCwd?: string; reply: CompletedReply | null;
 } };
 const codexReplyBindings = new Map<string, CodexReplyBinding>();
 try {
@@ -215,7 +215,8 @@ async function readCodexRollout(binding: CodexReplyBinding): Promise<CompletedRe
       } catch { /* Invalid records never become replies. */ }
     }
     if (!reply && prior?.fileId === fileId && size > prior.size) reply = prior.reply;
-    binding.cached = { version, fileId, size, reply };
+    const startCwd = typeof meta.cwd === "string" && isAbsolute(meta.cwd) ? meta.cwd : undefined;
+    binding.cached = { version, fileId, size, reply, startCwd };
     return reply;
   } catch { return null; }
   finally { await file?.close().catch(() => {}); }
@@ -494,7 +495,8 @@ export const codex = {
       const backend = codexPaneBackends.get(name);
       const sid = backend ? await cachedCodexPaneThread(name, p.pane, backend) : titleBinds(name) ? boundSid(p.prefix, await sids) : null;
       const reply = backend ? null : await completedCodexReply(name);
-      return { name, session, codex: true, codexPane: true, replyTurn: reply?.identity ?? null, sid, titleSid: !backend && !!sid, repo: p.repo, head: p.label, label: p.label, // titleSid = 題名で結べた (送信先リストで返事の行と 1 行にまとめる)
+      const startCwd = backend ? undefined : codexReplyBindings.get(name)?.cached?.startCwd;
+      return { name, session, codex: true, codexPane: true, startCwd, replyTurn: reply?.identity ?? null, sid, titleSid: !backend && !!sid, repo: p.repo, head: p.label, label: p.label, // titleSid = 題名で結べた (送信先リストで返事の行と 1 行にまとめる)
         title: p.pane, status: p.status, live: true, terminal: false, ts: null, agent: null, perm: null, asking: null };
     }));
     const archived = archivedCodexSids(rows);

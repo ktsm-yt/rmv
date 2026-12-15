@@ -63,10 +63,12 @@ with server() as (B, S, put), sync_playwright() as pw:
         shoot("pc-1", TITLE["pc-1"], pg, "band chip mbot main pri choice col to dot bulb ctext quick tstat media proj menu ptabs top toggle pick porder".split()); pg.context.close()
     if go("pc-13"):
         pg = page(1700, 960, extra=True, url="/?look=new&repo=sample-app")
+        pg.route("**/worktrees", lambda q: q.fulfill(json=["/work/sample-site"]))
         pg.locator('#phead [data-view="main"]').click()
         pg.wait_for_selector("#porder")
         pg.wait_for_selector("#tstat .note")
-        pg.mouse.move(850, 600)
+        pg.wait_for_selector('#plist [data-cwd="/work/sample-site"]')
+        pg.locator('#plist [data-r="sample-site"]').hover()
         shoot("pc-13", TITLE["pc-13"], pg, "top proj ptabs porder col toggle to tstat fold quick ctext".split(),
               gut=(30, 150, 36, 30), selectors={"ptabs": '#phead [data-view] >> union',
                                                 "quick": "#cact .q >> union",

@@ -82,6 +82,13 @@ def card(pg, a, where=".pin"):  # 見出し (anchor) が a のピンのカード
     return pg.locator(where).filter(has=pg.locator("b", has_text=re.compile("^" + re.escape(a) + "$")))
 def tap(loc):
     loc.click(); loc.page.wait_for_timeout(250)
+def until(pg, js, arg=None, t=5000):  # js が真になるまで。ならなければ止めずに進み、この後の確かめに任せる
+    try: pg.wait_for_function(js, arg=arg, timeout=t)
+    except Exception: pass
+def pin(pg, a):  # 段落を押して行メモを付け、赤メモに焦点が入るまで
+    pg.locator(f'#reply [data-anchor="{a}"] > .num').click(); until(pg, "(a) => document.activeElement?.matches('.pin textarea') && document.activeElement.closest('.pin').querySelector('b')?.textContent === a", a)
+def unpin(pg, loc, a):  # loc を押して行メモを外し、消えるまで
+    loc.click(); until(pg, "(a) => ![...document.querySelectorAll('.pin b')].some((b) => b.textContent === a)", a)
 def pa(pg, k): return card(pg, k).locator(".pa")
 def attach(pg, k, path=IMG, wait=True):
     if pa(pg, k).count() != 1: return False
@@ -131,7 +138,7 @@ with sync_playwright() as p:
     s = Sends(pg)
     # ---- 1 / 7: 📎 → 印とサムネ、カードの高さ
     def t1():
-        tap(pg.locator('#reply [data-anchor="2"] > .num'))
+        pin(pg, "2")
         h0 = card(pg, "2").bounding_box()["height"]
         check("1 広い幅: カードに 📎 がある", pa(pg, "2").count() == 1)
         attach(pg, "2")
@@ -175,10 +182,10 @@ with sync_playwright() as p:
         check("6 写真だけのピンは欄の中の Esc で残る", card(pg, "2").count() == 1 and thumbs(pg) == ["2"], thumbs(pg))
         pg.evaluate("document.activeElement?.blur()"); pg.keyboard.press("Escape")
         check("6 欄の外の Esc でも残る", card(pg, "2").count() == 1 and thumbs(pg) == ["2"], thumbs(pg))
-        tap(card(pg, "2").locator("[data-x]"))
+        unpin(pg, card(pg, "2").locator("[data-x]"), "2")
         check("6 カードの × で外すと写真も #fimgs から消える", card(pg, "2").count() == 0 and thumbs(pg) == [], thumbs(pg))
-        tap(pg.locator('#reply [data-anchor="2"] > .num')); attach(pg, "2")
-        tap(pg.locator('#reply [data-anchor="2"] > .num'))
+        pin(pg, "2"); attach(pg, "2")
+        unpin(pg, pg.locator('#reply [data-anchor="2"] > .num'), "2")
         check("6 段落の再クリックで外すと写真も消える", card(pg, "2").count() == 0 and thumbs(pg) == [], thumbs(pg))
     safe("6 ピンが消えた時", t6)
     # ---- 6b: 遅れて終わるアップロード
@@ -186,16 +193,16 @@ with sync_playwright() as p:
         held = []
         pg.route("**/paste", lambda r: held.append(r))
         def start():
-            tap(pg.locator('#reply [data-anchor="2"] > .num')) if card(pg, "2").count() == 0 else None
+            pin(pg, "2") if card(pg, "2").count() == 0 else None
             attach(pg, "2", wait=False)
             for _ in range(50):
                 if held: return
                 pg.wait_for_timeout(50)
         def release():
             pg.wait_for_timeout(1000); held.pop().continue_(); pg.wait_for_timeout(800)
-        start(); tap(card(pg, "2").locator("[data-x]")); release()
+        start(); unpin(pg, card(pg, "2").locator("[data-x]"), "2"); release()
         check("6b(a) 預けている間にピンを外すと、写真はどこにも入らない", thumbs(pg) == [] and "ピンが外れた" in pg.locator("#akmsg").text_content(), [thumbs(pg), pg.locator("#akmsg").text_content()])
-        start(); tap(card(pg, "2").locator("[data-x]")); tap(pg.locator('#reply [data-anchor="2"] > .num')); release()
+        start(); unpin(pg, card(pg, "2").locator("[data-x]"), "2"); pin(pg, "2"); release()
         check("6b(b) 外して同じ段落に付け直しても、新しいピンに入らない", thumbs(pg) == [] and patext(pg, "2") == "📎", [thumbs(pg), patext(pg, "2")])
         start(); pg.evaluate("document.activeElement?.blur()"); pg.keyboard.press("ArrowLeft")
         pg.wait_for_function("document.querySelector('#reply').innerText.includes('もう 1 つ前')")
@@ -218,7 +225,7 @@ with sync_playwright() as p:
         pg.reload(); pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('ボタンの位置')")
         pg.keyboard.press("ArrowLeft"); pg.keyboard.press("ArrowLeft")
         pg.wait_for_function("document.querySelector('#reply').innerText.includes('Codex の返事')")
-        tap(pg.locator('#reply [data-anchor="1"] > .num')); attach(pg, "1")
+        pin(pg, "1"); attach(pg, "1")
         k = len(s.bodies); pg.locator("#send").click(); pg.wait_for_timeout(500)
         check("8 Codex の返事にピンの写真 → 断りが出て /send は呼ばれない", len(s.bodies) == k and "Codex には画像を送れません" in pg.locator("#akmsg").text_content(), pg.locator("#akmsg").text_content())
     safe("8 Codex", t8)
@@ -227,7 +234,7 @@ with sync_playwright() as p:
     def tx():
         c, pg = open_page(b, 1440, 900)
         s = Sends(pg)
-        tap(pg.locator('#reply [data-anchor="2"] > .num'))
+        pin(pg, "2")
         ev = """async ([kind, withFile]) => {
           const c = Object.assign(document.createElement('canvas'), { width: 40, height: 30 }); c.getContext('2d').fillRect(0, 0, 20, 20);
           const blob = await new Promise((r) => c.toBlob(r, 'image/png')), dt = new DataTransfer();
@@ -238,9 +245,9 @@ with sync_playwright() as p:
         }"""
         prevented = pg.evaluate(ev, ["paste", False])
         check("2p 文字の貼り付けは止めない", prevented is False, prevented)
-        pg.evaluate(ev, ["paste", True]); pg.wait_for_timeout(800)
+        pg.evaluate(ev, ["paste", True]); until(pg, "(n) => document.querySelectorAll('#fimgs .cimg .pk').length >= n", 1)
         check("2p ピン欄に画像を貼るとピン 2 に付く", thumbs(pg) == ["2"] and patext(pg, "2") == "📎1", [thumbs(pg), patext(pg, "2")])
-        pg.evaluate(ev, ["drop", True]); pg.wait_for_timeout(800)
+        pg.evaluate(ev, ["drop", True]); until(pg, "(n) => document.querySelectorAll('#fimgs .cimg .pk').length >= n", 2)
         check("2p ピン欄に画像を落とすとピン 2 に付く", thumbs(pg) == ["2", "2"] and patext(pg, "2") == "📎2", [thumbs(pg), patext(pg, "2")])
         body = send(pg, s); t = body["text"].split("\n")
         check("2p 本文: ピン 2 の直下に png のパスの行が 2 つ", len([l for l in t if l.startswith("  📎 ") and l.endswith(".png")]) == 2 and body["images"] == [], body)
@@ -249,7 +256,7 @@ with sync_playwright() as p:
     # ---- 2c: 📎 を押してから写真を選ぶまでの間に返事を切り替えても、押した時の下書きに入る
     def t2c():
         c, pg = open_page(b, 1440, 900)
-        tap(pg.locator('#reply [data-anchor="2"] > .num'))
+        pin(pg, "2")
         with pg.expect_file_chooser() as fc: pa(pg, "2").click()
         pg.evaluate("document.activeElement?.blur()"); pg.keyboard.press("ArrowLeft")
         pg.wait_for_function("document.querySelector('#reply').innerText.includes('もう 1 つ前')")
@@ -264,7 +271,7 @@ with sync_playwright() as p:
         def t9():
             c, pg = open_page(b, w, h, mobile=True)
             s = Sends(pg)
-            tap(pg.locator('#reply [data-anchor="2"] > .num'))
+            pin(pg, "2")
             bb = pa(pg, "2").bounding_box() if pa(pg, "2").count() else None
             ta = card(pg, "2").locator("textarea").bounding_box() if card(pg, "2").count() else None
             check(f"9 {w}x{h}: 段の下のひとこと欄に 📎 が見え、44x44 以上", card(pg, "2", "#reply .pin").locator(".pa").count() == 1 and bb and bb["width"] >= 43.5 and bb["height"] >= 43.5, bb)

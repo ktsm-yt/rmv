@@ -19,7 +19,7 @@ TENAOSHI=<tenaoshi.mjs のパス> tools/screens/open.sh [sp,pc,etc,full]
 
 要る物: bun・uv (playwright は `uv run --with playwright` で入る)・node。
 明るい背景で書き出すなら `SCREENS_LIGHT=1`。
-画面ごとに全要素の矩形と角丸と『送信先リスト・稼働リストの行の中か』『稼働リストの会話の行の箱 (#tstat .lives) か』『パネル入力欄の子孫か』『行メモ・余白・まとめ送信枠・畳んだ時に入れ替わる部品か』を `<記録>/<key>-rects.json` に書く (今と新の並びの比べは test/look-screens.test.sh)。
+画面ごとに全要素の矩形と角丸と『送信先リスト・稼働リストの行の中か』『稼働リストの会話の行の箱 (#tstat .lives) か』『パネル入力欄の子孫か』『行メモ・余白・まとめ送信枠・畳んだ時に入れ替わる部品か』『サイドバーの子孫か』を `<記録>/<key>-rects.json` に書く (今と新の並びの比べは test/look-screens.test.sh)。
 狙った状態にならなかった画面 (押すボタンが見つからない等) は `warn:` で出る。ボタンの名前を変えたら `screens.py` の `SCREENS` の表も直す。
 
 ## 2 つの木の比べ
@@ -35,6 +35,6 @@ tools/screens/compare.sh <① の木> [出力 dir]
 |---|---|
 | 対照 | ① を 2 回書き出して差 0。揺れたら止まる |
 | 今 | look なし・`?look=old` のそれぞれで、20 画面の絵の画素・矩形・固めた HTML (`<style>` と port を除く) が ① と ② で同じ。送信先リストと稼働リストの innerHTML の全文 (Bot の行・許可待ち・返事待ちのある稼働リストを畳んだ時と開いた時) も同じ |
-| 新 | `?look=new` の広い PC 以外の 13 画面 (sp・etc の A〜F、full B) は絵・矩形・HTML の差 0。広い PC の外枠は test/look-screens.test.sh で見る |
+| 新 | `?look=new` の広い PC 以外の 13 画面 (sp・etc の A〜F、full B) は絵・矩形・HTML の差 0。広い PC 7 画面はサイドバーの中だけ除いて絵・矩形・HTML を比べる |
 
 どの書き出しにも許可待ちの行 (term_b) がある事も見る (server の時計で 30 分過ぎると消える)。全部で 7 回書き出す。比べの中身は `compare.py`。
