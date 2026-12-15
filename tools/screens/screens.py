@@ -154,6 +154,9 @@ print(json.dumps({"ok": True, "result": r}))
                     except Exception as e: missed.append(f"{st[0]} {st[1]}")
                     pg.wait_for_timeout(350)
                 pg.wait_for_timeout(300)
+                # 図の描画中にも一時的な div の中に SVG がある。完成して pre の直下に移るまで待つ。
+                if pg.evaluate("!!window.mermaid"):
+                    pg.wait_for_selector("#reply pre.mermaid > svg", state="attached", timeout=15000)
                 cls = pg.evaluate("() => [document.documentElement.className, document.body.className]")
                 d = out / rec; d.mkdir(exist_ok=True)
                 frozen = pg.evaluate(FREEZE, dark)
