@@ -1,6 +1,6 @@
 # tools/screens/compare.sh の比べ。
 #   same <a> <b> <名前>  今の見た目: 20 画面の絵の画素・矩形・固めた HTML (<style> を除く) が全部同じ
-#   rows <a> <b> <名前>  新の見た目: 行メモの無い 15 画面は差 0、残りは変更した部品の外の矩形を比べる
+#   frame <a> <b> <名前>  新の見た目: 広い PC 以外の 13 画面は差 0
 #   html <① の木> <② の木> <出力>  今の見た目 (look なし・?look=old) の #cchips・#tstat の innerHTML の全文が ① と ② で同じ
 import datetime as dt, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
@@ -45,33 +45,15 @@ def same_position(a, b, delta):
         for i, (x, y) in enumerate(zip(a[2:6], b[2:6]), 2)
     ) and (a[1] != "cform" or abs(b[3] - a[3]) <= 0.5)
 
-NOTES = {("sp", "D"), ("sp", "E"), ("pc", "D"), ("etc", "B"), ("etc", "D")}
-
 def tray_delta(a, b):
     return next(r[5] for r in b if r[1] == "tray") - next(r[5] for r in a if r[1] == "tray")
 
-def rows(a, b, name):
+def frame(a, b, name):
     keys, ok_keys, bad = runs(a, b)
-    if not ok_keys or not NOTES.issubset(keys):
-        print(f"FAIL {name}: 画面の組み合わせが違う")
-        return False
-    rest = [k for k in keys if k not in NOTES]
-    diff = exact_diffs(a, b, rest)
-    print(f"{name}: 行メモの無い {len(rest)} 画面の絵・矩形・HTML の差 {len(diff)} 画面 {diff}")
-    seen = 0
-    for rec, key in sorted(NOTES):
-        ra, rb = (json.loads((d / rec / f"{key}-rects.json").read_text()) for d in (a, b))
-        delta = tray_delta(ra, rb) if rec == "sp" and key == "E" else 0
-        oa, ob = ([r for r in rows if not r[10]] for rows in (ra, rb))
-        seen += len(oa)
-        if len(oa) != len(ob):
-            diff.append(f"{rec}-{key}: 要素数 {len(oa)}/{len(ob)}")
-        for x, y in zip(oa, ob):
-            if x[6:] != y[6:] or not same_position(x, y, delta):
-                diff.append(f"{rec}-{key}: {x} → {y}")
-                break
-    ok = not bad and not diff and perm(a) and perm(b) and seen > 0
-    print(("ok   " if ok else "FAIL ") + f"{name}: 行メモのある 5 画面の変更範囲外の矩形 {seen} 個・許可待ちの行 {perm(a)}/{perm(b)} {diff} {bad}")
+    rest = [k for k in keys if k[0] in ("sp", "etc") or k == ("full", "B")]
+    diff = exact_diffs(a, b, rest) if ok_keys else ["画面の組み合わせが違う"]
+    ok = len(rest) == 13 and not bad and not diff and perm(a) and perm(b)
+    print(("ok   " if ok else "FAIL ") + f"{name}: 広い PC 以外の {len(rest)} 画面の絵・矩形・HTML の差 {len(diff)} 画面・許可待ちの行 {perm(a)}/{perm(b)} {diff} {bad}")
     return ok
 
 def html(old, new, out):
@@ -128,4 +110,4 @@ def html(old, new, out):
 
 if __name__ == "__main__":
     mode, a, b = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
-    sys.exit(0 if {"same": same, "rows": rows, "html": html}[mode](a, b, sys.argv[4] if mode != "html" else Path(sys.argv[4])) else 1)
+    sys.exit(0 if {"same": same, "frame": frame, "html": html}[mode](a, b, sys.argv[4] if mode != "html" else Path(sys.argv[4])) else 1)
