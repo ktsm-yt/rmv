@@ -123,6 +123,11 @@ with sync_playwright() as p:
                   document.querySelector('[data-view=main]').classList.add('unread');
                   document.querySelector('#proj').toggleAttribute('data-images', true);
                   document.querySelector('#cmedia').replaceChildren();
+                  // フォルダの絞り・開閉、終了と裏で待つ会話の色。実際の操作は look-frame で検査する。
+                  document.querySelector('.tree-folder .prow').classList.add('on');
+                  document.querySelector('[data-fold]').setAttribute('aria-expanded', 'false');
+                  document.querySelector('.tree-session').classList.add('dead');
+                  document.querySelector('.tree-session time').className = 'bg';
                 }""")
             counts = pg.evaluate("ss => ss.map(s => document.querySelectorAll(s).length)", list(query.values()))
             for s, count in zip(query, counts): hit[s] += count

@@ -1,10 +1,10 @@
-"""UI 刷新 5a の例 1〜9 をブラウザから操作する。"""
+"""UI 刷新 5a と 5a-2 の例をブラウザから操作する。"""
 import os
 import re
 import runpy
 import sys
 import traceback
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -36,10 +36,10 @@ def position(pg, selectors):
 
 @contextmanager
 def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=True, sessions=None, unseen=False,
-         notices=1, context_usage=False):
+         notices=1, context_usage=False, tree=False, update_rows=None, destination="term_112"):
     ctx = br.new_context(viewport={"width": width, "height": height}, color_scheme="dark",
                          **({"user_agent": MOBILE, "has_touch": True, "is_mobile": True} if mobile else {}))
-    fixture["prepare_context"](ctx, base, photos=photos, sessions=sessions, notices=notices)
+    fixture["prepare_context"](ctx, base, photos=photos, sessions=sessions, notices=notices, tree=tree, update_rows=update_rows)
     if context_usage:
         ctx.route("**/now?**", lambda r: r.fulfill(json={"model": "opus", "effort": "high",
                   "ctx": {"used": 190000, "limit": 420000, "pct": 45}}))
@@ -52,7 +52,7 @@ def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=T
     try:
         pg.goto(base + START.replace("look=new", "look=" + look))
         expect(pg.locator("#reply .num").first).to_be_visible()
-        expect(pg.locator('#cchips .chip[data-s="term_112"]')).to_have_count(1)
+        expect(pg.locator(f'#cchips .chip[data-s="{destination}"]')).to_have_count(1)
         yield pg
         assert not errors, errors
     finally:
@@ -427,7 +427,7 @@ def scope(br, base, tmp):
         expect(pg.locator("html")).not_to_have_class(WIDE)
         pg.keyboard.press("Control+0")
         expect(pg.locator("html")).to_have_class(WIDE)
-        # ツリーなどの追加対象は今回の外。元から設定の歯車と会話チップを持つ。
+        # 設定の歯車、会話チップ、ヘッダートップは従来のまま。
         assert pg.locator("#bar button").evaluate_all("es => es.map(e => e.id)") == ["filter", "prev", "next", "speak", "newbtn"]
         expect(pg.locator("#filter")).to_be_hidden()
         expect(pg.locator("#cbar #key-open")).to_be_visible()
@@ -529,13 +529,360 @@ def chip_return(br, base, tmp):
         assert row[0] - 1 <= chip[0] < chip[2] <= row[2] + 1
 
 
+TREE_SESSION = "#plist button.tree-session"
+
+
+def folder(pg, name):
+    return pg.locator(f'#plist button.prow[data-r="{name}"]')
+
+
+def folder_box(pg, name):
+    return folder(pg, name).locator("..")
+
+
+def children(pg, name):
+    return pg.locator(f'.tree-folder:has(> [data-r="{name}"]) + .tree-children')
+
+
+def fold(pg, name):
+    row = folder_box(pg, name)
+    return row.locator("[data-fold]").first
+
+
+def session(pg, num):
+    return pg.locator(f'{TREE_SESSION}[data-session="{num if isinstance(num, str) else f"term_{num}"}"]')
+
+
+def chip(pg, num):
+    return pg.locator(f'#cchips .chip[data-s="term_{num}"]')
+
+
+def tree_state(pg):
+    pg.wait_for_function("cur?.name === shownName")
+    return pg.evaluate("""() => ({
+        url: location.href,
+        repo: new URL(location.href).searchParams.get("repo"),
+        reply: document.getElementById("reply").textContent,
+        shown: cur?.session,
+        to: chatTo()?.session,
+        pin: chatPin() ?? null,
+        pins: JSON.parse(localStorage.getItem("rmx.chat.pin") ?? "{}"),
+        list: [...document.querySelectorAll("#cchips .chip")].map(e => e.dataset.s)
+    })""")
+
+
+def tree_content(br, base, tmp):
+    with page(br, base, tree=True, width=1673, height=1006) as pg:
+        # Route で startCwd を補わず、実サーバーの値を確認する。
+        response = pg.request.get(base + "/history")
+        assert response.ok
+        moved = next(e for e in response.json() if e["session"] == "term_107")
+        fallback = next(e for e in response.json() if e["session"] == "term_106")
+        assert (moved["startCwd"], moved["cwd"], moved["repo"]) == (fixture["MOVED_FROM"], "/work/sample-app", "sample-app"), moved
+        assert not fallback.get("startCwd") and fallback["repo"] == "sample-docs", fallback
+        activate_mode(pg, *MODES[0])
+        expect(pg.locator(f"{TREE_SESSION}:visible")).to_have_count(12)
+        expect(pg.locator("#plist .tree-folder")).to_have_count(8)
+        expect(children(pg, "sample-tools").locator('[data-session="term_107"]')).to_have_count(1)
+        expect(children(pg, "sample-docs").locator('[data-session="term_106"]')).to_have_count(1)
+        expect(session(pg, 106)).to_contain_text(fixture["FALLBACK_HEAD"])
+        expect(session(pg, 112)).to_contain_text(TOPIC)
+        expect(session(pg, 110)).to_contain_text(fixture["LONG_TOPIC"])
+        expect(pg.locator("#stamp")).to_contain_text(TOPIC)
+        expect(session(pg, 112)).to_have_class(re.compile(r"\bon\b"))
+        for n, status in ((109, "ng"), (110, "perm")):
+            row = session(pg, n)
+            expect(row.locator(f"i.{status}")).to_have_count(1)
+            expect(chip(pg, n).locator(f"i.{status}")).to_have_count(1)
+            expect(row.locator("time")).to_have_text(chip(pg, n).locator("time").inner_text())
+            colors = """e => ['span', 'time', 'i'].map(s => getComputedStyle(e.querySelector(s)).color)"""
+            assert row.evaluate(colors) == chip(pg, n).evaluate(colors)
+        # グループ内の並びを送信先リストと比較。位置を逆順に与えるので差が出る。
+        expected = [f"term_{n}" for n in range(112, 107, -1)]
+        def orders():
+            return [
+                locator.evaluate_all("(es, keys) => es.map(e => e.dataset.session ?? e.dataset.s).filter(s => keys.includes(s))", expected)
+                for locator in (pg.locator(TREE_SESSION), pg.locator("#cchips .chip"))
+            ]
+        assert orders() == [expected, expected], orders()
+        with pg.expect_response(lambda r: r.url == base + "/history" and r.request.headers.get("x-rmv-order") == "pane"):
+            pg.locator("#porder").click()
+        pg.wait_for_function("document.querySelector('#cchips .chip[data-s=\"term_108\"]')?.nextElementSibling?.dataset.s === 'term_109'")
+        assert orders() == [expected[::-1], expected[::-1]], orders()
+        for width, height in ((1673, 1006), (1280, 600)):
+            pg.set_viewport_size({"width": width, "height": height})
+            expect(pg.locator(f"{TREE_SESSION}:visible")).to_have_count(12)
+            row = session(pg, 110).evaluate("""e => {
+                const r = e.getBoundingClientRect(), t = e.querySelector('time').getBoundingClientRect();
+                const text = [...e.querySelectorAll('*')].find(el => getComputedStyle(el).textOverflow === 'ellipsis');
+                return [r.left, r.right, r.height, t.width, t.right, !!text && text.scrollWidth > text.clientWidth];
+            }""")
+            assert 0 <= row[0] < row[1] <= width and row[2] > 0 and row[3] > 0 and row[4] <= row[1] and row[5], row
+        print("5a-2 例1 12会話・6親と2 worktree、話題・時刻・塗り・状態、並び順、開始と現在の cwd、1280×600", flush=True)
+    def joined(rows):
+        reply = next(e for e in rows if e["session"] == "term_112")
+        reply["codex"] = True
+        rows.append({**reply, "session": "codex-pane-demo", "name": "codex-pane-demo.md",
+                     "titleSid": True, "codexPane": True, "status": "idle", "label": "Demo"})
+    with page(br, base, tree=True, update_rows=joined, destination="codex-pane-demo") as pg:
+        activate_mode(pg, *MODES[0])
+        expect(session(pg, 112)).to_have_count(0)
+        expect(session(pg, "codex-pane-demo")).to_have_class(re.compile(r"\bon\b"))
+        expect(session(pg, "codex-pane-demo")).to_contain_text(TOPIC)
+
+
+def tree_switch(br, base, tmp):
+    with page(br, base, tree=True) as pg:
+        activate_mode(pg, *MODES[0])
+        session(pg, 111).click()
+        first = tree_state(pg)
+        colors = """e => ['span', 'time'].map(s => getComputedStyle(e.querySelector(s)).color)"""
+        assert session(pg, 111).evaluate(colors) == chip(pg, 111).evaluate(colors)
+        assert first["repo"] is None and first["shown"] == first["to"] == first["pin"] == "term_111", first
+        folder(pg, "sample-app").click()
+        expect(pg.locator("#filter")).to_contain_text("sample-app")
+        session(pg, 112).click()
+        session(pg, 102).click()
+        within = tree_state(pg)
+        assert within["repo"] == "sample-app" and within["shown"] == within["to"] == within["pin"] == "term_102", within
+        session(pg, 107).click()
+        away = tree_state(pg)
+        assert away["repo"] == "sample-tools" and away["shown"] == away["to"] == away["pin"] == "term_107", away
+        assert away["pins"]["sample-app"] == "term_102" and away["pins"]["sample-tools"] == "term_107", away
+        expect(pg.locator("#stamp")).to_contain_text("sample-app")
+        session(pg, 101).click()
+        orphan = tree_state(pg)
+        assert orphan["repo"] == "sample-map" and orphan["shown"] == orphan["to"] == orphan["pin"] == "term_101", orphan
+        assert orphan["pins"]["sample-tools"] == "term_107", orphan
+        print("5a-2 例2 絞りなし・親の範囲内・範囲外に切り替え、前の固定を保持", flush=True)
+
+
+def tab_to(pg, target):
+    # macOS WebKit でボタンも含めて移るのは Option + Tab。
+    key = "Alt+Tab" if pg.context.browser.browser_type.name == "webkit" else "Tab"
+    for _ in range(120):
+        if target.evaluate("e => e === document.activeElement"):
+            return
+        pg.keyboard.press(key)
+    expect(target).to_be_focused(timeout=500)
+
+
+def start_once(pg, base, tmp, act, path):
+    expect(pg.locator("#newpop")).to_be_hidden()
+    target = tmp / "new"
+    offset = target.stat().st_size if target.exists() else 0
+    posts = []
+    def watch(r):
+        if r.url == base + "/new" and r.method == "POST":
+            posts.append(r.post_data_json)
+    pg.on("request", watch)
+    before = tree_state(pg)
+    try:
+        with pg.expect_response(base + "/new") as response:
+            act()
+        assert response.value.ok, response.value.text()
+        expect(pg.locator("#newpop")).to_be_hidden()
+        expect(pg.locator("#cmsg")).to_have_text("")
+        assert posts == [{"cwd": path, "near": before["to"]}], posts
+        lines = target.read_bytes()[offset:].decode().splitlines()
+        assert len(lines) == 2 and lines[0].startswith("workspace create --cwd " + path + " ") and lines[1].startswith("agent start "), lines
+        assert tree_state(pg) == before
+    finally:
+        pg.remove_listener("request", watch)
+
+
+def tree_folder_actions(br, base, tmp):
+    first = None
+    def change_history(rows):
+        nonlocal first
+        if first:
+            pg.mouse.click(*first)
+            for row in rows:
+                if row["session"] == "term_110":
+                    row["topic"] = "取り直した表示"
+            first = None
+    with page(br, base, tree=True, update_rows=change_history) as pg:
+        activate_mode(pg, *MODES[0])
+        name = folder(pg, "sample-app")
+        branch = fold(pg, "sample-app")
+        named(branch)
+        name.click()
+        expect(pg.locator("#filter")).to_contain_text("sample-app")
+        assert tree_state(pg)["shown"] == "term_112"
+        session(pg, 111).click()
+        before = tree_state(pg)
+        # 2 秒ごとの取り直しが到着する時に一押しし、新しい履歴が届いてから二押しする。
+        # Locator の再解決で行の差し替えを隠さないよう、同じ座標と DOM ノードを観測する。
+        name.evaluate("e => { window.testFolderButton = e; }")
+        rect = name.bounding_box()
+        x, y = rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2
+        first = (x, y)
+        pg.wait_for_function("all.some(e => e.topic === '取り直した表示')", timeout=3500)
+        assert name.evaluate("e => e === window.testFolderButton")
+        pg.mouse.click(x, y)
+        expect(branch).to_have_attribute("aria-expanded", "false")
+        assert name.bounding_box() == rect
+        expect(session(pg, 111)).to_be_hidden()
+        pg.wait_for_timeout(400)
+        after = tree_state(pg)
+        assert after == before, (before, after)
+        pg.reload()
+        expect(branch).to_have_attribute("aria-expanded", "false")
+        branch.click()
+        expect(branch).to_have_attribute("aria-expanded", "true")
+        plus = folder_box(pg, "sample-app").locator('[data-cwd="/work/sample-app"]')
+        named(plus)
+        name.hover()
+        assert float(plus.evaluate("e => getComputedStyle(e).opacity")) > 0
+        start_once(pg, base, tmp, plus.click, "/work/sample-app")
+        expect(branch).to_have_attribute("aria-expanded", "true")
+    with page(br, base, tree=True) as pg:
+        tab_to(pg, view(pg, "main"))
+        pg.keyboard.press("Enter")
+        name = folder(pg, "sample-app")
+        branch = fold(pg, "sample-app")
+        tab_to(pg, name)
+        expect(folder_box(pg, "sample-app").locator("[data-cwd]")).to_be_attached()
+        pg.keyboard.press("Enter")
+        expect(pg.locator("#filter")).to_contain_text("sample-app")
+        tab_to(pg, branch)
+        pg.keyboard.press("Enter")
+        expect(branch).to_have_attribute("aria-expanded", "false")
+        plus = folder_box(pg, "sample-app").locator('[data-cwd="/work/sample-app"]')
+        tab_to(pg, plus)
+        assert float(plus.evaluate("e => getComputedStyle(e).opacity")) > 0
+        start_once(pg, base, tmp, lambda: pg.keyboard.press("Enter"), "/work/sample-app")
+        expect(branch).to_have_attribute("aria-expanded", "false")
+    with page(br, base, tree=True, height=600) as pg:
+        activate_mode(pg, *MODES[0])
+        order = pg.locator("#porder")
+        tab_to(pg, order)
+        scroll = pg.locator("#plist")
+        top = scroll.evaluate("e => e.scrollTop")
+        assert top > 0
+        pg.keyboard.press("Enter")
+        expect(order).to_have_text("送信先の並びを新しい順に")
+        expect(order).to_be_focused()
+        assert scroll.evaluate("e => e.scrollTop") == top
+    print("5a-2 例3 1回・2回、履歴取り直しで同じ行・焦点、保存、山形、マウスとキーで POST /new 各1件", flush=True)
+
+
+def tree_worktrees(br, base, tmp):
+    with page(br, base, tree=True) as pg:
+        activate_mode(pg, *MODES[0])
+        for parent, child, num in (("sample-app", "app-feature", 102), ("sample-map", "map-feature", 101)):
+            expect(children(pg, parent).locator(f'button[data-r="{child}"]')).to_have_count(1)
+            expect(children(pg, child).locator(f'[data-session="term_{num}"]')).to_have_count(1)
+            assert folder(pg, child).bounding_box()["x"] > folder(pg, parent).bounding_box()["x"]
+        folder(pg, "sample-app").click()
+        expect(pg.locator("#filter")).to_contain_text("sample-app")
+        state = tree_state(pg)
+        assert state["shown"] == "term_112" and state["list"] == [f"term_{n}" for n in (112, 111, 110, 109, 108, 102)], state
+        chip(pg, 108).click()
+        pg.keyboard.press("ArrowDown")
+        expect(pg.locator(ON)).to_have_attribute("data-s", "term_102")
+        pg.keyboard.press("ArrowUp")
+        expect(pg.locator(ON)).to_have_attribute("data-s", "term_108")
+        pg.set_viewport_size({"width": 899, "height": 800})
+        expect(pg.locator(TREE_SESSION)).to_have_count(0)
+        expect(chip(pg, 102)).to_have_count(0)
+        expect(chip(pg, 107)).to_have_count(1)
+        expect(pg.locator("span#filter")).to_have_text("[repo: sample-app]")
+        pg.set_viewport_size({"width": 900, "height": 800})
+        expect(chip(pg, 102)).to_have_count(1)
+        expect(chip(pg, 107)).to_have_count(0)
+        expect(pg.locator("button#filter")).to_contain_text("sample-app")
+        folder(pg, "app-feature").click()
+        expect(pg.locator("#filter")).to_contain_text("app-feature")
+        state = tree_state(pg)
+        assert state["list"] == ["term_102"] and state["shown"] == "term_102", state
+        folder(pg, "sample-map").click()
+        expect(pg.locator("#filter")).to_contain_text("sample-map")
+        pg.wait_for_event("response", predicate=lambda r: r.url == base + "/history", timeout=3500)
+        expect(chip(pg, 101)).to_have_count(1)
+        expect(pg.locator("#filter")).to_contain_text("sample-map")
+    print("5a-2 例4 親・worktree の範囲、親だけの行、送信先リストと ↑↓、幅 899/900 で切り替え", flush=True)
+
+
+def tree_boundaries(br, base, tmp):
+    with page(br, base, tree=True, unseen=True) as pg:
+        activate_mode(pg, *MODES[0])
+        expect(folder(pg, "empty-folder")).to_have_count(0)
+        expect(folder_box(pg, "sample-docs").locator("[data-cwd]")).to_have_count(0)
+        expect(session(pg, 113)).to_have_count(0)
+        view(pg, "history").click()
+        ended = session(pg, 113)
+        expect(ended).to_be_visible()
+        expect(ended).to_have_class(re.compile(r"\bdead\b"))
+        view(pg, "history").click()
+        expect(ended).to_have_count(0)
+        branch = fold(pg, "sample-app")
+        branch.click()
+        expect(branch).to_have_attribute("aria-expanded", "false")
+        row = folder_box(pg, "sample-app")
+        for sel in ("i.dot", "i.ng", "i.perm"):
+            expect(row.locator(f"{sel}:visible").first).to_be_visible()
+        expect(session(pg, 109)).to_be_hidden()
+        expect(session(pg, 110)).to_be_hidden()
+    print("5a-2 例5 空フォルダと開始先不明、履歴の有無、畳んだ時の未読・返事待ち・許可待ち", flush=True)
+
+
+def tree_retained(br, base, tmp):
+    def moved(rows):
+        for row in rows:
+            if row["session"] == "term_107":
+                row.update(repo="current-only", cwd="/work/current-only")
+    with page(br, base, tree=True, update_rows=moved) as pg:
+        activate_mode(pg, *MODES[0])
+        expect(folder(pg, "current-only")).to_have_count(0)
+        pg.set_viewport_size({"width": 899, "height": 800})
+        expect(folder(pg, "current-only")).to_have_count(1)
+        expect(folder(pg, "current-only").locator("i.dot")).to_have_count(0)
+    with page(br, base, tree=True, unseen=True) as pg:
+        activate_mode(pg, *MODES[0])
+        app = folder_box(pg, "sample-app")
+        expect(app.locator("i.dot:visible").first).to_be_visible()
+        folder(pg, "sample-app").click()
+        expect(pg.locator("#filter")).to_contain_text("sample-app")
+        # worktree の未読は別の行に残ってよい。親の行に付く印を検査する。
+        expect(folder(pg, "sample-app").locator("i.dot:visible")).to_have_count(0)
+        pg.locator("#filter").click()
+        expect(pg.locator("#filter")).to_be_hidden()
+        for (name, mode), repo, key in zip(MODES[1:], ("通知を整理", "見出しを点検"), ("bot_worker", "agent_worker")):
+            activate_mode(pg, name, mode)
+            expect(children(pg, repo).locator(f'[data-session="{key}"]')).to_be_visible()
+            fold(pg, repo).click()
+            expect(session(pg, key)).to_be_hidden()
+            fold(pg, repo).click()
+            session(pg, key).click()
+            expect(pg.locator("#reply")).to_contain_text("見本の会話です。")
+            state = tree_state(pg)
+            assert state["to"] == state["pin"] == key, state
+    for width, look, mobile in ((1280, "old", False), (899, "new", False), (390, "new", True), (1006, "new", True)):
+        with page(br, base, tree=True, width=width, look=look, mobile=mobile) as pg:
+            pg.locator("#ptoggle").click()
+            expect(pg.locator(TREE_SESSION)).to_have_count(0)
+            expect(folder(pg, "sample-app")).to_have_count(1)
+            expect(folder(pg, "app-feature")).to_have_count(1)
+            expect(folder(pg, "sample-map")).to_have_count(0)
+    print("5a-2 例6 未読と絞り解除、Bot・Agent、今の見た目・狭い PC・スマホ・Fold", flush=True)
+
+
 def run():
     examples = [header, sidebar, projects, panel, boundary, gallery, conversation_chips, focus_after_send, scope]
     regressions = [topic_fit, expanded_panel, heading_time, chip_return]
+    trees = [tree_content, tree_switch, tree_folder_actions, tree_worktrees, tree_boundaries, tree_retained]
+    cases = [(test, f"例{i}", False) for i, test in enumerate(examples, 1)]
+    cases += [(test, "回帰", False) for test in regressions]
+    cases += [(test, f"5a-2例{i}", True) for i, test in enumerate(trees, 1)]
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
-    assert 0 <= selected <= len(examples)
+    assert 0 <= selected <= len(cases)
+    if selected:
+        cases = [cases[selected - 1]]
     failed = 0
-    with fixture["serve"](sys.argv[1]) as (base, tmp), sync_playwright() as pw:
+    with ExitStack() as stack:
+        servers = {tree: stack.enter_context(fixture["serve"](sys.argv[1], tree=tree)) for tree in {c[2] for c in cases}}
+        pw = stack.enter_context(sync_playwright())
         for name in ("chromium", "webkit"):
             engine = getattr(pw, name)
             if name == "webkit" and not Path(engine.executable_path).is_file() and not os.environ.get("LOOK_FRAME_REQUIRE_WEBKIT"):
@@ -543,10 +890,8 @@ def run():
                 continue
             br = engine.launch()
             try:
-                for i, test in enumerate(examples + regressions, 1):
-                    case = f"例{i}" if i <= len(examples) else "回帰"
-                    if selected and selected != i:
-                        continue
+                for test, case, tree in cases:
+                    base, tmp = servers[tree]
                     try:
                         test(br, base, tmp)
                     except Exception:

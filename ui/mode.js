@@ -86,6 +86,7 @@ const PREFS = {
   chatOpen: { key: "rmx.chat.open", type: "string", def: "1", label: "右パネルを開いておくか (パネル展開トグル。PC だけ)" },
   chatLives: { key: "rmx.chat.lives", type: "string", def: "0", label: "稼働リストの会話の行を開いておくか (PC だけ)" },
   projDead: { key: "rmx.proj.dead", type: "string", def: "hide", label: "終了したものも表示するか (サイドバーの末尾)" },
+  collapsedFolders: { key: "rmx.tree.closed", type: "string", def: "[]", label: "サイドバーで畳んだフォルダ" },
   chipOrder: { key: "rmx.chat.order", type: "string", def: "new", label: "送信先リストの並び (新しい順 / herdr の pane の位置の順。並び順トグル、サイドバーの末尾)" },
   look: { key: "rmx.look", type: "string", def: "old", label: "見た目 (新 / 今。アドレスの末尾の ?look=new / ?look=old)" },
 };

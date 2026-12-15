@@ -1,8 +1,8 @@
 // 実験 A: 固定シェル (index.html) + AI 断片 (state/latest.html, state/history/) を配る最小サーバ。Bun 専用、依存なし。
 // ponytail: 127.0.0.1 固定・認証なし。上限 = 単一ユーザのローカル実験。他の端末からは tailscale serve 等の中継 + RMV_ORIGINS で開く (docs/config.md)。他人に見せる段階で認証を足す。
-import { appendFile, lstat, mkdir, readdir, realpath, rename, stat, truncate, unlink } from "node:fs/promises";
-import { existsSync, realpathSync } from "node:fs";
-import { extname, normalize } from "node:path";
+import { appendFile, lstat, mkdir, open as openFile, readdir, realpath, rename, stat, truncate, unlink } from "node:fs/promises";
+import { constants, existsSync, realpathSync } from "node:fs";
+import { extname, isAbsolute, normalize } from "node:path";
 import { homedir } from "node:os";
 import { CLIP_CLASS, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
 import { squash } from "./screen.ts";
@@ -59,6 +59,56 @@ const paneOfSession = (s: string): string | null => {
   const m = /^[^_]+(?:_[^_]+)*__(w[\da-z]+)-(p[\da-z]+)$/i.exec(s) ?? /^(?:codex|agent)-pane-(w[\da-z]+)-(p[\da-z]+)-term_[\da-z]+$/i.exec(s);
   return m ? `${m[1]}:${m[2]}` : null;
 };
+// ファイルの置き場は cwd の文字を潰しているので、先頭の記録から読む。
+const START_CWD_HEAD = 128 * 1024;
+const START_CWD_RETRY = 30_000;
+const startCwds = new Map<string, { value: Promise<string | undefined>; retryAt: number }>();
+async function readStartCwd(path: string): Promise<string | undefined> {
+  const file = await openFile(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW).catch(() => null);
+  if (!file) return;
+  try {
+    const info = await file.stat();
+    if (!info.isFile()) return;
+    const buf = Buffer.alloc(Math.min(START_CWD_HEAD, info.size));
+    const { bytesRead } = await file.read(buf);
+    const lines = buf.toString("utf8", 0, bytesRead).split("\n");
+    if (bytesRead < info.size) lines.pop(); // 頭だけ読んだ時、最後は途中で切れていることがある
+    for (const line of lines) {
+      let record;
+      try { record = JSON.parse(line); } catch { continue; }
+      if (typeof record?.cwd === "string" && isAbsolute(record.cwd)) return record.cwd;
+    }
+  } catch { /* 読めなければ既存の cwd と repo を使う。 */ }
+  finally { await file.close().catch(() => {}); }
+}
+async function startTranscriptPaths(sids: ReadonlySet<string>) {
+  const paths = new Map<string, string>();
+  try {
+    for await (const path of new Bun.Glob("*/*.jsonl").scan({ cwd: PROJECTS })) {
+      const sid = path.slice(path.lastIndexOf("/") + 1, -6);
+      if (sids.has(sid) && !paths.has(sid)) paths.set(sid, `${PROJECTS}/${path}`);
+      if (paths.size === sids.size) break;
+    }
+  } catch { /* transcript の置き場が無ければ 0 件。 */ }
+  return paths;
+}
+function rememberStartCwds(sids: (string | null | undefined)[]) {
+  const now = Date.now();
+  const needed = new Set(sids.filter((sid): sid is string => !!sid && /^[\w-]+$/.test(sid) && (startCwds.get(sid)?.retryAt ?? 0) <= now));
+  if (!needed.size) return;
+  // 一覧ごとに初めて見る会話をまとめて探し、次の取得では結果を使う。
+  const paths = startTranscriptPaths(needed);
+  for (const sid of needed) {
+    const value = paths.then((found) => {
+      const path = found.get(sid);
+      return path ? readStartCwd(path) : undefined;
+    });
+    const entry = { value, retryAt: Infinity };
+    startCwds.set(sid, entry);
+    // 返事待ちの記録が先に出ることがあるので、読めなかった会話だけ後で確かめる。
+    void value.then((cwd) => { if (!cwd) entry.retryAt = Date.now() + START_CWD_RETRY; });
+  }
+}
 async function history(repo: string | null, withNotices: boolean, byPane = false): Promise<Response> {
   // 並び順トグルを入れた端末の要求 (byPane) だけ herdr の位置を読み、live の行に pos を付ける。要求ごとの引数で持つ (共有の値に置くと、印の無い要求の行にも付く)
   const pos = byPane ? herdrPos() : null;
@@ -79,7 +129,14 @@ async function history(repo: string | null, withNotices: boolean, byPane = false
   const replies = items.map(({ root, sub, botChat, botId, ...e }) => ({ ...e, ...state.get(e.name), agent: sub ? { type: sub, id: e.session } : e.agent, asking: (e.name.startsWith("asking-") || curSid.get(e.session) === replySid.get(e.session) ? asking.get(e.session) : null) ?? null })); // 次のセッションの依頼は前のセッションの返事に付けない
   // can・peer・delivery は全部の行にここで付ける (作る所を足しても漏れない)。値は行の印で選んだ相手の部品 (parts.ts) が決める。印 (gen) は落とす
   const withPeer = (row: Row) => { const { gen, ...e } = row; return { ...e, ...peerOfRow(row).can(e) }; };
-  const out = [...replies, ...more].map(withPeer);
+  const startSids = replies.map((e) => e.codex || e.agy || e.gen ? null : e.sid ?? (e.name.startsWith("asking-") ? askSid.get(e.session) : null));
+  rememberStartCwds(startSids);
+  const withStart = await Promise.all(replies.map(async (e, i) => {
+    const sid = startSids[i];
+    const startCwd = sid ? await startCwds.get(sid)?.value : undefined;
+    return startCwd ? { ...e, startCwd } : e;
+  }));
+  const out = [...withStart, ...more].map(withPeer);
   if (pos) { const at = await pos; for (const e of out as (typeof out[number] & { pos?: number })[]) { const p = e.live ? paneOfSession(e.session ?? "") : null; if (p && at.has(p)) e.pos = at.get(p); } }
   const want = repo?.toLowerCase();
   return Response.json(want ? out.filter((e) => e.repo.toLowerCase() === want) : out, { headers: { "cache-control": "no-store", "x-rmv-live": live } });

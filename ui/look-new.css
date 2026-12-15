@@ -81,7 +81,9 @@ html[data-look="new"] {
   --ic-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 /* 大きさは見本と同じ 14px (作業中・静かの輪も)。PC の上の余白は、行の字の 1 行目の真ん中に合わせる (今の 10px と同じ中心)。スマホは mobile.css が margin: 0 で縦の真ん中に置くので触らない */
+html.wide[data-look="new"] #plist i.perm,
 html[data-look="new"] #cchips .chip > i.perm,
+html.wide[data-look="new"] #plist i:is(.wait, .ng),
 html[data-look="new"] #cchips .chip > i.wait,
 html[data-look="new"] #cchips .chip > i.ng,
 html[data-look="new"] #cchips .chip > i.bg,
@@ -106,6 +108,7 @@ html[data-look="new"]:not(.mob) #tstat .trow.perm > i { margin-top: 3px; } /* �
 html[data-look="new"] #tstat .trow { overflow-x: clip; overflow-y: visible; min-width: 0; }
 html[data-look="new"]:not(.mob) #tstat .lives { box-sizing: content-box; padding-block: 1px; margin-block: -1px; }
 html[data-look="new"]:not(.mob) #tstat .lmore { box-shadow: 0 -1px 0 var(--bg); } /* 送った時、上に貼り付いた『畳む』の行の上 1px (箱の余白) に下の行がのぞかないよう地の色でふさぐ */
+html.wide[data-look="new"] #plist i:is(.perm, .wait, .ng)::before,
 html[data-look="new"] #cchips .chip > i.perm::before,
 html[data-look="new"] #cchips .chip > i.wait::before,
 html[data-look="new"] #cchips .chip > i.ng::before,
@@ -119,8 +122,10 @@ html[data-look="new"] #tstat .trow > i.bg::before,
 html[data-look="new"] #tstat .trow > i.hold::before,
 html[data-look="new"] #tstat .trow > i.ok::before { content: ""; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
 /* 許可待ち = 赤い時計 / 入力待ち・返事が要る = 黄の丸に点 / 裏で待ち・作業待ち = 青の丸に点 / 閉じてよい = 緑の丸にチェック。地は透明、許可待ちと黄の光の輪は base.css のまま */
+html.wide[data-look="new"] #plist i.perm,
 html[data-look="new"] #cchips .chip > i.perm,
 html[data-look="new"] #tstat .trow > i.perm { --m: var(--ic-clock); color: var(--st-perm); background: none; }
+html.wide[data-look="new"] #plist i:is(.wait, .ng),
 html[data-look="new"] #cchips .chip > i.wait,
 html[data-look="new"] #cchips .chip > i.ng,
 html[data-look="new"] #tstat .trow > i.wait,
@@ -535,3 +540,45 @@ html.wide[data-look="new"] #cform { order: 3; flex: none; }
 html.wide[data-look="new"] #sug,
 html.wide[data-look="new"] #cimgs,
 html.wide[data-look="new"] #cmsg { order: 2; flex: none; }
+
+/* サイドバー。山形と＋の幅を確保し、長い名前・話題だけを省略する。 */
+html.wide[data-look="new"] .tree-children { padding-left: 16px; }
+html.wide[data-look="new"] .tree-folder,
+html.wide[data-look="new"] .tree-session {
+  display: flex; align-items: center; border-radius: var(--radius-row); min-height: 30px;
+}
+html.wide[data-look="new"] .tree-folder button,
+html.wide[data-look="new"] .tree-session {
+  border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer;
+  padding: 0; height: 30px; margin: 0;
+}
+html.wide[data-look="new"] .tree-folder .prow {
+  display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; padding-right: 6px;
+}
+html.wide[data-look="new"] .tree-folder .prow.on { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+html.wide[data-look="new"] .tree-folder b,
+html.wide[data-look="new"] .tree-session span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+html.wide[data-look="new"] .tree-folder [data-fold] { width: 22px; color: var(--muted); }
+html.wide[data-look="new"] .tree-folder [data-fold]::before {
+  display: block; content: ""; width: 16px; height: 16px; margin: auto; background: currentColor;
+  -webkit-mask: var(--ic-chevron) center / contain no-repeat; mask: var(--ic-chevron) center / contain no-repeat;
+}
+html.wide[data-look="new"] .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
+html.wide[data-look="new"] .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
+html.wide[data-look="new"] .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
+html.wide[data-look="new"] .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
+html.wide[data-look="new"] .tree-session > i { margin-left: -20px; }
+html.wide[data-look="new"] .tree-folder:hover,
+html.wide[data-look="new"] .tree-session:hover { background: var(--surface-raised); }
+html.wide[data-look="new"] .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
+html.wide[data-look="new"] .tree-session.dead { opacity: .55; }
+html.wide[data-look="new"] .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+html.wide[data-look="new"] .tree-session time:is(.busy, .perm) { color: var(--fg); }
+html.wide[data-look="new"] .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
+html.wide[data-look="new"] .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
+html.wide[data-look="new"] .tree-session time.ok { color: var(--st-ok); }
+html.wide[data-look="new"] .tree-session.on time { color: inherit; }
+html.wide[data-look="new"] #plist i:is(.ng, .wait, .perm) {
+  position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 3px var(--st-wait-glow);
+}
+html.wide[data-look="new"] #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
