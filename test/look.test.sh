@@ -691,7 +691,7 @@ with sync_playwright() as p:
                   all(a["x"] + a["width"] <= z["x"] + .5 and abs(a["y"]+a["height"]/2-z["y"]-z["height"]/2) <= 1 for a,z in zip(actions, actions[1:])), True)
             check(f"ステップ 4 例 2・3 {tag} {width}: マークと名前", pg.locator("#fattach, #copy, #send").evaluate_all("""els => els.map(e => {
               const i = getComputedStyle(e,'::before');
-              return !!e.title && !!e.ariaLabel && (i.maskImage || i.webkitMaskImage).includes('data:image/svg+xml');
+              return i.height === '18px' && !!e.title && !!e.ariaLabel && (i.maskImage || i.webkitMaskImage).includes('data:image/svg+xml');
             })"""), [True]*3)
             if width != 1700:
                 check(f"ステップ 4 例 3 {tag} {width}: 写しと赤メモを 1 行に収める", pg.locator("#pins .pin").first.evaluate("""n => {
