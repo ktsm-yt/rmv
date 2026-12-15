@@ -137,9 +137,15 @@ with sync_playwright() as p:
     for f in files:
         pg.goto(Path(f).as_uri())
         # 固めた HTML で未読、空の画像ギャラリー、左に開いたサイドバー、畳んだ右パネルのセレクタも調べる。
-        for variant in range(2 if f.endswith(("/pc/B.html", "/etc/C.html")) else 1):
+        for variant in range(2 if f.endswith(("/pc/B.html", "/etc/C.html", "/etc/F.html")) else 1):
             if variant:
-                if f.endswith("/etc/C.html"):
+                if f.endswith("/etc/F.html"):
+                    # 画像を付けて稼働リストを開いた時。実際の操作は look-frame で検査する。
+                    pg.evaluate("""() => {
+                      document.querySelector('#cimgs').hidden = false;
+                      document.querySelector('#tstat .lives').classList.remove('fold');
+                    }""")
+                elif f.endswith("/etc/C.html"):
                     pg.evaluate("""() => {
                       document.documentElement.classList.add('proj-left');
                       document.body.classList.remove('proj-closed');

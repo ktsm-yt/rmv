@@ -635,6 +635,10 @@ html.xs[data-look="new"]:not(.mob) #chat { padding-inline: 10px; gap: 6px; }
 html.xs[data-look="new"]:not(.mob) #cchips { flex: 0 0 76px; }
 /* 高さ 600px でも添付と長い依頼の下に送信ボタンを残す。 */
 html.xs[data-look="new"]:not(.mob) #tstat .lives { max-height: clamp(54px, 100dvh / var(--z, 1) - 546px, 112px); }
+/* 画像と稼働リストが両方出た時は、折り返しが増えても入力欄の中で送る。 */
+html.xs[data-look="new"]:not(.mob) #chat:has(.lives:not(.fold)) #cimgs:not([hidden]) ~ #cform #ctext {
+  max-height: clamp(60px, 100dvh / var(--z, 1) - 520px, 40vh);
+}
 html.xs[data-look="new"]:not(.mob) #bar #filter { flex: 0 1 auto; min-width: 28px; }
 html.xs[data-look="new"]:not(.mob) #bar { gap: 2px; padding-inline: 6px; }
 html.xs[data-look="new"]:not(.mob) #bar::before { margin-right: 2px; padding-right: 5px; }

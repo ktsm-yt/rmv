@@ -1193,6 +1193,11 @@ def stack_sizes(br, base, *, widths, narrow):
                     imgs, text = box(pg, "#cimgs"), box(pg, "#ctext")
                     assert imgs[3] <= text[1] + 1 and abs(imgs[0] - text[0]) <= 1, (imgs, text)
                 print(f"5b 入る事 {w}×{h} {state}", flush=True)
+        if narrow:
+            # 文字幅によって折り返しが増えても、送信ボタンを窓内に残す。
+            pg.locator("#ctext").press_sequentially("More text for wrapping. " * 8)
+            in_window(pg, controls, w, h)
+            assert pg.locator("body").evaluate("e => e.scrollHeight <= e.clientHeight + 1")
         pg.locator("#cchips").hover()
         pg.mouse.wheel(0, 200)
         pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")
