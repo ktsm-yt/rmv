@@ -200,7 +200,8 @@ html[data-look="new"]:not(.mob) #cact .q:is(:hover, :focus-visible)::after {
 }
 
 html[data-look="new"]:not(.mob) #ctext {
-  order: 1; flex: 1 1 100%; min-height: 6em; max-height: 40vh; padding: 10px 12px 4px;
+  order: 1; flex: 1 1 100%; min-height: 0; max-height: 40vh;
+  line-height: 20px; padding: 10px 12px 4px;
   border: 1px solid var(--line-raised); border-bottom: 0;
   border-radius: var(--radius-input) var(--radius-input) 0 0; background: var(--surface-raised); outline: none;
 }
@@ -237,7 +238,7 @@ html[data-look="new"]:not(.mob) #csend::before {
   mask: var(--mark) center / contain no-repeat;
 }
 html[data-look="new"]:not(.mob):not(.wide) #ctext {
-  min-height: 60px; padding: 2px 10px 1px;
+  padding: 10px; /* 狭い時は下の行の余白が 6px 少ない分をここに取る */
 }
 html[data-look="new"]:not(.mob):not(.wide) #cbar { padding-bottom: 4px; }
 
