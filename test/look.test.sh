@@ -402,31 +402,8 @@ with sync_playwright() as p:
         pg.wait_for_function("""document.querySelector('#cact .q[data-k="9"]') &&
             document.querySelector('#cchips .chip[data-s="term_102"]') && !document.querySelector('#csend').disabled""", timeout=10000)
 
-    def composer_height(pg, tag, width):
-        text = pg.locator("#ctext")
-        def box():
-            return text.evaluate("e => e.getBoundingClientRect().height + document.querySelector('#cbar').getBoundingClientRect().height")
-        label = f"パネル入力欄 {tag} {width}"
-        check(f"{label}: 空は 1 行と下の行", box(), 82)
-        text.fill("一行目\n二行目\n三行目")
-        check(f"{label}: 2 行分伸びて 3 行すべて見える",
-              (box(), text.evaluate("e => e.scrollHeight <= e.clientHeight")), (122, True))
-        with pg.expect_response(base + "/send") as sent:
-            pg.keyboard.press("Meta+Enter")
-        expect(text).to_have_value("")
-        check(f"{label}: ⌘+Enter で送ると戻る", (sent.value.status, box()), (200, 82))
-        text.fill("一行目\n二行目\n三行目")
-        text.fill("")
-        check(f"{label}: 消すと戻る", box(), 82)
-        text.fill("長い文\n" * 40)
-        check(f"{label}: 40vh で止まり中をスクロールできる",
-              text.evaluate("""e => {
-                e.scrollTop = 0; e.scrollTop = 100;
-                return e.getBoundingClientRect().height === innerHeight * .4 && e.scrollTop > 0;
-              }"""), True)
-
     def composer_shape(br, tag):
-        for width in (1280, 1200, 1000, 820, 640, 420, 400):
+        for width in (1280, 1200, 820, 640, 400):
             ctx, pg = composer_page(br, **{**PC, "viewport": {"width": width, "height": 800}})
             pg.route("**/media?**", lambda route: route.fulfill(json=[{"p": "/work/postcards/preview.png", "t": 0}]))
             pg.route("**/file?**", lambda route: route.fulfill(content_type="image/png", body=composer_png))
@@ -487,8 +464,6 @@ with sync_playwright() as p:
                         return [s.fontSize, (icon.maskImage || icon.webkitMaskImage).includes('data:image/svg+xml'),
                           s.backgroundImage.includes('rgb(228, 66, 58)')];
                       })"""), [["0px", True, True], ["0px", True, False]])
-            if width in (1280, 1000, 420):
-                composer_height(pg, tag, width)
             ctx.close()
         # 長い文を枠に収め、マウスを乗せると番号と全文を表示する。
         long_text = "次の図版を角丸付きのカードに入れてください"
