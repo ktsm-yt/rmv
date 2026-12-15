@@ -416,7 +416,7 @@ with sync_playwright() as p:
               const bar = document.querySelector('#cbar');
               return {q: [...document.querySelectorAll('#cact .q')].map(rect),
                 c: ['ctext','cbar','cchips','cform','tstat','cmedia'].map(id => rect(document.getElementById(id))),
-                actions: ['#cattach','[data-cmd=model]','[data-cmd=effort]','#csend'].map(sel => rect(bar.querySelector(sel))),
+                actions: ['#cattach','[data-cmd=model]','[data-cmd=effort]','#key-open','#csend'].map(sel => rect(bar.querySelector(sel))),
                 frame: ['#ctext','#cbar'].map(sel => { const s = getComputedStyle(document.querySelector(sel));
                   return [s.backgroundColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth]; })
               }
@@ -424,6 +424,7 @@ with sync_playwright() as p:
             t, rail, chips, form, stats, media = bounds["c"]
             q = bounds["q"]
             a = bounds["actions"]
+            clip, model, effort, gear, send = a
             check(f"ステップ 3 例 1 {tag} {width}: クイックボタンがパネル入力欄のすぐ上に 1 列",
                   len(q) == 8 and all(28 <= r["width"] <= 48 and r["top"] == q[0]["top"] and 0 < t["top"]-r["bottom"] <= 12 for r in q)
                   and all(x["right"] <= y["left"] for x, y in zip(q, q[1:])), True)
@@ -432,13 +433,19 @@ with sync_playwright() as p:
                   and bounds["frame"][0] == [bounds["frame"][1][0], "1px", "0px", "1px", "1px"]
                   and bounds["frame"][1][1:] == ["0px", "1px", "1px", "1px"]
                   and all(r["width"] > 0 and r["height"] > 0 and rail["top"] <= r["top"] < r["bottom"] <= rail["bottom"] for r in a)
-                  and all(x["right"] <= y["left"] for x, y in zip(a, a[1:])) and 0 < rail["right"]-a[3]["right"] < 13
-                  and (a[3]["width"], a[3]["height"]) == (40, 36), True)
-            check(f"{tag} {width}: 紙飛行機のボタンから枠の下端まで", rail["bottom"] - a[3]["bottom"], 11)
+                  and all(x["right"] <= y["left"] for x, y in zip(a, a[1:])), True)
+            check(f"{tag} {width}: パネル入力欄の下の行と左・下・右の余白",
+                  (rail["height"], clip["left"]-rail["left"], rail["bottom"]-send["bottom"], rail["right"]-send["right"]),
+                  (27, 3, 3, 3))
+            if width in (1280, 420):
+                check(f"{tag} {width}: 字を打つ所と下の行の合計", t["height"] + rail["height"], 105 if width == 1280 else 87)
+            centers = [(r["top"] + r["bottom"]) / 2 for r in a]
+            check(f"{tag} {width}: クリップ・model・effort・設定の歯車・送信ボタンの寸法と上下の中心",
+                  ([r["height"] for r in a], clip["width"], gear["width"], send["width"], max(centers)-min(centers) <= 1),
+                  ([24] * 5, 26, 30, 28, True))
             if scale == 4:
                 # 擬似要素は矩形を直接読めないので、赤い地の上の白い画素の外接矩形を測る。
                 shot = Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
-                send = a[3]
                 left, top, right, bottom = (round(send[k] * scale) for k in ("left", "top", "right", "bottom"))
                 white = shot.crop((left, top, right, bottom)).getchannel("G").point(lambda g: 255 if g >= 180 else 0)
                 box = white.getbbox()
@@ -474,9 +481,9 @@ with sync_playwright() as p:
                 check(f"ステップ 3 例 1 {tag}: 紙飛行機、赤い地、📎 の形",
                       pg.evaluate("""['#csend','#cattach'].map(sel => {
                         const e = document.querySelector(sel), s = getComputedStyle(e), icon = getComputedStyle(e, '::before');
-                        return [s.fontSize, (icon.maskImage || icon.webkitMaskImage).includes('data:image/svg+xml'),
+                        return [s.fontSize, icon.width, icon.height, (icon.maskImage || icon.webkitMaskImage).includes('data:image/svg+xml'),
                           s.backgroundImage.includes('rgb(228, 66, 58)')];
-                      })"""), [["0px", True, True], ["0px", True, False]])
+                      })"""), [["0px", "15px", "15px", True, True], ["0px", "19px", "19px", True, False]])
             ctx.close()
         # 長い文を枠に収め、マウスを乗せると番号と全文を表示する。
         long_text = "次の図版を角丸付きのカードに入れてください"
