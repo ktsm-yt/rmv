@@ -108,6 +108,16 @@ def until(pg, js, arg=None, t=5000):  # js が真になるまで。ならなけ�
     try: pg.wait_for_function(js, arg=arg, timeout=t)
     except Exception: pass
 FOCUSED = f"!!{FIELD} && document.activeElement === {FIELD}"  # 赤メモが開いて焦点が入った
+def focus_on_tap(pg, selector):  # click の処理が終わった時点で、次の描画を待たずに調べる
+    pg.locator(selector).evaluate("""(target) => {
+      const key = target.closest('[data-pin]').dataset.pin;
+      document.getElementById('reply').addEventListener('click', () => {
+        const field = document.activeElement;
+        window.noteFocusedOnTap = field.matches('textarea') && field.closest('#reply .pin')?.dataset.k === key;
+      }, { once: true });
+    }""")
+    pg.locator(selector).tap()
+    return pg.evaluate("window.noteFocusedOnTap")
 SENT = "!drafts.has(curName()) && !sendingNotes.has(curName())"  # 送り終えて下書きが消えた
 COPIED = "document.getElementById('akmsg').textContent === 'コピーしました'"
 picked = lambda t, row=ROW: f"document.querySelector('{row} .choice.on')?.dataset.c === '{t}'"  # 選択肢ボタンに選んだ印が付いた
@@ -295,13 +305,15 @@ with sync_playwright() as p:
     pg, sends, close = ctx(b, "mobile-gap", **MOB)
     pg.evaluate(f"document.querySelector('{ROW} .choices').dispatchEvent(new MouseEvent('click', {{ bubbles: true }}))"); pg.wait_for_timeout(300)
     check("スマホ: 札の並び (札でない所) を押しても、ピンにならず欄も開かない", pg.locator(f"{ROW}.pinned").count() == 0 and not pg.evaluate(OPEN) and not pg.evaluate(TYPING), [pg.locator(f"{ROW}.pinned").count(), pg.evaluate("document.activeElement?.tagName")])
+    check("スマホ: 行を押した click の中で段の下の赤メモに焦点", focus_on_tap(pg, '#reply [data-anchor="1-ⅰ"]'))
     close()
     pg, sends, close = ctx(b, "mobile-note-send", **MOB)
     pg.evaluate(f"document.querySelector('{ROW}').scrollIntoView({{ block: 'center' }})"); pg.wait_for_timeout(200)
     cap(pg, "スマホ: 札を押してから『＋ ひとこと』を押した時だけ、欄が開く。", 2600)
     chip(pg, C).tap(); pg.wait_for_timeout(400)
     check("スマホ: 入口を押す前は欄が無い", not pg.evaluate(OPEN))
-    pg.locator(ADD).tap(); until(pg, FOCUSED)
+    check("スマホ: 『＋ ひとこと』を押した click の中で段の下の赤メモに焦点", focus_on_tap(pg, ADD))
+    until(pg, FOCUSED)
     check("スマホ: 入口を押す → 段の下に欄が出て、そこに焦点", pg.evaluate(OPEN) and pg.evaluate(f"document.activeElement === {FIELD}"), [pg.evaluate(OPEN), pg.evaluate("document.activeElement?.tagName")])
     cap(pg, "文字を足して、送信を押す。")
     pg.keyboard.type(" 足した字", delay=60 if shots else 0); pg.wait_for_timeout(200)

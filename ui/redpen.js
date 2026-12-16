@@ -928,6 +928,16 @@ function pickChoice(btn) {
 // そのまま focus すると、ブラウザがヘッダーエリアの高さ (scroll-padding-top) を避けて赤メモを画面の中ほどまで寄せ、本文が最大 365px 飛んでいた (2026-12-01 item 211 の確認で実測)。
 // 余白の行メモだけ、動かさずに焦点を置き、ヘッダーエリアの下に出るぶんだけ寄せる。下のまとめ送信枠 (#tray)・段の下の行メモ (スマホ) は今のまま
 const focusNote = (f) => { if (!f.closest("#margin")) return f.focus(); f.focus({ preventScroll: true }); f.scrollIntoView({ block: "nearest" }); };
+// iPad でキーボードを出せるよう、赤メモの配置と focus を click の中で済ませる。
+function focusPinNote(p, k, atEnd = false) {
+  cancelAnimationFrame(marginFrame);
+  marginFrame = 0;
+  layoutMargin();
+  const f = pinNode(p, k).querySelector("textarea");
+  if (!f.isConnected) return;
+  focusNote(f);
+  if (atEnd) f.setSelectionRange(f.value.length, f.value.length);
+}
 // 『＋ ひとこと』(選択肢ボタンの行・スマホの案のカード): 赤メモを開いて書ける所に焦点を置く。開いている時にもう一度押すと、字も写真も無ければ赤メモだけ畳む (選んだ選択肢ボタン・カードは残す)。
 // 足した字か写真がある時は畳まず赤メモへ焦点を戻す (見えない字を送らない)
 function toggleNote(btn) {
@@ -935,7 +945,7 @@ function toggleNote(btn) {
   if (!p) return;
   if (p.open && !p.comment.trim() && !d.imgs.some((i) => i.pin === k)) { p.open = false; return refresh(); }
   p.open = true; refresh();
-  requestAnimationFrame(() => { const f = pinNode(p, k).querySelector("textarea"); if (!f.isConnected) return; focusNote(f); f.setSelectionRange(f.value.length, f.value.length); });
+  focusPinNote(p, k, true);
 }
 document.getElementById("reply").addEventListener("click", (ev) => {
   const im = ev.target.closest(".media img");
@@ -960,7 +970,7 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   else openPin(d, k, t, !t.matches("table.cards tr")); // スマホの案のカード: 選んだ印だけ付け、赤メモを開かず焦点も移さない (選択肢ボタンと同じ。赤メモは『＋ ひとこと』)
   refresh();
   const p = d.pins.get(k);
-  if (p?.open) requestAnimationFrame(() => { const f = drafts.get(curName())?.pins.get(k) === p && pinNode(p, k).querySelector("textarea"); if (f) focusNote(f); });
+  if (p?.open) focusPinNote(p, k);
 });
 const pinInput = (ev) => {
   const k = ev.target.closest("[data-k]")?.dataset.k;
