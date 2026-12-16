@@ -181,7 +181,8 @@ const pinNode = (p, k) => {
   x.dataset.x = k; x.title = "外す"; x.textContent = "×";
   a.className = "pa"; a.dataset.pa = k; a.title = "写真・動画・PDF を添付 (欄に貼り付け・ドロップでも)"; a.textContent = "📎";
   // サイドボタン = この行についてサイドチャットで聞く (ひとこと・選んだ答え・写真があればすぐ送る、何も無ければサイド入力欄の上に引用行を出す)。出すかは renderSide (askable) が決める。狭い幅・スマホは字を隠して 💬 だけ (CSS)
-  ps.className = "ps"; ps.dataset.ps = k; ps.title = "この行についてサイドで聞く (本筋には送らない。送れたらカードは消える)"; ps.innerHTML = '💬<span class="lbl">サイド</span>'; ps.hidden = true;
+  ps.className = "ps"; ps.dataset.ps = k; ps.title = "この行についてサイドで聞く (本筋には送らない。送れたらカードは消える)"; ps.innerHTML = '💬<span class="lbl">サイド</span>'; ps.hidden = !mobileNewLook();
+  ps.disabled = !askable();
   if (document.documentElement.dataset.look === "new") {
     ps.setAttribute("aria-label", "サイドチャットで聞く");
     x.setAttribute("aria-label", x.title);
@@ -316,7 +317,12 @@ function drawSide() {
   sideOnNow = on;
   sideEl.classList.toggle("on", on);
   const ask = askable();
-  document.querySelectorAll(".pin .ps").forEach((b) => { b.hidden = !ask; b.disabled = askingPins.has(curName() + "\0" + b.dataset.ps); });
+  const showUnavailable = mobileNewLook();
+  document.querySelectorAll(".pin .ps").forEach((button) => {
+    button.hidden = !ask && !showUnavailable;
+    if (showUnavailable) button.ariaLabel = ask ? "サイドチャットで聞く" : "この会話ではサイドチャットを利用できません";
+    button.disabled = !ask || askingPins.has(curName() + "\0" + button.dataset.ps);
+  });
   const tab = on ? sideTab : 0;
   if (!on) return;
   const pins = drafts.get(curName())?.pins.size, bs = (sideData?.branches ?? []).slice().sort((a, b) => Date.parse(sideTs(a)) - Date.parse(sideTs(b)) || a.nth - b.nth || Date.parse(a.made) - Date.parse(b.made)); // 聞いている返事の時刻 → 同じ返事の何本目か → 開いた順
@@ -757,13 +763,41 @@ function layoutMargin() {
 let penFold = false; // スマホ: まとめ送信枠を畳んでいる
 // 外れた行メモの写真も外す (その場で詰める: 積んでいる途中の addImages が同じ配列を持っている)
 const trimImgs = (d) => { for (let i = d.imgs.length - 1; i >= 0; i--) if (d.imgs[i].pin != null && !d.pins.has(d.imgs[i].pin)) { URL.revokeObjectURL(d.imgs[i].url); d.imgs.splice(i, 1); } };
+function renderDockDestination() {
+  const label = document.getElementById("cto");
+  const noteTarget = mobileNewLook() &&
+    document.body.matches(".pen, .dsend.chat-closed") ? document.getElementById("note-destination") : null;
+  label.textContent = noteTarget?.title || label.dataset.chatName || "";
+  if (mobileNewLook()) label.title = label.textContent;
+}
 function renderTray() {
   const d = drafts.get(curName());
   const tray = document.getElementById("tray");
   tray.hidden = !d || !d.pins.size;
   const newLook = document.documentElement.dataset.look === "new";
-  if (newLook && !tray.hidden) {
-    tray.dataset.count = d.pins.size; // 赤メモを開いていない行も含む
+  if (newLook && (isMobileUA || !tray.hidden)) {
+    if (isMobileUA) {
+      let dest = document.getElementById("note-destination");
+      if (!dest) {
+        dest = Object.assign(document.createElement("span"), { id:"note-destination" });
+        document.getElementById("pfold").after(dest);
+        const fit = () => {
+          if (!dest.clientWidth) return;
+          const letters = Array.from(dest.title);
+          dest.textContent = dest.title;
+          for (let n = letters.length - 1; n > 0 && dest.scrollWidth > dest.clientWidth; n--) {
+            dest.textContent = letters.slice(0, Math.ceil(n/2)).join("") + "…" + letters.slice(letters.length - Math.floor(n/2)).join("");
+          }
+        };
+        new ResizeObserver(fit).observe(dest);
+        dest.fit = fit;
+      }
+      const entry = all.find(e => e.name === curName()) ?? cur;
+      dest.title = entry?.bot ? entry.bot : chipLabels.get(entry?.session) || entry?.repo || entry?.session || "送り先なし";
+      dest.setAttribute("aria-label","送信先 " + dest.title);
+      dest.fit();
+    }
+    tray.dataset.count = d?.pins.size || 0; // 赤メモを開いていない行も含む
     for (const [id, label] of [["copy", "コピー"], ["send", "元の会話へ送信"], ["pfold", "まとめ送信枠を畳む"], ["fattach", "写真・動画・PDF を添付"]]) {
       const button = document.getElementById(id);
       button.setAttribute("aria-label", label);
@@ -774,12 +808,31 @@ function renderTray() {
     if (tray.hidden) penFold = !document.documentElement.classList.contains("split"); // 行メモが無くなったら初めの形に戻す: 1 列は畳んだ形 (段の下に書く)、2 列はまとめ送信枠を開く形
     const s = rmvScreen({ type: "tray", shown: !tray.hidden, penFold });
     const dpen = document.getElementById("dpen"); dpen.hidden = !penFold || tray.hidden; dpen.querySelector("b").textContent = d ? d.pins.size : "";
+    if (newLook && !tray.hidden) {
+      const count = d.pins.size, fold = document.getElementById("pfold");
+      fold.dataset.count = "赤" + count;
+      const one = !document.documentElement.classList.contains("split");
+      fold.ariaLabel = (one ? "赤" + count + "、" : "") + "まとめ送信枠を畳む";
+      dpen.ariaLabel = "赤" + count + "、まとめ送信枠を開く";
+      dpen.title = dpen.ariaLabel;
+    }
+    if(mobileNewLook()){
+      const count=d?.pins.size || 0;
+      if(count || dpen.dataset.session!==curName())dpen.ariaExpanded="false";
+      dpen.dataset.session=curName();
+      dpen.hidden = false;
+      dpen.querySelector("b").textContent=String(count);
+      document.getElementById("pfold").dataset.count=String(count);
+      dpen.ariaLabel = dpen.title = (count ? count + "件、" : "") + (s.pen || dpen.ariaExpanded === "true" ? "まとめ送信枠を畳む" : "まとめ送信枠を開く");
+    }
     document.getElementById("dsend").hidden = !s.dsend; // スマホ下部バーの送信は 1 列の畳んだ間だけ (まとめ送信枠を開くとまとめ送信枠の送信 1 つ、2 列は今までどおり)
     placeNav();
+    renderDockDestination();
     backSync(); // 行メモの数だけ戻るの印を積む
   } // スマホ: 赤ペン中は右パネルをまとめ送信枠に入れ替える (パネル入力欄と 2 段に積まない)
   scheduleMargin();
   const free = document.getElementById("free");
+  if (d && sharedNoteDraftKey()) d.free = ctext.value;
   if (free.value !== (d?.free ?? "")) free.value = d?.free ?? "";
   if (d) {
     trimImgs(d);
@@ -789,6 +842,11 @@ function renderTray() {
       if (newLook) a.setAttribute("aria-label", n ? `添付 ${n} 件` : "写真・動画・PDF を添付");
       a.classList.toggle("on", n > 0);
     });
+  }
+  if (newLook && isMobileUA) {
+    const clip = document.getElementById("fattach"), count = d?.imgs.filter(i => i.pin == null).length || 0;
+    clip.dataset.files = count || "";
+    clip.ariaLabel = count ? "添付 " + count + " 件" : "写真・動画・PDF を添付";
   }
   const fimgs = document.getElementById("fimgs");
   fimgs.hidden = !(d?.imgs.length);
@@ -850,6 +908,8 @@ const openPin = (d, k, t, open = true) => {
   d.pins.set(k, { anchor: t.dataset.anchor, quote: cut(textOf(t), 30), full: textOf(t).replace(/\s+/g, " ").trim(), comment: "", pick: "", open }); // full = 行の全文 (サイドチャットで聞く文の 2 行目)。pick = 選んだ選択肢ボタンの字 (← → で行き来しても選択肢ボタンの印と赤メモの頭を描き直せる)。open = 赤メモを出す
   sideTab = 0; // サイドチャットを見ている間に行メモを付けたら元の会話へ (サイドチャットは残す)
   penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) はまとめ送信枠を開く。スマホ 1 列は段の下に行メモを出し、下は普段のスマホ下部バーのまま
+  if(mobileNewLook() &&
+      (document.getElementById("dpen").ariaExpanded==="true" || document.body.classList.contains("pen"))) penFold=false;
   rmvScreen({ type: "pin-open", penFold }); // 1 列で付けた時、右パネルを開いていたら畳んでスマホ下部バーに戻す
 };
 // 選択肢ボタンを押す: 行メモが無ければ付けて選択肢ボタンを選ぶ。別の選択肢ボタン = 入れ替え、同じ選択肢ボタン = 選択を外す。赤メモの字には触らない (選択肢ボタンの字は送る時に付ける、2026-12-01 user「ここに選択した文字列があるのがうざい」)。
@@ -951,7 +1011,11 @@ document.fonts?.ready.then(scheduleMargin);
 document.fonts?.addEventListener("loadingdone", scheduleMargin);
 document.getElementById("reply").addEventListener("load", scheduleMargin, true);
 document.getElementById("reply").addEventListener("loadedmetadata", scheduleMargin, true);
-document.getElementById("free").addEventListener("input", (ev) => { draftOf(curName()).free = ev.target.value; });
+document.getElementById("free").addEventListener("input", (ev) => {
+  const text = ev.target.value;
+  draftOf(curName()).free = text;
+  if (sharedNoteDraftKey()) ctext.value = text;
+});
 document.getElementById("fimgs").addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-i]");
   if (!b) return;
@@ -977,6 +1041,9 @@ document.getElementById("send").onclick = async () => {
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
   if (!canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
   if (!canOf(cur).images && d.imgs.length) { say.textContent = `${cur.peer ?? "Codex"} には画像を送れません。画像を外してから送ってください`; return; }
+  const sharedKey = sharedNoteDraftKey();
+  if (sharedKey) d.free = ctext.value;
+  const sharedText = d.free;
   const before = noteDraftState(d);
   const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(d), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // 行メモの写真は本文のパスの行で送る
   sendingNotes.add(n);
@@ -994,6 +1061,7 @@ document.getElementById("send").onclick = async () => {
     if (unchanged) {
       d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
       drafts.delete(n);
+      clearSharedNoteDraft(sharedKey, sharedText);
     }
     if (curName() === n) {
       say.textContent = unchanged ? "" : "送信中に編集した下書きを残しました";

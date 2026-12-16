@@ -1,0 +1,284 @@
+/* スマホ一列では、右パネルとまとめ送信枠で操作の位置を揃える。 */
+html.mob:not(.split)[data-look="new"] body #chat > #dock {
+  flex:none; position:sticky; bottom:0; padding-bottom:0;
+  order:5; background:var(--panel); align-items:center;
+}
+html.mob:not(.split)[data-look="new"] body #chat #dock > #ptoggle,
+html.mob:not(.split)[data-look="new"] body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {
+  display:grid; flex:0 0 46px; width:46px; height:46px; margin-left:auto;
+}
+html.mob:not(.split)[data-look="new"] body #chat #dock > #dsend { display:none; }
+html.mob:not(.split)[data-look="new"] body #chat #dock > #dpen { display:flex; }
+html.mob:not(.split)[data-look="new"] body.pen #chat #dock > #dpen {
+  background:#54232a; border-color:#ff7e7b;
+}
+html.mob:not(.split)[data-look="new"] body:is(.pen,.dsend).proj-closed #chat #dock > #chead {
+  height:46px; margin-inline:auto 2px;
+}
+html.mob:not(.split)[data-look="new"] body.pen #chat #dock > #chead > #ctoggle::before { rotate:180deg; }
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row #pfold,
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray #note-destination { display:none; }
+
+/* 行メモと全体メモは元の会話へ送る。入力欄の見た目を通常入力に揃える。 */
+html.mob:not(.split)[data-look="new"] body.pen #chat > #tray { gap:6px; min-height:0; }
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray > #free {
+  box-sizing:border-box; margin:0; height:66px; min-height:66px;
+  padding:10px 12px 4px; border:1px solid var(--line-raised); border-bottom:0;
+  border-radius:var(--radius-input) var(--radius-input) 0 0; outline:0;
+  background:var(--surface-raised);
+}
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray:has(#free:focus) > #free,
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray:has(#free:focus) > .row::before { border-color:var(--focus); }
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row {
+  position:relative; isolation:isolate; flex:none; min-height:44px; padding:0 0 0 8px;
+}
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row::before {
+  content:""; position:absolute; z-index:-1; inset:-6px 0 0;
+  background:var(--surface-raised); border:1px solid var(--line-raised); border-top:0;
+  border-radius:0 0 var(--radius-input) var(--radius-input); pointer-events:none;
+}
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row > #fattach {
+  display:grid; place-items:center; width:44px; height:44px;
+  border:0; background:transparent; color:var(--text-secondary);
+}
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row > #send {
+  margin-left:auto; width:56px; height:44px; border:4px solid transparent; border-radius:14px;
+  background:linear-gradient(var(--send-start),var(--send-end)) padding-box; box-shadow:none;
+}
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray > #fimgs {
+  order:-1;
+}
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray > #pins { order:-2; }
+html.mob:not(.split)[data-look="new"] body.pen #chat #tray > #akmsg {
+  flex:none; order:-1; color:var(--muted); overflow-wrap:anywhere;
+}
+html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat > #dock { padding-bottom:0; }
+html.mob:not(.split)[data-look="new"] body.pen #chat #dock #chead > :is(#cctx,#dwait,#ddot){display:none}
+html.mob:not(.split)[data-look="new"] body.pen #chat #dock #chead > #cto{
+  grid-area:n;justify-self:stretch;min-width:0;margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  font-size:11px;line-height:1.3;text-align:left;padding-left:8px;
+}
+html.mob:not(.split)[data-look="new"] body.pen.proj-closed #chat #dock > #chead:has(#cto){display:grid;grid-template:"t n" 1fr / 44px minmax(0,1fr);align-items:center;gap:0;padding:0 6px 0 0}
+
+/* スマホ一列では会話チップをスマホ下部バーの直上に置く。 */
+html.mob:not(.split)[data-look="new"] #chat > #chips {
+  display:none;
+}
+html.mob:not(.split)[data-look="new"] body.chat-closed.proj-closed:not(.pen)
+  #chat:not(:has(#dpen[aria-expanded="true"])) > #chips:not(:empty) {
+  display:flex; flex:none; order:4; min-width:0; max-width:100%;
+  margin:0; padding:0; overflow-x:auto; overscroll-behavior-x:contain;
+}
+
+/* 一列のスマホでは開閉前後で同じスマホ下部バーを使う。 */
+html.mob:not(.split)[data-look="new"] body:not(.pen,.chat-closed) #chat > #dock,
+html.mob:not(.split)[data-look="new"] body #chat > #dock {
+  display:grid;
+  grid-template-columns:repeat(3, 44px) minmax(0, 1fr) 46px;
+  min-height:46px;
+  gap:var(--g);
+}
+
+html.mob:not(.split)[data-look="new"] body:not(.proj-closed) #chat > #dock {
+  z-index:22;
+  position:relative;
+}
+
+html.mob:not(.split)[data-look="new"] body #chat #dock > :is(#mobile-images, #mobile-history, #dpen, #chead, #ptoggle) {
+  grid-row:1;
+  margin:0;
+}
+
+html.mob:not(.split)[data-look="new"] body #chat #dock > #mobile-images { grid-column:1; }
+html.mob:not(.split)[data-look="new"] body #chat #dock > #mobile-history { grid-column:2; }
+html.mob:not(.split)[data-look="new"] body #chat #dock > #dpen { grid-column:3; }
+html.mob:not(.split)[data-look="new"] body #chat #dock > #ptoggle { grid-column:5; }
+
+html.mob:not(.split)[data-look="new"] body #chat #dock > #chead:has(#cto):has(#ctoggle) {
+  grid-column:4;
+  width:min(calc(100% - 2px), 160px);
+  height:46px;
+  min-width:0;
+  /* 残り幅の中央に送り先を置き、右端に 2px の余白を残す。 */
+  margin:0 2px 0 0;
+  justify-self:center;
+  grid-template:"t n" 1fr / 44px minmax(0, 1fr);
+  padding:0 6px 0 0;
+  gap:0;
+  border:1px solid #3a5271;
+  background:var(--surface-selected);
+}
+
+html.mob:not(.split)[data-look="new"] #chat #dock > #chead > :is(#ddot, #cctx, #dwait) {
+  display:none;
+}
+html.mob:not(.split)[data-look="new"] body #chat #dock > #chead > #cto {
+  margin:0;
+  grid-area:n; justify-self:stretch; min-width:0; line-height:1.3; padding-left:8px;
+  font-size:11px;
+  text-align:left;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  overflow:hidden;
+}
+
+html.mob:not(.split)[data-look="new"] #chat #dock > :is(#mobile-images, #mobile-history) svg {
+  width:20px;
+  height:20px;
+}
+html.mob:not(.split)[data-look="new"] #chat #dock > :is(#mobile-images, #mobile-history).on {
+  background:var(--surface-selected);
+  border-color:#426491;
+  color:#c2daff;
+}
+
+html.mob:not(.split)[data-look="new"] #bar > :is(#prev, #next) {
+  display:grid;
+  place-items:center;
+  flex:0 0 32px;
+  height:32px;
+  padding:0;
+}
+html.mob:not(.split)[data-look="new"] #bar > :is(#prev, #next) .lbl { display:none; }
+
+html.mob:not(.split)[data-look="new"] body:not(.proj-closed) {
+  /* 下部バーと同じ高さを一覧側にも確保する。 */
+  & #proj #plist .ptabs .extras {
+    min-height:46px;
+  }
+  & #proj .ptabs {
+    min-height:101px;
+  }
+  & #proj.show-list #plist .ptabs {
+    grid-template-columns:repeat(3, minmax(0, 1fr)) 46px;
+  }
+  & #chat #dock > #newbtn {
+    position:fixed;
+    inset:auto 8px 58px auto;
+    width:46px;
+    height:44px;
+  }
+}
+
+
+/* サイドボタンと📎の幅を1列にまとめ、赤メモに横幅を渡す。 */
+html.mob:not(.split)[data-look="new"] #reply .pin:has(> .ps:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-rows: minmax(44px, 1fr) 44px;
+  gap: 0 6px;
+}
+
+html.mob:not(.split)[data-look="new"] #reply .pin:has(> .ps:not([hidden])) > textarea {
+  grid-area: 1 / 1 / 3 / 2;
+  align-self: stretch;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+html.mob:not(.split)[data-look="new"] #reply .pin > .ps {
+  grid-area: 1 / 2;
+  align-self: end;
+}
+
+html.mob:not(.split)[data-look="new"] #reply .pin > .pa {
+  grid-area: 2 / 2;
+  align-self: start;
+  width: 44px;
+}
+
+/* 細くするだけで、スクロールできる範囲と操作は維持する。 */
+html.mob[data-look="new"] :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
+  textarea, #chat, #cchips, #cchips .task, #tstat, #tstat .task, #pins, #cmedia,
+  #proj, #plist, .mobile-list, #member-list, #newpop, #spanel .sm, #spanel .sp, #snote .ls) {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  html.mob[data-look="new"] :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
+    textarea, #chat, #cchips, #cchips .task, #tstat, #tstat .task, #pins, #cmedia,
+    #proj, #plist, .mobile-list, #member-list, #newpop, #spanel .sm, #spanel .sp, #snote .ls) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  html.mob[data-look="new"] :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
+    textarea, #chat, #cchips, #cchips .task, #tstat, #tstat .task, #pins, #cmedia,
+    #proj, #plist, .mobile-list, #member-list, #newpop, #spanel .sm, #spanel .sp, #snote .ls)::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+
+  html.mob[data-look="new"] :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
+    textarea, #chat, #cchips, #cchips .task, #tstat, #tstat .task, #pins, #cmedia,
+    #proj, #plist, .mobile-list, #member-list, #newpop, #spanel .sm, #spanel .sp, #snote .ls)::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 40%, transparent);
+    border-radius: 4px;
+  }
+}
+
+/* Fold でもスマホ下部バーと同じ要素を使う。＋の場所は開閉前から空ける。 */
+html.mob.split[data-look="new"] body #chat {
+  padding-bottom:108px;
+}
+html.mob.split[data-look="new"] body #chat > #dock {
+  display:grid; position:fixed; z-index:22; right:8px; bottom:8px;
+  width:calc(clamp(224px,38%,320px) - 16px);
+  height:46px; box-sizing:border-box;
+  grid-template-columns:repeat(3,40px) minmax(0,1fr) 40px;
+  gap:4px; align-items:center;
+}
+html.mob.split[data-look="new"] #chat #dock > #mobile-images {grid-column:1}
+html.mob.split[data-look="new"] #chat #dock > #mobile-history {grid-column:2}
+html.mob.split[data-look="new"] #chat #dock > #dpen {grid-column:3}
+html.mob.split[data-look="new"] #chat #dock > #ptoggle {grid-column:5}
+html.mob.split[data-look="new"] #chat #dock > :is(#mobile-images,#mobile-history,#dpen,#ptoggle) {
+  grid-row:1; width:40px; min-width:0; height:44px; margin:0; justify-content:center;
+}
+html.mob.split[data-look="new"] #chat #dock #dpen {
+  display:flex; gap:3px; font-size:0; padding:0;
+}
+html.mob.split[data-look="new"] #chat #dock #dpen b {font-size:12px}
+html.mob.split[data-look="new"] #chat #dock #dpen::before {
+  content:""; flex:none; width:14px; height:14px;
+  background:currentColor; mask:var(--ic-pencil) center/contain no-repeat;
+}
+html.mob.split[data-look="new"] #chat #dock > #chead {
+  display:grid; grid-area:1 / 4; grid-template:"t n" 1fr / 30px minmax(0,1fr);
+  align-items:center; gap:0; width:100%; height:44px; min-height:0; min-width:0;
+  margin:0; padding:0 4px 0 0; border:1px solid #3a5271; border-radius:10px;
+  background:var(--surface-selected); color:#dcecff;
+}
+html.mob.split[data-look="new"] #chat #dock #ctoggle {
+  display:block; width:30px; min-width:0; height:42px; min-height:0; padding:0; border:0;
+  border-right:1px solid #354d6a; background:transparent; color:#a4c7ff; --size:18px;
+}
+html.mob.split[data-look="new"] #chat #dock #cto {
+  font-size:11px; padding-left:5px;
+}
+html.mob.split[data-look="new"] #chat #dock #newbtn {
+  position:absolute; z-index:24; inset:auto 0 52px auto; width:40px; min-width:0; height:44px;
+}
+html.mob.split[data-look="new"] #chat #dock :is(#dto,#cctx,#dwait,#ddot,#dsend),
+html.mob.split[data-look="new"] #proj #plist .ptabs,
+html.mob.split[data-look="new"] body.chat-closed #chat > #cform,
+html.mob.split[data-look="new"] body.pen #chat #tray :is(#pfold,#note-destination) {display:none}
+
+html.mob[data-look="new"] #dock > :is(#mobile-images,#mobile-history).on {
+  background:var(--surface-selected); border-color:#426491; color:#c2daff;
+}
+html.mob[data-look="new"] body.pen #chat #dock #ctoggle::before {rotate:180deg}
+html.mob[data-look="new"] #chat:has(#dpen[aria-expanded="true"]) #cform {display:none}
+html.mob.split[data-look="new"] body.proj-closed #chat:has(#dpen[aria-expanded="true"]) > #note-help {
+  display:grid; gap:3px; border:1px solid #67333a; border-radius:12px;
+  padding:12px 14px; background:#201519; color:#e0c7cb; font-size:13px;
+}
+html.mob.split[data-look="new"] body.pen #chat > #tray,
+html.mob.split[data-look="new"] body:not(.pen) #chat #cform {flex:none}
+html.mob.split[data-look="new"] body.pen #chat #tray .row #fattach {margin-inline-start:auto}
+
+/* ＋は ☰ から開いた一覧の操作。画像と履歴では出さない。 */
+html.mob[data-look="new"] body:has(#plist:is([data-gallery],[data-phone-history])) #chat #dock > #newbtn {
+  display:none;
+}

@@ -19,7 +19,7 @@ TENAOSHI=<tenaoshi.mjs のパス> tools/screens/open.sh [sp,pc,etc,full]
 
 要る物: bun・uv (playwright は `uv run --with playwright` で入る)・node。
 明るい背景で書き出すなら `SCREENS_LIGHT=1`。
-画面ごとに全要素の矩形と角丸と『送信先リスト・稼働リストの行の中か』『稼働リストの会話の行の箱 (#tstat .lives) か』『パネル入力欄の子孫か』『行メモ・余白・まとめ送信枠・畳んだ時に入れ替わる部品か』『サイドバーの子孫か』を `<記録>/<key>-rects.json` に書く (今と新の並びの比べは test/look-screens.test.sh)。
+画面ごとに全要素の矩形と角丸と『送信先リスト・稼働リストの行の中か』『稼働リストの会話の行の箱 (#tstat .lives) か』『パネル入力欄の子孫か』『行メモ・余白・まとめ送信枠・畳んだ時に入れ替わる部品か』『サイドバーの子孫か』『会話チップまたは最新か』を `<記録>/<key>-rects.json` に書く (今と新の並びの比べは test/look-screens.test.sh)。広い PC の E では、サイドチャットが余白に入るかを新旧それぞれで確かめるため、余白の幅も `screens.json` の `sideWidth` に記録する。
 狙った状態にならなかった画面 (押すボタンが見つからない等) は `warn:` で出る。ボタンの名前を変えたら `screens.py` の `SCREENS` の表も直す。
 
 ## 2 つの木の比べ

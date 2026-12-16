@@ -139,7 +139,9 @@ function projectTree() {
       root.states.add(mark);
     }
     const reply = e.codexPane && joined.has(e.sid) ? paneReply.get(e.sid) : e;
-    const topic = reply.topic || headText(reply.head) || e.label || "?";
+    const preview = listExcerpt(reply.head).replace(/^\d+\.\s*/, "");
+    const title = isMobileUA ? listExcerpt(reply.topic) : reply.topic;
+    const topic = (isMobileUA && preview.startsWith(title) ? preview : title) || preview || e.label || "?";
     const time = reply.ts ? hhmm(new Date(reply.ts)) : "";
     const alias = reply === e ? "" : ` data-reply-sid="${esc(reply.sid)}"`;
     g.rows.push(`<button class="tree-session${ended ? " dead" : ""}" data-session="${esc(e.session)}"${alias} title="${esc(topic)}">${statusMark(st)}<span>${esc(topic)}</span><time class="${esc(st)}">${time}</time></button>`);
@@ -158,7 +160,7 @@ function projectTree() {
     const plus = label + " で新しい会話を始める";
     return `<div class="tree-folder">
       <button data-fold="${esc(key)}" aria-expanded="${!closed}" title="${fold}" aria-label="${fold}"></button>
-      <button class="prow${key === sel ? " on" : ""}" data-r="${label}" title="${label} に絞る（2 回押すと開閉）" style="--rc:${repoColor(name)}">${rcDot}<b>${label}</b>${dot ? '<i class="dot" title="未読"></i>' : ""}${marks}</button>
+      <button class="prow${key === sel ? " on" : ""}" data-r="${label}" title="${label} に絞る${isMobileUA ? "" : "（2 回押すと開閉）"}" style="--rc:${repoColor(name)}">${rcDot}<b>${label}</b>${dot ? '<i class="dot" title="未読"></i>' : ""}${marks}</button>
       ${add ? `<button data-cwd="${esc(path)}" title="${plus}" aria-label="${plus}">＋</button>` : ""}
     </div>` + (closed ? "" : `<div class="tree-children">${g.rows.join("")}${[...g.kids.values()].map(branch).join("")}</div>`);
   }
@@ -206,7 +208,7 @@ function projectRows() {
     if (dead) { hidden++; hiddenUnread ||= dot; }
     if (dead && !showDead) return "";
     unread ||= dot; // ハンバーガーメニューの赤は表示中の repo だけで数える
-    return `<button class="prow${k === sel ? " on" : ""}${dead ? " dead" : ""}" data-r="${esc(e.repo)}" title="${esc(e.repo)}"><span class="pn" style="--rc:${repoColor(e.repo)}">${dot ? '<i class="dot" title="未読"></i>' : ""}<b>${rcDot}${esc(e.repo || "?")}</b><time>${e.ts ? hhmm(new Date(e.ts)) : ""}</time></span><span class="ph">${esc(cut(agentTag(e) + headText(e.head), 30))}</span></button>`;
+    return `<button class="prow${k === sel ? " on" : ""}${dead ? " dead" : ""}" data-r="${esc(e.repo)}" title="${esc(e.repo)}"><span class="pn" style="--rc:${repoColor(e.repo)}">${dot ? '<i class="dot" title="未読"></i>' : ""}<b>${rcDot}${esc(e.repo || "?")}</b><time>${e.ts ? hhmm(new Date(e.ts)) : ""}</time></span><span class="ph">${esc(cut(agentTag(e) + listExcerpt(e.head), 30))}</span></button>`;
   });
   if (sel && !latest.has(sel)) rows.push(`<button class="prow on" data-r="${esc(REPO)}"><span class="pn"><b>${esc(REPO)}</b></span><span class="ph">返事なし</span></button>`); // URL が履歴に無い repo を指している
   const deadSess = all.some((e) => e.archived && inMode(e)) || (judged && inRepo(all).some((e) => !e.live && canOf(e).alive)); // 別の repo のアーカイブした会話もサイドバーから開けるようにする
@@ -218,7 +220,8 @@ function renderProjects() {
   // 2 回目の押下まで同じ位置に同じ行を残す。解除時に最新の all から描く。
   if (pendingFolder) return;
   const sel = REPO.toLowerCase(), judged = liveState === "ok";
-  const { rows, unread, deadBtn } = syncProjectTabs ? projectTree() : projectRows();
+  const mobileTree = isMobileUA && document.documentElement.dataset.look === "new";
+  const { rows, unread, deadBtn } = (syncProjectTabs || mobileTree) ? projectTree() : projectRows();
   const tabs = `<div class="ptabs"><button class="prow${sel || MODE ? "" : " on"}" data-r="" data-m=""><span class="pn"><b>メイン</b></span></button><button class="prow${MODE === "bots" ? " on" : ""}" data-r="" data-m="bots" title="窓口役でない Bot の返事を見る"><span class="pn"><b>Bot</b></span></button><button class="prow${MODE === "agents" ? " on" : ""}" data-r="" data-m="agents" title="subagent と作業役の端末の返事を見る"><span class="pn"><b>Agent</b></span></button></div>`;
   // 並び順トグルはいつも出し、#pdead の前に置く (#pdead は出たり消えたりするので、後ろに置くと字が動く)。押すたびに字が入れ替わる (#pdead と同じ形)
   const orderBtn = `<button id="porder" title="送信先リストの並び (この端末だけ)">${paneOrder ? "送信先の並びを新しい順に" : "送信先の並びを固定"}</button>`;
@@ -232,7 +235,32 @@ function renderProjects() {
   const top = box.scrollTop;
   // scroll の通知より先に取り直した場合も、差し替え前の行で狙いを決める。
   if (syncProjectTabs) syncFolderAim(box);
+  const listTop = box.querySelector(".mobile-list")?.scrollTop || 0;
+  const keptMedia = box.querySelector("#cmedia");
+  if (keptMedia) document.getElementById("chat").append(keptMedia);
   box.innerHTML = html;
+  if (box.id === "plist" && isMobileUA && document.documentElement.dataset.look === "new") {
+    const rows = document.createElement("div");
+    rows.className = "mobile-list";
+    rows.append(...box.querySelectorAll(":scope > :not(.ptabs)"));
+    box.append(rows);
+    const tabs = box.querySelector(".ptabs");
+    for (const tab of tabs.children) {
+      tab.ariaLabel = tab.textContent;
+      tab.title = tab.textContent;
+      tab.setAttribute("aria-pressed", tab.classList.contains("on"));
+    }
+    const extra = document.createElement("div");
+    extra.className = "extras";
+    tabs.append(extra); // 下段のボタンを移した後も、一覧の下に同じ高さを確保する。
+    updateMobileSidebarActions(deadBtn);
+    tabs.addEventListener("click", ev => {
+      if (ev.target.closest("[data-m]")) box.closeGallery?.();
+    });
+    rows.scrollTop = listTop;
+    highlightDestination(chatTo());
+
+  }
   if (syncProjectTabs) {
     highlightDestination(chatTo());
     if (restore) {
@@ -328,9 +356,76 @@ async function selectFolder(repo, mode) {
 }
 
 // 列の開閉。狭い幅では毎回畳んだ状態から始め、覚えるのは広い幅での選択だけ。
-document.getElementById("ptoggle").onclick = () => { rmvScreen({ type: "ptoggle" }); };
+function updateMobileSidebarActions(deadBtn) {
+  const box = document.getElementById("plist"), media = document.getElementById("cmedia");
+  const dock = document.getElementById("dock");
+  const button = (id, label, icon) => {
+    const existing = document.getElementById(id);
+    if (existing) return existing;
+    const next = Object.assign(document.createElement("button"), { id, type: "button", title: label, ariaLabel: label });
+    next.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icon}"/></svg>`;
+    dock.append(next);
+    return next;
+  };
+  const images = button("mobile-images", "画像", "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 18l6-6 4 4 4-5 4 5M15 7h.1");
+  const history = button("mobile-history", "履歴", "M3 4v6h6M3.5 10a9 9 0 1 1 1 7M12 7v5l3 2");
+  const isOpen = () => !document.body.classList.contains("proj-closed");
+  function pressed(control, value) {
+    control.ariaPressed = String(value);
+    control.classList.toggle("on", value);
+  }
+  function gallery(open) {
+    if (open) box.insertBefore(media, box.querySelector(".ptabs"));
+    else if (media.parentElement === box) document.getElementById("chat").append(media);
+    box.toggleAttribute("data-gallery", open);
+    pressed(images, open);
+  }
+  box.closeGallery = () => gallery(false);
+  box.clearMobileView = () => {
+    if (box.hasAttribute("data-gallery")) gallery(false);
+    if (box.hasAttribute("data-phone-history")) {
+      box.removeAttribute("data-phone-history");
+      pressed(history, false);
+    }
+  };
+  gallery(box.hasAttribute("data-gallery"));
+  history.disabled = !deadBtn;
+  pressed(history, box.hasAttribute("data-phone-history") && isOpen());
+  images.onclick = ev => {
+    ev.stopPropagation();
+    if (isOpen() && box.hasAttribute("data-gallery")) {
+      gallery(false);
+      rmvScreen({ type: "back-proj" });
+      return;
+    }
+    box.openFolders?.();
+    box.removeAttribute("data-phone-history");
+    pressed(history, false);
+    gallery(true);
+  };
+  history.onclick = ev => {
+    ev.stopPropagation();
+    gallery(false);
+    if (isOpen() && box.hasAttribute("data-phone-history")) {
+      if (showDead) box.querySelector("#pdead")?.click();
+      box.removeAttribute("data-phone-history");
+      pressed(history, false);
+      rmvScreen({ type: "back-proj" });
+      return;
+    }
+    box.openFolders?.();
+    box.setAttribute("data-phone-history", "");
+    pressed(history, true);
+    if (!showDead) box.querySelector("#pdead")?.click();
+  };
+}
+
+document.getElementById("ptoggle").onclick = () => {
+  if (mobileNewLook()) document.getElementById("plist").clearMobileView?.();
+  rmvScreen({ type: "ptoggle" });
+};
 document.getElementById("pside").onclick = () => { rmvScreen({ type: "pside" }); };
-if (isMobileUA) document.addEventListener("click", (ev) => { if (!ev.composedPath().some((n) => n.id === "proj" || n.id === "ptoggle")) rmvScreen({ type: "outside" }); }); // スマホ: 重ねたサイドバーは外を押すと閉じる (『終了したものも表示』は押すと描き直されて DOM から外れるので、closest でなく通った経路で見る)
+if (isMobileUA) document.addEventListener("click", (ev) => { if(document.documentElement.matches(".split[data-look=new]") && ev.target.closest("#chat")) return; if (!ev.composedPath().some((n) => n.id === "proj" || n.id === "ptoggle")) rmvScreen({ type: "outside" }); }); // スマホ: 重ねたサイドバーは外を押すと閉じる (『終了したものも表示』は押すと描き直されて DOM から外れるので、closest でなく通った経路で見る)
 renderFilter();
 
 // ＋ 新規: GET /worktrees の path を一覧にし、行を押したら即 POST /new (許可する cwd の判定は server だけ)。

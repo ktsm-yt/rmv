@@ -196,6 +196,35 @@ def resize(pg, w, h):
 with sync_playwright() as p:
     b = p.chromium.launch()
 
+    for w in (390, 820):
+        pg = page(b, w, 900, init="localStorage.setItem('rmx.look', 'new')")
+        shot(pg, f"new-{w}-read")
+        for sel in ("#csend", "#send"):
+            if sel == "#send":
+                if w == 390: tap(pg, "#ctoggle")
+                pin(pg, 5)
+                if not pg.locator("#free").is_visible(): tap(pg, "#dpen")
+                check(f"{w} 行メモを開いてもスマホ下部バーに送信は出ない", not pg.locator("#dsend").is_visible())
+            elif w == 390:
+                tap(pg, "#ctoggle")
+            centered = pg.locator("#ctoggle").evaluate("""el => {
+                const r = el.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2);
+                return el.contains(hit);
+            }""")
+            check(f"{w} {sel} 表示中もパネル展開トグルの中央を押せる", centered)
+            btn = pg.locator(sel)
+            btn.wait_for(state="visible", timeout=3000)
+            shot(pg, f"new-{w}-{sel[1:]}")
+            g = btn.evaluate("""el => {
+                const r = el.getBoundingClientRect(), icon = getComputedStyle(el, '::before');
+                return { plane: icon.maskImage !== 'none' && icon.maskImage === getComputedStyle(el).getPropertyValue('--ic-send').trim(),
+                         red: getComputedStyle(el).backgroundImage.includes('linear-gradient'),
+                         hit: r.width >= 44 && r.height >= 44 && document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) === el };
+            }""")
+            check(f"{w} {sel} 紙飛行機と送信の名前、中央を押せる", all(g.values()) and '送信' in btn.aria_snapshot(), g)
+        pg.context.close()
+
     # ---- 段 1: 小直し (360×860 と 820×900)
     for (w, h) in ((360, 860), (820, 900)):
         pg = page(b, w, h)
