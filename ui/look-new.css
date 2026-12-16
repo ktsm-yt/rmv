@@ -168,12 +168,14 @@ html[data-look="new"] #tstat .lmore em { font-weight: 400; color: var(--text-sec
 html[data-look="new"] #tstat .lmore em i { width: 5px; height: 5px; background: var(--st-wait); box-shadow: none; }
 
 /* ステップ 3: PC のパネル入力欄とクイックボタン。 */
-html[data-look="new"]:not(.mob) #cform {
+html[data-look="new"] #cform {
   --ic-check-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 12 4 4 10-10m-4 9 2 2 7-7'/%3E%3C/svg%3E");
   --ic-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4v16l14-8z'/%3E%3C/svg%3E");
   --ic-shrink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 3 6 6m0-5v5H4m17-6-6 6m5 0h-5V4M3 21l6-6m-5 0h5v5m12 1-6-6m0 5v-5h5'/%3E%3C/svg%3E");
   --ic-log-out: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H4v16h6m1-8h10m-4-4 4 4-4 4'/%3E%3C/svg%3E");
   --ic-pick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239098a7' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+html[data-look="new"]:not(.mob) #cform {
   position: relative; display: flex; flex-flow: row wrap; justify-content: space-between; gap: 0 3px;
 }
 html[data-look="new"]:not(.mob) #cact,
@@ -196,10 +198,10 @@ html[data-look="new"]:not(.mob) #cact .q > sup {
   grid-area: 1 / 1; place-self: start; margin: 2px 0 0;
   font-size: 8px; line-height: 1; font-weight: 500; color: var(--muted-soft);
 }
-html[data-look="new"]:not(.mob) #cact .q[data-t="全て推奨"] { --mark: var(--ic-check-check); }
-html[data-look="new"]:not(.mob) #cact .q[data-t="続き"] { --mark: var(--ic-play); }
-html[data-look="new"]:not(.mob) #cact .q[data-t="/compact"] { --mark: var(--ic-shrink); }
-html[data-look="new"]:not(.mob) #cact .q[data-t="/exit"] { --mark: var(--ic-log-out); color: #ff9388; }
+html[data-look="new"] #cact .q[data-t="全て推奨"] { --mark: var(--ic-check-check); }
+html[data-look="new"] #cact .q[data-t="続き"] { --mark: var(--ic-play); }
+html[data-look="new"] #cact .q[data-t="/compact"] { --mark: var(--ic-shrink); }
+html[data-look="new"] #cact .q[data-t="/exit"] { --mark: var(--ic-log-out); color: #ff9388; }
 html[data-look="new"]:not(.mob) #cact .q:is([data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]) > span { display: none; }
 html[data-look="new"]:not(.mob) #cact .q::before {
   content: ""; grid-area: 1 / 1; width: 15px; height: 15px; margin-left: 4px;
@@ -433,7 +435,8 @@ html[data-look="new"].mob #tray :is(#fattach, #pfold, #copy, #send) {
 html[data-look="new"].mob:not(.split) #tray #pfold { bottom: 0; }
 html[data-look="new"].mob #tray #copy { margin-left: auto; }
 html[data-look="new"].mob #tray .row { flex-wrap: wrap; }
-html[data-look="new"].mob #tray #akmsg { order: -1; flex: 0 0 100%; }
+/* メッセージを最下段の操作より前の行に置く。送信の成否で開閉ボタンを動かさない。 */
+html[data-look="new"].mob #tray #akmsg { order: -4; flex: 0 0 100%; }
 
 /* サイドバーを開いている間だけ、閉じるためのハンバーガーメニューを残す。 */
 html[data-look="new"].mob:not(.split) body.dsend.proj-closed #dock > #ptoggle { display: none; }
@@ -660,3 +663,455 @@ html.xs[data-look="new"]:not(.mob) #ctext { max-height: min(40vh, 100% - 42px - 
 html.xs[data-look="new"]:not(.mob) #bar #filter { flex: 0 1 auto; min-width: 28px; }
 html.xs[data-look="new"]:not(.mob) #bar { gap: 2px; padding-inline: 6px; }
 html.xs[data-look="new"]:not(.mob) #bar::before { margin-right: 2px; padding-right: 5px; }
+
+html.mob[data-look="new"] #bar { position: relative; isolation: isolate; }
+html.mob[data-look="new"] #bar::before {
+  content: ""; position: absolute; inset: -12px -10px -3px; z-index: -1; background: var(--header); pointer-events: none;
+}
+html.mob[data-look="new"] body.chat-closed #chat,
+html.mob.split[data-look="new"] #chat { background: var(--panel); }
+html.mob[data-look="new"] #bar :is(button, select),
+html.mob[data-look="new"] #dock > button:not(#dto, #dsend, .unread),
+html.mob[data-look="new"] #cact :is(.q, .cpick, #cattach),
+html.mob[data-look="new"] #chat #chead,
+html.mob[data-look="new"] #chips .chip:not(.mbot) {
+  background-color: var(--surface); border-color: #ffffff1c; border-radius: var(--radius-row);
+}
+html.mob[data-look="new"] #chips .chip.on:not(.mbot) {
+  color: #c2daff; background: var(--surface-selected); border-color: #406294;
+}
+html.mob[data-look="new"] #chat #ctext {
+  background: var(--bg); border-color: #ffffff1c; border-radius: var(--radius-input);
+}
+html.mob[data-look="new"] #dock > #dpen {
+  border-color: #c45153; background: #2e191e; color: #ff9693;
+}
+html.mob[data-look="new"] #chat :is(#dsend, #csend) {
+  background: linear-gradient(var(--send-start), var(--send-end)); border-color: transparent;
+  border-radius: 9px; color: var(--text-inverse); --mark: var(--ic-send); --size: 19px;
+}
+
+html.mob[data-look="new"] :is(#prev, #next, #ctoggle) { --mark: var(--ic-fold); }
+html.mob[data-look="new"] #ctoggle { inset: auto; color: var(--fg); }
+html.mob[data-look="new"] #prev::before { rotate: 90deg; }
+html.mob[data-look="new"] #next::before { rotate: -90deg; }
+html.mob[data-look="new"] body.chat-closed #ctoggle::before { content: ""; rotate: 180deg; }
+html.mob[data-look="new"] #cattach { --mark: var(--ic-clip); }
+html.mob[data-look="new"] #newbtn {
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M5 12h14M12 5v14'/%3E%3C/svg%3E");
+}
+html.mob[data-look="new"] #ptoggle {
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M4 5h16M4 12h16M4 19h16'/%3E%3C/svg%3E");
+}
+html.mob[data-look="new"] #speak {
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6M19.364 18.364a9 9 0 0 0 0-12.728'/%3E%3C/svg%3E");
+}
+html.mob[data-look="new"] :is(#prev, #next, #ptoggle, #newbtn, #speak, #cattach, #dsend, #csend, #ctoggle):not(.speaking, [aria-busy="true"]) {
+  position: relative; -webkit-text-fill-color: transparent;
+}
+html.mob[data-look="new"] :is(#prev, #next, #ptoggle, #newbtn, #speak, #cattach, #dsend, #csend, #ctoggle):not(.speaking, [aria-busy="true"])::before {
+  content: ""; position: absolute; inset: 0; margin: auto; width: var(--size, 20px); height: var(--size, 20px);
+  background: currentColor; pointer-events: none;
+  -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat;
+}
+
+html.mob[data-look="new"] #plist .ptabs .prow:nth-child(1) { --tab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z'/%3E%3C/svg%3E"); }
+html.mob[data-look="new"] #plist .ptabs .prow:nth-child(2) { --tab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7V3H9M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM2 13h2m16 0h2M9 12v3m6-3v3'/%3E%3C/svg%3E"); }
+html.mob[data-look="new"] #plist .ptabs .prow:nth-child(3) { --tab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM3 21v-2a5 5 0 0 1 5-5h4M18 11l1.4 3.6L23 16l-3.6 1.4L18 21l-1.4-3.6L13 16l3.6-1.4Z'/%3E%3C/svg%3E"); }
+/* Fold のヘッダートップを両列の上に置く。 */
+html.mob.split[data-look="new"] body { grid-template-rows: auto minmax(0, 1fr); }
+html.mob.split[data-look="new"] :is(main, #chat) { grid-row: 2; }
+html.mob.split[data-look="new"] #foldbar {
+  display:flex; grid-area:1 / 1 / 2 / -1; align-items:center; gap:6px;
+  padding:8px; background:var(--header); border-bottom:1px solid var(--line);
+}
+html.mob.split[data-look="new"] #foldbar #bar {
+  margin:0; flex:1; min-width:0; max-width:none; gap:6px; font-size:13px;
+}
+html.mob.split[data-look="new"] #foldbar #bar::before,
+html.mob.split[data-look="new"] #foldbar .lbl { display:none; }
+html.mob.split[data-look="new"] #foldbar #filter { overflow:hidden; text-overflow:ellipsis; max-width:24%; }
+html.mob.split[data-look="new"] #foldbar :is(button,select) { padding-inline:6px; }
+html.mob.split[data-look="new"] #newpop { top:62px; transform:none; }
+
+/* クイックボタンは PC と同じマークにし、数字キーの表示は省く。 */
+html.mob[data-look="new"] #cform { display:flex; flex-wrap:wrap; gap:6px 4px; }
+html.mob[data-look="new"] #cform :is(#ctext,#cbar) { flex-basis:100%; min-width:0; }
+html.mob[data-look="new"] #cact .q {
+  flex:1 0 32px; min-width:32px; min-height:40px; padding:0 3px; font-weight:600;
+  background:linear-gradient(#ffffff0c,#ffffff05); border-color:#ffffff1a;
+}
+html.mob.split[data-look="new"] #cact .q { min-height:44px; }
+html.mob[data-look="new"] #cact .q:is([data-t="全て推奨"],[data-t="続き"],[data-t="/compact"],[data-t="/exit"]) {
+  font-size:0; display:flex; align-items:center; justify-content:center;
+}
+html.mob[data-look="new"] #cact .q:is([data-t="全て推奨"],[data-t="続き"],[data-t="/compact"],[data-t="/exit"])::before {
+  content:""; width:18px; height:18px; background:currentColor; mask:var(--mark) center/contain no-repeat;
+}
+html.mob[data-look="new"] #cact .q[data-t="/exit"] { background:#ff76760c; color:#ff9388; }
+
+/* 会話チップと『メイン』は指で押せる高さを残し、見える枠だけを薄くする。 */
+html.mob[data-look="new"] #chips .chip:not(.mbot),
+html.mob[data-look="new"] #stabs button {
+  border-block:7px solid transparent; border-inline:0; border-radius:10px / 14px;
+  background-clip:padding-box; box-shadow:none; padding-block:0;
+}
+html.mob[data-look="new"] #chips .chip.on:not(.mbot) { background-clip:padding-box; border-color:transparent; }
+html.mob[data-look="new"] #chips { margin-block:-5px 0; padding-bottom:0; }
+html.mob[data-look="new"] #stabs { padding:0; border:0; background:transparent; }
+html.mob[data-look="new"] #stabs .cur { background-color:var(--surface-raised); }
+html.mob[data-look="new"] #stabs :is(.cur,.add) { padding-inline:12px; }
+html.mob[data-look="new"] #stabs:has(>button:only-child) { gap:0; }
+html.mob:not(.split)[data-look="new"] :is(#cbar,#dock) > #chead:has(#cctx:empty):has(#dwait:empty) {
+  grid-template-areas:"t d n n"; grid-template-rows:auto;
+}
+
+/* サイドバータブは横一列。＋とハンバーガーメニューの場所を空ける。 */
+html.mob[data-look="new"] #proj { background:var(--panel); padding:8px; }
+html.mob[data-look="new"] #plist { padding:0; }
+html.mob[data-look="new"] #plist .ptabs {
+  display:flex; gap:3px; padding-bottom:9px; border-bottom:1px solid var(--line); margin-bottom:8px;
+}
+html.mob.split[data-look="new"] #plist .ptabs { padding-right:100px; }
+html.mob[data-look="new"] #plist .ptabs .prow {
+  display:grid; flex:1; place-items:center; align-content:center; gap:3px; margin:0; padding:3px 1px;
+  font-size:11px; color:var(--muted); line-height:1.2; border-radius:9px;
+}
+html.mob[data-look="new"] #plist .ptabs .prow::before {
+  content:""; background:currentColor; width:18px; height:18px; mask:var(--tab) center/contain no-repeat;
+}
+html.mob[data-look="new"] #plist .prow.on { background:var(--surface-selected); color:#c2daff; }
+html.mob.split[data-look="new"] #cform #ctext { height:62px; }
+html.mob.split.kbd[data-look="new"] #cform { align-content:stretch; }
+html.mob.split.kbd[data-look="new"] #cform #ctext { height:auto; min-height:60px; }
+html.mob.split[data-look="new"] body:not(.proj-closed) #foldbar #bar > :is(#prev,#next,#pos,#speak,#rate) {
+  visibility:hidden;
+}
+/* サイドバータブを下端に据え、長い一覧だけをスクロールする。 */
+html.mob[data-look="new"] #proj {
+  --actions:calc(44px + 56px + 2 * 6px);
+  display:flex; flex-direction:column; overflow:hidden; padding:8px 8px 7px;
+}
+html.mob[data-look="new"] body.proj-closed #proj {display:none}
+@media (max-width:400px) {
+  html.mob[data-look="new"] #proj { --actions:calc(44px + 56px + 2 * 4px); }
+}
+html.mob[data-look="new"] #plist { display:flex; flex-direction:column; flex:1; min-height:0; }
+html.mob[data-look="new"] #plist .mobile-list {
+  flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-bottom:6px;
+}
+html.mob[data-look="new"] #plist .ptabs {
+  flex:none; order:1; margin:0; border:0; border-top:1px solid var(--line);
+  padding:8px var(--actions) 0 0; gap:4px;
+}
+html.mob[data-look="new"] #plist .ptabs .prow { flex:1 1 0; height:44px; }
+html.mob[data-look="new"] #plist .ptabs .extras { display:flex; gap:4px; }
+html.mob[data-look="new"] #plist .ptabs:has(.extras) {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 4px; padding-right:0;
+}
+html.mob[data-look="new"] #plist .ptabs .extras {
+  grid-column:1/-1; padding-right:var(--actions); gap:4px;
+}
+/* Fold のまとめ送信枠を開いても、📎と送信ボタンは右パネルと同じ幅・間隔。 */
+html.mob.split[data-look="new"] #chat { --send-width:66px; --action-gap:6px; }
+html.mob.split[data-look="new"] #chat :is(#cbar,#tray .row) { gap:var(--action-gap); }
+html.mob.split[data-look="new"] #chat :is(#cbar #csend,#tray:not([hidden]) #send) {
+  flex:none; width:var(--send-width); height:44px; padding:0; border-radius:9px; --size:19px;
+  background:linear-gradient(var(--send-start),var(--send-end)); box-shadow:none;
+}
+html.mob.split[data-look="new"] #tray #fattach {
+  order:1; width:44px; --size:20px; border:1px solid #ffffff1c;
+  color:var(--fg); background:var(--surface); border-radius:var(--radius-row);
+}
+html.mob.split[data-look="new"] #tray #send { order:2; }
+html.mob[data-look="new"] #plist .ptabs .pn {display:none}
+html.mob[data-look="new"] #plist .ptabs .prow::before {width:21px;height:21px}
+html.mob[data-look="new"] #plist .ptabs .prow {display:flex;justify-content:center;align-items:center}
+html.mob[data-look="new"] #plist .ptabs:has(.extras) {gap:6px 4px}
+html.mob[data-look="new"] #plist:is([data-gallery]) .mobile-list,
+html.mob[data-look="new"] #plist #pdead,
+html.mob[data-look="new"] #plist[data-gallery] .ptabs > .on {background:transparent;color:var(--muted)}
+html.mob[data-look="new"] #plist[data-gallery] .mobile-list,
+html.mob[data-look="new"] #plist #pdead {display:none}
+html.mob[data-look="new"] #plist #cmedia {display:grid;flex:1;align-content:start;grid-template-columns:1fr 1fr;gap:6px}
+html.mob[data-look="new"] #plist #cmedia:empty::after {content:"画像はありません";grid-column:1/-1;color:var(--muted);text-align:center;padding-block:32px}
+html.mob:not(.split)[data-look="new"] #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
+  appearance:none; background-image:none; font-size:12px; text-align:center; text-align-last:center; padding:0;
+}
+html[data-look="new"] #tray .row #copy {display:none}
+#note-destination {display:none}
+html.mob.split[data-look="new"] #tray #note-destination {
+  display:block; flex:1 1 0; min-width:0; overflow:hidden; white-space:nowrap;
+  font-size:13px; color:var(--fg); font-weight:600;
+}
+html.mob:not(.split)[data-look="new"] #tray .row #send { margin-left:auto; }
+
+html.mob.split[data-look="new"] #proj { --actions:100px; padding-bottom:8px; }
+html.mob.split[data-look="new"] #newpop {
+  top:calc(var(--vvh, 100dvh) - 62px); transform:translateY(-100%); max-height:calc(var(--vvh, 100dvh) - 80px);
+}
+html.mob[data-look="new"] #plist[data-gallery] #cmedia {overflow-y:auto;min-height:0}
+html.mob:not(.split)[data-look="new"] #cbar .cpick.unselected {font-size:11px}
+html.mob:not(.split)[data-look="new"] #tray .row {padding-bottom:1px}
+html.mob:not(.split)[data-look="new"] #tray .row #fattach {
+  width:44px; --size:20px; background:var(--surface); color:var(--fg);
+  border:1px solid #ffffff1c; border-radius:var(--radius-row);
+}
+html.mob:not(.split)[data-look="new"] #tray .row #send {
+  width:56px; border-radius:9px; --size:19px;
+  background:linear-gradient(var(--send-start),var(--send-end));box-shadow:none;
+}
+html.mob.split[data-look="new"] body:not(.proj-closed) #proj {width:clamp(224px,38%,320px)}
+
+html.mob[data-look="new"] .tree-children { padding-left: 16px; }
+html.mob[data-look="new"] .tree-folder,
+html.mob[data-look="new"] .tree-session {
+  display: flex; align-items: center; border-radius: var(--radius-row); min-height: 30px;
+}
+html.mob[data-look="new"] .tree-folder button,
+html.mob[data-look="new"] .tree-session {
+  border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer;
+  padding: 0; height: 30px; margin: 0;
+}
+html.mob[data-look="new"] .tree-folder .prow {
+  display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; padding-right: 6px;
+}
+html.mob[data-look="new"] .tree-folder .prow.on { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+html.mob[data-look="new"] .tree-folder b,
+html.mob[data-look="new"] .tree-session span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+html.mob[data-look="new"] .tree-folder [data-fold] { width: 22px; color: var(--muted); }
+html.mob[data-look="new"] .tree-folder [data-fold]::before {
+  display: block; content: ""; width: 16px; height: 16px; margin: auto; background: currentColor;
+  -webkit-mask: var(--ic-chevron) center / contain no-repeat; mask: var(--ic-chevron) center / contain no-repeat;
+}
+html.mob[data-look="new"] .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
+html.mob[data-look="new"] .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
+html.mob[data-look="new"] .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
+html.mob[data-look="new"] .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
+html.mob[data-look="new"] .tree-session > i { margin-left: -20px; }
+html.mob[data-look="new"] .tree-folder:hover,
+html.mob[data-look="new"] .tree-session:hover { background: var(--surface-raised); }
+html.mob[data-look="new"] .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
+html.mob[data-look="new"] .tree-session.dead { opacity: .55; }
+html.mob[data-look="new"] .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+html.mob[data-look="new"] .tree-session time:is(.busy, .perm) { color: var(--fg); }
+html.mob[data-look="new"] .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
+html.mob[data-look="new"] .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
+html.mob[data-look="new"] .tree-session time.ok { color: var(--st-ok); }
+html.mob[data-look="new"] .tree-session.on time { color: inherit; }
+html.mob[data-look="new"] #plist i:is(.ng, .wait, .perm) {
+  position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 3px var(--st-wait-glow);
+}
+html.mob[data-look="new"] #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
+
+
+html.mob[data-look="new"] #plist .tree-folder button,
+html.mob[data-look="new"] #plist .tree-session {height:44px;font-size:14px}
+html.mob[data-look="new"] #plist .tree-folder [data-fold] {width:44px;flex:none}
+html.mob[data-look="new"] #plist .tree-folder [data-fold]::before {width:19px;height:19px}
+html.mob[data-look="new"] #plist .tree-folder .prow {font-weight:700;font-size:15px;gap:5px;background:transparent}
+html.mob[data-look="new"] #plist .tree-folder .rc {font-size:12px}
+html.mob[data-look="new"] #plist .tree-session {padding-left:34px;gap:8px}
+html.mob[data-look="new"] #plist .tree-session time {font-size:12px}
+html.mob[data-look="new"] #plist .tree-children {padding-left:3px}
+html.mob[data-look="new"] #plist .tree-children > .tree-folder {margin-left:12px}
+html.mob[data-look="new"] #plist .tree-children .tree-children {padding-left:10px}
+html.mob[data-look="new"] #plist #porder {height:44px;font-size:12px}
+html.mob:not(.split)[data-look="new"] #dock > #fattach {
+  font-size:0; width:44px; height:44px; color:var(--fg); background:var(--surface);
+}
+html.mob:not(.split)[data-look="new"] #dock > #fattach::before {
+  content:"";width:20px;height:20px;background:currentColor;grid-area:1/1;place-self:center;
+  -webkit-mask:var(--ic-clip) center/contain no-repeat;mask:var(--ic-clip) center/contain no-repeat;
+}
+html.mob:not(.split)[data-look="new"] #tray .row #pfold,
+html.mob:not(.split)[data-look="new"] #dock > #dpen {
+  position:static;transform:none;width:44px;height:44px;gap:1px;
+  background:#301a1f; border:1px solid #873e47; border-radius:var(--radius-row);
+  color:#ff9693;font-size:13px;font-weight:650;
+}
+html.mob:not(.split)[data-look="new"] #tray .row #pfold {
+  background:#482128; font-size:0; border-color:#c45153;
+}
+html.mob:not(.split)[data-look="new"] #tray .row #pfold::after {content:attr(data-count);font-size:13px;line-height:1.2}
+html.mob:not(.split)[data-look="new"] #tray .row #pfold::before {order:1;width:12px;height:12px}
+html.mob:not(.split)[data-look="new"] body.dsend :is(#cbar,#dock) > #chead {
+  flex-basis:calc(100% - 232px - 5 * var(--g));min-width:0;gap:0 3px;
+  grid-template-columns:44px 0 minmax(0,1fr) auto;padding-right:3px;
+}
+html.mob:not(.split)[data-look="new"] body.dsend :is(#cbar,#dock) > #chead > #ddot {display:none}
+html.mob:not(.split)[data-look="new"] body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:12px}
+html.mob:not(.split)[data-look="new"] #tray .row #note-destination {
+  display:block; flex:1 1 0; min-width:0; margin-left:4px; white-space:nowrap;
+  color:var(--fg); font-weight:600;font-size:12px;overflow:hidden;
+}
+html.mob[data-look="new"] #plist .tree-session {font-size:12px;padding-left:19px;gap:4px;padding-right:3px}
+html.mob[data-look="new"] #plist .tree-session > i {margin-left:-16px}
+html.mob:not(.split)[data-look="new"] body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:11px}
+html.mob[data-look="new"] #plist .tree-session time {font-size:11px}
+html.mob:not(.split)[data-look="new"] #chat #fattach {position:relative}
+html.mob:not(.split)[data-look="new"] #chat #fattach[data-files]:not([data-files=""])::after {
+  content:attr(data-files);position:absolute;top:1px;right:1px;
+  background:#365479;color:white;min-width:15px;line-height:15px;font-size:11px;border-radius:8px;
+}
+/* 一列のスマホ。パネル入力欄と最下段をPCと同じ背景と枠でつなぐ。 */
+html.mob[data-look="new"] #chat #cform {
+  --composer-edge:var(--line-raised);
+  --composer-fill:var(--surface-raised);
+  --composer-gap:6px;
+  row-gap:var(--composer-gap);
+}
+html.mob[data-look="new"] #chat #cform:has(:is(#ctext,#cbar):focus-within) {
+  --composer-edge:var(--focus);
+}
+html.mob[data-look="new"] #chat #cform #ctext {
+  border:1px solid var(--composer-edge); border-bottom:0; outline:0;
+  border-radius:var(--radius-input) var(--radius-input) 0 0;
+  background:var(--composer-fill); padding:10px 12px 4px; opacity:1;
+}
+html.mob[data-look="new"] #chat #cbar {
+  position:relative; isolation:isolate;
+}
+html.mob[data-look="new"] #chat #cbar::before {
+  content:""; position:absolute; z-index:-1; inset:calc(-1 * var(--composer-gap)) 0 0;
+  background:var(--composer-fill); border:1px solid var(--composer-edge); border-top:0;
+  border-radius:0 0 var(--radius-input) var(--radius-input); pointer-events:none;
+}
+html.mob[data-look="new"] #chat #cbar :is(.cpick,#cattach,#chead,#ctoggle) {
+  border-color:transparent; background:transparent; box-shadow:none; color:var(--text-secondary);
+}
+html.mob[data-look="new"] #chat #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
+  font-size:12px; font-weight:550; border:0; appearance:none;
+}
+html.mob[data-look="new"] #chat #cbar :is(.cpick,#cattach,#ctoggle):active {background:var(--surface-selected)}
+html.mob[data-look="new"] #chat #cbar #csend {
+  border:4px solid transparent; border-radius:14px; background-clip:padding-box;box-shadow:none;
+}
+
+#switch-view{display:none}
+html.mob:not(.split)[data-look="new"] #chat #cbar .cpick {font-size:12px}
+html.mob:not(.split)[data-look="new"] #chat #cbar #csend {margin-left:auto}
+html.mob:not(.split)[data-look="new"] #chat #dock #chead {flex:1 1 auto; margin-left:4px;min-width:0}
+html.mob:not(.split)[data-look="new"] #chat #dock #cto {font-size:13px}
+html.mob:not(.split)[data-look="new"] body.dsend #chat #dock #cto {font-size:11px}
+html.mob:not(.split)[data-look="new"] #chat #dock #ctoggle {background:transparent;color:var(--fg)}
+html.mob:not(.split)[data-look="new"] body:not(.chat-closed) #chat #dock #ctoggle {color:#a4c7ff}
+html.mob:not(.split)[data-look="new"] body:not(.proj-closed) #chat #dock #chead {overflow:hidden;flex-basis:0}
+html.mob:not(.split)[data-look="new"] body:not(.proj-closed) #chat #dock #dsend {display:none}
+html.mob:not(.split)[data-look="new"] #chat #cbar select {color:var(--text-secondary)}
+html.mob:not(.split)[data-look="new"] #chat #dock #ddot {height:9px;width:9px}
+html.mob:not(.split)[data-look="new"] body:not(.proj-closed) #proj {
+  width:100%; top:auto;bottom:0;height:min(490px,calc(var(--vvh,100dvh) * .72));
+  border:1px solid var(--line-raised);border-bottom:none;border-radius:19px 19px 0 0;
+  padding-top:10px;box-shadow:0 -6px 38px #0008;
+}
+html.mob:not(.split)[data-look="new"] #switch-view {
+  display:flex;flex:none;gap:4px; border-radius:12px;background:var(--bg);padding:3px;margin:0 0 8px;
+}
+html.mob:not(.split)[data-look="new"] #switch-view button {flex:1;min-height:44px;font:inherit;font-weight:600;font-size:14px;color:var(--muted);border:none;border-radius:9px;background:none}
+html.mob:not(.split)[data-look="new"] #switch-view button[aria-pressed=true] {background:var(--surface-selected);color:#c3dcff}
+html.mob:not(.split)[data-look="new"] #proj #cchips {display:none}
+html.mob:not(.split)[data-look="new"] #proj.show-list #cchips {display:grid;flex:1;max-height:none;min-height:0;overflow:auto;align-content:start;padding-bottom:4px;gap:5px}
+html.mob:not(.split)[data-look="new"] #proj.show-list #plist {flex:none}
+html.mob:not(.split)[data-look="new"] #proj.show-list #plist :is(.mobile-list,#cmedia) {display:none}
+html.mob:not(.split)[data-look="new"] #chat #cbar {padding-left:8px}
+
+#note-help{display:none}
+html.mob:not(.split)[data-look="new"] {
+  & body.proj-closed #chat #dock #chead {flex:1 1 0;max-width:163px;margin-left:auto;align-self:center;height:46px}
+  & #chat #dock #dpen {flex:none;justify-content:center;padding:0;width:44px;height:44px;gap:2px}
+  & #chat #dock #dpen[aria-expanded=true] {background:#54232a;border-color:#ff7e7b}
+  & body.proj-closed #chat:has(#dpen[aria-expanded=true]) > #note-help {display:grid;gap:3px;background:#201519;padding:12px 14px;color:#e0c7cb;line-height:1.55;font-size:13px;border:1px solid #67333a;border-radius:12px;order:3}
+  & #note-help strong{font-size:14px;color:#ffa19f}
+  & #chat > #dock {order:5}
+  & #tray .row #pfold {order:-2}
+  & #chat #dock #ctoggle {border-right:1px solid #354d6a}
+}
+
+html.mob:not(.split)[data-look="new"] body.proj-closed #chat #dock #ptoggle {height:46px}
+html.mob:not(.split)[data-look="new"] body.dsend #chat #dock #chead #cto {font-size:11px}
+html.mob:not(.split)[data-look="new"] #chat:has(#dpen[aria-expanded=true]) #cform {display:none}
+
+#member-list{display:none}
+html.mob:not(.split)[data-look="new"] {
+ & #chat #dock > #fattach, & #chat #tray .row #fattach {display:none}
+ & #chat #dock > #dpen, & #chat #tray .row #pfold {display:flex;align-items:center;justify-content:center;font-size:0;gap:3px}
+ & #chat #dock > #dpen b, & #chat #tray .row #pfold::after {font:650 13px/1 system-ui}
+ & #chat #dock > #dpen::before, & #chat #tray .row #pfold::before {content:"";position:static;display:block;order:0;transform:none;width:16px;height:16px;mask:var(--ic-pencil) center/contain no-repeat;background:currentColor}
+ & body.proj-closed #chat #dock #chead {border-radius:10px;border:1px solid #3a5271;margin-right:0;max-width:160px;padding-right:6px}
+ & body.proj-closed #chat #dock #ptoggle {border:1px solid #ffffff20;background:var(--surface);border-radius:10px;color:var(--fg)}
+ & body:not(.proj-closed) #chat #dock #ptoggle {background:var(--surface-selected);border-color:#426491}
+ & #proj:not(.show-list) .ptabs > [data-m] {display:none}
+ & #proj.show-list.peer-list > #cchips {display:none}
+ & #proj.show-list.peer-list > #member-list {display:grid;flex:1;align-content:start;gap:6px;overflow:auto;font-size:14px}
+ & #member-list button {display:grid;text-align:left;gap:4px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;font-size:14px;color:var(--fg)}
+ & #member-list span {font-size:12px;color:var(--text-secondary)}
+ & #proj.show-list #plist .ptabs > button[data-m] {gap:7px;font-size:12px;font-weight:550}
+ & #proj.show-list #plist .ptabs > button[data-m]::after {content:attr(aria-label)}
+ & #proj.show-list #plist .ptabs > button[data-m=""]::after {content:"会話"}
+}
+html.mob.split[data-look="new"] {
+ & body #chat {padding-bottom:68px}
+ & body #proj {display:flex;position:fixed;right:0;left:auto;top:var(--start,60px);bottom:auto;height:var(--extent,52%);width:clamp(224px,38%,320px);max-width:none;overflow:visible;border:0;border-left:1px solid var(--line);box-sizing:border-box;padding:8px;z-index:19}
+ & body.proj-closed #proj {height:0;padding:0;border:none;background:none;box-shadow:none}
+ & body.proj-closed #proj #plist > :not(.ptabs) {display:none}
+ & body #proj #plist .ptabs {position:fixed;bottom:8px;right:8px;width:calc(clamp(224px,38%,320px) - 16px);border:0;padding:0;display:flex;height:44px}
+ & body #proj #plist .ptabs > [data-m] {display:none}
+ & body #proj #plist .ptabs .extras {width:100%;padding-right:96px}
+ & body:not(.proj-closed)::before {display:none}
+ & body #chat #cbar {padding-left:8px;gap:4px;flex-wrap:nowrap}
+ & body #chat #cbar #csend {margin-left:auto;min-width:44px;width:48px}
+ & body #chat #cbar .cpick {flex:none;width:auto;padding:0 4px;max-width:27%}
+ & body #chat #ctext {height:68px}
+ & body #chat #cform .q {min-width:24px;flex-basis:24px}
+ & body #chat #chead {cursor:default}
+}
+html.mob:not(.split)[data-look="new"] body.proj-closed #chat #dock > #chead {
+ border-radius:10px;border-right:1px solid #3a5271;margin-right:2px;
+}
+html.mob.split[data-look="new"] body:not(.proj-closed) #foldbar #bar > :is(#prev,#next,#pos,#speak,#rate) {visibility:visible}
+html.mob.split[data-look="new"] body #chat #cform #cbar #csend {
+  width:56px;flex:0 0 56px;border:4px solid transparent;border-radius:14px;
+  background:linear-gradient(var(--send-start),var(--send-end)) padding-box;
+}
+html.mob.split[data-look="new"] body.pen #proj:not([hidden]) {max-height:calc(100dvh - 92px)}
+html.mob[data-look="new"] .pin .ps:disabled {opacity:.4}
+html.mob.split[data-look="new"] #chat #chead {min-height:34px}
+
+html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat #dock > #chead {
+  display:grid; grid-template:"t n" 1fr / 44px minmax(0,1fr); align-items:center; gap:0; order:0;
+  flex:1 1 0; margin:0 2px 0 auto; max-width:160px; min-width:0; min-height:0; height:44px;
+  padding:0 6px 0 0; border:1px solid #3a5271; border-radius:10px; background:var(--surface-selected);
+  cursor:pointer; overflow:hidden;
+}
+html.mob:not(.split)[data-look="new"] body.dsend #dock #chead > :is(#cctx,#dwait,#ddot) {display:none}
+html.mob:not(.split)[data-look="new"] body.dsend #chat #dock #chead > #cto {
+  grid-area:n; justify-self:stretch; min-width:0; margin:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  font-size:11px; line-height:1.3; text-align:left; padding-left:8px;
+}
+html.mob:not(.split)[data-look="new"] body.pen #tray #note-destination {display:none}
+html.mob:not(.split)[data-look="new"] body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {width:56px;height:44px}
+html.mob:not(.split)[data-look="new"] body.pen #tray .row #send {margin-left:0}
+html.mob:not(.split)[data-look="new"] body.dsend #chat #dock > #dsend {flex:none}
+html.mob:not(.split)[data-look="new"] body:not(.pen,.chat-closed) #chat > #dock {
+  display:flex; flex:none; position:sticky; bottom:0; background:var(--panel);
+}
+html.mob:not(.split)[data-look="new"] body:not(.pen,.chat-closed,.proj-closed) #chat > #dock {
+  position:static;
+}
+html.mob:not(.split)[data-look="new"] #chat #cto::after {content:none}
+html.mob:not(.split)[data-look="new"] body.proj-closed #chat #dock > #chead {
+  background:var(--surface-selected);
+}
+html.mob:not(.split)[data-look="new"] body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {
+  display:grid;
+}
+html.mob:not(.split)[data-look="new"] body.dsend:not(.chat-closed) #chat #dock > #dsend {
+  display:none;
+}
+html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat > #dock {
+  padding-bottom:1px;
+}
+html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat #dock > #chead:has(#cctx:empty):has(#dwait:empty) {
+  grid-template-areas:"t n";
+}

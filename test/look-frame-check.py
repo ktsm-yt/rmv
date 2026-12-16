@@ -38,11 +38,15 @@ def position(pg, selectors):
 
 @contextmanager
 def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=True, sessions=None, unseen=False,
-         notices=1, context_usage=False, tree=False, update_rows=None, destination="term_112", start=START, choice_table=False):
+         notices=1, context_usage=False, tree=False, update_rows=None, destination="term_112", start=START,
+         choice_table=False, side_allowed=None):
     ctx = br.new_context(viewport={"width": width, "height": height}, color_scheme="dark",
                          **({"user_agent": MOBILE, "has_touch": True, "is_mobile": True} if mobile else {}))
     fixture["prepare_context"](ctx, base, photos=photos, sessions=sessions, notices=notices, tree=tree,
                                update_rows=update_rows, choice_table=choice_table)
+    if side_allowed is not None:
+        ctx.route("**/side?*", lambda route: route.fulfill(
+            json=dict(canOpen=side_allowed, parent="sample", branches=[], all=[], limit=8)))
     if context_usage:
         ctx.route("**/now?**", lambda r: r.fulfill(json={"model": "opus", "effort": "high",
                   "ctx": {"used": 190000, "limit": 420000, "pct": 45}}))
@@ -454,7 +458,11 @@ def scope(br, base, tmp):
         with page(br, base, width=width, look=look, mobile=mobile) as pg:
             expect(view(pg, "main")).to_have_count(0)
             assert pg.locator("#cmedia").evaluate("e => e.parentElement.id") == "chat"
-            assert pg.locator("#bar").evaluate("e => e.parentElement.id") == "band"
+            if mobile:
+                expect(pg.locator("#chat > #dock")).to_be_visible()
+                expect(pg.locator("#bar > #prev")).to_be_visible()
+            else:
+                assert pg.locator("#bar").evaluate("e => e.parentElement.id") == "band"
             expect(pg.locator("span#filter")).to_have_count(1)
             if not mobile:
                 pg.locator("#ptoggle").hover()
@@ -899,10 +907,15 @@ def tree_retained(br, base, tmp):
     for width, look, mobile in ((1280, "old", False), (390, "new", True), (1006, "new", True)):
         with page(br, base, tree=True, width=width, look=look, mobile=mobile) as pg:
             pg.locator("#ptoggle").click()
-            expect(pg.locator(TREE_SESSION)).to_have_count(0)
+            if mobile and width == 390:
+                pg.get_by_role("button", name="フォルダ", exact=True).tap()
+            if mobile:
+                expect(pg.locator(TREE_SESSION).first).to_be_visible()
+            else:
+                expect(pg.locator(TREE_SESSION)).to_have_count(0)
             expect(folder(pg, "sample-app")).to_have_count(1)
             expect(folder(pg, "app-feature")).to_have_count(1)
-            expect(folder(pg, "sample-map")).to_have_count(0)
+            expect(folder(pg, "sample-map")).to_have_count(1 if mobile else 0)
     with page(br, base, tree=True, width=899) as pg:
         activate_mode(pg, *MODES[0])
         expect(children(pg, "sample-app").locator('button[data-r="app-feature"]')).to_be_visible()
@@ -1388,6 +1401,227 @@ def overlay_sidebar(br, base, tmp):
             print(f"5b 例3 {w}px ツリー開閉・左右・選択・＋・キー・幅をまたいだ保存", flush=True)
 
 
+def mobile_tree_url(br, base, tmp):
+    for repo, num in (("sample-app", 102), ("sample-tools", 107)):
+        expected = f"term_{num}"
+        with page(br, base, tree=True) as pc:
+            activate_mode(pc, *MODES[0])
+            folder(pc, repo).click()
+            expect(pc.locator("#filter")).to_contain_text(repo)
+            session(pc, num).click()
+            before = tree_state(pc)
+            assert before["repo"] == repo and before["shown"] == expected, before
+        for width in (390, 1006):
+            with page(br, base, tree=True, mobile=True, width=width, destination=expected,
+                      start=before["url"].removeprefix(base)) as pg:
+                state = tree_state(pg)
+                assert state["url"] == before["url"] and state["shown"] == state["to"] == expected, state
+                assert state["reply"] == before["reply"] and state["reply"].strip(), state
+                assert pg.evaluate("document.documentElement.classList.contains('split')") == (width == 1006)
+
+    def active(rows):
+        for row in rows:
+            if row["session"] in ("term_102", "term_107"):
+                row["live"] = True
+
+    with page(br, base, tree=True, mobile=True, width=390, update_rows=active,
+              start="/?look=new&repo=sample-app&s=term_102", destination="term_102") as pg:
+        pg.locator("#ptoggle").tap()
+        chip(pg, 102).tap()
+        pg.locator('#chips .chip[data-s="term_107"]').tap()
+        for reload in (False, True):
+            if reload:
+                pg.reload()
+            expect(pg.locator('#chips .on[data-s="term_107"]')).to_be_visible()
+            state = tree_state(pg)
+            assert state["shown"] == "term_107" and state["pin"] == state["to"] == "term_102", state
+            assert "term_102" in state["list"], state
+            if pg.locator("#proj").is_visible():
+                pg.locator("#ptoggle").tap()
+            pg.locator("#ptoggle").tap()
+            expect(chip(pg, 102)).to_be_visible()
+
+    with page(br, base, tree=True, mobile=True, width=390, start="/?look=new&repo=sample-app") as pg:
+        expect(chip(pg, 102)).to_have_count(1)  # app-feature は sample-app 配下
+        expect(chip(pg, 107)).to_have_count(1)
+        pg.goto(base + "/?look=new&repo=sample-app&s=term_107")
+        expect(pg.locator("#reply .num").first).to_be_visible()
+        assert tree_state(pg)["shown"] == "term_107"
+        for look, repo in (("new", "sample-tools"), ("old", "sample-app")):
+            pg.goto(base + f"/?look={look}&repo={repo}&s=term_102")
+            expect(pg.locator('#chips .on[data-s="term_102"]')).to_contain_text("返事なし")
+            expect(pg.locator("#reply .num")).to_have_count(0)
+
+def mobile_review(br, base, tmp):
+    controls = ("#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle")
+    compared = controls + ("#ctoggle", "#cto")
+
+    def current(pg):
+        return pg.evaluate("() => [cur?.session, chatTo()?.session]")
+
+    def verify_dock(pg, before):
+        assert pg.evaluate("""ids => {
+          const dock = document.querySelector('#chat > #dock');
+          return dock === window.testDock && ids.every((sel, i) => {
+            const node = document.querySelector(sel);
+            return node?.parentElement === dock && node === window.testControls[i] &&
+              document.querySelectorAll(sel).length === 1;
+          });
+        }""", controls)
+        after = position(pg, compared)
+        assert all(abs(a - b) <= 1 for sel in compared for a, b in zip(before[sel], after[sel])), (before, after)
+        assert all(after[a][2] <= after[b][0] + .5 for a, b in zip(controls, controls[1:])), after
+        assert max(after[sel][3] for sel in controls) - min(after[sel][3] for sel in controls) <= 1, after
+        assert pg.evaluate("""() => {
+          const index = document.getElementById('pos');
+          return index.parentElement.id === 'bar' && index.previousElementSibling.id === 'prev' &&
+            index.nextElementSibling.id === 'next';
+        }""")
+        prev, index, next_ = (box(pg, sel) for sel in ("#prev", "#pos", "#next"))
+        assert prev[2] <= index[0] + 1 and index[2] <= next_[0] + 1, (prev, index, next_)
+        assert pg.evaluate("""ids => ids.every(sel => {
+          const el = document.querySelector(sel), r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })""", [s for s in controls if s != "#chead"] + ["#ctoggle", "#cto"])
+
+    def plus_above_menu(pg):
+        plus, menu = box(pg, "#newbtn"), box(pg, "#ptoggle")
+        assert plus[3] <= menu[1] and abs(plus[0] + plus[2] - menu[0] - menu[2]) <= 2, (plus, menu)
+
+    def add_history(rows):
+        for row in rows:
+            if row["session"] == "term_113":
+                row.update(archived=True, live=False)
+
+    sent_log = tmp / "terminal"
+    def sends():
+        return sent_log.stat().st_size if sent_log.exists() else 0
+
+    for width, height in ((360, 800), (390, 844), (430, 932), (720, 900), (820, 900)):
+        initial_sends = sends()
+        with page(br, base, width=width, height=height, mobile=True, tree=True, notices=0,
+                  side_allowed=width != 430, update_rows=add_history) as pg:
+            split = width >= 720
+            pg.evaluate("""ids => {
+              window.testDock = document.querySelector('#chat > #dock');
+              window.testControls = ids.map(sel => document.querySelector(sel));
+            }""", controls)
+            initially = position(pg, compared)
+            verify_dock(pg, initially)
+            expect(pg.locator("#newbtn")).to_be_hidden()
+            pencil = pg.locator("#dpen")
+            field = pg.locator("#ctext")
+            if split:
+                expect(field).to_be_visible()
+            else:
+                expect(pg.locator("#chat #chips")).to_be_visible()
+                assert box(pg, "#chips")[3] <= initially["#ptoggle"][1], initially
+                pg.locator("#cto").tap()
+                expect(field).to_be_visible()
+                expect(pg.locator("#chips")).to_be_hidden()
+            verify_dock(pg, initially)
+            expect(pg.locator("#cbar #chead")).to_have_count(0)
+            field.fill("入力中の確認")
+            field.blur()
+            if not split:
+                pg.locator("#ctoggle").tap()
+                expect(field).to_be_hidden()
+
+            pg.locator("#reply .num").first.tap()
+            memo = pg.locator(".pin textarea:visible").first
+            expect(memo).to_be_visible()
+            memo.fill("この行について確認します")
+            memo.blur()
+            expect(pencil.locator("b")).to_have_text("1")
+            verify_dock(pg, initially)
+            if not split:
+                side, clip, text = (box(pg, s) for s in ("#reply .pin .ps", "#reply .pin .pa", "#reply .pin textarea"))
+                assert abs(side[0] - clip[0]) <= 1 and side[3] <= clip[1] + 1 and text[2] <= side[0], (side, clip, text)
+                assert side[2] - side[0] >= 44 and clip[2] - clip[0] >= 44, (side, clip)
+            if not pg.locator("#free").is_visible():
+                pencil.tap()
+            expect(pg.locator("#tray .pin")).to_be_visible()
+            expect(pg.locator("#tray .ps")).to_be_visible()
+            if width == 430:
+                expect(pg.locator("#tray .ps")).to_be_disabled()
+            else:
+                expect(pg.locator("#tray .ps")).to_be_enabled()
+            expect(pg.locator("#tray .pa")).to_be_visible()
+            expect(pg.locator("#tray .row #fattach")).to_be_visible()
+            verify_dock(pg, initially)
+            expect(pg.locator("#chips")).to_be_hidden()
+            free = pg.locator("#free")
+            expect(free).to_have_value("入力中の確認")
+            free.fill("全体の下書き")
+            free.blur()
+
+            gallery = pg.locator("#mobile-images")
+            gallery.tap()
+            expect(pg.locator("#proj #cmedia")).to_be_visible()
+            expect(pg.locator("#newbtn")).to_be_hidden()
+            verify_dock(pg, initially)
+            gallery.tap()
+            expect(pg.locator("#proj #cmedia")).to_have_count(0)
+            expect(pg.locator("#free")).to_have_value("全体の下書き")
+
+            history = pg.locator("#mobile-history")
+            expect(history).to_be_enabled()
+            history.tap()
+            expect(history).to_have_attribute("aria-pressed", "true")
+            expect(pg.locator("#proj .tree-session.dead").first).to_be_visible()
+            expect(pg.locator("#newbtn")).to_be_hidden()
+            verify_dock(pg, initially)
+            history.tap()
+            expect(pg.locator("#proj .tree-session.dead").first).to_be_hidden()
+            expect(memo).to_have_value("この行について確認します")
+
+            pg.locator("#cto").tap()
+            expect(field).to_be_visible()
+            expect(field).to_have_value("全体の下書き")
+            expect(pg.locator("#free")).to_be_hidden()
+            verify_dock(pg, initially)
+            pencil.tap()
+            expect(memo).to_have_value("この行について確認します")
+            expect(pg.locator("#free")).to_have_value("全体の下書き")
+            verify_dock(pg, initially)
+
+            pg.locator("#ptoggle").tap()
+            expect(pg.locator("#newbtn")).to_be_visible()
+            plus_above_menu(pg)
+            verify_dock(pg, initially)
+            if not split:
+                pg.get_by_role("button", name="送信先リスト", exact=True).tap()
+                expect(pg.locator("#proj #cchips")).to_be_visible()
+                prior = current(pg)
+                for mode in ("bots", "agents"):
+                    pg.locator(f'#proj .ptabs [data-m="{mode}"]').tap()
+                    assert current(pg) == prior
+                    expect(pg.locator("#proj #cchips")).to_be_hidden()
+                pg.get_by_role("button", name="フォルダ", exact=True).tap()
+                expect(pg.locator("#proj .ptabs > [data-m]").first).to_be_hidden()
+            expect(pg.locator("#proj .tree-session").first).to_be_visible()
+            pg.locator('#proj .tree-session[data-session="term_111"]').tap()
+            pg.wait_for_function("() => cur?.session === 'term_111' && chatTo()?.session === 'term_111'")
+            expect(pencil.locator("b")).to_have_text("0")
+            expect(pg.locator("#newbtn")).to_be_hidden()
+            verify_dock(pg, initially)
+            if not field.is_visible():
+                pg.locator("#cto").tap()
+            expect(field).to_have_value("")
+            pg.locator("#ptoggle").tap()
+            if not split:
+                pg.get_by_role("button", name="フォルダ", exact=True).tap()
+            pg.locator('#proj .tree-session[data-session="term_112"]').tap()
+            pg.wait_for_function("() => cur?.session === 'term_112' && chatTo()?.session === 'term_112'")
+            if not field.is_visible():
+                pg.locator("#cto").tap()
+            expect(field).to_have_value("全体の下書き")
+            expect(pencil.locator("b")).to_have_text("1")
+            verify_dock(pg, initially)
+            assert sends() == initial_sends, "スマホ下部バーの検査から送信が発生"
+            print(f"スマホ/Fold {width}px: 下段の実ノードと位置、開閉、行メモと下書き", flush=True)
+
+
 def retained_width(br, base, tmp):
     for repo, num in (("sample-app", 102), ("sample-tools", 107)):
         with page(br, base, tree=True) as pg:
@@ -1690,6 +1924,7 @@ def run():
         (stack_mid, stack_narrow, overlay_sidebar, retained_width, retained_controls), 1)]
     cases += [(test, f"5b修正{i}", True) for i, test in enumerate(
         (switch_position, three_rows, list_top, send_status, crowded_panel, quick_help), 1)]
+    cases += [(mobile_tree_url, "5c", True), (mobile_review, "スマホとFoldの手直し", True)]
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:

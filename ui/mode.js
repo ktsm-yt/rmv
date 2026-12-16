@@ -53,6 +53,7 @@ function screenStep(c, ev, mobile, newLook = false) {
     case "vv": // スマホの見えている高さ。kbd = 欄に焦点があり、この幅で見た最大より 120px 以上低い (アドレスバーの出入りは 60px 前後)
       return set({ zoomed: ev.scale > 1.02, kbd: ev.h < ev.maxH - 120 && !!ev.typing });
     case "hidden": return set({ hid: !!ev.hidden }); // 隠れている間は裏で待ちの明滅を止める
+    case "composer": return set({ "chat-closed": !ev.open && !c["chat-closed"], "to-open": false });
     case "chead": { // #chead を押した。toggle = パネル展開トグル (#ctoggle) を押した
       if (mobile && c["chat-closed"]) return set({ "chat-closed": false, "to-open": true }); // スマホ 1 列のスマホ下部バー: どこを押しても送信先リストまで開く
       if (mobile && !ev.toggle) return c.split ? n : set({ "to-open": !c["to-open"] }); // スマホ: 行 = 送信先リストの開閉、畳むのは右端のパネル展開トグル (2 列の時は送信先リストも右パネルも出したまま)
@@ -130,6 +131,7 @@ function rmvScreen(ev) {
   return n;
 }
 
+const mobileNewLook = () => isMobileUA && document.documentElement.dataset.look === "new";
 let navReady = false; // ui/dock.js の buildDock() が済んだ (placeNav が呼べる)。起動時の applyWidth は #prev・#chead より前に走る
 function applyWidth(force) {
   const h = document.documentElement.classList, w = pageWidth(), wide = h.contains("wide"), split = h.contains("split");

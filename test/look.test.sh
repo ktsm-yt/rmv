@@ -637,18 +637,35 @@ with sync_playwright() as p:
             composer_open(pg, look_)
             if width == 390: pg.locator("#chead").tap()
             mobile[look_] = pg.evaluate("""() => {
-              const form = document.getElementById('cform'), attach = document.getElementById('cattach'), head = document.getElementById('chead');
-              return {mobile: document.documentElement.classList.contains('mob'), form: form.outerHTML,
-                attach: getComputedStyle(attach).display, head: head.parentElement.id,
-                picks: [...form.querySelectorAll('select')].map(e => [e.tagName, getComputedStyle(e).appearance, [...e.options].map(o => o.textContent)])};
+              const get = id => document.getElementById(id), form = get('cform');
+              const rect = id => get(id).getBoundingClientRect().toJSON();
+              return {mobile: document.documentElement.classList.contains('mob'), head: get('chead').parentElement.id,
+                text: rect('ctext'), attach: rect('cattach'), send: rect('csend'), menu: rect('ptoggle'),
+                picks: [...form.querySelectorAll('select')].map(e => [e.tagName, getComputedStyle(e).appearance,
+                  [...e.options].map(o => [o.value, o.textContent]), e.getBoundingClientRect().toJSON()])};
             }""")
             ctx.close()
-        check(f"ステップ 3 例 5 スマホ幅 {width}: 字、📎、送り先、ネイティブ select と略した候補は今と同じ",
-              mobile["new"] == mobile["old"] and mobile["new"]["mobile"]
-              and mobile["new"]["head"] == ("cbar" if width == 390 else "chat")
-              and mobile["new"]["attach"] != "none"
-              and all(tag == "SELECT" and appearance != "none" for tag, appearance, _ in mobile["new"]["picks"])
-              and "son" in mobile["new"]["picks"][0][2] and "xh" in mobile["new"]["picks"][1][2], True)
+        for look_, actual in mobile.items():
+            picks = actual["picks"]
+            options = [[label for _, label in pick[2]] for pick in picks]
+            expected = ("chat" if width == 820 else "cbar") if look_ == "old" else "dock"
+            check(f"ステップ 3 例 5 スマホ幅 {width} {look_}: 入力欄、📎、送り先、ネイティブ select と略した候補",
+                  actual["mobile"] and actual["head"] == expected
+                  and all(actual[k]["width"] > 0 and actual[k]["height"] > 0 for k in ("text", "attach", "send"))
+                  and len(picks) == 2 and all(pick[0] == "SELECT" and pick[3]["width"] > 0 for pick in picks)
+                  and "son" in options[0] and "xh" in options[1], True)
+        check(f"ステップ 3 例 5 スマホ幅 {width}: model・effort の候補は今と新で同じ",
+              [p[2] for p in mobile["new"]["picks"]], [p[2] for p in mobile["old"]["picks"]])
+        check(f"ステップ 3 例 5 スマホ幅 {width}: 今の見た目の select は標準の形",
+              all(p[1] != "none" for p in mobile["old"]["picks"]), True)
+        new_view = mobile["new"]
+        bar = [p[3] for p in new_view["picks"]] + [new_view["attach"], new_view["send"]]
+        check(f"ステップ 3 例 5 スマホ幅 {width}: 入力欄の下に model・effort・📎・送信、ハンバーガーメニューはその下",
+              all(left["x"] + left["width"] <= right["x"] + 1
+                  and abs(left["y"] + left["height"]/2 - right["y"] - right["height"]/2) <= 2
+                  for left, right in zip(bar, bar[1:]))
+              and bar[0]["y"] >= new_view["text"]["y"] + new_view["text"]["height"]
+              and new_view["menu"]["height"] >= 44 and new_view["menu"]["y"] >= bar[-1]["y"] + bar[-1]["height"] - 1, True)
 
     if w is not None:
         composer_shape(w, "WebKit")
@@ -711,19 +728,25 @@ with sync_playwright() as p:
             pg.set_viewport_size({"width": width, "height": 900})
             if width != 1700: expect(pg.locator("#pins .pin")).to_have_count(8)
             pg.wait_for_function("w => innerWidth === w && document.documentElement.classList.contains('xs') === (w < 600)", arg=width)
-            actions = pg.evaluate("""['free','fattach','copy','send'].map(id => document.getElementById(id).getBoundingClientRect().toJSON())""")
-            check(f"ステップ 4 例 2・3 {tag} {width}: 全体メモ欄と 3 つのマークが横並び",
-                  all(a["x"] + a["width"] <= z["x"] + .5 and abs(a["y"]+a["height"]/2-z["y"]-z["height"]/2) <= 1 for a,z in zip(actions, actions[1:])), True)
-            check(f"ステップ 4 例 2・3 {tag} {width}: マークと名前", pg.locator("#fattach, #copy, #send").evaluate_all("""els => els.map(e => {
+            actions = pg.evaluate("""['free','fattach','send'].map(id => document.getElementById(id).getBoundingClientRect().toJSON())""")
+            check(f"ステップ 4 例 2・3 {tag} {width}: 全体メモ欄と📎・送信が横並び",
+                  all(r["width"] > 0 and r["height"] > 0 for r in actions)
+                  and all(a["x"] + a["width"] <= z["x"] + .5 and abs(a["y"]+a["height"]/2-z["y"]-z["height"]/2) <= 1 for a,z in zip(actions, actions[1:])), True)
+            check(f"ステップ 4 例 2・3 {tag} {width}: マークと名前", pg.locator("#fattach, #send").evaluate_all("""els => els.map(e => {
               const i = getComputedStyle(e,'::before');
               return i.height === '18px' && !!e.title && !!e.ariaLabel && (i.maskImage || i.webkitMaskImage).includes('data:image/svg+xml');
-            })"""), [True]*3)
+            })"""), [True]*2)
+            expect(pg.locator("#copy")).to_be_hidden()
             if width != 1700:
                 check(f"ステップ 4 例 3 {tag} {width}: 写しと赤メモを 1 行に収める", pg.locator("#pins .pin").first.evaluate("""n => {
                   const q = n.querySelector('.q').getBoundingClientRect(), f = n.querySelector('textarea').getBoundingClientRect();
                   return q.width > 0 && f.width > 0 && q.right <= f.left && q.bottom > f.top && q.top < f.bottom && n.scrollWidth <= n.clientWidth;
                 }"""), True)
         pg.context.close()
+        old = notes_page(br, 1280, look="old")
+        pin(old)
+        expect(old.locator("#copy")).to_be_visible()
+        old.context.close()
         for method in ("紙飛行機", "Meta+Enter"):
             pg = notes_page(br, 1280)
             pg.locator('#cchips .chip[data-s="term_102"]').click()
@@ -762,7 +785,8 @@ with sync_playwright() as p:
 
     for width, look in ((390, "old"), (390, "new"), (820, "new")):
         pg = notes_page(b, width, True, look)
-        menu = box(pg, "#ptoggle")
+        dock = ("#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle")
+        before = [box(pg, s) for s in dock] if look == "new" else []
         field = pin(pg)
         if width == 390:
             expect(pg.locator("#reply .pin")).to_be_visible()
@@ -771,24 +795,28 @@ with sync_playwright() as p:
                 check("ステップ 4 例 8: 今のスマホ下部バー", x("#dpen") < x("#dsend") < x("#chead") < x("#ptoggle"), True)
                 pg.context.close()
                 continue
-            check("ステップ 4 例 5: 右端でハンバーガーメニューと送信が同じ位置・幅",
-                  (box(pg, "#ptoggle"), box(pg, "#dsend"), x("#dpen") < x("#chead") < x("#dsend")), (None, menu, True))
-            nav = [box(pg, s) for s in ("#prev", "#next")]
+            expect(pg.locator("#dsend")).to_be_hidden()
             pg.locator("#dpen").click()
             expect(pg.locator("#pins .pin")).to_be_visible()
-            check("ステップ 4 例 4: ◀ ▶ の位置を維持", [box(pg, s)["x"] for s in ("#prev", "#next")], [r["x"] for r in nav])
+        elif not pg.locator("#free").is_visible():
+            pg.locator("#dpen").tap()
+        check(f"ステップ 4 例 5 {width}: 行メモを開いてもスマホ下部バーの位置と大きさを維持",
+              [box(pg, s) for s in dock], before)
         card, free, send = [box(pg, s) for s in ("#pins .pin", "#free", "#send")]
+        lower = box(pg, "#ptoggle")
         check(f"ステップ 4 例 4 {width}: 行メモと全体メモ欄を下端に積む",
-              0 <= free["y"] - card["y"] - card["height"] <= 10 and free["y"] < send["y"] and send["y"] + send["height"] >= 888, True)
+              0 <= free["y"] - card["y"] - card["height"] <= 10 and free["y"] < send["y"]
+              and send["y"] + send["height"] <= lower["y"] + 1 and lower["y"] + lower["height"] >= 888, True)
         if width == 390:
-            pg.locator("#pfold").click()
+            pg.locator("#dpen").tap()
             field.press("Escape")
-            expect(pg.locator("#ptoggle")).to_be_visible()
+            expect(pg.locator("#dpen b")).to_have_text("0")
             field = pin(pg)
             field.fill("確認")
-            pg.locator("#dsend").click()
-            expect(pg.locator("#ptoggle")).to_be_visible()
-            check("ステップ 4 例 5: 送った後の右端", box(pg, "#ptoggle"), menu)
+            pg.locator("#dpen").tap()
+            pg.locator("#send").click()
+            expect(pg.locator("#dpen b")).to_have_text("0")
+            check("ステップ 4 例 5: 送った後のスマホ下部バー", [box(pg, s) for s in dock], before)
         pg.context.close()
 
     pg = notes_page(b, 1700)
@@ -853,7 +881,7 @@ with sync_playwright() as p:
             })""")
             check(f"ステップ 4 例 1・3・4 {tag} {width}: 見出しつきの番号と高さ {sizes}",
                   sorted(s[0] for s in sizes) == sorted(labels) and all(0 < sw <= cw and (mobile or h <= 30) for _, sw, cw, h in sizes), True)
-            buttons = ["#pfold"] if mobile else ["#fattach", "#copy", "#send"]
+            buttons = ["#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle", "#send"] if mobile else ["#fattach", "#send"]
             before = [box(pg, s) for s in buttons]
             pg.route("**/send", lambda r: r.fulfill(status=409, body="試験"))
             pg.locator("#send").click()

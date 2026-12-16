@@ -8,7 +8,24 @@ let chipLabels = new Map(), chatNames = new Map(), chatBusy = false;
 const chatDrafts = new Map(); // Codex の会話ごと。null は従来どおり共通の Claude 下書き。
 let draftSession = null, chatStatusSession = null;
 const codexPaneReady = (pane) => !!pane.sid || pane.status === "idle" || pane.status === "done";
-const chatDraftKey = (entry) => entry.codexPane && entry.sid ? `${entry.session}:${entry.sid}` : entry.codex ? entry.session : null;
+const chatDraftKey = (entry) => {
+  if (entry.codexPane && entry.sid) return `${entry.session}:${entry.sid}`;
+  if (entry.codex) return entry.session;
+  // 新しいスマホ表示では通常入力の下書きも送り先ごとに分ける。
+  return mobileNewLook() && entry.session ? `mobile:${entry.session}:${entry.sid ?? ""}` : null;
+};
+function sharedNoteDraftKey() {
+  if (!mobileNewLook()) return null;
+  const to = chatTo();
+  if (!cur?.session || to?.session !== cur.session || to.sid !== cur.sid || !curName()) return null;
+  const key = chatDraftKey(to);
+  return key && draftSession === key ? key : null;
+}
+function clearSharedNoteDraft(key, text) {
+  if (!key || (draftSession === key ? ctext.value : chatDrafts.get(key)) !== text) return;
+  chatDrafts.delete(key);
+  if (draftSession === key) ctext.value = "";
+}
 const codexPaneStatus = new Map([["working", "作業中"], ["idle", "待機中"], ["blocked", "入力待ち"], ["done", "完了"]]);
 // 送り先の固定: サイドバーの選択 (repo 小文字、"すべて" は "") → session key を localStorage "rmx.chat.pin" に。無ければ追従 (表示中の返事の端末)。
 // 固定中に送る entry = /history 一覧 (all、新しい順) でそのセッションの最新。表示中の返事が切り替わっても変わらない。
@@ -152,13 +169,15 @@ function renderChat() {
   const labels = time ? chatNames : chipLabels;
   const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (labels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
   const name = lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)";
+  if (isMobileUA && document.documentElement.dataset.look === "new") highlightDestination(to);
   if (time) {
     highlightDestination(to);
     time.textContent = to?.ts ? hhmm(new Date(to.ts)) : "";
     time.hidden = !time.textContent;
     cto.title = name;
   }
-  cto.textContent = (isMobileUA || time ? "" : "→ ") + name;
+  cto.dataset.chatName = (isMobileUA || time ? "" : "→ ") + name;
+  renderDockDestination();
   const why = pane ? (codexPaneReady(pane) ? "" : "Codexが入力できる状態になるまで待ってください")
     : only ? "返事が保存されていないので送れません"
     : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "📌 の会話の返事が一覧に無い (送れない)" : "表示中の返事が無い (送れない)")
@@ -176,6 +195,7 @@ function renderChat() {
   cimgs.hidden = !to || !canOf(to).images || !pending.length;
   csend.textContent = chatBusy ? "送信中…" : "送信";
   if (newPcComposer) csend.setAttribute("aria-label", csend.textContent);
+  if (isMobileUA && document.documentElement.dataset.look === "new") csend.ariaBusy = chatBusy ? "true" : null;
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
   // 時刻の左に稼働リストと同じ状態アイコン、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。2026-10-25 user
   const dot = (e, st) => isMainBot(e) ? '<i class="mbot">🤖</i>' : `<i class="${st}"></i>`;
@@ -185,11 +205,11 @@ function renderChat() {
   const owedBots = new Set(all.filter((e) => e.owed).map((e) => e.bot));
   const bulb = (e) => isMainBot(e) && owedBots.has(e.bot) ? '<em class="owed" title="返事を求めている (返事待ち)">💡</em>' : "";
   // 新しい見た目 (?look=new) の窓口役の Bot の行は 🤖 の後ろに名前を出す (UI 刷新 2。スマホは mobRow で別、PC の並びは look-new.css)
-  const row = (e) => { const st = destinationState(e); return `${dot(e, st)}${isMainBot(e) && document.documentElement.dataset.look === "new" ? `<b>${esc(e.bot)} Bot</b>` : ""}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + headText(e.head))}</span>`; };
+  const row = (e) => { const st = destinationState(e); return `${dot(e, st)}${isMainBot(e) && document.documentElement.dataset.look === "new" ? `<b>${esc(e.bot)} Bot</b>` : ""}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + listExcerpt(e.head))}</span>`; };
   // スマホ: 送信先リストは 1 回だけ出す。下の状態行に出していた物は送信先リストの行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
   const mobRow = (e) => {
     const { st, bg } = e.live ? stOf(e) : { st: "dead" };
-    const sub = (e.perm?.ask ? (e.perm.ask.kind === "plan" ? "計画の承認待ち" : (e.perm.ask.q ? `質問待ち: ${e.perm.ask.q}` : "質問待ち")) : e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.approval?.tool || e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + headText(e.head)) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
+    const sub = (e.perm?.ask ? (e.perm.ask.kind === "plan" ? "計画の承認待ち" : (e.perm.ask.q ? `質問待ち: ${e.perm.ask.q}` : "質問待ち")) : e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.approval?.tool || e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + listExcerpt(e.head)) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
     const ask = openAsk.has(e.session) && (e.asking?.prompt ?? e.prompt);
     return `${dot(e, st)}<b>${esc(chipLabels.get(e.session) ?? (e.repo || "?"))}</b>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
   };
@@ -210,10 +230,10 @@ function renderChat() {
   const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && !e.paneOnly && e.bot && !isMainBot(e)).slice(0, Math.max(0, cap - plain.length))]);
   const shown = [...entries.filter((e) => keep.has(e) || (e.archived && !e.codexPane)), ...entries.filter((e) => e.codexPane || e.paneOnly)];
   const paneRow = (e, r = joined.has(e.sid) && paneReply.get(e.sid), st = stOf(e).st) => r
-    ? `<i class="${st}"></i>${r.ts ? `<time class="${st}">${esc(hhmm(new Date(r.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Codex · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(headText(r.head))}</span>`
+    ? `<i class="${st}"></i>${r.ts ? `<time class="${st}">${esc(hhmm(new Date(r.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Codex · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(listExcerpt(r.head))}</span>`
     : `<i class="${st}"></i><span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
   // agy の返事の行は Codex の pane のまとめた行と同じ形 (1 行目 = 相手 · pane 名 · 状態、2 行目 = 返事の頭)。状態だけの行は 1 行目だけ (item 544 例 2・例 3)
-  const agyRow = (e, st = e.live ? stOf(e).st : "dead") => `<i class="${st}"></i>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Antigravity · ${e.label || e.pane || "?"} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(headText(e.head))}</span>`;
+  const agyRow = (e, st = e.live ? stOf(e).st : "dead") => `<i class="${st}"></i>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Antigravity · ${e.label || e.pane || "?"} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(listExcerpt(e.head))}</span>`;
   const onlyRow = (e, st = stOf(e).st) => `<i class="${st}"></i><span class="live-codex-label">${esc(`${e.peer} · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
   const chipContent = (e) => e.codexPane ? paneRow(e) : e.paneOnly ? onlyRow(e) : e.agy ? agyRow(e) : (isMobileUA ? mobRow : row)(e);
   // 許可待ちはプロジェクトの絞り込みと動いていない行の 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
@@ -364,7 +384,7 @@ function renderTstat(list) {
       return `<div class="trow perm ask${an ? " sent" : ""}" ${attrs} title="Rex の${k.kind === "plan" ? "計画の承認" : "質問"}。押した選択肢の番号を Rex に送る"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(k.kind === "plan" ? "計画の承認" : k.q || "質問")}</span>${btns}</div>` + (err ? `<div class="werr">${esc(err)}</div>` : "");
     }
     if (perm) return `<div class="trow perm${ap ? " sent" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="許可待ち"><i class="perm"></i><span>${esc(e.repo || "?")} · ${esc(perm.tool)} 許可待ち · ${esc(perm.detail)}</span><button data-approve="${esc(e.session)}" data-id="${esc(perm.id)}"${ap ? ` disabled>${ap === "done" ? "許可済み" : "許可中…"}` : ` title="許可する (y)">許可<sup>y</sup>`}</button></div>`;
-    return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane || e.paneOnly || e.agy ? agentTag(e) : "") + headText(e.head))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
+    return `<div class="trow${st === "ng" || st === "wait" ? " wait" : ""}" data-s="${esc(e.session)}" style="--rc:${repoColor(e.repo)}" title="${stTitle}${bg ? " · " + esc(bg.map((t) => t.description).join(" / ")) : ""} · 押すと依頼文を開き、この端末を送り先にする"><i class="${st}"></i><span>${e.ts ? esc(hhmm(new Date(e.ts))) + " " : ""}${esc(e.repo || "?")}${esc(bgText)} · ${e.asking ? esc(askText(e)) : esc((e.codexPane || e.paneOnly || e.agy ? agentTag(e) : "") + listExcerpt(e.head))}</span><time>${e.lastOutputAt ? ago(e.lastOutputAt) : ""}</time></div>` + (openAsk.has(e.session) && ask ? `<div class="task">${esc(ask)}</div>` : "");
   });
   for (const k of workerErr.keys()) if (!errShown.has(k)) workerErr.delete(k); // 行が消えた断りは忘れる
   // 知らせの行は 1 つの箱にまとめる。PC では開いた時の高さの上限をこの箱だけに掛け、前の許可待ちと会話の行を上限の中に巻き込まない (item 283)。スマホは display: contents で今までどおり
@@ -504,6 +524,13 @@ async function sendText(text, clear) {
     if (clear && (draftSession === key ? ctext.value : chatDrafts.get(key)) === text) {
       chatDrafts.delete(key);
       if (draftSession === key) ctext.value = "";
+      if (sharedNoteDraftKey() === key && key) {
+        const draft = drafts.get(curName());
+        if (draft?.free === text) {
+          draft.free = "";
+          document.getElementById("free").value = "";
+        }
+      }
     }
     if (attachments.length) {
       for (const p of attachments) {
@@ -586,7 +613,17 @@ addEventListener("drop", (ev) => { if (draggedFiles(ev)) ev.preventDefault(); })
 const droppedImages = (ev) => [...(ev.dataTransfer?.files ?? [])].filter(isMedia);
 ctext.addEventListener("drop", (ev) => addChatImages(droppedImages(ev)));
 document.getElementById("pfold").onclick = () => { penFold = true; document.activeElement?.blur(); refresh(); };
-if (isMobileUA) document.getElementById("dpen").onclick = () => { penFold = false; refresh(); };
+if (isMobileUA) document.getElementById("dpen").onclick = e => {
+    if(mobileNewLook() && !drafts.get(curName())?.pins.size){
+      const btn=e.currentTarget;
+      btn.ariaExpanded=String(btn.ariaExpanded!=="true");
+      btn.ariaLabel=btn.title=btn.ariaExpanded==="true"?"まとめ送信枠を畳む":"まとめ送信枠を開く";
+      return;
+    }
+    penFold = mobileNewLook() && document.body.classList.contains("pen");
+    document.activeElement?.blur();
+    refresh();
+  };
 if (isMobileUA) document.getElementById("dsend").onclick = async () => { // スマホ下部バーの送信 = まとめ送信枠の送信と同じ処理。送れずに下書きが残ったら (失敗・送信中の編集) まとめ送信枠を開いて理由を見せる
   await document.getElementById("send").onclick();
   if (drafts.get(curName())?.pins.size && document.getElementById("akmsg").textContent) { penFold = false; refresh(); }
@@ -626,6 +663,10 @@ const pickAbbr = (c, x) => c === "effort" ? EFFORT_ABBR[x] ?? x : x.startsWith("
 function fillPick(sel) {
   const c = sel.dataset.cmd, v = nowVal[c], l = (nowPicks ?? PICKS)[c];
   sel.replaceChildren(sel.firstElementChild, ...(v && !l.includes(v) ? [v, ...l] : l).map((x) => new Option(isMobileUA ? pickAbbr(c, x) : x, x)));
+  if (isMobileUA && document.documentElement.dataset.look === "new") {
+    sel.firstElementChild.textContent = c;
+    sel.classList.toggle("unselected", !v);
+  }
   sel.value = v ?? ""; // 代入は change を出さないので打ち込みは走らない
 }
 async function switchTo(sel) {
@@ -744,7 +785,27 @@ sug.addEventListener("mousedown", (ev) => { const d = ev.target.closest("[data-i
 // 開閉は PC だけ localStorage "rmx.chat.open" に覚える (スマホは毎回畳んで始める)。狭い幅はバー全体 (#chead) が押せる
 // 送信先リストを開いた時、固定先の行が見える所まで送信先リストの中だけを送る (スマホ 1 列は 3 件ほどの高さなので、4 件目より下の固定先が隠れる)。scrollIntoView はページごと動くので使わない
 const showPin = (n) => { const on = n["to-open"] && cchips.querySelector(".chip.on"); if (!on) return; const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, Math.min(r.bottom - c.bottom, r.top - c.top)); }; // 全文を開いた高い行は頭を見せる
-document.getElementById("chead").onclick = (ev) => { showPin(rmvScreen({ type: "chead", toggle: !!ev.target.closest("#ctoggle") })); }; // 何が開閉するかは ui/mode.js
+document.getElementById("chead").onclick = (ev) => {
+  if (mobileNewLook()) {
+    const pen = document.getElementById("dpen");
+    if (document.body.classList.contains("pen")) {
+      penFold = true;
+      document.activeElement?.blur();
+      refresh();
+      rmvScreen({ type: "composer", open: true });
+      renderDockDestination();
+      return;
+    }
+    if (pen.ariaExpanded === "true") {
+      pen.ariaExpanded = "false";
+      pen.ariaLabel = pen.title = "まとめ送信枠を開く";
+      if (!document.body.classList.contains("chat-closed")) return;
+    }
+    rmvScreen({ type: "composer" });
+    renderDockDestination();
+    return;
+  }
+  showPin(rmvScreen({ type: "chead", toggle: !!ev.target.closest("#ctoggle") })); }; // 何が開閉するかは ui/mode.js
 // スマホ: スマホ下部バーの送り先を押すと右パネルが開く。送信を押してもパネル入力欄の焦点を外さない (外れるとキーボードが引っ込み、クイックボタンが戻って並びが動く)
 document.getElementById("dto")?.addEventListener("click", () => { showPin(rmvScreen({ type: "dto" })); }); // 送信先リストまで 1 回で開く (2026-11-13 user)
 if (isMobileUA) csend.addEventListener("mousedown", (ev) => ev.preventDefault());

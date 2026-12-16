@@ -27,6 +27,10 @@ const canOf = (e) => e.can ?? { send: !!(e.terminal || e.codex), keys: !e.codex,
 // 窓口役の Bot は会話がいくつあっても Bot ごとに 1 個 (一番新しい会話) だけ出す。es は新しい順
 const mainBots = (es) => es.filter((e, i) => isMainBot(e) && es.findIndex((x) => isMainBot(x) && x.bot === e.bot) === i);
 // 一覧に字のまま出す返事の頭。返事は段落の番号を『1\. 』と書く決まりなので、番号の逆スラッシュだけを外す (ほかの逆スラッシュは残す。2026-12-12 user「1-A 直す」)
+function listExcerpt(text) {
+  if (document.documentElement.dataset.look !== "new") return headText(text);
+  return headText(text).replace(/(?:^\s*|\s+)(?:\x60{3,}|~{3,})\s*mermaid\b.*/i, "").trimEnd();
+}
 const headText = (head) => (head ?? "").replace(/(^|\s)(\d+)\\\.(?=\s|$)/g, "$1$2.");
 const agentTag = (e) => (e?.bot ? `${e.agent ? "🤖 " : ""}${e.bot}: ` : e?.agent ? ((t) => t === "worker" ? "Agent: " : `🤖 ${t || "agent"}: `)(String(e.agent.type ?? "").split(":").pop()) : e?.codex ? "Codex: " : e?.agy || e?.paneOnly ? `${e.peer}: ` : ""); // "claude-code-harness:worker" / Orca の作業役 → "Agent: "、他の種類は "🤖 Explore: " のまま
 // 開始時のパスが不明なら、今までの repo と cwd。片付けた worktree も元の親で探せる。
@@ -38,7 +42,10 @@ function folderOf(e) {
 }
 function matchesRepo(e) {
   const key = REPO.toLowerCase();
-  if (!syncProjectTabs) return e.repo.toLowerCase() === key;
+  if (!syncProjectTabs) {
+    if (e.repo.toLowerCase() === key) return true;
+    if (!mobileNewLook()) return false;
+  }
   const f = folderOf(e);
   return f.name.toLowerCase() === key || f.parent?.toLowerCase() === key;
 }
@@ -127,6 +134,7 @@ function stopSpeak() {
   else { speechSynthesis.cancel(); if (paused) speechSynthesis.resume(); } // pause のまま cancel すると次の speak も止まったままになるので解く
   paused = false; onResume?.(); onResume = null; // 再開待ちの loop を起こして抜けさせる
   speakBtn.textContent = "🔊";
+  speakBtn.classList.remove("speaking");
 }
 // Shift+R = 一時停止 / 再開 (読み上げ中だけ)。Gemini は鳴っている Audio を止め、次のチャンクは再開まで鳴らさない
 function togglePause() {
@@ -238,6 +246,7 @@ function toggleSpeak() {
   if (speaking) return stopSpeak();
   const text = readableText();
   if (!text) return;
+  if (isMobileUA && document.documentElement.dataset.look === "new") speakBtn.classList.add("speaking");
   speakGemini(text);
 }
 // ボタン: 読み上げ中は押すと一時停止 ⏸ / 再開 ▶ (Shift+R と同じ)、長押し (0.6 秒) で止める。止める r キーはそのまま

@@ -106,13 +106,14 @@ print(json.dumps({"ok": True, "result": r}))
         PIN = "#reply .blk[data-pin] >> nth={} >> .num"
         note = lambda t: ("fill", "#reply .pin textarea, #pins textarea, #margin textarea", t)
         SP, PC = (390, 844, 1), (1280, 800, 0)
+        LOOK_NEW = os.environ.get("SCREENS_LOOK") == "new"  # UI 刷新の新しい見た目 (?look=new)。既定は今の見た目
         SCREENS = [  # (記録, key, 名前, 幅, 高さ, スマホ, 操作)
             ("sp", "A", "スマホ 1 列 · 開いた直後", *SP, []),
-            ("sp", "B", "スマホ 1 列 · 送信欄を開く", *SP, [("tap", "#dto:visible, #chead:visible"), ("tap", "#chead")]),
-            ("sp", "C", "スマホ 1 列 · 送り先の一覧", *SP, [("tap", "#dto:visible, #chead:visible")]),
+            ("sp", "B", "スマホ 1 列 · 送信欄を開く", *SP, ([("tap", "#cto")] if LOOK_NEW else [("tap", "#dto:visible, #chead:visible"), ("tap", "#chead")])),
+            ("sp", "C", "スマホ 1 列 · 送り先の一覧", *SP, [("tap", "#ptoggle" if LOOK_NEW else "#dto:visible, #chead:visible")]),
             ("sp", "D", "スマホ 1 列 · 段に赤ペン", *SP, [("tap", PIN.format(1)), note("ここの余白を詰めたい")]),
             ("sp", "E", "スマホ 1 列 · 赤ペン欄", *SP, [("tap", PIN.format(0)), ("tap", PIN.format(1)), ("tap", "#dpen")]),
-            ("sp", "F", "スマホ 1 列 · ☰ の一覧", *SP, [("tap", "#ptoggle")]),
+            ("sp", "F", "スマホ 1 列 · ☰ の一覧", *SP, [("tap", "#ptoggle")] + ([("tap", "#switch-view button:last-child")] if LOOK_NEW else [])),
             ("pc", "A", "PC 広い · 開いた直後", *PC, []),
             ("pc", "B", "PC 広い · 右の列を開く", *PC, [("tap", "#ptoggle:visible, #phead [data-view=main]")]),
             ("pc", "C", "PC 広い · ＋ の一覧", *PC, [("tap", "#newbtn")]),
@@ -130,11 +131,10 @@ print(json.dumps({"ok": True, "result": r}))
         ]
         only = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None
         dark = os.environ.get("SCREENS_LIGHT") != "1"
-        LOOK_NEW = os.environ.get("SCREENS_LOOK") == "new"  # UI 刷新の新しい見た目 (?look=new)。既定は今の見た目
         LOOK_OLD = os.environ.get("SCREENS_LOOK") == "old"  # ?look=old を付けて今の見た目で書き出す (tools/screens/compare.sh。保存値が空の新しい context では付けなくても今の見た目)
         # 画面の全要素の矩形と角丸 (DOM の順)。見た目で中身が替わる部品を比べる時は、送信先リスト・稼働リストの行とパネル入力欄の子孫を区別する
         RECTS = """() => [...document.querySelectorAll('*')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, e.id, r.x, r.y, r.width, r.height, getComputedStyle(e).borderRadius, !!e.parentElement?.closest('#cchips .chip, #tstat .trow'), e.matches('#tstat .lives'), !!e.parentElement?.closest('#cform'),
-          !!e.closest('#tray, #margin, .pin, body.dsend #dock > :is(#dsend, #ptoggle, #chead)'), !!e.parentElement?.closest('#proj')] })"""
+          !!e.closest('#tray, #margin, .pin, body.dsend #dock > :is(#dsend, #ptoggle, #chead)'), !!e.parentElement?.closest('#proj'), e.matches('#chips button.chip:not(.mbot)')] })"""
         with sync_playwright() as pw:
             br = pw.chromium.launch(); res = []
             for rec, key, name, w, h, mob, steps in SCREENS:
@@ -164,7 +164,16 @@ print(json.dumps({"ok": True, "result": r}))
                 if LOOK_NEW and 'html[data-look="new"]' not in frozen: errs.append("固めた HTML に look-new.css が埋め込まれていない (CSS の取得に失敗)")
                 (d / f"{key}.html").write_text(frozen); pg.screenshot(path=str(d / f"{key}-live.png"), animations="disabled")
                 (d / f"{key}-rects.json").write_text(json.dumps(pg.evaluate(RECTS)))
-                res.append({"rec": rec, "key": key, "name": name, "w": w, "h": h, "class": cls, "missed": missed, "errors": errs}); cx.close()
+                res.append({"rec": rec, "key": key, "name": name, "w": w, "h": h, "class": cls, "missed": missed, "errors": errs})
+                if (rec, key) == ("pc", "E"):
+                    # 本文エリアの内側からサイドチャットに使える余白を測る。入れ替え後の #side 自体は広がる。
+                    res[-1]["sideWidth"] = pg.eval_on_selector("main", """main => {
+                      const css = getComputedStyle(main), zoom = parseFloat(document.documentElement.style.zoom) || 1;
+                      const width = main.getBoundingClientRect().width / zoom * main.clientWidth / main.offsetWidth;
+                      return width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
+                        - parseFloat(css.getPropertyValue('--measure')) + 20;
+                    }""")
+                cx.close()
             # 見本 (UI 刷新の design-system。git に無いので場所を env で受ける)。渡された時だけ、色の対応を見比べる 3 枚を撮る (大きさは見本の catalog.js)
             if os.environ.get("RMV_DESIGN_DIR"):
                 frame = Path(os.environ["RMV_DESIGN_DIR"]).resolve() / "frame.html"

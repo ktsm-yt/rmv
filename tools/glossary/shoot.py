@@ -139,13 +139,31 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("sp-2"):
         pg = page(360, 800, True); pins(pg, True); shoot("sp-2", TITLE["sp-2"], pg, "main badge pin say ask choice dock".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-5"):
-        pg = page(360, 800, True, url="/?look=new"); pins(pg, True); shoot("sp-5", TITLE["sp-5"], pg, "main badge pin say ask choice dock".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
+        pg = page(360, 800, True, url="/?look=new"); pins(pg, True); shoot("sp-5", TITLE["sp-5"], pg, "main badge pin say ask choice chip dock toggle".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
+    if go("sp-7"):
+        pg = page(820, 920, True, url="/?look=new")
+        shoot("sp-7", TITLE["sp-7"], pg, "top main col dock menu toggle to quick ctext pick csend".split(), gut=(110, 110, 10, 10)); pg.context.close()
+    if go("sp-8"):
+        pg = page(360, 800, True, url="/?look=new")
+        pg.locator("#ctoggle").tap(); pg.wait_for_timeout(500)
+        shoot("sp-8", TITLE["sp-8"], pg, "top col dock menu toggle quick ctext pick csend".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
+    if go("sp-9"):
+        pg = page(390, 844, True, url="/?look=new")
+        pg.locator("#ptoggle").tap(); pg.locator("#proj #cchips").wait_for()
+        shoot("sp-9", TITLE["sp-9"], pg, "proj to ptabs menu".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
+    if go("sp-10"):
+        pg = page(390, 844, True, url="/?look=new")
+        pins(pg, True); pg.locator("#dpen").tap(); pg.locator("#tray .pin").first.wait_for()
+        pg.wait_for_timeout(250)
+        shoot("sp-10", TITLE["sp-10"], pg, "main badge tray pin say ask free dock toggle menu".split(), R=11, gut=(130, 130, 10, 10),
+              selectors={"pin": "#tray .pin", "say": "#tray .pin textarea", "ask": "#tray .pin .ps"})
+        pg.context.close()
     if go("sp-3"):
         pg = page(820, 920, True); shoot("sp-3", TITLE["sp-3"], pg, "band main pri to dot bulb quick ctext".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-4"):
         pg = page(820, 920, True); pins(pg, True); shoot("sp-4", TITLE["sp-4"], pg, "main badge tabnum tray pin say ask free".split(), gut=(140, 170, 10, 10)); pg.context.close()
     if go("sp-6"):
-        pg = page(820, 920, True, url="/?look=new"); pins(pg, True); shoot("sp-6", TITLE["sp-6"], pg, "main badge tabnum tray pin say ask free".split(), gut=(140, 170, 10, 10)); pg.context.close()
+        pg = page(820, 920, True, url="/?look=new"); pins(pg, True); shoot("sp-6", TITLE["sp-6"], pg, "main badge tabnum tray pin say ask free dock toggle menu".split(), gut=(140, 170, 10, 10)); pg.context.close()
     if go("float-1"):
         pg = page(1200, 560)
         pg.add_style_tag(content="""#flwin{position:fixed;inset:0;z-index:9999;pointer-events:none}""")
