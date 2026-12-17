@@ -483,7 +483,7 @@ def scope(br, base, tmp):
         expect(pg.locator("body")).to_have_class(CLOSED)
         expect(pg.locator("#chips")).to_be_hidden()
         expect(pg.locator("button#filter")).to_have_count(1)
-    print("例9 900/899px と拡大率を往復、同じ入力欄・字・選択・焦点、従来のホバーとスマホの配置", flush=True)
+    print("例9 900/899px と拡大率を往復、同じ入力欄・字・選択・焦点、サイドバータブにマウスを重ねた時の動作とスマホの配置", flush=True)
 
 
 def topic_fit(br, base, tmp):

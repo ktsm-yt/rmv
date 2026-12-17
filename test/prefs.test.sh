@@ -83,7 +83,7 @@ with sync_playwright() as p:
     check("読めない時: 終了したものは隠す", pg.evaluate(READ["rmx.proj.dead"]), False)
     check("読めない時: 送信先リストは新しい順", pg.evaluate(READ["rmx.chat.order"]), False)
     ctx.close()
-    # 書く: 従来の見た目で操作した後に保存される字
+    # 書く: 操作した後に保存される字
     ctx, pg = open_page(b, PC, "")
     st = lambda k: pg.evaluate(f"localStorage.getItem({json.dumps(k)})")
     pg.click("#pside"); check("書く rmx.side: ⇆ で左", st("rmx.side"), "left")
