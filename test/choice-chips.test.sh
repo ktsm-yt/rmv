@@ -141,7 +141,7 @@ def ctx(b, name, **kw):  # 録画は SHOTS の時だけ。閉じた後に <name>
     c = b.new_context(color_scheme="dark", record_video_dir=rec, record_video_size=kw["viewport"] if rec else None, **kw)
     pg = c.new_page(); sends = []
     pg.route("**/send", lambda r: (sends.append(json.loads(r.request.post_data)), r.fulfill(status=200, content_type="application/json", body='{"ok":true}')))
-    pg.on("pageerror", lambda e: print("pageerror:", e)); pg.goto(base)
+    pg.on("pageerror", lambda e: print("pageerror:", e)); pg.goto(base + "/?look=old")
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('決めること')", timeout=10000)
     pg.wait_for_timeout(400)
     def close():

@@ -103,7 +103,7 @@ const PREFS = {
   projDead: { key: "rmx.proj.dead", type: "string", def: "hide", label: "終了したものも表示するか (サイドバーの末尾)" },
   collapsedFolders: { key: "rmx.tree.closed", type: "string", def: "[]", label: "サイドバーで畳んだフォルダ" },
   chipOrder: { key: "rmx.chat.order", type: "string", def: "new", label: "送信先リストの並び (新しい順 / herdr の pane の位置の順。並び順トグル、サイドバーの末尾)" },
-  look: { key: "rmx.look", type: "string", def: "old", label: "見た目 (新 / 今。アドレスの末尾の ?look=new / ?look=old)" },
+  look: { key: "rmx.look", type: "string", def: "new", label: "見た目 (標準は新。アドレスの末尾に ?look=new / ?look=old)" },
 };
 // 保存した値 (数の項目は数)。無い・空・数でない時は初期値。localStorage が読めない時は undefined (サイドバーの開閉はこれを保存なしと分け、開く)
 function getPref(name) {
@@ -166,12 +166,14 @@ function setPageZoom(z) {
 
 // 描画前に型を決める (ちらつき防止)。body の頭で 1 回呼ぶ。幅が変わった時も applyWidth を呼ぶ
 function rmvBoot() {
-  // 見た目 (UI 刷新の新 / 今) を最初の描画より前に決める。今回の表示は URL の字 → 保存した値 → 既定 (今) の順。知らない字は無視して保存しない
+  // 見た目を最初の描画より前に決める。今回の表示は URL の字 → 保存した値 → 標準 (新) の順。知らない字は無視して保存しない
   // 保存に失敗しても今回は URL の見た目で出す。新の規則は ui/look-new.css に html[data-look="new"] で書く
   const q = new URLSearchParams(location.search).get("look");
-  const look = q === "new" || q === "old" ? q : getPref("look");
-  if (look === q) setPref("look", q);
-  if (look === "new") document.documentElement.dataset.look = "new";
+  const specified = q === "new" || q === "old";
+  const look = specified ? q : getPref("look");
+  if (specified) setPref("look", q);
+  // 保存値が読めない場合や未知の値でも標準で開く。
+  if (look !== "old") document.documentElement.dataset.look = "new";
   rmvScreen({ type: "boot", side: getPref("side") });
   applyWidth(true);
   addEventListener("resize", () => applyWidth());

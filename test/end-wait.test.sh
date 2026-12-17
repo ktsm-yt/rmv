@@ -84,7 +84,7 @@ def page(b, mobile=False, bg=BG):
     pg = c.new_page()
     pg.route(re.compile(r"/history$"), history(bg))
     pg.route("**/new", lambda r: r.abort())
-    pg.goto(base)
+    pg.goto(base + "/?look=old")
     pg.wait_for_function("document.querySelectorAll('#cchips .chip i').length >= 5", timeout=10000)
     if shot_css: pg.add_style_tag(content=shot_css)
     pg.wait_for_timeout(500)

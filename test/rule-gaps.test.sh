@@ -95,7 +95,7 @@ with sync_playwright() as p:
     pg = c.new_page()
     pg.route("**/history*", hist)
     pg.on("pageerror", lambda e: check("ページの例外なし", False, e))
-    pg.goto(base)
+    pg.goto(base + "/?look=old")
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('絵と動画と音声')", timeout=10000)
     pg.wait_for_timeout(500)
     if not pg.locator("#plist .prow").first.is_visible(): pg.locator("#ptoggle").click(); pg.wait_for_timeout(300)  # 広い幅は保存が無ければ列を畳んで始まる
@@ -182,7 +182,7 @@ with sync_playwright() as p:
     # R-055: 選んだ chip が見えるよう chip の帯だけを横に動かし、本文は縦に動かさない
     c = b.new_context(color_scheme="dark", viewport={"width": 1700, "height": 900})
     pg = c.new_page(); pg.route("**/history*", hist)
-    pg.goto(base + "/?s=term_chipz")
+    pg.goto(base + "/?look=old&s=term_chipz")
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段 80')", timeout=10000); pg.wait_for_timeout(500)
     SCROLL = "(() => { const r = document.querySelector('#reply'); let s = r; while (s && s.scrollHeight <= s.clientHeight + 1) s = s.parentElement; return s; })()"
     pg.evaluate(f"{SCROLL}.scrollTop = 1500"); pg.wait_for_timeout(300)

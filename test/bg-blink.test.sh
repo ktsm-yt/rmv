@@ -84,8 +84,8 @@ with sync_playwright() as p:
                 pg.context.close()
         sys.exit(0)
     SEC, LIMIT = 4, 4 * 15 # 4 秒で 60 コマまで (= 1 秒 15 回。今の版は作業中の回転と同じ 1 秒 12 回、旧 tblink は 1 秒約 60 回)
-    for look in ("", "new"): # 今の見た目と新の見た目 (?look=new) の両方で同じ上限を見る
-        L = "新: " if look else ""
+    for look in ("old", "new"): # 今の見た目と新の見た目 (?look=new) の両方で同じ上限を見る
+        L = "新: " if look == "new" else "旧: "
         pg = page(b, look=look)
         check(L + "裏で待ちの印がある・作業中の印は無い", count(pg, "i.bg") >= 2 and count(pg, "i.busy") == 0, (count(pg, "i.bg"), count(pg, "i.busy")))
         an = bg_anims(pg)

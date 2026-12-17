@@ -241,7 +241,7 @@ with sync_playwright() as p:
     expect(page.locator('#copt [data-k="9"]')).to_be_disabled()
     expect(page.locator("#cact .cpick:disabled")).to_have_count(2)
     page.add_init_script("localStorage.setItem('rmx.projR', 'open')")  # PC はプロジェクト列が既定で閉じている
-    page.goto(sys.argv[1], wait_until="domcontentloaded")
+    page.goto(sys.argv[1] + "/?look=old", wait_until="domcontentloaded")
     expect(page.locator(".ptabs .prow")).to_have_text(["メイン", "Bot", "Agent"])
     page.locator('.ptabs [data-m="bots"]').click()
     expect(page).to_have_url(re.compile(r"[?&]mode=bots"))
@@ -267,7 +267,7 @@ with sync_playwright() as p:
     print("     PC 1280x800 のタブの行:", g, flush=True)
     ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
     m = browser.new_context(viewport={"width": 384, "height": 800}, user_agent=ANDROID, is_mobile=True, has_touch=True, device_scale_factor=2).new_page()
-    m.goto(sys.argv[1], wait_until="domcontentloaded")
+    m.goto(sys.argv[1] + "/?look=old", wait_until="domcontentloaded")
     expect(m.locator(".ptabs .prow")).to_have_count(3)
     m.locator("#ptoggle").tap()
     expect(m.locator("#proj")).to_be_visible()

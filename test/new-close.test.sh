@@ -35,7 +35,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": 1200, "height": 700})
     pg.route("**/worktrees", lambda r: r.fulfill(status=200, body=json.dumps(["/x/rmv", "/x/usher"]), content_type="application/json"))
     pg.route("**/new", slow_new)
-    pg.goto(base)
+    pg.goto(base + "/?look=old")
     pg.evaluate("document.body.classList.add('proj-closed')")
     box = pg.locator("#newbtn").bounding_box()
     pg.mouse.move(box["x"] + 5, box["y"] + 5); pg.mouse.click(box["x"] + 5, box["y"] + 5)
@@ -58,7 +58,7 @@ with sync_playwright() as p:
     def new(route): posted.append(route.request.post_data_json["cwd"]); route.fulfill(status=200, body="{}", content_type="application/json")
     pg.route("**/new", new)
     def load():
-        pg.goto(base)
+        pg.goto(base + "/?look=old")
         pg.wait_for_selector("#prev:not([disabled])")
         pg.evaluate("Object.defineProperty(Object.assign(document.getElementById('ctext'), { disabled: false }), 'disabled', { set() {} })") # 送り先の端末が無いと欄を押せない。定期の描き直しで無効に戻るのも止める
     def rings(): # 枠のある行 [何行目か, 枠の計算値]

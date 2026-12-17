@@ -179,7 +179,7 @@ with sync_playwright() as p:
         if s == k[4]: shot(ps, "pc-select-after")
     print("ok   行を選ぶ 例 3 (PC): 枠の中の Codex の行・動いている行を選んでも、行は 5 件のまま同じ順", flush=True)
     mob3 = br.new_context(**MOB)
-    pm3 = mob3.new_page(); pm3.goto(base)
+    pm3 = mob3.new_page(); pm3.goto(base + "/?look=old")
     assert settle(pm3, 5) == k, (keys(pm3), k)
     pm3.locator("#ctoggle").click()
     shot(pm3, "mob-list")
@@ -193,13 +193,13 @@ with sync_playwright() as p:
     assert old not in k
     ctxo = br.new_context(viewport={"width": 1440, "height": 800})
     ctxo.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({'': %s}))" % json.dumps(old))
-    po = ctxo.new_page(); po.goto(base)
+    po = ctxo.new_page(); po.goto(base + "/?look=old")
     assert settle(po, 6) == k + [old], (keys(po), k, old)
     ctxo.close()
     print("ok   行を選ぶ 例 4: 枠の外の Codex の行に 📌 が付いている時は、その 1 行だけ足して 6 行", flush=True)
     live(7)
     mob7 = br.new_context(**MOB)
-    pm7 = mob7.new_page(); pm7.goto(base)
+    pm7 = mob7.new_page(); pm7.goto(base + "/?look=old")
     for _ in range(100):  # 3 → 7 の途中を拾わない
         k7 = keys(pm7)
         if k7 == [T(n) for n in range(7, 0, -1)]: break
@@ -216,7 +216,7 @@ with sync_playwright() as p:
     pin = sorted(codex.values())[0]
     ctx3 = br.new_context(viewport={"width": 1440, "height": 800})
     ctx3.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({'': %s}))" % json.dumps(pin))
-    page3 = ctx3.new_page(); page3.goto(base)
+    page3 = ctx3.new_page(); page3.goto(base + "/?look=old")
     expect(page3.locator("#cchips .chip")).to_have_count(12, timeout=SLOW)
     expect(page3.locator(f'#cchips .chip.on[data-s="{pin}"]')).to_have_count(1)
     print("ok   例 4: 📌 の会話は、動いている会話が 11 件あっても一覧に出る", flush=True)
@@ -225,7 +225,7 @@ with sync_playwright() as p:
     live(20)
     ctx4 = br.new_context(viewport={"width": 820, "height": 900})
     ctx4.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
-    page4 = ctx4.new_page(); page4.goto(base)
+    page4 = ctx4.new_page(); page4.goto(base + "/?look=old")
     expect(page4.locator("#cchips .chip")).to_have_count(20, timeout=SLOW)
     n = page4.evaluate("""() => { const c = document.getElementById('cchips'), l = document.querySelector('#tstat .lives');
       return { wide: document.documentElement.classList.contains('wide'), chipsH: c.clientHeight, chipsAll: c.scrollHeight, livesH: l ? l.clientHeight : 0, main: document.querySelector('main').getBoundingClientRect().height, send: document.getElementById('csend').getBoundingClientRect().bottom, h: innerHeight } }""")
@@ -240,7 +240,7 @@ with sync_playwright() as p:
     live(6)
     ctx7 = br.new_context(viewport={"width": 560, "height": 900})
     ctx7.add_init_script("if (!localStorage.getItem('rmx.chat.open')) localStorage.setItem('rmx.chat.open', '1')")
-    page7 = ctx7.new_page(); page7.goto(base)
+    page7 = ctx7.new_page(); page7.goto(base + "/?look=old")
     more7 = page7.locator("#tstat .lmore")
     VIS = "[...document.querySelectorAll('#tstat .lives .trow:not(.lmore)')].filter((e) => e.checkVisibility()).length"
     expect(more7).to_have_text("▼ 会話 6 件返事待ち 2", timeout=SLOW); expect(more7).to_be_visible()
@@ -290,7 +290,7 @@ with sync_playwright() as p:
     live(0)
     ctx8 = br.new_context(viewport={"width": 560, "height": 900})
     ctx8.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
-    page8 = ctx8.new_page(); page8.goto(base)
+    page8 = ctx8.new_page(); page8.goto(base + "/?look=old")
     expect(page8.locator("#tstat .lives")).to_have_count(0, timeout=SLOW)
     expect(page8.locator("#tstat .lmore")).to_have_count(0)
     ctx8.close()
@@ -300,7 +300,7 @@ with sync_playwright() as p:
     live(11)
     ctx5 = br.new_context(viewport={"width": 1440, "height": 800})
     ctx5.add_init_script("if (!localStorage.getItem('rmx.chat.open')) localStorage.setItem('rmx.chat.open', '1')")
-    page5 = ctx5.new_page(); page5.goto(base)
+    page5 = ctx5.new_page(); page5.goto(base + "/?look=old")
     more, rows5 = page5.locator("#tstat .lmore"), page5.locator("#tstat .lives .trow:not(.lmore)")
     expect(more).to_have_text("▼ 会話 11 件返事待ち 2", timeout=SLOW)
     expect(rows5).to_have_count(11)
@@ -327,7 +327,7 @@ with sync_playwright() as p:
     page6 = ctx6.new_page()
     side = {"n": 1, "state": "live", "why": None, "sid": None, "reply": name11, "to": name11, "replyTs": "2026-11-22T09:11:00+09:00", "made": "2026-11-22T09:12:00+09:00", "replyHead": next(e["head"] for e in hist if e["session"] == T(11)), "queue": [], "msgs": []}
     page6.route("**/side?*", lambda r: r.fulfill(json={"parent": "a0000011-0000-4000-8000-000000000000", "herdr": True, "rex": False, "canOpen": True, "limit": 5, "branches": [side], "all": []}))
-    page6.goto(f"{base}/?s={T(11)}")
+    page6.goto(f"{base}/?look=old&s={T(11)}")
     expect(page6.locator("#cchips .chip")).to_have_count(11, timeout=SLOW)
     lists = {n: [page6.locator(f'#cchips .chip[data-s="{T(n)}"] > span').text_content(), page6.locator(f'#tstat .lives .trow[data-s="{T(n)}"] > span').text_content().split(" · ", 1)[1]] for n in WANT}
     ph = page6.locator("#plist .prow[data-r=demo] .ph").text_content()
@@ -350,7 +350,7 @@ with sync_playwright() as p:
     # スマホも PC と同じく、動いている会話は 20 件でも全部出す
     live(20)
     mob = br.new_context(**MOB)
-    pm = mob.new_page(); pm.goto(base)
+    pm = mob.new_page(); pm.goto(base + "/?look=old")
     for _ in range(100):
         k = keys(pm)
         if len(k) == 20 and k[0] == T(20): break

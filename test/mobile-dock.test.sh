@@ -160,7 +160,7 @@ def with_notes(route): # Bot の知らせを 20 件足す (判断待ち 4 件・
     except Exception: return # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の page() に例外を持ち越さない
     items += [{"name": f"botitem-u{k}.k.md", "session": f"botitem-u{k}", "bot": "Manager", "repo": "Manager", "head": f"見本の知らせ {k} の題はこのくらいの長さで折り返す", "ts": "2026-11-13T03:00:00+09:00", "live": False, "terminal": False, "agent": None, "perm": None, "asking": None, "notice": {"kind": "ask" if k < 4 else "done", "seen": k > 1, "session": None}} for k in range(20)]
     route.fulfill(response=r, body=json.dumps(items))
-def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None, more=False, notes=False, media=1):
+def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None, more=False, notes=False, media=1, look="old"):
     c = b.new_context(viewport={"width": w, "height": h}, user_agent=ua, has_touch=mobile, is_mobile=mobile, device_scale_factor=2)
     c.add_init_script(LIB + init)
     pg = c.new_page()
@@ -173,7 +173,7 @@ def page(b, w, h, ua=ANDROID, mobile=True, init="", dead=False, start=None, more
     if more: pg.route(re.compile(r"/history$"), lambda r: more_hist(r, more == "note"))
     if notes: pg.route(re.compile(r"/history$"), with_notes)
     if start: pg.goto(start)  # 戻る操作の試験: rmv の前のページ
-    pg.goto(base)
+    pg.goto(base + "/?look=" + look)
     pg.wait_for_function("document.querySelector('#reply table') && document.querySelector('#reply pre')", timeout=10000)
     pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(300)
     return pg
@@ -197,7 +197,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
 
     for w in (390, 820):
-        pg = page(b, w, 900, init="localStorage.setItem('rmx.look', 'new')")
+        pg = page(b, w, 900, look="new")
         shot(pg, f"new-{w}-read")
         for sel in ("#csend", "#send"):
             if sel == "#send":

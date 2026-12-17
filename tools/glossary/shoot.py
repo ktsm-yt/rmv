@@ -14,7 +14,7 @@ img{{display:block;width:1200px;height:560px}}.n{{height:28px;padding:5px 12px;f
 <div id="fltool">{_IC('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/>')}{_IC('<path d="M3 11 12 4l9 7M6 9v11h12V9"/>')}<em></em><span style="font:400 21px 'Apple Symbols',Helvetica;color:#d1d5db">⚙&#xFE0E;</span>{_IC('<path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/>')}<u><s></s></u></div></div><img src="data:image/png;base64,IMG"><div class="n">Zoom 100%</div></div>"""
 with server() as (B, S, put), sync_playwright() as pw:
     br = pw.chromium.launch(); texts = []
-    def page(w, h, mob=False, extra=False, url=""):
+    def page(w, h, mob=False, extra=False, url="/?look=old"):
         cx = br.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, color_scheme="dark", timezone_id="Asia/Tokyo", **({"user_agent": UA, "has_touch": True, "is_mobile": True} if mob else {}))
         pg = cx.new_page(); pg.on("pageerror", lambda e: print("画面のエラー", e))
         def hist(q):
@@ -62,7 +62,7 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg = page(1700, 960); pg.locator("#ptoggle").click(); pg.wait_for_timeout(500); pg.mouse.move(700, 900)
         shoot("pc-1", TITLE["pc-1"], pg, "band chip mbot main pri choice col to dot bulb ctext quick tstat media proj menu ptabs top toggle pick porder".split()); pg.context.close()
     if go("pc-13"):
-        pg = page(1700, 960, extra=True, url="/?look=new&repo=sample-app")
+        pg = page(1700, 960, extra=True, url="/?repo=sample-app")
         pg.route("**/worktrees", lambda q: q.fulfill(json=["/work/sample-site"]))
         pg.locator('#phead [data-view="main"]').click()
         pg.wait_for_selector("#porder")
@@ -75,7 +75,7 @@ with server() as (B, S, put), sync_playwright() as pw:
                                                 "ctext": "#ctext, #cbar >> union"})
         pg.context.close()
     if go("pc-14"):
-        pg = page(1280, 800, url="/?look=new")
+        pg = page(1280, 800, url="/")
         pg.locator('#phead [data-view="images"]').click()
         pg.wait_for_selector("#cmedia img")
         for img in pg.locator("#cmedia img").all():
@@ -88,18 +88,18 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg.context.close()
     for name, width in (("pc-15", 864), ("pc-16", 400)):
         if go(name):
-            pg = page(width, 800, url="/?look=new")
+            pg = page(width, 800, url="/")
             shoot(name, TITLE[name], pg, "top proj keyopen col toggle to tstat quick ctext".split(),
                   gut=(176, 152, 52, 40), selectors={"quick": "#cact .q >> union", "ctext": "#ctext, #cbar >> union"})
             pg.context.close()
     if go("pc-10"):
-        pg = page(1280, 800, url="/?look=new")
+        pg = page(1280, 800, url="/")
         r = pg.locator("#cform").bounding_box()
         shoot("pc-10", TITLE["pc-10"], pg, ["ctext", "quick", "pick", "csend"], gut=(32, 32, 44, 116),
               clip=(r["x"] - 8, r["y"] - 7, r["width"] + 16, r["height"] + 14),
               selectors={"ctext": "#ctext, #cbar >> union", "pick": "#cbar .cpick >> union"}); pg.context.close()
     if go("pc-11"):
-        pg = page(1280, 900, url="/?look=new")
+        pg = page(1280, 900, url="/")
         pg.locator("#settings-open").click()
         pg.locator("#key-open").click()
         r = pg.locator("#settings").bounding_box()
@@ -109,12 +109,12 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg = page(1700, 960); pins(pg); photo(pg); pg.wait_for_timeout(300)
         shoot("pc-2", TITLE["pc-2"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
     if go("pc-12"):
-        pg = page(1700, 960, url="/?look=new"); pins(pg); photo(pg); pg.wait_for_timeout(300)
+        pg = page(1700, 960, url="/"); pins(pg); photo(pg); pg.wait_for_timeout(300)
         shoot("pc-12", TITLE["pc-12"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
     for key in ("pc-3", "pc-17"):
         if not go(key): continue
         (S.parent / "p" / "x").mkdir(parents=True); (S.parent / "p" / "x" / f"{MAIN}.jsonl").write_text("{}\n")  # 読まれたかを見る記録 (読まれた行は足さない = 『待ち』のまま)
-        pg = page(1700, 960, url="/?look=new" if key == "pc-17" else ""); goto(pg, "#prev", "見出しの色を 2 案、絵に"); pg.locator("#stabs .add").click(); pg.wait_for_function("sideData.branches[0]?.state === 'live'", timeout=9000)
+        pg = page(1700, 960, url="/" if key == "pc-17" else "/?look=old"); goto(pg, "#prev", "見出しの色を 2 案、絵に"); pg.locator("#stabs .add").click(); pg.wait_for_function("sideData.branches[0]?.state === 'live'", timeout=9000)
         pg.locator("#spanel .si textarea").fill("濃い見出しで進める"); pg.locator("#spanel .sho button").click(); pg.wait_for_selector("#stabs button.hand"); goto(pg, "#next", "どちらも試験は通っています")
         pins(pg); pg.locator(".pin:has(textarea)").nth(1).locator(".ps").click(); pg.wait_for_function("Number(document.querySelector('#stabs .cur')?.dataset.n) > 0", timeout=9000)
         b = next(iter(json.loads((S / "side.json").read_text()).values()))[-1]
@@ -136,27 +136,27 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg = page(1700, 1000); back(pg, ".rpic"); pg.wait_for_timeout(900); w = pg.evaluate("document.querySelector('#band').getBoundingClientRect().right")
         shoot("pc-5", TITLE["pc-5"], pg, "main choice pic rpic".split(), clip=(0, 0, w + 30, 1000)); pg.context.close()
     if go("pc-6"):
-        pg = page(1700, 960); pg.goto(B + "/?mode=agents"); pg.wait_for_function("document.querySelector('#stamp')?.textContent.includes('Agent:')"); pg.wait_for_timeout(1200); w = pg.evaluate("document.querySelector('#band').getBoundingClientRect().right")
+        pg = page(1700, 960); pg.goto(B + "/?look=old&mode=agents"); pg.wait_for_function("document.querySelector('#stamp')?.textContent.includes('Agent:')"); pg.wait_for_timeout(1200); w = pg.evaluate("document.querySelector('#band').getBoundingClientRect().right")
         shoot("pc-6", TITLE["pc-6"], pg, "band agent main".split(), clip=(0, 0, w + 30, 330)); pg.context.close()
     if go("sp-1"):
         pg = page(360, 800, True); shoot("sp-1", TITLE["sp-1"], pg, "band chip mbot main pri dock top toggle".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-2"):
         pg = page(360, 800, True); pins(pg, True); shoot("sp-2", TITLE["sp-2"], pg, "main badge pin say ask choice dock".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-5"):
-        pg = page(360, 800, True, url="/?look=new"); pins(pg, True); shoot("sp-5", TITLE["sp-5"], pg, "main badge pin say ask choice chip dock toggle".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
+        pg = page(360, 800, True, url="/"); pins(pg, True); shoot("sp-5", TITLE["sp-5"], pg, "main badge pin say ask choice chip dock toggle".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-7"):
-        pg = page(820, 920, True, url="/?look=new")
+        pg = page(820, 920, True, url="/")
         shoot("sp-7", TITLE["sp-7"], pg, "top main col dock menu toggle to quick ctext pick csend".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-8"):
-        pg = page(360, 800, True, url="/?look=new")
+        pg = page(360, 800, True, url="/")
         pg.locator("#ctoggle").tap(); pg.wait_for_timeout(500)
         shoot("sp-8", TITLE["sp-8"], pg, "top col dock menu toggle quick ctext pick csend".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-9"):
-        pg = page(390, 844, True, url="/?look=new")
+        pg = page(390, 844, True, url="/")
         pg.locator("#ptoggle").tap(); pg.locator("#proj #cchips").wait_for()
         shoot("sp-9", TITLE["sp-9"], pg, "proj to ptabs menu keyopen".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-10"):
-        pg = page(390, 844, True, url="/?look=new")
+        pg = page(390, 844, True, url="/")
         pins(pg, True); pg.locator("#dpen").tap(); pg.locator("#tray .pin").first.wait_for()
         pg.locator("#reply [data-badge]").first.evaluate("el => el.scrollIntoView({block: 'center'})")
         pg.wait_for_timeout(250)
@@ -164,7 +164,7 @@ with server() as (B, S, put), sync_playwright() as pw:
               selectors={"pin": "#tray .pin", "say": "#tray .pin textarea", "ask": "#tray .pin .ps"})
         pg.context.close()
     if go("sp-11"):
-        pg = page(820, 920, True, url="/?look=new")
+        pg = page(820, 920, True, url="/")
         pg.locator("#ptoggle").tap(); pg.locator("#proj .ptabs [data-m]").first.wait_for()
         shoot("sp-11", TITLE["sp-11"], pg, "proj ptabs ctext dock toggle menu keyopen porder".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-3"):
@@ -172,7 +172,7 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("sp-4"):
         pg = page(820, 920, True); pins(pg, True); shoot("sp-4", TITLE["sp-4"], pg, "main badge tabnum tray pin say ask free".split(), gut=(140, 170, 10, 10)); pg.context.close()
     if go("sp-6"):
-        pg = page(820, 920, True, url="/?look=new"); pins(pg, True); shoot("sp-6", TITLE["sp-6"], pg, "main badge tabnum tray pin say ask free dock toggle menu".split(), gut=(140, 170, 10, 10)); pg.context.close()
+        pg = page(820, 920, True, url="/"); pins(pg, True); shoot("sp-6", TITLE["sp-6"], pg, "main badge tabnum tray pin say ask free dock toggle menu".split(), gut=(140, 170, 10, 10)); pg.context.close()
     if go("float-1"):
         pg = page(1200, 560)
         pg.add_style_tag(content="""#flwin{position:fixed;inset:0;z-index:9999;pointer-events:none}""")
@@ -201,7 +201,7 @@ with server() as (B, S, put), sync_playwright() as pw:
         for m, k, n, t in ((10, 2, "見本の係", "表の順番を直しました。"), (18, 3, "資料の係", "写しを 3 部作りました。")):
             put(m, f"8888888{k}-0000-4000-8000-00000000000{k}", None, "/work/bot", f"{t}\n\n話題: {t}\n終了: OK", "お願いします", orca_bot={"id": f"1111111{k}-1111-4111-8111-111111111111", "name": n, "chat": f"2000000{k}-2222-4222-8222-222222222222", "home": "/work/bot"})
         items = []; few = lambda rows: [r for r in rows if not any(x in r["session"] for x in ("p4", "p5", "p6"))]  # 動いている端末が 5 つ以上だと PC の一覧に Codex の行が入らない
-        for cap, url, word in (("送信先リスト (サイドバータブが『Bot』の時)", "/?mode=bots", "🤖 見本の係:"), ("送信先リスト (サイドバータブが『メイン』の時)", "/", "Codex:")):
+        for cap, url, word in (("送信先リスト (サイドバータブが『Bot』の時)", "/?look=old&mode=bots", "🤖 見本の係:"), ("送信先リスト (サイドバータブが『メイン』の時)", "/?look=old", "Codex:")):
             pg = page(1700, 960, extra=few, url=url); pg.mouse.move(700, 900); r = pg.evaluate("""(w) => { for (const el of document.querySelectorAll('#cchips .chip > span')) { const t = el.firstChild, i = t?.data?.indexOf(w) ?? -1; if (i !== 0) continue; const q = document.createRange(); q.setStart(t, 0); q.setEnd(t, w.length); const r = q.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect(), f = document.querySelector('#cchips').getBoundingClientRect(); return { r: [r.left, r.top, r.width, r.height], c: [c.left, c.width, f.bottom], text: document.querySelector('#cchips').innerText }; } }""", word)
             assert r, (word, pg.inner_text("#cchips")); print(word, r); items.append(("agent", cap, pg.screenshot(), (r["c"][0], 0, r["c"][1], 190), r["r"], 2))
         cells("pc-9", 2, 1100, 1.6, items)

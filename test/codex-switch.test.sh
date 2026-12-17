@@ -231,7 +231,7 @@ with sync_playwright() as p:
     screens(wF_pA="empty-astra-high", wF_pB="empty-astra-high", wF_pC="empty-astra-high")
     for w, h in ((412, 915), (360, 780)):
         c = browser.new_context(viewport={"width": w, "height": h}, user_agent=ANDROID, has_touch=True, is_mobile=True, device_scale_factor=2)
-        m = c.new_page(); m.goto(base)
+        m = c.new_page(); m.goto(base + "/?look=old")
         m.locator("#dto:visible, #chead:visible").first.tap()
         m.locator(f'#cchips button[data-s="{NA[:-3]}"]').click()
         mm = m.locator('#cact .cpick[data-cmd="model"]')

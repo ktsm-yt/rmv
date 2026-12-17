@@ -178,7 +178,7 @@ with sync_playwright() as p:
     def open_page(order=None, extra=""):
         ctx = b.new_context(**PC); pg = ctx.new_page()
         pg.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.projR', 'open'); localStorage.setItem('rmx.chat.lives', '1');" + (f"localStorage.setItem('rmx.chat.order', {json.dumps(order)});" if order else "") + extra)
-        pg.goto(base)
+        pg.goto(base + "/?look=old")
         return ctx, pg
 
     if default_only:

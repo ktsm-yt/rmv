@@ -128,7 +128,7 @@ def safe(label, fn):
 
 def open_page(b, w, h, mobile=False, video=None):
     c = b.new_context(viewport={"width": w, "height": h}, user_agent=ANDROID if mobile else None, has_touch=mobile, is_mobile=mobile, color_scheme="dark", record_video_dir=video, record_video_size={"width": w, "height": h} if video else None)
-    pg = c.new_page(); pg.set_default_timeout(5000); pg.goto(base)
+    pg = c.new_page(); pg.set_default_timeout(5000); pg.goto(base + "/?look=old")
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('ボタンの位置')", timeout=10000)
     return c, pg
 

@@ -133,7 +133,7 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
                 except PwError: return False
             def shown(k): return until("(t) => document.getElementById('reply').innerText.includes(t)", MARK[k])
             def go(k, sid="term_a"):
-                pg.goto(f"{B}/?s={sid}"); order = [x["name"] for x in history() if x["session"] == sid and not x["agent"]]; i = order.index(R[k])
+                pg.goto(f"{B}/?look=old&s={sid}"); order = [x["name"] for x in history() if x["session"] == sid and not x["agent"]]; i = order.index(R[k])
                 pg.wait_for_selector("#reply .blk", state="attached")
                 for name in order[1:i + 1]: pg.keyboard.press("ArrowLeft"); shown(next(q for q, v in R.items() if v == name))
                 assert shown(k), f"{k} が開かない"
@@ -206,7 +206,7 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             go("late2", "term_late"); late = {e["name"]: e for e in history()}[R["late2"]]
             check("30 分より前に打った依頼でも替わったまま", late["asking"] is None and (ask() or [""])[0] == "依頼: 三十分より前に打った依頼", (late["asking"], ask())); pg.wait_for_timeout(2600)
             check("30 分より前に打った依頼は取り直しの後も同じ", ask() == ["依頼: 三十分より前に打った依頼", "三十分より前に打った依頼", "1"], ask())
-            pg.goto(f"{B}/?s=term_a"); put("b2", 10, "bbbbbbbb", "二つ目の会話の返事です。", prompt="見本の帳票を直して"); put("b3", 8, "bbbbbbbb", "通知で始まった返事です。"); shown("b3")
+            pg.goto(f"{B}/?look=old&s=term_a"); put("b2", 10, "bbbbbbbb", "二つ目の会話の返事です。", prompt="見本の帳票を直して"); put("b3", 8, "bbbbbbbb", "通知で始まった返事です。"); shown("b3")
             typed = lambda t: until("(t) => document.querySelector('#ask summary').textContent.startsWith(t)", t)
             check("通知で始まった返事: 1 つ前の依頼", typed("1 つ前の依頼: 見本の帳票を直して"), ask())
             put_prompt("term_a", "bbbbbbbb", 5, "", waiting=True); pg.wait_for_timeout(2600); check("待機中の印では替わらない", (ask() or [""])[0] == "1 つ前の依頼: 見本の帳票を直して", ask())

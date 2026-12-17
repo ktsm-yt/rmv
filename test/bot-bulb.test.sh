@@ -160,13 +160,13 @@ def near(a, b, *ks): return (a is None and b is None) or (a is not None and b is
 def same_rows(a, b): return len(a) == len(b) and all(near(x, y, "l", "t", "w", "h") for x, y in zip(a, b))
 with sync_playwright() as pw:
     br = pw.chromium.launch()
-    def page(w, h, open_=True, mobile=False, pin=None, look=""):
+    def page(w, h, open_=True, mobile=False, pin=None, look="old"):
         c = br.new_context(viewport={"width": w, "height": h}, timezone_id="Asia/Tokyo", color_scheme="dark", device_scale_factor=2,
                            **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mobile else {}))
         c.add_init_script(f"localStorage.setItem('rmx.chat.open', '{1 if open_ else 0}');" + (f"localStorage.setItem('rmx.chat.pin', JSON.stringify({{'': '{pin}'}}));" if pin else ""))
         pg = c.new_page()
         pg.route(re.compile(r"/history$"), hist_route)
-        pg.goto(base + (f"/?look={look}" if look else ""))
+        pg.goto(base + f"/?look={look}")
         pg.wait_for_function("document.querySelector('#cto')?.textContent && document.querySelectorAll('#cchips .chip').length > 0", timeout=10000)
         pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(400)
         return pg
