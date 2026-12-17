@@ -19,37 +19,37 @@ html.mob:not(.split)[data-look="new"] body.pen #chat #dock > #chead > #ctoggle::
 html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row #pfold,
 html.mob:not(.split)[data-look="new"] body.pen #chat #tray #note-destination { display:none; }
 
-/* 行メモと全体メモは元の会話へ送る。入力欄の見た目を通常入力に揃える。 */
-html.mob:not(.split)[data-look="new"] body.pen #chat > #tray { gap:6px; min-height:0; }
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray > #free {
+/* スマホと Fold で、全体メモ欄と添付・送信をパネル入力欄と同じ形の枠にまとめる。 */
+html.mob[data-look="new"] body.pen #chat > #tray { gap:6px; min-height:0; }
+html.mob[data-look="new"] body.pen #chat #tray > #free {
   box-sizing:border-box; margin:0; height:66px; min-height:66px;
   padding:10px 12px 4px; border:1px solid var(--line-raised); border-bottom:0;
   border-radius:var(--radius-input) var(--radius-input) 0 0; outline:0;
   background:var(--surface-raised);
 }
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray:has(#free:focus) > #free,
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray:has(#free:focus) > .row::before { border-color:var(--focus); }
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row {
+html.mob[data-look="new"] body.pen #chat #tray:has(#free:focus) > #free,
+html.mob[data-look="new"] body.pen #chat #tray:has(#free:focus) > .row::before { border-color:var(--focus); }
+html.mob[data-look="new"] body.pen #chat #tray > .row {
   position:relative; isolation:isolate; flex:none; min-height:44px; padding:0 0 0 8px;
 }
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row::before {
+html.mob[data-look="new"] body.pen #chat #tray > .row::before {
   content:""; position:absolute; z-index:-1; inset:-6px 0 0;
   background:var(--surface-raised); border:1px solid var(--line-raised); border-top:0;
   border-radius:0 0 var(--radius-input) var(--radius-input); pointer-events:none;
 }
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row > #fattach {
+html.mob[data-look="new"] body.pen #chat #tray > .row > #fattach {
   display:grid; place-items:center; width:44px; height:44px;
   border:0; background:transparent; color:var(--text-secondary);
 }
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray > .row > #send {
+html.mob[data-look="new"] body.pen #chat #tray > .row > #send {
   margin-left:auto; width:56px; height:44px; border:4px solid transparent; border-radius:14px;
   background:linear-gradient(var(--send-start),var(--send-end)) padding-box; box-shadow:none;
 }
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray > #fimgs {
+html.mob[data-look="new"] body.pen #chat #tray > #fimgs {
   order:-1;
 }
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray > #pins { order:-2; }
-html.mob:not(.split)[data-look="new"] body.pen #chat #tray > #akmsg {
+html.mob[data-look="new"] body.pen #chat #tray > #pins { order:-2; }
+html.mob[data-look="new"] body.pen #chat #tray > #akmsg {
   flex:none; order:-1; color:var(--muted); overflow-wrap:anywhere;
 }
 html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat > #dock { padding-bottom:0; }
@@ -296,9 +296,8 @@ html.mob.split[data-look="new"] body.proj-closed #chat:has(#dpen[aria-expanded="
   display:grid; gap:3px; border:1px solid #67333a; border-radius:12px;
   padding:12px 14px; background:#201519; color:#e0c7cb; font-size:13px;
 }
-html.mob.split[data-look="new"] body.pen #chat > #tray,
+/* 高さが足りない時は行メモの列だけを縮める。まとめ送信枠は mobile.css の flex のまま。 */
 html.mob.split[data-look="new"] body:not(.pen) #chat #cform {flex:none}
-html.mob.split[data-look="new"] body.pen #chat #tray .row #fattach {margin-inline-start:auto}
 
 /* ＋は ☰ から開いた一覧の操作。画像と履歴では出さない。 */
 html.mob[data-look="new"] body:has(#plist:is([data-gallery],[data-phone-history])) #chat #dock > #newbtn {

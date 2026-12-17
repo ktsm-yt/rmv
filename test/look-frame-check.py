@@ -1587,6 +1587,18 @@ def mobile_review(br, base, tmp):
             expect(pg.locator("#chips")).to_be_hidden()
             free = pg.locator("#free")
             expect(free).to_have_value("入力中の確認")
+            # スマホと Fold の全体メモ欄。添付と送信までが一続きの枠で、写真は枠の上に出る。
+            assert free.evaluate("""el => {
+              const row = document.querySelector("#tray .row");
+              const top = getComputedStyle(el), bottom = getComputedStyle(row, "::before");
+              const a = el.getBoundingClientRect(), b = row.getBoundingClientRect();
+              return top.borderBottomWidth === "0px" && bottom.borderTopWidth === "0px"
+                && bottom.content !== "none" && bottom.backgroundColor === top.backgroundColor
+                && a.left === b.left && a.right === b.right && Math.abs(a.bottom - b.top - parseFloat(bottom.top)) < 1
+                && Number(getComputedStyle(document.querySelector("#fimgs")).order) < Number(top.order);
+            }""")
+            left, _, right, _ = box(pg, "#free")
+            assert abs(box(pg, "#fattach")[0] - left - 8) < 1 and abs(box(pg, "#send")[2] - right) < 1
             free.fill("全体の下書き")
             free.blur()
 
@@ -1624,6 +1636,12 @@ def mobile_review(br, base, tmp):
             expect(pg.locator("#newbtn")).to_be_visible()
             plus_above_menu(pg)
             if split:
+                # 送信先リストを開いたまま、キーボードで表示領域が狭くなっても送信できる。
+                for h in (440, height):
+                    pg.set_viewport_size({"width": width, "height": h})
+                    pg.wait_for_function("h => Math.abs(document.querySelector('#chat').getBoundingClientRect().bottom - h) < 1", arg=h)
+                    assert box(pg, "#send")[3] <= box(pg, "#dock")[1]
+                expect(free).to_have_value("全体の下書き")
                 plus = box(pg, "#newbtn")
                 tabs = [box(pg, f'#proj .ptabs [data-m="{m}"]') for m in ("", "bots", "agents")]
                 assert all(abs(tab[1] - plus[1]) <= 1 for tab in tabs), (tabs, plus)
