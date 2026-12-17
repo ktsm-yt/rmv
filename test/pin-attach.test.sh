@@ -128,7 +128,7 @@ def safe(label, fn):
 
 def open_page(b, w, h, mobile=False, video=None):
     c = b.new_context(viewport={"width": w, "height": h}, user_agent=ANDROID if mobile else None, has_touch=mobile, is_mobile=mobile, color_scheme="dark", record_video_dir=video, record_video_size={"width": w, "height": h} if video else None)
-    pg = c.new_page(); pg.set_default_timeout(5000); pg.goto(base + "/?look=old")
+    pg = c.new_page(); pg.set_default_timeout(5000); pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('ボタンの位置')", timeout=10000)
     return c, pg
 
@@ -142,7 +142,7 @@ with sync_playwright() as p:
         h0 = card(pg, "2").bounding_box()["height"]
         check("1 広い幅: カードに 📎 がある", pa(pg, "2").count() == 1)
         attach(pg, "2")
-        check("1 印が『📎1』", patext(pg, "2") == "📎1", patext(pg, "2"))
+        check("1 印が『1』", patext(pg, "2") == "1", patext(pg, "2"))
         check("1 #fimgs に anchor『2』の札付きのサムネが 1 つ", thumbs(pg) == ["2"], thumbs(pg))
         check("7 添付の前後で #margin のカードの高さが同じ", card(pg, "2", "#margin .pin").count() == 1 and card(pg, "2").bounding_box()["height"] == h0, [h0, card(pg, "2").bounding_box()["height"]])
     safe("1 広い幅で 📎 から添付", t1)
@@ -169,7 +169,7 @@ with sync_playwright() as p:
     # ---- 5: × で外す
     def t5():
         tap(pg.locator("#fimgs .cimg:has(.pk) button"))
-        check("5 × で外すと印が『📎』に戻る", patext(pg, "2") == "📎", patext(pg, "2"))
+        check("5 × で外すと添付の数が消える", patext(pg, "2") == "", patext(pg, "2"))
         body = send(pg, s)
         check("5 text からパスの行が消える", "📎" not in body["text"], body["text"])
     safe("5 × で外す", t5)
@@ -203,13 +203,13 @@ with sync_playwright() as p:
         start(); unpin(pg, card(pg, "2").locator("[data-x]"), "2"); release()
         check("6b(a) 預けている間にピンを外すと、写真はどこにも入らない", thumbs(pg) == [] and "ピンが外れた" in pg.locator("#akmsg").text_content(), [thumbs(pg), pg.locator("#akmsg").text_content()])
         start(); unpin(pg, card(pg, "2").locator("[data-x]"), "2"); pin(pg, "2"); release()
-        check("6b(b) 外して同じ段落に付け直しても、新しいピンに入らない", thumbs(pg) == [] and patext(pg, "2") == "📎", [thumbs(pg), patext(pg, "2")])
+        check("6b(b) 外して同じ段落に付け直しても、新しいピンに入らない", thumbs(pg) == [] and patext(pg, "2") == "", [thumbs(pg), patext(pg, "2")])
         start(); pg.evaluate("document.activeElement?.blur()"); pg.keyboard.press("ArrowLeft")
         pg.wait_for_function("document.querySelector('#reply').innerText.includes('もう 1 つ前')")
         release()
         check("6b(c) 別の返事に切り替えても、その返事の下書きには入らない", thumbs(pg) == [], thumbs(pg))
         pg.keyboard.press("ArrowRight"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('ボタンの位置')"); pg.wait_for_timeout(300)
-        check("6b(c) 元の返事の下書きに入る", thumbs(pg) == ["2"] and patext(pg, "2") == "📎1", [thumbs(pg), patext(pg, "2")])
+        check("6b(c) 元の返事の下書きに入る", thumbs(pg) == ["2"] and patext(pg, "2") == "1", [thumbs(pg), patext(pg, "2")])
         pg.unroute("**/paste")
     safe("6b 遅れて終わるアップロード", t6b)
     # ---- 6d: 合計 10 枚まで
@@ -246,9 +246,9 @@ with sync_playwright() as p:
         prevented = pg.evaluate(ev, ["paste", False])
         check("2p 文字の貼り付けは止めない", prevented is False, prevented)
         pg.evaluate(ev, ["paste", True]); until(pg, "(n) => document.querySelectorAll('#fimgs .cimg .pk').length >= n", 1)
-        check("2p ピン欄に画像を貼るとピン 2 に付く", thumbs(pg) == ["2"] and patext(pg, "2") == "📎1", [thumbs(pg), patext(pg, "2")])
+        check("2p ピン欄に画像を貼るとピン 2 に付く", thumbs(pg) == ["2"] and patext(pg, "2") == "1", [thumbs(pg), patext(pg, "2")])
         pg.evaluate(ev, ["drop", True]); until(pg, "(n) => document.querySelectorAll('#fimgs .cimg .pk').length >= n", 2)
-        check("2p ピン欄に画像を落とすとピン 2 に付く", thumbs(pg) == ["2", "2"] and patext(pg, "2") == "📎2", [thumbs(pg), patext(pg, "2")])
+        check("2p ピン欄に画像を落とすとピン 2 に付く", thumbs(pg) == ["2", "2"] and patext(pg, "2") == "2", [thumbs(pg), patext(pg, "2")])
         body = send(pg, s); t = body["text"].split("\n")
         check("2p 本文: ピン 2 の直下に png のパスの行が 2 つ", len([l for l in t if l.startswith("  📎 ") and l.endswith(".png")]) == 2 and body["images"] == [], body)
         c.close()
@@ -263,7 +263,7 @@ with sync_playwright() as p:
         fc.value.set_files(IMG); pg.wait_for_timeout(1500)
         check("2c 選ぶ前に切り替えた返事の下書きには入らない", thumbs(pg) == [], thumbs(pg))
         pg.keyboard.press("ArrowRight"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('ボタンの位置')"); pg.wait_for_timeout(300)
-        check("2c 📎 を押した返事のピンに入る", thumbs(pg) == ["2"] and patext(pg, "2") == "📎1", [thumbs(pg), patext(pg, "2")])
+        check("2c 📎 を押した返事のピンに入る", thumbs(pg) == ["2"] and patext(pg, "2") == "1", [thumbs(pg), patext(pg, "2")])
         c.close()
     safe("2c 選ぶ前の切り替え", t2c)
     # ---- 9: スマホ幅
@@ -277,7 +277,7 @@ with sync_playwright() as p:
             check(f"9 {w}x{h}: 段の下のひとこと欄に 📎 が見え、44x44 以上", card(pg, "2", "#reply .pin").locator(".pa").count() == 1 and bb and bb["width"] >= 43.5 and bb["height"] >= 43.5, bb)
             check(f"9 {w}x{h}: ひとこと欄の幅が 120px 以上", bool(ta) and ta["width"] >= 120, ta)
             attach(pg, "2")
-            check(f"9 {w}x{h}: 印『📎1』と札付きのサムネ", patext(pg, "2") == "📎1" and thumbs(pg) == ["2"], [patext(pg, "2"), thumbs(pg)])
+            check(f"9 {w}x{h}: 印『1』と札付きのサムネ", patext(pg, "2") == "1" and thumbs(pg) == ["2"], [patext(pg, "2"), thumbs(pg)])
             if shots and w == 344: pg.screenshot(path=f"{shots}/mobile-344x800.png")
             body = send(pg, s); pl = pin_lines(body["text"], "2「")
             check(f"9 {w}x{h}: text にパスの行、images に無い", bool(pl) and len(pl) == 1 and pl[0] not in body["images"], body)

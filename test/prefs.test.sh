@@ -44,7 +44,6 @@ READ = {
     "rmx.chat.open": "document.body.classList.contains('chat-closed')",
     "rmx.chat.lives": "livesOpen",
     "rmx.proj.dead": "showDead",
-    "rmx.look": "document.documentElement.dataset.look ?? ''",
     "rmx.chat.order": "paneOrder",
 }
 # (鍵, 保存した値 (None = 無い), 期待する画面の側の値, 開く端末)。期待は前の版 (2ef5d0b) の読み方そのもの
@@ -57,7 +56,6 @@ CASES = [
     ("rmx.chat.open", None, False, PC), ("rmx.chat.open", "0", True, PC), ("rmx.chat.open", "1", False, PC), ("rmx.chat.open", "1", True, SP),
     ("rmx.chat.lives", None, False, PC), ("rmx.chat.lives", "1", True, PC), ("rmx.chat.lives", "0", False, PC), ("rmx.chat.lives", "true", False, PC),
     ("rmx.proj.dead", None, False, PC), ("rmx.proj.dead", "show", True, PC), ("rmx.proj.dead", "hide", False, PC), ("rmx.proj.dead", "1", False, PC),
-    ("rmx.look", None, "new", PC), ("rmx.look", "new", "new", PC), ("rmx.look", "old", "", PC), ("rmx.look", "xyz", "new", PC),
     ("rmx.chat.order", None, False, PC), ("rmx.chat.order", "pane", True, PC), ("rmx.chat.order", "new", False, PC), ("rmx.chat.order", "Pane", False, SP),
 ]
 def open_page(b, dev, init=""):
@@ -86,12 +84,12 @@ with sync_playwright() as p:
     check("読めない時: 送信先リストは新しい順", pg.evaluate(READ["rmx.chat.order"]), False)
     ctx.close()
     # 書く: 従来の見た目で操作した後に保存される字
-    ctx, pg = open_page(b, PC, "localStorage.setItem('rmx.look', 'old')")
+    ctx, pg = open_page(b, PC, "")
     st = lambda k: pg.evaluate(f"localStorage.getItem({json.dumps(k)})")
     pg.click("#pside"); check("書く rmx.side: ⇆ で左", st("rmx.side"), "left")
     pg.click("#pside"); check("書く rmx.side: もう 1 回で右", st("rmx.side"), "right")
-    pg.click("#ptoggle"); check("書く rmx.projR: ☰ で開く", st("rmx.projR"), "open")
-    pg.click("#ptoggle"); check("書く rmx.projR: もう 1 回で畳む", st("rmx.projR"), "closed")
+    pg.click("#phead [data-view=main]"); check("書く rmx.projR: 会話で開く", st("rmx.projR"), "open")
+    pg.click("#phead [data-view=main]"); check("書く rmx.projR: もう 1 回で畳む", st("rmx.projR"), "closed")
     pg.click("#ctoggle"); check("書く rmx.chat.open: パネル展開トグルで畳む", st("rmx.chat.open"), "0")
     pg.click("#ctoggle"); check("書く rmx.chat.open: もう 1 回で開く", st("rmx.chat.open"), "1")
     pg.select_option("#rate", "1.5"); check("書く rmx.ttsRate: 1.5x を選ぶ", st("rmx.ttsRate"), "1.5")

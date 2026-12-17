@@ -14,7 +14,6 @@ from playwright.sync_api import expect, sync_playwright
 fixture = runpy.run_path(str(Path(__file__).with_name("look-frame-fixture.py")))
 MOBILE, TOPIC, TITLE, START = (fixture[k] for k in ("MOBILE", "TOPIC", "TITLE", "START"))
 CLOSED = re.compile(r"\bproj-closed\b")
-PEEK = re.compile(r"\bproj-peek\b")
 WIDE = re.compile(r"\bwide\b")
 ON = "#cchips .chip.on"
 GALLERY = "#cmedia button.mt"
@@ -37,7 +36,7 @@ def position(pg, selectors):
 
 
 @contextmanager
-def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=True, sessions=None, unseen=False,
+def page(br, base, *, width=1280, height=800, mobile=False, photos=True, sessions=None, unseen=False,
          notices=1, context_usage=False, tree=False, update_rows=None, destination="term_112", start=START,
          choice_table=False, side_allowed=None, side_data=None):
     ctx = br.new_context(viewport={"width": width, "height": height}, color_scheme="dark",
@@ -59,7 +58,7 @@ def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=T
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     try:
-        pg.goto(base + start.replace("look=new", "look=" + look))
+        pg.goto(base + start)
         expect(pg.locator("#reply .num").first).to_be_visible()
         expect(pg.locator(f'#cchips .chip[data-s="{destination}"]')).to_have_count(1)
         yield pg
@@ -195,7 +194,6 @@ def sidebar(br, base, tmp):
         expect(view(pg, "main")).to_have_class(re.compile(r"\bunread\b"))
         assert all("unread" not in (view(pg, k).get_attribute("class") or "") for k in ("bot", "agent", "history", "images"))
         view(pg, "main").hover()
-        expect(pg.locator("body")).not_to_have_class(PEEK)
         expect(pg.locator("#plist")).to_be_hidden()
         activate_mode(pg, *MODES[0])
         expect(pg.locator('#plist button[data-r="sample-app"]')).to_be_visible()
@@ -457,26 +455,32 @@ def scope(br, base, tmp):
         assert pg.locator("#bar button").evaluate_all("es => es.map(e => e.id)") == ["filter", "prev", "next", "speak", "newbtn"]
         expect(pg.locator("#filter")).to_be_hidden()
         expect(pg.locator("#phead #settings-open")).to_be_visible()
-    for width, look, mobile in ((1280, "old", False), (1006, "new", True), (390, "new", True)):
-        with page(br, base, width=width, look=look, mobile=mobile) as pg:
+    for width in (1006, 900, 820, 390):
+        with page(br, base, width=width, mobile=True) as pg:
             expect(view(pg, "main")).to_have_count(0)
-            assert pg.locator("#cmedia").evaluate("e => e.parentElement.id") == "chat"
-            if mobile:
-                expect(pg.locator("#chat > #dock")).to_be_visible()
-                expect(pg.locator("#bar > #prev")).to_be_visible()
-            else:
-                assert pg.locator("#bar").evaluate("e => e.parentElement.id") == "band"
+            media, field = pg.locator("#cmedia"), pg.locator("#ctext")
+            expect(media.locator(".mt").first).to_be_attached()
+            expect(pg.locator("#chat #cmedia")).to_have_count(0)
+            if not field.is_visible():
+                pg.locator("#cto").tap()
+            field.fill("入力途中")
+            field.blur()
+            expect(media).to_be_hidden()
+            pg.locator("#mobile-images").tap()
+            expect(media).to_be_visible()
+            pg.locator("#mobile-images").tap()
+            expect(media).to_be_hidden()
+            pg.locator("#cto").tap()
+            expect(field).to_be_hidden()
+            pg.locator("#cto").tap()
+            expect(field).to_have_value("入力途中")
+            expect(media).to_be_hidden()
+            expect(pg.locator("#chat > #dock")).to_be_visible()
+            expect(pg.locator("#bar > #prev")).to_be_visible()
             expect(pg.locator("span#filter")).to_have_count(1)
-            if not mobile:
-                pg.locator("#ptoggle").hover()
-                expect(pg.locator("body")).to_have_class(PEEK)
-                expect(pg.locator("#plist")).to_be_visible()
-                pg.mouse.move(width // 2, 300)
-                expect(pg.locator("body")).not_to_have_class(PEEK)
     with page(br, base, width=820) as pg:
         view(pg, "main").hover()
         expect(pg.locator("body")).to_have_class(CLOSED)
-        expect(pg.locator("body")).not_to_have_class(PEEK)
         expect(pg.locator("#chips")).to_be_hidden()
         expect(pg.locator("button#filter")).to_have_count(1)
     print("例9 900/899px と拡大率を往復、同じ入力欄・字・選択・焦点、従来のホバーとスマホの配置", flush=True)
@@ -907,39 +911,35 @@ def tree_retained(br, base, tmp):
             expect(pg.locator("#reply")).to_contain_text("見本の会話です。")
             state = tree_state(pg)
             assert state["to"] == state["pin"] == key, state
-    for width, look, mobile in ((1280, "old", False), (390, "new", True), (1006, "new", True)):
-        with page(br, base, tree=True, width=width, look=look, mobile=mobile) as pg:
+    for width in (390, 1006):
+        with page(br, base, tree=True, width=width, mobile=True) as pg:
             pg.locator("#ptoggle").click()
-            if mobile and width == 390:
+            if width == 390:
                 pg.get_by_role("button", name="フォルダ", exact=True).tap()
-            if mobile:
-                expect(pg.locator(TREE_SESSION).first).to_be_visible()
-            else:
-                expect(pg.locator(TREE_SESSION)).to_have_count(0)
+            expect(pg.locator(TREE_SESSION).first).to_be_visible()
             expect(folder(pg, "sample-app")).to_have_count(1)
             expect(folder(pg, "app-feature")).to_have_count(1)
-            expect(folder(pg, "sample-map")).to_have_count(1 if mobile else 0)
+            expect(folder(pg, "sample-map")).to_have_count(1)
     with page(br, base, tree=True, width=899) as pg:
         activate_mode(pg, *MODES[0])
         expect(children(pg, "sample-app").locator('button[data-r="app-feature"]')).to_be_visible()
-    print("5a-2 例6 未読と絞り解除、Bot・Agent、今の見た目・スマホ・Fold、899 のツリー", flush=True)
+    print("5a-2 例6 未読と絞り解除、Bot・Agent、スマホ・Fold、899 のツリー", flush=True)
 
 
 def tree_start_once(br, base, tmp):
     path = "/work/sample-app"
-    for look in ("old", "new"):
-        with page(br, base, tree=True, look=look) as pg:
-            posts = []
-            pg.route("**/new", lambda r: posts.append(r))
-            for _ in range(2):
-                pg.keyboard.press("Control+n")
-                with pg.expect_request(base + "/new"):
-                    pg.locator(f'#newpop [data-cwd="{path}"]').click()
-            pg.wait_for_timeout(150)
-            assert [r.request.post_data_json["cwd"] for r in posts] == [path, path]
-            for r in posts:
-                r.fulfill(json={})
-            print(look, "新規セッションの一覧から 2 回", flush=True)
+    with page(br, base, tree=True) as pg:
+        posts = []
+        pg.route("**/new", lambda r: posts.append(r))
+        for _ in range(2):
+            pg.keyboard.press("Control+n")
+            with pg.expect_request(base + "/new"):
+                pg.locator(f'#newpop [data-cwd="{path}"]').click()
+        pg.wait_for_timeout(150)
+        assert [r.request.post_data_json["cwd"] for r in posts] == [path, path]
+        for r in posts:
+            r.fulfill(json={})
+        print("新規セッションの一覧から 2 回", flush=True)
     with page(br, base, tree=True) as pg:
         activate_mode(pg, *MODES[0])
         plus = folder_box(pg, "sample-app").locator("[data-cwd]")
@@ -1343,7 +1343,6 @@ def overlay_sidebar(br, base, tmp):
             rail = box(pg, '#phead [data-view="main"]')
             main.hover()
             expect(pg.locator("body")).to_have_class(CLOSED)
-            expect(pg.locator("body")).not_to_have_class(PEEK)
             activate_mode(pg, *MODES[0])
             assert box(pg, '#phead [data-view="main"]') == rail
             head, tree = box(pg, "#bar"), box(pg, "#plist")
@@ -1428,7 +1427,7 @@ def mobile_tree_url(br, base, tmp):
                 row["live"] = True
 
     with page(br, base, tree=True, mobile=True, width=390, update_rows=active,
-              start="/?look=new&repo=sample-app&s=term_102", destination="term_102") as pg:
+              start="/?repo=sample-app&s=term_102", destination="term_102") as pg:
         pg.locator("#ptoggle").tap()
         chip(pg, 102).tap()
         pg.locator('#chips .chip[data-s="term_107"]').tap()
@@ -1444,17 +1443,18 @@ def mobile_tree_url(br, base, tmp):
             pg.locator("#ptoggle").tap()
             expect(chip(pg, 102)).to_be_visible()
 
-    with page(br, base, tree=True, mobile=True, width=390, start="/?look=new&repo=sample-app") as pg:
+    with page(br, base, tree=True, mobile=True, width=390, start="/?repo=sample-app") as pg:
         expect(chip(pg, 102)).to_have_count(1)  # app-feature は sample-app 配下
         expect(chip(pg, 107)).to_have_count(1)
-        pg.goto(base + "/?look=new&repo=sample-app&s=term_107")
+        pg.goto(base + "/?repo=sample-app&s=term_107")
         expect(pg.locator("#reply .num").first).to_be_visible()
         assert tree_state(pg)["shown"] == "term_107"
-        for look, repo in (("new", "sample-tools"), ("old", "sample-app")):
-            pg.goto(base + f"/?look={look}&repo={repo}&s=term_102")
-            expect(pg.locator('#chips .on[data-s="term_102"]')).to_contain_text("返事なし")
-            expect(pg.locator("#reply .num")).to_have_count(0)
-
+        pg.goto(base + "/?repo=sample-tools&s=term_102")
+        expect(pg.locator('#chips .on[data-s="term_102"]')).to_contain_text("返事なし")
+        expect(pg.locator("#reply .num")).to_have_count(0)
+        pg.goto(base + "/?repo=sample-app&s=term_102")
+        expect(pg.locator('#chips .on[data-s="term_102"]')).to_contain_text("app-feature")
+        expect(pg.locator("#reply .num").first).to_be_visible()
 def mobile_review(br, base, tmp):
     controls = ("#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle")
     compared = controls + ("#ctoggle", "#cto")
@@ -1608,7 +1608,7 @@ def mobile_review(br, base, tmp):
             expect(pg.locator("#newbtn")).to_be_hidden()
             verify_dock(pg, initially)
             gallery.tap()
-            expect(pg.locator("#proj #cmedia")).to_have_count(0)
+            expect(pg.locator("#proj #cmedia")).to_be_hidden()
             expect(pg.locator("#free")).to_have_value("全体の下書き")
 
             history = pg.locator("#mobile-history")
@@ -1979,10 +1979,6 @@ def quick_help(br, base, tmp):
 def device_settings(br, base, tmp):
     def pref(pg, key):
         return pg.evaluate("key => localStorage.getItem('rmx.' + key)", key)
-
-    with page(br, base, look="old", tree=True) as pg:
-        pg.keyboard.press("Meta+Comma")
-        expect(pg.locator("#settings-open, #settings")).to_have_count(0)
 
     with page(br, base, tree=True) as pg:
         posts = []

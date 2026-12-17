@@ -14,7 +14,7 @@ final class Snapshot: NSObject, WKNavigationDelegate {
     private var webView: WKWebView!
 
     init(port: Int, width: Int, zoom: Double, prefix: String) {
-        self.url = URL(string: "http://127.0.0.1:\(port)/?look=new")!
+        self.url = URL(string: "http://127.0.0.1:\(port)/")!
         self.width = width
         self.zoom = zoom
         self.prefix = prefix

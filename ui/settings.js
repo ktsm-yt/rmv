@@ -1,7 +1,7 @@
 "use strict";
 
 // この端末は既存の操作と同じ保存先を使う。全端末共通の下書きと保存は key-settings.mjs が受け持つ。
-if (document.documentElement.dataset.look === "new") setupSettings();
+setupSettings();
 
 function setupSettings() {
   const $ = id => document.getElementById(id);

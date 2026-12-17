@@ -95,10 +95,10 @@ with sync_playwright() as p:
     pg = c.new_page()
     pg.route("**/history*", hist)
     pg.on("pageerror", lambda e: check("ページの例外なし", False, e))
-    pg.goto(base + "/?look=old")
+    pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('絵と動画と音声')", timeout=10000)
     pg.wait_for_timeout(500)
-    if not pg.locator("#plist .prow").first.is_visible(): pg.locator("#ptoggle").click(); pg.wait_for_timeout(300)  # 広い幅は保存が無ければ列を畳んで始まる
+    pg.locator("#phead [data-view=main]").click()
 
     # R-036: 作業中かは herdr の agent_status → 題名の記号 → 最後の出力が 15 秒以内か、の順で決める
     got = pg.evaluate("""() => { const n = Date.now(); return [
@@ -150,7 +150,7 @@ with sync_playwright() as p:
     check("R-064: 選んでいない repo に本体の新しい返事が来ると、その行に赤点、☰ も赤", dot("beta") and unread(), [dot("beta"), unread()])
     pg.locator("#plist .prow[data-r='beta']").click(); pg.wait_for_timeout(1500)
     check("R-064: その repo を選ぶと既読になり、☰ の赤も消える", not dot("beta") and not unread(), [dot("beta"), unread()])
-    pg.locator("#plist .prow[data-m='']").first.click(); pg.wait_for_timeout(1500)
+    pg.locator("#filter").first.click(); pg.wait_for_timeout(1500)
     R["dead"] = {"gamma"}
     put("080000", "gamma0", "gamma", "ガンマの古い返事"); pg.wait_for_timeout(3500)
     put("105000", "gamma0", "gamma", "ガンマの新しい返事"); pg.wait_for_timeout(3500)
@@ -170,19 +170,19 @@ with sync_playwright() as p:
           older != cur and stay == older and r1 == cur and "新しい返事 四" in r2 and "新しい返事 五" in reply(pg), [cur[:20], older[:20], stay[:20], r1[:20], r2[:20], reply(pg)[:20]])
 
     # R-105: 作業役は『Agent: 』、ほかの subagent は『🤖 <種類>: 』。列・上の帯・送り先の行に付け、セッション chip には付けない
-    pg.locator("#plist .prow[data-m='agents']").click(); pg.wait_for_timeout(1500)
-    ph = pg.evaluate("[...document.querySelectorAll('#plist .prow[data-r] .ph')].map((x) => x.textContent)")
-    pg.locator("#chips .chip", has_text="beta").first.click(); pg.wait_for_timeout(800)
+    pg.locator("#phead [data-view=agent]").click(); pg.wait_for_timeout(1500)
+    ph = pg.evaluate("[...document.querySelectorAll('#plist .tree-session span')].map((x) => x.textContent)")
+    pg.locator("#chips .chip", has_text="beta").first.evaluate("e => e.click()"); pg.wait_for_timeout(800)
     got = [ph, pg.evaluate("document.getElementById('stamp').textContent"), pg.evaluate("document.getElementById('cchips')?.innerText ?? ''"), pg.evaluate("document.getElementById('chips').innerText")]
-    check("R-105: 列は『Agent: 作った』『🤖 Explore: また調べた』、帯と送り先の行にも札、chip には札なし",
-          any(x.startswith("🤖 Explore: また調べた") for x in ph) and any(x.startswith("Agent: 作った") for x in ph) and (got[1].startswith("Agent: ") or got[1].startswith("🤖 Explore: "))
+    check("R-105: 列には返事の出だし、帯と送り先の行にも札、chip には札なし",
+          any(x.startswith("また調べた") for x in ph) and any(x.startswith("作った") for x in ph) and (got[1].startswith("Agent: ") or got[1].startswith("🤖 Explore: "))
           and "Agent: 作った" in got[2] and "Agent:" not in got[3] and "🤖 Explore" not in got[3], got)
     c.close()
 
     # R-055: 選んだ chip が見えるよう chip の帯だけを横に動かし、本文は縦に動かさない
-    c = b.new_context(color_scheme="dark", viewport={"width": 1700, "height": 900})
+    c = b.new_context(**p.devices["iPhone 13"])
     pg = c.new_page(); pg.route("**/history*", hist)
-    pg.goto(base + "/?look=old&s=term_chipz")
+    pg.goto(base + "/?s=term_chipz")
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段 80')", timeout=10000); pg.wait_for_timeout(500)
     SCROLL = "(() => { const r = document.querySelector('#reply'); let s = r; while (s && s.scrollHeight <= s.clientHeight + 1) s = s.parentElement; return s; })()"
     pg.evaluate(f"{SCROLL}.scrollTop = 1500"); pg.wait_for_timeout(300)

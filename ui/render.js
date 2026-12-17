@@ -11,7 +11,7 @@ window.mermaid?.initialize({ // CDN の mermaid が届かない時は図を元�
   theme: "base",
   flowchart: { curve: "basis", padding: 14 },
   themeVariables: {
-    darkMode: matchMedia("(prefers-color-scheme: dark)").matches || document.documentElement.dataset.look === "new", // 新の見た目は明るい背景の Mac でも暗い
+    darkMode: true,
     fontFamily: getComputedStyle(document.body).fontFamily, fontSize: "17px",
     background: bg, textColor: fg, titleColor: fg,
     primaryColor: panel, primaryTextColor: fg, primaryBorderColor: border, secondaryColor: soft, tertiaryColor: soft,

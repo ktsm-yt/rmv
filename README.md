@@ -240,7 +240,7 @@ rmvはWindowsではWSL（Windowsの中で動くLinux）の中で動きます。P
    ブラウザで `http://127.0.0.1:4310` を開きます。
    そのあと `herdr`（または Orca / Rex）の中で `claude` を起動して1回話しかけると、送信先リストに表示されます。
 
-   新しい見た目が標準です。[従来の見た目への切り替え方](docs/config.md#この端末)も確認できます。
+   [この端末の設定](docs/config.md#この端末)は設定アイコンから開けます。
 
    ※ herdr を初めて起動すると、連携（agent integrations）の設定画面が出ます。Claude の連携は入れても入れなくても rmv は動くので、`Enter` で入れても `Esc` で閉じてもかまいません。
 
