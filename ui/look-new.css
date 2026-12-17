@@ -1018,7 +1018,7 @@ html.mob:not(.split)[data-look="new"] #chat #cbar {padding-left:8px}
 
 #note-help{display:none}
 html.mob:not(.split)[data-look="new"] {
-  & body.proj-closed #chat #dock #chead {flex:1 1 0;max-width:163px;margin-left:auto;align-self:center;height:46px}
+  & body.proj-closed #chat #dock #chead {flex:1 1 0;margin-left:auto;align-self:center;height:46px}
   & #chat #dock #dpen {flex:none;justify-content:center;padding:0;width:44px;height:44px;gap:2px}
   & #chat #dock #dpen[aria-expanded=true] {background:#54232a;border-color:#ff7e7b}
   & body.proj-closed #chat:has(#dpen[aria-expanded=true]) > #note-help {display:grid;gap:3px;background:#201519;padding:12px 14px;color:#e0c7cb;line-height:1.55;font-size:13px;border:1px solid #67333a;border-radius:12px;order:3}
@@ -1038,26 +1038,27 @@ html.mob:not(.split)[data-look="new"] {
  & #chat #dock > #dpen, & #chat #tray .row #pfold {display:flex;align-items:center;justify-content:center;font-size:0;gap:3px}
  & #chat #dock > #dpen b, & #chat #tray .row #pfold::after {font:650 13px/1 system-ui}
  & #chat #dock > #dpen::before, & #chat #tray .row #pfold::before {content:"";position:static;display:block;order:0;transform:none;width:16px;height:16px;mask:var(--ic-pencil) center/contain no-repeat;background:currentColor}
- & body.proj-closed #chat #dock #chead {border-radius:10px;border:1px solid #3a5271;margin-right:0;max-width:160px;padding-right:6px}
+ & body.proj-closed #chat #dock #chead {border-radius:10px;border:1px solid #3a5271;margin-right:0;padding-right:6px}
  & body.proj-closed #chat #dock #ptoggle {border:1px solid #ffffff20;background:var(--surface);border-radius:10px;color:var(--fg)}
  & body:not(.proj-closed) #chat #dock #ptoggle {background:var(--surface-selected);border-color:#426491}
  & #proj:not(.show-list) .ptabs > [data-m] {display:none}
  & #proj.show-list.peer-list > #cchips {display:none}
- & #proj.show-list.peer-list > #member-list {display:grid;flex:1;align-content:start;gap:6px;overflow:auto;font-size:14px}
+ & #proj.show-list #plist .ptabs > button[data-m] {gap:7px}
+}
+html.mob[data-look="new"] {
+ & body:not(.proj-closed) #proj.peer-list > #member-list {display:grid;flex:1;align-content:start;gap:6px;overflow:auto;font-size:14px}
  & #member-list button {display:grid;text-align:left;gap:4px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;font-size:14px;color:var(--fg)}
  & #member-list span {font-size:12px;color:var(--text-secondary)}
- & #proj.show-list #plist .ptabs > button[data-m] {gap:7px;font-size:12px;font-weight:550}
- & #proj.show-list #plist .ptabs > button[data-m]::after {content:attr(aria-label)}
- & #proj.show-list #plist .ptabs > button[data-m=""]::after {content:"会話"}
+}
+html.mob[data-look="new"] #proj #plist .ptabs > button[data-m] {
+  font-size:12px; font-weight:550;
+  &::after {content:attr(aria-label)}
 }
 html.mob.split[data-look="new"] {
- & body #chat {padding-bottom:68px}
  & body #proj {display:flex;position:fixed;right:0;left:auto;top:var(--start,60px);bottom:auto;height:var(--extent,52%);width:clamp(224px,38%,320px);max-width:none;overflow:visible;border:0;border-left:1px solid var(--line);box-sizing:border-box;padding:8px;z-index:19}
  & body.proj-closed #proj {height:0;padding:0;border:none;background:none;box-shadow:none}
- & body.proj-closed #proj #plist > :not(.ptabs) {display:none}
- & body #proj #plist .ptabs {position:fixed;bottom:8px;right:8px;width:calc(clamp(224px,38%,320px) - 16px);border:0;padding:0;display:flex;height:44px}
- & body #proj #plist .ptabs > [data-m] {display:none}
- & body #proj #plist .ptabs .extras {width:100%;padding-right:96px}
+ & body.proj-closed #proj #plist > :not(.ptabs), & #proj.peer-list #plist .mobile-list {display:none}
+ & #proj.peer-list #plist {flex:none}
  & body:not(.proj-closed)::before {display:none}
  & body #chat #cbar {padding-left:8px;gap:4px;flex-wrap:nowrap}
  & body #chat #cbar #csend {margin-left:auto;min-width:44px;width:48px}
@@ -1080,7 +1081,7 @@ html.mob.split[data-look="new"] #chat #chead {min-height:34px}
 
 html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat #dock > #chead {
   display:grid; grid-template:"t n" 1fr / 44px minmax(0,1fr); align-items:center; gap:0; order:0;
-  flex:1 1 0; margin:0 2px 0 auto; max-width:160px; min-width:0; min-height:0; height:44px;
+  flex:1 1 0; margin:0; min-width:0; min-height:0; height:44px;
   padding:0 6px 0 0; border:1px solid #3a5271; border-radius:10px; background:var(--surface-selected);
   cursor:pointer; overflow:hidden;
 }

@@ -246,8 +246,8 @@ function renderProjects() {
     box.append(rows);
     const tabs = box.querySelector(".ptabs");
     for (const tab of tabs.children) {
-      tab.ariaLabel = tab.textContent;
-      tab.title = tab.textContent;
+      tab.ariaLabel = tab.dataset.m ? tab.textContent : "会話";
+      tab.title = tab.ariaLabel;
       tab.setAttribute("aria-pressed", tab.classList.contains("on"));
     }
     const extra = document.createElement("div");

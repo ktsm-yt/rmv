@@ -32,7 +32,7 @@ export function setupKeys(keys, fixed, locked) {
       <article>
         <div class="key-line"><strong>パネル入力欄</strong>見本・送信なし</div>
         <div class="key-preview"></div>
-        <div class="key-draft">端末へ送る<div class="key-line">${svg("M8 15l8-8a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9")} model ﹀　effort ﹀ <b>${svg(icons.send[1])}</b></div></div>
+        <div class="key-draft">メッセージを入力<div class="key-line">${svg("M8 15l8-8a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9")} model ﹀　effort ﹀ <b>${svg(icons.send[1])}</b></div></div>
         <fieldset>
           <div class="key-line"><kbd></kbd><strong>割り当て</strong><label>入れ替え先 <select><option value="">選択</option>${digits.map(k => `<option>${k}</option>`).join("")}</select></label></div>
           <div class="key-line"><label>短い名前<input name="name" placeholder="3 字まで"></label><label>送る文<input name="text" maxlength="100000" placeholder="文またはコマンド"></label></div>

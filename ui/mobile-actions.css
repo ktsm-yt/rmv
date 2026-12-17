@@ -96,12 +96,10 @@ html.mob:not(.split)[data-look="new"] body #chat #dock > #ptoggle { grid-column:
 
 html.mob:not(.split)[data-look="new"] body #chat #dock > #chead:has(#cto):has(#ctoggle) {
   grid-column:4;
-  width:min(calc(100% - 2px), 160px);
+  width:100%;
   height:46px;
   min-width:0;
-  /* 残り幅の中央に送り先を置き、右端に 2px の余白を残す。 */
-  margin:0 2px 0 0;
-  justify-self:center;
+  margin:0;
   grid-template:"t n" 1fr / 44px minmax(0, 1fr);
   padding:0 6px 0 0;
   gap:0;
@@ -218,14 +216,32 @@ html.mob[data-look="new"] :is(main, #chips, #stabs .sl, #ask div, #reply pre, #r
   }
 }
 
-/* Fold でもスマホ下部バーと同じ要素を使う。＋の場所は開閉前から空ける。 */
-html.mob.split[data-look="new"] body #chat {
-  padding-bottom:108px;
+/* 開いたスマホの右パネルは左の線を含めて左右8px、段の間は6px。 */
+html.mob.split[data-look="new"] {
+  & body #chat {padding-left:7px; padding-bottom:58px}
+  & body.pen #chat {padding-left:5px}
+  & body.chat-closed:not(.pen) #chat > #cchips {display:grid}
+  & #proj #plist .ptabs, & #proj > #newbtn {display:none}
+  /* 一覧の下端を使い、クイックボタンから下は開閉で動かさない。 */
+  & body:not(.proj-closed) #proj:has(#plist:not([data-gallery],[data-phone-history])) {
+    padding:8px 8px 0 7px;
+    & #plist .ptabs {
+      display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) 40px;
+      height:44px; padding:0; border:0; gap:4px;
+    }
+    & #plist .ptabs > button[data-m] {gap:5px}
+    & #plist .ptabs .extras {display:none}
+    & > #newbtn {
+      display:grid; place-items:center; position:absolute; right:8px; bottom:0;
+      width:40px; min-width:0; height:44px; margin:0; padding:0;
+      background:var(--surface); color:var(--fg); border:1px solid #ffffff1c; border-radius:var(--radius-row);
+    }
+  }
 }
 html.mob.split[data-look="new"] body #chat > #dock {
   display:grid; position:fixed; z-index:22; right:8px; bottom:8px;
   width:calc(clamp(224px,38%,320px) - 16px);
-  height:46px; box-sizing:border-box;
+  height:44px; box-sizing:border-box;
   grid-template-columns:repeat(3,40px) minmax(0,1fr) 40px;
   gap:4px; align-items:center;
 }
@@ -257,11 +273,7 @@ html.mob.split[data-look="new"] #chat #dock #ctoggle {
 html.mob.split[data-look="new"] #chat #dock #cto {
   font-size:11px; padding-left:5px;
 }
-html.mob.split[data-look="new"] #chat #dock #newbtn {
-  position:absolute; z-index:24; inset:auto 0 52px auto; width:40px; min-width:0; height:44px;
-}
 html.mob.split[data-look="new"] #chat #dock :is(#dto,#cctx,#dwait,#ddot,#dsend),
-html.mob.split[data-look="new"] #proj #plist .ptabs,
 html.mob.split[data-look="new"] body.chat-closed #chat > #cform,
 html.mob.split[data-look="new"] body.pen #chat #tray :is(#pfold,#note-destination) {display:none}
 
