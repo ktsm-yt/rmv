@@ -546,14 +546,17 @@ async function poll() {
       if (pageVer && page !== pageVer && !held && !busy()) return location.reload();
       if (!held) pageVer = page;
     }
+    const previousLiveState = liveState;
+    const rows = await hr.json();
     liveState = hr.headers.get("x-rmv-live");
     document.getElementById("liveerr").hidden = liveState !== "unknown"; // herdr・Orca の一覧が取れない (入っていない・止まっている) と画面で気づけるように
-    const rows = await hr.json();
     botPerms = rows.filter((e) => e.name.startsWith("botperm-"));
     const notes = rows.filter((e) => e.name.startsWith("botitem-"));
     botNotes = [...notes, ...botNotes.filter((e) => e.session === SESS && !notes.some((n) => n.session === SESS))];
     sideRows = rows.filter((e) => e.side); // サイドチャットの行: 一覧・追従には出さず、許可ボタンの行にだけ出す
     all = rows.filter((e) => !e.side && !e.name.startsWith("botperm-") && !e.name.startsWith("botitem-"));
+    // 一覧を再び取れたら、表示中の返事でサイドチャットを開けるか確かめ直す。
+    if (previousLiveState === "unknown" && liveState === "ok" && sideData && !sideData.canOpen && sideFor === curName() && !sideMoving) sideLoad();
     if (Date.now() >= nextPaths) refreshPaths();
     renderSide(); // 元の会話が進んだ数: 表示中の行が替わらない間も、返事が増えたら数え直す
     if (hr.ok) dropGonePins();

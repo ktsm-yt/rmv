@@ -180,7 +180,33 @@ with sync_playwright() as p:
     sq, sta = pg.evaluate("[(() => { const c = document.querySelector('#spanel .sq'); return c.hidden ? '' : c.innerText })(), document.querySelector('#spanel textarea').value]")
     check("例 7 切り替えた後: 引用行は残る", sq.startswith("12:00 の返事の 1 「"), True)
     check("例 7 切り替えた後: サイド入力欄の書きかけは残る", sta, "サイドの書きかけ")
+    pg.locator("#stabs button[data-n='0']").click()
+    pg.locator('#reply [data-anchor="2"]').first.click()
+    pg.get_by_role("button", name="サイドチャットで聞く").click()
+    pg.wait_for_function("document.querySelector('#stabs .cur')?.dataset.n === '2'", timeout=8000)
+    check("PC の新しい見た目: サイドボタンを押すとサイドチャットが開く",
+          pg.locator("#spanel .sq").inner_text().startswith("12:00 の返事の 2 「"), True)
     cx.close()
+    # サイドチャットを開けない返事でも、新しい見た目では行メモに無効なサイドボタンを出す。
+    for q in ("/?look=new", "/?look=old"):
+        cx = b.new_context(**PC); pg = cx.new_page()
+        pg.route("**/side?*", lambda route: route.fulfill(json={**route.fetch().json(), "canOpen": False}))
+        go(pg, q)
+        pg.wait_for_function("sideData?.canOpen === false")
+        pg.locator('#reply [data-anchor="1"]').first.click()
+        ps = pg.locator(".pin .ps")
+        ps.wait_for(state="attached")
+        if q.endswith("new"):
+            unavailable = "この会話ではサイドチャットを利用できません"
+            check("PC の新しい見た目: サイドボタンは開けない時も表示し、無効の理由を伝える",
+                  [ps.is_visible(), ps.is_disabled(), ps.get_attribute("aria-label"), ps.get_attribute("title")],
+                  [True, True, unavailable, unavailable])
+            bars = pg.evaluate("""() => ['main', '#plist', '#cchips'].map(sel =>
+                getComputedStyle(document.querySelector(sel), '::-webkit-scrollbar').width)""")
+            check("PC の新しい見た目: 縦スクロールバーは 2px", bars, ["2px"] * 3)
+        else:
+            check("PC の従来の見た目: 開けない時はサイドボタンを隠す", ps.is_visible(), False)
+        cx.close()
     # ── UI 刷新 2: 送信先リスト・稼働リスト・許可待ちの行の形 (例の番号は bd rmv-qgf.4 の依頼の例 1〜7) ──
     ST8 = ["perm", "wait", "ng", "bg", "hold", "ok", "busy", "idle"]
     SHAPE = {"perm": "時計", "wait": "丸に点", "ng": "丸に点", "bg": "丸に点", "hold": "丸に点", "ok": "丸にチェック", "busy": "なし", "idle": "なし"}

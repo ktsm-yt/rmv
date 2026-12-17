@@ -329,6 +329,7 @@ html[data-look="new"].wide body.rp-margin #tray::before {
 }
 html[data-look="new"] .pin b::before { --size: 14px; margin-right: 3px; }
 html[data-look="new"] .pin .ps { --mark: var(--ic-bubble); }
+html[data-look="new"] .pin .ps:disabled { opacity: .4; cursor: default; }
 html[data-look="new"] .pin [data-x] { --mark: var(--ic-close); }
 html[data-look="new"] .pin .pa,
 html[data-look="new"] #tray #fattach { --mark: var(--ic-clip); }
@@ -479,6 +480,25 @@ html[data-look="new"]:not(.mob) #newpop { top: 43px; left: auto; right: 4px; }
 html[data-look="new"]:not(.mob) #topic { margin-top: 0; }
 /* 余白に重ねるサイドチャットの高さからもヘッダートップを除く (reply.css の上下 48px は維持)。 */
 html.wide[data-look="new"]:not(.sswap) #sbox { height: calc(100dvh / var(--z, 1) - 48px - 43px); }
+
+/* PC の縦スクロールバー。 */
+html[data-look="new"]:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent) transparent;
+}
+@supports selector(::-webkit-scrollbar) {
+  html[data-look="new"]:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  html[data-look="new"]:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar {
+    width: 2px;
+  }
+  html[data-look="new"]:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 50%, transparent);
+    border-radius: 2px;
+  }
+}
 
 /* サイドバー。開閉しても画面端のサイドバータブの位置を保つ。 */
 html[data-look="new"]:not(.mob) body #proj {
@@ -1064,7 +1084,6 @@ html.mob.split[data-look="new"] body #chat #cform #cbar #csend {
   background:linear-gradient(var(--send-start),var(--send-end)) padding-box;
 }
 html.mob.split[data-look="new"] body.pen #proj:not([hidden]) {max-height:calc(100dvh - 92px)}
-html.mob[data-look="new"] .pin .ps:disabled {opacity:.4}
 html.mob.split[data-look="new"] #chat #chead {min-height:34px}
 
 html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat #dock > #chead {

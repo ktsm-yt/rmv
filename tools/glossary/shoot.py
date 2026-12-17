@@ -109,7 +109,14 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg = page(1700, 960); pins(pg); photo(pg); pg.wait_for_timeout(300)
         shoot("pc-2", TITLE["pc-2"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
     if go("pc-12"):
-        pg = page(1700, 960, url="/"); pins(pg); photo(pg); pg.wait_for_timeout(300)
+        # 見本の herdr を止め、サイドチャットを開けない時のサイドボタンを撮る。
+        stub = S.parent / "herdr"
+        stub.chmod(0o600)
+        try:
+            pg = page(1700, 960, url="/"); pins(pg); photo(pg); pg.wait_for_timeout(300)
+            pg.wait_for_selector(".pin .ps:disabled")
+        finally:
+            stub.chmod(0o700)
         shoot("pc-12", TITLE["pc-12"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
     for key in ("pc-3", "pc-17"):
         if not go(key): continue

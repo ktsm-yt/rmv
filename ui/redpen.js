@@ -180,13 +180,10 @@ const pinNode = (p, k) => {
   field.rows = 1; field.placeholder = "ひとこと"; field.value = p.comment;
   x.dataset.x = k; x.title = "外す"; x.textContent = "×";
   a.className = "pa"; a.dataset.pa = k; a.title = "写真・動画・PDF を添付 (欄に貼り付け・ドロップでも)"; a.textContent = "📎";
-  // サイドボタン = この行についてサイドチャットで聞く (ひとこと・選んだ答え・写真があればすぐ送る、何も無ければサイド入力欄の上に引用行を出す)。出すかは renderSide (askable) が決める。狭い幅・スマホは字を隠して 💬 だけ (CSS)
-  ps.className = "ps"; ps.dataset.ps = k; ps.title = "この行についてサイドで聞く (本筋には送らない。送れたらカードは消える)"; ps.innerHTML = '💬<span class="lbl">サイド</span>'; ps.hidden = !mobileNewLook();
-  ps.disabled = !askable();
-  if (document.documentElement.dataset.look === "new") {
-    ps.setAttribute("aria-label", "サイドチャットで聞く");
-    x.setAttribute("aria-label", x.title);
-  }
+  // ひとこと・選んだ答え・写真があれば送る。何も無ければサイド入力欄の上に引用行を出す。
+  ps.className = "ps"; ps.dataset.ps = k; ps.innerHTML = '💬<span class="lbl">サイド</span>';
+  updatePinSideButton(ps, askable());
+  if (newSideLook) x.ariaLabel = x.title;
   node.append(b, q, field, ps, a, x); pinNodes.set(p, node);
   return node;
 };
@@ -306,8 +303,15 @@ function placeSide() {
   parent.insertBefore(sideEl, before);
   if (active) { active.focus({ preventScroll: true }); active.setSelectionRange(start, end, direction); }
 }
-// サイドボタンを出すか: サイドチャットが出せて、表示中の返事から新しく開ける時 (押すたびに新しい 1 本。新しく開けない行では出さない)
+// 表示中の返事からサイドチャットを新しく開けるか。
 const askable = () => sideOnNow && !!sideData && sideFor === curName() && sideData.canOpen;
+function updatePinSideButton(button, ask) {
+  button.hidden = !ask && !newSideLook;
+  button.disabled = !ask || askingPins.has(curName() + "\0" + button.dataset.ps);
+  const unavailable = !ask && newSideLook;
+  button.title = unavailable ? "この会話ではサイドチャットを利用できません" : "この行についてサイドで聞く (本筋には送らない。送れたらカードは消える)";
+  if (newSideLook) button.ariaLabel = unavailable ? button.title : "サイドチャットで聞く";
+}
 // 待ちのサイドチャットに書き始めた (サイド入力欄の字・引用行・青行メモがある)・見ているサイドチャットの中に焦点がある: 自動で閉じるのを取りやめるよう server に知らせる。
 // 欄でなくボタンの焦点も数える: 焦点を持ったまま閉じると、続けて押した ⌘+Enter が元の会話の下書きを送る。サイドチャットタブ (#stabs) のボタンは数えない (開いて見ているだけなら閉じる)
 // Hand off Main の返事を待つ間は見ない (送った字がまだ欄に残っていて、自分で取りやめてしまう)。知らせられなければ、次の見回りでまた見る
@@ -343,12 +347,7 @@ function drawSide() {
   sideOnNow = on;
   sideEl.classList.toggle("on", on);
   const ask = askable();
-  const showUnavailable = mobileNewLook();
-  document.querySelectorAll(".pin .ps").forEach((button) => {
-    button.hidden = !ask && !showUnavailable;
-    if (showUnavailable) button.ariaLabel = ask ? "サイドチャットで聞く" : "この会話ではサイドチャットを利用できません";
-    button.disabled = !ask || askingPins.has(curName() + "\0" + button.dataset.ps);
-  });
+  document.querySelectorAll(".pin .ps").forEach((button) => updatePinSideButton(button, ask));
   const tab = on ? sideTab : 0;
   if (!on) return;
   const pins = drafts.get(curName())?.pins.size, bs = (sideData?.branches ?? []).slice().sort((a, b) => Date.parse(sideTs(a)) - Date.parse(sideTs(b)) || a.nth - b.nth || Date.parse(a.made) - Date.parse(b.made)); // 聞いている返事の時刻 → 同じ返事の何本目か → 開いた順
