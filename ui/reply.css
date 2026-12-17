@@ -205,7 +205,7 @@
   #spanel .a :is(th, td) { white-space: nowrap; padding: 4px 8px; }
   #spanel .a .blk:not(.nonum) { grid-template-columns: 1.8em 1fr; gap: 0 8px; padding-left: 6px; }
   #spanel .a .num { width: 1.6em; height: 1.6em; font-size: 13px; }
-  #spanel .addc { display: none; } /* サイドチャットの選択肢ボタンは押すと青行メモに入る。ひとことは青行メモの青メモに書くので『＋ ひとこと』は出さない */
+  #spanel .addc { display: none; } /* 従来の見た目では選択肢ボタンで青行メモを開く。新しい見た目では side-chat.css で『＋ ひとこと』を出す */
   /* サイドチャットへ行く物は青 (--link)、元の会話へ行く物は赤 (rmv-pka)。サイドチャットの返事の行・選択肢ボタンの押した印も青 */
   #spanel .a :is(.blk, .ln.item, .para, tr).pinable:hover { background: color-mix(in srgb, var(--link) 8%, transparent); }
   #spanel .a .blk.pinned { border-left-color: var(--link); background: color-mix(in srgb, var(--link) 7%, transparent); }
@@ -230,7 +230,7 @@
   #spanel .sq[hidden] { display: none; }
   #spanel .sq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #spanel .sq button { font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; padding: 0 4px; }
-  #spanel .sho { display: flex; justify-content: flex-end; } /* 『Hand off Main』は『送信』の真上・右寄せ。元の会話へ送るので枠だけの赤で、青く塗った『送信』(サイドチャットへ送る) と分ける */
+  #spanel .sho { display: flex; justify-content: flex-end; } /* 従来の見た目では『Hand off Main』は『送信』の真上・右寄せ。元の会話へ送るので枠だけの赤で、青く塗った『送信』(サイドチャットへ送る) と分ける */
   #spanel .sho button { font: inherit; font-size: 13px; color: var(--red); background: none; border: 1px solid currentColor; border-radius: 6px; padding: 1px 10px; cursor: pointer; }
   #spanel .sho button:disabled { opacity: .4; cursor: default; }
   #spanel .si { display: flex; gap: 8px; align-items: flex-end; }

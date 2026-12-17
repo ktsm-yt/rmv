@@ -111,15 +111,18 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("pc-12"):
         pg = page(1700, 960, url="/?look=new"); pins(pg); photo(pg); pg.wait_for_timeout(300)
         shoot("pc-12", TITLE["pc-12"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
-    if go("pc-3"):
+    for key in ("pc-3", "pc-17"):
+        if not go(key): continue
         (S.parent / "p" / "x").mkdir(parents=True); (S.parent / "p" / "x" / f"{MAIN}.jsonl").write_text("{}\n")  # 読まれたかを見る記録 (読まれた行は足さない = 『待ち』のまま)
-        pg = page(1700, 960); goto(pg, "#prev", "見出しの色を 2 案、絵に"); pg.locator("#stabs .add").click(); pg.wait_for_function("sideData.branches[0]?.state === 'live'", timeout=9000)
+        pg = page(1700, 960, url="/?look=new" if key == "pc-17" else ""); goto(pg, "#prev", "見出しの色を 2 案、絵に"); pg.locator("#stabs .add").click(); pg.wait_for_function("sideData.branches[0]?.state === 'live'", timeout=9000)
         pg.locator("#spanel .si textarea").fill("濃い見出しで進める"); pg.locator("#spanel .sho button").click(); pg.wait_for_selector("#stabs button.hand"); goto(pg, "#next", "どちらも試験は通っています")
-        pins(pg); pg.locator(".pin:has(textarea)").nth(1).locator(".ps").click(); pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=9000)
+        pins(pg); pg.locator(".pin:has(textarea)").nth(1).locator(".ps").click(); pg.wait_for_function("Number(document.querySelector('#stabs .cur')?.dataset.n) > 0", timeout=9000)
         b = next(iter(json.loads((S / "side.json").read_text()).values()))[-1]
         put(0, "77777777-0000-4000-8000-000000000007", b["pane"], "/work/sample-app", "1\\. スマホの幅では表の見出しが 2 行に折れます。\n\n2\\. 直し方は 2 つあります。\n\n**決めること**\nⅰ 折れる見出し: 短くする (推奨) / 字を小さく\n\n終了: OK", "スマホの幅で崩れないか見て")
-        pg.wait_for_selector("#spanel .a .choice", timeout=12000); pg.locator("#spanel .a .choice").first.click(); pg.wait_for_selector("#spanel .spin"); pg.wait_for_timeout(500)
-        shoot("pc-3", TITLE["pc-3"], pg, "main side sidetab tabnum spin spinsay quote sideta col".split(), gut=(0, 0, 30, 0)); pg.context.close()
+        pg.wait_for_selector("#spanel .a .choice", timeout=12000); pg.locator("#spanel .a .choice").first.click()
+        if key == "pc-17": pg.locator("#spanel .choices .addc.show").first.click()
+        pg.wait_for_selector("#spanel .spin"); pg.wait_for_timeout(500)
+        shoot(key, TITLE[key], pg, "main side sidetab tabnum spin spinsay quote sideta col".split(), gut=(0, 0, 30, 0)); pg.context.close()
         (S / "side.json").unlink(missing_ok=True)
     if go("pc-4"):
         pg = page(1700, 960, extra=True); pg.wait_for_selector("#tstat .note.more"); pg.wait_for_timeout(600)
@@ -155,6 +158,7 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("sp-10"):
         pg = page(390, 844, True, url="/?look=new")
         pins(pg, True); pg.locator("#dpen").tap(); pg.locator("#tray .pin").first.wait_for()
+        pg.locator("#reply [data-badge]").first.evaluate("el => el.scrollIntoView({block: 'center'})")
         pg.wait_for_timeout(250)
         shoot("sp-10", TITLE["sp-10"], pg, "main badge tray pin say ask free dock toggle menu".split(), R=11, gut=(130, 130, 10, 10),
               selectors={"pin": "#tray .pin", "say": "#tray .pin textarea", "ask": "#tray .pin .ps"})
