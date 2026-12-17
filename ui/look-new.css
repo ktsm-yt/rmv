@@ -363,9 +363,11 @@ html[data-look="new"].wide #margin .pin {
   container-type: inline-size;
 }
 html[data-look="new"].wide #margin .pin b { max-width: none; }
+html[data-look="new"].wide:not(.mob) #margin .pin b { max-width: 4em; }
+html[data-look="new"].wide:not(.mob) #margin .pin b.long::before { display: none; }
 @container (max-width: 230px) {
-  /* 余白が狭い時は左を省略し、見出しの後の行番号を残す。 */
-  html[data-look="new"].wide #margin .pin b { direction: rtl; text-align: left; }
+  /* スマホでは余白が狭い時も、見出しの後の行番号を残す。 */
+  html[data-look="new"].wide.mob #margin .pin b { direction: rtl; text-align: left; }
   html[data-look="new"].wide #margin .pin b::before { display: none; }
 }
 html[data-look="new"].wide #margin .pin button:not([hidden]) {

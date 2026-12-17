@@ -891,9 +891,11 @@ with sync_playwright() as p:
           [True, "0.35", False])
     pg.context.close()
 
-    # 見出しつきの番号。空の赤メモが『ひとこと』の途中で折り返していないかも測る。
-    composer_reply(102, 4, "記録\n\n**やったこと**\n\n作業を記録\n\n**決めること**\nⅰ 色\nⅱ 大きさ\nⅲ 日付")
-    labels = ["やったこと-段落2", "決めること-ⅰ", "決めること-ⅱ", "決めること-ⅲ"]
+    # 行メモと行バッジの番号。画面で見出しを省いても、送る行番号には見出しが残る。
+    heading = "設定画面"
+    paragraph = heading + "-段落2"
+    composer_reply(102, 4, f"記録\n\n**{heading}**\n\n作業を記録\n\n**決めること**\nⅰ 色\nⅱ 大きさ\nⅲ 日付\n\n2\\. 一覧\nⅰ 参考")
+    labels = [paragraph, "決めること-ⅰ", "決めること-ⅱ", "決めること-ⅲ", "2-ⅰ"]
     for br, tag in ((b, "Chromium"), (w, "WebKit")):
         if br is None: continue
         for width, mobile in ((1700, False), (400, False), (390, True)):
@@ -905,17 +907,30 @@ with sync_playwright() as p:
             expect(cards).to_have_count(len(labels))
             sizes = cards.evaluate_all("""ns => ns.map(n => {
               const b = n.querySelector('b');
-              return [b.textContent, b.scrollWidth, b.clientWidth, n.offsetHeight];
+              const style = getComputedStyle(b);
+              return [b.title, b.textContent, b.scrollWidth, b.clientWidth, n.offsetHeight, style.direction,
+                      getComputedStyle(b, '::before').display];
             })""")
-            check(f"ステップ 4 例 1・3・4 {tag} {width}: 見出しつきの番号と高さ {sizes}",
-                  sorted(s[0] for s in sizes) == sorted(labels) and all(0 < sw <= cw and (mobile or h <= 30) for _, sw, cw, h in sizes), True)
+            expected = [(label, label.rsplit("-", 1)[-1] if not mobile and label != "2-ⅰ" else label) for label in labels]
+            check(f"ステップ 4 例 1・3・4 {tag} {width}: 行番号と行メモの高さ",
+                  sorted(s[:2] for s in sizes) == sorted([list(pair) for pair in expected])
+                  and all(0 < sw <= cw and (mobile or h <= 30) for _, _, sw, cw, h, _, _ in sizes), True)
+            if width == 1700:
+                check(f"{tag}: 余白の行番号は最大48px、段落名と短い行番号は順序どおり収まる",
+                      all(cw <= 48 and direction == "ltr" for _, _, _, cw, _, direction, _ in sizes), True)
+                check(f"{tag}: 長い行番号は鉛筆を省く",
+                      all(icon == "none" for anchor, _, _, _, _, _, icon in sizes if anchor != "2-ⅰ"), True)
+            badge = pg.locator(f'#reply [data-anchor="{paragraph}"] [data-badge]')
+            check(f"{tag} {width}: 行バッジの表示名", badge.get_attribute("data-badge"), paragraph if mobile else "段落2")
             buttons = ["#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle", "#send"] if mobile else ["#fattach", "#send"]
             # 行メモを置いた直後は次の描画で右余白の高さが決まる。送信ボタンが安定してから測る。
             pg.wait_for_function("marginFrame === 0")
             pg.locator("#send").click(trial=True)
             before = [box(pg, s) for s in buttons]
             pg.route("**/send", lambda r: r.fulfill(status=409, body="試験"))
-            pg.locator("#send").click()
+            with pg.expect_request("**/send") as sent:
+                pg.locator("#send").click()
+            check(f"{tag} {width}: 送る文には完全な行番号がある", paragraph in sent.value.post_data, True)
             expect(pg.locator("#akmsg")).to_have_text("送れませんでした: 409 試験")
             check(f"ステップ 4 例 2・3・4 {tag} {width}: 知らせの前後で {buttons} が動かない",
                   [box(pg, s) for s in buttons], before)

@@ -139,6 +139,16 @@ function decorateDiagrams(el) {
   });
 }
 
+// PC の新しい見た目では、見出しから作った行番号を表示する時だけ見出しを省く。
+function pinLabel(row) {
+  const anchor = row.dataset.anchor;
+  if (!newSideLook || isMobileUA) return anchor;
+  const heading = row.closest(".blk.nonum[data-label]")?.dataset.label;
+  if (!heading) return anchor;
+  if (row.classList.contains("item")) return row.dataset.item;
+  const suffix = anchor.slice(heading.length + 1);
+  return row.classList.contains("para") && /^段落\d+$/.test(suffix) ? suffix : anchor;
+}
 function applyMarks() {
   const d = drafts.get(curName());
   document.querySelectorAll("#reply [data-pin]").forEach((x) => {
@@ -152,7 +162,7 @@ function applyMarks() {
     if (add) { add.classList.toggle("show", on); add.setAttribute("aria-pressed", String(on && d.pins.get(x.dataset.pin).open)); add.style.gridRow = pick ? String([...opts].findIndex((c) => c.dataset.c === pick) + 1) : ""; } // grid-row = スマホの一覧で選んだ行の右端に重ねる (PC の並びでは効かない)
     if (opts.length) return; // 選択肢ボタンの行は行バッジを出さない (行頭に行バッジが入ると選択肢ボタンが横にずれる)。印は左の赤線と選択肢ボタンの色
     const host = x.tagName === "TR" ? x.cells[0] : x.classList.contains("para") ? x.firstElementChild : x.classList.contains("pic") ? x.querySelector(".cap") : x; // 段落の行バッジは 1 行目の頭に (段落の上に行バッジだけの行を足すと本文が下にずれる)。比較カードは頭の行の頭に (比較カードの 2 段の並びを崩さない)
-    if (on) host.dataset.badge = x.dataset.anchor; else delete host.dataset.badge;
+    if (on) host.dataset.badge = pinLabel(x); else delete host.dataset.badge;
   });
 }
 
@@ -175,7 +185,8 @@ const pinNode = (p, k) => {
   node = document.createElement("div"); node.className = "pin";
   node.dataset.k = k;
   const b = document.createElement("b"), q = document.createElement("span"), field = document.createElement("textarea"), ps = document.createElement("button"), a = document.createElement("button"), x = document.createElement("button");
-  b.textContent = p.anchor; b.title = b.textContent;
+  b.textContent = p.label; b.title = p.anchor;
+  if (newSideLook && !isMobileUA && (p.label.length > 3 || p.label !== p.anchor)) b.className = "long";
   q.className = "q"; q.textContent = `「${p.quote}」`;
   field.rows = 1; field.placeholder = "ひとこと"; field.value = p.comment;
   x.dataset.x = k; x.title = "外す"; x.textContent = "×";
@@ -966,7 +977,7 @@ function openPathLink(ev) {
   return true;
 }
 const openPin = (d, k, t, open = true) => {
-  d.pins.set(k, { anchor: t.dataset.anchor, quote: cut(textOf(t), 30), full: textOf(t).replace(/\s+/g, " ").trim(), comment: "", pick: "", open }); // full = 行の全文 (サイドチャットで聞く文の 2 行目)。pick = 選んだ選択肢ボタンの字 (← → で行き来しても選択肢ボタンの印と赤メモの頭を描き直せる)。open = 赤メモを出す
+  d.pins.set(k, { anchor: t.dataset.anchor, label: pinLabel(t), quote: cut(textOf(t), 30), full: textOf(t).replace(/\s+/g, " ").trim(), comment: "", pick: "", open }); // full = 行の全文 (サイドチャットで聞く文の 2 行目)。pick = 選んだ選択肢ボタンの字 (← → で行き来しても選択肢ボタンの印と赤メモの頭を描き直せる)。open = 赤メモを出す
   sideTab = 0; // サイドチャットを見ている間に行メモを付けたら元の会話へ (サイドチャットは残す)
   penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) はまとめ送信枠を開く。スマホ 1 列は段の下に行メモを出し、下は普段のスマホ下部バーのまま
   if(mobileNewLook() &&

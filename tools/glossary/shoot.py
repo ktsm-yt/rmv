@@ -111,13 +111,23 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("pc-12"):
         # 見本の herdr を止め、サイドチャットを開けない時のサイドボタンを撮る。
         stub = S.parent / "herdr"
+        name = put(1, MAIN, "wS:p1", "/work/sample-app",
+                   "## 設定画面の見出しを見比べる\n\n濃い見出しの案です。\n\n暗い背景でも読みやすくしました。\n\n" + REPLY,
+                   SESS[0][3])
         stub.chmod(0o600)
         try:
-            pg = page(1700, 960, url="/"); pins(pg); photo(pg); pg.wait_for_timeout(300)
+            pg = page(1700, 960, url="/")
+            pg.locator('#reply [data-anchor$="-段落2"]').first.click()
+            pg.locator("#margin .pin textarea").fill("見出しをもう少し大きくして、本文との間も少し広げてください。")
+            pg.locator('#reply [data-anchor="3-ⅱ"]').first.click()
+            photo(pg); pg.wait_for_timeout(300)
             pg.wait_for_selector(".pin .ps:disabled")
+            shoot("pc-12", TITLE["pc-12"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
         finally:
             stub.chmod(0o700)
-        shoot("pc-12", TITLE["pc-12"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
+            reply = S / "history" / name
+            reply.unlink()
+            reply.with_suffix(".json").unlink()
     for key in ("pc-3", "pc-17"):
         if not go(key): continue
         (S.parent / "p" / "x").mkdir(parents=True); (S.parent / "p" / "x" / f"{MAIN}.jsonl").write_text("{}\n")  # 読まれたかを見る記録 (読まれた行は足さない = 『待ち』のまま)
