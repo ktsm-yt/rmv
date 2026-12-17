@@ -897,7 +897,7 @@ css = {f.name: f.read_text() for f in Path(root, "ui").glob("*.css")}
 new = css.get("look-new.css", "")
 used = sorted({m for n, t in css.items() if n != "look-new.css" for m in re.findall(r"var\(--([a-z0-9-]+)", t)})
 over = set(re.findall(r"--([a-z0-9-]+)\s*:", new))
-NOT_COLOR = {"control", "edge", "key-width", "left-space", "measure", "z", "vvh", "rf", "pr", "pl", "pr4", "pl4", "psh", "pha", "nbd", "nbp", "g", "bandh", "ind", "pf", "rc"}  # 寸法・位置・倍率・字の大きさと、部品の中で色を受け渡す変数 (--rc は状態の色の変数から入る)
+NOT_COLOR = {"side-height", "control", "edge", "key-width", "left-space", "measure", "z", "vvh", "rf", "pr", "pl", "pr4", "pl4", "psh", "pha", "nbd", "nbp", "g", "bandh", "ind", "pf", "rc"}  # 寸法・位置・倍率・字の大きさと、部品の中で色を受け渡す変数 (--rc は状態の色の変数から入る)
 left = [v for v in used if v not in over and v not in NOT_COLOR]
 check(f"色の変数の上書き漏れが無い (ui/*.css で使う変数 {len(used)} 個を見た)", left, [])
 print("FAIL" if fail else "PASS", f"{fail} failed")

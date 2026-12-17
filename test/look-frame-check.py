@@ -39,12 +39,14 @@ def position(pg, selectors):
 @contextmanager
 def page(br, base, *, width=1280, height=800, look="new", mobile=False, photos=True, sessions=None, unseen=False,
          notices=1, context_usage=False, tree=False, update_rows=None, destination="term_112", start=START,
-         choice_table=False, side_allowed=None):
+         choice_table=False, side_allowed=None, side_data=None):
     ctx = br.new_context(viewport={"width": width, "height": height}, color_scheme="dark",
                          **({"user_agent": MOBILE, "has_touch": True, "is_mobile": True} if mobile else {}))
     fixture["prepare_context"](ctx, base, photos=photos, sessions=sessions, notices=notices, tree=tree,
                                update_rows=update_rows, choice_table=choice_table)
-    if side_allowed is not None:
+    if side_data is not None:
+        ctx.route("**/side?*", lambda route: route.fulfill(json=side_data))
+    elif side_allowed is not None:
         ctx.route("**/side?*", lambda route: route.fulfill(
             json=dict(canOpen=side_allowed, parent="sample", branches=[], all=[], limit=8)))
     if context_usage:
@@ -2037,6 +2039,63 @@ def device_settings(br, base, tmp):
 
 
 
+def side_choices(br, base, tmp):
+    ts = "2026-12-17T07:30:00Z"
+    body = "1\\. 月額は 2 文字です。\n\n**決めること**\nⅰ 見出し: 短くする (推奨) / 字を小さくする\n\n終了: OK"
+    branch = dict(n=1, nth=1, made=ts, reply="main.md", replyHead="表の見出し", replyTs=ts, state="live",
+                  msgs=[dict(ts=ts, name="side.md", body=body)])
+    data = dict(parent="sample", canOpen=True, herdr=True, branches=[branch], all=[], limit=8)
+    for width, height in ((390, 844), (820, 900), (1700, 920)):
+        with page(br, base, width=width, height=height, mobile=width < 1000, tree=True, side_data=data) as pg:
+            sent = []
+
+            def capture(route):
+                sent.append(route.request.post_data_json)
+                route.fulfill(json={})
+
+            pg.route("**/side/send", capture)
+            pg.route("**/side/used", lambda route: route.fulfill(json={}))
+            tab = pg.locator('#stabs [data-n="1"]')
+            tab.click()
+            expect(pg.locator("#spanel .sh b")).to_have_text("表の見出し")
+            pick = pg.locator("#spanel .choices .choice").first
+            plus = pg.locator("#spanel .choices .addc")
+            note = pg.locator("#spanel .spin textarea")
+            send = pg.get_by_role("button", name="サイドチャットに送信", exact=True)
+            expect(plus).to_be_hidden()
+            pos = box(pg, "#spanel .si")
+            pick.click()
+            expect(plus).to_be_visible()
+            expect(note).to_be_hidden()
+            expect(tab.locator(".bn")).to_have_text("1")
+            assert box(pg, "#spanel .si") == pos and pos[3] <= height
+            if width == 820:
+                assert abs(box(pg, "#spanel .choices .choice:first-of-type")[1] - box(pg, "#spanel .choices .addc")[1]) < 1
+            send.click()
+            pg.wait_for_function("!sideSending")
+            assert len(sent) == 1 and "短くする" in sent[0]["text"] and "ひとこと" not in sent[0]["text"]
+            expect(plus).to_be_hidden()
+            pick.click()
+            plus.click()
+            expect(note).to_be_focused()
+            assert box(pg, "#spanel .si") == pos
+            plus.click()
+            expect(note).to_be_hidden()
+            expect(pick).to_have_attribute("aria-pressed", "true")
+            plus.click()
+            note.fill("ほかの列も揃えて")
+            pg.locator('#stabs [data-n="0"]').click()
+            tab.click()
+            expect(note).to_have_value("ほかの列も揃えて")
+            send.click()
+            pg.wait_for_function("!sideSending")
+            assert len(sent) == 2 and "短くする" in sent[1]["text"] and "ほかの列も揃えて" in sent[1]["text"]
+            expect(note).to_be_hidden()
+            pg.locator('#spanel .blk[data-anchor="1"] .num').click()
+            expect(note).to_be_focused()
+
+
+
 def run():
     examples = [header, sidebar, projects, panel, boundary, gallery, conversation_chips, focus_after_send, scope]
     regressions = [topic_fit, expanded_panel, heading_time, chip_return]
@@ -2052,6 +2111,7 @@ def run():
         (switch_position, three_rows, list_top, send_status, crowded_panel, quick_help), 1)]
     cases += [(mobile_tree_url, "5c", True), (mobile_review, "スマホとFoldの手直し", True)]
     cases.append((device_settings, "設定", True))
+    cases.append((side_choices, "サイドチャット", True))
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:

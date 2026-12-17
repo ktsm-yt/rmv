@@ -1,0 +1,95 @@
+/* 新しい見た目の本文エリアとサイドチャット */
+html[data-look="new"] {
+  & #ask { margin-bottom: 16px; }
+  &:not(.wide) #reply { line-height: 1.65; }
+  & :is(#reply, #spanel .a) .blk { margin: 0 0 9px; padding: 6px 8px 6px 5px; border-width: 2px; gap: 0 9px; }
+  & :is(#reply, #spanel .a) .blk:not(.nonum) { grid-template-columns: 26px minmax(0, 1fr); }
+  & :is(#reply, #spanel .a) .blk:not(.nonum) .ln.head { font-weight: 450; margin: 0; }
+  & :is(#reply, #spanel .a) .ln.head strong { font-weight: 670; }
+  & :is(#reply, #spanel .a) .body>.gap:last-child { display: none; }
+  & :is(#reply, #spanel .a) .gap { height: 7px; }
+  & :is(#reply, #spanel .a) .num { width: 24px; height: 24px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  & #reply .blk:has(.tbl) .tbl { border: 1px solid var(--line-raised); border-radius: 9px; margin-block: 5px; }
+  & #reply table:not(.cards) { margin: 0; width: 100%; }
+  & #reply table:not(.cards) :is(td, th) { padding: 7px 11px; }
+  & #reply table:not(.cards) th { font-size: .91em; color: #afb9c9; background: #16191f; }
+  & :is(#reply, #spanel .a) .blk:has(.choices) { border: 1px solid #ffffff19; background: #14181f; border-radius: 12px; padding: 11px 13px; }
+  & :is(#reply, #spanel .a) .ln.item:has(.choices) { padding: 0; margin: 3px 0; border: 0; background: none; font-size: 14px; color: #afb9c9; }
+  & :is(#reply, #spanel .a) .choices { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; background: none; border: none; padding: 0; }
+  & :is(#reply, #spanel .a) .choices button.choice { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; line-height: 1.2; padding: 7px 11px; margin: 0; min-height: 34px; box-shadow: none; border-radius: 8px; border: 1px solid var(--line-raised); background: #1b1f27; color: var(--fg); font-weight: 500; }
+  & :is(#reply, #spanel .a) .choice.rec::after { content: "☆"; border: none; color: var(--yellow); font: 18px/1 system-ui; margin: 0; padding: 0; }
+  & :is(#reply, #spanel .a) .choice::before { display: none; }
+  & #spanel .a .choices .choice.on { background: #213351; border-color: #5578ae; color: #dbeaff; }
+  & #spanel .a .choice.on::before { display: inline; content: "✓"; background: none; border: none; width: auto; height: auto; position: static; color: #a7c6fd; }
+  & #reply .blk.pinned { background: #ee756514; }
+  & #stabs { gap: 5px; padding: 0 0 4px; border: none; background: none; flex: none; }
+  & #stabs button { display: inline-flex; align-items: center; justify-content: center; height: 35px; border-radius: 8px; padding: 0 10px; font: 550 13px/1 system-ui; color: #afb9c9; font-variant-numeric: tabular-nums; }
+  & #stabs button.cur { color: #d6e5ff; background: #1b2941; border: 1px solid #31486b; }
+  & #stabs button.hand { border: 1px dashed var(--yellow); }
+  & #stabs .x { font-size: 17px; font-weight: 400; margin-left: 8px; color: #b0b9ca; }
+  & #stabs .add { margin-left: auto; width: 36px; border: 1px solid var(--line-raised); background: #13161c; font-size: 18px; }
+  & #stabs small { margin-left: 5px; border-radius: 5px; color: #ff9e92; background: #4a242b; padding: 3px 5px; }
+  & #stabs small.bn { color: #daebff; background: #365480; }
+  & #spanel { background: #0f1116; border: 1px solid #ffffff1f; border-radius: 14px; padding: 14px; gap: 8px; line-height: 1.58; }
+  & #spanel .sh { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  & #spanel .sh b { font-size: 15px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & #spanel .sh span { margin-left: auto; flex: none; }
+  & #spanel .sm { min-height: 64px; padding-right: 1px; scrollbar-width: thin; }
+  & #spanel .q { padding: 8px 13px; background: #1d2635; color: #e3edff; border-radius: 13px 13px 3px 13px; margin: 4px 0 8px auto; }
+  & #spanel .a .blk { margin: 0 0 6px; padding: 4px 0; gap: 0 5px; }
+  & #spanel .a .blk:has(.choices) { padding: 9px 11px; margin-bottom: 0; }
+  & #spanel .spin { padding: 6px 9px 8px; border: 1px solid #344a6d; border-radius: 10px; background: #161e2d; gap: 3px 6px; }
+  & #spanel .spin b { font: 550 12px system-ui; }
+  & #spanel .spin .pk { font-size: 12px; }
+  & #spanel .spin textarea { background: none; border: none; color: #edf3fc; padding: 0 1px; min-height: 22px; resize: none; border-radius: 0; }
+  & #spanel .sq { font-size: 12px; background: #13161c; padding: 4px 8px; border: 1px solid var(--line-raised); border-radius: 8px; color: #afb9c9; }
+  & #spanel :is(.spin, .sq) button { min-width: 24px; min-height: 24px; color: #afb9c9; font-size: 17px; }
+  & #spanel .si { flex: none; display: grid; grid-template-columns: 1fr auto; gap: 5px; background: #16191f; border-radius: 12px; padding: 10px; border: 1px solid #ffffff28; }
+  & #spanel .si:focus-within { border-color: #5578ae; }
+  & #spanel .si>textarea { grid-column: 1/-1; width: 100%; background: none; border: none; padding: 0 2px; resize: none; min-height: 2.6em; max-height: 16vh; }
+  & #spanel .si>.sho { justify-self: start; align-self: center; }
+  & #spanel .si>.sho button { background: transparent; border: 1px solid #ff7e714d; color: var(--danger); border-radius: 7px; padding: 0 10px; font-weight: 500; font-size: 13px; height: 32px; display: flex; align-items: center; gap: 7px; }
+  & #spanel .si>.sho button::before { content: "←"; font-size: 16px; }
+  & #spanel .si>button { border: 0; display: grid; place-items: center; padding: 0; width: 39px; height: 32px; border-radius: 8px; color: white; background: linear-gradient(165deg, #5b97ff, #2053ce); }
+  & #spanel .si>button::before { content: ""; width: 18px; height: 18px; background: currentColor; mask: var(--ic-send) center/contain no-repeat; }
+  & #side .bubble { width: 15px; height: 15px; display: inline-block; background: currentColor; mask: var(--ic-bubble) center/contain no-repeat; margin-right: 5px; flex: none; }
+  & #spanel .sh .bubble { color: var(--accent); margin: 0; width: 18px; height: 18px; }
+  & #spanel .sq .bubble { color: #9aabc7; margin-right: 1px; }
+  & #spanel .sw:empty { display: none; }
+  &:is(.mob, .sswap, :not(.wide)) #spanel { height: var(--side-height, 55vh); min-height: 340px; }
+  &.mob #stabs button { height: 44px; padding-inline: 8px; }
+  &.mob #stabs .add { width: 44px; }
+  &.mob #spanel { padding: 11px; gap: 7px; font-size: 15px; }
+  &.mob #spanel .si textarea { min-height: 2.1em; }
+  &.mob #spanel .si>button { height: 42px; width: 46px; }
+  &.mob #spanel .si>.sho button { height: 40px; }
+  &.mob :is(#spanel .a, #reply) .choices button.choice { min-height: 42px; }
+  &.mob #reply .blk:not(.nonum) { gap: 0 6px; padding-left: 2px; padding-right: 0; }
+}
+
+html.mob[data-look="new"] #stabs button:not(.cur, .hand) { border: 1px solid transparent; background-clip: border-box; border-radius: 9px; }
+html.mob[data-look="new"] #stabs button.add { border-color: #ffffff21; background: #13161c; }
+html[data-look="new"] #spanel .a .body>.para:last-child { margin: 0; }
+html[data-look="new"] #spanel .a .gap { height: 4px; }
+html[data-look="new"] #spanel .a .blk:not(.nonum) { margin: 0 0 4px; padding-block: 3px; }
+html[data-look="new"] #spanel .si>textarea::placeholder { color: #99a2b2; }
+html[data-look="new"] #spanel .a .body .ln.head { line-height: 1.55; }
+html[data-look="new"] #stabs button:not(.cur) small:not(.bn) { background: #52262b; color: #ffb2a7; }
+html[data-look="new"] :is(#spanel .a, #reply) .choices .addc {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 9px;
+  gap: 0; font-size: 13px; color: #acbed9; border: 1px dashed #50627b; border-radius: 8px;
+  background: transparent; white-space: nowrap; margin: 0; position: static; flex: none; width: auto;
+}
+html[data-look="new"] #spanel .a .choices .addc[aria-pressed=true] { background: #1b2941; border-color: #83a5dc; color: #c0d7ff; }
+html[data-look="new"] #reply .choices .addc[aria-pressed=true] { background: #381f25; border-color: #ef897d; color: #ffb8af; }
+html[data-look="new"] #reply .choices button.choice.on { background: #381f25; border-color: #c7665b; color: #ffb8af; }
+html[data-look="new"] #spanel .spin textarea::placeholder { color: #aebbd1; }
+html.mob[data-look="new"] :is(#spanel .a, #reply) .choices .addc { min-height: 42px; min-width: 42px; }
+@container (max-width: 355px) {
+  html[data-look="new"] :is(#spanel .a, #reply) .choices .addc::before { content: "＋"; font: 20px/1 system-ui; }
+  html[data-look="new"] :is(#spanel .a, #reply) .choices button.choice { padding-inline: 8px; gap: 4px; }
+}
+@container (max-width: 292px) {
+  html[data-look="new"] :is(#spanel .a, #reply) .choices button.choice { padding-inline: 5px; font-size: 13px; gap: 2px; }
+}
+html[data-look="new"] :is(#spanel .a, #reply) .choices .addc:hover { color: #e4ecfb; }
