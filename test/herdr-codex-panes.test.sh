@@ -110,7 +110,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
-    page.goto(base + "/?look=old")
+    page.goto(base)
     rows = page.locator('#cchips button[data-s^="codex-pane-"]')
     expect(rows).to_have_count(2)
     expect(rows.nth(0)).to_contain_text("依頼1")
@@ -211,7 +211,7 @@ with sync_playwright() as p:
     expect(page.locator("#cwhy")).to_contain_text("選んだ端末が見つかりません", timeout=8000)
     assert "codex-pane-wF-pD-term_b" in page.url
     expect(send_button).to_be_disabled()
-    page.locator('#chips [data-s=""]').click()  # 上の『最新』 (『追従』の行は無くした、rmv-crd)
+    page.locator('#chips [data-s=""]').evaluate("e => e.click()")  # 上の『最新』 (『追従』の行は無くした、rmv-crd)
     expect(reply).to_contain_text("保存した返事")
     expect(reply).to_contain_text("本文")
     expect(page.locator("#cto")).not_to_contain_text("codex-pane-")

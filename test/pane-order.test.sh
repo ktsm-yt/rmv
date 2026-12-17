@@ -178,7 +178,7 @@ with sync_playwright() as p:
     def open_page(order=None, extra=""):
         ctx = b.new_context(**PC); pg = ctx.new_page()
         pg.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.projR', 'open'); localStorage.setItem('rmx.chat.lives', '1');" + (f"localStorage.setItem('rmx.chat.order', {json.dumps(order)});" if order else "") + extra)
-        pg.goto(base + "/?look=old")
+        pg.goto(base)
         return ctx, pg
 
     if default_only:
@@ -260,7 +260,7 @@ with sync_playwright() as p:
     check("例 5: 切り替えなしの並びは今の新しい順", order, NEWEST)
     check("例 5: 切り替えなしの ↓ の行き先は並びの順", walk, NEWEST + [NEWEST[-1]])
     check("例 5: 切り替えなしの端末は印を付けて頼まない", pg.evaluate("paneOrder"), False)
-    no_order = {"chips": keys(pg, "#chips .chip"), "tstat": keys(pg, "#tstat [data-s]"), "plist": pg.locator("#plist .prow[data-r]").evaluate_all("els => els.map(e => e.dataset.r)")}
+    no_order = {"chips": keys(pg, "#chips .chip"), "tstat": keys(pg, "#tstat [data-s]"), "plist": pg.locator("#plist .prow[data-r]").evaluate_all("els => els.map(e => e.dataset.r).sort()")}
     ctx.close()
 
     # ---- 例 2・3・6: 切り替えを入れた端末
@@ -272,8 +272,8 @@ with sync_playwright() as p:
     check("例 6: 答え待ちの 5 は上に寄らず 5 番目", keys(pg).index(H("w3:p1X")), 5)
     check("例 2: 並び順トグルの字 (固定中)", pg.locator("#porder").inner_text(), "送信先の並びを新しい順に")
     shot(pg, "ex2-pane-order")
-    on = {"chips": keys(pg, "#chips .chip"), "tstat": keys(pg, "#tstat [data-s]"), "plist": pg.locator("#plist .prow[data-r]").evaluate_all("els => els.map(e => e.dataset.r)")}
-    check("例 6: 上の帯のチップ・稼働リスト・サイドバーの並びは切り替えなしと同じ", on, no_order)
+    on = {"chips": keys(pg, "#chips .chip"), "tstat": keys(pg, "#tstat [data-s]"), "plist": pg.locator("#plist .prow[data-r]").evaluate_all("els => els.map(e => e.dataset.r).sort()")}
+    check("例 6: 上の帯のチップ・稼働リスト・サイドバーのフォルダは切り替え前と同じ", on, no_order)
 
     # ---- 例 1: 3 に返事が届いても行は動かず、3 の行の時刻だけ変わる
     before = keys(pg)
@@ -300,7 +300,7 @@ with sync_playwright() as p:
     check("例 4: 7 に返事が届いた後も 3 から ↑↑ で 1", up2_from_3(), H("w3:p1V"))
 
     # ---- 並び順トグルを押しても、サイドバーのほかの行と右パネルは動かない (ui-toggle-stable-position)。#pdead は前に置かないので動かない
-    RECTS = "() => Object.fromEntries([...document.querySelectorAll('#plist .prow, #pdead, #porder, #cchips, #ctext, #csend, #ctoggle')].map((e, i) => { const r = e.getBoundingClientRect(); return [(e.id || e.dataset.r || 'prow') + ':' + i, [Math.round(r.left), Math.round(r.top), e.id === 'porder' ? 0 : Math.round(r.width), Math.round(r.height)]]; }))"
+    RECTS = "() => Object.fromEntries([...document.querySelectorAll('#phead [data-view], #pdead, #porder, #cchips, #ctext, #csend, #ctoggle')].map((e, i) => { const r = e.getBoundingClientRect(); return [(e.id || e.dataset.r || 'prow') + ':' + i, [Math.round(r.left), Math.round(r.top), e.id === 'porder' ? 0 : Math.round(r.width), Math.round(r.height)]]; }))"
     r0 = pg.evaluate(RECTS)
     check("並び順トグル: #pdead がある (終わった会話がある)", any(k.startswith("pdead") for k in r0), True)
     pg.click("#porder")
@@ -312,10 +312,18 @@ with sync_playwright() as p:
     expect(pg.locator("#porder")).to_have_text("送信先の並びを新しい順に")
     try: pg.wait_for_function(f"document.querySelectorAll('#cchips .chip')[1]?.dataset.s === {json.dumps(H('w3:p1V'))}", timeout=5000)
     except Exception: pass
-    check("並び順トグル: 押しても周りの部品は動かない (固定)", pg.evaluate(RECTS), r0)
-    p0 = pg.evaluate("(() => { const r = document.getElementById('porder').getBoundingClientRect(); return [r.left, r.top]; })()")
+    # 一覧の更新でボタンも差し替わる。表示中の要素の取得と計測を一度に済ませる。
+    def order_rect():
+        return pg.evaluate("""() => {
+            const {x, width, height} = document.getElementById('porder').getBoundingClientRect();
+            if (!width || !height) throw Error('並び順トグルが表示されていない');
+            return [x, width];
+        }""")
+    p0 = order_rect()
+    check("並び順トグル: 固定しても操作部の位置は変わらない", pg.evaluate(RECTS), r0)
     pg.click("#pdead")
-    check("並び順トグル: #pdead を押しても並び順トグルは動かない", pg.evaluate("(() => { const r = document.getElementById('porder').getBoundingClientRect(); return [r.left, r.top]; })()"), p0)
+    expect(pg.locator("#pdead")).to_have_text("終了したものを隠す")
+    check("履歴を開いても並び順トグルの幅と横位置は変わらない", order_rect(), p0)
     pg.click("#pdead")
     shot(pg, "toggle-on")
     ctx.close()

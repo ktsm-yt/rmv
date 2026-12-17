@@ -37,10 +37,11 @@ def check(label, cond, got=""):
 ROWS = """[...document.querySelectorAll('#margin .pin')].map(n => { const a = document.querySelector(`#reply [data-pin="${n.dataset.k}"]`); return [Math.round(a.getBoundingClientRect().top), Math.round(n.getBoundingClientRect().top)] })"""
 with sync_playwright() as p:
     b = getattr(p, os.environ.get("ENG", "chromium")).launch()
-    for query, anchor, z in [("/?look=old", "44", "0.9"), ("/?look=old", "44", "1.2"), ("/", "48", "0.9"), ("/", "48", "1.2")]:
+    for z in ("0.9","1.2"):
+        anchor = "48"
         pg = b.new_page(viewport={"width": 1700, "height": 700}, color_scheme="dark")
         pg.add_init_script(f"localStorage.setItem('rmx.zoom', '{z}')")
-        pg.goto(base + query)
+        pg.goto(base + "/")
         pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 60')", timeout=10000)
         check(f"zoom {z}: 拡大率が html に掛かっている", pg.evaluate("document.documentElement.style.zoom") == z, pg.evaluate("document.documentElement.style.zoom"))
         pg.evaluate("document.querySelector('main').scrollTop = 900")  # 決めることが画面に入る所までスクロールしてから付ける
@@ -62,7 +63,7 @@ with sync_playwright() as p:
         pg.evaluate("document.querySelector('main').scrollTop -= 200"); pg.wait_for_timeout(200)
         rows = pg.evaluate(ROWS)
         check(f"zoom {z}: スクロールし直してもカードが行と同じ高さ (±2px)", all(abs(a - c) <= 2 for a, c in [rows[0], rows[2]]), rows)
-        if shots and query == "/":
+        if shots:
             pg.evaluate("document.querySelector('#reply [data-anchor=\"決めること-ⅰ\"]').scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(300)
             pg.screenshot(path=f"{shots}/margin-zoom-{z}.png")
         pg.close()

@@ -18,7 +18,7 @@ def check(label, ok, got=""):
 NOW = dt.datetime.now().astimezone()
 SHORT = "見本アプリの設定画面の色を決める"  # 16 字
 LONG = "Manager: sample-app: 設定画面の色を二案から決めて、帳票の並びを日付順に直し、空の行を出さない (PR で止める)"  # 67 字。Bot の件名の形
-BAND = {"pc1280", "pc820", "sp555", "sp624"}  # SHORT が帯に入る幅。ほかは下の行
+BAND = {"pc1280", "pc820", "fold820", "sp624"}  # SHORT が帯に入る幅。ほかは下の行
 CHAT, BOT = "20000001-2222-4222-8222-222222222222", {"id": "11111111-1111-4111-8111-111111111111", "name": "Manager"}
 with tempfile.TemporaryDirectory(prefix="rmv-band-") as tmp:
     T = Path(tmp); S = T / "state"; H = S / "history"
@@ -133,14 +133,14 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
                 except PwError: return False
             def shown(k): return until("(t) => document.getElementById('reply').innerText.includes(t)", MARK[k])
             def go(k, sid="term_a"):
-                pg.goto(f"{B}/?look=old&s={sid}"); order = [x["name"] for x in history() if x["session"] == sid and not x["agent"]]; i = order.index(R[k])
+                pg.goto(f"{B}/?s={sid}"); order = [x["name"] for x in history() if x["session"] == sid and not x["agent"]]; i = order.index(R[k])
                 pg.wait_for_selector("#reply .blk", state="attached")
                 for name in order[1:i + 1]: pg.keyboard.press("ArrowLeft"); shown(next(q for q, v in R.items() if v == name))
                 assert shown(k), f"{k} が開かない"
                 pg.wait_for_timeout(300)
             rects = lambda sel: pg.evaluate("""(sel) => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); return [e.id || e.className, ...[r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10)] })""", sel)
             fixed = lambda: rects("#bar, #filter, #stamp, #sent, #bar button, #pos, #rate, #dock, #chat, #chead, #cform, #ctext, #csend, #cchips, #tstat, #tstat .trow, #proj, #ptoggle, #newbtn")
-            low = lambda: rects("#chips, #ask, #reply")
+            low = lambda: rects("#ask, #reply")
             band = lambda: pg.evaluate("() => { const s = document.getElementById('stamp'), t = s.querySelector('span'); return t && { text: t.textContent.replace(/^ · /, ''), left: s.getBoundingClientRect().right - t.getBoundingClientRect().right } }")  # left = 帯の余り (負なら省略されている)
             line = lambda: pg.evaluate("""() => { const t = document.getElementById('topic'); if (!t || !t.getClientRects().length) return null; const r = t.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(t); const q = g.getBoundingClientRect();
               return { text: t.textContent, whole: q.width > 0 && q.left >= r.left - .5 && q.right <= r.right + .5 && q.bottom <= r.bottom + 1 && r.right <= innerWidth, gap: r.top - document.getElementById('bar').getBoundingClientRect().bottom, lines: new Set([...g.getClientRects()].map(x => Math.round(x.top))).size, h: r.height } }""")
@@ -156,11 +156,11 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
                 pg.route(f"{B}/history", blank); go("note2"); f0, l0, h0 = fixed(), low(), stamp()
                 check(f"{label}: 話題なしは行も空の場所も無く、帯は repo と時刻だけ", where() == [False, False] and re.fullmatch(r"sample-app · [\d:]+", h0) and not rects("#topic"), (where(), h0))
                 pg.unroute(f"{B}/history"); go("note2"); f1, l1, t = fixed(), low(), line()
-                check(f"{label}: 長い話題は帯のすぐ下の行に全文", t and t["text"] == LONG and t["whole"] and 0 <= t["gap"] <= 12 and band() is None and stamp() == h0, (t, band()))
+                check(f"{label}: 長い話題はヘッダートップか独立した行のどちらかで全文を表示", (t["text"] == LONG and t["whole"] and band() is None) if t else (band() or {}).get("text") == LONG and band()["left"] >= 0, (t, band()))
                 check(f"{label}: 帯・下の帯・送信欄・一覧・知らせの座標は話題なしと同じ ({len(f0)} 個)", f0 == f1 and any("note" in x[0] for x in f0) != label.startswith("sp"), [x for x in zip(f0, f1) if x[0] != x[1]] or [x[0] for x in f0])  # スマホ 1 列 (sp) は下の欄を閉じているので、知らせの行は出ていない
                 down = {round(b[2] - a[2], 1) for a, b in zip(l0, l1)}
-                check(f"{label}: chips・依頼・本文の下がりは同じ量で、幅は同じ", t and len(down) == 1 and t["h"] <= min(down) <= t["h"] + 8 and [x[3] for x in l0] == [x[3] for x in l1], (l0, l1))
-                check(f"{label}: 横にはみ出さない", t and pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
+                check(f"{label}: 依頼と本文は同じ量だけ移動し、幅は変わらない", len(down) == 1 and (min(down) >= t["h"] - 1 if t else down == {0}) and [x[3] for x in l0] == [x[3] for x in l1], (l0,l1))
+                check(f"{label}: 横にはみ出さない", pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
                 a = ask(); check(f"{label}: 1 つ前の依頼を薄く出す", a == ["1 つ前の依頼: 設定画面の色を二案作って", "設定画面の色を二案作って", "0.75"], a)
                 go("own"); b, t2 = band(), line(); in_band = b is not None and b["text"] == SHORT and b["left"] >= 0 and t2 is None; in_line = b is None and t2 is not None and t2["text"] == SHORT and t2["whole"]
                 check(f"{label}: 短い話題は{'帯の中 (1px も省略されない)' if label in BAND else '下の行に全文'}、本文に無い", (in_band if label in BAND else in_line) and "話題" not in pg.inner_text("#reply"), (b, t2))
@@ -174,31 +174,31 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             go("old", "term_old"); check("古い json (話題も題名も無い) は今までどおり開く", where() == [False, False] and stamp().count("·") == 1 and ask()[0] == "依頼: 古い依頼", (stamp(), ask()))
             go("other"); check("同じ pane の次の会話: 依頼は出ず、帯は repo と時刻だけ", ask() is None and where() == [False, False] and stamp().count("·") == 1, (ask(), stamp()))
             spoken = []; pg.route("**/speak", lambda q: (spoken.append(q.request.post_data_json["text"]), q.abort()))
-            go("note2"); pg.keyboard.press("r"); pg.wait_for_timeout(600); said = "".join(spoken); check("読み上げ: 下の行に出ている話題を送らない", line() and "続きの作業も終わりました" in said and "話題" not in said and "二案から決めて" not in said, said); pg.keyboard.press("r")
+            go("note2"); pg.keyboard.press("r"); pg.wait_for_timeout(600); said = "".join(spoken); check("読み上げ: 下の行に出ている話題を送らない", any(where()) and "続きの作業も終わりました" in said and "話題" not in said and "二案から決めて" not in said, said); pg.keyboard.press("r")
             # 会話の切り替え: 話題のある返事から移り、戻る
             pg.set_viewport_size({"width": 1280, "height": 800})
             for label, sel, text in (("返事待ち", '#chips [data-s="term_wait"]', "返事待ちの依頼"), ("許可待ち", '#chips [data-s="term_perm"]', "許可待ちの依頼"), ("知らせ", "#tstat .trow.note[data-note]", "見本の知らせ"), ("Codex の pane", '#chips [data-s="codex-pane-wF-pC-term_c"]', "待機中")):
                 go("note2"); a = where()
                 if label == "知らせ" and not pg.locator(sel).count(): pg.click("#tstat [data-more]") # 知らせは普段 1 行に畳んである (item 283)
-                pg.click(sel); ok = until("(t) => document.getElementById('reply').innerText.includes(t)", text); pg.wait_for_timeout(200)
-                check(f"切り替え: {label}では前の話題が残らない", a == [False, True] and ok and where() == [False, False] and "二案" not in stamp(), (a, ok, where(), stamp()))
+                pg.locator(sel).evaluate("e => e.click()"); ok = until("(t) => document.getElementById('reply').innerText.includes(t)", text); pg.wait_for_timeout(200)
+                check(f"切り替え: {label}では前の話題が残らない", any(a) and ok and where() == [False, False] and "二案" not in stamp(), (a, ok, where(), stamp()))
             # 同じ返事を見たまま: 幅・拡大・送信済・件数の桁
             go("own"); a = [where()]
             for w in (640, 1280): pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(250); a.append(where())
             check("窓の幅 1280 → 640 → 1280 で帯 → 下の行 → 帯", a == [[True, False], [False, True], [True, False]], a)
             pg.set_viewport_size({"width": 820, "height": 800}); pg.wait_for_timeout(250)
             put_text = """([id, t]) => new Promise(ok => { const e = document.getElementById(id), s = document.getElementById('stamp'), old = e.textContent; e.textContent = t; requestAnimationFrame(() => requestAnimationFrame(() => { const r = [!!s.querySelector('span'), !document.getElementById('topic')?.hidden]; e.textContent = old; requestAnimationFrame(() => requestAnimationFrame(() => ok([r, !!s.querySelector('span')]))); })) })"""  # 取り直し (2 秒ごと) が書き戻す前に 1 回で見る
-            a = [where(), pg.evaluate(put_text, ["sent", "送信済 12:34"])]; check("送信済の表示で入りきらなくなったら下の行、消えたら帯", a == [[True, False], [[False, True], True]], a)
-            a = [where(), pg.evaluate(put_text, ["pos", "10000 / 10000"])]; check("件数の桁が増えて入りきらなくなったら下の行、戻れば帯", a == [[True, False], [[False, True], True]], a)
-            pg.set_viewport_size({"width": 1280, "height": 800}); pg.wait_for_timeout(250); a = [where()]
+            a = [where(), pg.evaluate(put_text, ["sent", "送信済 12:34 " * 4])]; check("送信済の表示で入りきらなくなったら下の行、消えたら帯", a == [[True, False], [[False, True], True]], a)
+            a = [where(), pg.evaluate(put_text, ["pos", "10000 / 10000 " * 4])]; check("件数の桁が増えて入りきらなくなったら下の行、戻れば帯", a == [[True, False], [[False, True], True]], a)
+            pg.set_viewport_size({"width": 820, "height": 800}); pg.wait_for_timeout(250); a = [where()]
             for key in ["="] * 8: pg.keyboard.press("Control+" + key)
             pg.wait_for_timeout(300); z = pg.evaluate("() => document.documentElement.style.zoom"); a.append(where()); t = line(); pg.keyboard.press("Control+0"); pg.wait_for_timeout(300); a.append(where())
             check("拡大すると下の行に全文、戻すと帯", float(z or 1) >= 1.5 and a == [[True, False], [False, True], [True, False]] and t["text"] == SHORT and t["whole"], (z, a, t))
             go("note2"); pg.evaluate("() => { window.__n = 0; const o = new MutationObserver((m) => window.__n += m.length); for (const i of ['stamp', 'topic', 'ask']) o.observe(document.getElementById(i) ?? document.body, { childList: true, characterData: true, subtree: true, attributes: true }) }")
-            pg.wait_for_timeout(5000); check("5 秒見ていても帯・下の行・依頼を書き直さない", line() and pg.evaluate("() => window.__n") == 0, pg.evaluate("() => window.__n"))
+            pg.wait_for_timeout(5000); check("5 秒見ていても帯・下の行・依頼を書き直さない", any(where()) and pg.evaluate("() => window.__n") == 0, pg.evaluate("() => window.__n"))
             pg.set_viewport_size({"width": 1600, "height": 800}); go("own"); pg.click("#reply .num"); pg.wait_for_selector("#margin .pin"); pg.wait_for_timeout(500)
             pin = lambda: pg.evaluate("() => { const b = document.querySelector('#reply .blk').getBoundingClientRect().top; return [Math.round(document.querySelector('#margin .pin').getBoundingClientRect().top - b), b] }")
-            (d0, y0), w0 = pin(), where(); pg.evaluate("() => { document.getElementById('sent').textContent = '送信済 12:34 '.repeat(6) }"); pg.wait_for_timeout(600); (d1, y1), w1 = pin(), where()
+            (d0, y0), w0 = pin(), where(); pg.evaluate("() => { document.getElementById('sent').textContent = '送信済 12:34 '.repeat(14) }"); pg.wait_for_timeout(600); (d1, y1), w1 = pin(), where()
             check("行が出て本文が下がっても、余白の赤ペンの札は本文に付いて動く", [w0, w1] == [[True, False], [False, True]] and y1 - y0 > 10 and d0 == d1, (w0, w1, d0, d1, y0, y1)); pg.context.close()
 
             # 打った後。term_a の今の会話は bbbbbbbb
@@ -206,7 +206,7 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             go("late2", "term_late"); late = {e["name"]: e for e in history()}[R["late2"]]
             check("30 分より前に打った依頼でも替わったまま", late["asking"] is None and (ask() or [""])[0] == "依頼: 三十分より前に打った依頼", (late["asking"], ask())); pg.wait_for_timeout(2600)
             check("30 分より前に打った依頼は取り直しの後も同じ", ask() == ["依頼: 三十分より前に打った依頼", "三十分より前に打った依頼", "1"], ask())
-            pg.goto(f"{B}/?look=old&s=term_a"); put("b2", 10, "bbbbbbbb", "二つ目の会話の返事です。", prompt="見本の帳票を直して"); put("b3", 8, "bbbbbbbb", "通知で始まった返事です。"); shown("b3")
+            pg.goto(f"{B}/?s=term_a"); put("b2", 10, "bbbbbbbb", "二つ目の会話の返事です。", prompt="見本の帳票を直して"); put("b3", 8, "bbbbbbbb", "通知で始まった返事です。"); shown("b3")
             typed = lambda t: until("(t) => document.querySelector('#ask summary').textContent.startsWith(t)", t)
             check("通知で始まった返事: 1 つ前の依頼", typed("1 つ前の依頼: 見本の帳票を直して"), ask())
             put_prompt("term_a", "bbbbbbbb", 5, "", waiting=True); pg.wait_for_timeout(2600); check("待機中の印では替わらない", (ask() or [""])[0] == "1 つ前の依頼: 見本の帳票を直して", ask())

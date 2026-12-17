@@ -16,7 +16,7 @@ TITLE = "新しい設定画面の表示と操作を確認して長い見出し�
 TOPIC = "窓の高さが低い時も送信に必要な部品がすべて見えるよう確認する"
 assert len(TITLE) == 40 and len(TOPIC) == 30, (len(TITLE), len(TOPIC))
 MOBILE = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36"
-START = "/?look=new&s=term_112"
+START = "/?s=term_112"
 TREE_CWD = {
     101: "/work/sample-map/.harness-worktrees/map-feature",
     102: "/work/sample-app/.worktrees/app-feature",

@@ -6,7 +6,6 @@
 # 本物の state・~/.orca/bots・Orca は見ない (RMV_STATE_DIR と RMV_ORCA_BOTS_DIR を一時領域へ、orca / ps は stub)。
 #   RMV_DIR=<dir> で server.ts + ui の置き場を差し替えられる (v0.38.3 に当てると『紫の行に点く』『見出しに無い』が FAIL = negative control)
 #   SHOTS=<dir> で、点いた時の絵を配置ごとに <dir> へ残す
-# UI 刷新 2: 新の見た目 (?look=new) の PC では Bot の行の 🤖 の後ろに名前を太字で出す。今の見た目の行は今のまま (末尾で見る)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"
@@ -155,18 +154,18 @@ GEO = """() => { const R = (e) => { if (!e || !e.checkVisibility()) return null;
   return { row: R(row), rowText: row?.textContent ?? '', bulb: g, seen: !!hit && hit === em, icon: R(row?.querySelector('i')), time: R(row?.querySelector('time')), span: R(row?.querySelector('span')),
     others: [...document.querySelectorAll('#cchips .chip:not(.mbot)')].map(R), nbulb: document.querySelectorAll('em.owed').length, stray, cbulb: !!document.querySelector('#cbulb'),
     toggle: R(document.querySelector('#ctoggle')), cto: R(document.querySelector('#cto')), cctx: R(document.querySelector('#cctx')), chead: R(document.querySelector('#chead')), chat: R(document.querySelector('#chat')), dock: R(document.querySelector('#dock')),
-    closed: cl('chat-closed', document.body), toOpen: cl('to-open', document.body), wide: cl('wide'), narrow: cl('narrow'), mob: cl('mob'), split: cl('split') }; }"""
+    closed: cl('chat-closed', document.body), listOpen: !cl('proj-closed', document.body), wide: cl('wide'), narrow: cl('narrow'), mob: cl('mob'), split: cl('split') }; }"""
 def near(a, b, *ks): return (a is None and b is None) or (a is not None and b is not None and all(abs(a[k] - b[k]) <= 1 for k in ks))  # 両方無い (Fold の 2 列は三角を出さない) は同じ
 def same_rows(a, b): return len(a) == len(b) and all(near(x, y, "l", "t", "w", "h") for x, y in zip(a, b))
 with sync_playwright() as pw:
     br = pw.chromium.launch()
-    def page(w, h, open_=True, mobile=False, pin=None, look="old"):
+    def page(w, h, open_=True, mobile=False, pin=None):
         c = br.new_context(viewport={"width": w, "height": h}, timezone_id="Asia/Tokyo", color_scheme="dark", device_scale_factor=2,
                            **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mobile else {}))
         c.add_init_script(f"localStorage.setItem('rmx.chat.open', '{1 if open_ else 0}');" + (f"localStorage.setItem('rmx.chat.pin', JSON.stringify({{'': '{pin}'}}));" if pin else ""))
         pg = c.new_page()
         pg.route(re.compile(r"/history$"), hist_route)
-        pg.goto(base + f"/?look={look}")
+        pg.goto(base)
         pg.wait_for_function("document.querySelector('#cto')?.textContent && document.querySelectorAll('#cchips .chip').length > 0", timeout=10000)
         pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(400)
         return pg
@@ -183,14 +182,14 @@ with sync_playwright() as pw:
               ("PC 広い幅・開いた・狭め", 1280, 760, False, lambda g: g["wide"] and not g["closed"], "pc-1280"),
               ("PC 中くらいの幅・開いた", 800, 900, False, lambda g: not g["wide"] and not g["narrow"] and not g["closed"], "pc-mid"),
               ("narrow・開いた", 600, 900, False, lambda g: g["narrow"] and not g["mob"] and not g["closed"], "narrow"),
-              ("スマホ 1 列・送り先の一覧を開いた", 390, 860, True, lambda g: g["mob"] and not g["split"] and not g["closed"] and g["toOpen"], "mobile"),
+              ("スマホ 1 列・送り先の一覧を開いた", 390, 860, True, lambda g: g["mob"] and not g["split"] and g["listOpen"], "mobile"),
               ("開いた Fold の 2 列", 820, 900, True, lambda g: g["mob"] and g["split"] and not g["closed"], "fold")]
     for name, w, h, mobile, state, tag in opened:
         one = mobile and w < 700
         pg = page(w, h, not one, mobile, pin="term_a")  # 送り先は端末の会話 (Bot を送り先にしていない時も点く)
-        if one: pg.locator("#dto:visible, #chead:visible").first.tap(); pg.wait_for_timeout(400)  # 下の帯を押して送り先の一覧まで開く
+        if one: pg.locator("#ptoggle").first.tap(); pg.wait_for_timeout(400)  # 下の帯を押して送り先の一覧まで開く
         g0 = flip(pg, False)
-        check(f"{name}: 目当ての状態になり、紫の行が見えている", state(g0) and g0["row"] is not None, {k: g0[k] for k in ("wide", "narrow", "mob", "split", "closed", "toOpen", "row")})
+        check(f"{name}: 目当ての状態になり、紫の行が見えている", state(g0) and g0["row"] is not None, {k: g0[k] for k in ("wide", "narrow", "mob", "split", "closed", "listOpen", "row")})
         check(f"{name}: 点いていない時は 💡 がどこにも無い", g0["nbulb"] == 0 and g0["stray"] == 0, (g0["nbulb"], g0["stray"]))
         g1 = flip(pg, True)
         shot(pg, tag)
@@ -201,8 +200,8 @@ with sync_playwright() as pw:
             place = bool(inrow and ic and sp and b["t"] >= ic["b"] - 1 and b["r"] <= sp["l"] + 0.5 and abs((b["t"] + b["b"]) - (sp["t"] + sp["b"])) <= 6)
             check(f"{name}: 💡 は 2 行目の頭 (🤖 の下・出だしの左)", place, (ic, b, sp))
         else:  # PC の行: 🤖 時刻 💡 出だし
-            place = bool(inrow and t and sp and t["r"] <= b["l"] + 0.5 and b["r"] <= sp["l"] + 0.5 and abs((b["t"] + b["b"]) - (t["t"] + t["b"])) <= 6)
-            check(f"{name}: 💡 は時刻の後ろ・出だしの前 (同じ行)", place, (t, b, sp))
+            place = bool(inrow and t and sp and (t["r"] <= b["l"] + 0.5 if mobile else sp["r"] <= t["l"] + 0.5) and b["r"] <= sp["l"] + 0.5 and abs((b["t"] + b["b"]) - (t["t"] + t["b"])) <= 6)
+            check(f"{name}: 💡 は出だしの前、時刻は PC で右端 (同じ行)", place, (t, b, sp))
         check(f"{name}: 💡 は紫の行の 1 つだけ (見出し・下の帯・上の札・端末の NG の行・Manager の行に無い)", g1["nbulb"] == 1 and g1["stray"] == 0 and not g1["cbulb"], (g1["nbulb"], g1["stray"], g1["cbulb"]))
         check(f"{name}: 紫の行の出だしは今までと同じ字", "見回りの提案" in g1["rowText"] and g1["rowText"].replace("💡", "") == g0["rowText"], (g0["rowText"], g1["rowText"]))
         check(f"{name}: 点く前と後で、紫の行の位置と高さ・🤖 と時刻の位置・ほかの行・見出し・欄の高さが 1px 以内",
@@ -233,15 +232,14 @@ with sync_playwright() as pw:
               near(g0["toggle"], g1["toggle"], "l", "t", "w", "h") and near(g0["cto"], g1["cto"], "l", "t", "w", "h") and near(g0["chead"], g1["chead"], "l", "t", "w", "h") and near(g0["dock"], g1["dock"], "l", "t", "w", "h") and near(g0["chat"], g1["chat"], "w", "h"),
               {k: (g0[k], g1[k]) for k in ("toggle", "cto", "chead", "dock", "chat")})
         pg.context.close()
-    # UI 刷新 2 の例 2: 新の PC では、Bot の行だけ 🤖 の後ろに名前を太字で出し、時刻は右端 (電球アイコンは名前の後ろ)。今の見た目の行には名前を足さない
     KIDS = """() => { const r = document.querySelector('#cchips .chip.mbot'), t = r.querySelector('time').getBoundingClientRect();
       return { kids: [...r.children].map((e) => e.tagName + (e.tagName === 'B' ? ' ' + e.textContent : '')), rightmost: [...r.children].every((e) => e.tagName === 'TIME' || e.getBoundingClientRect().right <= t.left + 0.5),
         bulbAfterName: !r.querySelector('b') || r.querySelector('b').getBoundingClientRect().right <= r.querySelector('em.owed').getBoundingClientRect().left } }"""
-    for look, want in (("new", ["I", "B Usher Bot", "TIME", "EM", "SPAN"]), ("old", ["I", "TIME", "EM", "SPAN"])):
-        pg = page(1440, 900, True, False, pin="term_a", look=look); flip(pg, True); k = pg.evaluate(KIDS); shot(pg, f"look-{look}")
-        check(f"UI 刷新 2 {look}: Bot の行の子の並び", k["kids"] == want, k["kids"])
-        if look == "new": check("UI 刷新 2 new: Bot の行の時刻は右端・電球アイコンは名前の後ろ", k["rightmost"] and k["bulbAfterName"], k)
-        pg.context.close()
+    want = ["I", "B Usher Bot", "TIME", "EM", "SPAN"]
+    pg = page(1440, 900, True, False, pin="term_a"); flip(pg, True); k = pg.evaluate(KIDS); shot(pg, "bot-order")
+    check("Bot の行の子の並び", k["kids"] == want, k["kids"])
+    check("Bot の行の時刻は右端・電球アイコンは名前の後ろ", k["rightmost"] and k["bulbAfterName"], k)
+    pg.context.close()
     br.close()
 if fails:
     print(f"\n落ちた試験 {len(fails)} 件:\n" + "\n".join(fails)); sys.exit(1)

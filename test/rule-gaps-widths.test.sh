@@ -2,7 +2,7 @@
 # docs/rebuild/rules.md で試験が無かった画面の規則のうち、幅で変わる物 (rmv-e0g。どれを足すかは Manager 2026-12-05 が決めた)。
 #   R-078 パネル展開トグル: 広い幅の右パネルは ▶ で畳む / ◀ で戻す、上の帯 (900px 未満) は ▲ で畳む / ▼ で開く
 #   R-078 幅 700〜899px でも、畳んだパネル展開トグルをマウスで押して右パネルを開き直せる (rmv-6jd)
-#   R-082 まとめ送信枠の 📎 (#fattach) は細い幅 (700px 未満) とスマホだけ。広い PC と中の幅には出さない
+#   R-082 まとめ送信枠の添付は PC の全幅に出す。
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。
 # 実行: bash test/rule-gaps-widths.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<写し> で別の版に当てられる (壊した写しで赤を見る用)
 set -u
@@ -39,7 +39,7 @@ def page(b, w, mobile=False):
     c = b.new_context(color_scheme="dark", viewport={"width": w, "height": 800}, **({"user_agent": ANDROID, "is_mobile": True, "has_touch": True} if mobile else {}))
     pg = c.new_page()
     pg.on("pageerror", lambda e: check(f"ページの例外なし ({w}px)", False, e))
-    pg.goto(base + "/?look=old")
+    pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('幅の試験')", timeout=10000)
     pg.wait_for_timeout(300)
     return c, pg
@@ -67,7 +67,7 @@ with sync_playwright() as p:
         c, pg = page(b, w, mobile)
         got[f"{w}{' (Android)' if mobile else ''}"] = pg.evaluate(ATTACH)
         c.close()
-    check("R-082: 赤ペン欄の 📎 は 650px とスマホだけに出し、1700px と 800px には出さない", got == {"1700": "none", "800": "none", "650": "block", "360 (Android)": "block"}, got)
+    check("R-082: まとめ送信枠の添付は PC の全幅に出し、スマホ下部バーでは隠す", got == {"1700":"flex", "800":"flex", "650":"flex", "360 (Android)":"none"}, got)
     b.close()
 print("FAIL" if fail else "PASS", f"{fail} failed")
 sys.exit(1 if fail else 0)

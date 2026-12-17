@@ -13,7 +13,6 @@ TENAOSHI=<tenaoshi.mjs のパス> tools/screens/open.sh [sp,pc,etc,full]
 | `TENAOSHI` | tenaoshi.mjs のパス。無ければ HTML の書き出しまでで止まる |
 | `TENAOSHI_ROOT` | 手直しの記録の置き場。無ければ tenaoshi の既定 |
 | `CHROME_BIN` | 焼くのに使う Chrome。無ければ playwright が入れた headless shell を探す |
-| `SCREENS_LOOK` | 指定なしは標準の新しい見た目。`new` は `?look=new`、`old` は `?look=old` を付ける。旧表示以外の記録は `rmv-screens-new-<記録>` に分ける |
 | `RMV_DESIGN_DIR` | 新しい見た目の見本 (design-system) の場所。渡した時だけ `frame.html` の pcA・spB・etcB を `<出力>/design/` に撮る |
 | `SCREENS_NOW` | 見本データの時刻とページの時計をこの日時 (ISO) に固定する。前と後を絵で見比べる時は、直前に取った今の時刻を両方に渡す (許可待ちは 30 分で消える) |
 
@@ -31,10 +30,4 @@ tools/screens/compare.sh <① の木> [出力 dir]
 
 ① (前) とこの script のある木 (②) を、② の `screens.py` で同じ時刻に書き出して比べる。UI 刷新の各ステップの証拠を 1 回取る道具で、常に回る試験ではない (① は CI に無い)。
 
-| 比べ | 見る事 |
-|---|---|
-| 対照 | ① の `?look=new` を 2 回書き出して差 0。揺れたら止まる |
-| 標準 | ① の `?look=new` と ② の指定なし、② の指定なしと ② の `?look=new` で、20 画面の絵・矩形・HTML (`<style>` と port を除く) が同じ |
-| 従来 | `?look=old` で ① と ② の 20 画面の絵・矩形・HTML が同じ |
-
-送信先リストと稼働リストの innerHTML も、新旧それぞれの指定で ① と ② を比べる。どの書き出しにも許可待ちの行 (term_b) がある事も見る (server の時計で 30 分過ぎると消える)。全部で 6 回書き出す。比べの中身は `compare.py`。
+① を同じ時刻で 2 回書き出し、20 画面の絵・矩形・HTML が一致するか確かめる。次に ② を書き出し、① と ② の 20 画面の画素を比較する。HTML の構造だけが変わる場合も比較できる。どの組でも許可待ちの行がなければ失敗する。

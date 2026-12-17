@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# 見た目の切り替え (UI 刷新のステップ 1): アドレスの末尾の ?look=new / ?look=old で、その端末 (ブラウザ) だけ新しい見た目の色・線・角丸にする。
-# 好みは ui/mode.js の PREFS の look (localStorage "rmx.look")。新の規則は ui/look-new.css に html[data-look="new"] で書く。
-# 見る事: 例 1・2 (入・切と保存) / 例 3 (別の端末は今のまま) / 例 5 (明るい背景の Mac) / 例 6 (状態の色の役) / 例 7 (切り替えの再読み込みで消える物・残る物)
-#   / ちらつき (最初の描画の時点で新) / URL と保存の順 (保存に失敗する端末・2 タブ) / 図の色に使う 6 つが 6 桁 / 色の変数の上書き漏れ。
-# UI 刷新のステップ 2 (送信先リスト・稼働リスト・許可待ちの行): 例 1 (状態アイコンの形・色・光の輪・動き) / 例 2 (時刻を右端・選んだ行) / 例 3・7 (許可ボタン・y キー) / 例 4 (畳んだ行) / 例 5 (変えない部品)。
-# UI 刷新のステップ 3 (パネル入力欄): 例 1・2 (配置・マーク・名前) / 例 3 (4 通りの送信と直後の ↑↓) / 例 4 (送れない時・日本語変換・描き直し) / 例 5 (スマホ・Fold) / 例 6 (右パネルでの位置)。
-# UI 刷新のステップ 4 (行メモ・まとめ送信枠・全体メモ欄): 例 1〜9。
-#   今の木と前の木で、今の見た目と新の行メモの無い画面が同じことは tools/screens/compare.sh (1 回取る証拠)。
-# 今と新の並びの違いが指定の範囲に収まることと、look-new.css の全セレクタが画面に当たることは test/look-screens.test.sh (全画面の書き出し、夜だけ)。
+# 端末の設定や古い URL によらず、同じ配色と操作で使えることを確かめる。
 # 実行: bash test/look.test.sh   (bun / uv / playwright の chromium が要る。pillow は uv が入れる。webkit があればステップ 3・4 の配置や赤メモの字の色も見る)
 #   別の木で: RMV_DIR=<木> bash test/look.test.sh   (例 7 は今の main でも同じ結果になる)
 set -u
@@ -59,7 +51,7 @@ def check(label, got, want):
     ok = got == want
     print(("ok   " if ok else "FAIL ") + label + ("" if ok else f" (got {got!r}, want {want!r})"))
     fail += 0 if ok else 1
-NEW_BG, OLD_DARK, OLD_LIGHT = "rgb(9, 10, 14)", "rgb(22, 23, 26)", "rgb(247, 247, 245)"
+EXPECTED_BG = "rgb(9, 10, 14)"
 PC = {"viewport": {"width": 1280, "height": 800}, "color_scheme": "dark"}
 SP = {"viewport": {"width": 390, "height": 844}, "color_scheme": "dark", "user_agent": "Mozilla/5.0 (Linux; Android 14; SM-F956Q) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36", "has_touch": True, "is_mobile": True}
 LOOK = "document.documentElement.dataset.look ?? ''"
@@ -73,113 +65,79 @@ FIRST = """requestAnimationFrame(() => { const d = document.documentElement;
   window.__first = [d.dataset.look ?? '', document.body ? getComputedStyle(document.body).backgroundColor : getComputedStyle(d).getPropertyValue('--bg').trim()] })"""
 with sync_playwright() as p:
     b = p.chromium.launch()
-    # 例 1・2: 入・切と保存
+    # 初回の配色と保存値
     cx = b.new_context(**PC); pg = cx.new_page()
-    go(pg); check("初めての端末は新。選択は保存しない", look(pg) + [pg.evaluate(SAVED)], ["new", NEW_BG, None])
-    go(pg, "/?look=xyz"); check("初回に知らない字を指定しても新。保存しない", look(pg) + [pg.evaluate(SAVED)], ["new", NEW_BG, None])
-    go(pg, "/?look=new"); check("例 1 ?look=new で新 (属性 new・地 #090a0e)", look(pg) + [pg.evaluate(SAVED)], ["new", NEW_BG, "new"])
-    check("例 1 ?look=new の後も ?look の字はアドレスに残る", "look=new" in pg.url, True)
-    go(pg); check("例 1 次に ?look なしで開いても新", look(pg), ["new", NEW_BG])
-    go(pg, "/?look=old"); check("例 2 ?look=old で今の見た目", look(pg) + [pg.evaluate(SAVED)], ["", OLD_DARK, "old"])
-    go(pg); check("例 2 次に開いても今のまま", look(pg), ["", OLD_DARK])
-    go(pg, "/?look=xyz"); check("知らない字は無視して保存も変えない", look(pg) + [pg.evaluate(SAVED)], ["", OLD_DARK, "old"])
-    # 図の色に使う 6 つ (ui/render.js が起動時に読み、#rrggbb だけ混ぜられる) は新でも 6 桁
-    go(pg, "/?look=new")
+    go(pg)
+    check("初回の配色と保存値", look(pg) + [pg.evaluate(SAVED)], ["", EXPECTED_BG, None])
     six = pg.evaluate("['--bg', '--panel', '--fg', '--muted', '--line', '--yellow'].map(n => getComputedStyle(document.documentElement).getPropertyValue(n).trim())")
-    check("新: 図の色に使う 6 つが 6 桁の #rrggbb", [bool(re.fullmatch(r"#[0-9a-f]{6}", v)) for v in six], [True] * 6)
+    check("図の色に使う 6 つが 6 桁の #rrggbb", [bool(re.fullmatch(r"#[0-9a-f]{6}", v)) for v in six], [True] * 6)
     # 例 6: 状態の色の役 (返事待ち・入力待ち = 黄 / 許可待ち = 赤 / 済み = 緑 / 裏で待ち = 青)。送信先リストの点・時刻・パネル展開トグルの光を置いて読む
-    DOTS = """(nw) => { const c = document.getElementById('cchips'); c.insertAdjacentHTML('beforeend', ['wait', 'perm', 'ok', 'bg'].map(s => `<a class="chip t-${s}"><i class="${s}"></i><time class="${s}">1</time></a>`).join(''));
+    DOTS = """() => { const c = document.getElementById('cchips'); c.insertAdjacentHTML('beforeend', ['wait', 'perm', 'ok', 'bg'].map(s => `<a class="chip t-${s}"><i class="${s}"></i><time class="${s}">1</time></a>`).join(''));
       const g = (s, sel, prop) => getComputedStyle(c.querySelector(`.t-${s} ${sel}`))[prop];
-      const dot = nw ? 'color' : 'backgroundColor'; // 新は点でなく形 (UI 刷新 2)。役の色は i の color (形の色) で読む
-      return { wait: [g('wait', 'i', dot), g('wait', 'i', 'boxShadow'), g('wait', 'time', 'color')], perm: [g('perm', 'i', dot), g('perm', 'i', 'boxShadow')],
-        ok: [g('ok', 'i', dot), g('ok', 'time', 'color')], bg: [g('bg', 'i', nw ? 'color' : 'borderTopColor'), g('bg', 'time', 'color')] } }"""
-    NEWC = {"wait": ["rgb(239, 190, 87)", "rgba(239, 190, 87, 0.25) 0px 0px 0px 3px", "rgb(239, 190, 87)"], "perm": ["rgb(238, 117, 101)", "rgba(238, 117, 101, 0.25) 0px 0px 0px 3px"],
+      return { wait: [g('wait', 'i', 'color'), g('wait', 'i', 'boxShadow'), g('wait', 'time', 'color')], perm: [g('perm', 'i', 'color'), g('perm', 'i', 'boxShadow')],
+        ok: [g('ok', 'i', 'color'), g('ok', 'time', 'color')], bg: [g('bg', 'i', 'color'), g('bg', 'time', 'color')] } }"""
+    STATUS_COLORS = {"wait": ["rgb(239, 190, 87)", "rgba(239, 190, 87, 0.25) 0px 0px 0px 3px", "rgb(239, 190, 87)"], "perm": ["rgb(238, 117, 101)", "rgba(238, 117, 101, 0.25) 0px 0px 0px 3px"],
             "ok": ["rgb(105, 200, 145)", "rgb(105, 200, 145)"], "bg": ["rgb(141, 186, 255)", "rgb(141, 186, 255)"]}
-    OLDC = {"wait": ["rgb(229, 165, 10)", "rgba(229, 165, 10, 0.25) 0px 0px 0px 3px", "rgb(229, 165, 10)"], "perm": ["rgb(224, 27, 36)", "rgba(224, 27, 36, 0.25) 0px 0px 0px 3px"],
-            "ok": ["rgb(46, 194, 126)", "rgb(46, 194, 126)"], "bg": ["rgb(53, 132, 228)", "rgb(53, 132, 228)"]}
-    got = pg.evaluate(DOTS, True)
-    for s in NEWC: check(f"例 6 新 PC の点・時刻 {s} は {s} の新しい色 (役は今と同じ)", got[s], NEWC[s])
+    got = pg.evaluate(DOTS)
+    for s in STATUS_COLORS: check(f"例 6 PC の状態アイコンと時刻の色 {s}", got[s], STATUS_COLORS[s])
     TOG = "(s) => { const t = document.getElementById('ctoggle'); document.body.classList.add('chat-closed'); t.className = s; const r = getComputedStyle(t).boxShadow; t.className = ''; document.body.classList.remove('chat-closed'); return r }"
-    check("例 6 新 PC のパネル展開トグルの光: 許可待ちは赤", pg.evaluate(TOG, "perm"), "rgb(238, 117, 101) 0px 0px 0px 2px")
-    check("例 6 新 PC のパネル展開トグルの光: 未読は黄", pg.evaluate(TOG, "unread"), "rgb(239, 190, 87) 0px 0px 0px 2px")
-    go(pg, "/?look=old"); got = pg.evaluate(DOTS, False)
-    for s in OLDC: check(f"例 6 今の見た目の PC の点・時刻 {s} は今の色のまま", got[s], OLDC[s])
+    check("例 6 PC のパネル展開トグルの光: 許可待ちは赤", pg.evaluate(TOG, "perm"), "rgb(238, 117, 101) 0px 0px 0px 2px")
+    check("例 6 PC のパネル展開トグルの光: 未読は黄", pg.evaluate(TOG, "unread"), "rgb(239, 190, 87) 0px 0px 0px 2px")
     cx.close()
-    # 例 6 スマホ下部バーの点 (#ddot)。bg は 133 行目で青にした後 138 行目で黄に上書きしている (今のまま。新も同じ字の置き換えなので黄の系)
+    # スマホ下部バーの状態アイコン (#ddot)
     DDOT = "(s) => { const d = document.getElementById('ddot'); d.className = s; const c = getComputedStyle(d); return [c.backgroundColor, c.borderTopColor, c.boxShadow] }"
-    for q, want in (("/?look=new", {"wait": ["rgb(239, 190, 87)", "rgba(239, 190, 87, 0.25) 0px 0px 0px 3px"], "perm": ["rgb(238, 117, 101)", "rgba(238, 117, 101, 0.25) 0px 0px 0px 3px"], "ok": ["rgb(105, 200, 145)"], "bg": ["rgb(239, 190, 87)"], "hold": ["rgb(141, 186, 255)"]}),
-                    ("/?look=old", {"wait": ["rgb(229, 165, 10)", "rgba(229, 165, 10, 0.25) 0px 0px 0px 3px"], "perm": ["rgb(224, 27, 36)", "rgba(224, 27, 36, 0.25) 0px 0px 0px 3px"], "ok": ["rgb(46, 194, 126)"], "bg": ["rgb(229, 165, 10)"], "hold": ["rgb(53, 132, 228)"]})):
-        cx = b.new_context(**SP); pg = cx.new_page(); go(pg, q)
-        for s, w in want.items():
-            r = pg.evaluate(DDOT, s)
-            got = [r[0], r[2]] if s in ("wait", "perm") else [r[0]] if s == "ok" else [r[1]]
-            check(f"例 6 スマホ {q} 下部バーの点 {s}", got, w)
-        cx.close()
-    # 例 3: 好みはブラウザごと。PC を旧にしても、別の端末は標準の新
-    pc = b.new_context(**PC); a = pc.new_page(); go(a, "/?look=old")
-    sp = b.new_context(**SP); s = sp.new_page(); go(s)
-    check("例 3 PC を旧にしても、スマホは標準の新", look(s) + [s.evaluate(SAVED)], ["new", NEW_BG, None])
-    go(s, "/?look=old"); go(a, "/?look=new"); go(s)
-    check("例 3 PC を新に戻しても、スマホは保存した旧", look(s), ["", OLD_DARK])
-    pc.close(); sp.close()
-    # 例 5: 明るい背景の Mac
+    want = {"wait": ["rgb(239, 190, 87)", "rgba(239, 190, 87, 0.25) 0px 0px 0px 3px"], "perm": ["rgb(238, 117, 101)", "rgba(238, 117, 101, 0.25) 0px 0px 0px 3px"], "ok": ["rgb(105, 200, 145)"], "bg": ["rgb(239, 190, 87)"], "hold": ["rgb(141, 186, 255)"]}
+    cx = b.new_context(**SP); pg = cx.new_page(); go(pg)
+    for s, w in want.items():
+        r = pg.evaluate(DDOT, s)
+        got = [r[0], r[2]] if s in ("wait", "perm") else [r[0]] if s == "ok" else [r[1]]
+        check(f"例 6 スマホ 下部バーの点 {s}", got, w)
+    cx.close()
     cx = b.new_context(viewport={"width": 1280, "height": 800}, color_scheme="light"); pg = cx.new_page()
-    go(pg); check("例 5 明るい背景の Mac でも標準は新の暗い地", look(pg), ["new", NEW_BG])
-    go(pg, "/?look=new")
-    check("例 5 明るい背景の Mac で ?look=new は暗い新の地・color-scheme dark", look(pg) + [pg.evaluate("getComputedStyle(document.documentElement).colorScheme")], ["new", NEW_BG, "dark"])
+    go(pg)
+    check("例 5 明るい背景の Mac で 暗い地・color-scheme dark", look(pg) + [pg.evaluate("getComputedStyle(document.documentElement).colorScheme")], ["", EXPECTED_BG, "dark"])
     pg.wait_for_function("document.querySelector('#reply pre.mermaid svg .node rect')", timeout=15000)
     fill = pg.evaluate("getComputedStyle(document.querySelector('#reply pre.mermaid svg .node rect')).fill")
-    check("例 5 明るい背景の Mac で新の図 (mermaid) の箱は暗い (--panel #0e1014)", fill, "rgb(14, 16, 20)")
-    check("例 5 明るい背景の Mac で新の図は暗い背景用の配色 (mermaid の darkMode)", pg.evaluate("window.mermaid.mermaidAPI.getConfig().themeVariables.darkMode"), True)
-    go(pg, "/?look=old"); check("例 5 ?look=old で明るい背景に戻る", look(pg), ["", OLD_LIGHT])
+    check("例 5 明るい背景の Mac で図 (mermaid) の箱は暗い (--panel #0e1014)", fill, "rgb(14, 16, 20)")
+    check("例 5 明るい背景の Mac で図は暗い背景用の配色 (mermaid の darkMode)", pg.evaluate("window.mermaid.mermaidAPI.getConfig().themeVariables.darkMode"), True)
     cx.close()
-    # ちらつき: 最初の描画の時点で新になっている (初回・URL 指定・保存した値)
-    for q, saved, label in (("/", False, "初めて開いた"), ("/?look=new", False, "?look=new で開いた"), ("/", True, "保存した新で ?look なしで開いた")):
-        cx = b.new_context(**PC); cx.add_init_script("localStorage.setItem('rmx.look', 'new')" if saved else ""); cx.add_init_script(FIRST); pg = cx.new_page(); go(pg, q)
-        first = pg.evaluate("window.__first")
-        check(f"ちらつき無し: {label}時、最初の描画の時点で属性 new・新の地", [first[0], first[1] in (NEW_BG, "#090a0e")], ["new", True])
-        cx.close()
-    # URL と保存の順。投げる localStorage は init script で差し替える
-    THROW_SET = "Storage.prototype.setItem = function () { throw new Error('quota') }"
-    THROW_GET = "Storage.prototype.getItem = function () { throw new Error('blocked') }"
-    cx = b.new_context(**PC); pg = cx.new_page(); go(pg, "/?look=old")  # ① 保存が旧 の端末で setItem が投げる
-    pg.add_init_script(THROW_SET); go(pg, "/?look=new"); check("順 ① 保存に失敗しても今回は ?look=new の新で出す", look(pg), ["new", NEW_BG])
-    go(pg); check("順 ① 次に ?look なしで開くと前の保存 (今の見た目)", look(pg), ["", OLD_DARK])
+    for opts in (PC, SP):
+        for query, saved in (("/", None), ("/?look=old", "old"), ("/?look=new", "old"), ("/", "old")):
+            cx = b.new_context(**opts)
+            if saved:
+                cx.add_init_script("localStorage.setItem('rmx.look','old')")
+            cx.add_init_script(FIRST)
+            pg = cx.new_page()
+            go(pg, query)
+            first = pg.evaluate("window.__first")
+            check(f"初回描画 {query}", [first[0], first[1] in (EXPECTED_BG, "#090a0e")], ["", True])
+            check(f"以前の指定は無視し保存値は変更しない {query}", look(pg) + [pg.evaluate(SAVED)], ["", EXPECTED_BG, saved])
+            cx.close()
+    cx = b.new_context(**PC)
+    cx.add_init_script("Storage.prototype.getItem = Storage.prototype.setItem = () => {throw Error('blocked')}")
+    pg = cx.new_page()
+    go(pg)
+    check("保存できない端末の配色", look(pg), ["", EXPECTED_BG])
     cx.close()
-    cx = b.new_context(**PC); cx.add_init_script("localStorage.setItem('rmx.look', 'new')"); pg = cx.new_page(); go(pg)  # ② 逆向き: 保存が新で ?look=old、setItem が投げる
-    check("順 ② 保存が新の端末は新", look(pg), ["new", NEW_BG])
-    pg.add_init_script(THROW_SET); go(pg, "/?look=old"); check("順 ② 保存に失敗しても今回は ?look=old の今の見た目", look(pg), ["", OLD_DARK])
-    cx.close()
-    cx = b.new_context(**PC); cx.add_init_script(THROW_GET); pg = cx.new_page()  # ③ getItem が投げる
-    go(pg, "/?look=new"); check("順 ③ 読めない端末でも ?look=new は新", look(pg), ["new", NEW_BG])
-    go(pg); check("順 ③ 読めない端末で ?look なしは標準の新", look(pg), ["new", NEW_BG])
-    cx.close()
-    cx = b.new_context(**PC); ta = cx.new_page(); tb = cx.new_page()  # ④ 同じブラウザの 2 タブ
-    go(ta, "/?look=new"); go(tb, "/?look=old")
-    ta.reload(); ta.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 2')")
-    check("順 ④ A で new → B で old → A を再読み込み → 新 (A のアドレスの字を保存し直す)", look(ta) + [ta.evaluate(SAVED)], ["new", NEW_BG, "new"])
-    go(tb); check("順 ④ その後 ?look なしで開くと新", look(tb), ["new", NEW_BG])
-    cx.close()
-    # 例 7: 切り替えは同じタブの再読み込み。行メモ (赤メモ) と全体メモ欄は消え、引用行とサイド入力欄の書きかけは残る (今の再読み込みと同じ)
-    # 引用行の頭の時刻はブラウザの時間帯で出るので、見本の ts (+09:00) と同じ時間帯に固定する (CI は UTC)
-    cx = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo"); pg = cx.new_page(); go(pg, "/?look=old")
+    # 再読み込みで行メモ・引用行・書きかけを保つ。
+    cx = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo"); pg = cx.new_page(); go(pg)
     pg.wait_for_function("document.getElementById('side').classList.contains('on')", timeout=5000)
     pg.locator('#reply [data-anchor="1"]').first.click(); pg.wait_for_timeout(300)
     pg.locator(".pin").filter(has=pg.locator('b[title="1"]')).locator(".ps").click()  # 何も書かずにサイドボタン: 行メモは引用行に移る
-    pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000); pg.wait_for_timeout(1200)
+    pg.wait_for_function("document.querySelector('#stabs .cur .bubble')", timeout=8000); pg.wait_for_timeout(1200)
     pg.locator("#spanel textarea").fill("サイドの書きかけ"); pg.wait_for_timeout(200)
     pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
     pg.locator('#reply [data-anchor="2"]').first.click(); pg.wait_for_timeout(300)
     pg.locator(".pin").filter(has=pg.locator('b[title="2"]')).locator("textarea").fill("行メモの字")
     pg.locator("#free").fill("全体の字"); pg.wait_for_timeout(300)
     before = pg.evaluate("[document.querySelectorAll('.pin').length, document.getElementById('free').value]")
-    go(pg, "/?look=new"); pg.wait_for_function("document.querySelector('#stabs button[data-n=\"1\"]')", timeout=8000)
-    check("例 7 切り替える前は行メモ 1 つと全体メモ欄の字がある", before, [1, "全体の字"])
-    check("例 7 切り替えた後: 行メモと全体メモ欄の字は消える", pg.evaluate("[document.querySelectorAll('.pin').length, document.getElementById('free').value]"), [0, ""])
+    go(pg); pg.wait_for_function("document.querySelector('#stabs button[data-n=\"1\"]')", timeout=8000)
+    check("例 7 再読み込み前は行メモ 1 つと全体メモ欄の字がある", before, [1, "全体の字"])
+    check("例 7 再読み込み後: 行メモと全体メモ欄の字は消える", pg.evaluate("[document.querySelectorAll('.pin').length, document.getElementById('free').value]"), [0, ""])
     pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(800)
     sq, sta = pg.evaluate("[(() => { const c = document.querySelector('#spanel .sq'); return c.hidden ? '' : c.innerText })(), document.querySelector('#spanel textarea').value]")
-    check("例 7 切り替えた後: 引用行は残る", sq.startswith("12:00 の返事の 1 「"), True)
-    check("例 7 切り替えた後: サイド入力欄の書きかけは残る", sta, "サイドの書きかけ")
+    check("例 7 再読み込み後: 引用行は残る", sq.startswith("12:00 の返事の 1 「"), True)
+    check("例 7 再読み込み後: サイド入力欄の書きかけは残る", sta, "サイドの書きかけ")
     cx.close()
     # ── UI 刷新 2: 送信先リスト・稼働リスト・許可待ちの行の形 (例の番号は bd rmv-qgf.4 の依頼の例 1〜7) ──
     ST8 = ["perm", "wait", "ng", "bg", "hold", "ok", "busy", "idle"]
@@ -201,22 +159,20 @@ with sync_playwright() as p:
     ANIM = {"busy": "tspin 1s steps(12", "bg": "tblink 2s steps(1)"}  # base.css の i の animation (名前・長さ・刻み)。ほかは止まっている (none)
     def anim_ok(r, label, want):  # want: 状態 → animation の頭の字。無い状態は止まっている
         check(label, {k: v["anim"] for k, v in r.items() if not v["anim"].startswith(want.get(k.split()[-1], "none "))}, {})
-    for q in ("/?look=new", "/?look=old"):
-        cx = b.new_context(**PC); pg = cx.new_page(); go(pg, q); r = icons(pg); nm = "新" if q.endswith("new") else "今の見た目"
-        if q.endswith("new"):
-            check("例 1 新: 状態アイコンの形 (許可待ち = 時計・入力待ち/返事が要る/裏で待ち/作業待ち = 丸に点・閉じてよい = 丸にチェック・作業中/静か = 輪のまま)", {k: shape(v["mask"]) for k, v in r.items()}, {k: SHAPE[k.split()[-1]] for k in r})
-            check("例 1 新: 形の色は今と同じ役 (赤・黄・青・緑) で、地は塗らない (点でなく形)", {k: [v["color"], v["bg"]] for k, v in r.items() if k.split()[-1] in ROLE}, {k: [ROLE[k.split()[-1]], "rgba(0, 0, 0, 0)"] for k in r if k.split()[-1] in ROLE})
-            check("例 1 新: 許可待ち・黄には光の輪が残り、ほかは光らない", {k: v["glow"] for k, v in r.items()}, {k: GLOW.get(k.split()[-1], "none") for k in r})
-            check("例 1 新: 裏で待ち・作業待ちは青の輪を外して形だけ (線 0)", {k: v["border"] for k, v in r.items() if k.split()[-1] in ("bg", "hold")}, {k: "0px" for k in r if k.split()[-1] in ("bg", "hold")})
-            check("例 1 新: 状態アイコンは 14px (見本と同じ)", {v["size"] for v in r.values()}, {"14px 14px"})
-        check(f"例 1 {nm}: 形 (::before) には animation を付けない (付けると隠れたタブ・動きを減らす設定で止まらない)", {k: v["banim"] for k, v in r.items() if v["banim"] != "none"}, {})
-        anim_ok(r, f"例 1 {nm}: 動きは作業中 = 回る (tspin 1s 12 コマ)・裏で待ち = 明滅 (tblink 2s)・ほかは止まる", ANIM)
-        anim_ok(icons(pg, True), f"例 1 {nm}: タブが隠れている間は裏で待ちの明滅だけ止まる (作業中は回る)", {"busy": ANIM["busy"]})
-        anim_ok(icons(pg, False), f"例 1 {nm}: 戻ると裏で待ちの明滅も戻る", ANIM)
-        cx.close()
-        cx = b.new_context(**PC, reduced_motion="reduce"); pg = cx.new_page(); go(pg, q)
-        anim_ok(icons(pg), f"例 1 {nm}: 動きを減らす設定では作業中も裏で待ちも止まる", {})
-        cx.close()
+    cx = b.new_context(**PC); pg = cx.new_page(); go(pg); r = icons(pg)
+    check("例 1 状態アイコンの形 (許可待ち = 時計・入力待ち/返事が要る/裏で待ち/作業待ち = 丸に点・閉じてよい = 丸にチェック・作業中/静か = 輪のまま)", {k: shape(v["mask"]) for k, v in r.items()}, {k: SHAPE[k.split()[-1]] for k in r})
+    check("例 1 形の色は今と同じ役 (赤・黄・青・緑) で、地は塗らない (点でなく形)", {k: [v["color"], v["bg"]] for k, v in r.items() if k.split()[-1] in ROLE}, {k: [ROLE[k.split()[-1]], "rgba(0, 0, 0, 0)"] for k in r if k.split()[-1] in ROLE})
+    check("例 1 許可待ち・黄には光の輪が残り、ほかは光らない", {k: v["glow"] for k, v in r.items()}, {k: GLOW.get(k.split()[-1], "none") for k in r})
+    check("例 1 裏で待ち・作業待ちは青の輪を外して形だけ (線 0)", {k: v["border"] for k, v in r.items() if k.split()[-1] in ("bg", "hold")}, {k: "0px" for k in r if k.split()[-1] in ("bg", "hold")})
+    check("例 1 状態アイコンは 14px (見本と同じ)", {v["size"] for v in r.values()}, {"14px 14px"})
+    check(f"例 1: 形 (::before) には animation を付けない (付けると隠れたタブ・動きを減らす設定で止まらない)", {k: v["banim"] for k, v in r.items() if v["banim"] != "none"}, {})
+    anim_ok(r, f"例 1: 動きは作業中 = 回る (tspin 1s 12 コマ)・裏で待ち = 明滅 (tblink 2s)・ほかは止まる", ANIM)
+    anim_ok(icons(pg, True), f"例 1: タブが隠れている間は裏で待ちの明滅だけ止まる (作業中は回る)", {"busy": ANIM["busy"]})
+    anim_ok(icons(pg, False), f"例 1: 戻ると裏で待ちの明滅も戻る", ANIM)
+    cx.close()
+    cx = b.new_context(**PC, reduced_motion="reduce"); pg = cx.new_page(); go(pg)
+    anim_ok(icons(pg), f"例 1: 動きを減らす設定では作業中も裏で待ちも止まる", {})
+    cx.close()
     # 例 2: 送信先リストの行 (PC)。時刻は右端、答えの頭が間を埋め、選んだ行は青い地で左の色の帯は残る。Codex の行とスマホの行は今の並び
     ROW2 = """() => { const c = document.getElementById('cchips');
       c.insertAdjacentHTML('beforeend', '<a class="chip on x2 r1" style="--rc: rgb(200, 50, 50)"><i class="ok"></i><time class="ok">12:00</time><span>答えの頭がここに入る</span></a>'
@@ -226,11 +182,11 @@ with sync_playwright() as p:
       const out = { gap: Math.round(row.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) - tm.right), spanLeftOfTime: sp.right <= tm.left, bg: cs.backgroundColor, color: cs.color, band: cs.borderLeftColor + ' ' + cs.borderLeftWidth,
         order: getComputedStyle(c.querySelector('.r1 > time')).order, codexTimeLeft: R('.r2 > time').left < R('.r2 > span').left, codexOrder: getComputedStyle(c.querySelector('.r2 > time')).order, agyTimeLeft: R('.r3 > time').left < R('.r3 > span').left, agyOrder: getComputedStyle(c.querySelector('.r3 > time')).order };
       document.querySelectorAll('.x2').forEach(e => e.remove()); return out }"""
-    cx = b.new_context(**PC); pg = cx.new_page(); go(pg, "/?look=new"); r = pg.evaluate(ROW2); cx.close()
-    check("例 2 新 PC: 時刻は行の右端 (内側の余白まで 1px 以内)・答えの頭は時刻より左", [abs(r["gap"]) <= 1, r["spanLeftOfTime"], r["order"]], [True, True, "1"])
-    check("例 2 新 PC: 選んだ行は青い地 (#1b2941)・字は --text-selected、左の色の帯は repo の色のまま", [r["bg"], r["color"], r["band"]], ["rgb(27, 41, 65)", "rgb(214, 229, 255)", "rgb(200, 50, 50) 3px"])
-    check("例 5 新 PC: Codex・Antigravity の行は時刻が左のまま (今の並び)", [r["codexTimeLeft"], r["codexOrder"], r["agyTimeLeft"], r["agyOrder"]], [True, "0", True, "0"])
-    cx = b.new_context(**SP); pg = cx.new_page(); go(pg, "/?look=new"); r = pg.evaluate(ROW2); cx.close()
+    cx = b.new_context(**PC); pg = cx.new_page(); go(pg); r = pg.evaluate(ROW2); cx.close()
+    check("例 2 PC: 時刻は行の右端 (内側の余白まで 1px 以内)・答えの頭は時刻より左", [abs(r["gap"]) <= 1, r["spanLeftOfTime"], r["order"]], [True, True, "1"])
+    check("例 2 PC: 選んだ行は青い地 (#1b2941)・字は --text-selected、左の色の帯は repo の色のまま", [r["bg"], r["color"], r["band"]], ["rgb(27, 41, 65)", "rgb(214, 229, 255)", "rgb(200, 50, 50) 3px"])
+    check("例 5 PC: Codex・Antigravity の行は時刻が左のまま (今の並び)", [r["codexTimeLeft"], r["codexOrder"], r["agyTimeLeft"], r["agyOrder"]], [True, "0", True, "0"])
+    cx = b.new_context(**SP); pg = cx.new_page(); go(pg); r = pg.evaluate(ROW2); cx.close()
     check("例 5 新スマホ: 送信先リストの行は今の並び (時刻を右端へ送らない)", r["order"], "0")
     # 例 3・7: 許可待ちの行。端末の許可待ち 1 つと、作業役の許可待ち (Bot許可ボタン) 1 つを /history に足す
     def perm_hist(route):
@@ -244,30 +200,25 @@ with sync_playwright() as p:
     PERM = """() => { const t = document.getElementById('tstat'), b = t.querySelector('.trow.perm button[data-approve]'), w = t.querySelector('.trow.orca button'), row = b.closest('.trow'), sup = b.querySelector('sup');
       const s = (e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color, c.borderRadius, e.getBoundingClientRect().height] };
       return { btn: s(b), bot: s(w), text: b.innerText, sup: sup.checkVisibility({ visibilityProperty: true }), rowBg: getComputedStyle(row).backgroundColor, rowLine: getComputedStyle(row).borderTopColor, rowH: Math.round(row.getBoundingClientRect().height * 2) / 2 } }"""
-    seen = {}
-    for name, ctx, q in (("新 PC", PC, "/?look=new"), ("今の見た目 PC", PC, "/?look=old"), ("新スマホ", SP, "/?look=new"), ("今の見た目スマホ", SP, "/?look=old")):
+    for name, ctx in (("PC", PC), ("スマホ", SP)):
         cx = b.new_context(**ctx); pg = cx.new_page(); sent = {"approve": [], "approve-worker": []}
         pg.route("**/history", perm_hist)
         pg.route(re.compile(r"/approve(-worker)?$"), lambda r: (sent[r.request.url.rsplit("/", 1)[1]].append(r.request.post_data), r.fulfill(status=200, json={})))
-        go(pg, q); pg.wait_for_selector("#tstat .trow.perm button[data-approve]", timeout=8000)
-        seen[name] = r = pg.evaluate(PERM)
-        if name.startswith("新"):
-            check(f"例 3 {name}: 許可ボタンとBot許可ボタンは同じグレー・角丸・高さ", [r["btn"], r["bot"]], [["rgb(27, 29, 35)", "rgb(232, 234, 241)", "7px", r["btn"][3]]] * 2)
-            check(f"例 3・7 {name}: ボタンの字は『許可』だけ (y の字は見えない)", [r["text"], r["sup"]], ["許可", False])
-            check(f"例 3 {name}: 許可待ちの行は地も枠も無し", [r["rowBg"], r["rowLine"]], ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"] if "スマホ" in name else ["rgba(0, 0, 0, 0)", r["rowLine"]])
-            pg.evaluate("document.activeElement.blur()"); pg.keyboard.press("y"); pg.wait_for_timeout(500)
-            check(f"例 3・7 {name}: y キーで許可が 1 回だけ送られる (今のまま)", [json.loads(x)["id"] for x in sent["approve"]], ["p9"])
-            pg.locator("#tstat .trow.orca button").click(); pg.wait_for_timeout(500)
-            check(f"例 3 {name}: Bot許可ボタンを押すと作業役の許可が送られる (今のまま)", [json.loads(x)["approvalId"] for x in sent["approve-worker"]], ["a9"])
-            check(f"例 3 {name}: 押した後は『許可済み』に替わり、行ごと薄くなる (今のまま)", pg.evaluate("[...document.querySelectorAll('#tstat .trow.perm.sent')].map(e => [e.querySelector('button').innerText, getComputedStyle(e).opacity])"), [["許可済み", "0.45"], ["許可済み", "0.45"]])
-        if "スマホ" in name:
-            ask = pg.evaluate("""() => { const t = document.getElementById('tstat'); t.insertAdjacentHTML('beforeend', '<div class="trow perm ask x2 q1"><i class="perm"></i><span>質問</span><button data-answer="s" data-n="1">はい</button></div><div class="trow perm ask x2 q2"><i class="perm"></i><span>Rex の画面で答える</span></div>');
-              const r = ['q1', 'q2'].map(k => getComputedStyle(t.querySelector('.' + k)).borderTopColor); t.querySelectorAll('.x2').forEach(e => e.remove()); return r }""")
-            check(f"例 5 {name}: Rex の回答待ちの行 (回答ボタンあり・なし) は赤い枠のまま (見本に無い物は今の形。新の赤は ① の新と同じ値)", ask, ["rgb(238, 117, 101)" if name.startswith("新") else "rgb(224, 27, 36)"] * 2)
+        go(pg); pg.wait_for_selector("#tstat .trow.perm button[data-approve]", timeout=8000)
+        r = pg.evaluate(PERM)
+        check(f"例 3 {name}: 許可ボタンとBot許可ボタンは同じグレー・角丸・高さ", [r["btn"], r["bot"]], [["rgb(27, 29, 35)", "rgb(232, 234, 241)", "7px", r["btn"][3]]] * 2)
+        check(f"例 3・7 {name}: ボタンの字は『許可』だけ (y の字は見えない)", [r["text"], r["sup"]], ["許可", False])
+        check(f"例 3 {name}: 許可待ちの行は地も枠も無し", [r["rowBg"], r["rowLine"]], ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"] if "スマホ" in name else ["rgba(0, 0, 0, 0)", r["rowLine"]])
+        pg.evaluate("document.activeElement.blur()"); pg.keyboard.press("y"); pg.wait_for_timeout(500)
+        check(f"例 3・7 {name}: y キーで許可が 1 回だけ送られる (今のまま)", [json.loads(x)["id"] for x in sent["approve"]], ["p9"])
+        pg.locator("#tstat .trow.orca button").click(); pg.wait_for_timeout(500)
+        check(f"例 3 {name}: Bot許可ボタンを押すと作業役の許可が送られる (今のまま)", [json.loads(x)["approvalId"] for x in sent["approve-worker"]], ["a9"])
+        check(f"例 3 {name}: 押した後は『許可済み』に替わり、行ごと薄くなる (今のまま)", pg.evaluate("[...document.querySelectorAll('#tstat .trow.perm.sent')].map(e => [e.querySelector('button').innerText, getComputedStyle(e).opacity])"), [["許可済み", "0.45"], ["許可済み", "0.45"]])
+    if "スマホ" in name:
+        ask = pg.evaluate("""() => { const t = document.getElementById('tstat'); t.insertAdjacentHTML('beforeend', '<div class="trow perm ask x2 q1"><i class="perm"></i><span>質問</span><button data-answer="s" data-n="1">はい</button></div><div class="trow perm ask x2 q2"><i class="perm"></i><span>Rex の画面で答える</span></div>');
+          const r = ['q1', 'q2'].map(k => getComputedStyle(t.querySelector('.' + k)).borderTopColor); t.querySelectorAll('.x2').forEach(e => e.remove()); return r }""")
+        check(f"例 5 {name}: Rex の回答待ちの行 (回答ボタンあり・なし) は赤い枠のまま (見本に無い物は今の形。新の赤は ① の新と同じ値)", ask, ["rgb(238, 117, 101)"] * 2)
         cx.close()
-    check("例 3 今の見た目 PC: ボタンに y の字が見えるまま (『許可y』)", [seen["今の見た目 PC"]["text"], seen["今の見た目 PC"]["sup"]], ["許可y", True])
-    check("例 3 今の見た目スマホ: y の字は今も出さない・行は赤い枠のまま", [seen["今の見た目スマホ"]["sup"], seen["今の見た目スマホ"]["rowLine"]], [False, "rgb(224, 27, 36)"])
-    check("例 3 新 PC: y の字を隠しても許可待ちの行の高さは今の見た目と同じ (下の部品が動かない)", seen["新 PC"]["rowH"], seen["今の見た目 PC"]["rowH"])
     # 例 4: 稼働リストの畳んだ行。返事待ち (返事が要る) の会話を 1 つ足す
     def wait_hist(route):
         try: res = route.fetch(); rows = res.json()
@@ -277,27 +228,22 @@ with sync_playwright() as p:
     LM = """() => { const m = document.querySelector('#tstat .lmore'), s = m.querySelector('span'), a = getComputedStyle(s, '::before'), z = getComputedStyle(s, '::after'), em = m.querySelector('em');
       return { text: s.innerText, before: a.maskImage === 'none' ? (a.webkitMaskImage ?? 'none') : a.maskImage, after: z.maskImage === 'none' ? (z.webkitMaskImage ?? 'none') : z.maskImage, turn: z.transform,
         em: em && [em.innerText, getComputedStyle(em).fontWeight, getComputedStyle(em).color, getComputedStyle(em.querySelector('i')).width, getComputedStyle(em.querySelector('i')).backgroundColor, getComputedStyle(em.querySelector('i')).boxShadow] } }"""
-    for q in ("/?look=new", "/?look=old"):
-        cx = b.new_context(**PC); cx.add_init_script("localStorage.removeItem('rmx.chat.lives')"); pg = cx.new_page(); pg.route("**/history", wait_hist); go(pg, q)
-        pg.wait_for_function("document.querySelector('#tstat .lmore em')", timeout=8000); r0 = pg.evaluate(LM)
-        pg.locator("#tstat .lmore").click(); pg.wait_for_function("!document.querySelector('#tstat .lives.fold')", timeout=5000); r1 = pg.evaluate(LM)
-        pg.locator("#tstat .lmore").click(); pg.wait_for_function("document.querySelector('#tstat .lives.fold')", timeout=5000); r2 = pg.evaluate(LM)
-        cx.close()
-        if q.endswith("new"):
-            check("例 4 新: 畳んだ行は『会話 N 件』(▼ なし)・前に波形・後ろに下向きの山形", [bool(re.fullmatch(r"会話 \d+ 件", r0["text"])), "M22 12h-2.48" in r0["before"], "m6 9 6 6 6-6" in r0["after"], r0["turn"]], [True, True, True, "none"])
-            check("例 4 新: 『返事待ち N』は細い字 (400)・--text-secondary に、5px の黄の点 (光らない)", r0["em"][1:], ["400", "rgb(194, 201, 213)", "5px", "rgb(239, 190, 87)", "none"])
-            check("例 4 新: 押すと開いて『畳む』と上向きの山形 (180 度)", [r1["text"], "m6 9 6 6 6-6" in r1["after"], r1["turn"], r1["em"]], ["畳む", True, "matrix(-1, 0, 0, -1, 0, 0)", None])
-            check("例 4 新: もう一度押すと畳む (下向きに戻る)", [r2["text"] == r0["text"], r2["turn"]], [True, "none"])
-        else:
-            check("例 4 今の見た目: 字は『▼ 会話 N 件』『▲ 畳む』のまま、形は出ない", [r0["text"].startswith("▼ 会話 "), r1["text"], r0["before"], r0["em"][1]], [True, "▲ 畳む", "none", "700"])
-    # 例 2・6: 窓口役の Bot の行。名前 (b) を出すのは新の PC だけ、今の見た目の行の子は今のまま
+    cx = b.new_context(**PC); cx.add_init_script("localStorage.removeItem('rmx.chat.lives')"); pg = cx.new_page(); pg.route("**/history", wait_hist); go(pg)
+    pg.wait_for_function("document.querySelector('#tstat .lmore em')", timeout=8000); r0 = pg.evaluate(LM)
+    pg.locator("#tstat .lmore").click(); pg.wait_for_function("!document.querySelector('#tstat .lives.fold')", timeout=5000); r1 = pg.evaluate(LM)
+    pg.locator("#tstat .lmore").click(); pg.wait_for_function("document.querySelector('#tstat .lives.fold')", timeout=5000); r2 = pg.evaluate(LM)
+    cx.close()
+    check("例 4 畳んだ行は『会話 N 件』(▼ なし)・前に波形・後ろに下向きの山形", [bool(re.fullmatch(r"会話 \d+ 件", r0["text"])), "M22 12h-2.48" in r0["before"], "m6 9 6 6 6-6" in r0["after"], r0["turn"]], [True, True, True, "none"])
+    check("例 4 『返事待ち N』は細い字 (400)・--text-secondary に、5px の黄の点 (光らない)", r0["em"][1:], ["400", "rgb(194, 201, 213)", "5px", "rgb(239, 190, 87)", "none"])
+    check("例 4 押すと開いて『畳む』と上向きの山形 (180 度)", [r1["text"], "m6 9 6 6 6-6" in r1["after"], r1["turn"], r1["em"]], ["畳む", True, "matrix(-1, 0, 0, -1, 0, 0)", None])
+    check("例 4 もう一度押すと畳む (下向きに戻る)", [r2["text"] == r0["text"], r2["turn"]], [True, "none"])
     def bot_hist(route):
         try: res = route.fetch(); rows = res.json()
         except Exception: return
         rows += [{**rows[0], "session": "bot_u", "name": "bot-u", "bot": "Usher", "botChat": "c1", "can": None, "terminal": None, "live": False}]; route.fulfill(response=res, json=rows)
-    for q, want in (("/?look=new", ["I", "B", "TIME", "SPAN"]), ("/?look=old", ["I", "TIME", "SPAN"])):
-        cx = b.new_context(**PC); pg = cx.new_page(); pg.route("**/history", bot_hist); go(pg, q); pg.wait_for_selector("#cchips .chip.mbot", timeout=8000)
-        check(f"例 2・6 {q}: 窓口役の Bot の行の子の並び", pg.evaluate("[...document.querySelector('#cchips .chip.mbot').children].map(e => e.tagName)"), want); cx.close()
+    want = ["I", "B", "TIME", "SPAN"]
+    cx = b.new_context(**PC); pg = cx.new_page(); pg.route("**/history", bot_hist); go(pg); pg.wait_for_selector("#cchips .chip.mbot", timeout=8000)
+    check(f"例 2・6: 窓口役の Bot の行の子の並び", pg.evaluate("[...document.querySelector('#cchips .chip.mbot').children].map(e => e.tagName)"), want); cx.close()
     # 例 1: 稼働リストを開いた時、光る状態アイコン (返事待ち) の輪が行の上下で切れない。一番上・真ん中・一番下の行と、行が多くて下まで送った時の一番下の行。
     # 輪あり・輪なしの画素の差で輪の高さを測る (14px + 輪 3px × 2 = 20px で、18px の行の上下へ 1px ずつ出る)。行の外枠と #tstat の箱は、手当てを外した時 (1a41997 と同じ) と 0.5px 以内
     def glow_hist(n):
@@ -309,11 +255,11 @@ with sync_playwright() as p:
         return h
     GROWS = "() => [...document.querySelectorAll('#tstat .lives > .trow')].filter(r => r.querySelector(':scope > i')).map(r => { const a = r.querySelector(':scope > i').getBoundingClientRect(), b = r.getBoundingClientRect(); return [a.left, a.right, b.top, b.bottom] })"
     BOXES = "() => [...document.querySelectorAll('#tstat, #tstat .trow')].map(e => { const r = e.getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right] })"
-    UNFIX = "html[data-look] #tstat .trow { overflow: hidden !important; } html[data-look] #tstat .lives { box-sizing: border-box !important; padding: 0 !important; margin: 0 !important; }"
+    UNFIX = "html:root #tstat .trow { overflow: hidden !important; } html:root #tstat .lives { box-sizing: border-box !important; padding: 0 !important; margin: 0 !important; }"
     def glow(br, tag):
         got, moved = {}, {}
         for name, n, end in (("4 行", 3, False), ("17 行を下まで送る", 16, True)):
-            cx = br.new_context(**PC, device_scale_factor=2); cx.add_init_script("localStorage.removeItem('rmx.chat.lives')"); pg = cx.new_page(); pg.route("**/history", glow_hist(n)); go(pg, "/?look=new")
+            cx = br.new_context(**PC, device_scale_factor=2); cx.add_init_script("localStorage.removeItem('rmx.chat.lives')"); pg = cx.new_page(); pg.route("**/history", glow_hist(n)); go(pg)
             pg.locator("#tstat .lmore").click(); pg.wait_for_timeout(400)
             if end: pg.evaluate("document.querySelector('#tstat .lives').scrollTop = 1e6"); pg.wait_for_timeout(200)
             pg.add_style_tag(content="#tstat .trow:not(.x-on) > i, html.x-off #tstat i { box-shadow: none !important; }")
@@ -333,10 +279,10 @@ with sync_playwright() as p:
             a = pg.evaluate(BOXES); pg.add_style_tag(content=UNFIX); pg.wait_for_timeout(100); z = pg.evaluate(BOXES)
             moved[name] = len(a) == len(z) and max(abs(u - v) for p_, q_ in zip(a, z) for u, v in zip(p_, q_)) <= 0.5
             cx.close()
-        check(f"例 1 {tag}新: 稼働リストを開いた時、返事待ちの光の輪は一番上・真ん中・一番下の行でも上下で切れない (送った時も『畳む』の上に行がのぞかない)", got, {k: "のぞかない" if "畳む" in k else "切れない" for k in got})
-        check(f"例 1・5 {tag}新: 輪の手当てで行の外枠と #tstat の箱は動かない (手当てを外した時と 0.5px 以内)", moved, {k: True for k in moved})
+        check(f"例 1 {tag}稼働リストを開いた時、返事待ちの光の輪は一番上・真ん中・一番下の行でも上下で切れない (送った時も『畳む』の上に行がのぞかない)", got, {k: "のぞかない" if "畳む" in k else "切れない" for k in got})
+        check(f"例 1・5 {tag}輪の手当てで行の外枠と #tstat の箱は動かない (手当てを外した時と 0.5px 以内)", moved, {k: True for k in moved})
     glow(b, "")
-    # 例 5: 見本に無い部品は今の形のまま。① (UI 刷新 1 の main、2d079e7) の新の見た目で読んだ計算値と同じ (状態アイコンの形だけが替わる)
+    # 例 5: 状態アイコン以外の部品の形・色を基準値と比べる。
     KEEP = """() => { const t = document.getElementById('tstat'), c = document.getElementById('cchips');
       t.insertAdjacentHTML('beforeend', '<div class="trow perm ask x2 k1"><i class="perm"></i><span>質問</span><button data-answer="s" data-n="1">はい</button></div>'
         + '<div class="trow perm orca x2 k2"><i class="perm"></i><span>作業役</span><em>Bot許可</em></div>'
@@ -347,9 +293,9 @@ with sync_playwright() as p:
       const out = { '回答ボタン': P(t.querySelector('.k1 button')), '『Bot許可』の札': P(t.querySelector('.k2 em')), 'Bot通知欄の 1 件の行': P(t.querySelector('.k3')), 'Bot通知欄の 1 件の行の字': P(t.querySelector('.k3 span')),
         'Bot通知欄の数の点': P(t.querySelector('.k4 em i')) + ' | ' + getComputedStyle(t.querySelector('.k4 em i')).width, 'Bot通知欄の数の字': P(t.querySelector('.k4 em')), '紫の Bot の行': P(c.querySelector('.k5')), '電球アイコン': P(c.querySelector('.k5 em')), '🤖': P(c.querySelector('.k5 i')) };  // 🤖 の幅は字体で決まる (Linux の CI では違う) ので見ない
       document.querySelectorAll('.x2').forEach(e => e.remove()); return out }"""
-    cx = b.new_context(**PC); pg = cx.new_page(); go(pg, "/?look=new"); got = pg.evaluate(KEEP); cx.close()
-    if os.environ.get("KEEP_PRINT"): print(json.dumps(got, ensure_ascii=False, indent=1))  # 期待値を取り直す時 (①の木に RMV_DIR で当てる)
-    WANT5 = {  # ① の木 (2d079e7) に RMV_DIR で当て、KEEP_PRINT=1 で出した値
+    cx = b.new_context(**PC); pg = cx.new_page(); go(pg); got = pg.evaluate(KEEP); cx.close()
+    if os.environ.get("KEEP_PRINT"): print(json.dumps(got, ensure_ascii=False, indent=1))  # 期待値を取り直す時
+    WANT5 = {  # 2d079e7 で KEEP_PRINT=1 で出した値
         "回答ボタン": "rgb(107, 107, 107) | rgb(238, 117, 101) | 1px | rgb(238, 117, 101) | rgb(255, 255, 255) | 400 | 11px | 7px | none",
         "『Bot許可』の札": "rgba(0, 0, 0, 0) | rgb(238, 117, 101) | 1px | rgb(238, 117, 101) | rgb(163, 169, 182) | 700 | 11px | 4px | none",
         "Bot通知欄の 1 件の行": "rgba(0, 0, 0, 0) | rgb(163, 169, 182) | 0px | rgb(1, 2, 3) | rgb(163, 169, 182) | 400 | 12px | 0px | none",
@@ -360,21 +306,18 @@ with sync_playwright() as p:
         "電球アイコン": "rgba(0, 0, 0, 0) | rgb(255, 255, 255) | 0px | rgb(255, 255, 255) | rgb(255, 255, 255) | 400 | 12px | 0px | none",
         "🤖": "rgba(0, 0, 0, 0) | rgb(255, 255, 255) | 0px | rgb(255, 255, 255) | rgb(255, 255, 255) | 600 | 12px | 0px | none",
     }
-    for k, v in WANT5.items(): check(f"例 5 新: {k} は ① の新と同じ形・色", got.get(k), v)
-    check("例 5 新: 見比べた部品の数", len(WANT5), 9)
+    for k, v in WANT5.items(): check(f"例 5 {k} の形と色", got.get(k), v)
+    check("例 5 見比べた部品の数", len(WANT5), 9)
 
-    # webkit (Float は WKWebView) でも入・切と保存が同じに動くか。入っていなければ確かめていないと出す
+    # WebKit でも状態アイコンの形と光の輪を確かめる。
     try: w = p.webkit.launch()
     except Exception as e:
         print("skip webkit: 入っていない (" + str(e).splitlines()[0][:80] + ")")
         w = None
     if w is not None:
         cx = w.new_context(viewport={"width": 1280, "height": 800}, color_scheme="dark"); pg = cx.new_page()
-        go(pg, "/?look=new"); check("webkit ?look=new で新", look(pg), ["new", NEW_BG])
-        go(pg); check("webkit 次に ?look なしでも新", look(pg), ["new", NEW_BG])
-        go(pg, "/?look=old"); check("webkit ?look=old で今の見た目", look(pg)[0], "")
-        go(pg, "/?look=new"); r = icons(pg)
-        check("例 1 webkit 新: 状態アイコンの形 (mask) が出る", {k: shape(v["mask"]) for k, v in r.items()}, {k: SHAPE[k.split()[-1]] for k in r})
+        go(pg); r = icons(pg)
+        check("例 1 webkit 状態アイコンの形 (mask) が出る", {k: shape(v["mask"]) for k, v in r.items()}, {k: SHAPE[k.split()[-1]] for k in r})
         cx.close(); glow(w, "webkit ")
 
     # ステップ 3。見本の割り当てには空き 2 つと、マークを出さない短い文・長い文を用意する。
@@ -400,8 +343,8 @@ with sync_playwright() as p:
         ctx = br.new_context(**opts)
         ctx.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
         return ctx, ctx.new_page()
-    def composer_open(pg, look):
-        pg.goto(f"{base}/?s=term_102&look={look}")
+    def composer_open(pg):
+        pg.goto(f"{base}/?s=term_102")
         pg.wait_for_function("""document.querySelector('#cact .q[data-k="9"]') &&
             document.querySelector('#cchips .chip[data-s="term_102"]') && !document.querySelector('#csend').disabled""", timeout=10000)
 
@@ -411,7 +354,7 @@ with sync_playwright() as p:
             ctx, pg = composer_page(br, device_scale_factor=scale, **{**PC, "viewport": {"width": width, "height": 800}})
             pg.route("**/media?**", lambda route: route.fulfill(json=[{"p": "/work/postcards/preview.png", "t": 0}]))
             pg.route("**/file?**", lambda route: route.fulfill(content_type="image/png", body=composer_png))
-            composer_open(pg, "new")
+            composer_open(pg)
             if width >= 900:
                 expect(pg.locator("#proj #cmedia img")).to_be_attached()
                 expect(pg.locator("#cmedia")).to_be_hidden()
@@ -493,7 +436,7 @@ with sync_playwright() as p:
         long_text = "次の図版を角丸付きのカードに入れてください"
         keys_file.write_text(json.dumps({**quick_keys, "9": long_text}))
         ctx, pg = composer_page(br, **PC)
-        composer_open(pg, "new")
+        composer_open(pg)
         pg.wait_for_function("(text) => document.querySelector('#cact .q[data-k=\\'9\\']')?.dataset.t === text", arg=long_text)
         for key, msg in (("2", "/compact"), ("9", long_text)):
             loc = pg.locator(qsel(key)); loc.hover()
@@ -507,7 +450,7 @@ with sync_playwright() as p:
         ctx.close()
         keys_file.write_text(json.dumps({k: f"{text} {long_text}" for k, text in quick_keys.items()}))
         ctx, pg = composer_page(br, **PC)
-        composer_open(pg, "new")
+        composer_open(pg)
         check(f"ステップ 3 例 2 {tag}: 長い割り当て 10 件も 1 列に収まる",
               pg.locator("#cact .q").evaluate_all("""els => els.length === 10 && els.every(e => {
                 const r = e.getBoundingClientRect(), form = document.getElementById('cform').getBoundingClientRect();
@@ -524,9 +467,9 @@ with sync_playwright() as p:
         pth = tmp / "terminal"
         return [m for m in re.findall(r"terminal send --terminal (\S+) --text (.*?) --json", pth.read_text() if pth.exists() else "")
                 if m[1] != "\x15\x7f"]
-    def composer_send(look):
+    def composer_send():
         ctx, pg = composer_page(b, **PC)
-        composer_open(pg, look)
+        composer_open(pg)
         text = pg.locator("#ctext")
         send = pg.locator("#csend")
         pg.locator('#cchips .chip[data-s="term_102"]').click()
@@ -538,7 +481,7 @@ with sync_playwright() as p:
                 text.fill(msg)
             elif name == "数字キー":
                 pg.locator("#cchips .chip.on").focus()
-                check(f"ステップ 3 例 3 {look}: 数字キーの焦点はパネル入力欄の外", pg.evaluate("document.activeElement.id != 'ctext'"), True)
+                check(f"ステップ 3 例 3: 数字キーの焦点はパネル入力欄の外", pg.evaluate("document.activeElement.id != 'ctext'"), True)
             with pg.expect_response(lambda r: r.url == base + "/send", timeout=7000) as sent:
                 if name == "送信": send.click(timeout=3000)
                 elif name == "⌘+Enter": pg.keyboard.press("Meta+Enter")
@@ -552,18 +495,18 @@ with sync_playwright() as p:
             pg.keyboard.press("ArrowUp")
             expect(pg.locator(on)).to_have_attribute("data-s", "term_102")
             result = (sent.value.status, sent_texts()[before:][-1:], focused, down, pg.locator(on).get_attribute("data-s"))
-            check(f"ステップ 3 例 3 {look}: {name} の直後 ↓↑ で選択が移る", result, (200, [("term_102", msg)], "ctext", "term_101", "term_102"))
+            check(f"ステップ 3 例 3: {name} の直後 ↓↑ で選択が移る", result, (200, [("term_102", msg)], "ctext", "term_101", "term_102"))
             results.append(result)
         before = len(sent_texts())
         text.fill("下書き")
         pg.keyboard.press("4")
         pg.keyboard.press("ArrowDown")
-        check(f"ステップ 3 例 3 {look}: 入力中は数字を入力し、↓ で送り先が変わらない",
+        check(f"ステップ 3 例 3: 入力中は数字を入力し、↓ で送り先が変わらない",
               (text.input_value(), pg.locator(on).get_attribute("data-s"), len(sent_texts())-before), ("下書き4", "term_102", 0))
         ctx.close()
         return results
 
-    check("ステップ 3 例 3: 新と今で送る文・焦点・送り先の移動が同じ", composer_send("new"), composer_send("old"))
+    composer_send()
 
     def unavailable_history(route):
         response = route.fetch()
@@ -577,7 +520,7 @@ with sync_playwright() as p:
         if br is None: continue
         ctx, pg = composer_page(br, **PC)
         pg.route("**/history", unavailable_history)
-        pg.goto(base + "/?s=term_102&look=new")
+        pg.goto(base + "/?s=term_102")
         expect(pg.locator('#tstat .trow.perm[data-s="term_102"]')).to_have_count(1, timeout=10000)
         controls = pg.locator("#cact .q, #csend")
         check(f"ステップ 3 例 4 {tag}: 送れない許可待ちの会話ではクイックボタンと送信が無効で薄い",
@@ -587,7 +530,7 @@ with sync_playwright() as p:
         ctx.close()
 
     ctx, pg = composer_page(b, **PC)
-    composer_open(pg, "new")
+    composer_open(pg)
     text = pg.locator("#ctext")
     text.focus()
     pg.evaluate("""() => {
@@ -633,53 +576,45 @@ with sync_playwright() as p:
     ctx.close()
 
     for width in (390, 820):
-        mobile = {}
-        for look_ in ("old", "new"):
-            ctx, pg = composer_page(b, **{**SP, "viewport": {"width": width, "height": 900}})
-            composer_open(pg, look_)
-            if width == 390: pg.locator("#chead").tap()
-            mobile[look_] = pg.evaluate("""() => {
-              const get = id => document.getElementById(id), form = get('cform');
-              const rect = id => get(id).getBoundingClientRect().toJSON();
-              return {mobile: document.documentElement.classList.contains('mob'), head: get('chead').parentElement.id,
-                text: rect('ctext'), attach: rect('cattach'), send: rect('csend'), menu: rect('ptoggle'),
-                picks: [...form.querySelectorAll('select')].map(e => [e.tagName, getComputedStyle(e).appearance,
-                  [...e.options].map(o => [o.value, o.textContent]), e.getBoundingClientRect().toJSON()])};
-            }""")
-            ctx.close()
-        for look_, actual in mobile.items():
-            picks = actual["picks"]
-            options = [[label for _, label in pick[2]] for pick in picks]
-            expected = ("chat" if width == 820 else "cbar") if look_ == "old" else "dock"
-            check(f"ステップ 3 例 5 スマホ幅 {width} {look_}: 入力欄、📎、送り先、ネイティブ select と略した候補",
-                  actual["mobile"] and actual["head"] == expected
-                  and all(actual[k]["width"] > 0 and actual[k]["height"] > 0 for k in ("text", "attach", "send"))
-                  and len(picks) == 2 and all(pick[0] == "SELECT" and pick[3]["width"] > 0 for pick in picks)
-                  and "son" in options[0] and "xh" in options[1], True)
-        check(f"ステップ 3 例 5 スマホ幅 {width}: model・effort の候補は今と新で同じ",
-              [p[2] for p in mobile["new"]["picks"]], [p[2] for p in mobile["old"]["picks"]])
-        check(f"ステップ 3 例 5 スマホ幅 {width}: 今の見た目の select は標準の形",
-              all(p[1] != "none" for p in mobile["old"]["picks"]), True)
-        new_view = mobile["new"]
-        bar = [p[3] for p in new_view["picks"]] + [new_view["attach"], new_view["send"]]
+        ctx, pg = composer_page(b, **{**SP, "viewport": {"width": width, "height": 900}})
+        composer_open(pg)
+        if width == 390: pg.locator("#chead").tap()
+        actual = pg.evaluate("""() => {
+          const get = id => document.getElementById(id), form = get('cform');
+          const rect = id => get(id).getBoundingClientRect().toJSON();
+          return {mobile: document.documentElement.classList.contains('mob'), head: get('chead').parentElement.id,
+            text: rect('ctext'), attach: rect('cattach'), send: rect('csend'), menu: rect('ptoggle'),
+            picks: [...form.querySelectorAll('select')].map(e => [e.tagName, getComputedStyle(e).appearance,
+              [...e.options].map(o => [o.value, o.textContent]), e.getBoundingClientRect().toJSON()])};
+        }""")
+        ctx.close()
+        picks = actual["picks"]
+        options = [[label for _, label in pick[2]] for pick in picks]
+        expected = "dock"
+        check(f"ステップ 3 例 5 スマホ幅 {width}: 入力欄、📎、送り先、ネイティブ select と略した候補",
+              actual["mobile"] and actual["head"] == expected
+              and all(actual[k]["width"] > 0 and actual[k]["height"] > 0 for k in ("text", "attach", "send"))
+              and len(picks) == 2 and all(pick[0] == "SELECT" and pick[3]["width"] > 0 for pick in picks)
+              and "son" in options[0] and "xh" in options[1], True)
+        bar = [p[3] for p in actual["picks"]] + [actual["attach"], actual["send"]]
         check(f"ステップ 3 例 5 スマホ幅 {width}: 入力欄の下に model・effort・📎・送信、ハンバーガーメニューはその下",
               all(left["x"] + left["width"] <= right["x"] + 1
                   and abs(left["y"] + left["height"]/2 - right["y"] - right["height"]/2) <= 2
                   for left, right in zip(bar, bar[1:]))
-              and bar[0]["y"] >= new_view["text"]["y"] + new_view["text"]["height"]
-              and new_view["menu"]["height"] >= 44 and new_view["menu"]["y"] >= bar[-1]["y"] + bar[-1]["height"] - 1, True)
+              and bar[0]["y"] >= actual["text"]["y"] + actual["text"]["height"]
+              and actual["menu"]["height"] >= 44 and actual["menu"]["y"] >= bar[-1]["y"] + bar[-1]["height"] - 1, True)
 
     if w is not None:
         composer_shape(w, "WebKit")
 
     # ステップ 4。実際の返事に続けて行メモを付け、送信先リストの移動まで試す。
     composer_reply(102, 3, "確認項目\n\n2\\. 一覧\n" + "\n".join(f"{n} 余白を確認" for n in "ⅰⅱⅲⅳⅴⅵⅶⅷ"))
-    def notes_page(br, width, mobile=False, look="new"):
+    def notes_page(br, width, mobile=False):
         ctx = br.new_context(**{**(SP if mobile else PC), "viewport": {"width": width, "height": 900}})
         if not mobile: ctx.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
         pg = ctx.new_page()
         pg.set_default_timeout(15000)
-        pg.goto(f"{base}/?s=term_102&look={look}")
+        pg.goto(f"{base}/?s=term_102")
         pg.wait_for_selector("#reply .ln.item[data-pin]")
         return pg
 
@@ -745,10 +680,6 @@ with sync_playwright() as p:
                   return q.width > 0 && f.width > 0 && q.right <= f.left && q.bottom > f.top && q.top < f.bottom && n.scrollWidth <= n.clientWidth;
                 }"""), True)
         pg.context.close()
-        old = notes_page(br, 1280, look="old")
-        pin(old)
-        expect(old.locator("#copy")).to_be_visible()
-        old.context.close()
         for method in ("紙飛行機", "Meta+Enter"):
             pg = notes_page(br, 1280)
             pg.locator('#cchips .chip[data-s="term_102"]').click()
@@ -785,19 +716,13 @@ with sync_playwright() as p:
             check(f"ステップ 4 例 6 {tag}: 元の会話へ同じ文が届く", f"terminal send --terminal term_102 --text {data['text']} --json" in (tmp / "terminal").read_bytes()[offset:].decode(), True)
             pg.context.close()
 
-    for width, look in ((390, "old"), (390, "new"), (820, "new")):
-        pg = notes_page(b, width, True, look)
+    for width in (390, 820):
+        pg = notes_page(b, width, True)
         dock = ("#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle")
-        before = [box(pg, s) for s in dock] if look == "new" else []
+        before = [box(pg, s) for s in dock]
         field = pin(pg)
         if width == 390:
             expect(pg.locator("#reply .pin")).to_be_visible()
-            x = lambda sel: box(pg, sel)["x"]
-            if look == "old":
-                check("ステップ 4 例 8: 今のスマホ下部バー", x("#dpen") < x("#dsend") < x("#chead") < x("#ptoggle"), True)
-                pg.context.close()
-                continue
-            expect(pg.locator("#dsend")).to_be_hidden()
             pg.locator("#dpen").click()
             expect(pg.locator("#pins .pin")).to_be_visible()
         elif not pg.locator("#free").is_visible():
@@ -858,7 +783,7 @@ with sync_playwright() as p:
         route.fulfill(response=res, json=[{**e, "terminal": None} for e in res.json()])
     pg = b.new_page(**PC)
     pg.route("**/history", outside)
-    pg.goto(base + "/?s=term_102&look=new")
+    pg.goto(base + "/?s=term_102")
     pin(pg)
     check("ステップ 4 例 7: 端末が無ければ紙飛行機だけが薄く無効",
           pg.locator("#send").evaluate("e => [e.disabled, getComputedStyle(e).opacity, document.querySelector('#copy').disabled]"),

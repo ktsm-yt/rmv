@@ -26,9 +26,8 @@ tenaoshi() { node "$TENAOSHI" "$@"; }
 while IFS=$'\t' read -r rec key w h name; do
   tenaoshi bake "$W/html/$rec/$key.html" "$W/baked/$rec/$key" --frame "$key" --width "$w" --screen-height "$h" --name "$name" >/dev/null 2>"$W/bake-$rec-$key.err" || { echo "FAIL bake $rec-$key" >&2; cat "$W/bake-$rec-$key.err" >&2; exit 1; }
 done < "$W/list.tsv"
-NEW=""; [ "${SCREENS_LOOK:-}" != old ] && NEW=1   # 新の見た目は別の記録に出す (今の見た目の記録を上書きしない)
 title() { case "$1" in sp) echo "スマホ 1 列";; pc) echo "PC 広い";; etc) echo "スマホ 2 列と PC のほかの幅";; full) echo "返事の全文";; *) echo "$1";; esac; }
 for rec in $(cut -f1 "$W/list.tsv" | awk '!s[$0]++'); do
   echo "== $rec"
-  tenaoshi open "$W/baked/$rec"/? --title "rmv 全画面${NEW:+ (新)} · $(title "$rec")" --slug "rmv-screens${NEW:+-new}-$rec" --project rmv-screens --summary "直したい所に描いてください (画面は見本データです)" --no-browser 2>/dev/null | grep -E '^(ID|URL|VIEW) '
+  tenaoshi open "$W/baked/$rec"/? --title "rmv 全画面 · $(title "$rec")" --slug "rmv-screens-$rec" --project rmv-screens --summary "直したい所に描いてください (画面は見本データです)" --no-browser 2>/dev/null | grep -E '^(ID|URL|VIEW) '
 done

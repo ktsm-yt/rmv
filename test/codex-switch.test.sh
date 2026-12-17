@@ -231,12 +231,12 @@ with sync_playwright() as p:
     screens(wF_pA="empty-astra-high", wF_pB="empty-astra-high", wF_pC="empty-astra-high")
     for w, h in ((412, 915), (360, 780)):
         c = browser.new_context(viewport={"width": w, "height": h}, user_agent=ANDROID, has_touch=True, is_mobile=True, device_scale_factor=2)
-        m = c.new_page(); m.goto(base + "/?look=old")
-        m.locator("#dto:visible, #chead:visible").first.tap()
+        m = c.new_page(); m.goto(base)
+        m.locator("#ptoggle").tap()
         m.locator(f'#cchips button[data-s="{NA[:-3]}"]').click()
         mm = m.locator('#cact .cpick[data-cmd="model"]')
         expect(mm).to_have_value("gpt-6.3-astra")
-        m.locator("#dto:visible, #chead:visible").first.tap()  # 行を選ぶと畳まれるので、送信欄を開いてから測る (畳んだままだと幅 0 で測れない)
+        m.locator("#cto").tap()  # 行を選ぶと畳まれるので、送信欄を開いてから測る (畳んだままだと幅 0 で測れない)
         expect(m.locator("#csend")).to_be_visible()
         m.evaluate("""() => { for (const [c, v] of [["model", "gpt-6.3-astra"], ["effort", "persistent"]]) { const s = document.querySelector(`#cact .cpick[data-cmd=${c}]`); s.value = v; } }""")
         g = m.evaluate("""() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { at: r('#cattach').top, sel: r('#cact .cpick').top, eff: r('#cact .cpick[data-cmd=effort]').top, send: r('#csend').top, w: [...document.querySelectorAll('#cattach, #cact .cpick, #csend')].map((e) => e.getBoundingClientRect().width),

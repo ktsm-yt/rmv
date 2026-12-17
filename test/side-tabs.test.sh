@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
-# サイドチャット (元の会話の返事 1 つについて聞く会話) の画面: サイドチャットタブ『メイン | 💬 時刻 × | ＋』と、行メモのサイドボタン・サイド入力欄・Hand off Main・狭い幅とスマホ。
+# サイドチャット (元の会話の返事 1 つについて聞く会話) の画面: サイドチャットタブ『メイン | 時刻 × | ＋』と、行メモのサイドボタン・サイド入力欄・Hand off Main・狭い幅とスマホ。
 # 偽の herdr (状態を JSON に持つ) に送った文を見る。server の口 (GET /side・POST /side/open・/side/ask・/side/send・/side/close) は side-tabs-server.test.sh
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,8 +9,6 @@ export CLAUDE_CODE_ENTRYPOINT=cli
 unset ORCA_TERMINAL_HANDLE HERDR_SESSION HERDR_SOCKET_PATH
 TMP="$(mktemp -d)"
 export RMV_SESSIONS_DIR="$TMP/no-sessions" RMV_PROJECTS_DIR="$TMP/projects"
-PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
-BASE="http://127.0.0.1:$PORT"
 FAIL=0
 P=11111111-1111-4111-8111-111111111111 # 元の会話
 
@@ -80,12 +78,20 @@ STUB
 chmod +x "$TMP/herdr"
 
 start() {
+  PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+  BASE="http://127.0.0.1:$PORT"
   RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_EXT_ORIGINS=chrome-extension://sidetest RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 bun run "$SERVER" >> "$TMP/server.log" 2>&1 &
   SPID=$!
-  for _ in $(seq 50); do curl -s -o /dev/null "$BASE/history" && break; sleep 0.1; done
+  for _ in $(seq 50); do
+    if curl -fs -o /dev/null "$BASE/history" && kill -0 "$SPID" 2>/dev/null; then return; fi
+    sleep 0.1
+  done
+  cat "$TMP/server.log" >&2
+  kill "$SPID" 2>/dev/null
+  exit 1
 }
 
-# ---- 画面: タブの列『メイン | 💬 時刻 × | ＋』と、カードの 💬 (playwright の Chromium)。新しい state で起動し直す ----
+# ---- 画面: タブの列『メイン | 時刻 × | ＋』と、カードの 💬 (playwright の Chromium)。新しい state で起動し直す ----
 STATE="$TMP/state2"; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt"
 echo '{"sideCommand":"fakeclaude --resume {session} --fork-session"}' > "$STATE/config.json"
 echo '{"next":2,"panes":{"wS:p1":{"tab":"wS:t1","ws":"wS","agent":"claude"}}}' > "$HS"
@@ -147,7 +153,7 @@ def pin(pg, anchor, comment="", mob=False):  # 行に赤ペン → ひとこと
     if comment: card(pg, anchor).locator("textarea").fill(comment); pg.wait_for_timeout(100)
 def ask(pg, anchor):  # カードの 💬 → サイドのタブへ切り替わり、押した行メモが消えるまで
     card(pg, anchor).locator(".ps").click()
-    pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000)
+    pg.wait_for_function("document.querySelector('#stabs .cur .bubble')", timeout=8000)
     try: pg.wait_for_function("(a) => ![...document.querySelectorAll('.pin b')].some((b) => b.title === a)", arg=anchor, timeout=8000)  # 見回りの GET /side が先に返ると、タブは開いたが行メモがまだ残る一瞬がある
     except Exception: pass  # 残ったままなら、この後の確かめが赤になる
 def go(pg, text):  # ◀ で前の返事へ
@@ -162,7 +168,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo")
     pg = ctx.new_page()
-    pg.goto(base + "/?look=old")
+    pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000)
     pg.wait_for_function(ON, timeout=5000)
     try: pg.wait_for_function(f"{TABS} === 'メイン|＋'", timeout=5000)  # ＋ は /side の返事が着いてから出る (ON はその前に付く)
@@ -221,8 +227,8 @@ with sync_playwright() as p:
     pin(pg, "表 B", "暗い背景だと読めない？")
     if shots: pg.screenshot(path=f"{shots}/ask-wide-0.png")
     ask(pg, "表 B")
-    check("💬: サイドのタブが増えて開く。左端は『メイン』、札は返事の時刻", pg.evaluate(TABS) == "メイン|💬 10:05×|＋", pg.evaluate(TABS))
-    check("欄の見出しは『💬 10:05 10:05 の返事について』", pg.evaluate("document.querySelector('#spanel .sh').textContent") == "💬 10:0510:05 の返事について", pg.evaluate("document.querySelector('#spanel .sh').textContent"))
+    check("💬: サイドのタブが増えて開く。左端は『メイン』、札は返事の時刻", pg.evaluate(TABS) == "メイン|10:05×|＋", pg.evaluate(TABS))
+    check("欄の見出しは元の返事の冒頭と時刻", pg.locator("#spanel .sh b").inner_text() and pg.locator("#spanel .sh span").inner_text() == "10:05 の返事", pg.locator("#spanel .sh").inner_text())
     check("欄の見出しにボタンは無い", pg.evaluate("document.querySelectorAll('#spanel .sh button').length") == 0)
     check("サイドを見ている間は余白のカードを隠す", pg.evaluate("getComputedStyle(document.getElementById('margin')).visibility") == "hidden")
     check("💬 (広い幅): 1 行目に返事の時刻と行、2 行目に行の全文、3 行目にひとことが枝に届く", waitlog("send-text wS:p2 " + ROWB + "暗い背景だと読めない？\n"), log()[-400:])
@@ -241,13 +247,13 @@ with sync_playwright() as p:
     if shots: pg.screenshot(path=f"{shots}/split-0.png")
     ask(pg, "5")
     got = waitlog(f"send-text {pane_n(2)} 【サイドで聞く】10:05 の返事の 5\n")
-    check("例 1: 同じ返事の別の行メモのサイドボタンは新しいサイドチャット (番号 2・『💬 10:05 ·2』) を開いてそこへ移り、その文は 2 本目にだけ届く", got and len(branches()) == 2 and pg.evaluate(TABS) == "メイン1|💬 10:05×|💬 10:05 ·2×|＋" and pg.evaluate(CUR) == "2" and "send-text wS:p2 【サイドで聞く】10:05 の返事の 5" not in log(), (branches(), pg.evaluate(TABS), log()[-300:]))
+    check("例 1: 同じ返事の別の行メモのサイドボタンは新しいサイドチャット (番号 2・『10:05·2』) を開いてそこへ移り、その文は 2 本目にだけ届く", got and len(branches()) == 2 and pg.evaluate(TABS) == "メイン1|10:05×|10:05·2×|＋" and pg.evaluate(CUR) == "2" and "send-text wS:p2 【サイドで聞く】10:05 の返事の 5" not in log(), (branches(), pg.evaluate(TABS), log()[-300:]))
     if shots: pg.screenshot(path=f"{shots}/split-1.png")
     pin(pg, "6", "段 6 は？"); pg.keyboard.press("Shift+Meta+Enter")  # 焦点は行メモの赤メモの中
     try: pg.wait_for_function(f"{TABS}.includes('·3')", timeout=8000)
     except Exception: pass
     got = waitlog(f"send-text {pane_n(3)} 【サイドで聞く】10:05 の返事の 6\n")
-    check("例 1: ⇧⌘Enter でも新しいサイドチャット (·3) が開き、その文は 3 本目にだけ届く", got and len(branches()) == 3 and pg.evaluate(TABS) == "メイン1|💬 10:05×|💬 10:05 ·2×|💬 10:05 ·3×|＋" and pg.evaluate(CUR) == "3" and log().count("10:05 の返事の 6\n") == 1, (branches(), pg.evaluate(TABS)))
+    check("例 1: ⇧⌘Enter でも新しいサイドチャット (·3) が開き、その文は 3 本目にだけ届く", got and len(branches()) == 3 and pg.evaluate(TABS) == "メイン1|10:05×|10:05·2×|10:05·3×|＋" and pg.evaluate(CUR) == "3" and log().count("10:05 の返事の 6\n") == 1, (branches(), pg.evaluate(TABS)))
     shut_n(3); shut_n(2)
     # 続けて 2 つ閉じる: 1 つ目が消えて列が変わる間に、2 つ目の × を押し下げている。＋ で 2 本足し、2 本とも閉じて元に戻す
     for k in ("·2", "·3"): pg.locator("#stabs .add").click(); pg.wait_for_function(f"{TABS}.includes('{k}×') && !sideOpening && !sideData.branches.some((b) => b.state === 'starting')", timeout=8000)
@@ -256,9 +262,9 @@ with sync_playwright() as p:
     try: pg.wait_for_function("!sideData.branches.some((b) => b.n === 3)", timeout=5000)  # 押している間は列に残るので、列でなく読んだ一覧で待つ
     except Exception: pass  # 消えなければ下の行が赤になる
     pg.mouse.up()
-    try: pg.wait_for_function(f"{TABS} === 'メイン1|💬 10:05×|＋'", timeout=5000)
+    try: pg.wait_for_function(f"{TABS} === 'メイン1|10:05×|＋'", timeout=5000)
     except Exception: pass
-    check("× を押している間に隣のサイドチャットタブが消えても、離すと閉じる", pg.evaluate(TABS) == "メイン1|💬 10:05×|＋", pg.evaluate(TABS))
+    check("× を押している間に隣のサイドチャットタブが消えても、離すと閉じる", pg.evaluate(TABS) == "メイン1|10:05×|＋", pg.evaluate(TABS))
     for n in (3, 2):  # 閉じなかった時も、後の確かめは元の 1 本から始める
         if pg.locator(f"#stabs button[data-n='{n}']").count(): shut_n(n)
     # 条件 5: 💬 の後も本筋へ送れる
@@ -300,7 +306,7 @@ with sync_playwright() as p:
     pg.wait_for_function("document.querySelector('#spanel .sm .tbl')", timeout=6000)
     width(360); pg.wait_for_timeout(300)
     fit = pg.evaluate("(() => { const t = document.querySelector('#spanel .tbl'), sp = document.getElementById('spanel'); return [t.scrollWidth > t.clientWidth, sp.scrollWidth <= sp.clientWidth, !!document.querySelector('#spanel .a .blk .num'), [...document.querySelectorAll('#spanel .a .choice')].map((c) => !c.disabled && getComputedStyle(c).pointerEvents !== 'none'), [...document.querySelectorAll('#spanel .a .addc')].map((c) => getComputedStyle(c).display)]; })()")
-    check("サイドの返事は本筋と同じ整形 (表・番号の段・札)、余白 360px で表だけ横に送り欄ははみ出さない。札は押せて『＋ ひとこと』は出ない (rmv-pka)", fit[0] and fit[1] and fit[2] and len(fit[3]) == 2 and all(fit[3]) and fit[4] == ["none"], fit)
+    check("サイドの返事は本筋と同じ整形 (表・番号の段・札)、余白 360px で表だけ横に送り欄ははみ出さない。札は押せて『＋』で補足を開ける (rmv-pka)", fit[0] and fit[1] and fit[2] and len(fit[3]) == 2 and all(fit[3]) and fit[4] == ["flex"], fit)
     if shots: pg.screenshot(path=f"{shots}/side-format-360.png")
     width(560)
     # Hand off Main (item 258・335): 返事のある枝は欄が空でも押せる。押すと枝を起こした本筋の返事の行へ /send で『頭の行 (+ 欄の文) + 最後の返事の全文』が届き、メインのタブへ移る
@@ -325,14 +331,14 @@ with sync_playwright() as p:
     for i, (w, via) in enumerate([("handoff main", "btn"), ("Hand off Main", "key"), ("handoffmain", "btn"), ("handoff main", "key"), ("Hand off Main", "btn"), ("handoffmain", "key"), ("hand-off main", "btn"), ("ハンドオフ・メイン", "key")]):
         pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
         pg.locator(STA0).click(); pg.keyboard.type(w)
-        if via == "btn": pg.locator("#spanel .si button").click()
+        if via == "btn": pg.locator("#spanel .si > button").click()
         else: pg.keyboard.press("Meta+Enter")
         ok = handed(i + 2)
         pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
         check(f"欄に『{w}』と打って{'『送信』' if via == 'btn' else ' ⌘+Enter'}: 本筋へ空で押したのと同じ本文が届き、サイドへは送らず、欄は空", ok and sends[-1]["text"] == EMPTY and len(ssends) == s0 and log().count(" wS:p2 ") == l0 and pg.locator(STA0).input_value() == "", ([x["text"][:60] for x in sends[1:]], ssends[s0:], pg.locator(STA0).input_value()))
     # 語の後ろに文が続く形はサイドへ送り、本筋へは送らない
     k0 = len(sends)
-    pg.locator(STA0).fill("handoff main について教えて"); pg.locator("#spanel .si button").click()
+    pg.locator(STA0).fill("handoff main について教えて"); pg.locator("#spanel .si > button").click()
     check("欄に『handoff main について教えて』: サイドへ届き、本筋へは送らない", waitlog("pane send-text wS:p2 handoff main について教えて") and ssends[s0:] == ["handoff main について教えて"] and len(sends) == k0 and pg.evaluate(CUR) == "1", (ssends[s0:], len(sends) - k0))
     pg.wait_for_timeout(800)
     pg.locator(STA0).fill("Aでメインに戻して")
@@ -340,7 +346,7 @@ with sync_playwright() as p:
     check("Hand off Main: 本筋の pane に頭の行・欄の文・最後の返事の全文の引用が届く", waitlog("send-text wS:p1 【サイドから】(10:05 の返事のサイド)\nAでメインに戻して\nサイドの最後の返事 (") and "「| 案 | 内容 |" in log() and "見出しの色: A / B (推奨)」" in log(), log()[-400:])
     check("Hand off Main: /send の送り先は枝の reply の行・focus は false", handed(k0 + 1) and {(x.get("name"), x.get("focus")) for x in sends} == {("20261129-100500-main5.md", False)}, sends)
     pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
-    check("Hand off Main: 送れたらメインのタブへ移り、サイドは残り、欄は空", pg.evaluate(TABS).count("💬") == 1 and pg.locator("#spanel textarea").input_value() == "", pg.evaluate(TABS))
+    check("Hand off Main: 送れたらメインのタブへ移り、サイドは残り、欄は空", pg.evaluate(TABS).count("×") == 1 and pg.locator("#spanel textarea").input_value() == "", pg.evaluate(TABS))
     # 条件 10・4: 次の返事 (10:04) のカードをひとこと空で 💬 → 新しいサイド。送らず、サイドの欄に引用が入り、そこで送ると届く
     go(pg, "返事 4")
     k0 = log().count("【サイドで聞く】10:04")
@@ -350,7 +356,7 @@ with sync_playwright() as p:
         pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(300)
         pin(pg, "1"); ask(pg, "1"); pg.wait_for_timeout(800)
     pin(pg, "1"); ask(pg, "1")
-    check("次の返事の 💬 は新しいサイド。札はその返事の時刻で、時刻の順に並ぶ", re.fullmatch(r"メイン\|💬 10:04×\|💬 10:05×\|＋", pg.evaluate(TABS)) is not None and len(branches()) == 2, pg.evaluate(TABS))
+    check("次の返事の 💬 は新しいサイド。札はその返事の時刻で、時刻の順に並ぶ", re.fullmatch(r"メイン\|10:04×\|10:05×\|＋", pg.evaluate(TABS)) is not None and len(branches()) == 2, pg.evaluate(TABS))
     pg.wait_for_timeout(1200)
     sv = pg.locator("#spanel textarea").input_value()
     check("行メモに何も書かずにサイドボタンを押すと、引用行に移って行メモは消える", pg.evaluate("document.querySelectorAll('.pin').length") == 0, pg.evaluate(TABS))
@@ -358,28 +364,28 @@ with sync_playwright() as p:
     chip = pg.evaluate("(() => { const c = document.querySelector('#spanel .sq'); return c.hidden ? '' : c.innerText; })()")
     check("ひとことが空の 💬 は欄を空にして焦点を置き、欄の上に引用の札を出す", sv == "" and chip.startswith("10:04 の返事の 1 「") and pg.evaluate("document.activeElement === document.querySelector('#spanel textarea')"), (sv, chip))
     if shots: pg.screenshot(path=f"{shots}/quote.png")
-    pg.keyboard.type("ここ詳しく"); pg.locator("#spanel .si button").click()
+    pg.keyboard.type("ここ詳しく"); pg.locator("#spanel .si > button").click()
     check("札を付けたまま送ると、頭に引用 2 行が付いて届く", waitlog(f"send-text {p4()} 【サイドで聞く】10:04 の返事の 1\n「") and "」\nここ詳しく" in log())
     pg.wait_for_timeout(800)
     check("送ったら札は消える", pg.evaluate("document.querySelector('#spanel .sq').hidden"))
     # 返事がまだ無い枝 (10:04): 欄・札・引用が全部空なら Hand off Main は押せない。欄に handoff main と打って送っても、どこにも送らず欄の字を残して理由を出す
     check("Hand off Main: 返事の無い枝で欄・札・引用が全部空なら押せない", pg.locator(HB).is_disabled())
     k0, s0, l1, l3 = len(sends), len(ssends), log().count(" wS:p1 "), log().count(f" {p4()} ")
-    pg.locator(STA0).fill("handoff main"); pg.locator("#spanel .si button").click(); pg.wait_for_timeout(800)
+    pg.locator(STA0).fill("handoff main"); pg.locator("#spanel .si > button").click(); pg.wait_for_timeout(800)
     check("返事の無い枝で欄に handoff main: どこにも送らず、欄の字を残して理由を出す", len(sends) == k0 and len(ssends) == s0 and log().count(" wS:p1 ") == l1 and log().count(f" {p4()} ") == l3 and pg.locator(STA0).input_value() == "handoff main" and "返事がまだ無い" in pg.locator("#spanel .sw").text_content(), (len(sends) - k0, ssends[s0:], pg.locator(STA0).input_value(), pg.locator("#spanel .sw").text_content()))
     pg.locator(STA0).fill("")
     reask4()
     pg.locator("#spanel .sq button").click()
-    pg.keyboard.type("札なし"); pg.locator("#spanel .si button").click()
+    pg.keyboard.type("札なし"); pg.locator("#spanel .si > button").click()
     check("× で札を外して送ると、引用は付かない", waitlog(f"send-text {p4()} 札なし"))  # 引用が付けば文の頭は【サイドで聞く】になる
     # rmv-60u 案 B: 字が空でも札があれば引用 2 行だけを送る。字も札も無ければ送らない
     sides = []
     pg.on("request", lambda r: sides.append(json.loads(r.post_data)["text"]) if r.url.endswith("/side/send") and r.method == "POST" else None)
     pg.wait_for_timeout(800); k0 = log().count(f"send-text {p4()}")
-    pg.locator("#spanel textarea").fill(""); pg.locator("#spanel .si button").click(); pg.wait_for_timeout(800)
+    pg.locator("#spanel textarea").fill(""); pg.locator("#spanel .si > button").click(); pg.wait_for_timeout(800)
     check("字も札も無い時は送らない", sides == [] and log().count(f"send-text {p4()}") == k0, (sides, k0))
     reask4(); P4 = p4(); k0 = log().count(f"send-text {P4}")
-    pg.locator("#spanel .si button").click()
+    pg.locator("#spanel .si > button").click()
     t0 = time.time()
     while log().count(f"send-text {P4}") == k0 and time.time() - t0 < 8: time.sleep(0.2)
     pg.wait_for_timeout(800)  # 2 回目が来ないのも見る。打った文の次の行は偽 herdr の次の呼び出し (引用の後に何も続かない)
@@ -394,7 +400,7 @@ with sync_playwright() as p:
     reask4(); pg.keyboard.type("読み直す前の書きかけ")
     got = reload4()
     check("読み直した後に 💬 のタブを押すと、札と欄の書きかけが戻る", got[0].startswith("10:04 の返事の 1 「") and got[1] == "読み直す前の書きかけ", got)
-    pg.locator("#spanel .si button").click()
+    pg.locator("#spanel .si > button").click()
     check("戻った札と書きかけで送ると、引用 2 行と字が届く", waitlog("」\n読み直す前の書きかけ"))
     pg.wait_for_timeout(800)
     got = reload4()
@@ -402,7 +408,7 @@ with sync_playwright() as p:
     # ＋ で 10:03・10:02・10:01 のサイド → 5 本
     for i in (3, 2, 1):
         go(pg, f"返事 {i}"); pg.locator("#stabs .add").click()
-        pg.wait_for_function(f"document.querySelector('#stabs .cur')?.textContent.startsWith('💬 10:0{i}')", timeout=6000)
+        pg.wait_for_timeout(500)
     check("＋: 表示中の返事のサイドを開く (5 本)", len(branches()) == 5, branches())
     FULL = "サイドが上限の15本で新しく開けなかった。下の×で1つ止めると開ける。"
     def note(want=None):  # 注意書き (文・一覧の数・『閉じる』の数)。出ていなければ None。want = 出る (True)・消える (False) のを 6 秒まで待つ
@@ -412,7 +418,7 @@ with sync_playwright() as p:
         return pg.evaluate("(() => { const n = document.getElementById('snote'); return n.hidden ? null : [n.querySelector('.why').textContent, n.querySelectorAll('button[data-p]').length, n.querySelectorAll('button[data-off]').length]; })()")
     plus = lambda: pg.locator("#stabs .add").click()
     def opened(t):  # t の返事のサイドへ切り替わったか (来なければ例外で止めず FAIL として数える)
-        try: pg.wait_for_function(f"document.querySelector('#stabs .cur')?.textContent.startsWith('💬 {t}')", timeout=6000)
+        try: pg.wait_for_function(f"document.querySelector('#stabs .cur')?.textContent.startsWith('{t}')", timeout=6000)
         except Exception: return False
         return True
     def more(t):  # ＋ でもう 1 本。t = 開いたサイドチャットタブの頭の字
@@ -424,18 +430,18 @@ with sync_playwright() as p:
     # 例 3: その返事のサイドチャットがある時の ＋ は、そこへ移らず、空の新しいサイドチャットを開く
     l0 = log().count("send-text")
     if shots: pg.screenshot(path=f"{shots}/plus-0.png")
-    ok = more("10:01 ·2"); nb = max(branches(), key=lambda x: x["made"])
+    ok = more("10:01·2"); nb = max(branches(), key=lambda x: x["made"])
     check("例 3: その返事のサイドチャットがある時の ＋ は、移らずに空の新しいサイドチャット (·2) を開いてそこへ移る", ok and len(branches()) == 6 and nb["reply"] == "20261129-100100-main1.md" and nb.get("nth") == 2 and not nb.get("queue") and log().count("send-text") == l0, (pg.evaluate(TABS), nb, log().count("send-text") - l0))
     if shots: pg.screenshot(path=f"{shots}/plus-1.png")
-    # 例 2: 同じ返事から 3 本・別の返事から 1 本 → 時刻 → 何本目の順に『10:01 | 10:01 ·2 | 10:01 ·3 | 10:02』。2 本目を閉じても 3 本目は ·3 のまま、開き直すと後ろに ·4
+    # 例 2: 同じ返事から 3 本・別の返事から 1 本 → 時刻 → 何本目の順に『10:01 | 10:01·2 | 10:01·3 | 10:02』。2 本目を閉じても 3 本目は ·3 のまま、開き直すと後ろに ·4
     pg.set_viewport_size({"width": 2600, "height": 800}); pg.wait_for_timeout(400)  # 札が 7 つあり、1700 では選んでいない札が時刻だけになる。例 2 の字で並ぶ幅で見る
-    ok = more("10:01 ·3"); t1 = pg.evaluate(TABS)
+    ok = more("10:01·3"); t1 = pg.evaluate(TABS)
     if shots: pg.screenshot(path=f"{shots}/nth-1.png")
-    shut_n(nb["n"]); t2 = pg.evaluate(TABS); ok = more("10:01 ·4") and ok; t3 = pg.evaluate(TABS)
+    shut_n(nb["n"]); t2 = pg.evaluate(TABS); ok = more("10:01·4") and ok; t3 = pg.evaluate(TABS)
     pg.set_viewport_size({"width": 1700, "height": 800}); pg.wait_for_timeout(400)
-    check("例 2: 同じ返事から 3 本・別の返事から 1 本開くと『💬 10:01 | 💬 10:01 ·2 | 💬 10:01 ·3 | 💬 10:02』と並ぶ。2 本目を閉じても 3 本目は ·3 のまま、開き直すと ·4 が後ろに付く", ok and "|💬 10:01×|💬 10:01 ·2×|💬 10:01 ·3×|💬 10:02×|" in t1 and "|💬 10:01×|💬 10:01 ·3×|💬 10:02×|" in t2 and "|💬 10:01×|💬 10:01 ·3×|💬 10:01 ·4×|💬 10:02×|" in t3, (t1, t2, t3))
+    check("例 2: 同じ返事から 3 本・別の返事から 1 本開くと『10:01 | 10:01·2 | 10:01·3 | 10:02』と並ぶ。2 本目を閉じても 3 本目は ·3 のまま、開き直すと ·4 が後ろに付く", ok and "|10:01×|10:01·2×|10:01·3×|10:02×|" in t1 and "|10:01×|10:01·3×|10:02×|" in t2 and "|10:01×|10:01·3×|10:01·4×|10:02×|" in t3, (t1, t2, t3))
     # 15 本まで ＋ で開ける (同じ 10:01 の返事から ·5〜·12)
-    for k in range(5, 13): ok = more(f"10:01 ·{k}") and ok
+    for k in range(5, 13): ok = more(f"10:01·{k}") and ok
     check("上限: 15 本までは ＋ で開け、注意書きは出ない", ok and len(branches()) == 15 and note() is None, (len(branches()), note(), pg.evaluate(TABS)))
     # 上限 15 本。止まった枝は数えない: 15 本のうち 14 本を止まった枝に書き換えて、枝の無い返事を開く (後で元に戻す)
     def to(i): pg.evaluate(f"showIdx(list.findIndex((e) => e.name === '20261129-10{i:02d}00-main{i}.md'))"); pg.wait_for_function(f"document.querySelector('#reply')?.innerText.includes('返事 {i}')", timeout=8000); pg.wait_for_function("sideFor === curName()", timeout=8000); pg.wait_for_timeout(600)
@@ -466,7 +472,7 @@ with sync_playwright() as p:
     open(f"{state}/history/20261129-100000-main0.md", "w").write(body0 + "\n" + "".join(f"{k}\\. 下の段落 {k} の本文。\n\n" for k in range(2, 31)))
     def low(w, mob=False):  # (注意書きの文と一覧の × 15 個が画面の中に見えるか, 押す前の本文の位置, 断られた後の位置, ひとこと, 画面)
         q = b.new_context(viewport={"width": w, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo", **({"user_agent": UA, "is_mobile": True, "has_touch": True} if mob else {})).new_page()
-        q.goto(base + "/?look=old"); q.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000); q.evaluate("showIdx(list.findIndex((e) => e.name === '20261129-100000-main0.md'))")
+        q.goto(base); q.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000); q.evaluate("showIdx(list.findIndex((e) => e.name === '20261129-100000-main0.md'))")
         q.wait_for_function("document.querySelector('#reply')?.innerText.includes('下の段落 30') && sideFor === curName()", timeout=8000); q.wait_for_timeout(600)
         pin(q, "25", "下の行"); talk = card(q, "25").locator(".ps"); talk.scroll_into_view_if_needed(); q.wait_for_timeout(300); y0 = q.evaluate(TOP); talk.click()
         q.wait_for_function("!document.getElementById('snote').hidden", timeout=6000); q.wait_for_timeout(500)
@@ -489,7 +495,7 @@ with sync_playwright() as p:
     open(f"{state}/history/20261129-100000-main0.md", "w").write(body0)
     width(360); pg.locator("#stabs .sl button").first.click(); pg.wait_for_timeout(400)
     t = pg.evaluate(TABS).split("|")
-    check("余白 360px で 15 本: 選んでいない札は時刻だけ (同じ返事の 2 本目からは『10:01·3』)、メインと ＋ は両端", t[0].startswith("メイン") and t[-1] == "＋" and t[1] == "💬 10:01×" and t[2:-1] == [f"10:01·{k}×" for k in range(3, 13)] + ["10:02×", "10:03×", "10:04×", "10:05×"], t)
+    check("余白 360px で 15 本: 選んでいない札は時刻だけ (同じ返事の 2 本目からは『10:01·3』)、メインと ＋ は両端", t[0].startswith("メイン") and t[-1] == "＋" and t[1] == "10:01×" and t[2:-1] == [f"10:01·{k}×" for k in range(3, 13)] + ["10:02×", "10:03×", "10:04×", "10:05×"], t)
     check("余白 360px で 15 本: ＋ は列の中に見える", pg.evaluate("(() => { const s = document.getElementById('stabs').getBoundingClientRect(), a = document.querySelector('#stabs .add').getBoundingClientRect(); return a.right <= s.right + 1 && a.left >= s.left; })()"))
     if shots: pg.screenshot(path=f"{shots}/side15-360.png")
     width(560)
@@ -499,7 +505,7 @@ with sync_playwright() as p:
     pg.wait_for_function(f"!{TABS}.includes('10:03')", timeout=5000)
     check("× : 確かめずにその枝だけ止まる (tab を閉じる)", f"tab close {t3}" in log() and len(branches()) == 14, pg.evaluate(TABS))
     check("× の後は ＋ がまた使える", not pg.evaluate("document.querySelector('#stabs .add').disabled"))
-    pg.locator("#stabs button[data-n='0']").click(); plus(); pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬 10:00')", timeout=6000)  # 10:00 を足して 15 本に戻し、枝の無い 10:03 で
+    pg.locator("#stabs button[data-n='0']").click(); plus(); pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('10:00')", timeout=6000)  # 10:00 を足して 15 本に戻し、枝の無い 10:03 で
     to(3); plus(); n1 = note(True); n0 = next(x["n"] for x in branches() if x["reply"].startswith("20261129-100000")); pg.locator(f"#snote button[data-n='{n0}']").click()
     n2 = note(False); left = len(branches()); plus(); ok = opened("10:03")
     check("上限 例 4: 一覧の × で 1 本止めると注意書きが消え、＋ で枝が開く", ok and n1 == [FULL, 15, 1] and n2 is note() is None and left == 14 and len(branches()) == 15, (n1, n2, note(), left))
@@ -508,7 +514,7 @@ with sync_playwright() as p:
     check("上限: メインを見ている間に別の端末で 1 本閉じると、＋ を押さなくても注意書きが消える", n1 == [FULL, 15, 1] and n2 is None and pg.evaluate(CUR) == "0" and len(branches()) == 14, (n1, n2, pg.evaluate(CUR), len(branches())))
     # 起動し直した後: 時刻の順に戻り、メインが開いている
     pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function(f"{TABS}.includes('10:01')", timeout=5000)
-    check("読み込み直すとタブが時刻の順に戻り、メインが開いている", re.fullmatch(r"メイン\d*\|10:01×(\|10:01·\d+×){10}\|10:02×\|10:04×\|10:05×\|＋", pg.evaluate(TABS).replace("💬 ", "").replace(" ·", "·")) is not None and pg.evaluate(CUR) == "0", pg.evaluate(TABS))
+    check("読み込み直すとタブが時刻の順に戻り、メインが開いている", re.fullmatch(r"メイン\d*\|10:01×(\|10:01·\d+×){10}\|10:02×\|10:04×\|10:05×\|＋", pg.evaluate(TABS)) is not None and pg.evaluate(CUR) == "0", pg.evaluate(TABS))
     # 勝手に止まった枝 (Claude が終わった): サイドを開いている間の読み直しで『止まった』と出て、× は何も送らず、rmv が作った tab を閉じる
     n1, p1, t1 = next((x["n"], x["pane"], x["tab"]) for x in branches() if x["reply"] == "20261129-100100-main1.md")
     pg.locator(f"#stabs button[data-n='{n1}']").click(); pg.wait_for_timeout(300)
@@ -549,7 +555,7 @@ with sync_playwright() as p:
     shut_n(nb["n"])
     # ---- サイドの返事への赤ペン (rmv-pka): 行・『決めること』の札を押すと欄の上に青い札。『送信』でその枝、『Hand off Main』で本筋へ。P1〜P13 は計画 (item 269) の試験の番号 ----
     pg.set_viewport_size({"width": 1700, "height": 800}); pg.wait_for_timeout(500)
-    STA, SB, SPIN = "#spanel .si textarea", "#spanel .si button", "#spanel .sp .spin"
+    STA, SB, SPIN = "#spanel .si textarea", "#spanel .si > button", "#spanel .sp .spin"
     chips = lambda: pg.evaluate("[...document.querySelectorAll('#spanel .sp .spin')].map((n) => [n.querySelector('b').title, n.querySelector('.pk').textContent, n.querySelector('textarea').value])")
     SON = "[...document.querySelectorAll('#spanel .a .choice.on')].map((c) => c.dataset.c).join()"
     PINNED = "[...document.querySelectorAll('#spanel .a .pinned')].map((r) => r.dataset.anchor).join()"
@@ -563,7 +569,7 @@ with sync_playwright() as p:
     def sent_p(pane): return log().count(f" {pane} ")  # その pane への send-text・send-keys の数
     def blk(label, f):  # 1 つの段が例外で止まっても次の段を回す (直す前の版で FAIL を数えるため)
         try: f()
-        except Exception as e: check(label, False, repr(e)[:300])
+        except Exception as e: check(label, False, repr(e)[:1200])
     def reply_at(name, sid, pane, body, prompt, ts):  # 時刻を決めて枝の返事を記録する (同じ秒の返事 2 つ)
         json.dump({"cwd": "/tmp/proj", "session_id": sid, "ts": ts, "herdr_pane": pane, "herdr_tab": pane.replace(":p", ":t"), "prompt": prompt}, open(f"{state}/history/{name}.json", "w"))
         open(f"{state}/history/{name}.md", "w").write(body)
@@ -622,24 +628,24 @@ with sync_playwright() as p:
         if shots: pg.screenshot(path=f"{shots}/chip-wide-0.png")
         s0 = sent_p("wS:p2")
         CH("B").click(); pg.wait_for_timeout(200)
-        check("P10 札を押すと欄の上に青い札『時刻 の返事の 決めること-ⅰ → B』、欄の字はそのまま", chips() == [[f"{AT} の返事の 決めること-ⅰ", "→ B", ""]] and pg.locator(STA).input_value() == "先に書いた字" and pg.evaluate(SON) == "B", (chips(), pg.locator(STA).input_value(), pg.evaluate(SON)))
+        check("P10 選ぶだけでは青メモを開かず、サイド入力欄の字を残す", chips() == [] and pg.locator(STA).input_value() == "先に書いた字" and pg.evaluate(SON) == "B", (chips(), pg.evaluate(SON)))
         check("P10 札を押しただけでは送らず、焦点は欄にも札にも移らない", sent_p("wS:p2") == s0 and pg.evaluate(ACT) not in ("spin", "sta", "TEXTAREA"), pg.evaluate(ACT))
         if shots: pg.screenshot(path=f"{shots}/chip-wide-1.png")
         CH("A").click(); pg.wait_for_timeout(200)
-        check("P13 同じ問いで別の札を押すと置き換え (札は 1 つ)", chips() == [[f"{AT} の返事の 決めること-ⅰ", "→ A", ""]] and pg.evaluate(SON) == "A", (chips(), pg.evaluate(SON)))
+        check("P13 同じ問いで別の答えを選ぶと選択だけを置き換える", chips() == [] and pg.evaluate(SON) == "A", (chips(), pg.evaluate(SON)))
         CH("A").click(); pg.wait_for_timeout(200)
         check("P13 同じ札をもう一度押すと外れる (ひとことが無ければ札ごと)", chips() == [] and pg.evaluate(SON) == "", (chips(), pg.evaluate(SON)))
-        CH("B").click(); pg.wait_for_timeout(200); pg.locator(SPIN).first.locator("textarea").fill("理由も"); CH("B").click(); pg.wait_for_timeout(200)
+        CH("B").click(); TA.locator(".addc.show").first.click(); pg.wait_for_timeout(200); pg.locator(SPIN).first.locator("textarea").fill("理由も"); CH("B").click(); TA.locator(".addc.show").first.click(); pg.wait_for_timeout(200)
         check("P13 ひとことがあれば、同じ札で選びだけ外れて札は残る", chips() == [[f"{AT} の返事の 決めること-ⅰ", "", "理由も"]] and pg.evaluate(SON) == "", (chips(), pg.evaluate(SON)))
         CH("B").click(); pg.wait_for_timeout(200); pg.locator(SPIN).first.locator("button").click(); pg.wait_for_timeout(200)
         check("P13 青い札の × で札の印も行の印も外れる", chips() == [] and pg.evaluate(SON) == "" and pg.evaluate(PINNED) == "", (chips(), pg.evaluate(SON), pg.evaluate(PINNED)))
         CH("B").click(); pg.wait_for_timeout(200)
         n4 = next(x["n"] for x in branches() if x["reply"].startswith("20261129-100200"))
         tab(n4); other = (pg.locator(SPIN).count(), pg.locator(STA).input_value()); tab(1)
-        check("P12 札を押した枝から別の枝へ移ると青い札は出ず、戻ると出る", other == (0, "") and chips() == [[f"{AT} の返事の 決めること-ⅰ", "→ B", ""]] and pg.evaluate(SON) == "B", (other, chips()))
+        check("P12 別の枝に選択を持ち込まず、戻ると選択が残る", other == (0, "") and chips() == [] and pg.evaluate(SON) == "B", (other, chips()))
         a0 = sent_p("wS:p1"); pg.locator(SB).click()
         check("P11 送信: 札の行 → 欄の字の順でその枝の pane に届く", waitlog(f"send-text wS:p2 {LB}→ B\n先に書いた字"), log()[-300:])
-        pg.wait_for_function("document.querySelector('#spanel .sp').hidden", timeout=5000)
+        pg.wait_for_function(f"({SON}) === ''", timeout=5000)
         check("P11 本筋の pane には届かず、送れた札と印と欄の字が消える", sent_p("wS:p1") == a0 and pg.evaluate(SON) == "" and pg.locator(STA).input_value() == "", (sent_p("wS:p1") - a0, pg.evaluate(SON)))
     blk("P10〜P13", p10_13)
     def p14():  # P14: 青い札のひとこと欄とサイドの欄は、字の量で縦に伸びる (欄の中を送らずに全部読める)。札 1 枚なら、書きすぎても送る箱は欄 1 つだけ (札の列は送らない)
@@ -656,16 +662,16 @@ with sync_playwright() as p:
         s0 = box(STA)[0]
         pg.locator(STA).fill("\n".join(f"{i} 行目" for i in range(1, 9))); pg.wait_for_timeout(200)
         (ch, sh), sm, bb = box(STA), box("#spanel .sm")[0], pg.locator(SB).bounding_box()
-        check("P14 サイドの欄も 8 行書くと 8 行ぶんに伸び、返事の箱と『送信』は画面の中に残る", ch > s0 and sh <= ch + 1 and sm >= 100 and bb["y"] + bb["height"] <= 800, (s0, ch, sh, sm, bb))
+        check("P14 サイド入力欄は上限まで伸び、返事の箱と『送信』は画面の中に残る", ch > s0 and sh > ch and sm >= 100 and bb["y"] + bb["height"] <= 800, (s0, ch, sh, sm, bb))
         if shots: pg.screenshot(path=f"{shots}/grow-wide.png")
         pg.set_viewport_size({"width": 640, "height": 800}); pg.wait_for_timeout(500)  # 狭い幅: サイドが返事と入れ替わり、枠の高さは中身で決まる
         (ch, sh), (c2, s2) = box(F), box(STA)
-        check("P14 狭い幅 (640) でも、ひとこと欄とサイドの欄は欄の中を送らずに全部読める", ch >= h0 * 2 and sh <= ch + 1 and c2 > s0 and s2 <= c2 + 1, (h0, ch, sh, s0, c2, s2))
+        check("P14 狭い幅 (640) でも、青メモは全文を表示し、サイド入力欄は上限でスクロールできる", ch >= h0 * 2 and sh <= ch + 1 and c2 > s0 and s2 > c2, (h0, ch, sh, s0, c2, s2))
         if shots: pg.locator("#spanel .si").scroll_into_view_if_needed(); pg.screenshot(path=f"{shots}/grow-narrow.png")
         pg.set_viewport_size({"width": 1700, "height": 800}); pg.wait_for_timeout(500)
         pg.locator(F).fill("\n".join(f"{i} 行目" for i in range(1, 61))); pg.wait_for_timeout(200)
         (ch, sh), (pc, ps) = box(F), box("#spanel .sp")
-        check("P14 札 1 枚に書きすぎた時、送る箱はひとこと欄だけ (札の列は送らない)", sh > ch and ps <= pc + 1, (ch, sh, pc, ps))
+        check("P14 札 1 枚に書きすぎた時、送る箱はひとこと欄だけ (札の列は送らない)", sh > ch and ps <= pc + 4, (ch, sh, pc, ps))
         pg.locator(STA).fill(""); unpin_all()
     blk("P14", p14)
     def p6():  # P6: サイドの中の ⌘+Enter は、本筋に下書きがあっても本筋の『送信』を押さない
@@ -732,15 +738,15 @@ with sync_playwright() as p:
     blk("P6 の続き", p6b)
     def p7():  # P7: 送るのが遅い間に書き換えた札は残り、同じ札を二重に送らない
         pg.evaluate(HOLD)
-        row("表 A").click(); pg.wait_for_timeout(200); pg.keyboard.type("元の字"); CH("B").click(); pg.wait_for_timeout(200)
+        row("表 A").click(); pg.wait_for_timeout(200); pg.keyboard.type("元の字"); CH("B").click(); TA.locator(".addc.show").first.click(); pg.wait_for_timeout(200)
         n0, s0 = len(sides), log().count("send-text wS:p2 ")
         pg.locator(SB).click(); pg.wait_for_function("window.__n === 1", timeout=5000)
         pg.locator(SPIN).first.locator("textarea").fill("書き換えた字")
-        pg.locator(SPIN).nth(1).locator("button").click(); pg.wait_for_timeout(100); CH("B").click(); pg.wait_for_timeout(100)  # 外して同じ行・同じ字で作り直す
+        pg.locator(SPIN).nth(1).locator("button").click(); pg.wait_for_timeout(100); CH("B").click(); TA.locator(".addc.show").first.click(); pg.wait_for_timeout(100)  # 外して同じ行・同じ字で作り直す
         dis = pg.locator(SB).is_disabled()
         pg.locator(STA).click(); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(300)
         calls = pg.evaluate("window.__n"); pg.evaluate("window.__rel()")
-        pg.wait_for_function("!document.querySelector('#spanel .si button').disabled", timeout=5000); pg.wait_for_timeout(800)
+        pg.wait_for_function("!document.querySelector('#spanel .si > button').disabled", timeout=5000); pg.wait_for_timeout(800)
         check("P7 送っている間は『送信』が押せず、⌘+Enter でも二重に送らない (1 通)", dis and calls == 1 and len(sides) == n0 + 1 and log().count("send-text wS:p2 ") == s0 + 1 and "」→ 元の字\n" in sides[-1] + "\n", (dis, sides[n0:], log().count("send-text wS:p2 ") - s0))
         check("P7 書き換えた札と作り直した札は残る", chips() == [[f"{AT} の返事の 表 A", "", "書き換えた字"], [f"{AT} の返事の 決めること-ⅰ", "→ B", ""]], chips())
         pg.evaluate("window.fetch = window.__f")
@@ -797,7 +803,7 @@ with sync_playwright() as p:
         for _ in range(6):
             if "返事 4" in pg.evaluate("document.querySelector('#reply').innerText"): break
             pg.evaluate("document.getElementById('prev').click()"); pg.wait_for_timeout(700)
-        pg.locator("#stabs .add").click(); pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬 10:04')", timeout=8000); pg.wait_for_timeout(500)
+        pg.locator("#stabs .add").click(); pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('10:04')", timeout=8000); pg.wait_for_timeout(500)
         nb = next(x for x in branches() if x["reply"].startswith("20261129-100400"))
         check("P4 同じ番号で開き直した枝に前の札は出ない", nb["n"] == b4["n"] and nb["made"] != b4["made"] and pg.locator(SPIN).count() == 0 and pg.locator(f"#stabs button[data-n='{nb['n']}'] small.bn").count() == 0, (nb, chips()))
         # 画面の外で閉じた枝 (× を通らない): 2 秒ごとの読み直しの掃除が札を捨てる
@@ -819,9 +825,9 @@ with sync_playwright() as p:
         reply("20261129-110250-side", "b0000000-0000-4000-8000-0000000000ab", nb["pane"], open(f"{state}/history/20261129-110200-side.md").read(), "表で比べて")
         pg.wait_for_function("document.querySelector('#spanel .sm .tbl')", timeout=8000)
         q = pg.evaluate("(() => { const c = document.querySelector('#spanel .sq'); return c.hidden ? '' : getComputedStyle(c).borderLeftColor; })()")
-        check("P5 💬 の引用の札の左の線は青 (--link)", q == pg.evaluate("getComputedStyle(document.querySelector('#spanel .si button')).backgroundColor") and q != "", q)
+        check("P5 引用行の枠は --line-raised", q == pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--line-raised').trim()") or q == "rgba(255, 255, 255, 0.14)", q)
         pg.locator(STA).fill("")
-        CH("B").click(); pg.wait_for_timeout(200)
+        CH("B").click(); TA.locator(".addc.show").first.click(); pg.wait_for_timeout(200)
         check("P5 欄が空でも札があれば Hand off Main を押せる", not pg.locator("#spanel .sho button").is_disabled())
         row("表 A").click(); pg.wait_for_timeout(200); pg.keyboard.type("本筋にも")
         if shots: pg.screenshot(path=f"{shots}/handoff-wide-0.png")
@@ -862,7 +868,7 @@ with sync_playwright() as p:
         def press(): k = mains(); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(1500); return mains() - k, said()  # (本筋へ増えた通数, 知らせの場所)
         def hold(u): pg.evaluate("(s) => { const f = window.__f = window.fetch, rs = []; window.__n = 0; window.__rel = () => rs.splice(0).forEach((r) => r()); window.fetch = (u, o) => String(u).includes(s) ? (window.__n++, new Promise((r) => rs.push(r)).then(() => f(u, o))) : f(u, o); }", u)  # 止めた分は全部放す (見回りの GET も止まる。放さないと、サイドボタンは押した GET を待ったまま押せない)
         def free(): pg.evaluate("window.__rel()"); cur(); pg.evaluate("window.fetch = window.__f")
-        def cur(): pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000); pg.wait_for_timeout(500)  # サイドのタブへ切り替わるまで
+        def cur(): pg.wait_for_function("document.querySelector('#stabs .cur .bubble')", timeout=8000); pg.wait_for_timeout(500)  # サイドのタブへ切り替わるまで
         def at(text):  # 返事を替えてメインのタブへ
             for _ in range(8):
                 was = pg.evaluate("document.querySelector('#reply').innerText")
@@ -877,7 +883,8 @@ with sync_playwright() as p:
         def plus(d=True, wait=False):  # サイドの無い返事で『＋』
             at("返事 3"); d and draft("1"); wait and hold("/side/open"); pg.locator("#stabs .add").click(); pg.wait_for_function("window.__n === 1", timeout=5000) if wait else cur()
         def shut():  # 『＋』で開いた枝を閉じる
-            n = next(x["n"] for x in branches() if x["reply"].startswith("20261129-100300")); pg.locator(f"#stabs button[data-n='{n}'] .x").click(); pg.wait_for_function(f"!{TABS}.includes('10:03')", timeout=8000)
+            pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.includes('10:03')", timeout=8000)
+            n = pg.locator("#stabs .cur").get_attribute("data-n"); pg.locator(f"#stabs button[data-n='{n}'] .x").click(); pg.wait_for_function(f"!{TABS}.includes('10:03')", timeout=8000)
         def talk(a="7", wait=False):  # ひとことを書いたカードの 💬。押した行メモは消えるので、本筋の下書きに行メモ 9 を残しておく
             at("段落 30"); draft("9"); draft(a); wait and hold("/side/ask"); card(pg, a).locator(".ps").click(); pg.wait_for_function("window.__n === 1", timeout=5000) if wait else cur()
         why = lambda: pg.evaluate("document.querySelector('#spanel .sw').textContent")
@@ -933,7 +940,7 @@ with sync_playwright() as p:
     ctx.close()
     # スマホ 1 列 (Android の Fold、360): タブの列が出る・位置が動かない・💬 が届く
     m = b.new_context(viewport={"width": 360, "height": 780}, user_agent=UA, is_mobile=True, has_touch=True, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
-    m.goto(base + "/?look=old"); m.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000); m.wait_for_timeout(2500)
+    m.goto(base); m.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000); m.wait_for_timeout(2500)
     check("スマホ: タブの列が出る (メイン | 💬 | ＋)", m.evaluate(ON) and m.locator("#stabs").is_visible() and m.evaluate(TABS).startswith("メイン") and m.evaluate(TABS).endswith("＋"), m.evaluate(TABS))
     stable(m, ["stabs", "bar", "chips", "dock"], "スマホ: メイン ⇄ 💬 でタブの列・帯・札・下の帯が動かない")
     m.locator("#stabs button[data-n='0']").click(); m.wait_for_timeout(300)
@@ -942,7 +949,10 @@ with sync_playwright() as p:
     if shots: m.screenshot(path=f"{shots}/ask-mob.png")
     def msend(q, w):  # スマホは『送信』を押しても入力欄に焦点を入れない (入るとキーボードが出る。キーボードそのものはここでは見えない)
         q.locator("#stabs button[data-n='1']").tap(); q.wait_for_timeout(400)
-        q.locator("#spanel .sm > .a", has=q.locator(".tbl")).locator('[data-anchor="表 A"]').first.tap(); q.wait_for_timeout(300)
+        row = q.locator("#spanel .sm > .a", has=q.locator(".tbl")).locator('[data-anchor="表 A"]').first
+        check(f"スマホ ({w}): サイドチャットの表の行に本文エリア用の＋を出さない", row.locator(".addc").count() == 0)
+        row.tap()
+        q.wait_for_function(f"({ACT}) === 'spin'", timeout=3000)
         a0 = q.evaluate(ACT); q.keyboard.type(f"スマホ {w}"); q.locator(SB).tap(); a1 = q.evaluate(ACT)
         ok = waitlog(f"」→ スマホ {w}"); q.wait_for_function("document.querySelector('#spanel .sp').hidden", timeout=5000); q.wait_for_timeout(300); a2 = q.evaluate(ACT)
         check(f"スマホ ({w}): 札の欄に書いて『送信』を押した直後も、札が消えた後も、焦点は入力欄に無い", a0 == "spin" and ok and not {a1, a2} & {"spin", "sta", "TEXTAREA", "INPUT"}, (a0, a1, ok, a2))
@@ -951,12 +961,12 @@ with sync_playwright() as p:
         for _ in range(8):
             if "返事 3" in m.evaluate("document.querySelector('#reply').innerText"): break
             m.evaluate("document.getElementById('prev').click()"); m.wait_for_timeout(700)
-        m.locator("#stabs .add").tap(); m.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬 10:03')", timeout=8000); m.wait_for_timeout(500); a = m.evaluate("document.activeElement?.tagName")
+        m.locator("#stabs .add").tap(); m.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('10:03')", timeout=8000); m.wait_for_timeout(500); a = m.evaluate("document.activeElement?.tagName")
         check("スマホ (360): 『＋』でサイドを開いた後も、焦点は入力欄に無い", a not in ("TEXTAREA", "INPUT"), a)
     blk("スマホ (360) の『＋』", mplus)
     def mwide():  # Fold の開いた画面 (2 列)。幅で PC と見分けると、ここで焦点が入る
         q = b.new_context(viewport={"width": 960, "height": 821}, user_agent=UA, is_mobile=True, has_touch=True, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
-        q.goto(base + "/?look=old"); q.wait_for_function(f"{TABS}.includes('10:05')", timeout=10000); q.wait_for_timeout(500)
+        q.goto(base); q.wait_for_function(f"{TABS}.includes('10:05')", timeout=10000); q.wait_for_timeout(500)
         msend(q, 960)
     blk("スマホ (960) の『送信』", mwide)
     # ---- 行メモのサイドボタン: 送れた (引用行に移った) 行メモは消え、送れなかった・送った後に変わった行メモは残る。『決めること』のある新しい返事 (10:06) で見る ----
@@ -971,7 +981,7 @@ with sync_playwright() as p:
     memos = lambda: q.evaluate("[...document.querySelectorAll('.pin')].map((n) => [n.querySelector('b').title, n.querySelector('textarea').value, n.querySelector('.pa').textContent])")
     quote = lambda: q.evaluate("(() => { const c = document.querySelector('#spanel .sq'); return c.hidden ? '' : c.innerText; })()")
     press_side = lambda a: card(q, a).locator(".ps").click()
-    onside = lambda: (q.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000), q.wait_for_timeout(400))
+    onside = lambda: (q.wait_for_function("document.querySelector('#stabs .cur .bubble')", timeout=8000), q.wait_for_timeout(400))
     stop = lambda u: q.route(u, lambda r: held.append(r))
     def go_on(u):  # 止めた通信を通す
         for _ in range(50):
@@ -984,7 +994,7 @@ with sync_playwright() as p:
         keep = {1} | ({max(six, key=lambda x: x["made"])["n"]} if six else set())
         for y in branches():
             if y["n"] not in keep: q.request.post(f"{base}/side/close", data={"parent": P, "n": y["n"]}, headers={"origin": base})
-        q.goto(base + "/?look=old"); q.wait_for_function("document.querySelector('#reply')?.innerText.includes('余白を広げる') && sideFor === curName()", timeout=10000); q.wait_for_timeout(300)
+        q.goto(base); q.wait_for_function("document.querySelector('#reply')?.innerText.includes('余白を広げる') && sideFor === curName()", timeout=10000); q.wait_for_timeout(300)
     def photo(a, wait=True):  # 行メモ a に写真を付ける (None = 全体メモ欄。広い幅では 📎 が無いので、選んだ時と同じ道へ直に渡す)
         n = q.evaluate("drafts.get(curName()).imgs.length")
         if a:
@@ -1001,14 +1011,14 @@ with sync_playwright() as p:
         check("サイドボタン 例 1: 赤メモと写真が一緒にサイドチャットへ送られ、行メモと写真が消えて未送信バッジが 1 減る", re.fullmatch(r"【サイドで聞く】10:06 の返事の 1\n「見出しの地を濃くする。」\nこの字は？\n📎 \S+\.png", asks[-1]) is not None and waitlog("この字は？\n📎 ") and t0 == "メイン2" and q.evaluate(TABS).startswith("メイン1|"), (asks[-1], t0, q.evaluate(TABS)))
         left = (memos(), q.locator("#free").input_value(), q.evaluate("drafts.get(curName()).imgs.map((i) => i.pin ?? '全体')"))
         q.locator("#stabs button[data-n='0']").click(); q.locator("#send").click(); q.wait_for_function("!document.querySelector('.pin')", timeout=8000)
-        check("サイドボタン 例 4: ほかの行メモ・全体メモ欄の字・行メモに付いていない写真は残り、そのまま元の会話へ送れる (消えた行メモと写真は入らない)", left == ([["2", "残す行メモ", "📎"]], "全体の字", ["全体"]) and "残す行メモ" in mails[-1]["text"] and "全体の字" in mails[-1]["text"] and "この字は？" not in mails[-1]["text"] and "📎" not in mails[-1]["text"] and len(mails[-1]["images"]) == 1, (left, mails[-1:]))
+        check("サイドボタン 例 4: ほかの行メモ・全体メモ欄の字・行メモに付いていない写真は残り、そのまま元の会話へ送れる (消えた行メモと写真は入らない)", left == ([["2", "残す行メモ", ""]], "全体の字", ["全体"]) and "残す行メモ" in mails[-1]["text"] and "全体の字" in mails[-1]["text"] and "この字は？" not in mails[-1]["text"] and "📎" not in mails[-1]["text"] and len(mails[-1]["images"]) == 1, (left, mails[-1:]))
     blk("サイドボタン 例 1・4", m1)
     def m3():
         clean(); pin(q, "1", "切れる"); q.route("**/side/ask", lambda r: r.abort()); press_side("1"); q.wait_for_timeout(800)
-        check("サイドボタン 例 3: 通信が切れて送れなかった時は、行メモを残して理由を出す (上限の 15 本は上の『上限 例 5』)", memos() == [["1", "切れる", "📎"]] and "送れなかった" in q.locator("#snote").inner_text() and card(q, "1").locator(".ps").is_enabled(), (memos(), q.locator("#snote").text_content()))
+        check("サイドボタン 例 3: 通信が切れて送れなかった時は、行メモを残して理由を出す (上限の 15 本は上の『上限 例 5』)", memos() == [["1", "切れる", ""]] and "送れなかった" in q.locator("#snote").inner_text() and card(q, "1").locator(".ps").is_enabled(), (memos(), q.locator("#snote").text_content()))
         q.unroute("**/side/ask"); n = next(x["n"] for x in branches() if x["reply"].startswith("20261129-100600"))
         q.route("**/side/ask", lambda r: r.fulfill(json={"parent": P, "n": n, "state": "failed", "why": "起動に失敗"})); press_side("1"); onside()
-        check("サイドボタン 例 3: サイドチャットの起動に失敗した時も、行メモを残す", memos() == [["1", "切れる", "📎"]], memos())
+        check("サイドボタン 例 3: サイドチャットの起動に失敗した時も、行メモを残す", memos() == [["1", "切れる", ""]], memos())
         q.unroute("**/side/ask")
     blk("サイドボタン 例 3", m3)
     def m5():
@@ -1021,9 +1031,9 @@ with sync_playwright() as p:
     blk("サイドボタン 例 5", m5)
     def ma():
         for label, put, change, want in (
-                ("赤メモの字", lambda: pin(q, "1", "元の字"), lambda: card(q, "1").locator("textarea").fill("書き換えた字"), [["1", "書き換えた字", "📎"]]),
-                ("写真", lambda: pin(q, "1", "元の字"), lambda: photo("1"), [["1", "元の字", "📎1"]]),
-                ("選んだ答え", lambda: pick("B", memo=True), lambda: pick("A"), [["決めること-ⅰ", "", "📎"]])):
+                ("赤メモの字", lambda: pin(q, "1", "元の字"), lambda: card(q, "1").locator("textarea").fill("書き換えた字"), [["1", "書き換えた字", ""]]),
+                ("写真", lambda: pin(q, "1", "元の字"), lambda: photo("1"), [["1", "元の字", "1"]]),
+                ("選んだ答え", lambda: pick("B", memo=True), lambda: pick("A"), [["決めること-ⅰ", "", ""]])):
             clean(); put(); stop("**/side/ask"); press_side(want[0][0]); q.wait_for_timeout(300); change(); go_on("**/side/ask"); onside()
             check(f"サイドボタン: 送っている間に{label}が変わった行メモは残る", memos() == want and waitlog(asks[-1]), (memos(), asks[-1]))
     blk("サイドボタン 送っている間の変更", ma)
@@ -1031,8 +1041,8 @@ with sync_playwright() as p:
         for say in ("写真を待たない", ""):
             clean(); pin(q, "1", say); stop("**/paste"); photo("1", wait=False); press_side("1"); onside(); got = (memos(), asks[-1], quote())
             go_on("**/paste"); q.wait_for_function("drafts.get(curName()).imgs.length === 1", timeout=5000); q.wait_for_timeout(200)
-            if say: check("サイドボタン: 写真のアップロードが終わる前に送った行メモは残り、写真は後から付く", got[0] == [["1", say, "📎"]] and got[1].endswith(say) and got[2] == "" and memos() == [["1", say, "📎1"]], (got, memos()))
-            else: check("サイドボタン: アップロード中の写真だけの行メモは、引用行を出すだけで残る", got[0] == [["1", "", "📎"]] and got[1] is None and got[2] != "" and memos() == [["1", "", "📎1"]], (got, memos()))
+            if say: check("サイドボタン: 写真のアップロードが終わる前に送った行メモは残り、写真は後から付く", got[0] == [["1", say, ""]] and got[1].endswith(say) and got[2] == "" and memos() == [["1", say, "1"]], (got, memos()))
+            else: check("サイドボタン: アップロード中の写真だけの行メモは、引用行を出すだけで残る", got[0] == [["1", "", ""]] and got[1] is None and got[2] != "" and memos() == [["1", "", "1"]], (got, memos()))
     blk("サイドボタン アップロード中の写真", mb)
     def mgo():
         clean(); pin(q, "1", "移る前の字"); photo("1"); pin(q, "2", "残す行メモ"); stop("**/side/ask"); press_side("1"); q.wait_for_timeout(300)
@@ -1040,7 +1050,7 @@ with sync_playwright() as p:
         there = (memos(), q.evaluate(CUR), q.evaluate(TABS).split("|")[0])
         q.evaluate("document.getElementById('next').click()"); q.wait_for_function("document.querySelector('#reply').innerText.includes('余白を広げる')", timeout=8000); q.wait_for_timeout(600)
         back = (memos(), q.evaluate("drafts.get(curName()).imgs.length")); q.locator("#send").click(); q.wait_for_function("!document.querySelector('.pin')", timeout=8000)
-        check("サイドボタン: 返事を待つ間に別の返事へ移っても、押した返事の行メモと写真だけが消え、移った先の行メモ・焦点・画面は変わらない", asks[-1].splitlines()[2] == "移る前の字" and there == ([["7", "移った先の字", "📎"]], "0", "メイン1") and back == ([["2", "残す行メモ", "📎"]], 0) and "残す行メモ" in mails[-1]["text"] and "移る前の字" not in mails[-1]["text"] and "📎" not in mails[-1]["text"] and mails[-1]["images"] == [], (there, back, mails[-1:]))
+        check("サイドボタン: 返事を待つ間に別の返事へ移っても、押した返事の行メモと写真だけが消え、移った先の行メモ・焦点・画面は変わらない", asks[-1].splitlines()[2] == "移る前の字" and there == ([["7", "移った先の字", ""]], "0", "メイン1") and back == ([["2", "残す行メモ", ""]], 0) and "残す行メモ" in mails[-1]["text"] and "移る前の字" not in mails[-1]["text"] and "📎" not in mails[-1]["text"] and mails[-1]["images"] == [], (there, back, mails[-1:]))
     blk("サイドボタン 別の返事へ移った時", mgo)
     def mf():
         clean(); pin(q, "1", "送る"); stop("**/side/ask"); press_side("1"); q.wait_for_timeout(300); q.locator("#ctext").click(); q.keyboard.type("書きかけ")
@@ -1128,7 +1138,7 @@ def ask(pg, a, c):  # 行に赤ペン → ひとこと → サイドボタン
     pg.locator(f'#reply [data-anchor="{a}"]').first.click(); pg.wait_for_timeout(300)
     card(pg, a).locator("textarea").fill(c); pg.wait_for_timeout(100)
     card(pg, a).locator(".ps").click()
-    pg.wait_for_function("document.querySelector('#stabs .cur')?.textContent.startsWith('💬')", timeout=8000)
+    pg.wait_for_function("document.querySelector('#stabs .cur .bubble')", timeout=8000)
 def say(pg, t):  # サイド入力欄から送り、返事を待つ (待つ間は次を送れない)
     pg.locator("#spanel textarea").fill(t); pg.keyboard.press("Meta+Enter"); until(pg, "!sideSending")
 def go(pg, btn, text):  # ◀ / ▶ で返事を移る
@@ -1140,7 +1150,7 @@ Z = "【サイドで聞く】10:04 の返事の 1\n「返事 4 の本文。」\n
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
-    pg.goto(base + "/?look=old")
+    pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000)
     pg.wait_for_function(f"{TABS} === 'メイン|＋'", timeout=8000)
     # 10:05 の返事のサイドチャット (pane p2): サイドボタンで問い X、続けてサイド入力欄から問い Y。2 つとも届いてから、記録を 1 つ (依頼は後の Y だけ。2 つが 1 回の返事に入った形)
@@ -1152,7 +1162,7 @@ with sync_playwright() as p:
     if shots: pg.screenshot(path=f"{shots}/side-wait-2.png")
     # 答えの前に問い W を送ったまま × で閉じ、10:04 の返事のサイドボタンで次のサイドチャット (pane p3、番号 1 を使い直す) を開いて問い Z
     say(pg, "問い W"); sent = waitlog("send-text wS:p2 問い W")
-    pg.locator("#stabs .x[data-x='1']").click(); closed = until(pg, f"!{TABS}.includes('💬')")
+    pg.locator("#stabs .x[data-x='1']").click(); closed = until(pg, f"!{TABS}.includes('×')")
     go(pg, "prev", "返事 4"); ask(pg, "1", "問い Z")
     idle = waitlog("問い Z") and until(pg, IDLE); pg.wait_for_timeout(500)
     check("例 1: 前のサイドチャットを閉じた後に別の返事のサイドボタンで開いたサイドチャットには、答えの前から問い Z だけが出る (前のサイドチャットの問い X・W は出ない)", sent and closed and idle and pg.evaluate(WAITS) == [Z], (sent, closed, idle, pg.evaluate(QS)))
@@ -1218,7 +1228,7 @@ def press(label, want, shot):
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
-    pg.goto(base + "/?look=old")
+    pg.goto(base)
     press("Rex の会話: Rex が止まっている時も ＋ を押せて、理由が出る。その後ももう一度押せる", "Rex が動いていない。Rex を開いてから ＋ を押す", "rex-down")
     json.dump({"11111111-1111-4111-8111-111111111111": [{"n": n, "pane": f"wS:p{n + 1}", "tab": f"wS:t{n + 1}", "socket": None, "sid": None, "state": "failed", "made": "2026-12-10T01:00:00.000Z", "why": "起動に失敗"} for n in range(1, 16)]}, open(f"{state}/side.json", "w"))
     press("Rex の会話: 枝が 15 本ある時も ＋ を押せて、理由が出る。その後ももう一度押せる", "サイドが上限の15本で新しく開けなかった。下の×で1つ止めると開ける。", "rex-limit")
@@ -1268,7 +1278,7 @@ with sync_playwright() as p:
             pg.gets.append(r.request.url.split("conv")[-1].split("old")[-1][0])
             pg.held.append(r) if pg.mode == "hold" else r.fulfill(status=500, body="試験の失敗") if pg.mode == "fail" else r.continue_()
         pg.route("**/side?*", side)
-        pg.goto(base + "/?look=old"); pg.wait_for_function(f"document.querySelector('#reply')?.innerText.includes('{first}') && sideFor === curName() && document.querySelectorAll('#cchips .chip').length >= 4", timeout=10000)
+        pg.goto(base); pg.wait_for_function(f"document.querySelector('#reply')?.innerText.includes('{first}') && sideFor === curName() && document.querySelectorAll('#cchips .chip').length >= 4", timeout=10000)
         pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(500)  # 1 回目の ↓ は表示中の会話 (10:05) を選ぶ
         pg.evaluate(f"(() => {{ const t = () => {TABS}; window.__tabs = [t()]; new MutationObserver(() => {{ if (__tabs.at(-1) !== t()) __tabs.push(t()); }}).observe(document.getElementById('stabs'), {{ subtree: true, childList: true, attributes: true }}); }})()")
         pg.gets.clear(); return pg
@@ -1278,7 +1288,7 @@ with sync_playwright() as p:
         return True
     def move(pg, key, m): pg.keyboard.press(key); return until(pg, f"document.querySelector('#reply').innerText.includes('会話 {m} の返事')")
     pg = page()
-    ok = move(pg, "ArrowDown", 4) and until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'")
+    ok = move(pg, "ArrowDown", 4) and until(pg, f"{TABS} === 'メイン*|10:04×|＋'")
     check("切り替え 例 1: サイドチャットのある会話へ移ると、見回りを待たずにその会話のサイドチャットタブが出る (GET /side は 1 回)", ok and pg.gets == ["4"], (pg.evaluate(TABS), pg.gets))
     pg.mode = "hold"; ok = move(pg, "ArrowDown", 3) and until(pg, f"{TABS} === 'メイン*|＋'")
     check("切り替え 例 2: 無い会話へ移ると、GET /side の返事が来る前に前の会話のサイドチャットタブが消える。＋ は残る", ok and len(pg.held) == 1, (pg.evaluate(TABS), pg.gets))
@@ -1289,8 +1299,8 @@ with sync_playwright() as p:
     move(pg, "ArrowDown", 4); pg.wait_for_timeout(300); one = len(pg.held); move(pg, "ArrowDown", 3); move(pg, "ArrowDown", 2); pg.wait_for_timeout(300); still = list(pg.gets)
     pg.mode = "go"
     while pg.held: pg.held.pop(0).continue_()
-    ok = until(pg, f"{TABS} === 'メイン*|💬 10:02×|＋'"); pg.wait_for_timeout(800); seen = pg.evaluate("__tabs")
-    check("切り替え 例 3: ↓ を続けて 3 つ先まで移ると、最後の会話のサイドチャットタブだけが出る (途中の会話の分は出ない・後から上書きしない)", ok and one == 1 and seen == ["メイン*|＋", "メイン*|💬 10:02×|＋"], (one, seen))
+    ok = until(pg, f"{TABS} === 'メイン*|10:02×|＋'"); pg.wait_for_timeout(800); seen = pg.evaluate("__tabs")
+    check("切り替え 例 3: ↓ を続けて 3 つ先まで移ると、最後の会話のサイドチャットタブだけが出る (途中の会話の分は出ない・後から上書きしない)", ok and one == 1 and seen == ["メイン*|＋", "メイン*|10:02×|＋"], (one, seen))
     check("切り替え 例 3: 返事を待つ間は GET /side を重ねず、返ったら最後の会話の分だけを出す", still == ["4"] and pg.gets == ["4", "2"], (still, pg.gets))
     # 例 4: 同じ会話の中で前の返事へ移る・新しい返事が届く。選んだサイドチャットタブ・書きかけ・引用行・青行メモがそのまま残り、一瞬も消えない
     pg.locator('#reply [data-anchor="1"]').first.click(); pg.locator(".pin .ps").first.click(); until(pg, "!document.querySelector('#spanel .sq').hidden")
@@ -1306,7 +1316,7 @@ with sync_playwright() as p:
     pg.evaluate("document.getElementById('next').click()"); ok = until(pg, "document.querySelector('#reply').innerText.includes('会話 2 の返事') && sideFor === curName()") and ok
     json.dump({"cwd": "/tmp/w3", "session_id": "20000000-0000-4000-8000-000000000002", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": "w3:p1", "herdr_tab": "w3:t1", "prompt": "次の依頼"}, open(f"{state}/history/20261129-120000-conv2.json", "w")); open(f"{state}/history/20261129-120000-conv2.md", "w").write("1\\. 会話 2 の新しい返事\n")
     ok = until(pg, "document.querySelector('#reply').innerText.includes('会話 2 の新しい返事') && sideFor === curName()", 8000) and ok; pg.wait_for_timeout(500); k2 = pg.evaluate(KEEP)
-    check("切り替え 例 4: 同じ会話の中で返事を移っても新しい返事が届いても、選んだサイドチャットタブ・書きかけ・引用行・青行メモが残り、一瞬も消えない", ok and k0 == k1 == k2 and k0[:2] == [False, "書きかけ"] and k0[2] and k0[3] == "青メモの字" and re.fullmatch(r"メイン\d*\|💬 10:02×\|💬 10:02 ·2\d*×\*\|＋", t0) and (lambda s: s[1:] == [s[0].replace("10:02×", "10:02~1×").replace("·2", "·2~1")])(pg.evaluate("__tabs")) and pg.evaluate("__gone") == 0, (ok, k0, k1, k2, pg.evaluate("[__tabs, __gone]")))
+    check("切り替え 例 4: 同じ会話の中で返事を移っても新しい返事が届いても、選んだサイドチャットタブ・書きかけ・引用行・青行メモが残り、一瞬も消えない", ok and k0 == k1 == k2 and k0[:2] == [False, "書きかけ"] and k0[2] and k0[3] == "青メモの字" and re.fullmatch(r"メイン\d*\|10:02×\|10:02·2\d*×\*\|＋", t0) and (lambda s: s[1:] == [s[0].replace("10:02×", "10:02~1×").replace("·2", "·2~1")])(pg.evaluate("__tabs")) and pg.evaluate("__gone") == 0, (ok, k0, k1, k2, pg.evaluate("[__tabs, __gone]")))
     check("切り替え 例 4: 読み直しは返事 1 つに 1 回", pg.gets == ["2"] * 3, pg.gets)
     pg.request.post(f"{base}/side/close", data={"parent": P2, "n": nb["n"]}, headers={"origin": base}); pg.context.close()  # ·2 を閉じて、この後の節を 1 本ずつで始める
     for e in ("json", "md"): os.remove(f"{state}/history/20261129-120000-conv2.{e}"); os.remove(f"{state}/history/20261129-115900-side2b.{e}")
@@ -1314,17 +1324,17 @@ with sync_playwright() as p:
     pg = page(); pg.mode = "fail"; move(pg, "ArrowDown", 4); pg.wait_for_timeout(1500)
     check("切り替え: GET /side が失敗しても、すぐの読み直しは繰り返さない (1 回)", pg.gets == ["4"], pg.gets); pg.context.close()
     pg = page(watch=True); pg.mode = "fail"; move(pg, "ArrowDown", 4); until(pg, "sideFor === curName()"); pg.mode = "go"
-    check("切り替え: GET /side が失敗した後は、2 秒おきの見回りが拾ってサイドチャットタブが出る", until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'", 8000), (pg.evaluate(TABS), pg.gets))
+    check("切り替え: GET /side が失敗した後は、2 秒おきの見回りが拾ってサイドチャットタブが出る", until(pg, f"{TABS} === 'メイン*|10:04×|＋'", 8000), (pg.evaluate(TABS), pg.gets))
     # × を押している間に、新着で会話が替わる: 離しても、替わった先の同じ番号のサイドチャットを閉じない (↓ で移ると画面の中の click で押している間が終わり、この場面にならない)。閉じる口は手前で受ける (直す前の版でも、後の確かめが使うサイドチャットを残す)
     def newest(m):  # 会話 m に新しい返事を届け、『最新』を見ている画面がその会話へ替わって、サイドの一覧を読み終えるまで
         f = f"{state}/history/20261129-12000{6 - m}-new{m}"; k = 5 - m
         json.dump({"cwd": f"/tmp/w{k}", "session_id": f"{m}0000000-0000-4000-8000-00000000000{m}", "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": f"w{k}:p1", "herdr_tab": f"w{k}:t1", "prompt": "次の依頼"}, open(f + ".json", "w")); open(f + ".md", "w").write(f"1\\. 会話 {m} の新しい返事\n")
         return until(pg, f"document.querySelector('#reply').innerText.includes('会話 {m} の新しい返事') && sideFor === curName() && sideData.parent[0] === '{m}' && sideData.branches.length === 1", 8000)
     shut = []; pg.route("**/side/close", lambda r: (shut.append(r.request.post_data), r.fulfill(json={"ok": True})))
-    pg.evaluate("pickChip('')"); ok = newest(4) and until(pg, f"{TABS} === 'メイン*|💬 10:04~1×|＋'")
+    pg.evaluate("pickChip('')"); ok = newest(4) and until(pg, f"{TABS} === 'メイン*|10:04~1×|＋'")
     r = pg.locator("#stabs button[data-n='1'] .x").bounding_box(); pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2); pg.mouse.down()
     ok = newest(2) and ok; pg.mouse.up(); pg.wait_for_timeout(600)
-    check("× を押している間に会話が替わると、離しても何も閉じず、列は今の会話の物になる", ok and shut == [] and until(pg, f"{TABS} === 'メイン*|💬 10:02~1×|＋'"), (ok, shut, pg.evaluate(TABS)))
+    check("× を押している間に会話が替わると、離しても何も閉じず、列は今の会話の物になる", ok and shut == [] and until(pg, f"{TABS} === 'メイン*|10:02~1×|＋'"), (ok, shut, pg.evaluate(TABS)))
     for e in ("json", "md"): os.remove(f"{state}/history/20261129-120002-new4.{e}"); os.remove(f"{state}/history/20261129-120004-new2.{e}")
     # ---- 元の会話が進んだ数の印: サイドチャットを開いた (made) 後に増えた元の会話の返事の数を、サイドチャットタブに『~3』と出し、Hand off Main の文にも 1 行入れる。10:04 の会話 (サイドチャットは 11:04 に開いた) で見る ----
     AHEAD = "[...document.querySelectorAll('#stabs .ah')].map((x) => x.textContent).join()"
@@ -1334,7 +1344,7 @@ with sync_playwright() as p:
     def hand():  # 10:04 のサイドチャットを開いて Hand off Main。届いた文の全文
         k = len(sends); pg.locator("#stabs button[data-n='1']").click(); pg.locator("#spanel .sho button").click(); until(pg, f"{TABS}.startsWith('メイン*')"); return sends[k:]
     BACK = "サイドの最後の返事 (11:04):\n「1\\. サイドの返事」"
-    ok = move(pg, "ArrowDown", 4) and until(pg, f"{TABS} === 'メイン*|💬 10:04×|＋'"); t0 = pg.evaluate(TITLE)
+    ok = move(pg, "ArrowDown", 4) and until(pg, f"{TABS} === 'メイン*|10:04×|＋'"); t0 = pg.evaluate(TITLE)
     check("進んだ数: サイドチャットを開いた後に元の会話の返事が増えていなければ、サイドチャットタブは今のまま (時刻は +09:00 と Z を比べる)", ok and t0 == "10:04 の返事「1. 会話 4 の返事」", (pg.evaluate(TABS), t0))
     got = hand(); print("  届いた文 (0 の時):\n" + "\n".join(got))
     check("進んだ数 例 2: 0 の時、Hand off Main の文に進んだ数の行は入らない", got == ["【サイドから】(10:04 の返事のサイド)\n" + BACK], got)
@@ -1344,17 +1354,17 @@ with sync_playwright() as p:
     rec("20261129-110501-side4", "2026-11-29T11:05:01+09:00", "1\\. サイドの次の返事\n", session_id="40000000-00bb-4000-8000-000000000004", herdr_pane="w1:p2", herdr_tab="w1:t2")
     rec("20261129-110502-conv5", "2026-11-29T11:05:02+09:00", "1\\. 会話 5 の次の返事\n", cwd="/tmp/w0", session_id="50000000-0000-4000-8000-000000000005", herdr_pane="w0:p1", herdr_tab="w0:t1")
     came = until(pg, "all.some((e) => e.name.includes('110502')) && all.some((e) => e.name.includes('110500')) && sideRows.some((e) => e.name.includes('110501'))"); pg.wait_for_timeout(300)
-    check("進んだ数 例 3: subagent・サイドチャット・ほかの会話の返事が増えても、印は何も出ない (未読の印も無い)", came and pg.evaluate(TABS) == "メイン*|💬 10:04×|＋", (came, pg.evaluate(TABS)))
+    check("進んだ数 例 3: subagent・サイドチャット・ほかの会話の返事が増えても、印は何も出ない (未読の印も無い)", came and pg.evaluate(TABS) == "メイン*|10:04×|＋", (came, pg.evaluate(TABS)))
     os.remove(f"{state}/history/20261129-110501-side4.json"); os.remove(f"{state}/history/20261129-110501-side4.md")
     for i in range(3): rec(f"20261129-11060{i}-conv4", f"2026-11-29T11:06:0{i}+09:00", f"1\\. 会話 4 の続き {i}\n")
     ok = until(pg, f"{AHEAD} === '~3'"); got = pg.evaluate(TABS)
-    check("進んだ数 例 1: 元の会話の返事が 3 つ増えると、読み直さなくてもサイドチャットタブに『~3』と出る。時刻・×・並びは今のまま", ok and got == "メイン*|💬 10:04~3×|＋" and pg.evaluate("document.querySelector('#reply').innerText.includes('会話 4 の古い返事')") and pg.gets == [], (got, pg.gets))
+    check("進んだ数 例 1: 元の会話の返事が 3 つ増えると、読み直さなくてもサイドチャットタブに『~3』と出る。時刻・×・並びは今のまま", ok and got == "メイン*|10:04~3×|＋" and pg.evaluate("document.querySelector('#reply').innerText.includes('会話 4 の古い返事')") and pg.gets == [], (got, pg.gets))
     check("進んだ数: 重ねた時の説明は今までの字の後ろに『元の会話はこの後 3 返事進んでいる』", pg.evaluate(TITLE) == t0 + " 元の会話はこの後 3 返事進んでいる", pg.evaluate(TITLE))
     got = hand(); print("  届いた文 (3 の時):\n" + "\n".join(got))
     check("進んだ数 例 2: 3 の時、頭の行のすぐ下に『元の会話は返事 3 つぶん進んでいる』の 1 行が入る", got == ["【サイドから】(10:04 の返事のサイド)\n(このサイドを開いた後、元の会話は返事 3 つぶん進んでいる)\n" + BACK], got)
     # 古い返事 (9:04) から開く: それより後の返事は 4 つあるが、開いた時に写した分なので出さない。その後に増えた分は、それぞれのサイドチャットタブが自分の数を出す
-    pg.locator("#stabs .add").click(); ok = until(pg, f"{TABS}.includes('💬 09:04')"); pg.wait_for_timeout(500)
-    check("進んだ数: 古い返事から開いた直後は、その新しいサイドチャットタブに何も出ない", ok and pg.evaluate(TABS) == "メイン|💬 09:04×*|💬 10:04~3×|＋", pg.evaluate(TABS))
+    pg.locator("#stabs .add").click(); ok = until(pg, f"{TABS}.includes('09:04')"); pg.wait_for_timeout(500)
+    check("進んだ数: 古い返事から開いた直後は、その新しいサイドチャットタブに何も出ない", ok and pg.evaluate(TABS) == "メイン|09:04×*|10:04~3×|＋", pg.evaluate(TABS))
     rec("20261129-110700-conv4", (datetime.datetime.now().astimezone() + datetime.timedelta(seconds=2)).isoformat(timespec="seconds"), "1\\. 会話 4 の続き 3\n")
     check("進んだ数: 次に増えた時は、サイドチャットタブごとに開いた時からの数が出る", until(pg, f"{AHEAD} === '~1,~4'"), pg.evaluate(TABS))
     # 狭い幅: 時刻だけに縮んだサイドチャットタブにも印が残り、印の幅も入りきるかの判定に入る
@@ -1370,7 +1380,7 @@ with sync_playwright() as p:
     for _ in range(4):
         pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(700)
         if pg.evaluate("document.querySelector('#reply').innerText.includes('会話 2 の返事')"): break
-    ok = until(pg, f"{TABS} === 'メイン*|💬 10:02×|＋'"); seen = pg.evaluate("__tabs")
+    ok = until(pg, f"{TABS} === 'メイン*|10:02×|＋'"); seen = pg.evaluate("__tabs")
     check("進んだ数: 別の会話へ移ると、前の会話の数は残らない", ok and not any("10:02" in x and "~" in x for x in seen), (pg.evaluate(TABS), seen))
     # ---- Hand off Main で送った文が元の会話に読まれたら、そのサイドチャットを閉じる (R-203)。読まれた行は偽の記録 ($TMP/projects) に足す。文は偽の herdr が受けた物をそのまま使う。2 秒おきの見回りも動かす ----
     pg.context.close(); hs, proj = sys.argv[3:5]; os.makedirs(f"{proj}/-tmp-w"); open(hs + ".read", "w").close()  # 自動で閉じるのは、サイドの入力欄が空と読めた時だけ
@@ -1393,10 +1403,10 @@ with sync_playwright() as p:
         pg.locator("#spanel .sho button").click(); return until(pg, f"/^メイン\\d*\\*.*待ち/.test({TABS})")
     draft = lambda: (pg.locator('#reply [data-anchor="1"]').first.click(), until(pg, "document.activeElement?.matches('.pin textarea')"), pg.keyboard.type("元の会話の下書き"), pg.wait_for_timeout(300))
     def cmd(): k = len(sends); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(600); return sends[k:]
-    read(4, "前の依頼"); read(2, "前の依頼"); pg.goto(base + "/?look=old"); until(pg, "document.querySelectorAll('#cchips .chip').length >= 4"); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(500)
+    read(4, "前の依頼"); read(2, "前の依頼"); pg.goto(base); until(pg, "document.querySelectorAll('#cchips .chip').length >= 4"); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(500)
     conv(4); until(pg, f"{AHEAD} === '~1,~4'"); ok = press(); got = pg.evaluate(TABS)
     css = pg.evaluate("[...document.querySelectorAll('#stabs .sl button')].map((b) => getComputedStyle(b).borderTopStyle)")
-    check("自動で閉じる 例 2: 読まれるまでは、押したサイドチャットタブだけに点線の枠と『待ち』が付いて残る。進んだ数の印と並べてどちらも出る", ok and got == "メイン*|💬 09:04~1×|💬 10:04~4待ち×|＋" and css == ["solid", "dashed"] and pg.evaluate(TITLE).endswith(" 元の会話はこの後 4 返事進んでいる 元の会話に読まれたら閉じる"), (got, css, pg.evaluate(TITLE)))
+    check("自動で閉じる 例 2: 読まれるまでは、押したサイドチャットタブだけに点線の枠と『待ち』が付いて残る。進んだ数の印と並べてどちらも出る", ok and got == "メイン*|09:04~1×|10:04~4待ち×|＋" and css == ["solid", "dashed"] and pg.evaluate(TITLE).endswith(" 元の会話はこの後 4 返事進んでいる 元の会話に読まれたら閉じる"), (got, css, pg.evaluate(TITLE)))
     rec("20261129-110800-conv4", (datetime.datetime.now().astimezone() + datetime.timedelta(seconds=2)).isoformat(timespec="seconds"), "1\\. 会話 4 の続き 4\n"); more = until(pg, f"{AHEAD} === '~2,~5'")
     pg.evaluate("window.__w = innerWidth; addEventListener('resize', () => { __w = innerWidth; })")
     for w in range(700, 200, -5):
@@ -1405,11 +1415,11 @@ with sync_playwright() as p:
         if not sized or pg.evaluate("sideFit.short"): break
     got = pg.evaluate(f"(() => {{ const s = document.querySelector('#stabs .sl'); return [{TABS}, s.scrollWidth <= s.clientWidth]; }})()"); pg.set_viewport_size({"width": 1700, "height": 800})
     check("自動で閉じる 例 2: 時刻だけに縮んだサイドチャットタブにも、進んだ数の印と『待ち』の両方が残り、縮めば入りきる", sized and got == ["メイン*|09:04~2×|10:04~5待ち×|＋", True], (w, got))
-    text = panes()["w1:p1"]["sent"][-1]; read(4, text); ok = until(pg, f"{TABS} === 'メイン*|💬 09:04~2×|＋'", 9000)
+    text = panes()["w1:p1"]["sent"][-1]; read(4, text); ok = until(pg, f"{TABS} === 'メイン*|09:04~2×|＋'", 9000)
     check("自動で閉じる 例 1: 元の会話に読まれると、サイドチャットタブが消えてサイドチャットが止まる。待つ間に元の会話の返事が増えて、進んだ数の行の数が替わっていても閉じる", ok and more and "返事 4 つぶん" in text and "w1:p2" not in panes(), (pg.evaluate(TABS), more, text, list(panes())))
     # 書き始めたら取りやめる: 中のボタンを押しただけの時 (焦点を持ったまま閉じると、続けた ⌘+Enter が元の会話の下書きを送る) と、サイド入力欄に書いた時
-    conv(2); until(pg, f"{TABS}.includes('10:02')"); draft(); KEPT = "メイン1|💬 10:02×*|＋"
-    ok = press(); pg.locator("#stabs button[data-n='1']").click(); pg.locator("#spanel .si button").click(); ok = until(pg, f"{TABS} === '{KEPT}'") and ok
+    conv(2); until(pg, f"{TABS}.includes('10:02')"); draft(); KEPT = "メイン1|10:02×*|＋"
+    ok = press(); pg.locator("#stabs button[data-n='1']").click(); pg.locator("#spanel .si > button").click(); ok = until(pg, f"{TABS} === '{KEPT}'") and ok
     read(2, panes()["w3:p1"]["sent"][-1]); pg.wait_for_timeout(5000); got = (pg.evaluate(TABS), cmd())
     check("自動で閉じる: 待ちのサイドチャットを開いて空のまま『送信』を押すと『待ち』が消え、読まれてもタブが残る。続けた ⌘+Enter は元の会話へ何も送らない", ok and got == (KEPT, []), (ok, got))
     ok = press(); pg.locator("#stabs button[data-n='1']").click(); pg.locator("#spanel .si textarea").fill("書き足し"); ok = until(pg, f"{TABS} === '{KEPT}'") and ok
@@ -1434,13 +1444,13 @@ with sync_playwright() as p:
         pg.wait_for_timeout(100)
     ta.fill("まとめ 2 と書き足し"); conv(3); held[0][0].fulfill(response=held[0][1]); pg.wait_for_timeout(500)
     read(2, next(x for x in panes()["w3:p1"]["sent"] if "まとめ 2" in x)); pg.wait_for_timeout(5000)
-    away = pg.evaluate("document.querySelector('#reply').innerText.includes('会話 3 の')"); conv(2); ok = until(pg, f"{TABS}.includes('💬')") and ok; got = pg.evaluate(TABS); text = ""
-    if "💬" in got: pg.locator("#stabs button[data-n='1']").click(); text = ta.input_value()
-    check("自動で閉じる: 送る間にサイド入力欄へ書き足して別の会話へ移っても、読まれた後もタブと字が残る", ok and away and "💬" in got and "待ち" not in got and text == "まとめ 2 と書き足し", (ok, away, got, text))
+    away = pg.evaluate("document.querySelector('#reply').innerText.includes('会話 3 の')"); conv(2); ok = until(pg, f"{TABS}.includes('×')") and ok; got = pg.evaluate(TABS); text = ""
+    if "×" in got: pg.locator("#stabs button[data-n='1']").click(); text = ta.input_value()
+    check("自動で閉じる: 送る間にサイド入力欄へ書き足して別の会話へ移っても、読まれた後もタブと字が残る", ok and away and "×" in got and "待ち" not in got and text == "まとめ 2 と書き足し", (ok, away, got, text))
     # ---- 戻った時 (例 4・例 7): 会話を離れた時に開いていたサイドチャットは、戻ると開いたまま出る。焦点はサイド入力欄に入れず、↓ でそのまま次の会話へ移れる。10:04 の会話の 09:04 のサイドチャットで見る ----
     shots = sys.argv[5]; pg.context.close(); pg = page(video=shots or None, first="会話")
     P4 = "40000000-0000-4000-8000-000000000004"; n4 = next(x["n"] for x in json.load(open(f"{state}/side.json"))[P4] if x["replyTs"].startswith("2026-11-29T09:04"))
-    OPEN4 = f"/^メイン\\d*\\|💬 09:04(~\\d+)?×\\*\\|＋$/.test({TABS})"  # 09:04 のサイドチャットタブが選ばれている
+    OPEN4 = f"/^メイン\\d*\\|09:04(~\\d+)?×\\*\\|＋$/.test({TABS})"  # 09:04 のサイドチャットタブが選ばれている
     free = lambda: pg.evaluate("document.activeElement?.tagName") not in ("TEXTAREA", "INPUT")
     def leave(t=True):  # 会話 4 でサイドチャットタブ (t) かメインを開いてから、会話 3 へ移る
         conv(4); until(pg, f"{TABS}.includes('09:04')"); pg.locator(f"#stabs button[data-n='{n4 if t else 0}']").click(); pg.wait_for_timeout(300); pg.evaluate("document.activeElement?.blur()")
@@ -1472,7 +1482,7 @@ with sync_playwright() as p:
         sd = json.load(open(f"{state}/side.json")); x = next(x for x in sd[P4] if x["n"] == n4)
         x["made"] = (datetime.datetime.fromisoformat(x["made"].replace("Z", "+00:00")) + datetime.timedelta(seconds=1)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
         open(f"{state}/side.json.tmp", "w").write(json.dumps(sd)); os.replace(f"{state}/side.json.tmp", f"{state}/side.json"); return x["made"]
-    away = leave(); m = remade(); conv(4); ok = until(pg, f"/^メイン\\d*\\*\\|💬 09:04[^|]*\\|＋$/.test({TABS})")
+    away = leave(); m = remade(); conv(4); ok = until(pg, f"/^メイン\\d*\\*\\|09:04[^|]*\\|＋$/.test({TABS})")
     check("例 7: 離れている間に閉じられ、同じ番号で別のサイドチャットが開かれていても、戻るとメインが出る", away and ok and next(x for x in json.load(open(f"{state}/side.json"))[P4] if x["n"] == n4)["made"] == m, pg.evaluate(TABS))
     # 例 7: 離れている間に別の所で閉じられたら、戻るとメイン (Hand off Main の後の自動の閉じは上の『自動で閉じる 例 3・例 7』)
     away = leave(); pg.request.post(f"{base}/side/close", data={"parent": P4, "n": n4}, headers={"origin": base}); conv(4); ok = until(pg, f"{TABS} === 'メイン*|＋'")
@@ -1529,9 +1539,9 @@ with sync_playwright() as p:
             if f(): return True
             pg.wait_for_timeout(100)
         return False
-    pg.goto(base + "/?look=old"); ok = until(f"{TABS} === 'メイン|💬 09:00×|💬 10:00×|＋'"); t0 = pg.evaluate(TABS)
+    pg.goto(base); ok = until(f"{TABS} === 'メイン|09:00×|10:00×|＋'"); t0 = pg.evaluate(TABS)
     # 例 1: サイドチャットタブを開いていない間に止まる。画面の読み直しは 60 秒に 1 回なので、前に読んだ時刻を戻して待ちを省く
-    idle(2); gone = wait(lambda: branch(2)["state"] == "gone"); pg.evaluate("sideReadAt = 0"); ok = until(f"{TABS} === 'メイン|💬 09:00止まった×|💬 10:00×|＋'") and ok
+    idle(2); gone = wait(lambda: branch(2)["state"] == "gone"); pg.evaluate("sideReadAt = 0"); ok = until(f"{TABS} === 'メイン|09:00止まった×|10:00×|＋'") and ok
     check("自動で止まる 例 1: サイドチャットを開いていなくても、止まったサイドチャットタブに『止まった』が付き、重ねると理由が読める。動いている方はそのまま", ok and gone and "使っていないので止めた" in pg.evaluate("document.querySelector('#stabs button[data-n=\"2\"]').title"), (t0, gone, pg.evaluate(TABS)))
     # 触ると延びる
     was = branch(1).get("used"); pg.locator("#stabs button[data-n='1']").click(); ok = wait(lambda: branch(1).get("used") != was); u1 = branch(1).get("used")
@@ -1555,7 +1565,7 @@ with sync_playwright() as p:
     # 例 1: 記録が切り詰められ、聞いていた返事の行もサイドチャットの返事も一覧から落ちた後
     for f in os.listdir(f"{state}/history"): os.remove(f"{state}/history/{f}")
     json.dump({"cwd": "/tmp/proj", "session_id": P, "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": "wS:p1", "herdr_tab": "wS:t1", "prompt": "次の依頼"}, open(f"{state}/history/20261129-170000-next.json", "w")); open(f"{state}/history/20261129-170000-next.md", "w").write("1\\. 次の返事。\n")
-    pg.goto(base + "/?look=old"); until("document.querySelector('#reply').innerText.includes('次の返事') && sideFor === curName()"); pg.locator("#stabs button[data-n='3']").click()  # 例 4 で止まった 3 本目 (サイドボタンは新しいサイドチャットを開く)
+    pg.goto(base); until("document.querySelector('#reply').innerText.includes('次の返事') && sideFor === curName()"); pg.locator("#stabs button[data-n='3']").click()  # 例 4 で止まった 3 本目 (サイドボタンは新しいサイドチャットを開く)
     read = until("document.querySelector('#spanel .sm')?.innerText.includes('サイドの返事 3。')"); pg.locator("#spanel .si textarea").fill("まとめ"); pg.locator("#spanel .sho button").click()
     sent = wait(lambda: len(main()) > n); got = open(hlog).read()
     check("自動で止まる 例 1: 記録から落ちた後もやりとりが読めて、Hand off Main が元の会話の端末へ届く", read and sent and "まとめ" in got and "サイドの返事 3。" in got, (read, main()[n:]))

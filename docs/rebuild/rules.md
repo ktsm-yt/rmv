@@ -95,18 +95,18 @@
 
 | ID | 規則 | 出どころ | 層 | 試験 | 気づき |
 |---|---|---|---|---|---|
-| R-071 | プロジェクト列は右端に置き、既定は畳んだ ☰ の細帯。ホバーで返事の上に重ねて開き、離すと閉じる。☰ で列として開いた選択は幅 700px 以上でだけ覚える (`rmx.projR`) | index.html `#proj` / ui/base.css `body.proj-closed.proj-peek #proj` / docs/dev-notes.md:29 | 画面 | narrow-hover.test.sh | なし |
-| R-072 | 帯を横切るだけでは一覧を開かない。どの幅でも上の ☰ ＋ ⇆ に乗った時だけ開く。拡張のサイドパネル (iframe) の中では幅に関係なくそうする | ui/mode.js `rmvBoot` / test/narrow-hover.test.sh の冒頭『右端の細帯を横切っても一覧が開かず』 / test/narrow-hover.test.sh『幅の iframe の中でも、帯を通るだけでは開かない』 | 画面 | narrow-hover.test.sh | なし |
+| R-071 | PC のサイドバーの開閉を保存するのは幅 900px 以上だけ。狭い幅では重ねて開く | ui/mode.js・ui/nav.js・ui/look-new.css | 画面 | narrow-hover.test.sh | なし |
+| R-072 | サイドバータブにマウスを重ねても開かない。押すと開閉する | ui/mode.js・ui/nav.js・ui/look-new.css | 画面 | narrow-hover.test.sh | なし |
 | R-073 | 幅は Ctrl + の拡大率で割って測り、並び (3 列か狭い幅か) を拡大後の幅で決める | ui/mode.js `pageWidth` / test/narrow-hover.test.sh『Ctrl + で拡大した時は拡大後の幅で並びを決める』 | 画面 | narrow-hover.test.sh | なし |
 | R-074 | html の zoom を変えた時は `--z` に入れ、100dvh を割り戻して本文が枠より高くならないようにする | ui/mode.js `setPageZoom` / test/narrow-hover.test.sh『割り戻さないと本文が枠より高くなり』 | 画面 | narrow-hover.test.sh | なし |
 | R-075 | 余白の赤ペンカードの位置は、測った見た目の px を拡大率で割ってから書く (拡大 0.9 / 1.2 でも行の高さに来る) | ui/redpen.js `layoutMargin` / test/margin-zoom.test.sh の冒頭『X軸がずれるんだよなぁ』 | 画面 | margin-zoom.test.sh | なし |
 | R-076 | 余白が 160px 以上ならカードは段の横、未満なら下の赤ペン欄。余白 360px 以上で枝のタブの列を出す | ui/redpen.js `layoutMargin` (160) / ui/mode.js `SIDE_MIN` (360) | 画面 | side-tabs.test.sh | なし |
 | R-077 | ⇆ で列を左に置く (`rmx.side` = left)。並びを反転し、重ねて開く向き・寄せる向きを変数で入れ替える | ui/base.css `html.proj-left` / docs/dev-notes.md:23 | 画面 | narrow-hover.test.sh | なし |
 | R-078 | 開閉の印は三角にする。広い幅の右の列は ▶ で畳む / ◀ で戻す、上の帯は ▲ ▼ | index.html `#ctoggle` / docs/dev-notes.md:34 | 画面 | rule-gaps-widths.test.sh | なし |
-| R-079 | チャット欄の置き場は CSS だけで決める: 幅 900px 以上は右の列 (300px)、未満は返事の上の帯。PC は開閉を `rmx.chat.open` に覚える (既定は開) | ui/base.css `#chat` / docs/dev-notes.md:34 | 画面 | なし (見送り: 試験が重い / 上限、12-05) | narrow-hover.test.sh は広い幅の並び (返事・送信欄・列) だけで、900px の切り替えと開閉の記憶は見ていない |
-| R-080 | 狭い幅のチャット欄は、左に縦長の入力欄・右にボタン列、送信は列の一番下 | index.html `#cform` | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
-| R-081 | 狭い幅のボタン列は 220px までにして余りを入力欄へ回し、キーは 6 分割の格子に置き、段を両端まで埋める | ui/base.css `#cact` (狭い幅の `repeat(6, minmax(0, 1fr))` の格子) | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
-| R-082 | 赤ペン欄の 📎 は、送信欄と同じく細い幅とスマホでだけ出す | index.html `#fattach` | 画面 | rule-gaps-widths.test.sh / mobile-dock.test.sh | pin-attach.test.sh はカードの 📎 を見るが、赤ペン欄の 📎 (`#fattach`) の出し分けは見ていない |
+| R-079 | PC の右パネルは幅 900px 以上で右側、未満で本文エリアの上。スマホは 720px 以上で 2 列 | ui/mode.js・ui/nav.js・ui/look-new.css | 画面 | なし (見送り: 試験が重い / 上限、12-05) | narrow-hover.test.sh は広い幅の並び (返事・送信欄・列) だけで、900px の切り替えと開閉の記憶は見ていない |
+| R-080 | PC の幅 600〜899px では送信先リストとパネル入力欄を左右に並べる | ui/mode.js・ui/nav.js・ui/look-new.css | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
+| R-081 | 幅 600px 未満の PC では送信先リストとパネル入力欄を縦に並べる | ui/mode.js・ui/nav.js・ui/look-new.css | 画面 | なし (見送り: 試験が重い / 上限、12-05) | なし |
+| R-082 | PC は幅によらずまとめ送信枠に添付ボタンを表示する。スマホ下部バーには置かない | ui/mode.js・ui/nav.js・ui/look-new.css | 画面 | rule-gaps-widths.test.sh / mobile-dock.test.sh | pin-attach.test.sh はカードの 📎 を見るが、赤ペン欄の 📎 (`#fattach`) の出し分けは見ていない |
 
 ### 2-3. スマホ (mobile UA)
 
