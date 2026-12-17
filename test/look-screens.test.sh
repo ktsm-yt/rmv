@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る (この試験を変えた PR では回る)
-# 見た目の切り替え (UI 刷新): 全画面の書き出し (tools/screens/screens.py の 20 画面) を今の見た目と新 (SCREENS_LOOK=new) で撮り、
+# 見た目の切り替え (UI 刷新): 全画面の書き出し (tools/screens/screens.py の 20 画面) を今の見た目と標準の新 (指定なし) で撮り、
 #  ⅰ PC は幅ごとの外枠の座標、スマホと Fold は場面ごとの表示、右パネルや下段の部品を検査。開閉前後の操作は look-frame-check.py で検査
 #  ⅱ ui/look-new.css の全セレクタが 20 画面のどこかで 1 つ以上の要素に当たる (main でセレクタが変わると、新の上書きだけ黙って外れるため)
 #  ⅲ 両方の書き出しに外れた操作とエラーが無く、PC は開閉状態、スマホは各場面の状態が正しい
@@ -11,8 +11,8 @@ RMV_DIR="${RMV_DIR:-$A}"
 TMP="$(mktemp -d)" || exit 1
 trap 'rm -rf "$TMP"' EXIT
 NOW="$(date -Iseconds)"  # 両方を同じ時刻で撮る (見本データの時刻の字で並びが動かないように)
-SCREENS_NOW="$NOW" uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP/old" >/dev/null 2>"$TMP/old.err" || { echo "FAIL 今の見た目を書き出せない"; tail -5 "$TMP/old.err"; exit 1; }
-SCREENS_NOW="$NOW" SCREENS_LOOK=new uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP/new" >/dev/null 2>"$TMP/new.err" || { echo "FAIL 新の見た目を書き出せない"; tail -5 "$TMP/new.err"; exit 1; }
+SCREENS_NOW="$NOW" SCREENS_LOOK=old uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP/old" >/dev/null 2>"$TMP/old.err" || { echo "FAIL 今の見た目を書き出せない"; tail -5 "$TMP/old.err"; exit 1; }
+SCREENS_NOW="$NOW" SCREENS_LOOK="" uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP/new" >/dev/null 2>"$TMP/new.err" || { echo "FAIL 新の見た目を書き出せない"; tail -5 "$TMP/new.err"; exit 1; }
 
 PYTHONDONTWRITEBYTECODE=1 uv run --with playwright python - "$RMV_DIR" "$TMP" "$A/tools/screens" <<'EOF'
 import glob, json, os, re, sys

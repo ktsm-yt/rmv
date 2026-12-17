@@ -1,5 +1,5 @@
-/* UI 刷新の新しい見た目 (?look=new にした端末だけ。ui/mode.js の rmvBoot が html に data-look="new" を付ける)。
-   規則はすべて html[data-look="new"] で始める。属性が無い端末 (既定 = 今の見た目) では 1 つも効かない。
+/* UI 刷新の新しい見た目 (標準。ui/mode.js の rmvBoot が html に data-look="new" を付ける)。
+   規則はすべて html[data-look="new"] で始める。属性が無い端末 (旧表示) では 1 つも効かない。
    色・線・角丸の値は見本 (design-system/tokens.css。git に載せない) に合わせる。
    ステップ 2 以降は部品ごとに html[data-look="new"] <部品> の規則をここに足す。全セレクタが全画面の書き出しのどこかに当たることを test/look-screens.test.sh が見る */
 

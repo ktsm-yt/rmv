@@ -75,7 +75,8 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     # 例 1・2: 入・切と保存
     cx = b.new_context(**PC); pg = cx.new_page()
-    go(pg); check("初めての端末は今の見た目 (属性なし・今の暗い地)", look(pg), ["", OLD_DARK])
+    go(pg); check("初めての端末は新。選択は保存しない", look(pg) + [pg.evaluate(SAVED)], ["new", NEW_BG, None])
+    go(pg, "/?look=xyz"); check("初回に知らない字を指定しても新。保存しない", look(pg) + [pg.evaluate(SAVED)], ["new", NEW_BG, None])
     go(pg, "/?look=new"); check("例 1 ?look=new で新 (属性 new・地 #090a0e)", look(pg) + [pg.evaluate(SAVED)], ["new", NEW_BG, "new"])
     check("例 1 ?look=new の後も ?look の字はアドレスに残る", "look=new" in pg.url, True)
     go(pg); check("例 1 次に ?look なしで開いても新", look(pg), ["new", NEW_BG])
@@ -114,15 +115,16 @@ with sync_playwright() as p:
             got = [r[0], r[2]] if s in ("wait", "perm") else [r[0]] if s == "ok" else [r[1]]
             check(f"例 6 スマホ {q} 下部バーの点 {s}", got, w)
         cx.close()
-    # 例 3: 好みはブラウザごと。PC を新にしても、別の端末 (スマホ・Float はそれぞれ別の保存) は今のまま
-    pc = b.new_context(**PC); a = pc.new_page(); go(a, "/?look=new")
+    # 例 3: 好みはブラウザごと。PC を旧にしても、別の端末は標準の新
+    pc = b.new_context(**PC); a = pc.new_page(); go(a, "/?look=old")
     sp = b.new_context(**SP); s = sp.new_page(); go(s)
-    check("例 3 PC を新にしても、スマホ (別のブラウザ) は今のまま", look(s), ["", OLD_DARK])
-    go(s, "/?look=new"); check("例 3 スマホも ?look=new を付けて 1 回開くと新、次は ?look なしでも新", (go(s), look(s))[1], ["new", NEW_BG])
+    check("例 3 PC を旧にしても、スマホは標準の新", look(s) + [s.evaluate(SAVED)], ["new", NEW_BG, None])
+    go(s, "/?look=old"); go(a, "/?look=new"); go(s)
+    check("例 3 PC を新に戻しても、スマホは保存した旧", look(s), ["", OLD_DARK])
     pc.close(); sp.close()
     # 例 5: 明るい背景の Mac
     cx = b.new_context(viewport={"width": 1280, "height": 800}, color_scheme="light"); pg = cx.new_page()
-    go(pg); check("例 5 明るい背景の Mac で今の見た目は明るい地", look(pg), ["", OLD_LIGHT])
+    go(pg); check("例 5 明るい背景の Mac でも標準は新の暗い地", look(pg), ["new", NEW_BG])
     go(pg, "/?look=new")
     check("例 5 明るい背景の Mac で ?look=new は暗い新の地・color-scheme dark", look(pg) + [pg.evaluate("getComputedStyle(document.documentElement).colorScheme")], ["new", NEW_BG, "dark"])
     pg.wait_for_function("document.querySelector('#reply pre.mermaid svg .node rect')", timeout=15000)
@@ -131,16 +133,16 @@ with sync_playwright() as p:
     check("例 5 明るい背景の Mac で新の図は暗い背景用の配色 (mermaid の darkMode)", pg.evaluate("window.mermaid.mermaidAPI.getConfig().themeVariables.darkMode"), True)
     go(pg, "/?look=old"); check("例 5 ?look=old で明るい背景に戻る", look(pg), ["", OLD_LIGHT])
     cx.close()
-    # ちらつき: 最初の描画の時点で新になっている (URL で入れた時と、保存した値で開いた時)
-    for q, label in (("/?look=new", "?look=new で開いた"), ("/", "保存した新で ?look なしで開いた")):
-        cx = b.new_context(**PC); cx.add_init_script("localStorage.setItem('rmx.look', 'new')" if q == "/" else ""); cx.add_init_script(FIRST); pg = cx.new_page(); go(pg, q)
+    # ちらつき: 最初の描画の時点で新になっている (初回・URL 指定・保存した値)
+    for q, saved, label in (("/", False, "初めて開いた"), ("/?look=new", False, "?look=new で開いた"), ("/", True, "保存した新で ?look なしで開いた")):
+        cx = b.new_context(**PC); cx.add_init_script("localStorage.setItem('rmx.look', 'new')" if saved else ""); cx.add_init_script(FIRST); pg = cx.new_page(); go(pg, q)
         first = pg.evaluate("window.__first")
         check(f"ちらつき無し: {label}時、最初の描画の時点で属性 new・新の地", [first[0], first[1] in (NEW_BG, "#090a0e")], ["new", True])
         cx.close()
     # URL と保存の順。投げる localStorage は init script で差し替える
     THROW_SET = "Storage.prototype.setItem = function () { throw new Error('quota') }"
     THROW_GET = "Storage.prototype.getItem = function () { throw new Error('blocked') }"
-    cx = b.new_context(**PC); pg = cx.new_page(); go(pg)  # ① 保存が今 (無い) の端末で setItem が投げる
+    cx = b.new_context(**PC); pg = cx.new_page(); go(pg, "/?look=old")  # ① 保存が旧 の端末で setItem が投げる
     pg.add_init_script(THROW_SET); go(pg, "/?look=new"); check("順 ① 保存に失敗しても今回は ?look=new の新で出す", look(pg), ["new", NEW_BG])
     go(pg); check("順 ① 次に ?look なしで開くと前の保存 (今の見た目)", look(pg), ["", OLD_DARK])
     cx.close()
@@ -150,7 +152,7 @@ with sync_playwright() as p:
     cx.close()
     cx = b.new_context(**PC); cx.add_init_script(THROW_GET); pg = cx.new_page()  # ③ getItem が投げる
     go(pg, "/?look=new"); check("順 ③ 読めない端末でも ?look=new は新", look(pg), ["new", NEW_BG])
-    go(pg); check("順 ③ 読めない端末で ?look なしは今の見た目", look(pg), ["", OLD_DARK])
+    go(pg); check("順 ③ 読めない端末で ?look なしは標準の新", look(pg), ["new", NEW_BG])
     cx.close()
     cx = b.new_context(**PC); ta = cx.new_page(); tb = cx.new_page()  # ④ 同じブラウザの 2 タブ
     go(ta, "/?look=new"); go(tb, "/?look=old")
@@ -160,7 +162,7 @@ with sync_playwright() as p:
     cx.close()
     # 例 7: 切り替えは同じタブの再読み込み。行メモ (赤メモ) と全体メモ欄は消え、引用行とサイド入力欄の書きかけは残る (今の再読み込みと同じ)
     # 引用行の頭の時刻はブラウザの時間帯で出るので、見本の ts (+09:00) と同じ時間帯に固定する (CI は UTC)
-    cx = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo"); pg = cx.new_page(); go(pg)
+    cx = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo"); pg = cx.new_page(); go(pg, "/?look=old")
     pg.wait_for_function("document.getElementById('side').classList.contains('on')", timeout=5000)
     pg.locator('#reply [data-anchor="1"]').first.click(); pg.wait_for_timeout(300)
     pg.locator(".pin").filter(has=pg.locator('b[title="1"]')).locator(".ps").click()  # 何も書かずにサイドボタン: 行メモは引用行に移る

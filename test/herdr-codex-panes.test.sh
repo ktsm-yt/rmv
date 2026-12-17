@@ -110,7 +110,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
-    page.goto(base)
+    page.goto(base + "/?look=old")
     rows = page.locator('#cchips button[data-s^="codex-pane-"]')
     expect(rows).to_have_count(2)
     expect(rows.nth(0)).to_contain_text("依頼1")

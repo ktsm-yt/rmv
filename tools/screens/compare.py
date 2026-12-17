@@ -1,7 +1,7 @@
 # tools/screens/compare.sh の比べ。
 #   same <a> <b> <名前>  今の見た目: 20 画面の絵の画素・矩形・固めた HTML (<style> を除く) が全部同じ
 #   frame <a> <b> <名前>  新の見た目: 幅 900 未満の PC 4 画面に差があり、ほかの 16 画面は全体が一致
-#   html <① の木> <② の木> <出力>  今の見た目 (look なし・?look=old) の #cchips・#tstat の innerHTML の全文が ① と ② で同じ
+#   html <① の木> <② の木> <出力>  新・旧 の #cchips・#tstat の innerHTML の全文が ① と ② で同じ
 import datetime as dt, json, os, re, socket, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
@@ -104,7 +104,7 @@ def html(old, new, out):
         for tag, root in (("①", old), ("②", new)):
             p, base = serve(root, Path(td) / tag)
             try:
-                for q in ("/", "/?look=old"):
+                for q in ("/?look=new", "/?look=old"):
                     for vp, mob in (({"width": 1440, "height": 900}, False), ({"width": 820, "height": 900}, True)):
                         cx = br.new_context(viewport=vp, **({"has_touch": True, "is_mobile": True} if mob else {})); pg = cx.new_page()
                         pg.clock.set_fixed_time(now); pg.route("**/history", hist); pg.goto(base + q)
@@ -117,12 +117,12 @@ def html(old, new, out):
             finally: p.terminate()
         br.close()
     ok = True
-    for q in ("/", "/?look=old"):
+    for q in ("/?look=new", "/?look=old"):
         for mob in (False, True):
             x, y = got[("①", q, mob)], got[("②", q, mob)]
-            (out / f"{'fold' if mob else 'pc'}-{'old' if 'old' in q else 'none'}.txt").write_text("\n\n".join(x))
+            (out / f"{'fold' if mob else 'pc'}-{'old' if 'old' in q else 'new'}.txt").write_text("\n\n".join(x))
             same_ = x == y; ok &= same_
-            print(("ok   " if same_ else "FAIL ") + f"今 innerHTML の全文: {q} {'Fold' if mob else 'PC'} の #cchips・#tstat (畳んだ時・開いた時) が ① と ② で同じ ({sum(map(len, x))} 字)"
+            print(("ok   " if same_ else "FAIL ") + f"innerHTML の全文: {q} {'Fold' if mob else 'PC'} の #cchips・#tstat (畳んだ時・開いた時) が ① と ② で同じ ({sum(map(len, x))} 字)"
                   + ("" if same_ else f"  {[i for i in range(4) if x[i] != y[i]]}"))
     return ok
 

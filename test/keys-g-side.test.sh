@@ -132,7 +132,7 @@ with sync_playwright() as p:
         elif r.url.endswith("/side/send"): ssends.append(r.post_data_json.get("text"))
         elif r.url.endswith("/send"): sends.append(r.post_data_json.get("text"))
     pg.on("request", req)
-    pg.goto(base)
+    pg.goto(base + "/?look=old")
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 6')", timeout=10000)
     pg.wait_for_function("document.querySelectorAll('#cmedia .mt').length >= 3", timeout=10000)
     tiles = pg.locator("#cmedia .mt")

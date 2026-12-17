@@ -97,7 +97,7 @@ with sync_playwright() as p:
     pg = c.new_page()
     pg.route("**/history*", hist)
     pg.on("pageerror", lambda e: check("ページの例外なし", False, e))
-    pg.goto(base)
+    pg.goto(base + "/?look=old")
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('絵と動画と音声')", timeout=10000)
     pg.wait_for_timeout(500)
     if not pg.locator("#plist .prow").first.is_visible(): pg.locator("#ptoggle").click(); until(pg, "!!document.querySelector('#plist .prow')?.checkVisibility()")  # 広い幅は保存が無ければ列を畳んで始まる

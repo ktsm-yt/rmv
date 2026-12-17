@@ -106,7 +106,8 @@ print(json.dumps({"ok": True, "result": r}))
         PIN = "#reply .blk[data-pin] >> nth={} >> .num"
         note = lambda t: ("fill", "#reply .pin textarea, #pins textarea, #margin textarea", t)
         SP, PC = (390, 844, 1), (1280, 800, 0)
-        LOOK_NEW = os.environ.get("SCREENS_LOOK") == "new"  # UI 刷新の新しい見た目 (?look=new)。既定は今の見た目
+        look = os.environ.get("SCREENS_LOOK")
+        LOOK_NEW = look != "old"
         SCREENS = [  # (記録, key, 名前, 幅, 高さ, スマホ, 操作)
             ("sp", "A", "スマホ 1 列 · 開いた直後", *SP, []),
             ("sp", "B", "スマホ 1 列 · 送信欄を開く", *SP, ([("tap", "#cto")] if LOOK_NEW else [("tap", "#dto:visible, #chead:visible"), ("tap", "#chead")])),
@@ -131,7 +132,6 @@ print(json.dumps({"ok": True, "result": r}))
         ]
         only = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None
         dark = os.environ.get("SCREENS_LIGHT") != "1"
-        LOOK_OLD = os.environ.get("SCREENS_LOOK") == "old"  # ?look=old を付けて今の見た目で書き出す (tools/screens/compare.sh。保存値が空の新しい context では付けなくても今の見た目)
         # 画面の全要素の矩形と角丸 (DOM の順)。見た目で中身が替わる部品を比べる時は、送信先リスト・稼働リストの行とパネル入力欄の子孫を区別する
         RECTS = """() => [...document.querySelectorAll('*')].map(e => { const r = e.getBoundingClientRect(); return [e.tagName, e.id, r.x, r.y, r.width, r.height, getComputedStyle(e).borderRadius, !!e.parentElement?.closest('#cchips .chip, #tstat .trow'), e.matches('#tstat .lives'), !!e.parentElement?.closest('#cform'),
           !!e.closest('#tray, #margin, .pin, body.dsend #dock > :is(#dsend, #ptoggle, #chead)'), !!e.parentElement?.closest('#proj'), e.matches('#chips button.chip:not(.mbot)')] })"""
@@ -143,7 +143,7 @@ print(json.dumps({"ok": True, "result": r}))
                 cx.route("**/*", lambda q: q.continue_() if q.request.url.startswith(B) or "jsdelivr" in q.request.url else q.abort())
                 pg = cx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
                 if os.environ.get("SCREENS_NOW"): pg.clock.set_fixed_time(NOW)
-                pg.goto(f"{B}/?s=term_a" + ("&look=new" if LOOK_NEW else "&look=old" if LOOK_OLD else "")); pg.wait_for_selector("#reply .blk", state="attached"); pg.wait_for_timeout(1500)
+                pg.goto(f"{B}/?s=term_a" + (f"&look={look}" if look in ("new", "old") else "")); pg.wait_for_selector("#reply .blk", state="attached"); pg.wait_for_timeout(1500)
                 missed = []
                 for st in steps:
                     try:

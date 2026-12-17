@@ -64,7 +64,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page(viewport={"width": 1440, "height": 900})
     page.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
-    page.goto(base)
+    page.goto(base + "/?look=old")
     text, send, status = (page.locator(f"#{id}") for id in ("ctext", "csend", "cmsg"))
     label = page.locator("#cto")
     reply = page.locator("#reply")
@@ -206,7 +206,7 @@ with sync_playwright() as p:
     # 一覧から消えた会話の 📌: 一覧が取れていれば (x-rmv-live: ok) ひとりでに外れ、送れる形に戻る (item 284)
     # 📌 を押すと表示も ?s= で同じ会話に絞るので、?s= 付きで開いた形で確かめる (?s= も外れ、表示中の返事へ送れる)
     page.evaluate("localStorage.setItem('rmx.chat.pin', JSON.stringify({ '': 'gone-session' }))")
-    page.goto(base + "/?s=gone-session")
+    page.goto(base + "/?look=old&s=gone-session")
     page.wait_for_function("!(localStorage.getItem('rmx.chat.pin') || '').includes('gone-session')", timeout=10000)
     ghost = page.locator('#cchips [data-s=""]')
     expect(ghost).to_have_count(0)
@@ -235,8 +235,8 @@ with sync_playwright() as p:
     queue = lambda: (tmp / "queue").read_text().splitlines()
     ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
     pcx = browser.new_context(viewport={"width": 1440, "height": 900}); pcx.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
-    pc = pcx.new_page(); pc.goto(base)
-    mob = browser.new_context(viewport={"width": 412, "height": 915}, user_agent=ANDROID, has_touch=True, is_mobile=True, device_scale_factor=2).new_page(); mob.goto(base)
+    pc = pcx.new_page(); pc.goto(base + "/?look=old")
+    mob = browser.new_context(viewport={"width": 412, "height": 915}, user_agent=ANDROID, has_touch=True, is_mobile=True, device_scale_factor=2).new_page(); mob.goto(base + "/?look=old")
     row = lambda pg, sid: pg.locator(f'#cchips [data-s="{sid}"]')
     expect(row(pc, sid_d)).to_have_count(1); expect(row(mob, sid_d)).to_have_count(1)
     row(pc, sid_d).click()  # 📌 D

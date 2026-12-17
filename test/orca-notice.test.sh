@@ -261,7 +261,7 @@ else: ok({"terminals": f["terminals"]})
                 has = lambda t: f"document.querySelector('#reply').innerText.includes({json.dumps(t)})"
                 row = lambda k: f"""document.querySelector('[data-note="botitem-{UID(k)}"]')"""
                 off = lambda: g.evaluate("[csend.disabled, ctext.disabled, document.querySelector('#cattach').disabled, [...document.querySelectorAll('#cact .q, #cact .cpick')].every((e) => e.disabled), document.querySelectorAll('#reply [data-pin]').length === 0]")
-                g.goto(url); until(has("表示中の返事"))
+                g.goto(url + "/?look=old"); until(has("表示中の返事"))
                 one = mob and w < 720 # どの幅も知らせを 1 行に畳む (item 283)。列は判断待ち 3 件までを畳まずに上へ出す (item 292)。スマホ 1 列は下の欄を閉じている間は出さない。欄を開いてから下の項目を見る
                 fold = "Bot の知らせ 2 件" if one else "Bot の知らせ 1 件"
                 ok = until(f"document.querySelector('#tstat [data-more]')?.textContent.includes('{fold}') && document.querySelectorAll('[data-note]').length === {0 if one else 1} && {'true' if one else '!!' + row(21)}", 12)
@@ -335,7 +335,7 @@ else: ok({"terminals": f["terminals"]})
                     c2 = b.new_context(viewport={"width": w, "height": h}); g2 = c2.new_page()
                     g2.route(re.compile(r"/media\?"), lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps([{"p": f"/tmp/x{i}.png", "t": 99 - i} for i in range(k)])))
                     g2.route(re.compile(r"/file\?"), lambda r: r.fulfill(status=200, content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1800"/>'))
-                    with g2.expect_response(re.compile(r"/media\?")): g2.goto(url)
+                    with g2.expect_response(re.compile(r"/media\?")): g2.goto(url + "/?look=old")
                     g2.wait_for_selector("#tstat [data-more]", timeout=12000); g2.wait_for_function(f"document.querySelector('#cmedia').children.length === {k}", timeout=8000)
                     if opened: g2.locator("#tstat [data-more]").click(timeout=2000)
                     g2.wait_for_timeout(400); q = g2.evaluate(TILES)
@@ -356,7 +356,7 @@ else: ok({"terminals": f["terminals"]})
                 check(at + "画面のエラーなし", errs == [], errs[:3]); c.close()
                 # 書きかけの赤ペンがある返事から開き、その間に新着が来る
                 for who, sid, term in (("同じ会話", "bbbbbbbb", "term_b"), ("別の会話", "aaaaaaaa", "term_a")):
-                    scene(); c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); g = c.new_page(); g.route("**/send", lambda r: r.fulfill(status=200, body="{}")); g.goto(url)
+                    scene(); c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); g = c.new_page(); g.route("**/send", lambda r: r.fulfill(status=200, body="{}")); g.goto(url + "/?look=old")
                     try:
                         g.wait_for_function(has("表示中の返事"), timeout=8000)
                         g.wait_for_selector("[data-more]", state="attached", timeout=12000); openp(); g.locator("[data-more]").click(timeout=2000)
@@ -387,7 +387,7 @@ else: ok({"terminals": f["terminals"]})
             terms = list(fix["terminals"]) # PC の回の最後で会話を 0 にするので、回ごとに戻す
             for w, h, mob in ((360, 780, True), (820, 900, True), (560, 900, False), (1280, 800, False)): # 560 = PC の狭い幅 (拡張のパネル)
                 fix["terminals"] = list(terms); put()
-                at = f"並び {w} 幅: "; c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); c.add_init_script("localStorage.setItem('rmx.chat.lives', '1')"); g = c.new_page(); g.route("**/history", add_perms); perms = mob; g.goto(url) # 会話の行は開いた形で並びを見る (広い幅の既定は『▼ 会話 N 件』に畳む。畳む動きは chip-cap.test.sh)
+                at = f"並び {w} 幅: "; c = b.new_context(viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True} if mob else {})); c.add_init_script("localStorage.setItem('rmx.chat.lives', '1')"); g = c.new_page(); g.route("**/history", add_perms); perms = mob; g.goto(url + "/?look=old") # 会話の行は開いた形で並びを見る (広い幅の既定は『▼ 会話 N 件』に畳む。畳む動きは chip-cap.test.sh)
                 try:
                     if mob:
                         g.wait_for_selector("#tstat .bot-perm", state="attached", timeout=12000); openp()
@@ -403,7 +403,7 @@ else: ok({"terminals": f["terminals"]})
                 except Exception as e: check(at + "途中で止まらない", False, repr(e))
                 c.close()
             # スマホ 1 列で知らせを開いたまま下の欄を閉じた時: 行は出ないが、上の『最新』で元の会話へ戻れる。赤ペン欄を開いている間も行は出ない
-            scene(); c = b.new_context(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True); g = c.new_page(); g.route("**/send", lambda r: r.fulfill(status=200, body="{}")); g.goto(url)
+            scene(); c = b.new_context(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True); g = c.new_page(); g.route("**/send", lambda r: r.fulfill(status=200, body="{}")); g.goto(url + "/?look=old")
             try:
                 g.wait_for_selector("[data-more]", state="attached", timeout=12000); openp(); g.locator("[data-more]").click(timeout=2000); tap(21); ok = until(has("色はどちらにしますか"))
                 g.locator("#ctoggle").click(timeout=2000); g.wait_for_timeout(300); d = g.evaluate(CLOSED)
@@ -417,7 +417,7 @@ else: ok({"terminals": f["terminals"]})
             except Exception as e: check("スマホ 1 列で知らせを開いたまま欄を閉じた時", False, repr(e))
             c.close()
             # 送れない返事 (Orca の外) を見ている時: 理由の行が消えて下の行が動かない
-            scene(); say(1, "dddddddd", "sample-out", "1\\. 端末の外の返事です。"); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); g.goto(url)
+            scene(); say(1, "dddddddd", "sample-out", "1\\. 端末の外の返事です。"); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); g.goto(url + "/?look=old")
             try:
                 g.locator("[data-more]").click(timeout=12000); g.wait_for_selector("[data-note]", timeout=12000); g.wait_for_function("cwhy.textContent.includes('送れない')", timeout=5000); g.wait_for_timeout(500); a = g.evaluate(J); g.locator("[data-note]").first.click(); g.wait_for_timeout(3000)
                 check("送れない返事を見ていても、開いて 1px より動かない", not (m := moved(a, g.evaluate(J))) and g.evaluate("csend.disabled"), m[:3])
@@ -432,7 +432,7 @@ else: ok({"terminals": f["terminals"]})
             for w, h, mob in ((1280, 800, False), (360, 780, True)):
                 at = f"頼んだ会話 {w} 幅: "; errs = []
                 def look(g, s, pin=None, want=None):
-                    g.goto(url + (f"/?s={s}" if s else "/"))
+                    g.goto(url + "/?look=old" + (f"&s={s}" if s else ""))
                     if pin is not None: g.evaluate(f"localStorage.setItem('rmx.chat.pin', JSON.stringify({json.dumps({'': pin} if pin else {})}))"); g.reload() # 送り先の固定 ("" = 外す)
                     js = "[...document.querySelectorAll('#tstat [data-note]')].map((e) => e.dataset.note)"
                     try: # 畳んだ 1 行を開く (スマホ 1 列は先に下の欄を開く)。列で判断待ちだけの時は畳んだ行が無い (item 292)

@@ -39,7 +39,7 @@ def page(b, w, mobile=False):
     c = b.new_context(color_scheme="dark", viewport={"width": w, "height": 800}, **({"user_agent": ANDROID, "is_mobile": True, "has_touch": True} if mobile else {}))
     pg = c.new_page()
     pg.on("pageerror", lambda e: check(f"ページの例外なし ({w}px)", False, e))
-    pg.goto(base)
+    pg.goto(base + "/?look=old")
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('幅の試験')", timeout=10000)
     pg.wait_for_timeout(300)
     return c, pg

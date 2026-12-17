@@ -57,7 +57,7 @@ def page(b, vw, vh, z="1", mobile=False):
     if mobile: opts.update(user_agent=ANDROID, has_touch=True, **({"is_mobile": True} if eng == "chromium" else {}))
     ctx = b.new_context(**opts)
     if z != "1": ctx.add_init_script(f"localStorage.setItem('rmx.zoom', '{z}')")
-    pg = ctx.new_page(); pg.goto(base)
+    pg = ctx.new_page(); pg.goto(base + "/?look=old")
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段 60')", timeout=10000); pg.wait_for_timeout(400)
     return pg
 

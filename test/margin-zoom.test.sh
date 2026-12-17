@@ -13,7 +13,7 @@ mkdir -p "$STATE/history"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
 stem=20261115T120000000-aaaaaaaa
-# 画面より長い返事。行メモは隣り合う 2 行 (決めること-ⅰ ⅱ) と、少し離れた段落 44 に付ける
+# 画面より長い返事。行メモは隣り合う 2 行 (決めること-ⅰ ⅱ) と、少し離れた段落に付ける。新では長い行メモが段落 44 まで届くので、48 で位置を測る
 { for i in $(seq 1 40); do printf '%s\\. 段落 %s の本文。\n\n' "$i" "$i"; done
   printf '**決めること**\nⅰ 一つ目の問い\nⅱ 二つ目の問い\n\n'
   for i in $(seq 41 60); do printf '%s\\. 段落 %s の本文。\n\n' "$i" "$i"; done; } > "$STATE/history/$stem.md"
@@ -37,22 +37,22 @@ def check(label, cond, got=""):
 ROWS = """[...document.querySelectorAll('#margin .pin')].map(n => { const a = document.querySelector(`#reply [data-pin="${n.dataset.k}"]`); return [Math.round(a.getBoundingClientRect().top), Math.round(n.getBoundingClientRect().top)] })"""
 with sync_playwright() as p:
     b = getattr(p, os.environ.get("ENG", "chromium")).launch()
-    for z in ["0.9", "1.2"]:
+    for query, anchor, z in [("/?look=old", "44", "0.9"), ("/?look=old", "44", "1.2"), ("/", "48", "0.9"), ("/", "48", "1.2")]:
         pg = b.new_page(viewport={"width": 1700, "height": 700}, color_scheme="dark")
         pg.add_init_script(f"localStorage.setItem('rmx.zoom', '{z}')")
-        pg.goto(base)
+        pg.goto(base + query)
         pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 60')", timeout=10000)
         check(f"zoom {z}: 拡大率が html に掛かっている", pg.evaluate("document.documentElement.style.zoom") == z, pg.evaluate("document.documentElement.style.zoom"))
         pg.evaluate("document.querySelector('main').scrollTop = 900")  # 決めることが画面に入る所までスクロールしてから付ける
         pg.wait_for_timeout(200)
         check(f"zoom {z}: 本文をスクロールした状態 (scrollTop > 0)", pg.evaluate("document.querySelector('main').scrollTop") > 0)
-        for k in ["決めること-ⅰ", "決めること-ⅱ", "44"]:
+        for k in ["決めること-ⅰ", "決めること-ⅱ", anchor]:
             pg.locator(f'#reply [data-anchor="{k}"]').click(); pg.wait_for_timeout(150)
         pg.wait_for_timeout(300)
         rows = pg.evaluate(ROWS)
         check(f"zoom {z}: カード 3 枚が右余白に出る", len(rows) == 3, rows)
         check(f"zoom {z}: 1 枚目のカードが行と同じ高さ (±2px)", len(rows) > 0 and abs(rows[0][0] - rows[0][1]) <= 2, rows)
-        check(f"zoom {z}: 3 枚目 (離れた段落 44) のカードが行と同じ高さ (±2px)", len(rows) > 2 and abs(rows[2][0] - rows[2][1]) <= 2, rows)
+        check(f"zoom {z}: 3 枚目 (離れた段落 {anchor}) のカードが行と同じ高さ (±2px)", len(rows) > 2 and abs(rows[2][0] - rows[2][1]) <= 2, rows)
         # 1 枚目を数行にして 2 枚目を下に積ませる。積む間隔は拡大前の 4px (見た目は 4 × zoom)。カードの高さの単位を取り違えると重なるか離れすぎる
         pg.locator("#margin .pin textarea").first.fill("長いひとこと。" * 12); pg.wait_for_timeout(400)
         gap = pg.evaluate("(() => { const c = [...document.querySelectorAll('#margin .pin')]; return c[1].getBoundingClientRect().top - c[0].getBoundingClientRect().bottom; })()")
@@ -62,7 +62,7 @@ with sync_playwright() as p:
         pg.evaluate("document.querySelector('main').scrollTop -= 200"); pg.wait_for_timeout(200)
         rows = pg.evaluate(ROWS)
         check(f"zoom {z}: スクロールし直してもカードが行と同じ高さ (±2px)", all(abs(a - c) <= 2 for a, c in [rows[0], rows[2]]), rows)
-        if shots:
+        if shots and query == "/":
             pg.evaluate("document.querySelector('#reply [data-anchor=\"決めること-ⅰ\"]').scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(300)
             pg.screenshot(path=f"{shots}/margin-zoom-{z}.png")
         pg.close()
