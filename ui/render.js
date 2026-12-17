@@ -252,6 +252,8 @@ function fitTopic() {
   stamp.querySelector("span")?.remove();
   const span = Object.assign(document.createElement("span"), { textContent: ` · ${topic}` });
   if (topic) stamp.append(span);
+  if (desktopSideTabs() && stamp.textContent) stamp.title = stamp.textContent;
+  else stamp.removeAttribute("title");
   const drop = !!topic && span.getBoundingClientRect().right > stamp.getBoundingClientRect().right;
   if (drop) span.remove();
   row.hidden = !drop;

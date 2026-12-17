@@ -1,10 +1,12 @@
 """UI 刷新の外枠とサイドバーをブラウザから操作する。"""
 import base64
+import io
 import os
 import re
 import runpy
 import sys
 import traceback
+import wave
 from contextlib import ExitStack, contextmanager
 from itertools import combinations, product
 from pathlib import Path
@@ -77,23 +79,30 @@ def named(btn):
 def header(br, base, tmp):
     with page(br, base) as pg:
         bar, plus, popup = pg.locator("#bar"), pg.locator("#newbtn"), pg.locator("#newpop")
-        assert bar.evaluate("e => getComputedStyle(e, '::before').content") == '"rmv"'
-        assert TOPIC in pg.locator("#stamp").inner_text()
+        assert pg.evaluate("""() => ['#bar', '#head-reply'].some(sel => {
+            const el = document.querySelector(sel);
+            return el && getComputedStyle(el, '::before').content === '"rmv"';
+        })""")
         expect(pg.locator("#ask summary")).to_contain_text("依頼:")
         for id in ("#prev", "#next", "#newbtn"):
             named(pg.locator(id))
-        rect = position(pg, ("#bar", "#prev", "#pos", "#next", "#speak", "#rate", "#newbtn"))
-        assert rect["#bar"] == (0, 0, 1280, rect["#bar"][3]), rect
-        assert all(rect[a][2] <= rect[b][0] for a, b in zip(list(rect)[1:], list(rect)[2:])), rect
-        assert rect["#rate"][2] + 2 <= rect["#newbtn"][0], rect
-        assert rect["#newbtn"][0] >= box(pg, "#proj")[0], rect
-        assert rect["#newbtn"][2] <= 1280 and 1280 - rect["#newbtn"][2] < 24, rect
+        controls = ("#prev", "#pos", "#next", "#speak", "#rate")
+        plus_home = box(pg, "#newbtn")
         for side in ("right", "left"):
+            rect = position(pg, ("#bar", *controls, "#newbtn"))
+            row, body = rect["#bar"], box(pg, "main")
+            assert row[1] == 0 and row[3] == 34 == body[1], rect
+            assert all(rect[a][2] <= rect[b][0] + 1 for a, b in zip(controls, controls[1:])), rect
+            assert body[0] <= rect["#prev"][0] and rect["#rate"][2] <= body[2], (rect, body)
+            assert all(0 <= rect[s][0] < rect[s][2] <= 1280 and
+                       row[1] - 1 <= rect[s][1] < rect[s][3] <= row[3] + 1
+                       for s in (*controls, "#newbtn")), rect
+            assert 1280 - rect["#newbtn"][2] < 24 and rect["#newbtn"] == plus_home, rect
             plus.click()
             expect(popup.get_by_text("どのフォルダで新しく始める?")).to_be_visible()
             expect(popup.locator(".it").first).to_be_visible()
             px1, py1, px2, _ = box(pg, "#newpop")
-            assert px1 > 640 and py1 >= rect["#newbtn"][3] and px2 <= 1280, (side, px1, py1, px2)
+            assert px1 > 640 and py1 >= rect["#newbtn"][3] - 1 and px2 <= 1280, (side, px1, py1, px2)
             assert position(pg, rect) == rect
             plus.click()
             expect(popup).to_be_hidden()
@@ -103,9 +112,9 @@ def header(br, base, tmp):
             expect(popup).to_be_hidden()
             if side == "right":
                 view(pg, "main").click()
-                assert position(pg, rect) == rect
+                assert box(pg, "#newbtn") == plus_home
                 pg.locator("#pside").click()
-                assert position(pg, rect) == rect
+                assert box(pg, "#newbtn") == plus_home
         print("例1 ヘッダートップと右上の一覧", rect, flush=True)
 
 
@@ -284,7 +293,10 @@ def panel(br, base, tmp):
         rows = position(pg, ("#chat", "#chead", "#cchips", "#tstat", '#cact .q[data-k="1"]', "#ctext", "#cbar"))
         forward = [v for k, v in rows.items() if k != "#chat"]
         assert all(a[3] <= b[1] + 1 for a, b in zip(forward, forward[1:])), rows
-        assert rows["#chat"][3] == 1006 and 0 <= 1006 - rows["#cbar"][3] <= 16, rows
+        chat, head = rows["#chat"], rows["#chead"]
+        assert chat[1] == 34 and 0 <= head[1] and head[3] <= chat[1] + 1, rows
+        assert chat[0] <= head[0] < head[2] <= chat[2], rows
+        assert chat[3] == 1006 and 0 <= 1006 - rows["#cbar"][3] <= 16, rows
         print("例4 1673×1006 の右パネルの矩形", rows, flush=True)
 
 
@@ -312,7 +324,7 @@ def boundary(br, base, tmp):
         for sel in ("body", "#chat", "#tstat", "#cform"):
             assert sizes[sel][3] <= sizes[sel][2] + 1, (sel, sizes)
         stamp = sizes["#stamp"]
-        assert stamp[5] == "ellipsis" and stamp[7] <= stamp[6] + 1 and stamp[6] > 0, stamp
+        assert stamp[5] == "ellipsis" and stamp[4] == "hidden", stamp
         pg.locator("#cchips").hover()
         pg.mouse.wheel(0, 430)
         pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")
@@ -324,6 +336,14 @@ def boundary(br, base, tmp):
         pg.locator("#next").click()
         pg.locator("#rate").select_option("1.5")
         pg.locator("#speak").click(trial=True)
+        selectors = "#prev,#pos,#next,#speak,#rate,#newbtn"
+        for side in ("right", "left"):
+            in_window(pg, selectors, 900, 600)
+            view(pg, "main").click()
+            in_window(pg, selectors, 900, 600)
+            if side == "right":
+                pg.locator("#pside").click()
+            view(pg, "main").click()
         print("例5 900×600 の上端・下端・表示高・内容高・overflowY・省略・表示幅・内容幅", sizes,
               "クイックボタンとパネル入力欄の矩形", controls, flush=True)
 
@@ -454,7 +474,9 @@ def scope(br, base, tmp):
         pg.keyboard.press("Control+0")
         expect(pg.locator("html")).to_have_class(WIDE)
         # 設定アイコン、ヘッダートップは幅を戻しても同じ。
-        assert pg.locator("#bar button").evaluate_all("es => es.map(e => e.id)") == ["filter", "prev", "next", "speak", "newbtn"]
+        expect(pg.locator("#head-reply #reply-controls")).to_be_visible()
+        expect(pg.locator("#reply-controls button")).to_have_count(3)
+        expect(pg.locator("#head-new #newbtn")).to_be_visible()
         expect(pg.locator("#filter")).to_be_hidden()
         expect(pg.locator("#phead #settings-open")).to_be_visible()
     for width, look, mobile in ((1280, "old", False), (1006, "new", True), (390, "new", True)):
@@ -482,6 +504,17 @@ def scope(br, base, tmp):
     print("例9 900/899px と拡大率を往復、同じ入力欄・字・選択・焦点、従来のホバーとスマホの配置", flush=True)
 
 
+def full_topic(pg, topic):
+    # #topic に全文を置くのはヘッダートップで収まらない時だけ。
+    where = pg.wait_for_function("""text => {
+        const stamp = document.querySelector("#stamp"), row = document.querySelector("#topic");
+        const inline = stamp.textContent.includes(text), below = !row.hidden && row.textContent === text;
+        if (inline === below) return false;
+        return below ? "下" : stamp.scrollWidth <= stamp.clientWidth + 1 && "帯";
+    }""", arg=topic)
+    return where.json_value()
+
+
 def topic_fit(br, base, tmp):
     with page(br, base) as pg:
         for w in (1280, 1673, 900, 1280):
@@ -489,16 +522,13 @@ def topic_fit(br, base, tmp):
             for closed in (True, False, True):
                 if pg.locator("body").evaluate("e => e.classList.contains('proj-closed')") != closed:
                     view(pg, "main").click()
-                stamp, topic = pg.locator("#stamp"), pg.locator("#topic")
+                where = full_topic(pg, TOPIC)
                 if w == 900:
-                    expect(topic).to_have_text(TOPIC)
-                    expect(topic).to_be_visible()
-                else:
-                    expect(stamp).to_contain_text(TOPIC)
-                    expect(topic).to_be_hidden()
-                assert TITLE not in stamp.inner_text()
-                assert stamp.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
-                print("話題", w, "畳む" if closed else "開く", "下" if topic.is_visible() else "帯", flush=True)
+                    assert where == "下"
+                expect(pg.locator("#stamp")).not_to_contain_text(TITLE)
+                print("話題", w, "畳む" if closed else "開く", where, flush=True)
+        pg.locator("#prev").click()
+        assert full_topic(pg, "前の返事") == "帯"
 
 
 def expanded_panel(br, base, tmp):
@@ -634,7 +664,7 @@ def tree_content(br, base, tmp):
         expect(session(pg, 106)).to_contain_text(fixture["FALLBACK_HEAD"])
         expect(session(pg, 112)).to_contain_text(TOPIC)
         expect(session(pg, 110)).to_contain_text(fixture["LONG_TOPIC"])
-        expect(pg.locator("#stamp")).to_contain_text(TOPIC)
+        full_topic(pg, TOPIC)
         expect(session(pg, 112)).to_have_class(re.compile(r"\bon\b"))
         for n, status in ((109, "ng"), (110, "perm")):
             row = session(pg, n)
@@ -2114,6 +2144,135 @@ def side_choices(br, base, tmp):
 
 
 
+def desktop_header_tabs(br, base, tmp):
+    stamp = "2026-12-17T07:30:00Z"
+    branch = dict(n=1, nth=1, made=stamp, reply="main.md", replyHead="表の見出し", replyTs=stamp,
+                  state="live", msgs=[dict(ts=stamp, name="side.md", body="横から質問します。")])
+    controls = ("#stamp", "#prev", "#pos", "#next", "#speak", "#rate", "#ctoggle", "#cto",
+                "#cwait", "#cctx", "#ctime", "#newbtn", "#stabs .add")
+    for width, swap in ((1700, False), (1200, True)):
+        data = dict(parent="sample", canOpen=True, herdr=True, branches=[], all=[], limit=8)
+        with page(br, base, width=width, height=920, side_data=data, context_usage=True) as pg:
+            add = pg.locator("#stabs .add")
+            primary = pg.locator('#stabs [data-n="0"]')
+            tab = pg.locator('#stabs [data-n="1"]')
+            expect(primary).to_be_hidden()
+            expect(add).to_be_visible()
+            expect(add).to_be_enabled()
+            pg.add_script_tag(path=Path(__file__).with_name("toggle-row.js"))
+            options = {"items": ", ".join(controls), "band": "#bar", "key": ["id", "class"]}
+            before = pg.evaluate("opt => ToggleRow.snap(opt)", options)
+            assert {"add", "rate", "newbtn"}.issubset(before["parts"]), before
+
+            def create(route):
+                data["branches"] = [branch]
+                route.fulfill(json={"n": 1})
+
+            pg.route("**/side/open", create)
+            pg.route("**/side/used", lambda route: route.fulfill(json={}))
+            add.click()
+            expect(pg.locator("#spanel")).to_be_visible()
+            expect(pg.locator("#spanel .sh b")).to_have_text("表の見出し")
+            expect(primary).to_be_visible()
+            expect(tab).to_have_class(re.compile(r"\bcur\b"))
+            expect(pg.locator("#bar #stabs")).to_be_visible()
+            if swap:
+                expect(pg.locator("html")).to_have_class(re.compile(r"\bsswap\b"))
+                expect(pg.locator("#reply")).to_be_hidden()
+            else:
+                expect(pg.locator("html")).not_to_have_class(re.compile(r"\bsswap\b"))
+                expect(pg.locator("#reply")).to_be_visible()
+            tab_boxes = position(pg, ("#stabs", "#head-reply", "main"))
+            stabs, reply_head, main = tab_boxes.values()
+            assert main[0] <= stabs[0] and stabs[2] <= main[2] and stabs[3] <= main[1] + 1, tab_boxes
+            assert reply_head[2] <= stabs[0] + 1, tab_boxes
+            for active in (primary, tab):
+                active.click()
+                expect(active).to_have_class(re.compile(r"\bcur\b"))
+                inactive = tab if active == primary else primary
+                assert active.evaluate("e => getComputedStyle(e).boxShadow") != inactive.evaluate(
+                    "e => getComputedStyle(e).boxShadow")
+                after = pg.evaluate("([opt, row]) => ToggleRow.snap(opt, row)", [options, before["row"]])
+                diff = pg.evaluate("([a, b]) => ToggleRow.diff(a, b)", [before, after])
+                assert set(before["parts"]) == set(after["parts"]) and diff["ok"], (width, diff, before, after)
+                expect(add).to_be_enabled()
+                add.click(trial=True)
+
+    # 幅を使うサイドバーを開くと、サイドチャットタブは本文エリアの先頭に戻る。
+    with page(br, base, width=900, height=700, side_data=data) as pg:
+        expect(pg.locator("#bar #stabs")).to_be_visible()
+        view(pg, "main").click()
+        tab = pg.locator('#sbox #stabs [data-n="1"]')
+        expect(tab).to_be_visible()
+        tab.click()
+        expect(pg.locator("#spanel .sh b")).to_have_text("表の見出し")
+        in_window(pg, "#prev,#pos,#next,#speak,#rate,#newbtn", 900, 700)
+
+
+def rate_owns_keys(br, base, tmp):
+    with page(br, base) as pg:
+        select_conversation(pg)
+        rate = pg.locator("#rate")
+        rate.select_option("1.5")
+        expect(rate).to_have_value("1.5")
+        pos, chip = pg.locator("#pos"), pg.locator(ON)
+        current_pos, current_session = pos.inner_text(), chip.get_attribute("data-s")
+        expect(pg.locator("#prev")).to_be_enabled()
+        pg.locator("#reply .num").first.click()
+        expect(pg.locator(".pin")).to_have_count(1)
+        pg.evaluate("""() => {
+            window.sendClicks = 0;
+            for (const button of document.querySelectorAll("#send, #csend"))
+                button.addEventListener("click", () => window.sendClicks++);
+        }""")
+        rate.focus()
+        for key in ("ArrowLeft", "ArrowDown", "Escape", "Meta+Enter", "Control+Enter"):
+            pg.keyboard.press(key)
+            expect(pos).to_have_text(current_pos)
+            expect(chip).to_have_attribute("data-s", current_session)
+            expect(pg.locator(".pin")).to_have_count(1)
+            assert pg.evaluate("window.sendClicks") == 0, key
+        rate.blur()
+        # 焦点が速度欄から外れた時は従来のキー操作に戻る。
+        pg.keyboard.press("ArrowLeft")
+        expect(pos).not_to_have_text(current_pos)
+        pg.keyboard.press("ArrowRight")
+        expect(pos).to_have_text(current_pos)
+
+
+def playback_rate(br, base, tmp):
+    with io.BytesIO() as buffer:
+        with wave.open(buffer, "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            wav.writeframes(bytes(16000 * 2 * 12))
+        silence = buffer.getvalue()
+    with page(br, base) as pg:
+        pg.evaluate("""() => {
+            if ("speechSynthesis" in window) speechSynthesis.speak = () => {};
+        }""")
+        pg.route(base + "/speak", lambda route: route.fulfill(body=silence, content_type="audio/wav"))
+        rate, speak = pg.locator("#rate"), pg.locator("#speak")
+        rate.select_option("2")
+        with pg.expect_request(base + "/speak") as request:
+            speak.click()
+        assert request.value.post_data_json["text"]
+        pg.wait_for_function("speaking?.audio?.currentTime > 0 && !speaking.audio.paused")
+        assert pg.evaluate("speaking.audio.playbackRate") == 2
+        rate.select_option("1.5")
+        assert pg.evaluate("speaking.audio.playbackRate") == 1.5
+        speak.click()
+        expect(speak).to_have_text("▶")
+        assert pg.evaluate("speaking.audio.paused")
+        paused_at = pg.evaluate("speaking.audio.currentTime")
+        speak.click()
+        pg.wait_for_function("time => speaking?.audio?.currentTime > time && !speaking.audio.paused", arg=paused_at)
+        assert pg.evaluate("speaking.audio.playbackRate") == 1.5
+        pg.evaluate("window.playedAudio = speaking.audio")
+        pg.locator("#prev").click()
+        expect(speak).to_have_text("🔊")
+        assert pg.evaluate("speaking === null && window.playedAudio.paused")
+
+
 def run():
     examples = [header, sidebar, projects, panel, boundary, gallery, conversation_chips, focus_after_send, scope]
     regressions = [topic_fit, expanded_panel, heading_time, chip_return]
@@ -2130,6 +2289,7 @@ def run():
     cases += [(mobile_tree_url, "5c", True), (mobile_review, "スマホとFoldの手直し", True)]
     cases.append((device_settings, "設定", True))
     cases.append((side_choices, "サイドチャット", True))
+    cases.extend((test, "ヘッダートップ", True) for test in (desktop_header_tabs, rate_owns_keys, playback_rate))
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:

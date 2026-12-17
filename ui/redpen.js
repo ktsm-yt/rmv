@@ -219,6 +219,7 @@ const sideClose = (parent, n) => sidePost("/side/close", { parent, n }); // サ�
 const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel"), sta = spanel.querySelector("textarea"), handBtn = spanel.querySelector(".sho button");
 const newSideLook = document.documentElement.dataset.look === "new";
+const desktopSideTabs = () => newSideLook && !isMobileUA && document.documentElement.classList.contains("wide");
 const sideSendBtn = spanel.querySelector(".si > button");
 const sideBubble = newSideLook ? '<i class="bubble" aria-hidden="true"></i>' : "";
 if (newSideLook) {
@@ -354,6 +355,11 @@ function drawSide() {
   const on = rmvScreen({ type: "side", tab: sideTab, w }).sideOn; // 重ねるか入れ替えるか (html.sswap) と side-open は ui/mode.js
   if (sideComposing && !spanel.contains(document.activeElement)) sideComposing = false; // 変換中の青メモが外れた (青行メモを外した・送れて消えた・サイドチャットが消えた・サイドチャットタブを替えた): compositionend は来ない
   placeSide();
+  // 本文エリアが狭い時は、話題と返事の操作の幅を確保してタブをその下に置く。
+  const desktop = desktopSideTabs(), inHeader = desktop && mainEl.clientWidth >= 480;
+  const tabsHost = inHeader ? document.getElementById("bar") : snote.parentElement;
+  if (stabs.parentElement !== tabsHost) tabsHost.insertBefore(stabs, inHeader ? null : snote);
+  stabs.toggleAttribute("data-desktop-tabs", desktop);
   if (sideFull && sideFull.name !== curName()) sideFull = null; // 別の返事へ移った
   sideOnNow = on;
   sideEl.classList.toggle("on", on);
@@ -367,9 +373,14 @@ function drawSide() {
     if (short && b.n !== tab) return esc(SIDE_LABEL.short(sideTs(b), b.nth));
     return newSideLook ? sideBubble + esc(SIDE_LABEL.short(sideTs(b), b.nth)) : esc(SIDE_LABEL.side(sideTs(b), b.nth));
   };
-  const tabs = (short) => `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button><span class="sl">`
+  const start = "表示中の返事のサイドを開く (押すたびに新しく開く)";
+  const add = desktop
+    ? `<button class="add" title="${ask ? start : "この会話ではサイドチャットを利用できません"}" aria-label="${ask ? "サイドチャットを開く" : "この会話ではサイドチャットを利用できません"}"${ask && !sideOpening ? "" : " disabled"}>＋</button>`
+    : sideData?.herdr || sideData?.rex ? `<button class="add" title="${start}"${sideData.canOpen && !sideOpening ? "" : " disabled"}>＋</button>` : "";
+  const main = desktop && !bs.length ? "" : `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button>`;
+  const tabs = (short) => main + '<span class="sl">'
     + bs.map((b) => { const ahead = sideAhead(b); return `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}${b.hand ? " hand" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${headText(b.replyHead)}」` : "")}${b.why ? esc(" " + b.why) : ""}${ahead ? ` 元の会話はこの後 ${ahead} 返事進んでいる` : ""}${b.hand ? " 元の会話に読まれたら閉じる" : ""}">${tabLabel(b, short)}${ahead ? `<span class="ah">${SIDE_LABEL.ahead(ahead)}</span>` : ""}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : b.hand ? `<span class="st">${SIDE_LABEL.wait}</span>` : ""}${sidePins.get(pinsKey(b))?.length ? `<small class="bn" title="青い札 (このサイドへ送る)">${sidePins.get(pinsKey(b)).length}</small>` : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`; }).join("")
-    + "</span>" + (sideData?.herdr || sideData?.rex ? `<button class="add" title="表示中の返事のサイドを開く (押すたびに新しく開く)"${sideData.canOpen && !sideOpening ? "" : " disabled"}>＋</button>` : "");
+    + "</span>" + add;
   const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中のサイドチャットタブを消さない)
   if (!sidePress) { // 押している間に描き直す・横に送ると、押し下げたボタンが指の下から無くなって click が出ない (離した後に sideRelease が描く)
     sideMissed = false; sideDrawn = { session: cur?.session, data: sideData };
@@ -1085,7 +1096,7 @@ const pinFiles = (ev, files) => {
   el.addEventListener("compositionend", () => { composingPin = false; scheduleMargin(); });
 });
 marginResize.observe(mainEl);
-new ResizeObserver(fitTopic).observe(document.getElementById("stamp")); // 窓の幅・Fold の開閉・拡大・送信済の表示・件数の桁
+new ResizeObserver(() => requestAnimationFrame(fitTopic)).observe(document.getElementById("stamp")); // 窓の幅・Fold の開閉・拡大・送信済の表示・件数の桁
 ["bar", "topic", "chips", "ask", "reply"].forEach((id) => marginResize.observe(document.getElementById(id)));
 document.getElementById("ask").addEventListener("toggle", scheduleMargin);
 document.addEventListener("rmx-wide", scheduleMargin);

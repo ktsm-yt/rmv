@@ -641,13 +641,41 @@ function setupDesktopFrame() {
   clear.onclick = () => get("plist").querySelector('[data-m=""]')?.click();
   const time = Object.assign(document.createElement("time"), { id: "ctime" });
   const wait = Object.assign(document.createElement("span"), { id: "cwait" });
+  const headReply = Object.assign(document.createElement("div"), { id: "head-reply" });
+  const controls = Object.assign(document.createElement("div"), { id: "reply-controls" });
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "返事の移動と読み上げ");
+  const headPanel = Object.assign(document.createElement("div"), { id: "head-panel" });
+  const headNew = Object.assign(document.createElement("div"), { id: "head-new" });
+  const chead = get("chead"), toggle = get("ctoggle"), chat = get("chat");
   filter.replaceWith(clear);
   proj.before(bar);
-  bar.append(plus);
   get("pside").before(...buttons);
   proj.append(cmedia);
   get("cto").after(time);
-  get("chead").append(wait);
+  chead.append(wait);
+  function placeHeader() {
+    const active = document.activeElement;
+    if (desktopSideTabs()) {
+      controls.append(...["prev", "pos", "next", "speak", "rate"].map(get));
+      headReply.append(clear, get("stamp"), get("sent"), controls);
+      bar.prepend(headReply);
+      bar.after(headPanel, headNew);
+      headPanel.append(chead);
+      chead.append(toggle);
+      headNew.append(plus);
+    } else {
+      bar.append(clear, get("stamp"), get("sent"), ...["prev", "pos", "next", "speak", "rate"].map(get), plus);
+      chat.prepend(chead);
+      chead.prepend(toggle);
+      headReply.remove();
+      headPanel.remove();
+      headNew.remove();
+    }
+    renderSide();
+    if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
+  }
+  placeHeader();
   syncProjectTabs = syncTabs;
   syncTabs(false);
   for (const [b, name, path] of marks) {
@@ -660,6 +688,7 @@ function setupDesktopFrame() {
   renderChat();
   document.addEventListener("rmx-wide", () => {
     cancelFolderClick();
+    placeHeader();
     syncTabs();
     fitTopic();
   });

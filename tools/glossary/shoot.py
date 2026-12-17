@@ -5,13 +5,18 @@ from fixture import *; from overlay import *; from parts import PARTS, BY, TITLE
 OUT = Path(__file__).parent / "out"; RAW = Path(__file__).parent / "raw"; [d.mkdir(parents=True, exist_ok=True) for d in (OUT / "num", OUT / "named", RAW)]
 only = set(sys.argv[1:]); J = Path(__file__).parent / "shots.json"; shots = json.loads(J.read_text()) if J.exists() else {}
 UA = "Mozilla/5.0 (Linux; Android 14; SM-F956Q) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
-# Float の窓: 大きさと中身の並びは float/Sources (幅 1200・題の行・左から 読み直し・家・空き・歯車・ピン・つまみ・最下段の字)。中の画面は幅 1200 の本物を撮って貼る
-_IC = lambda d: f'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{d}</svg>'
-FLDOC = f"""<style>*{{box-sizing:border-box}}body{{margin:0;background:#15171b;font:600 14px Helvetica,'Hiragino Sans';color:#e5e7eb}}#flwin{{width:1200px;height:640px;overflow:hidden;border-radius:12px;background:#2b2d31}}
-.t{{height:52px;display:flex;align-items:center;gap:9px;padding:0 16px}}.t>i{{width:12px;height:12px;border-radius:6px}}.t>b{{margin:0 14px 0 8px}}.t>small{{font-weight:500;color:#9ca3af;margin-right:auto}}#fltool{{display:flex;align-items:center;gap:20px;width:560px;height:32px;padding:0 12px;border:1px dashed #6b7280;border-radius:8px}}#fltool em{{flex:1}}#fltool u{{width:80px;height:4px;border-radius:2px;background:#6b7280;position:relative}}#fltool s{{position:absolute;right:0;top:-5px;width:14px;height:14px;border-radius:7px;background:#e5e7eb}}
-img{{display:block;width:1200px;height:560px}}.n{{height:28px;padding:5px 12px;font-size:12px;font-weight:400;color:#9ca3af}}</style>
-<div id="flwin"><div class="t"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><b>RMV Float</b><small>略図 (この行と一番下の行は、アプリのソースから描いた)</small>
-<div id="fltool">{_IC('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/>')}{_IC('<path d="M3 11 12 4l9 7M6 9v11h12V9"/>')}<em></em><span style="font:400 21px 'Apple Symbols',Helvetica;color:#d1d5db">⚙&#xFE0E;</span>{_IC('<path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/>')}<u><s></s></u></div></div><img src="data:image/png;base64,IMG"><div class="n">Zoom 100%</div></div>"""
+# Float の窓の上下は AppKit の略図。中だけ幅 1200 の実画面を撮って貼る。
+FLOAT_BAR, FLOAT_WEB, FLOAT_STATUS = 32, 616, 24
+_IC = lambda d: f'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{d}</svg>'
+FLDOC = f"""<style>*{{box-sizing:border-box}}body{{margin:0;background:#15171b;font:600 14px Helvetica,'Hiragino Sans';color:#e5e7eb}}
+#flwin{{width:1200px;height:{FLOAT_BAR + FLOAT_WEB + FLOAT_STATUS}px;overflow:hidden;border-radius:12px;background:#25272d}}
+.t{{height:{FLOAT_BAR}px;display:flex;align-items:center;gap:7px;padding:0 10px 0 14px}}.t>i{{width:12px;height:12px;border-radius:6px}}
+.t>small{{margin-left:12px;margin-right:auto;font-weight:500;color:#aeb6c4}}
+#fltool{{display:flex;align-items:center;gap:12px;height:24px}}#fltool u{{width:64px;height:3px;border-radius:2px;background:#717884;position:relative}}#fltool s{{position:absolute;right:0;top:-4px;width:11px;height:11px;border-radius:50%;background:#e5e7eb}}
+img{{display:block;width:1200px;height:{FLOAT_WEB}px}}.n{{height:{FLOAT_STATUS}px;padding:4px 8px;font-size:12px;font-weight:400;color:#aeb6c4}}</style>
+<div id="flwin"><div class="t"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><small>略図 (この行と一番下の行はアプリのソースから描いた)</small>
+<div id="fltool">{_IC('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 3v4h-4"/>')}{_IC('<path d="M3 11 12 4l9 7M6 9v11h12V9"/>')}{_IC('<path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/>')}<u><s></s></u><span style="font:400 19px Apple Symbols,Helvetica;color:#d1d5db">⚙&#xFE0E;</span></div></div><img src="data:image/png;base64,IMG"><div class="n">Zoom 100%</div></div>"""
+
 with server() as (B, S, put), sync_playwright() as pw:
     br = pw.chromium.launch(); texts = []
     def page(w, h, mob=False, extra=False, url="/?look=old"):
@@ -122,7 +127,7 @@ with server() as (B, S, put), sync_playwright() as pw:
             pg.locator('#reply [data-anchor="3-ⅱ"]').first.click()
             photo(pg); pg.wait_for_timeout(300)
             pg.wait_for_selector(".pin .ps:disabled")
-            shoot("pc-12", TITLE["pc-12"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
+            shoot("pc-12", TITLE["pc-12"], pg, "main badge pin say ask margin tray free pinpk".split(), gut=(130, 0, 0, 0)); pg.context.close()
         finally:
             stub.chmod(0o700)
             reply = S / "history" / name
@@ -191,12 +196,20 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("sp-6"):
         pg = page(820, 920, True, url="/"); pins(pg, True); shoot("sp-6", TITLE["sp-6"], pg, "main badge tabnum tray pin say ask free dock toggle menu".split(), gut=(140, 170, 10, 10)); pg.context.close()
     if go("float-1"):
-        pg = page(1200, 560)
-        pg.add_style_tag(content="""#flwin{position:fixed;inset:0;z-index:9999;pointer-events:none}""")
-        png = pg.screenshot(); m0 = pg.evaluate(MEASURE, [[k, BY[k]["sel"]] for k in "band main col to ctext tstat".split()]); fl = br.new_context(viewport={"width": 1200, "height": 640}, device_scale_factor=2, color_scheme="dark").new_page()
-        fl.set_content(FLDOC.replace("IMG", base64.b64encode(png).decode())); fl.wait_for_timeout(200); m = fl.evaluate(MEASURE, [[k, BY[k]["sel"]] for k in ("float", "fltool")])
-        dy = 52; m["found"].update({k: [r[0], r[1] + dy, r[2], r[3]] for k, r in m0["found"].items()}); m["obst"] = [o for o in m["obst"] if o[1] < dy or o[1] > 610] + [[o[0], o[1] + dy, o[2], o[3]] for o in m0["obst"]]
-        emit("float-1", TITLE["float-1"], fl.screenshot(), m, "float fltool band main col to ctext tstat".split(), gut=(130, 60, 44, 10)); texts.append("Float"); pg.context.close(); fl.context.close()
+        pg = page(1200, FLOAT_WEB, url="/")
+        fields = "band main col to ctext tstat".split()
+        png = pg.screenshot()
+        m0 = pg.evaluate(MEASURE, [[k, "#bar" if k == "band" else BY[k]["sel"]] for k in fields])
+        fl = br.new_context(viewport={"width": 1200, "height": FLOAT_BAR + FLOAT_WEB + FLOAT_STATUS}, device_scale_factor=2, color_scheme="dark").new_page()
+        fl.set_content(FLDOC.replace("IMG", base64.b64encode(png).decode()))
+        fl.wait_for_timeout(200)
+        m = fl.evaluate(MEASURE, [[k, BY[k]["sel"]] for k in ("float", "fltool")])
+        m["found"].update({k: [r[0], r[1] + FLOAT_BAR, r[2], r[3]] for k, r in m0["found"].items()})
+        m["obst"] = [o for o in m["obst"] if o[1] < FLOAT_BAR or o[1] >= FLOAT_BAR + FLOAT_WEB] + [[x, y + FLOAT_BAR, w, h] for x, y, w, h in m0["obst"]]
+        emit("float-1", TITLE["float-1"], fl.screenshot(), m, ["float", "fltool", *fields], gut=(130, 60, 44, 10))
+        texts.append("Float")
+        pg.context.close()
+        fl.context.close()
     def cells(name, cols, width, zmax, items):  # 切り出しを並べ、番号は絵の上に置く (同じ番号を 2 回出す絵・枠を離す絵)。items = (key, 説明, png, 切り出す範囲, 枠, 枠を離す幅)
         import PIL.Image as I
         col = "#60c8ff"; out = [[], []]

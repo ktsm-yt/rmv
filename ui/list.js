@@ -246,7 +246,7 @@ function toggleSpeak() {
   if (speaking) return stopSpeak();
   const text = readableText();
   if (!text) return;
-  if (isMobileUA && document.documentElement.dataset.look === "new") speakBtn.classList.add("speaking");
+  if (document.documentElement.dataset.look === "new") speakBtn.classList.add("speaking");
   speakGemini(text);
 }
 // ボタン: 読み上げ中は押すと一時停止 ⏸ / 再開 ▶ (Shift+R と同じ)、長押し (0.6 秒) で止める。止める r キーはそのまま
@@ -453,6 +453,7 @@ document.addEventListener("keydown", (ev) => {
     else if (ev.key.startsWith("Arrow")) ev.preventDefault();
     return;
   }
+  if (ev.target.closest?.("select")) return;
   if (ev.ctrlKey && !ev.metaKey && !ev.altKey && /^[-=+;^0]$/.test(ev.key)) { ev.preventDefault(); return setPageZoom(ev.key === "0" ? 1 : (+document.documentElement.style.zoom || 1) + (ev.key === "-" ? -0.1 : 0.1)); } // Ctrl + / - / 0 = 拡大 / 縮小 / 戻す (JIS の ; ^ も +。Cmd +/- はブラウザの拡大のまま)
   if (ev.code === "KeyN" && ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) { ev.preventDefault(); return newpop.hidden ? openNew().then(() => newpop.querySelector(".it")?.focus({ focusVisible: true })) : closeNew(); } // Ctrl+N = 新規セッションの一覧を開く / 閉じる (入力欄の中でも。Cmd+N はブラウザ・Orca の新規ウィンドウ、Option+N は ˜ の入力なので空いている Ctrl に置いた)。focusVisible = 直前にマウスで押していても、最初の行にブラウザ既定の枠を出す
   if (!newpop.hidden && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) { ev.preventDefault(); const its = [...newpop.querySelectorAll(".it")], i = its.indexOf(document.activeElement); return its.at(i < 0 && ev.key === "ArrowUp" ? -1 : (i + (ev.key === "ArrowDown" ? 1 : -1)) % its.length)?.focus(); } // 一覧が開いている間の ↑↓ = 行の移動 (Enter で起動、Esc で閉じる)
