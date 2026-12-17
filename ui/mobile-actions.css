@@ -74,7 +74,12 @@ html.mob:not(.split)[data-look="new"] body.chat-closed.proj-closed:not(.pen)
 html.mob:not(.split)[data-look="new"] body:not(.pen,.chat-closed) #chat > #dock,
 html.mob:not(.split)[data-look="new"] body #chat > #dock {
   display:grid;
-  grid-template-columns:repeat(3, 44px) minmax(0, 1fr) 46px;
+  /* パネル展開トグルの中心は送り先の左端から枠1px＋半幅22px。
+     左の3個を詰めて並べ、余った幅だけ鉛筆の右を空ける。 */
+  --g:4px;
+  --left-space:max(108px, 50% - 23px - 3 * var(--g));
+  --key-width:min(44px, var(--left-space) / 3);
+  grid-template-columns:repeat(2, var(--key-width)) calc(var(--left-space) - 2 * var(--key-width)) minmax(0, 1fr) 46px;
   min-height:46px;
   gap:var(--g);
 }
@@ -89,6 +94,11 @@ html.mob:not(.split)[data-look="new"] body #chat #dock > :is(#mobile-images, #mo
   margin:0;
 }
 
+html.mob:not(.split)[data-look="new"] body #chat #dock > :is(#mobile-images, #mobile-history, #dpen) {
+  justify-self:start;
+  min-width:0;
+  width:min(44px, 100%);
+}
 html.mob:not(.split)[data-look="new"] body #chat #dock > #mobile-images { grid-column:1; }
 html.mob:not(.split)[data-look="new"] body #chat #dock > #mobile-history { grid-column:2; }
 html.mob:not(.split)[data-look="new"] body #chat #dock > #dpen { grid-column:3; }

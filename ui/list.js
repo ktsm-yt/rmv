@@ -261,7 +261,7 @@ document.getElementById("next").onclick = newer;
 // スマホ: 本文エリアの上で左右にスワイプ = ◀ / ▶ (指を左へ = ▶ 次、右へ = ◀ 前。全画面の画像送りと同じ向き)。縦スクロール・横スクロールする要素・入力欄・行メモ・まとめ送信枠・拡大中は触らない
 let swipe = null;
 const swipeSkip = (t) => {
-  if (t.closest("input, textarea, button, select, #tray, #margin, #mmzoom, #chat, #chips, .pin")) return true;
+  if (t.closest("input, textarea, button, select, #tray, #margin, #settings, #mmzoom, #chat, #chips, .pin")) return true;
   for (let n = t; n && n !== document.body; n = n.parentElement) if (n.scrollWidth > n.clientWidth && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
   return false;
 };
@@ -276,28 +276,37 @@ document.addEventListener("touchend", (ev) => {
   if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx > 0 ? older : newer)();
 }, { passive: true });
 // スマホ: 2 本指で広げる / 狭める = 返事の字の大きさ (0.8〜2.5 倍、localStorage "rmx.replyFont" に覚える)。読んでいた位置は全体に対する割合で保つ
+let replyFont = 1;
+function showReplyFont(value) {
+  replyFont = Math.min(2.5, Math.max(0.8, Math.round(value * 100) / 100));
+  document.getElementById("reply").style.setProperty("--rf", replyFont);
+}
+function setReplyFont(value) {
+  const at = mainEl.scrollTop / Math.max(1, mainEl.scrollHeight);
+  showReplyFont(value);
+  mainEl.scrollTop = at * mainEl.scrollHeight;
+  setPref("replyFont", replyFont);
+  fitPre(); scheduleMargin();
+}
 if (isMobileUA) {
-  const replyEl = document.getElementById("reply");
-  let rf = 1, pinch = null, frame = 0;
-  const setRf = (v) => { rf = Math.min(2.5, Math.max(0.8, Math.round(v * 100) / 100)); replyEl.style.setProperty("--rf", rf); };
-  setRf(getPref("replyFont") ?? 1);
+  let pinch = null, frame = 0;
+  showReplyFont(getPref("replyFont") ?? 1);
   const dist = (ev) => Math.hypot(ev.touches[0].clientX - ev.touches[1].clientX, ev.touches[0].clientY - ev.touches[1].clientY);
   document.addEventListener("touchstart", (ev) => {
-    if (ev.touches.length !== 2 || ev.target.closest?.("#mmzoom") || document.documentElement.classList.contains("zoomed")) return;
+    if (ev.touches.length !== 2 || ev.target.closest?.("#mmzoom, #settings") || document.documentElement.classList.contains("zoomed")) return;
     swipe = null;
-    pinch = { d: dist(ev), rf, at: mainEl.scrollTop / Math.max(1, mainEl.scrollHeight) };
+    pinch = { d: dist(ev), rf: replyFont, at: mainEl.scrollTop / Math.max(1, mainEl.scrollHeight) };
   }, { passive: true });
   document.addEventListener("touchmove", (ev) => {
     if (!pinch || ev.touches.length !== 2) return;
     if (ev.cancelable) ev.preventDefault(); // touch-action が効かないブラウザでもページごと拡大させない (Soul で実際に効かなかった、2026-11-15)
     pinch.v = pinch.rf * dist(ev) / pinch.d;
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (pinch) setRf(pinch.v); mainEl.scrollTop = pinch ? pinch.at * mainEl.scrollHeight : mainEl.scrollTop; });
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (pinch) showReplyFont(pinch.v); mainEl.scrollTop = pinch ? pinch.at * mainEl.scrollHeight : mainEl.scrollTop; });
   }, { passive: false }); // 拡大を止めるため preventDefault できる形で受ける
   document.addEventListener("touchend", (ev) => {
     if (!pinch || ev.touches.length >= 2) return;
     pinch = null;
-    setPref("replyFont", rf);
-    fitPre(); scheduleMargin();
+    setReplyFont(replyFont);
   }, { passive: true });
 }
 // 図の全画面: 図の複製を画面いっぱいに置き、viewBox を動かして拡大・移動する (CSS transform より拡大しても線がぼやけない)。
@@ -437,7 +446,7 @@ addEventListener("resize", () => { if (!zoom.hidden) fitZoom(); }); // 縦横比
 
 // ← = 前 (古い) / → = 次 (新しい)。修飾キー無しだけ拾い、赤メモ・全体メモ欄にいる間は拾わない。全画面の図を開いている間は Esc で閉じるだけ。
 document.addEventListener("keydown", (ev) => {
-  if (document.getElementById("key-settings")?.open) return; // 見本を描き直して焦点が外れた時も送らない
+  if (document.getElementById("settings")?.open) return; // 見本を描き直して焦点が外れた時も送らない
   if (!zoom.hidden) {
     if (ev.key === "Escape") closeZoom();
     else if (zoomSet && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) { ev.preventDefault(); zoomGallery(zoomAt + (ev.key === "ArrowLeft" ? -1 : 1)); }

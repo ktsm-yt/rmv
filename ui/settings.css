@@ -1,0 +1,90 @@
+/* 設定は新しい見た目だけ。スマホの高さの標準は look-new.css のまま。 */
+html.mob:not(.split)[data-look="new"] {
+  & #switch-view #settings-open {
+    order:3; display:grid; place-items:center; flex:0 0 44px; background:var(--surface); color:var(--text-secondary);
+  }
+  & #settings-open span { display:none; }
+  & #settings { width:min(390px,100%); margin:auto auto 0; border-radius:20px 20px 0 0; padding-bottom:env(safe-area-inset-bottom); }
+  &[data-menu-height="low"] body:not(.proj-closed) #proj { height:min(360px,50%); }
+  &[data-menu-height="high"] body:not(.proj-closed) #proj { height:85%; }
+  & body:not(.proj-closed) #proj { min-height:min(255px,96%); max-height:96%; }
+}
+html.mob.split[data-look="new"] {
+  & #settings { margin:auto 18px 18px auto; width:min(398px,calc(100% - 36px)); }
+  & #settings [data-layout="menuHeight"], & #plist[data-gallery] #settings-row { display:none; }
+  & #settings-row { display:flex; flex:none; align-items:center; gap:6px; padding:4px 0; border-top:1px solid var(--line-raised); }
+  & #plist #settings-row #porder { flex:1; width:auto; min-width:0; margin:0; border:0; }
+  & #settings-open {
+    flex:none; display:flex; align-items:center; gap:6px; background:var(--surface); border:1px solid var(--line-raised);
+    border-radius:10px; padding:0 12px; height:44px; font-size:13px; color:var(--text-secondary);
+  }
+}
+html.mob[data-look="new"][data-list-spacing="low"] body :is(#proj.show-list,#chat) #cchips { row-gap:1px; }
+html.mob[data-look="new"][data-list-spacing="high"] body :is(#proj.show-list,#chat) #cchips { row-gap:13px; }
+
+html[data-look="new"] #settings {
+  --edge:22px; --control:32px;
+  box-sizing:border-box; container-type:inline-size; margin:auto; padding:0; overscroll-behavior:contain;
+  width:min(550px,calc(100% - 24px)); max-width:100%; max-height:calc(100dvh / var(--z,1) - 20px);
+  background:var(--panel); color:var(--text); font:14px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;
+  border:1px solid var(--line-raised); border-radius:18px; box-shadow:0 20px 72px #0008;
+  &::backdrop { background:#03050999; }
+  &:has(#key-settings:not([hidden])) { width:min(838px,calc(100% - 16px)); }
+  & * { box-sizing:border-box; }
+  & :where(.settings-head,.settings-tabs,#device-settings) :is(button,select) {
+    display:inline-flex; flex:none; justify-content:center; align-items:center; gap:6px; padding:0; border:0;
+    font:inherit; color:inherit; background:none; border-radius:8px; cursor:pointer;
+  }
+  & :where(.settings-head,.settings-tabs,#device-settings) button:hover { background:var(--surface-hover); }
+  & :is(button,select):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  & button:disabled { opacity:.4; cursor:default; }
+  & .settings-head {
+    display:flex; align-items:center; gap:10px; font-size:18px; height:58px; padding:0 12px 0 var(--edge);
+    position:sticky; top:0; z-index:1; background:var(--panel); border-bottom:1px solid var(--line);
+  }
+  & #settings-close { margin-left:auto; width:44px; height:44px; color:var(--text-secondary); }
+  & .settings-head kbd { font:500 13px/20px system-ui; color:var(--text-secondary); border:1px solid var(--line-raised); border-radius:5px; min-width:34px; text-align:center; background:var(--surface); }
+  & .settings-tabs { display:flex; color:var(--muted); padding:0 var(--edge); border-bottom:1px solid var(--line-raised); gap:24px; }
+  & .settings-tabs button { height:46px; border-radius:0; }
+  & .settings-tabs button[aria-pressed=true] { color:var(--accent); box-shadow:inset 0 -2px var(--accent); font-weight:600; }
+  & .settings-tabs small { font-size:11px; background:var(--surface-raised); border-radius:5px; padding:1px 6px; }
+  & #device-settings { padding:16px var(--edge) 22px; }
+  & h3 { font-size:13px; color:var(--accent); font-weight:600; margin:18px 0 7px; }
+  & h3:first-child { margin-top:0; }
+  & .group { background:var(--surface); border-radius:12px; border:1px solid #ffffff12; padding:0 12px; }
+  & .pref-line { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:54px; padding:6px 0; }
+  & .pref-line+.pref-line { border-top:1px solid #ffffff11; }
+  & small { font-size:12px; color:var(--muted); }
+  & .pref-line small { display:block; }
+  & .values, & #settings-rate { display:flex; align-items:center; flex:none; border:1px solid var(--line-raised); border-radius:9px; background:var(--surface-raised); overflow:hidden; }
+  & .values button { height:var(--control); border-radius:0; min-width:var(--control); font-variant-numeric:tabular-nums; }
+  & .values button+button { border-left:1px solid var(--line-raised); }
+  & .values [data-step="0"] { width:59px; font-size:13px; font-weight:600; }
+  & .values [data-side] { width:64px; font-size:13px; }
+  & .values [data-size] { width:51px; font-size:13px; }
+  & .values [aria-pressed=true] { background:#243858; color:#d3e4ff; box-shadow:inset 0 0 0 1px #5779aa; font-weight:600; }
+  & #settings-rate { appearance:none; padding:0 34px 0 14px; height:calc(var(--control) + 2px); font-size:13px; background:var(--surface-raised) var(--ic-pick) right 10px center / 14px no-repeat; }
+  & [role=switch] { width:40px; height:44px; }
+  & [role=switch] i { background:#3b404b; width:40px; height:23px; border-radius:18px; padding:3px; }
+  & [role=switch] i::after { content:""; display:block; width:17px; height:17px; border-radius:50%; background:#e9edf7; }
+  & [aria-checked=true] i { background:#8fbaff; }
+  & [aria-checked=true] i::after { margin-left:auto; background:#10203c; }
+  @container (max-width:365px) {
+    & .settings-tabs small { display:none; }
+    & .pref-line:has(.values,select) { flex-wrap:wrap; }
+    & .values, & #settings-rate { margin-left:auto; }
+  }
+  @container (max-width:270px) {
+    & .settings-head, & #device-settings, & .settings-tabs { padding-inline:6px; gap:4px; }
+    & .settings-tabs button { flex:1; font-size:12px; }
+    & .settings-tabs svg, & .settings-head :is(small,kbd) { display:none; }
+    & .values button { min-width:28px; }
+    & .values [data-step="0"] { width:46px; }
+    & .values [data-size] { width:37px; font-size:12px; }
+    & .group { padding-inline:4px; }
+  }
+}
+html.mob[data-look="new"] #settings {
+  --edge:16px; --control:42px;
+  & .pref-line { min-height:60px; }
+}

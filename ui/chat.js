@@ -273,6 +273,7 @@ function renderChat() {
 // 端末ごとの待ち状態: title 先頭 ◑◐◓◒ = 作業中 / ✳ = 入力待ち (Claude Code が tab 題名に付ける)。行を押すと chip と同じ (pickChip)
 const tstat = document.getElementById("tstat");
 let tstatHtml = null, tstatList = [], livesOpen = getPref("chatLives") === "1"; // livesOpen = PC で会話の行を開いているか (幅で分けない)
+function toggleLives() { livesOpen = !livesOpen; setPref("chatLives", livesOpen ? "1" : "0"); renderChat(); }
 // 許可ボタンを押した許可待ち (鍵 = session と perm.id) → "sending" / "done"。DOM の外に持つ: 応答の前に描き直されても、押せる『許可』に戻して同じ許可を送り直さない (rmv-b5d)
 // "done" は『端末へ 1 を送れた』印で、端末が受け取った印ではない。行は次の一覧の更新で許可待ちが無くなった時に消える。ページを開いている間は戻さない
 const approving = new Map(), approveKey = (session, id) => `${session}\n${id}`;
@@ -412,7 +413,7 @@ function renderTstat(list) {
 }
 tstat.addEventListener("click", async (ev) => {
   if (onNote(ev)) return;
-  if (ev.target.closest("[data-lives]")) { livesOpen = !livesOpen; setPref("chatLives", livesOpen ? "1" : "0"); renderChat(); return; }
+  if (ev.target.closest("[data-lives]")) { toggleLives(); return; }
   const w = ev.target.closest("[data-worker-approve]");
   if (w) return approveWorker(w); // 行の押下 (送り先の切り替え) は起こさない
   const an = ev.target.closest("[data-answer]");

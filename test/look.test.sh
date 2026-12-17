@@ -418,7 +418,7 @@ with sync_playwright() as p:
               const bar = document.querySelector('#cbar');
               return {q: [...document.querySelectorAll('#cact .q')].map(rect),
                 c: ['ctext','cbar','cchips','cform','tstat','cmedia'].map(id => rect(document.getElementById(id))),
-                actions: ['#cattach','[data-cmd=model]','[data-cmd=effort]','#key-open','#csend'].map(sel => rect(bar.querySelector(sel))),
+                actions: ['#cattach','[data-cmd=model]','[data-cmd=effort]','#csend'].map(sel => rect(bar.querySelector(sel))),
                 frame: ['#ctext','#cbar'].map(sel => { const s = getComputedStyle(document.querySelector(sel));
                   return [s.backgroundColor, s.borderTopWidth, s.borderBottomWidth, s.borderLeftWidth, s.borderRightWidth]; })
               }
@@ -426,7 +426,7 @@ with sync_playwright() as p:
             t, rail, chips, form, stats, media = bounds["c"]
             q = bounds["q"]
             a = bounds["actions"]
-            clip, model, effort, gear, send = a
+            clip, model, effort, send = a
             check(f"ステップ 3 例 1 {tag} {width}: クイックボタンがパネル入力欄のすぐ上に 1 列",
                   len(q) == 8 and all(28 <= r["width"] <= 48 and r["top"] == q[0]["top"] and 0 < t["top"]-r["bottom"] <= 12 for r in q)
                   and all(x["right"] <= y["left"] for x, y in zip(q, q[1:])), True)
@@ -442,9 +442,9 @@ with sync_playwright() as p:
             if width in (1280, 420):
                 check(f"{tag} {width}: 字を打つ所と下の行の合計", t["height"] + rail["height"], 105 if width == 1280 else 87)
             centers = [(r["top"] + r["bottom"]) / 2 for r in a]
-            check(f"{tag} {width}: クリップ・model・effort・設定アイコン・送信ボタンの寸法と上下の中心",
-                  ([r["height"] for r in a], clip["width"], gear["width"], send["width"], max(centers)-min(centers) <= 1),
-                  ([24] * 5, 26, 30, 28, True))
+            check(f"{tag} {width}: クリップ・model・effort・送信ボタンの寸法と上下の中心",
+                  ([r["height"] for r in a], clip["width"], send["width"], max(centers)-min(centers) <= 1),
+                  ([24] * 4, 26, 28, True))
             if scale == 4:
                 # 擬似要素は矩形を直接読めないので、赤い地の上の白い画素の外接矩形を測る。
                 shot = Image.open(io.BytesIO(pg.screenshot())).convert("RGB")
@@ -897,7 +897,7 @@ css = {f.name: f.read_text() for f in Path(root, "ui").glob("*.css")}
 new = css.get("look-new.css", "")
 used = sorted({m for n, t in css.items() if n != "look-new.css" for m in re.findall(r"var\(--([a-z0-9-]+)", t)})
 over = set(re.findall(r"--([a-z0-9-]+)\s*:", new))
-NOT_COLOR = {"measure", "z", "vvh", "rf", "pr", "pl", "pr4", "pl4", "psh", "pha", "nbd", "nbp", "g", "bandh", "ind", "pf", "rc"}  # 寸法・位置・倍率・字の大きさと、部品の中で色を受け渡す変数 (--rc は状態の色の変数から入る)
+NOT_COLOR = {"control", "edge", "key-width", "left-space", "measure", "z", "vvh", "rf", "pr", "pl", "pr4", "pl4", "psh", "pha", "nbd", "nbp", "g", "bandh", "ind", "pf", "rc"}  # 寸法・位置・倍率・字の大きさと、部品の中で色を受け渡す変数 (--rc は状態の色の変数から入る)
 left = [v for v in used if v not in over and v not in NOT_COLOR]
 check(f"色の変数の上書き漏れが無い (ui/*.css で使う変数 {len(used)} 個を見た)", left, [])
 print("FAIL" if fail else "PASS", f"{fail} failed")

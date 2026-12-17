@@ -55,7 +55,10 @@ with server() as (base, state, _), sync_playwright() as pw:
         dialog = p.locator("#key-settings")
         msg = dialog.locator('[name="text"]')
         name = dialog.locator('[name="name"]')
-        gear = p.get_by_role("button", name="クイックボタンの設定", exact=True)
+        gear = p.locator("#settings-open")
+        def open_keys():
+            gear.click()
+            p.locator("#key-open").click()
         def save():
             with p.expect_response(lambda r: r.url == base+"/keys" and r.request.method == "POST") as response:
                 p.locator(".key-save").click()
@@ -75,8 +78,8 @@ with server() as (base, state, _), sync_playwright() as pw:
                 result[look,w] = keys
                 old.close()
             return result
-        expect(gear).to_have_attribute("title", "クイックボタンの設定")
-        gear.click()
+        expect(gear).to_have_attribute("aria-label", "設定")
+        open_keys()
         assert dialog.locator("[data-slot]").evaluate_all("els=>els.map(e=>[e.dataset.slot,e.title])") == list(map(list, zip("1234567890", ["A","B","C","全て推奨","続き","追加","/diff","/status","sync","追加"])))
         for w,h in [(1200,560),(400,800),(1280,800)]:
             p.set_viewport_size({"width":w,"height":h})
@@ -89,7 +92,7 @@ with server() as (base, state, _), sync_playwright() as pw:
         # 9 番だけ変える場合も 4 番の指定がない状態から始める。
         path.write_bytes(before)
         p.reload()
-        gear.click()
+        open_keys()
         other = page()
         slot(9).click()
         p.locator('[data-icon="star"]').click()
@@ -109,7 +112,7 @@ with server() as (base, state, _), sync_playwright() as pw:
             print(engine.name, screen, "4 番 (保存前・変更なし・9 番だけ変更)", initial[screen][3], unchanged[screen][3], edited[screen][3])
         assert initial == unchanged == edited
         print("ok 例5 ほかの端末の再読み込み・今の見た目とスマホ・Fold の字と幅", engine.name)
-        gear.click()
+        open_keys()
         assert not dialog.locator('[draggable=true], [role=tab], .cpick').count()
         assert all(s not in dialog.inner_text() for s in ("この端末","サーバー","画面操作","画面で試す"))
         assert dialog.locator("select").count() == 1
@@ -119,7 +122,7 @@ with server() as (base, state, _), sync_playwright() as pw:
         name.fill("確認")
         save()
         expect(q(6).locator("span")).to_have_text("確認")
-        gear.click()
+        open_keys()
         slot(9).click()
         p.locator(".key-clear").click()
         slot(7).click()
@@ -133,7 +136,7 @@ with server() as (base, state, _), sync_playwright() as pw:
         data = json.loads(path.read_text())
         assert (data["7"],data["8"],data["9"],data["quickButtons"]["8"]) == ("/status","/diff","",dict(name="差分",icon="diff",tint="青"))
         assert not q(9).count() and q(1).get_attribute("data-t") == "変更"
-        gear.click()
+        open_keys()
         slot(1).click()
         p.locator(".key-clear").click()
         save()
@@ -143,7 +146,7 @@ with server() as (base, state, _), sync_playwright() as pw:
         p.on("request", lambda r: posts.append(r.url) if r.method=="POST" and r.url in (base+"/keys",base+"/send") else None)
         p.locator("#cchips .chip:not(.mbot)").nth(1).click()
         expect(q(1)).to_be_enabled()
-        gear.click()
+        open_keys()
         slot(1).focus()
         current = p.locator("#cchips .chip.on").first
         chosen = current.get_attribute("data-s")
@@ -166,11 +169,11 @@ with server() as (base, state, _), sync_playwright() as pw:
             print("ok 例4 isComposing=true, compositionend=確認")
         p.keyboard.press("Escape")
         expect(dialog).not_to_be_visible()
-        gear.click()
+        open_keys()
         expect(msg).to_have_value("A")
         msg.fill("途中")
         p.locator(".key-cancel").click()
-        gear.click()
+        open_keys()
         expect(msg).to_have_value("A")
         assert posts == [], posts
         print("ok 例4 数字・⌘Enter・↑↓・見本・Esc・やめる /send=0 /keys POST=0",engine.name)

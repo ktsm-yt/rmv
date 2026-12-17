@@ -69,7 +69,7 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg.wait_for_selector("#tstat .note")
         pg.wait_for_selector('#plist [data-cwd="/work/sample-site"]')
         pg.locator('#plist [data-r="sample-site"]').hover()
-        shoot("pc-13", TITLE["pc-13"], pg, "top proj ptabs folder session folderplus porder col toggle to tstat fold quick ctext".split(),
+        shoot("pc-13", TITLE["pc-13"], pg, "top proj ptabs folder session folderplus porder keyopen col toggle to tstat fold quick ctext".split(),
               gut=(30, 150, 36, 30), selectors={"ptabs": '#phead [data-view] >> union',
                                                 "quick": "#cact .q >> union",
                                                 "ctext": "#ctext, #cbar >> union"})
@@ -89,19 +89,20 @@ with server() as (B, S, put), sync_playwright() as pw:
     for name, width in (("pc-15", 864), ("pc-16", 400)):
         if go(name):
             pg = page(width, 800, url="/?look=new")
-            shoot(name, TITLE[name], pg, "top proj col toggle to tstat quick ctext".split(),
+            shoot(name, TITLE[name], pg, "top proj keyopen col toggle to tstat quick ctext".split(),
                   gut=(176, 152, 52, 40), selectors={"quick": "#cact .q >> union", "ctext": "#ctext, #cbar >> union"})
             pg.context.close()
     if go("pc-10"):
         pg = page(1280, 800, url="/?look=new")
         r = pg.locator("#cform").bounding_box()
-        shoot("pc-10", TITLE["pc-10"], pg, ["ctext", "quick", "pick", "keyopen", "csend"], gut=(32, 32, 44, 116),
+        shoot("pc-10", TITLE["pc-10"], pg, ["ctext", "quick", "pick", "csend"], gut=(32, 32, 44, 116),
               clip=(r["x"] - 8, r["y"] - 7, r["width"] + 16, r["height"] + 14),
               selectors={"ctext": "#ctext, #cbar >> union", "pick": "#cbar .cpick >> union"}); pg.context.close()
     if go("pc-11"):
         pg = page(1280, 900, url="/?look=new")
+        pg.locator("#settings-open").click()
         pg.locator("#key-open").click()
-        r = pg.locator("#key-settings").bounding_box()
+        r = pg.locator("#settings").bounding_box()
         shoot("pc-11", TITLE["pc-11"], pg, ["keysettings", "keyslots", "keypreview"], gut=(32, 32, 44, 44),
               clip=(r["x"] - 8, r["y"] - 8, r["width"] + 16, r["height"] + 16)); pg.context.close()
     if go("pc-2"):
@@ -150,7 +151,7 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("sp-9"):
         pg = page(390, 844, True, url="/?look=new")
         pg.locator("#ptoggle").tap(); pg.locator("#proj #cchips").wait_for()
-        shoot("sp-9", TITLE["sp-9"], pg, "proj to ptabs menu".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
+        shoot("sp-9", TITLE["sp-9"], pg, "proj to ptabs menu keyopen".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-10"):
         pg = page(390, 844, True, url="/?look=new")
         pins(pg, True); pg.locator("#dpen").tap(); pg.locator("#tray .pin").first.wait_for()
@@ -161,7 +162,7 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("sp-11"):
         pg = page(820, 920, True, url="/?look=new")
         pg.locator("#ptoggle").tap(); pg.locator("#proj .ptabs [data-m]").first.wait_for()
-        shoot("sp-11", TITLE["sp-11"], pg, "proj ptabs ctext dock toggle menu".split(), gut=(110, 110, 10, 10)); pg.context.close()
+        shoot("sp-11", TITLE["sp-11"], pg, "proj ptabs ctext dock toggle menu keyopen porder".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-3"):
         pg = page(820, 920, True); shoot("sp-3", TITLE["sp-3"], pg, "band main pri to dot bulb quick ctext".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-4"):

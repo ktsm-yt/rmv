@@ -219,6 +219,8 @@ with sync_playwright() as p:
             document.documentElement.classList.add('kbd');
             document.body.classList.remove('proj-closed');
             document.querySelector('#dwait').replaceChildren();
+        }""", """() => {
+            document.querySelector('#proj').classList.add('peer-list');
         }"""],
         "sp/A.html": ["""() => {
             const tabs = document.querySelector('#stabs');
