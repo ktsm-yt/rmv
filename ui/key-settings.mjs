@@ -3,7 +3,6 @@ import { colors, groups, icons } from "./key-options.mjs";
 const digits = [..."1234567890"];
 const auto = new Map([["全て推奨", "check-check"], ["続き", "play"], ["/compact", "shrink"], ["/exit", "log-out"]]);
 const svg = path => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
-const gear = svg("M9 5l1-3h4l1 3 2 1 3-.5 2 3-2 2.5v2l2 2.5-2 3-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5-2-3 2-2.5v-2L2 8.5l2-3 3 .5ZM15.5 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0");
 const empty = text => ({ text, name: "", icon: "", tint: "" });
 
 function mark(el, a) {
@@ -15,16 +14,14 @@ function mark(el, a) {
 }
 
 export function setupKeys(keys, fixed, locked) {
-  const title = "クイックボタンの設定";
-  const open = Object.assign(document.createElement("button"), { id: "key-open", title, innerHTML: gear });
-  open.setAttribute("aria-label", title);
-  csend.before(open);
-  const dialog = document.createElement("dialog");
+  const modal = document.getElementById("settings");
+  const dialog = document.createElement("div");
   dialog.id = "key-settings";
-  dialog.setAttribute("aria-label", title);
+  dialog.hidden = true;
+  dialog.setAttribute("role", "region");
+  dialog.setAttribute("aria-label", "クイックボタンの設定");
   // HTML に入れるのは固定の候補だけ。保存した字は value と textContent で置く。
   dialog.innerHTML = `
-    <header>${gear} ${title}</header>
     <div class="key-body">
       <section><div>数字キー</div>
         ${digits.map(k => `<button data-slot="${k}"><kbd>${k}</kbd><b></b><span></span></button>`).join("")}
@@ -46,7 +43,7 @@ export function setupKeys(keys, fixed, locked) {
       </article>
     </div>
     <footer><span role="alert"></span><button class="key-cancel">やめる</button><button class="key-save">保存</button></footer>`;
-  document.getElementById("cform").append(dialog);
+  modal.append(dialog);
   const find = s => dialog.querySelector(s);
   const name = find('[name="name"]'), text = find('[name="text"]'), swap = find("select");
   const save = find(".key-save"), cancel = find(".key-cancel"), error = find('[role="alert"]');
@@ -130,17 +127,14 @@ export function setupKeys(keys, fixed, locked) {
     edit("1");
   }
   reset();
-  open.onclick = () => {
-    dialog.showModal();
-    find(".key-body").scrollTop = 0;
-  };
+  document.getElementById("key-open").disabled = false;
   dialog.onkeydown = ev => {
     ev.stopPropagation();
     if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey || (ev.isComposing && ev.target.tagName === "BUTTON"))) ev.preventDefault();
   };
-  dialog.oncancel = ev => { if (cancel.disabled) ev.preventDefault(); };
-  dialog.onclose = () => { reset(); open.focus(); };
-  cancel.onclick = () => dialog.close();
+  modal.oncancel = ev => { if (cancel.disabled) ev.preventDefault(); };
+  modal.onclose = () => { reset(); find(".key-body").scrollTop = 0; };
+  cancel.onclick = () => modal.close();
   dialog.onclick = ev => {
     const d = ev.target.closest("button")?.dataset;
     if (!d) return;
@@ -168,7 +162,8 @@ export function setupKeys(keys, fixed, locked) {
     edit(selected);
   };
   save.onclick = async () => {
-    save.disabled = cancel.disabled = true;
+    const close = document.getElementById("settings-close"), device = document.getElementById("device-open");
+    close.disabled = device.disabled = save.disabled = cancel.disabled = true;
     find(".key-body").inert = true;
     try {
       const res = await fetch("/keys", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -178,12 +173,12 @@ export function setupKeys(keys, fixed, locked) {
       renderKeys(keys);
       apply();
       renderChat();
-      dialog.close();
+      modal.close();
     } catch {
       error.textContent = "保存できませんでした";
     } finally {
       find(".key-body").inert = false;
-      save.disabled = cancel.disabled = false;
+      close.disabled = device.disabled = save.disabled = cancel.disabled = false;
     }
   };
 }

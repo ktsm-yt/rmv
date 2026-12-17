@@ -275,7 +275,8 @@ def panel(br, base, tmp):
         expect(pg.locator("#cwait")).to_contain_text("返事待ち")
         expect(pg.locator("#chead #ctoggle")).to_be_visible()
         expect(pg.locator("#chead")).to_contain_text(re.compile(r"\d{2}:\d{2}"))
-        for sel in ("#key-open", "#csend", '[data-cmd="model"]', '[data-cmd="effort"]'):
+        expect(pg.locator("#phead #settings-open")).to_be_visible()
+        for sel in ("#csend", '[data-cmd="model"]', '[data-cmd="effort"]'):
             expect(pg.locator(f"#cbar {sel}")).to_be_visible()
         expect(pg.locator("#chat #cmedia")).to_have_count(0)
         rows = position(pg, ("#chat", "#chead", "#cchips", "#tstat", '#cact .q[data-k="1"]', "#ctext", "#cbar"))
@@ -453,7 +454,7 @@ def scope(br, base, tmp):
         # 設定アイコン、ヘッダートップは幅を戻しても同じ。
         assert pg.locator("#bar button").evaluate_all("es => es.map(e => e.id)") == ["filter", "prev", "next", "speak", "newbtn"]
         expect(pg.locator("#filter")).to_be_hidden()
-        expect(pg.locator("#cbar #key-open")).to_be_visible()
+        expect(pg.locator("#phead #settings-open")).to_be_visible()
     for width, look, mobile in ((1280, "old", False), (1006, "new", True), (390, "new", True)):
         with page(br, base, width=width, look=look, mobile=mobile) as pg:
             expect(view(pg, "main")).to_have_count(0)
@@ -1472,6 +1473,12 @@ def mobile_review(br, base, tmp):
         assert all(abs(a - b) <= 1 for sel in compared for a, b in zip(before[sel], after[sel])), (before, after)
         assert all(after[a][2] <= after[b][0] + .5 for a, b in zip(controls, controls[1:])), after
         gaps = [after[b][0] - after[a][2] for a, b in zip(controls, controls[1:])]
+        if not split:
+            # スマホ下部バーは鉛筆の右だけを広げ、パネル展開トグルを画面の中央に保つ。
+            left, _, right, _ = after["#ctoggle"]
+            assert abs((left + right) / 2 - width / 2) <= 1, after
+            assert gaps[2] >= gaps[0] - 1, gaps
+            gaps.pop(2)
         assert max(gaps) - min(gaps) <= 1, gaps
         assert max(after[sel][3] for sel in controls) - min(after[sel][3] for sel in controls) <= 1, after
         assert pg.evaluate("""() => {
@@ -1797,10 +1804,11 @@ def switch_position(br, base, tmp):
     for width in (1280, 864, 400):
         with page(br, base, tree=True, width=width, height=900) as pg:
             for _ in range(2):
-                closed = box(pg, "#pside")
+                closed = position(pg, ("#pside", "#settings-open"))
                 activate_mode(pg, *MODES[0])
-                opened = box(pg, "#pside")
-                assert closed == opened and abs(closed[3] - 892) <= 1, (width, closed, opened)
+                opened = position(pg, ("#pside", "#settings-open"))
+                assert closed == opened and abs(closed["#settings-open"][3] - 892) <= 1, (width, closed, opened)
+                assert abs(closed["#settings-open"][1] - closed["#pside"][3] - 7) <= 1, closed
                 pg.locator("#pside").click()
                 view(pg, "main").click()
                 expect(pg.locator("body")).to_have_class(CLOSED)
@@ -1948,6 +1956,87 @@ def quick_help(br, base, tmp):
                 print("説明", w, length, rect[:4], flush=True)
 
 
+def device_settings(br, base, tmp):
+    def pref(pg, key):
+        return pg.evaluate("key => localStorage.getItem('rmx.' + key)", key)
+
+    with page(br, base, look="old", tree=True) as pg:
+        pg.keyboard.press("Meta+Comma")
+        expect(pg.locator("#settings-open, #settings")).to_have_count(0)
+
+    with page(br, base, tree=True) as pg:
+        posts = []
+        pg.on("request", lambda r: posts.append(r.url) if r.method == "POST" and r.url.endswith(("/keys", "/send")) else None)
+        pg.keyboard.press("Meta+Comma")
+        expect(pg.locator("#device-settings")).to_be_visible()
+        pg.locator("#settings-rate").select_option("1.5")
+        pg.locator("[data-side=left]").click()
+        for key in ("projR", "chatOpen", "chatLives", "projDead"):
+            pg.locator(f"[data-toggle={key}]").click()
+        pg.locator('#key-open').click()
+        draft = pg.locator('#key-settings [name=text]')
+        draft.fill("書きかけ")
+        pg.locator("#device-open").click()
+        pg.locator("#key-open").click()
+        expect(draft).to_have_value("書きかけ")
+        pg.keyboard.press("Escape")
+        expect(pg.locator("#settings")).to_be_hidden()
+        assert not posts, posts
+        pg.reload()
+        expect(pg.locator("#rate")).to_have_value("1.5")
+        expect(pg.locator("html")).to_have_class(re.compile(r"\bproj-left\b"))
+        expect(pg.locator("body")).not_to_have_class(CLOSED)
+        expect(pg.locator("body")).to_have_class(re.compile(r"\bchat-closed\b"))
+        assert pref(pg, "chat.lives") == "1" and pref(pg, "proj.dead") == "show"
+        pg.locator("#settings-open").click()
+        pg.locator('#key-open').click()
+        expect(draft).not_to_have_value("書きかけ")
+
+    for width in (390, 555, 820):
+        with page(br, base, width=width, height=844, mobile=True, tree=True) as pg:
+            def show_settings():
+                pg.locator("#ptoggle").tap()
+                pg.locator("#settings-open").tap()
+                expect(pg.locator("#settings")).to_be_visible()
+
+            show_settings()
+            expect(pg.locator("#key-open")).to_have_count(0)
+            height = pg.locator('[data-layout=menuHeight]')
+            if width < 720:
+                left, top, right, bottom = box(pg, "#settings")
+                assert abs(left + right - width) < 1 and abs(right - left - 390) < 1 and bottom == 844
+                heights = []
+                for size in ("low", "normal", "high"):
+                    height.locator(f"[data-size={size}]").tap()
+                    pg.locator("#settings-close").tap()
+                    heights.append(box(pg, "#proj")[1])
+                    pg.locator("#settings-open").tap()
+                assert heights[0] > heights[1] > heights[2], heights
+            else:
+                expect(height).to_be_hidden()
+                pg.locator("#settings-close").tap()
+                for _ in range(2):
+                    pg.locator("#porder").tap()
+                    expect(pg.locator("#porder")).to_have_count(1)
+                    expect(pg.locator("#settings-row #settings-open")).to_have_count(1)
+                pg.locator("#settings-open").tap()
+            pg.locator('[data-layout=listSpacing] [data-size=high]').tap()
+            pg.locator('[data-scale=replyFont] [data-step="1"]').tap()
+            pg.locator("#settings-close").tap()
+            pg.reload()
+            show_settings()
+            assert pref(pg, "listSpacing") == "high"
+            assert pref(pg, "menuHeight") == ("high" if width < 720 else None)
+            expect(pg.locator('[data-scale=replyFont] [data-step="0"]')).to_have_text("110%")
+            expect(pg.locator('#cchips')).to_have_css("row-gap", "13px")
+            if width == 820:
+                pg.set_viewport_size({"width": 390, "height": 844})
+                expect(height).to_be_visible()
+                pg.locator("#settings-close").tap()
+                expect(pg.locator("#switch-view #settings-open")).to_have_count(1)
+
+
+
 def run():
     examples = [header, sidebar, projects, panel, boundary, gallery, conversation_chips, focus_after_send, scope]
     regressions = [topic_fit, expanded_panel, heading_time, chip_return]
@@ -1962,6 +2051,7 @@ def run():
     cases += [(test, f"5b修正{i}", True) for i, test in enumerate(
         (switch_position, three_rows, list_top, send_status, crowded_panel, quick_help), 1)]
     cases += [(mobile_tree_url, "5c", True), (mobile_review, "スマホとFoldの手直し", True)]
+    cases.append((device_settings, "設定", True))
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:

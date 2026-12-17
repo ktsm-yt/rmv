@@ -98,6 +98,8 @@ const PREFS = {
   projR: { key: "rmx.projR", type: "string", def: "closed", label: "サイドバーを開いておくか (今の見た目は幅 700px 以上、新しい見た目は 900px 以上の PC)" },
   chatOpen: { key: "rmx.chat.open", type: "string", def: "1", label: "右パネルを開いておくか (パネル展開トグル。PC だけ)" },
   chatLives: { key: "rmx.chat.lives", type: "string", def: "0", label: "稼働リストの会話の行を開いておくか (PC だけ)" },
+  menuHeight: { key: "rmx.menuHeight", type: "string", def: "normal", label: "メニューの高さ" },
+  listSpacing: { key: "rmx.listSpacing", type: "string", def: "normal", label: "送信先リストの間隔" },
   projDead: { key: "rmx.proj.dead", type: "string", def: "hide", label: "終了したものも表示するか (サイドバーの末尾)" },
   collapsedFolders: { key: "rmx.tree.closed", type: "string", def: "[]", label: "サイドバーで畳んだフォルダ" },
   chipOrder: { key: "rmx.chat.order", type: "string", def: "new", label: "送信先リストの並び (新しい順 / herdr の pane の位置の順。並び順トグル、サイドバーの末尾)" },

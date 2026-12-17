@@ -216,6 +216,13 @@ function projectRows() {
   return { rows, unread, deadBtn };
 }
 
+function toggleFinished() {
+  showDead = !showDead;
+  setPref("projDead", showDead ? "show" : "hide");
+  if (inRepo(all).some((e) => e.archived)) return reselect(shownName);
+  renderChips(); // chip と送り先も同じスイッチ
+  return renderProjects();
+}
 function renderProjects() {
   // 2 回目の押下まで同じ位置に同じ行を残す。解除時に最新の all から描く。
   if (pendingFolder) return;
@@ -254,6 +261,7 @@ function renderProjects() {
     extra.className = "extras";
     tabs.append(extra); // 下段のボタンを移した後も、一覧の下に同じ高さを確保する。
     updateMobileSidebarActions(deadBtn);
+    box.placeSettings?.();
     tabs.addEventListener("click", ev => {
       if (ev.target.closest("[data-m]")) box.closeGallery?.();
     });
@@ -334,13 +342,7 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
     renderChat();
     return poll(); // 固定にした直後は行に位置 (pos) がまだ無いので、次の 2 秒を待たずに取り直す
   }
-  if (ev.target.closest("#pdead")) {
-    showDead = !showDead;
-    setPref("projDead", showDead ? "show" : "hide");
-    if (inRepo(all).some((e) => e.archived)) return reselect(shownName);
-    renderChips(); // chip と送り先も同じスイッチ
-    return renderProjects();
-  }
+  if (ev.target.closest("#pdead")) return toggleFinished();
   if (r !== undefined) await selectFolder(r, m);
 });
 

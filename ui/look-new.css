@@ -6,6 +6,7 @@
 /* tokens.css の色・線・角丸 (字体と寸法は写さない)。詳細度 (0,1,1) が base.css の :root (0,1,0) と明るい・暗いの両方に勝つので、明るい背景の Mac でも暗い新の見た目になる */
 html[data-look="new"] {
   color-scheme: dark;
+  --ic-pick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239098a7' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --ic-send: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 10 18-7-7 18-3-8-8-3zm8 3L21 3'/%3E%3C/svg%3E");
   --ic-clip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 15 7-7a2 2 0 0 1 3 3l-8 8a4 4 0 0 1-6-6l9-9'/%3E%3C/svg%3E");
   --ic-pencil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 21h8M15 5l4 4M3 16 16 3a3 3 0 0 1 5 5L8 21l-6 1z'/%3E%3C/svg%3E");
@@ -173,7 +174,6 @@ html[data-look="new"] #cform {
   --ic-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4v16l14-8z'/%3E%3C/svg%3E");
   --ic-shrink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 3 6 6m0-5v5H4m17-6-6 6m5 0h-5V4M3 21l6-6m-5 0h5v5m12 1-6-6m0 5v-5h5'/%3E%3C/svg%3E");
   --ic-log-out: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H4v16h6m1-8h10m-4-4 4 4-4 4'/%3E%3C/svg%3E");
-  --ic-pick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239098a7' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 html[data-look="new"]:not(.mob) #cform {
   position: relative; display: flex; flex-flow: row wrap; justify-content: space-between; gap: 0 3px;
@@ -248,7 +248,7 @@ html[data-look="new"]:not(.mob) #cattach {
   background: none; color: var(--text-secondary); --mark: var(--ic-clip);
 }
 html[data-look="new"]:not(.mob) #csend {
-  order: 1; width: 28px; height: 24px;
+  order: 1; margin-left: auto; width: 28px; height: 24px;
   border-radius: var(--radius-card);
   background: linear-gradient(165deg, var(--send-start), var(--send-end) 94%);
   box-shadow: inset 0 1px #ffffff45, 0 1px 4px #0003; color: var(--text-inverse); --mark: var(--ic-send);
@@ -266,19 +266,7 @@ html[data-look="new"]:not(.mob):not(.wide) #ctext {
 
 
 /* クイックボタンの設定 (ステップ 3b) */
-html[data-look="new"]:not(.mob) #key-open {
-  display: grid; place-items: center; flex: none; width: 30px; height: 24px; margin-left: auto;
-  border: 0; border-radius: var(--radius-button); background: transparent; color: var(--text-secondary); cursor: pointer;
-}
-html[data-look="new"]:not(.mob) #key-open:hover { background: var(--surface-hover); color: var(--text); }
-html[data-look="new"]:not(.mob) #key-settings {
-  width: 838px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); padding: 0;
-  background: var(--surface); color: var(--text-secondary); border: 1px solid var(--line-raised);
-  border-radius: 16px; box-shadow: 0 18px 72px #0008; font-size: 13px; line-height: 1.5;
-}
-html[data-look="new"]:not(.mob) #key-settings::backdrop { background: #04060bd1; }
-html[data-look="new"]:not(.mob) #key-settings header { display: flex; gap: 10px; align-items: center; padding: 14px 20px; color: var(--text); font-size: 16px; font-weight: 600; }
-html[data-look="new"]:not(.mob) #key-settings .key-body { display: grid; grid-template-columns: minmax(0, 1fr) 410px; max-height: calc(100dvh / var(--z, 1) - 145px); overflow: auto; border-block: 1px solid var(--line-raised); }
+html[data-look="new"]:not(.mob) #key-settings .key-body { display: grid; grid-template-columns: minmax(0, 1fr) 410px; max-height: calc(100dvh / var(--z, 1) - 195px); overflow: auto; border-block: 1px solid var(--line-raised); }
 html[data-look="new"]:not(.mob) #key-settings section { padding: 18px; background: var(--surface-raised); }
 html[data-look="new"]:not(.mob) #key-settings button, html[data-look="new"]:not(.mob) #key-settings select, html[data-look="new"]:not(.mob) #key-settings input {
   min-width: 0; font: inherit; color: inherit; border: 1px solid var(--line-raised); border-radius: var(--radius-button);
@@ -318,7 +306,7 @@ html[data-look="new"]:not(.mob) #key-settings footer button { flex: none; paddin
 html[data-look="new"]:not(.mob) #key-settings .key-save { background: #c73537; color: white; font-weight: 600; }
 html[data-look="new"]:not(.mob) #key-settings .key-save:hover { background: var(--send-end); }
 html[data-look="new"]:not(.mob) #key-settings .key-save:disabled { opacity: .45; cursor: default; }
-@media (max-width: 720px) {
+@container (max-width: 720px) {
   html[data-look="new"]:not(.mob) #key-settings .key-body { display: block; }
   html[data-look="new"]:not(.mob) #key-settings section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; }
   html[data-look="new"]:not(.mob) #key-settings section div { display: none; }
