@@ -312,11 +312,18 @@ with sync_playwright() as p:
     expect(pg.locator("#porder")).to_have_text("送信先の並びを新しい順に")
     try: pg.wait_for_function(f"document.querySelectorAll('#cchips .chip')[1]?.dataset.s === {json.dumps(H('w3:p1V'))}", timeout=5000)
     except Exception: pass
-    p0 = pg.locator("#porder").bounding_box()
+    # 一覧の更新でボタンも差し替わる。表示中の要素の取得と計測を一度に済ませる。
+    def order_rect():
+        return pg.evaluate("""() => {
+            const {x, width, height} = document.getElementById('porder').getBoundingClientRect();
+            if (!width || !height) throw Error('並び順トグルが表示されていない');
+            return [x, width];
+        }""")
+    p0 = order_rect()
     check("並び順トグル: 固定しても操作部の位置は変わらない", pg.evaluate(RECTS), r0)
     pg.click("#pdead")
-    p1 = pg.locator("#porder").bounding_box()
-    check("履歴を開いても並び順トグルの幅と横位置は変わらない", [p1["x"],p1["width"]], [p0["x"],p0["width"]])
+    expect(pg.locator("#pdead")).to_have_text("終了したものを隠す")
+    check("履歴を開いても並び順トグルの幅と横位置は変わらない", order_rect(), p0)
     pg.click("#pdead")
     shot(pg, "toggle-on")
     ctx.close()
