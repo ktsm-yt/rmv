@@ -884,6 +884,9 @@ with sync_playwright() as p:
             check(f"ステップ 4 例 1・3・4 {tag} {width}: 見出しつきの番号と高さ {sizes}",
                   sorted(s[0] for s in sizes) == sorted(labels) and all(0 < sw <= cw and (mobile or h <= 30) for _, sw, cw, h in sizes), True)
             buttons = ["#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle", "#send"] if mobile else ["#fattach", "#send"]
+            # 行メモを置いた直後は次の描画で右余白の高さが決まる。送信ボタンが安定してから測る。
+            pg.wait_for_function("marginFrame === 0")
+            pg.locator("#send").click(trial=True)
             before = [box(pg, s) for s in buttons]
             pg.route("**/send", lambda r: r.fulfill(status=409, body="試験"))
             pg.locator("#send").click()

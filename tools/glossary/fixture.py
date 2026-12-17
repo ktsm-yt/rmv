@@ -100,7 +100,7 @@ def server():
                "RMV_PROJECTS_DIR": f"{tmp}/p", "RMV_SESSIONS_DIR": f"{tmp}/s", "RMV_CC_SETTINGS": f"{tmp}/n.json", "RMV_ORCA_BOTS_DIR": f"{tmp}/bots", "RMV_MAIN_BOTS": "見本の秘書",
                "RMV_TTS_KEYCHAIN_SERVICE": "rmv-screens-none", "RMV_VOICEVOX_URL": "http://127.0.0.1:9", "RMV_GHOSTEX_STATUS_DIR": f"{tmp}/g", "RMV_LIVE_TTL_MS": "0", "RMV_ENTER_WAIT_MS": "0", "CLAUDE_CODE_ENTRYPOINT": "cli",
                **{f"RMV_{k}_BIN": "/usr/bin/false" for k in ("CODEX", "OPEN", "OSASCRIPT", "PBCOPY", "PBPASTE", "PS", "REX")}}
-        log = open(T / "log", "w"); p = subprocess.Popen(["bun", "run", str(ROOT / "server.ts")], env=env, cwd=tmp, stdout=log, stderr=log)
+        log = open(T / "log", "w"); p = subprocess.Popen(["bun", "run", str(ROOT / "server.ts")], env=env, cwd=tmp, stdout=log, stderr=log, start_new_session=True)
         B = f"http://127.0.0.1:{port}"
         try:
             for _ in range(100):
@@ -108,7 +108,12 @@ def server():
                 try: urllib.request.urlopen(B + "/history", timeout=5).read(); break
                 except OSError: time.sleep(.1)
             yield B, S, put
-        finally: p.terminate(); p.wait()
+        finally:
+            # 一時フォルダを片付ける前に、鍵ファイルを書き込む見本用の herdr も一緒に止める。
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(p.pid, signal.SIGTERM)
+            p.wait()
+            log.close()
 
 def rows_extra(rows, worker=True):
     """/history に足す行: 許可待ち 3 種・Rex の質問と Bot の知らせ (本物では Orca から来る物)。形は test/worker-approve・bot-perm・orca-notice の行と同じ"""
