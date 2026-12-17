@@ -1471,6 +1471,8 @@ def mobile_review(br, base, tmp):
         after = position(pg, compared)
         assert all(abs(a - b) <= 1 for sel in compared for a, b in zip(before[sel], after[sel])), (before, after)
         assert all(after[a][2] <= after[b][0] + .5 for a, b in zip(controls, controls[1:])), after
+        gaps = [after[b][0] - after[a][2] for a, b in zip(controls, controls[1:])]
+        assert max(gaps) - min(gaps) <= 1, gaps
         assert max(after[sel][3] for sel in controls) - min(after[sel][3] for sel in controls) <= 1, after
         assert pg.evaluate("""() => {
           const index = document.getElementById('pos');
@@ -1513,6 +1515,29 @@ def mobile_review(br, base, tmp):
             field = pg.locator("#ctext")
             if split:
                 expect(field).to_be_visible()
+                before = position(pg, ("#cform", "#ctext", "#cbar", "#cact > .q:first-child"))
+                pg.locator("#ptoggle").tap()
+                expect(pg.locator("#newbtn")).to_be_visible()
+                plus_above_menu(pg)
+                verify_dock(pg, initially)
+                assert position(pg, before) == before
+                first = box(pg, '#proj .ptabs [data-m=""]')
+                plus = box(pg, "#newbtn")
+                quick = before["#cact > .q:first-child"]
+                assert abs(first[1] - plus[1]) < 1 and abs(first[3] - plus[3]) < 1
+                assert abs(first[0] - quick[0]) < 1 and abs(first[0] - initially["#mobile-images"][0]) < 1
+                assert abs(plus[2] - before["#ctext"][2]) < 1
+                gaps = (quick[1] - first[3], before["#ctext"][1] - quick[3], initially["#ptoggle"][1] - before["#cbar"][3])
+                assert all(abs(gap - 6) < 1 for gap in gaps), gaps
+                pg.locator("#ptoggle").tap()
+                pg.locator("#ctoggle").tap()
+                expect(field).to_be_hidden()
+                expect(pg.locator("#cchips")).to_be_visible()
+                pg.locator("#ptoggle").tap()
+                assert box(pg, "#proj")[3] > height / 2
+                plus_above_menu(pg)
+                pg.locator("#ctoggle").tap()
+                expect(field).to_be_visible()
             else:
                 expect(pg.locator("#chat #chips")).to_be_visible()
                 assert box(pg, "#chips")[3] <= initially["#ptoggle"][1], initially
@@ -1520,6 +1545,7 @@ def mobile_review(br, base, tmp):
                 expect(field).to_be_visible()
                 expect(pg.locator("#chips")).to_be_hidden()
             verify_dock(pg, initially)
+            expect(field).to_have_attribute("placeholder", "メッセージを入力")
             expect(pg.locator("#cbar #chead")).to_have_count(0)
             field.fill("入力中の確認")
             field.blur()
@@ -1588,15 +1614,25 @@ def mobile_review(br, base, tmp):
             pg.locator("#ptoggle").tap()
             expect(pg.locator("#newbtn")).to_be_visible()
             plus_above_menu(pg)
+            if split:
+                plus = box(pg, "#newbtn")
+                tabs = [box(pg, f'#proj .ptabs [data-m="{m}"]') for m in ("", "bots", "agents")]
+                assert all(abs(tab[1] - plus[1]) <= 1 for tab in tabs), (tabs, plus)
+                assert all(0 <= b[0] - a[2] <= 6 for a, b in zip(tabs, tabs[1:] + [plus])), tabs
             verify_dock(pg, initially)
             if not split:
                 pg.get_by_role("button", name="送信先リスト", exact=True).tap()
                 expect(pg.locator("#proj #cchips")).to_be_visible()
-                prior = current(pg)
-                for mode in ("bots", "agents"):
-                    pg.locator(f'#proj .ptabs [data-m="{mode}"]').tap()
-                    assert current(pg) == prior
-                    expect(pg.locator("#proj #cchips")).to_be_hidden()
+            prior = current(pg)
+            for mode in ("bots", "agents"):
+                pg.locator(f'#proj .ptabs [data-m="{mode}"]').tap()
+                assert current(pg) == prior
+                expect(pg.locator("#member-list")).to_be_visible()
+                expect(pg.locator("#proj .mobile-list" if split else "#proj #cchips")).to_be_hidden()
+            if split:
+                pg.locator('#proj .ptabs [data-m=""]').tap()
+                expect(pg.locator("#member-list")).to_be_hidden()
+            else:
                 pg.get_by_role("button", name="フォルダ", exact=True).tap()
                 expect(pg.locator("#proj .ptabs > [data-m]").first).to_be_hidden()
             expect(pg.locator("#proj .tree-session").first).to_be_visible()
@@ -1811,6 +1847,7 @@ def send_status(br, base, tmp):
     for w in (864, 640, 400):
         with page(br, base, width=w, tree=True, update_rows=codex) as pg:
             select_conversation(pg)
+            expect(pg.locator("#ctext")).to_have_attribute("placeholder", re.compile(r"^メッセージを入力 \("))
             msg = pg.locator("#cmsg")
             controls = "#ctext,#csend,#cact .q"
 

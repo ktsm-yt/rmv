@@ -235,7 +235,7 @@ with sync_playwright() as p:
     for plat, key in (("MacIntel", "⌘+Enter"), ("Win32", "Ctrl+Enter")):
         o = browser.new_context(); o.add_init_script(f"Object.defineProperty(Navigator.prototype, 'platform', {{ get: () => '{plat}' }})"); o = o.new_page()
         o.goto(sys.argv[1], wait_until="domcontentloaded")
-        expect(o.locator("#ctext")).to_have_attribute("placeholder", f"Bot へ送る ({key})")
+        expect(o.locator("#ctext")).to_have_attribute("placeholder", f"メッセージを入力 ({key})")
         o.context.close()
     expect(page.locator("#cact > .q:enabled")).to_have_count(5)
     expect(page.locator('#copt [data-k="9"]')).to_be_disabled()

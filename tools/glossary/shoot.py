@@ -158,6 +158,10 @@ with server() as (B, S, put), sync_playwright() as pw:
         shoot("sp-10", TITLE["sp-10"], pg, "main badge tray pin say ask free dock toggle menu".split(), R=11, gut=(130, 130, 10, 10),
               selectors={"pin": "#tray .pin", "say": "#tray .pin textarea", "ask": "#tray .pin .ps"})
         pg.context.close()
+    if go("sp-11"):
+        pg = page(820, 920, True, url="/?look=new")
+        pg.locator("#ptoggle").tap(); pg.locator("#proj .ptabs [data-m]").first.wait_for()
+        shoot("sp-11", TITLE["sp-11"], pg, "proj ptabs ctext dock toggle menu".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-3"):
         pg = page(820, 920, True); shoot("sp-3", TITLE["sp-3"], pg, "band main pri to dot bulb quick ctext".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-4"):

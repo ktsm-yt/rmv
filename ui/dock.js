@@ -16,6 +16,10 @@ function placeNav() {
     if (dot.parentElement !== $("dto")) { $("dto").prepend(dot); $("dto").append(wait); }
   }
   if (newLook) {
+    // 開いたスマホでは＋をサイドバータブと同じ段に置く。一覧を描き直しても残る親に移す。
+    const plus = $("newbtn");
+    if (split && plus.parentElement !== $("proj")) $("proj").append(plus);
+    if (!split && plus.parentElement !== dock) $("ptoggle").before(plus);
     const free = $("free"), notice = $("akmsg"), bar = $("bar");
     if (notice.nextElementSibling !== free) free.before(notice);
     if (split && !$("foldbar")) {
@@ -45,7 +49,7 @@ function buildDock() {
     $("cto").onkeydown = e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();$("cto").click();}};
     setupMobileSidebar($);
   }
-  dock.append($("newbtn"), $("ptoggle")); // 新しい見た目の＋は、サイドバーを開いた時だけハンバーガーメニューの真上に表示する。
+  dock.append($("newbtn"), $("ptoggle"));
   $("chat").prepend(dock);
   $("chat").append($("tray"));
   if (mobileNewLook()) placeDockChips($, dock);
@@ -103,7 +107,9 @@ function setupMobileSidebar($) {
   const proj=$("proj"), list=$("cchips"), home=list.parentElement, after=list.nextElementSibling;
   proj.prepend(group);
   function showList(on){
-    proj.classList.toggle("show-list",on); resetSheet(on);
+    proj.classList.toggle("show-list",on);
+    if (!splitMode()) box.closeGallery?.();
+    filterSheet(MODE);
     group.firstElementChild.ariaPressed=String(on);
     group.lastElementChild.ariaPressed=String(!on);
   }
@@ -113,11 +119,6 @@ function setupMobileSidebar($) {
   group.after(peers);
   const box=$("plist");
   function splitMode(){return document.documentElement.classList.contains("split");}
-  function resetSheet(on){
-    if(splitMode())return;
-    if(box.hasAttribute("data-gallery"))box.closeGallery?.();
-    filterSheet(on?MODE:"");
-  }
   function filterSheet(mode){
     const other=mode!==MODE;
     proj.classList.toggle("peer-list",other);
@@ -150,12 +151,12 @@ function setupMobileSidebar($) {
     const tab=e.target.closest("[data-m]");
     if(e.target.closest(".extras")){
       if(!splitMode() && proj.classList.contains("show-list"))showList(false);
-    }else if(!splitMode() && tab){
+    }else if(tab){
       e.stopPropagation();filterSheet(tab.dataset.m);
     }
   },true);
   new MutationObserver(()=>{
-    if(!splitMode() && proj.classList.contains("show-list"))filterSheet(proj.dataset.filter || "");
+    if(splitMode() || proj.classList.contains("show-list"))filterSheet(proj.dataset.filter ?? MODE);
   }).observe(box,{childList:true});
   function measure(){
     if(!splitMode())return;
@@ -180,6 +181,7 @@ function setupMobileSidebar($) {
       showList(false);
     }
     if (closed) box.clearMobileView?.();
+    if (splitMode() && closed && proj.classList.contains("peer-list")) filterSheet(MODE);
   }
   new MutationObserver(() => setSheet()).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   document.addEventListener("rmx-split", () => setSheet());
@@ -190,6 +192,7 @@ function setupMobileSidebar($) {
     }
   }, true);
   box.openFolders = () => {
+    if (splitMode()) filterSheet(MODE);
     if (document.body.classList.contains("proj-closed")) {
       rmvScreen({ type: "ptoggle" });
       setSheet(false);
