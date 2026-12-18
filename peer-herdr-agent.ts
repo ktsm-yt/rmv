@@ -1,6 +1,6 @@
 // 相手の部品: herdr の pane の Antigravity (agy) と、返事を保存する hook の無い agent (item 544 の例 2・例 3)。
 // agy の返事の行: hooks/agy-stop.py が agent_kind: "agy" で書いた記録 (印 agy)。送るのは場所の部品 herdr (端末に打つ)。文字だけ (画像・数字キー・モデル・許可ボタンは無し)
-// 状態だけの行 (印 paneOnly): herdr の pane のうち agent が claude・codex 以外の物 (agy は返事の記録がまだ無い間だけ) を 1 pane 1 行。
+// 状態だけの行 (印 paneOnly): herdr の pane のうち agent が claude・codex 以外の物 (agy は今の会話の返事が出ていない間だけ) を 1 pane 1 行。
 //   押すと『返事は保存されていません』と画面の最後の字 (herdr agent read)。送れない (記録が無いので /send は今どおり 404)
 import { sessionKey, TEXT } from "./core.ts";
 import { herdrRun, type HerdrPane, readHerdrPanes } from "./place-herdr.ts";
@@ -41,7 +41,7 @@ export const herdrAgent = {
   owns: (e: Row) => !!e.agy || !!e.paneOnly,
   can: (e: Row) => e.paneOnly
     ? { can: { send: false, keys: false, images: false, media: false, model: false, commands: false, alive: false }, peer: kindName(String(e.kind ?? "")), delivery: null }
-    : { can: { send: !!e.terminal, keys: false, images: false, media: false, model: false, commands: false, alive: true }, peer: "Antigravity", delivery: e.terminal ? "terminal" : null },
+    : { can: { send: !!e.terminal && !!e.live, keys: false, images: false, media: false, model: false, commands: false, alive: true }, peer: "Antigravity", delivery: e.terminal && e.live ? "terminal" : null },
   marks: () => ({ agy: true }),
   ownsName: (name: string) => !!refOf(name),
   async body(name: string, req: Request) {
@@ -49,11 +49,11 @@ export const herdrAgent = {
     return ref && req.method === "GET" ? screenOf(ref) : null;
   },
   state: (items: HistItem[]) => new Map(items.filter((e) => e.agy && e.session).map((e) => [e.name, { pane: paneOfKey(e.session!) }])), // 送信先リストの行の pane 名が空の時に出す pane
-  // 記録の外の行。agy の pane は、同じ場所の鍵 (既定の socket) の agy の返事の記録がある間は出さない (返事の行が出る)
+  // 記録の外の行。agy の pane は、同じ場所の鍵 (既定の socket) に現在の会話の返事が出ている時は状態だけの行を出さない
   async rows(h: Promise<HistInput>): Promise<ListRow[]> {
     const panes = (await readHerdrPanes())?.map(paneOf).filter((p): p is PaneRef => p !== null) ?? [];
     if (!panes.length) return [];
-    const said = await h.then(({ items }) => new Set(items.filter((e) => e.agy).map((e) => e.session)), () => new Set<string | undefined>());
+    const said = await h.then(({ items }) => new Set(items.filter((e) => e.agy && e.live).map((e) => e.session)), () => new Set<string | undefined>());
     return panes.filter((p) => p.kind !== "agy" || !said.has(sessionKey({ herdr_pane: p.pane }))).map((p) => {
       const session = paneSession(p);
       return { name: session + ".md", session, paneOnly: true, kind: p.kind, repo: p.repo, head: "", label: p.label, title: "", status: p.status, live: true, terminal: false, ts: null, agent: null, perm: null, asking: null };

@@ -90,4 +90,4 @@ agent 1つにつき誰がどこを直し続けるかも異なります。T3 Code
 | Antigravity (agy) | `peer-herdr-agent.ts` | `hooks/agy-stop.py` (`~/.gemini/config/hooks.json`のStop。`herdr`の`pane`の中の対話だけ) | 端末に打つ (`herdr`の`pane`。文字だけ) |
 | `herdr`のほかのagent (opencodeなど) | `peer-herdr-agent.ts` | 無し (状態と`herdr agent read`の画面の字だけ出す) | 送れない |
 
-Antigravity (`agy`) の部品はまだありません。`herdr`は`agy`を見分けるため、足すなら保存のhook 1つと`peer-*.ts` 1つの形になる見込みです (`agy`に返事を保存するhookの口があるかは未確認)。
+Antigravity は `herdr pane process-info` で前面にいる `agy` を特定し、`lsof` で開いている会話の lock を照合します。一覧と送信でこの照合を使います。

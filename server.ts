@@ -607,7 +607,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, sid: asked?.session_id ?? null, recPane: typeof asked?.herdr_pane === "string" && asked.herdr_pane ? asked.herdr_pane : null, recTerm: asked?.terminal ?? null, sid2: meta.session_id ?? null, pane, handle, rex: rex?.block ?? null, exact: opt.exact === true }) + "\n").catch(() => {});
   if (!pane && !handle && !rex) return new Response(`terminal closed: 元の端末は閉じられ、同じフォルダ (${meta.cwd ?? ""}) の端末も無い`, { status: 409 });
   if (opt.check) { const why = await opt.check({ meta, pane, sock, handle: handle || null, rex }); if (why) return why; }
-  const target: SendTarget = { meta, pane, sock, handle: handle || null, rex };
+  const target: SendTarget = { ...aim, handle: handle || null };
   const clips = (images as string[]).filter((p) => !asText(p)), files = (images as string[]).filter(asText);
   if (files.length) text = [text, ...files].filter((t) => t.trim()).join("\n"); // 動画・大きい画像はパスを本文の末尾に 1 行ずつ
   let hand: HandKey | null = null; // Hand off Main (体に side がある時) の控え
@@ -626,6 +626,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     const r = await submit(target, text);
     if (hand) await handDone(hand, r.code === 0);
     if (r.retry) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, enterRetry: true, stuck: r.retry.stuck }) + "\n").catch(() => {});
+    if (r.stale) return new Response(r.err, { status: 409 });
     if (r.code !== 0) return new Response(failure(target, r), { status: 502 });
     // herdr 内で特定 pane を選ぶ CLI は無い (pane focus は方向指定のみ): Orca のタブを前に出すところまで (place-orca.ts の focus)
     if (focus && handle) await placeFocus(handle);
@@ -1245,7 +1246,7 @@ async function sideGet(name: string | null): Promise<Response> {
       const queue = (b.queue ?? []).map((q) => ({ id: q.id, text: q.text.slice(0, 2000), state: q.state, why: q.why ?? null }));
       return { n: b.n, nth: b.nth ?? 1, state: b.state, why: b.why ?? null, sid: b.sid, reply: b.reply ?? null, to: to ?? b.reply ?? null, replyTs: b.replyTs ?? null, made: b.made, hand: handWaiting(b) || undefined, replyHead: talk.replyHead || now.replyHead, queue, msgs };
     }));
-    const all = counted(s).map(({ parent, b }) => ({ parent, parentName: p?.names.get(parent) ?? parent.slice(0, 8), n: b.n, nth: b.nth ?? 1, state: b.state, ts: b.replyTs ?? b.made }));
+    const all = counted(s).map(({ parent, b }) => ({ parent, parentName: p?.names.get(parent) ?? parent.slice(0, 8), n: b.n, nth: b.nth ?? 1, state: b.state, made: b.made, ts: b.replyTs ?? b.made }));
     // canOpen = 表示中の行から新しくサイドチャットを起こせる (herdr か Rex の元の会話で、今の会話の確定した返事)。Rex は動いているかを見ない: 押した時に sideAsk が理由を返す
     return Response.json({ parent: p?.sid ?? null, ...{ herdr: false, rex: false, ...(p && { [p.side.key]: up }) }, canOpen: !!p && up && canAsk(p), limit: SIDE_LIMIT, branches: branches.sort((a, b) => a.n - b.n), all }, { headers: { "cache-control": "no-store" } });
   });
@@ -1354,14 +1355,18 @@ async function sideQueueAct(req: Request): Promise<Response> {
     return Response.json({ ok: true });
   });
 }
-// POST /side/close {parent, n}: そのサイドチャットを止める (サイドチャットタブの ×)。Rex のサイドチャットは、block がもう無くても空になった専用の session を片付けてから消す。rmv の作った tab が残っていれば閉じる。pane がもう rmv の作った tab でなければ何も送らず閉じず記録だけ消す
+// POST /side/close {parent, n, made}: そのサイドチャットを止める (サイドチャットタブの ×)。Rex のサイドチャットは、block がもう無くても空になった専用の session を片付けてから消す。rmv の作った tab が残っていれば閉じる。pane がもう rmv の作った tab でなければ何も送らず閉じず記録だけ消す
 async function sideClose(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
-  await warmSide((b, parent) => parent === body.parent && b.n === body.n); // herdr のサイドチャットの × では何も聞かない
+  const made = body.made;
+  if (typeof made !== "string" || !made) return new Response("その枝は閉じて開き直された", { status: 409 });
+  await warmSide((b, parent) => parent === body.parent && b.n === body.n && b.made === made); // herdr のサイドチャットの × では何も聞かない
   return withSide(async (s) => {
     const b = findBranch(s, body);
-    return b instanceof Response ? b : closeBranch(b, s, body.parent as string);
+    if (b instanceof Response) return b;
+    if (made !== b.made) return new Response("その枝は閉じて開き直された", { status: 409 });
+    return closeBranch(b, s, body.parent as string);
   });
 }
 // サイドチャットを止めて記録から消す。× (sideClose) と、Hand off Main が読まれた後 (waitHand、auto) の両方がここを通る

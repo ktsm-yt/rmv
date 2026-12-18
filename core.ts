@@ -3,6 +3,7 @@
 for (const [k, v] of Object.entries(process.env)) if (k.startsWith("RMX_") && process.env["RMV_" + k.slice(4)] === undefined && v !== undefined) process.env["RMV_" + k.slice(4)] = v;
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { release } from "node:os";
+import type { Target } from "./terminal.ts";
 export const DIR = import.meta.dir;
 // どの OS の道具を使うか: darwin / linux / wsl (Windows の中の Linux)。WSL は kernel の名前で見分ける (WSL_DISTRO_NAME は systemd の user service に入らないことがある)。RMV_PLATFORM は試験の差し替え口 (hooks/stop-to-fragment.py も同じ env を読む)
 const PLATFORM = process.env.RMV_PLATFORM || (process.platform === "linux" && /microsoft/i.test(release()) ? "wsl" : process.platform);
@@ -154,7 +155,7 @@ export function isLocalRequest(req: Request): boolean {
 // maxAge ms 以内に取った結果があれば使い回す: /history は 2 秒ごとに叩かれるので毎回 spawn しない。送信側は 0 (常に取り直す)
 export type Term = { handle?: string; worktreePath?: string; connected?: boolean; writable?: boolean; lastOutputAt?: number; title?: string };
 export const LIVE_TTL = Number(process.env.RMV_LIVE_TTL_MS ?? 5000); // env はテストでキャッシュを切る用
-export type SendTarget = { meta: Record<string, unknown>; pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null };
+export type SendTarget = Target & { meta: Record<string, unknown> };
 export const EXT_SID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/; // Claude Code の session_id (小文字の UUID)
 // Orca の作業役 (orchestration worker-start の端末、handle が structworker_)。orca terminal list に載らず、orca terminal send が届くかも確かめていない。
 // 行の perm に orca: true と worker (作業フォルダの名前) を付け、/approve は何も打たずに断る (item 263)。

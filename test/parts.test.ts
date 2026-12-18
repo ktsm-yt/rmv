@@ -54,8 +54,8 @@ test.if(CHILD)("行の印で選ぶ相手と can (server.ts history の withPeer)
   expect(pick({ name: "d.md", terminal: true, session: "structworker_1" })).toEqual(["Claude Code", "terminal", false]);
   expect(pick({ name: "e.md", terminal: false })).toEqual(["Claude Code", null, false]);
   // agy の返事の行は文字だけ端末に打つ。返事の記録の無い agent の pane (状態だけの行) は送れない
-  expect(pick({ name: "f.md", agy: true, terminal: true })).toEqual(["Antigravity", "terminal", true]);
-  expect(peerOfRow({ name: "f.md", agy: true, terminal: true }).can({ name: "f.md", agy: true, terminal: true }).can).toEqual({ send: true, keys: false, images: false, media: false, model: false, commands: false, alive: true });
+  expect(pick({ name: "f.md", agy: true, terminal: true, live: true })).toEqual(["Antigravity", "terminal", true]);
+  expect(peerOfRow({ name: "f.md", agy: true, terminal: true, live: true }).can({ name: "f.md", agy: true, terminal: true, live: true }).can).toEqual({ send: true, keys: false, images: false, media: false, model: false, commands: false, alive: true });
   expect(pick({ name: "agent-pane-w1-p3-term_c.md", paneOnly: true, kind: "opencode" })).toEqual(["Opencode", null, false]);
   expect(pick({ name: "agent-pane-w1-p4-term_d.md", paneOnly: true, kind: "agy" })).toEqual(["Antigravity", null, false]);
 });

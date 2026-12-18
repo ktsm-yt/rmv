@@ -103,6 +103,12 @@ start() {
   for _ in $(seq 50); do curl -s -o /dev/null "$BASE/history" && break; sleep 0.1; done
 }
 post() { curl -s -o "$TMP/body" -w '%{http_code}' -X POST -H "origin: $BASE" -H 'content-type: application/json' --data "$2" "$BASE$1"; }
+# 閉じる操作に、現在の枝の made を添える
+close_branch() {
+  local body
+  body=$(python3 -c 'import json,sys; parent,n=sys.argv[2],int(sys.argv[3]); b=next((b for b in json.load(open(sys.argv[1])).get(parent, []) if b["n"] == n), {}); print(json.dumps(dict(parent=parent,n=n,made=b.get("made"))))' "$STATE/side.json" "$1" "$2") || return
+  post /side/close "$body"
+}
 side() { curl -s "$BASE/side?name=$1" | python3 -c "import json,sys; d=json.load(sys.stdin); print(eval(sys.argv[1]))" "$2"; }
 paneof() { python3 -c 'import json,sys; print([b["pane"] for b in json.load(open(sys.argv[1]))[sys.argv[2]] if b["n"] == int(sys.argv[3])][0])' "$STATE/side.json" "$1" "$2"; }
 # side.json の直読み (GET /side は全部の枝を照らすので、見張りだけの動きを見る時は使わない)
@@ -121,7 +127,7 @@ hsedit 's["panes"][a[0]]["agent"] = None' "$(paneof "$P" 1)"  # 枝の Claude �
 check "POST /side/send: 終わった枝へは 409『Claude が終わった』" "$(post /side/send "{\"parent\":\"$P\",\"n\":1,\"text\":\"終わった枝への問い\"}") $(cat "$TMP/body")" "409 Claude が終わった"
 check "send: 断る前に side.json に gone と書く (画面の読み直しを待たない)" "$(sidef "[(b['n'], b['state'], b.get('why')) for b in d['$P']]")" "[(1, 'gone', 'Claude が終わった')]"
 check "POST /side/ask: 新しい枝を起こして送る" "$(post /side/ask "$(js $MAIN 終わった枝への問い)"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["state"])' "$TMP/body" 2>/dev/null)" "200 2 starting"
-post /side/close "{\"parent\":\"$P\",\"n\":1}" > /dev/null; post /side/close "{\"parent\":\"$P\",\"n\":2}" > /dev/null
+close_branch "$P" 1 > /dev/null; close_branch "$P" 2 > /dev/null
 
 # ---- 見張り: 自分の枝だけを見る・動いている枝は時間で止めない。💬 は新しい枝 (起動中) を起こして文を積み、その枝の Claude が入力待ちになったら届ける ----
 check "POST /side/open: 親 P の枝" "$(post /side/open "{\"name\":\"$MAIN\"}")" 200

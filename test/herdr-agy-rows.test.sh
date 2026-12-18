@@ -19,16 +19,27 @@ case "$1 $2" in
   'agent list')
     python3 -c 'import json,os; from pathlib import Path; panes=json.loads((Path(os.environ["TEST_TMP"])/"panes.json").read_text())["result"]["panes"]; print(json.dumps({"result":{"agents":[dict(pane_id=p["pane_id"],agent=p["agent"],agent_status=p["agent_status"],terminal_title=p.get("terminal_title",""),tab_id="w1:t1") for p in panes if p.get("agent")]}}))' ;;
   'agent read') printf '%s\n' "opencode の画面 $3" '```' '中の囲み' '```' '' '' ;;
-  'pane send-text'|'pane send-keys') shift; printf '%s\n' "$*" >> "$TEST_TMP/typed" ;;
-  'pane read'|'pane process-info') exit 1 ;;
+  'pane send-text'|'pane send-keys')
+    shift
+    printf '%s\n' "$*" >> "$TEST_TMP/typed"
+    if [ "$1" = send-text ] && [ "$2" = w1:p1 ] && [ -f "$TEST_TMP/next-lock" ]; then
+      mv "$TEST_TMP/next-lock" "$TEST_TMP/lsof-1001"
+    fi ;;
+  'pane process-info')
+    python3 -c 'import json,sys; pane=sys.argv[1]; print(json.dumps(dict(result=dict(process_info=dict(pane_id=pane,foreground_processes=[dict(pid=1000+int(pane[-1]), argv=["/opt/bin/agy"])])))))' "$4" ;;
+  'pane read') exit 1 ;;
   'tab list') echo '{"result":{"tabs":[]}}' ;;
   *) printf '%s\n' "$*" >> "$TEST_TMP/unexpected"; exit 1 ;;
 esac
 STUB
-chmod +x "$TMP/herdr"
+cat > "$TMP/lsof" <<'STUB'
+#!/bin/sh
+cat "$TEST_TMP/lsof-$4"
+STUB
+chmod +x "$TMP/herdr" "$TMP/lsof"
 mkdir -p "$TMP/state/history" "$TMP/state/paste"
 echo '{"result":{"panes":[]}}' > "$TMP/panes.json"
-TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_CODEX_BIN=/usr/bin/false RMV_PROJECTS_DIR="$TMP/projects" RMV_SESSIONS_DIR="$TMP/sessions" RMV_CC_SETTINGS="$TMP/claude-settings.json" bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
+TEST_TMP="$TMP" RMV_LSOF_BIN="$TMP/lsof" RMV_AGY_PRESENCE_DIR="$TMP/presence" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_LIVE_TTL_MS=0 RMV_ENTER_WAIT_MS=0 RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_CODEX_BIN=/usr/bin/false RMV_PROJECTS_DIR="$TMP/projects" RMV_SESSIONS_DIR="$TMP/sessions" RMV_CC_SETTINGS="$TMP/claude-settings.json" bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
 SV=$!
 trap 'kill "$SV" 2>/dev/null || true; wait "$SV" 2>/dev/null || true; rm -r "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
@@ -57,6 +68,11 @@ def record(name, sid, text, ts, pane, kind="agy", **kw):
 def pane(pid, term, agent, status="done", label=None):
     return dict(agent=agent, pane_id=pid, terminal_id=term, label=label, cwd="/x/Lab", agent_status=status)
 
+def set_active(pane, *sids):
+    pid = 1000 + int(pane["pane_id"][-1])
+    path = tmp / f"lsof-{pid}"
+    path.write_text(f"p{pid}\n" + "".join(f"f42\nn{tmp}/presence/{sid}.lock\n" for sid in sids))
+
 def panes(*rows):
     path = tmp / "panes.json"
     pending = path.with_suffix(".tmp")
@@ -81,6 +97,7 @@ record("20261214T070000000000-old-claude", "77777777-2222-4333-8444-555555555555
 p1, p2, p3 = pane("w1:p1", "term_a", "agy"), pane("w1:p2", "term_b", "opencode", "idle"), pane("w1:p3", "term_c", "agy", "idle")
 p5, p6 = pane("w1:p5", "term_e", "claude", "idle"), pane("w1:p6", "term_f", "claude", "idle")
 panes(p1, p2, p3, p5, p6)
+set_active(p1, G1)
 OC, P3 = "agent-pane-w1-p2-term_b", "agent-pane-w1-p3-term_c"
 
 with sync_playwright() as p:
@@ -171,11 +188,34 @@ with sync_playwright() as p:
     # 2-3b: 同じ pane 番号でも名前つき socket の agy の記録では替わらない。既定の socket の記録ができたら返事の行 1 行に替わる
     record("20261214T110000000000-" + G3 + "-s", G3, "別の socket の返事", "2026-12-14T11:00:00+09:00", "w1:p3", herdr_socket=str(tmp / "sessions" / "lab" / "herdr.sock"), step_index=2)
     assert P3 + ".md" in rows()
+    set_active(p3, G3)
     record("20261214T110100000000-" + G3 + "-d", G3, "p3 の返事", "2026-12-14T11:01:00+09:00", "w1:p3", step_index=4)
     r = rows()
     assert P3 + ".md" not in r and r["20261214T110100000000-" + G3 + "-d.md"]["live"] is True, list(r)
     expect(page.locator(f'#cchips button[data-s="{P3}"]')).to_have_count(0, timeout=8000)
     expect(page.locator('#cchips button[data-s="herdr__w1-p3"]')).to_contain_text("p3 の返事")
+
+    # 同じ pane・端末・agent のまま次の会話が始まる。返事がまだ無くても古い送信は止まる
+    set_active(p1, G6)
+    before = typed()
+    stale = post(name=AGY, text="前の会話宛て")
+    assert (stale.status, typed()) == (409, before), (stale.status, stale.text(), typed())
+    r = rows()
+    assert r[AGY]["live"] is False and r[AGY]["can"]["send"] is False, r[AGY]
+    assert r["agent-pane-w1-p1-term_a.md"]["paneOnly"] is True
+
+    # 何の会話か取れない、または lock が 2 つある時も送れない
+    for candidates in ((), (G1, G6)):
+        set_active(p1, *candidates)
+        assert post(name=AGY, text="会話を確認できない時").status == 409
+        assert typed() == before
+        assert rows()[AGY]["live"] is False
+
+    # 本文を打った直後に会話が替わったら、新しい会話で Enter を打たない
+    set_active(p1, G1)
+    (tmp / "next-lock").write_text(f"p1001\nf42\nn{tmp}/presence/{G6}.lock\n")
+    stale = post(name=AGY, text="入力中の切替")
+    assert (stale.status, typed()) == (409, before + ["send-text w1:p1 入力中の切替"]), (stale.status, stale.text(), typed())
 
     # /sessions (外部ツールの送り先) に agy の会話は出さない
     assert not any(s["session"].startswith("herdr__w1-p1") or s["session"].startswith("herdr__w1-p3") for s in page.request.get(f"{base}/sessions").json())
