@@ -17,7 +17,7 @@ function renderChips() {
   const label = (e, text = base(e)) => text + (dup.get(base(e)) > 1 ? ` ·${e.session.slice(-4)}` : ""); // 同じ分に返事した同 repo 同士は鍵の末尾で見分ける
   chipLabels = new Map(ss.map((e) => [e.session, label(e)]));
   // 送り先の見出しでは、同名の会話を区別する末尾の印を残し、時刻だけ別に出す。
-  if (newPcComposer) {
+  if (!isMobileUA) {
     chatNames = new Map(ss.map(e => [e.session, label(e, own(e))]));
   }
   chipEntries = seen;
@@ -67,7 +67,7 @@ let liveState = null, showDead = getPref("projDead") === "show";
 // 並び順トグル: 送信先リストを herdr の pane の位置の順で固定するか (端末ごと。既定は今の新しい順)。保存の字が pane の時だけ固定、知らない字・読めない時は新しい順。
 // 保存に失敗してもこの画面では押した方の並びにする (再読み込みで新しい順に戻る。showDead と同じ)
 let paneOrder = getPref("chipOrder") === "pane";
-// 新しい見た目の PC だけ。名前でまとめ、＋には一覧にある一意なパスが要る。
+// PC だけ。名前でまとめ、＋には一覧にある一意なパスが要る。
 const FOLDER_CLICK_MS = 300;
 let pendingFolder, treePaths = new Set(), loadingPaths = false, nextPaths = 0;
 let collapsed = new Set();
@@ -186,36 +186,6 @@ function cancelFolderClick() {
   pendingFolder = null;
 }
 
-function projectRows() {
-  // latest = 行に出す (モードの entry) / mainLatest = 未読の判定用 (本体の返事だけ、subagent の新着では赤くしない)
-  const latest = new Map(), mainLatest = new Map(), alive = new Set();
-  for (const e of all) {
-    if (e.mainbotSlot || !archiveVisible(e)) continue; // 窓口役の仮の行は列を作らない (押しても『最新』から外していて空の画面になる)
-    const k = e.repo.toLowerCase();
-    if (!e.agent && !mainLatest.has(k)) mainLatest.set(k, e);
-    if (!inMode(e)) continue;
-    if (!latest.has(k)) latest.set(k, e);
-    if (e.live || !canOf(e).alive) alive.add(k);
-  }
-  if (!lastSeen) { lastSeen = Object.fromEntries([...mainLatest].map(([k, e]) => [k, tsOf(e)])); saveSeen(); } // 初回は全部既読から始める
-  const sel = REPO.toLowerCase();
-  if (!MODE && mainLatest.has(sel) && tsOf(mainLatest.get(sel)) > (lastSeen[sel] ?? 0)) { lastSeen[sel] = tsOf(mainLatest.get(sel)); saveSeen(); } // main で選んでいる間は既読
-  const judged = liveState === "ok";
-  let unread = false, hidden = 0, hiddenUnread = false;
-  const rows = [...latest].map(([k, e]) => {
-    const dot = tsOf(mainLatest.get(k)) > (lastSeen[k] ?? 0);
-    const dead = judged && !alive.has(k) && k !== sel; // 選んでいる repo は隠さない (消えると迷子)
-    if (dead) { hidden++; hiddenUnread ||= dot; }
-    if (dead && !showDead) return "";
-    unread ||= dot; // ハンバーガーメニューの赤は表示中の repo だけで数える
-    return `<button class="prow${k === sel ? " on" : ""}${dead ? " dead" : ""}" data-r="${esc(e.repo)}" title="${esc(e.repo)}"><span class="pn" style="--rc:${repoColor(e.repo)}">${dot ? '<i class="dot" title="未読"></i>' : ""}<b>${rcDot}${esc(e.repo || "?")}</b><time>${e.ts ? hhmm(new Date(e.ts)) : ""}</time></span><span class="ph">${esc(cut(agentTag(e) + listExcerpt(e.head), 30))}</span></button>`;
-  });
-  if (sel && !latest.has(sel)) rows.push(`<button class="prow on" data-r="${esc(REPO)}"><span class="pn"><b>${esc(REPO)}</b></span><span class="ph">返事なし</span></button>`); // URL が履歴に無い repo を指している
-  const deadSess = all.some((e) => e.archived && inMode(e)) || (judged && inRepo(all).some((e) => !e.live && canOf(e).alive)); // 別の repo のアーカイブした会話もサイドバーから開けるようにする
-  const deadBtn = !hidden && !deadSess ? "" : showDead ? "終了したものを隠す" : `終了したものも表示${hidden ? ` (${hidden}${hiddenUnread ? "・未読あり" : ""})` : ""}`;
-  return { rows, unread, deadBtn };
-}
-
 function toggleFinished() {
   showDead = !showDead;
   setPref("projDead", showDead ? "show" : "hide");
@@ -227,8 +197,7 @@ function renderProjects() {
   // 2 回目の押下まで同じ位置に同じ行を残す。解除時に最新の all から描く。
   if (pendingFolder) return;
   const sel = REPO.toLowerCase(), judged = liveState === "ok";
-  const mobileTree = isMobileUA && document.documentElement.dataset.look === "new";
-  const { rows, unread, deadBtn } = (syncProjectTabs || mobileTree) ? projectTree() : projectRows();
+  const { rows, unread, deadBtn } = projectTree();
   const tabs = `<div class="ptabs"><button class="prow${sel || MODE ? "" : " on"}" data-r="" data-m=""><span class="pn"><b>メイン</b></span></button><button class="prow${MODE === "bots" ? " on" : ""}" data-r="" data-m="bots" title="窓口役でない Bot の返事を見る"><span class="pn"><b>Bot</b></span></button><button class="prow${MODE === "agents" ? " on" : ""}" data-r="" data-m="agents" title="subagent と作業役の端末の返事を見る"><span class="pn"><b>Agent</b></span></button></div>`;
   // 並び順トグルはいつも出し、#pdead の前に置く (#pdead は出たり消えたりするので、後ろに置くと字が動く)。押すたびに字が入れ替わる (#pdead と同じ形)
   const orderBtn = `<button id="porder" title="送信先リストの並び (この端末だけ)">${paneOrder ? "送信先の並びを新しい順に" : "送信先の並びを固定"}</button>`;
@@ -243,14 +212,13 @@ function renderProjects() {
   // scroll の通知より先に取り直した場合も、差し替え前の行で狙いを決める。
   if (syncProjectTabs) syncFolderAim(box);
   const listTop = box.querySelector(".mobile-list")?.scrollTop || 0;
-  const keptMedia = box.querySelector("#cmedia");
-  if (keptMedia) document.getElementById("chat").append(keptMedia);
   box.innerHTML = html;
-  if (box.id === "plist" && isMobileUA && document.documentElement.dataset.look === "new") {
+  if (isMobileUA) {
     const rows = document.createElement("div");
     rows.className = "mobile-list";
     rows.append(...box.querySelectorAll(":scope > :not(.ptabs)"));
     box.append(rows);
+    box.prepend(cmedia);
     const tabs = box.querySelector(".ptabs");
     for (const tab of tabs.children) {
       tab.ariaLabel = tab.dataset.m ? tab.textContent : "会話";
@@ -353,13 +321,13 @@ async function selectFolder(repo, mode) {
   setParam("repo", REPO);
   setParam("s", "");
   renderFilter();
-  rmvScreen({ type: "plist-row" }); // 新しい見た目の PC はフォルダの行でサイドバーを閉じない
+  rmvScreen({ type: "plist-row" }); // PC はフォルダの行でサイドバーを閉じない
   await reselect();
 }
 
 // 列の開閉。狭い幅では毎回畳んだ状態から始め、覚えるのは広い幅での選択だけ。
 function updateMobileSidebarActions(deadBtn) {
-  const box = document.getElementById("plist"), media = document.getElementById("cmedia");
+  const box = document.getElementById("plist");
   const dock = document.getElementById("dock");
   const button = (id, label, icon) => {
     const existing = document.getElementById(id);
@@ -377,8 +345,6 @@ function updateMobileSidebarActions(deadBtn) {
     control.classList.toggle("on", value);
   }
   function gallery(open) {
-    if (open) box.insertBefore(media, box.querySelector(".ptabs"));
-    else if (media.parentElement === box) document.getElementById("chat").append(media);
     box.toggleAttribute("data-gallery", open);
     pressed(images, open);
   }
@@ -423,11 +389,11 @@ function updateMobileSidebarActions(deadBtn) {
 }
 
 document.getElementById("ptoggle").onclick = () => {
-  if (mobileNewLook()) document.getElementById("plist").clearMobileView?.();
+  if (isMobileUA) document.getElementById("plist").clearMobileView?.();
   rmvScreen({ type: "ptoggle" });
 };
 document.getElementById("pside").onclick = () => { rmvScreen({ type: "pside" }); };
-if (isMobileUA) document.addEventListener("click", (ev) => { if(document.documentElement.matches(".split[data-look=new]") && ev.target.closest("#chat")) return; if (!ev.composedPath().some((n) => n.id === "proj" || n.id === "ptoggle")) rmvScreen({ type: "outside" }); }); // スマホ: 重ねたサイドバーは外を押すと閉じる (『終了したものも表示』は押すと描き直されて DOM から外れるので、closest でなく通った経路で見る)
+if (isMobileUA) document.addEventListener("click", (ev) => { if(document.documentElement.matches(".split") && ev.target.closest("#chat")) return; if (!ev.composedPath().some((n) => n.id === "proj" || n.id === "ptoggle")) rmvScreen({ type: "outside" }); }); // スマホ: 重ねたサイドバーは外を押すと閉じる (『終了したものも表示』は押すと描き直されて DOM から外れるので、closest でなく通った経路で見る)
 renderFilter();
 
 // ＋ 新規: GET /worktrees の path を一覧にし、行を押したら即 POST /new (許可する cwd の判定は server だけ)。
@@ -473,7 +439,6 @@ newpop.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-cwd]");
   if (!b) return;
   closeNew();
-  rmvScreen({ type: "new-pick" });
   await startConversation(b.dataset.cwd, b.textContent.replace(/^└ |選択中$/g, ""));
 });
 async function startConversation(cwd, label) {
@@ -587,7 +552,7 @@ async function poll() {
   } catch (e) { console.error(e); }
 }
 
-// 新しい見た目の PC。ヘッダートップ・＋・画像ギャラリーは初回に置き、幅をまたいでも入力欄とツリーを作り直さない。
+// PC。ヘッダートップ・＋・画像ギャラリーは初回に置き、幅をまたいでも入力欄とツリーを作り直さない。
 function setupDesktopFrame() {
   const get = id => document.getElementById(id);
   const bar = get("bar"), proj = get("proj"), plus = get("newbtn");
@@ -651,7 +616,6 @@ function setupDesktopFrame() {
   filter.replaceWith(clear);
   proj.before(bar);
   get("pside").before(...buttons);
-  proj.append(cmedia);
   get("cto").after(time);
   chead.append(wait);
   function placeHeader() {
@@ -694,7 +658,7 @@ function setupDesktopFrame() {
   });
 }
 let syncProjectTabs = null;
-if (newPcComposer) setupDesktopFrame();
+if (!isMobileUA) setupDesktopFrame();
 
 poll();
 setInterval(poll, 2000);

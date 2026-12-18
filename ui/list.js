@@ -28,7 +28,6 @@ const canOf = (e) => e.can ?? { send: !!(e.terminal || e.codex), keys: !e.codex,
 const mainBots = (es) => es.filter((e, i) => isMainBot(e) && es.findIndex((x) => isMainBot(x) && x.bot === e.bot) === i);
 // 一覧に字のまま出す返事の頭。返事は段落の番号を『1\. 』と書く決まりなので、番号の逆スラッシュだけを外す (ほかの逆スラッシュは残す。2026-12-12 user「1-A 直す」)
 function listExcerpt(text) {
-  if (document.documentElement.dataset.look !== "new") return headText(text);
   return headText(text).replace(/(?:^\s*|\s+)(?:\x60{3,}|~{3,})\s*mermaid\b.*/i, "").trimEnd();
 }
 const headText = (head) => (head ?? "").replace(/(^|\s)(\d+)\\\.(?=\s|$)/g, "$1$2.");
@@ -42,10 +41,7 @@ function folderOf(e) {
 }
 function matchesRepo(e) {
   const key = REPO.toLowerCase();
-  if (!syncProjectTabs) {
-    if (e.repo.toLowerCase() === key) return true;
-    if (!mobileNewLook()) return false;
-  }
+  if (isMobileUA && e.repo.toLowerCase() === key) return true;
   const f = folderOf(e);
   return f.name.toLowerCase() === key || f.parent?.toLowerCase() === key;
 }
@@ -246,7 +242,7 @@ function toggleSpeak() {
   if (speaking) return stopSpeak();
   const text = readableText();
   if (!text) return;
-  if (document.documentElement.dataset.look === "new") speakBtn.classList.add("speaking");
+  speakBtn.classList.add("speaking");
   speakGemini(text);
 }
 // ボタン: 読み上げ中は押すと一時停止 ⏸ / 再開 ▶ (Shift+R と同じ)、長押し (0.6 秒) で止める。止める r キーはそのまま

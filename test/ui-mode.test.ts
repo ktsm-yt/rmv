@@ -7,23 +7,23 @@ const { screenStep, HTML_CLASSES, BODY_CLASSES } = new Function("navigator", `${
 type C = Record<string, boolean>;
 const ALL: string[] = [...HTML_CLASSES, ...BODY_CLASSES];
 const on = (c: C) => ALL.filter((k) => c[k]).sort();
-const step = (c: C, ev: object, mobile: boolean, newLook = false): C => screenStep(c, ev, mobile, newLook);
+const step = (c: C, ev: object, mobile: boolean): C => screenStep(c, ev, mobile);
 // rmvBoot と同じ順 (setPageZoom の 2 回目の applyWidth と fit は、同じ幅では何も変えない)
-const boot = (w: number, mobile: boolean, saved: { side?: string; projR?: string; chatOpen?: string } = {}, newLook = false) => {
+const boot = (w: number, mobile: boolean, saved: { side?: string; projR?: string; chatOpen?: string } = {}) => {
   let c: C = Object.fromEntries(ALL.map((k) => [k, false]));
-  c = step(c, { type: "boot", side: saved.side ?? null }, mobile, newLook);
+  c = step(c, { type: "boot", side: saved.side ?? null }, mobile);
   const event = { w, force: true, projR: saved.projR ?? null };
-  c = step(c, { type: "width", ...event }, mobile, newLook);
-  c = step(c, { type: "narrow", ...event }, mobile, newLook);
-  return step(c, { type: "chat-init", chatOpen: saved.chatOpen ?? null }, mobile, newLook);
+  c = step(c, { type: "width", ...event }, mobile);
+  c = step(c, { type: "narrow", ...event }, mobile);
+  return step(c, { type: "chat-init", chatOpen: saved.chatOpen ?? null }, mobile);
 };
-const resize = (c: C, w: number, mobile: boolean, projR: string | null = null, newLook = false) =>
-  step(step(c, { type: "width", w, projR }, mobile, newLook), { type: "narrow", w, projR }, mobile, newLook);
+const resize = (c: C, w: number, mobile: boolean, projR: string | null = null) =>
+  step(step(c, { type: "width", w, projR }, mobile), { type: "narrow", w, projR }, mobile);
 
-test("19 個の class を 2 つの並びで持つ", () => {
+test("17 個の class を 2 つの並びで持つ", () => {
   expect(HTML_CLASSES.length).toBe(10);
-  expect(BODY_CLASSES.length).toBe(9);
-  expect(new Set(ALL).size).toBe(19);
+  expect(BODY_CLASSES.length).toBe(7);
+  expect(new Set(ALL).size).toBe(17);
 });
 
 test("6 つの幅の型 (起動時)", () => {
@@ -58,7 +58,7 @@ test("起動時の保存した設定", () => {
 });
 
 test("localStorage が読めない時 (getPref が undefined。保存なしとは別) は、広い幅で列を開く (今の動き。起動時と、狭い幅から広い幅へ戻った時)", () => {
-  const unreadable = (c: C, w: number, force = false) => step(step(c, { type: "width", w }, false), { type: "narrow", w, force, projR: undefined }, false)["proj-closed"];
+  const unreadable = (c: C, w: number, force = false) => step(step(c, { type: "width", w, force }, false), { type: "narrow", w, force, projR: undefined }, false)["proj-closed"];
   const fresh = step(Object.fromEntries(ALL.map((k) => [k, false])), { type: "boot", side: undefined }, false);
   expect([unreadable(fresh, 1280, true), unreadable(fresh, 650, true), unreadable(boot(650, false), 1280)]).toEqual([false, true, false]);
 });
@@ -73,50 +73,37 @@ test("狭いかが変わった時だけ列の開閉を決め直す (同じ側の
 });
 
 test("2 列 (split) が変わった時だけ送信欄を開閉する", () => {
-  let c = step(boot(360, true), { type: "dto" }, true);
-  expect(c["to-open"]).toBe(true);
+  let c = boot(360, true);
   c = resize(c, 820, true); // Fold を開く
-  expect([c.split, c["chat-closed"], c["to-open"]]).toEqual([true, false, false]);
+  expect([c.split, c["chat-closed"]]).toEqual([true, false]);
   c = resize(c, 360, true); // 閉じる
-  expect([c.split, c["chat-closed"], c["to-open"]]).toEqual([false, true, false]);
+  expect([c.split, c["chat-closed"]]).toEqual([false, true]);
   expect(resize(c, 380, true)).toEqual(c); // split が同じなら右パネルに触らない
 });
 
 test("#chead (送信欄の 1 行目)", () => {
   const one = boot(360, true), two = boot(820, true), pc = boot(1280, false), pcNarrow = boot(650, false);
-  expect(on(step(one, { type: "chead", toggle: false }, true))).toContain("to-open"); // スマホ下部バー: どこを押しても送信先リストまで開く
-  expect(step(one, { type: "chead", toggle: false }, true)["chat-closed"]).toBe(false);
-  const open = step(one, { type: "dto" }, true);
-  expect(step(open, { type: "chead", toggle: false }, true)["to-open"]).toBe(false); // 行 = 送信先リストの開閉
-  expect(step(open, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // パネル展開トグル = 畳む
-  expect(step(two, { type: "chead", toggle: false }, true)).toEqual(two); // 2 列の行は何もしない
-  expect(step(two, { type: "dto" }, true)).toEqual(two); // 2 列の送り先はキーボードで押しても何もしない
-  expect(step(two, { type: "chead", toggle: true }, true)["chat-closed"]).toBe(true); // 2 列で隠れたパネル展開トグルを JS で押すと split + chat-closed (排他は強制しない)
+  expect(step(one, { type: "composer" }, true)["chat-closed"]).toBe(false);
+  expect(step(two, { type: "composer" }, true)["chat-closed"]).toBe(true);
+  expect(step(two, { type: "composer", open: true }, true)).toEqual(two);
   expect(step(pc, { type: "chead", toggle: false }, false)).toEqual(pc); // 広い PC はパネル展開トグルだけ
   expect(step(pc, { type: "chead", toggle: true }, false)["chat-closed"]).toBe(true);
   expect(step(pcNarrow, { type: "chead", toggle: false }, false)["chat-closed"]).toBe(true); // 狭い PC はバー全体
 });
 
 test("送り先の一覧から会話を選ぶ (pick、rmv-nw4)", () => {
-  const one = step(boot(360, true), { type: "dto" }, true), two = boot(820, true);
-  expect([step(one, { type: "pick", same: false }, true)].map((c) => [c["chat-closed"], c["to-open"]])[0]).toEqual([true, false]); // 1 列: 右パネルごと閉じて返事を見せる
+  const one = step(boot(360, true), { type: "composer" }, true), two = boot(820, true);
+  expect(step(one, { type: "pick", same: false }, true)["chat-closed"]).toBe(true);
   expect(step(two, { type: "pick", same: false }, true)).toEqual(two); // 2 列: 送信先リストは出たまま、何もしない
   expect(step(one, { type: "pick", same: true }, true)).toEqual(one); // 今の固定先の行をもう一度: 何もしない (全文の開閉だけ)
   for (const w of [1280, 650]) { const pc = boot(w, false); expect(step(pc, { type: "pick", same: false }, false)).toEqual(pc); } // PC は変わらない
 });
 
 test("プロジェクトの列", () => {
-  const pc = step(boot(1280, false), { type: "pointer", mouse: true, phead: true, proj: true }, false);
-  expect(pc["proj-peek"]).toBe(true);
-  expect(step(pc, { type: "pointer", mouse: true, phead: false, proj: true }, false)["proj-peek"]).toBe(true); // サイドバーの中は開いたまま
-  expect(step(pc, { type: "pointer", mouse: true, phead: false, proj: false }, false)["proj-peek"]).toBe(false);
-  expect(step(pc, { type: "pointer", mouse: false, phead: true, proj: true }, false)["proj-peek"]).toBe(true); // タッチは開かないが閉じもしない
-  expect(step(pc, { type: "pointer-leave" }, false)["proj-peek"]).toBe(false);
-  expect(on(step(pc, { type: "ptoggle" }, false))).not.toContain("proj-peek");
   const opened = step(boot(1280, false), { type: "ptoggle" }, false);
   expect(step(opened, { type: "plist-row" }, false)["proj-closed"]).toBe(false); // 広い幅は行を押しても畳まない
   const narrowOpen = step(boot(650, false), { type: "ptoggle" }, false);
-  expect(step(narrowOpen, { type: "plist-row" }, false)["proj-closed"]).toBe(true);
+  expect(step(narrowOpen, { type: "plist-row", session: true }, false)["proj-closed"]).toBe(true);
   const mob = step(boot(360, true), { type: "ptoggle" }, true);
   expect(step(mob, { type: "outside" }, true)["proj-closed"]).toBe(true);
   expect(step(opened, { type: "outside" }, false)["proj-closed"]).toBe(false); // PC は外を押しても閉じない
@@ -124,17 +111,14 @@ test("プロジェクトの列", () => {
   expect(step(opened, { type: "newbtn" }, false)["proj-closed"]).toBe(false);
   expect(step(boot(360, true), { type: "pside" }, true)["proj-left"]).toBe(false); // スマホは列の左右を持たない
   expect(step(boot(1280, false), { type: "new-open" }, false)["new-open"]).toBe(true);
-  expect(step(step(pc, { type: "new-open" }, false), { type: "new-close" }, false)["new-open"]).toBe(false);
-  expect(step(pc, { type: "new-pick" }, false)["proj-peek"]).toBe(false);
+  expect(step(step(opened, { type: "new-open" }, false), { type: "new-close" }, false)["new-open"]).toBe(false);
 });
 
 test("スマホの戻る・ピン・赤ペン欄", () => {
-  const open = step(boot(360, true), { type: "dto" }, true);
+  const open = step(boot(360, true), { type: "composer" }, true);
   expect(on(step(open, { type: "back-chat" }, true))).toContain("chat-closed");
-  expect(step(open, { type: "back-chat" }, true)["to-open"]).toBe(false);
   expect(step(step(open, { type: "ptoggle" }, true), { type: "back-proj" }, true)["proj-closed"]).toBe(true);
   expect(step(open, { type: "pin-open", penFold: true }, true)["chat-closed"]).toBe(true);
-  expect([open["to-open"], step(open, { type: "pin-open", penFold: true }, true)["to-open"]]).toEqual([true, false]); // 送信先リストを開いていても、畳んだまとめ送信枠に行メモを付けたら閉じる
   expect(step(open, { type: "pin-open", penFold: false }, true)).toEqual(open);
   const one = boot(360, true), two = boot(820, true);
   expect([step(one, { type: "tray", shown: true, penFold: true }, true)].map((c) => [c.pen, c.dsend])[0]).toEqual([false, true]);
@@ -181,68 +165,50 @@ test("⇆ (pside) の列の左右 (rmx.side) は PC だけ保存し、スマホ�
   expect(press("Mozilla/5.0 (Linux; Android 14; SM-F956Q) Mobile")).toEqual({});
 });
 
-test("新しい見た目の PC のサイドバーは 900 未満で畳んで始め、700 をまたいでも開閉を保つ", () => {
+test("PC のサイドバーは 900 未満で畳んで始め、700 をまたいでも開閉を保つ", () => {
   const saved = { projR: "open", chatOpen: "0" };
-  const wide = boot(900, false, saved, true);
-  const compact = boot(899, false, saved, true);
+  const wide = boot(900, false, saved);
+  const compact = boot(899, false, saved);
   expect(on(wide)).toEqual(["chat-closed", "wide"]);
   expect(on(compact)).toEqual(["chat-closed", "proj-closed"]);
-  expect(resize(wide, 899, false, "open", true)).toEqual(compact);
-  const opened = step(compact, { type: "ptoggle" }, false, true);
-  const shrink = resize(opened, 699, false, "open", true);
+  expect(resize(wide, 899, false, "open")).toEqual(compact);
+  const opened = step(compact, { type: "ptoggle" }, false);
+  const shrink = resize(opened, 699, false, "open");
   expect(on(shrink)).toEqual(["chat-closed", "narrow"]);
-  expect(resize(shrink, 700, false, "open", true)).toEqual(opened);
-  expect(resize(shrink, 900, false, "open", true)).toEqual(wide);
-  expect(on(resize(shrink, 900, false, "closed", true))).toEqual(["chat-closed", "proj-closed", "wide"]);
+  expect(resize(shrink, 700, false, "open")).toEqual(opened);
+  expect(resize(shrink, 900, false, "open")).toEqual(wide);
+  expect(on(resize(shrink, 900, false, "closed"))).toEqual(["chat-closed", "proj-closed", "wide"]);
 });
 
 test("重ねたサイドバーは会話の行で閉じ、フォルダの行・本文エリアの押下・ホバーで開閉しない", () => {
   for (const w of [400, 599, 600, 699, 700, 899, 900]) {
-    const closed = boot(w, false, {}, true);
-    const opened = step(closed, { type: "ptoggle" }, false, true);
-    expect(step(closed, { type: "pointer", mouse: true, phead: true, proj: true }, false, true)).toEqual(closed);
-    expect(step(opened, { type: "plist-row" }, false, true)).toEqual(opened);
-    expect(step(opened, { type: "outside" }, false, true)).toEqual(opened);
-    expect(step(opened, { type: "plist-row", session: true }, false, true)).toEqual(w < 900 ? closed : opened);
+    const closed = boot(w, false);
+    const opened = step(closed, { type: "ptoggle" }, false);
+    expect(step(opened, { type: "plist-row" }, false)).toEqual(opened);
+    expect(step(opened, { type: "outside" }, false)).toEqual(opened);
+    expect(step(opened, { type: "plist-row", session: true }, false)).toEqual(w < 900 ? closed : opened);
     const header = { type: "chead", toggle: false };
-    const chat = step(closed, header, false, true);
+    const chat = step(closed, header, false);
     expect(chat["chat-closed"]).toBe(w < 900);
-    expect(step(chat, header, false, true)).toEqual(closed);
+    expect(step(chat, header, false)).toEqual(closed);
   }
 });
 
-test("新しい見た目を選んでもスマホと Fold の開閉・幅の次の状態は同じ", () => {
-  const events = [
-    { type: "width", w: 719 }, { type: "narrow", w: 719 }, { type: "width", w: 720 }, { type: "narrow", w: 720 },
-    { type: "ptoggle" }, { type: "pointer", mouse: true, phead: true, proj: true }, { type: "plist-row" },
-    { type: "pside" }, { type: "pick", same: false }, { type: "chead", toggle: false },
-    { type: "newbtn" }, { type: "outside" }, { type: "back-proj" },
-  ];
-  for (const w of [400, 599, 600, 699, 700, 719, 720, 899, 900]) {
-    const old = boot(w, true, { projR: "open" });
-    const next = boot(w, true, { projR: "open" }, true);
-    expect(next).toEqual(old);
-    for (const ev of events) expect(step(next, ev, true, true)).toEqual(step(old, ev, true));
-  }
-});
-
-test("開閉を保存する幅は今の見た目では 700 から、新しい見た目では 900 から", () => {
+test("開閉を保存する幅は900 から", () => {
   const cl = (keys: string[]) => {
     const s = new Set(keys);
     return { contains: (k: string) => s.has(k), toggle: (k: string, v: boolean) => v ? s.add(k) : s.delete(k) };
   };
   for (const w of [400, 599, 600, 699, 700, 899, 900]) {
-    for (const look of ["old", "new"]) {
-      const c = boot(w, false, {}, look === "new");
-      const classList = cl(HTML_CLASSES.filter((k: string) => c[k]));
-      const document = { documentElement: { classList, dataset: { look } }, body: { classList: cl(BODY_CLASSES.filter((k: string) => c[k])) } };
-      const saved: Record<string, string> = {};
-      const localStorage = { setItem: (k: string, v: string) => { saved[k] = v; } };
-      const rmvScreen = new Function("navigator", "document", "localStorage", `${src}; return rmvScreen`)({ userAgent: "" }, document, localStorage);
-      rmvScreen({ type: "ptoggle" });
-      expect(saved).toEqual(w >= (look === "new" ? 900 : 700) ? { "rmx.projR": "open" } : {});
-      rmvScreen({ type: "ptoggle" });
-      expect(saved).toEqual(w >= (look === "new" ? 900 : 700) ? { "rmx.projR": "closed" } : {});
-    }
+    const c = boot(w, false);
+    const classList = cl(HTML_CLASSES.filter((k: string) => c[k]));
+    const document = { documentElement: { classList }, body: { classList: cl(BODY_CLASSES.filter((k: string) => c[k])) } };
+    const saved: Record<string, string> = {};
+    const localStorage = { setItem: (k: string, v: string) => { saved[k] = v; } };
+    const rmvScreen = new Function("navigator", "document", "localStorage", `${src}; return rmvScreen`)({ userAgent: "" }, document, localStorage);
+    rmvScreen({ type: "ptoggle" });
+    expect(saved).toEqual(w >= 900 ? { "rmx.projR": "open" } : {});
+    rmvScreen({ type: "ptoggle" });
+    expect(saved).toEqual(w >= 900 ? { "rmx.projR": "closed" } : {});
   }
 });

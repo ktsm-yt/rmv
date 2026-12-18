@@ -19,7 +19,7 @@ img{{display:block;width:1200px;height:{FLOAT_WEB}px}}.n{{height:{FLOAT_STATUS}p
 
 with server() as (B, S, put), sync_playwright() as pw:
     br = pw.chromium.launch(); texts = []
-    def page(w, h, mob=False, extra=False, url="/?look=old"):
+    def page(w, h, mob=False, extra=False, url="/"):
         cx = br.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, color_scheme="dark", timezone_id="Asia/Tokyo", **({"user_agent": UA, "has_touch": True, "is_mobile": True} if mob else {}))
         pg = cx.new_page(); pg.on("pageerror", lambda e: print("画面のエラー", e))
         def hist(q):
@@ -64,8 +64,9 @@ with server() as (B, S, put), sync_playwright() as pw:
             pg.locator(btn).click(); pg.wait_for_timeout(700)
         raise SystemExit("見つからない " + word)
     if go("pc-1"):
-        pg = page(1700, 960); pg.locator("#ptoggle").click(); pg.wait_for_timeout(500); pg.mouse.move(700, 900)
-        shoot("pc-1", TITLE["pc-1"], pg, "band chip mbot main pri choice col to dot bulb ctext quick tstat media proj menu ptabs top toggle pick porder".split()); pg.context.close()
+        pg = page(1700, 960)
+        shoot("pc-1", TITLE["pc-1"], pg, "band main pri choice col to dot bulb ctext quick tstat proj top toggle pick".split())
+        pg.context.close()
     if go("pc-13"):
         pg = page(1700, 960, extra=True, url="/?repo=sample-app")
         pg.route("**/worktrees", lambda q: q.fulfill(json=["/work/sample-site"]))
@@ -112,7 +113,7 @@ with server() as (B, S, put), sync_playwright() as pw:
               clip=(r["x"] - 8, r["y"] - 8, r["width"] + 16, r["height"] + 16)); pg.context.close()
     if go("pc-2"):
         pg = page(1700, 960); pins(pg); photo(pg); pg.wait_for_timeout(300)
-        shoot("pc-2", TITLE["pc-2"], pg, "main badge pin say ask margin tray free pinpk tabnum".split(), gut=(130, 0, 0, 0)); pg.context.close()
+        shoot("pc-2", TITLE["pc-2"], pg, "main badge pin say ask margin tray free pinpk".split(), gut=(130, 0, 0, 0)); pg.context.close()
     if go("pc-12"):
         # 見本の herdr を止め、サイドチャットを開けない時のサイドボタンを撮る。
         stub = S.parent / "herdr"
@@ -136,29 +137,34 @@ with server() as (B, S, put), sync_playwright() as pw:
     for key in ("pc-3", "pc-17"):
         if not go(key): continue
         (S.parent / "p" / "x").mkdir(parents=True); (S.parent / "p" / "x" / f"{MAIN}.jsonl").write_text("{}\n")  # 読まれたかを見る記録 (読まれた行は足さない = 『待ち』のまま)
-        pg = page(1700, 960, url="/" if key == "pc-17" else "/?look=old"); goto(pg, "#prev", "見出しの色を 2 案、絵に"); pg.locator("#stabs .add").click(); pg.wait_for_function("sideData.branches[0]?.state === 'live'", timeout=9000)
+        pg = page(1700, 960, url="/"); goto(pg, "#prev", "見出しの色を 2 案、絵に"); pg.locator("#stabs .add").click(); pg.wait_for_function("sideData.branches[0]?.state === 'live'", timeout=9000)
         pg.locator("#spanel .si textarea").fill("濃い見出しで進める"); pg.locator("#spanel .sho button").click(); pg.wait_for_selector("#stabs button.hand"); goto(pg, "#next", "どちらも試験は通っています")
         pins(pg); pg.locator(".pin:has(textarea)").nth(1).locator(".ps").click(); pg.wait_for_function("Number(document.querySelector('#stabs .cur')?.dataset.n) > 0", timeout=9000)
         b = next(iter(json.loads((S / "side.json").read_text()).values()))[-1]
         put(0, "77777777-0000-4000-8000-000000000007", b["pane"], "/work/sample-app", "1\\. スマホの幅では表の見出しが 2 行に折れます。\n\n2\\. 直し方は 2 つあります。\n\n**決めること**\nⅰ 折れる見出し: 短くする (推奨) / 字を小さく\n\n終了: OK", "スマホの幅で崩れないか見て")
         pg.wait_for_selector("#spanel .a .choice", timeout=12000); pg.locator("#spanel .a .choice").first.click()
-        if key == "pc-17": pg.locator("#spanel .choices .addc.show").first.click()
-        pg.wait_for_selector("#spanel .spin"); pg.wait_for_timeout(500)
-        shoot(key, TITLE[key], pg, "main side sidetab tabnum spin spinsay quote sideta col".split(), gut=(0, 0, 30, 0)); pg.context.close()
+        keys = "main side sidetab tabnum quote sideta col".split()
+        if key == "pc-17":
+            pg.locator("#spanel .choices .addc.show").first.click()
+            pg.wait_for_selector("#spanel .spin")
+            keys.extend(["spin", "spinsay"])
+        pg.wait_for_timeout(500)
+        shoot(key, TITLE[key], pg, keys, gut=(0, 0, 30, 0))
+        pg.context.close()
         (S / "side.json").unlink(missing_ok=True)
     if go("pc-4"):
         pg = page(1700, 960, extra=True); pg.wait_for_selector("#tstat .note.more"); pg.wait_for_timeout(600)
         x = pg.evaluate("document.querySelector('#chat').getBoundingClientRect().left")
-        shoot("pc-4", TITLE["pc-4"], pg, "dot tstat perm workerok answer fold".split(), gut=(150, 130, 10, 10), clip=(x, 0, 1700 - x - 36, 700)); pg.context.close()
+        shoot("pc-4", TITLE["pc-4"], pg, "dot tstat perm workerok answer fold".split(), gut=(150, 130, 10, 10), clip=(x, 0, 1700 - x - 36, 900)); pg.context.close()
     if go("pc-7"):
         pg = page(1700, 960, extra=True); pg.wait_for_selector("#tstat .note.more"); pg.locator("#tstat .note.more").click(); pg.wait_for_function("document.querySelectorAll('#tstat [data-note]').length === 3"); pg.locator("#tstat [data-lives]").click(); pg.wait_for_selector("#tstat .lives:not(.fold)"); pg.mouse.move(700, 900); pg.wait_for_timeout(600)
         x = pg.evaluate("document.querySelector('#chat').getBoundingClientRect().left")
-        shoot("pc-7", TITLE["pc-7"], pg, "tstat fold".split(), gut=(150, 130, 10, 10), clip=(x, 0, 1700 - x - 36, 760)); pg.context.close()
+        shoot("pc-7", TITLE["pc-7"], pg, "tstat fold".split(), gut=(150, 130, 10, 10), clip=(x, 0, 1700 - x - 36, 900)); pg.context.close()
     if go("pc-5"):
         pg = page(1700, 1000); back(pg, ".rpic"); pg.wait_for_timeout(900); w = pg.evaluate("document.querySelector('#band').getBoundingClientRect().right")
         shoot("pc-5", TITLE["pc-5"], pg, "main choice pic rpic".split(), clip=(0, 0, w + 30, 1000)); pg.context.close()
     if go("pc-6"):
-        pg = page(1700, 960); pg.goto(B + "/?look=old&mode=agents"); pg.wait_for_function("document.querySelector('#stamp')?.textContent.includes('Agent:')"); pg.wait_for_timeout(1200); w = pg.evaluate("document.querySelector('#band').getBoundingClientRect().right")
+        pg = page(1700, 960); pg.goto(B + "/?mode=agents"); pg.wait_for_function("document.querySelector('#stamp')?.textContent.includes('Agent:')"); pg.wait_for_timeout(1200); w = pg.evaluate("document.querySelector('#band').getBoundingClientRect().right")
         shoot("pc-6", TITLE["pc-6"], pg, "band agent main".split(), clip=(0, 0, w + 30, 330)); pg.context.close()
     if go("sp-1"):
         pg = page(360, 800, True); shoot("sp-1", TITLE["sp-1"], pg, "band chip mbot main pri dock top toggle".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
@@ -192,7 +198,11 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("sp-3"):
         pg = page(820, 920, True); shoot("sp-3", TITLE["sp-3"], pg, "band main pri to dot bulb quick ctext".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-4"):
-        pg = page(820, 920, True); pins(pg, True); shoot("sp-4", TITLE["sp-4"], pg, "main badge tabnum tray pin say ask free".split(), gut=(140, 170, 10, 10)); pg.context.close()
+        pg = page(1006, 920, True)
+        pg.locator("#mobile-images").tap()
+        pg.wait_for_selector("#proj #cmedia .mt")
+        shoot("sp-4", TITLE["sp-4"], pg, "main media dock toggle menu".split(), gut=(140, 170, 10, 10))
+        pg.context.close()
     if go("sp-6"):
         pg = page(820, 920, True, url="/"); pins(pg, True); shoot("sp-6", TITLE["sp-6"], pg, "main badge tabnum tray pin say ask free dock toggle menu".split(), gut=(140, 170, 10, 10)); pg.context.close()
     if go("float-1"):
@@ -231,13 +241,13 @@ with server() as (B, S, put), sync_playwright() as pw:
         for m, k, n, t in ((10, 2, "見本の係", "表の順番を直しました。"), (18, 3, "資料の係", "写しを 3 部作りました。")):
             put(m, f"8888888{k}-0000-4000-8000-00000000000{k}", None, "/work/bot", f"{t}\n\n話題: {t}\n終了: OK", "お願いします", orca_bot={"id": f"1111111{k}-1111-4111-8111-111111111111", "name": n, "chat": f"2000000{k}-2222-4222-8222-222222222222", "home": "/work/bot"})
         items = []; few = lambda rows: [r for r in rows if not any(x in r["session"] for x in ("p4", "p5", "p6"))]  # 動いている端末が 5 つ以上だと PC の一覧に Codex の行が入らない
-        for cap, url, word in (("送信先リスト (サイドバータブが『Bot』の時)", "/?look=old&mode=bots", "🤖 見本の係:"), ("送信先リスト (サイドバータブが『メイン』の時)", "/?look=old", "Codex:")):
+        for cap, url, word in (("送信先リスト (サイドバータブが『Bot』の時)", "/?mode=bots", "🤖 見本の係:"), ("送信先リスト (サイドバータブが『会話』の時)", "/", "Codex:")):
             pg = page(1700, 960, extra=few, url=url); pg.mouse.move(700, 900); r = pg.evaluate("""(w) => { for (const el of document.querySelectorAll('#cchips .chip > span')) { const t = el.firstChild, i = t?.data?.indexOf(w) ?? -1; if (i !== 0) continue; const q = document.createRange(); q.setStart(t, 0); q.setEnd(t, w.length); const r = q.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect(), f = document.querySelector('#cchips').getBoundingClientRect(); return { r: [r.left, r.top, r.width, r.height], c: [c.left, c.width, f.bottom], text: document.querySelector('#cchips').innerText }; } }""", word)
             assert r, (word, pg.inner_text("#cchips")); print(word, r); items.append(("agent", cap, pg.screenshot(), (r["c"][0], 0, r["c"][1], 190), r["r"], 2))
         cells("pc-9", 2, 1100, 1.6, items)
     if go("cut-1"):  # 『札』と呼ばれる 13 種だけ。各絵の中の部品を切り出して並べる
         import PIL.Image as I
-        FROM = {"pc-1": "chip mbot choice", "pc-5": "pic rpic", "pc-6": "agent", "pc-2": "badge pinpk", "pc-3": "sidetab tabnum spin quote", "pc-4": "workerok answer"}; at = {k: n for n, v in FROM.items() for k in v.split()}
+        FROM = {"pc-1": "choice", "sp-1": "chip mbot", "pc-5": "pic rpic", "pc-6": "agent", "pc-2": "badge pinpk", "pc-17": "sidetab tabnum spin quote", "pc-4": "workerok answer"}; at = {k: n for n, v in FROM.items() for k in v.split()}
         if lack := [n for n in sorted(FROM) if not (RAW / f"{n}.json").exists()]: sys.exit(f"cut-1 は先に撮った絵から切り出す。足りない絵と続けて撮る: sh tools/glossary/all.sh {' '.join(lack)} cut-1")
         keys = [p["key"] for p in PARTS if p["fuda"]]; assert set(keys) == set(at), set(keys) ^ set(at)
         PAD = {"tabnum": (66, 10, 10, 10), "badge": (24, 10, 190, 10), "pinpk": (10, 12, 84, 40), "agent": (10, 12, 230, 12), "workerok": (230, 14, 8, 14)}; cells = [[], []]

@@ -1,10 +1,5 @@
-/* UI 刷新の新しい見た目 (標準。ui/mode.js の rmvBoot が html に data-look="new" を付ける)。
-   規則はすべて html[data-look="new"] で始める。属性が無い端末 (旧表示) では 1 つも効かない。
-   色・線・角丸の値は見本 (design-system/tokens.css。git に載せない) に合わせる。
-   ステップ 2 以降は部品ごとに html[data-look="new"] <部品> の規則をここに足す。全セレクタが全画面の書き出しのどこかに当たることを test/look-screens.test.sh が見る */
-
-/* tokens.css の色・線・角丸 (字体と寸法は写さない)。詳細度 (0,1,1) が base.css の :root (0,1,0) と明るい・暗いの両方に勝つので、明るい背景の Mac でも暗い新の見た目になる */
-html[data-look="new"] {
+/* 色、アイコン、画面幅ごとの配置。 */
+html:root {
   color-scheme: dark;
   --ic-pick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239098a7' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --ic-send: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 10 18-7-7 18-3-8-8-3zm8 3L21 3'/%3E%3C/svg%3E");
@@ -33,51 +28,51 @@ html[data-look="new"] {
 
 /* 角丸: 今 6px の部品と、4px の回答ボタン を役で tokens に当てる (8px・10px・12px は tokens と同じ値。50%・999px・0 は形なので替えない。ほかの 4px の小さい札・字の地は当たる tokens なしで今のまま)。
    :is() でまとめない (中で一番強いセレクタの詳細度になり、mobile.css の形の指定に勝つ)。スマホ (html.mob) で mobile.css が形を決めている部品は :not(.mob) で外す */
-html[data-look="new"] #ptoggle,
-html[data-look="new"] #newbtn,
-html[data-look="new"] #pside,
-html[data-look="new"] #cact .q,
-html[data-look="new"] #cact .cpick,
-html[data-look="new"] #cattach,
-html[data-look="new"] #csend,
-html[data-look="new"] #bar button,
-html[data-look="new"] #bar select,
-html[data-look="new"] #stabs button,
-html[data-look="new"] #spanel .sho button,
-html[data-look="new"] #spanel .si button,
-html[data-look="new"] .cards .addc,
-html[data-look="new"] #tstat .trow.ask button { border-radius: var(--radius-button); }
-html[data-look="new"]:not(.mob) #ctoggle,
-html[data-look="new"]:not(.mob) #tray button,
-html[data-look="new"]:not(.mob) .choices .addc { border-radius: var(--radius-button); }
-html[data-look="new"] #newpop .it,
-html[data-look="new"] .prow { border-radius: var(--radius-row); }
-html[data-look="new"]:not(.mob) #cchips .chip { border-radius: var(--radius-row); }
-html[data-look="new"]:not(.mob, .wide) #chead:hover {
+html:root #ptoggle,
+html:root #newbtn,
+html:root #pside,
+html:root #cact .q,
+html:root #cact .cpick,
+html:root #cattach,
+html:root #csend,
+html:root #bar button,
+html:root #bar select,
+html:root #stabs button,
+html:root #spanel .sho button,
+html:root #spanel .si button,
+html:root .cards .addc,
+html:root #tstat .trow.ask button { border-radius: var(--radius-button); }
+html:root:not(.mob) #ctoggle,
+html:root:not(.mob) #tray button,
+html:root:not(.mob) .choices .addc { border-radius: var(--radius-button); }
+html:root #newpop .it,
+html:root .prow { border-radius: var(--radius-row); }
+html:root:not(.mob) #cchips .chip { border-radius: var(--radius-row); }
+html:root:not(.mob, .wide) #chead:hover {
   border-radius: var(--radius-row); background: color-mix(in srgb, var(--fg) 5%, transparent);
 }
-html[data-look="new"]:not(.mob, .wide) #chead:hover #ctoggle { color: var(--fg); }
-html[data-look="new"] #sug,
-html[data-look="new"] #cmedia .mt,
-html[data-look="new"] .cpdf,
-html[data-look="new"] .cimg img,
-html[data-look="new"] .cimg video,
-html[data-look="new"] #reply .pic .nopic,
-html[data-look="new"] #spanel .a .pic .nopic,
-html[data-look="new"] .mmzoom,
-html[data-look="new"] #spanel .sq { border-radius: var(--radius-card); }
-html[data-look="new"] #ctext,
-html[data-look="new"] #tray input,
-html[data-look="new"] #tray textarea,
-html[data-look="new"] #margin input,
-html[data-look="new"] #margin textarea,
-html[data-look="new"] #spanel textarea { border-radius: var(--radius-input); }
+html:root:not(.mob, .wide) #chead:hover #ctoggle { color: var(--fg); }
+html:root #sug,
+html:root #cmedia .mt,
+html:root .cpdf,
+html:root .cimg img,
+html:root .cimg video,
+html:root #reply .pic .nopic,
+html:root #spanel .a .pic .nopic,
+html:root .mmzoom,
+html:root #spanel .sq { border-radius: var(--radius-card); }
+html:root #ctext,
+html:root #tray input,
+html:root #tray textarea,
+html:root #margin input,
+html:root #margin textarea,
+html:root #spanel textarea { border-radius: var(--radius-input); }
 
 /* ステップ 2: 状態アイコン (送信先リスト・稼働リストの行の左端) を色の点から形に替える。形は見本の icons.js の clock・circle-dot・circle-check を ::before の mask に載せ、色は i の color (currentColor)。circle-dot は輪だけ線を太くし、輪の外径と点の大きさは保つ。
    i に直に mask を掛けると光の輪 (base.css の box-shadow) まで切れるので掛けない。動き (tspin・tblink) は base.css が i に付けた animation をそのまま使う (::before ごと回る・明滅する)。
    ここに animation を 1 行でも書くと、base.css の『タブが隠れている間は止める』『動きを減らす設定で止める』に勝って止まらなくなるので書かない (test/look.test.sh が見る)。
    当てるのは行の直下の i だけ (> i)。数の点 (em > i)・スマホ下部バーの点 (#ddot)・上の会話チップの点・🤖 (i.mbot) には当たらない */
-html[data-look="new"] {
+html:root {
   --ic-clock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E");
   --ic-dot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Ccircle cx='12' cy='12' r='1.85' fill='black'/%3E%3Ccircle cx='12' cy='12' r='9.1' stroke='black' stroke-width='3.5'/%3E%3C/svg%3E");
   --ic-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m16 9-5.5 5.5L8 12'/%3E%3C/svg%3E");
@@ -85,131 +80,131 @@ html[data-look="new"] {
   --ic-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 /* 大きさは見本と同じ 14px (作業中・静かの輪も)。PC の上の余白は、行の字の 1 行目の真ん中に合わせる (今の 10px と同じ中心)。スマホは mobile.css が margin: 0 で縦の真ん中に置くので触らない */
-html[data-look="new"]:not(.mob) #plist i.perm,
-html[data-look="new"] #cchips .chip > i.perm,
-html[data-look="new"]:not(.mob) #plist i:is(.wait, .ng),
-html[data-look="new"] #cchips .chip > i.wait,
-html[data-look="new"] #cchips .chip > i.ng,
-html[data-look="new"] #cchips .chip > i.bg,
-html[data-look="new"] #cchips .chip > i.hold,
-html[data-look="new"] #cchips .chip > i.ok,
-html[data-look="new"] #cchips .chip > i.busy,
-html[data-look="new"] #cchips .chip > i.idle,
-html[data-look="new"] #tstat .trow > i.perm,
-html[data-look="new"] #tstat .trow > i.wait,
-html[data-look="new"] #tstat .trow > i.ng,
-html[data-look="new"] #tstat .trow > i.bg,
-html[data-look="new"] #tstat .trow > i.hold,
-html[data-look="new"] #tstat .trow > i.ok,
-html[data-look="new"] #tstat .trow > i.busy,
-html[data-look="new"] #tstat .trow > i.idle { position: relative; width: 14px; height: 14px; }
-html[data-look="new"]:not(.mob) #cchips .chip > i:not(.mbot):not(.dead) { margin-top: 3px; }
-html[data-look="new"]:not(.mob) #tstat .trow > i:not(.dead) { margin-top: 2px; }
-html[data-look="new"]:not(.mob) #tstat .trow.perm > i { margin-top: 3px; } /* 許可待ちの行はボタンか札で 20px 以上あるので、光の輪 (3px) が行の上で切れない位置に置く */
+html:root:not(.mob) #plist i.perm,
+html:root #cchips .chip > i.perm,
+html:root:not(.mob) #plist i:is(.wait, .ng),
+html:root #cchips .chip > i.wait,
+html:root #cchips .chip > i.ng,
+html:root #cchips .chip > i.bg,
+html:root #cchips .chip > i.hold,
+html:root #cchips .chip > i.ok,
+html:root #cchips .chip > i.busy,
+html:root #cchips .chip > i.idle,
+html:root #tstat .trow > i.perm,
+html:root #tstat .trow > i.wait,
+html:root #tstat .trow > i.ng,
+html:root #tstat .trow > i.bg,
+html:root #tstat .trow > i.hold,
+html:root #tstat .trow > i.ok,
+html:root #tstat .trow > i.busy,
+html:root #tstat .trow > i.idle { position: relative; width: 14px; height: 14px; }
+html:root:not(.mob) #cchips .chip > i:not(.mbot):not(.dead) { margin-top: 3px; }
+html:root:not(.mob) #tstat .trow > i:not(.dead) { margin-top: 2px; }
+html:root:not(.mob) #tstat .trow.perm > i { margin-top: 3px; } /* 許可待ちの行はボタンか札で 20px 以上あるので、光の輪 (3px) が行の上で切れない位置に置く */
 /* 字だけの行 (18px) では 14px + 輪で 20px になり、上下 1px ずつはみ出す。行は横だけ切り (縦は切らない)、会話の行の箱は上下 1px の余白を負の margin で打ち消して、端の行の輪も箱の中に収める。
    overflow-clip-margin は WebKit (Float の WKWebView) が読まないので使わない。clip はスクロールする箱にならず min-width: auto が字の幅になるので 0 に戻す。
    box-sizing: content-box は max-height (24vh) を余白の外で数えるため (border-box のままだと上限の時に箱が 2px 縮む)。行の外枠と箱の位置は前と同じ (test/look.test.sh・compare.sh が見る) */
-html[data-look="new"] #tstat .trow { overflow-x: clip; overflow-y: visible; min-width: 0; }
-html[data-look="new"]:not(.mob) #tstat .lives { box-sizing: content-box; padding-block: 1px; margin-block: -1px; }
-html[data-look="new"]:not(.mob) #tstat .lmore { box-shadow: 0 -1px 0 var(--bg); } /* 送った時、上に貼り付いた『畳む』の行の上 1px (箱の余白) に下の行がのぞかないよう地の色でふさぐ */
-html[data-look="new"]:not(.mob) #plist i:is(.perm, .wait, .ng)::before,
-html[data-look="new"] #cchips .chip > i.perm::before,
-html[data-look="new"] #cchips .chip > i.wait::before,
-html[data-look="new"] #cchips .chip > i.ng::before,
-html[data-look="new"] #cchips .chip > i.bg::before,
-html[data-look="new"] #cchips .chip > i.hold::before,
-html[data-look="new"] #cchips .chip > i.ok::before,
-html[data-look="new"] #tstat .trow > i.perm::before,
-html[data-look="new"] #tstat .trow > i.wait::before,
-html[data-look="new"] #tstat .trow > i.ng::before,
-html[data-look="new"] #tstat .trow > i.bg::before,
-html[data-look="new"] #tstat .trow > i.hold::before,
-html[data-look="new"] #tstat .trow > i.ok::before { content: ""; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+html:root #tstat .trow { overflow-x: clip; overflow-y: visible; min-width: 0; }
+html:root:not(.mob) #tstat .lives { box-sizing: content-box; padding-block: 1px; margin-block: -1px; }
+html:root:not(.mob) #tstat .lmore { box-shadow: 0 -1px 0 var(--bg); } /* 送った時、上に貼り付いた『畳む』の行の上 1px (箱の余白) に下の行がのぞかないよう地の色でふさぐ */
+html:root:not(.mob) #plist i:is(.perm, .wait, .ng)::before,
+html:root #cchips .chip > i.perm::before,
+html:root #cchips .chip > i.wait::before,
+html:root #cchips .chip > i.ng::before,
+html:root #cchips .chip > i.bg::before,
+html:root #cchips .chip > i.hold::before,
+html:root #cchips .chip > i.ok::before,
+html:root #tstat .trow > i.perm::before,
+html:root #tstat .trow > i.wait::before,
+html:root #tstat .trow > i.ng::before,
+html:root #tstat .trow > i.bg::before,
+html:root #tstat .trow > i.hold::before,
+html:root #tstat .trow > i.ok::before { content: ""; position: absolute; inset: 0; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
 /* 許可待ち = 赤い時計 / 入力待ち・返事が要る = 黄の丸に点 / 裏で待ち・作業待ち = 青の丸に点 / 閉じてよい = 緑の丸にチェック。地は透明、許可待ちと黄の光の輪は base.css のまま */
-html[data-look="new"]:not(.mob) #plist i.perm,
-html[data-look="new"] #cchips .chip > i.perm,
-html[data-look="new"] #tstat .trow > i.perm { --m: var(--ic-clock); color: var(--st-perm); background: none; }
-html[data-look="new"]:not(.mob) #plist i:is(.wait, .ng),
-html[data-look="new"] #cchips .chip > i.wait,
-html[data-look="new"] #cchips .chip > i.ng,
-html[data-look="new"] #tstat .trow > i.wait,
-html[data-look="new"] #tstat .trow > i.ng { --m: var(--ic-dot); color: var(--st-wait); background: none; }
-html[data-look="new"] #cchips .chip > i.bg,
-html[data-look="new"] #cchips .chip > i.hold,
-html[data-look="new"] #tstat .trow > i.bg,
-html[data-look="new"] #tstat .trow > i.hold { --m: var(--ic-dot); color: var(--st-hold); border: 0; }
-html[data-look="new"] #cchips .chip > i.ok,
-html[data-look="new"] #tstat .trow > i.ok { --m: var(--ic-check); color: var(--st-ok); background: none; }
+html:root:not(.mob) #plist i.perm,
+html:root #cchips .chip > i.perm,
+html:root #tstat .trow > i.perm { --m: var(--ic-clock); color: var(--st-perm); background: none; }
+html:root:not(.mob) #plist i:is(.wait, .ng),
+html:root #cchips .chip > i.wait,
+html:root #cchips .chip > i.ng,
+html:root #tstat .trow > i.wait,
+html:root #tstat .trow > i.ng { --m: var(--ic-dot); color: var(--st-wait); background: none; }
+html:root #cchips .chip > i.bg,
+html:root #cchips .chip > i.hold,
+html:root #tstat .trow > i.bg,
+html:root #tstat .trow > i.hold { --m: var(--ic-dot); color: var(--st-hold); border: 0; }
+html:root #cchips .chip > i.ok,
+html:root #tstat .trow > i.ok { --m: var(--ic-check); color: var(--st-ok); background: none; }
 
 /* 送信先リストの行 (PC): 時刻を右端へ送り、答えの頭が間を埋める。Codex・Antigravity・pane だけの行 (.live-codex-label) は今の形のまま */
-html[data-look="new"]:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > time { order: 1; }
-html[data-look="new"]:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > span { flex: 1; }
-html[data-look="new"]:not(.mob) #cchips .chip > b { flex: none; } /* Bot の行の名前 (chat.js の row が新の端末だけ出す) */
+html:root:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > time { order: 1; }
+html:root:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > span { flex: 1; }
+html:root:not(.mob) #cchips .chip > b { flex: none; } /* Bot の行の名前 (chat.js の row が新の端末だけ出す) */
 /* 選んだ行は青い地 (紫の Bot の行は今の紫と外の輪のまま)。左の色の帯は残す */
-html[data-look="new"]:not(.mob) #cchips .chip.on:not(.mbot):not(:has(.live-codex-label)) { background: var(--surface-selected); color: var(--text-selected); border-top-color: var(--line-selected); border-right-color: var(--line-selected); border-bottom-color: var(--line-selected); }
+html:root:not(.mob) #cchips .chip.on:not(.mbot):not(:has(.live-codex-label)) { background: var(--surface-selected); color: var(--text-selected); border-top-color: var(--line-selected); border-right-color: var(--line-selected); border-bottom-color: var(--line-selected); }
 
 /* 許可ボタンと Bot許可ボタンは同じグレーと角丸にする。PC では y の字を隠し、許可ボタンの高さに揃える */
-html[data-look="new"] #tstat .trow.perm button[data-approve],
-html[data-look="new"] #tstat .trow.orca button {
+html:root #tstat .trow.perm button[data-approve],
+html:root #tstat .trow.orca button {
   background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-button); color: var(--text);
 }
-html[data-look="new"]:not(.mob) #tstat .trow.perm button[data-approve],
-html[data-look="new"]:not(.mob) #tstat .trow.orca button { min-height: 25.5px; }
-html[data-look="new"] #tstat button[data-approve] sup { display: none; }
-html.mob[data-look="new"] #tstat .trow.perm:not(.ask) { border-color: transparent; } /* Rex の回答待ちの行は見本に無いので赤い枠のまま */
+html:root:not(.mob) #tstat .trow.perm button[data-approve],
+html:root:not(.mob) #tstat .trow.orca button { min-height: 25.5px; }
+html:root #tstat button[data-approve] sup { display: none; }
+html:root.mob #tstat .trow.perm:not(.ask) { border-color: transparent; } /* Rex の回答待ちの行は見本に無いので赤い枠のまま */
 
 /* 稼働リストの畳んだ行: 『会話 N 件』の前に波形、後ろに山形 (畳んでいる時は下向き、開いている時は上向き)。『返事待ち N』は細い字に小さい黄の点 */
-html[data-look="new"] #tstat .lmore span { display: flex; align-items: center; gap: 6px; }
-html[data-look="new"] #tstat .lmore span::before,
-html[data-look="new"] #tstat .lmore span::after { content: ""; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
-html[data-look="new"] #tstat .lmore span::before { --m: var(--ic-activity); }
-html[data-look="new"] #tstat .lmore span::after { --m: var(--ic-chevron); }
-html[data-look="new"] #tstat .lives:not(.fold) .lmore span::after { transform: rotate(180deg); }
-html[data-look="new"] #tstat .lmore em { font-weight: 400; color: var(--text-secondary); }
-html[data-look="new"] #tstat .lmore em i { width: 5px; height: 5px; background: var(--st-wait); box-shadow: none; }
+html:root #tstat .lmore span { display: flex; align-items: center; gap: 6px; }
+html:root #tstat .lmore span::before,
+html:root #tstat .lmore span::after { content: ""; flex: none; width: 14px; height: 14px; background: currentColor; -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; }
+html:root #tstat .lmore span::before { --m: var(--ic-activity); }
+html:root #tstat .lmore span::after { --m: var(--ic-chevron); }
+html:root #tstat .lives:not(.fold) .lmore span::after { transform: rotate(180deg); }
+html:root #tstat .lmore em { font-weight: 400; color: var(--text-secondary); }
+html:root #tstat .lmore em i { width: 5px; height: 5px; background: var(--st-wait); box-shadow: none; }
 
 /* ステップ 3: PC のパネル入力欄とクイックボタン。 */
-html[data-look="new"] #cform {
+html:root #cform {
   --ic-check-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 12 4 4 10-10m-4 9 2 2 7-7'/%3E%3C/svg%3E");
   --ic-play: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4v16l14-8z'/%3E%3C/svg%3E");
   --ic-shrink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 3 6 6m0-5v5H4m17-6-6 6m5 0h-5V4M3 21l6-6m-5 0h5v5m12 1-6-6m0 5v-5h5'/%3E%3C/svg%3E");
   --ic-log-out: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 4H4v16h6m1-8h10m-4-4 4 4-4 4'/%3E%3C/svg%3E");
 }
-html[data-look="new"]:not(.mob) #cform {
+html:root:not(.mob) #cform {
   position: relative; display: flex; flex-flow: row wrap; justify-content: space-between; gap: 0 3px;
 }
-html[data-look="new"]:not(.mob) #cact,
-html[data-look="new"]:not(.mob) #copt { display: contents; }
-html[data-look="new"]:not(.mob) #cact .q {
+html:root:not(.mob) #cact,
+html:root:not(.mob) #copt { display: contents; }
+html:root:not(.mob) #cact .q {
   display: grid; grid-template-columns: minmax(0, 1fr); place-items: center;
   flex: 1 1 0; max-width: 45px; min-width: 0; height: 32px;
   margin: 0 0 10px; padding: 0 2px; overflow: visible; white-space: nowrap;
   font-size: 13px; font-weight: 550; color: #d4dae4;
   border: 1px solid #ffffff17; background: linear-gradient(180deg, #ffffff0a, #ffffff04);
 }
-html[data-look="new"]:not(.mob) #cact .q > span {
+html:root:not(.mob) #cact .q > span {
   grid-area: 1 / 1; min-width: 0; max-width: 100%; padding-left: 4px;
   overflow: hidden; text-overflow: ellipsis;
 }
-html[data-look="new"]:not(.mob) #cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"])) {
+html:root:not(.mob) #cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"])) {
   flex-grow: 1.45; max-width: 48px; font-size: 12px; font-weight: 500;
 }
-html[data-look="new"]:not(.mob) #cact .q > sup {
+html:root:not(.mob) #cact .q > sup {
   grid-area: 1 / 1; place-self: start; margin: 2px 0 0;
   font-size: 8px; line-height: 1; font-weight: 500; color: var(--muted-soft);
 }
-html[data-look="new"] #cact .q[data-t="全て推奨"] { --mark: var(--ic-check-check); }
-html[data-look="new"] #cact .q[data-t="続き"] { --mark: var(--ic-play); }
-html[data-look="new"] #cact .q[data-t="/compact"] { --mark: var(--ic-shrink); }
-html[data-look="new"] #cact .q[data-t="/exit"] { --mark: var(--ic-log-out); color: #ff9388; }
-html[data-look="new"]:not(.mob) #cact .q:is([data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]) > span { display: none; }
-html[data-look="new"]:not(.mob) #cact .q::before {
+html:root #cact .q[data-t="全て推奨"] { --mark: var(--ic-check-check); }
+html:root #cact .q[data-t="続き"] { --mark: var(--ic-play); }
+html:root #cact .q[data-t="/compact"] { --mark: var(--ic-shrink); }
+html:root #cact .q[data-t="/exit"] { --mark: var(--ic-log-out); color: #ff9388; }
+html:root:not(.mob) #cact .q:is([data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]) > span { display: none; }
+html:root:not(.mob) #cact .q::before {
   content: ""; grid-area: 1 / 1; width: 15px; height: 15px; margin-left: 4px;
   background: currentColor;
   -webkit-mask: var(--mark, linear-gradient(transparent)) center / contain no-repeat;
   mask: var(--mark, linear-gradient(transparent)) center / contain no-repeat;
 }
-html[data-look="new"]:not(.mob) #cact .q:is(:hover, :focus-visible)::after {
+html:root:not(.mob) #cact .q:is(:hover, :focus-visible)::after {
   content: attr(data-k) "\3000" attr(data-t);
   position: absolute; z-index: 3; bottom: calc(100% + 5px); left: 0; max-width: 100%;
   padding: 4px 8px; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none;
@@ -217,272 +212,271 @@ html[data-look="new"]:not(.mob) #cact .q:is(:hover, :focus-visible)::after {
   background: var(--surface-tooltip); color: var(--text); font: 12px/1.45 sans-serif;
 }
 
-html[data-look="new"]:not(.mob) #ctext {
+html:root:not(.mob) #ctext {
   order: 1; flex: 1 1 100%; min-height: 6em; max-height: 40vh; padding: 10px 12px 4px;
   border: 1px solid var(--line-raised); border-bottom: 0;
   border-radius: var(--radius-input) var(--radius-input) 0 0; background: var(--surface-raised); outline: none;
 }
-html[data-look="new"]:not(.mob) #ctext:disabled {
+html:root:not(.mob) #ctext:disabled {
   opacity: 1; color: var(--muted-soft);
 }
-html[data-look="new"]:not(.mob) #ctext:disabled::placeholder { opacity: .35; }
-html[data-look="new"]:not(.mob) #cbar {
+html:root:not(.mob) #ctext:disabled::placeholder { opacity: .35; }
+html:root:not(.mob) #cbar {
   order: 2; flex: 1 1 100%; position: static; padding: 0 2px 2px;
   border: 1px solid var(--line-raised); border-top: 0;
   border-radius: 0 0 var(--radius-input) var(--radius-input); background: var(--surface-raised);
 }
-html[data-look="new"]:not(.mob) #cform:focus-within #ctext,
-html[data-look="new"]:not(.mob) #cform:focus-within #cbar { border-color: var(--focus); }
-html[data-look="new"]:not(.mob) #cact .cpick {
+html:root:not(.mob) #cform:focus-within #ctext,
+html:root:not(.mob) #cform:focus-within #cbar { border-color: var(--focus); }
+html:root:not(.mob) #cact .cpick {
   appearance: none; min-height: 24px; padding: 0 18px 0 4px; border: 0;
   background: transparent var(--ic-pick) right 2px center / 12px no-repeat;
   color: var(--text-secondary); font-size: 13px;
 }
 /* 字を隠しても匿名のグリッド項目は残る。高さをマークの行に全部割り当てる。 */
-html[data-look="new"]:not(.mob) #cattach,
-html[data-look="new"]:not(.mob) #csend {
+html:root:not(.mob) #cattach,
+html:root:not(.mob) #csend {
   display: grid; grid-template-rows: 1fr; place-items: center; padding: 0; font-size: 0; line-height: 0; border: 0;
 }
-html[data-look="new"]:not(.mob) #cattach {
+html:root:not(.mob) #cattach {
   order: -1; width: 26px; height: 24px; margin: 0;
   background: none; color: var(--text-secondary); --mark: var(--ic-clip);
 }
-html[data-look="new"]:not(.mob) #csend {
+html:root:not(.mob) #csend {
   order: 1; margin-left: auto; width: 28px; height: 24px;
   border-radius: var(--radius-card);
   background: linear-gradient(165deg, var(--send-start), var(--send-end) 94%);
   box-shadow: inset 0 1px #ffffff45, 0 1px 4px #0003; color: var(--text-inverse); --mark: var(--ic-send);
 }
-html[data-look="new"]:not(.mob) #cattach::before,
-html[data-look="new"]:not(.mob) #csend::before {
+html:root:not(.mob) #cattach::before,
+html:root:not(.mob) #csend::before {
   content: ""; grid-area: 1 / 1; width: 19px; height: 19px; background: currentColor;
   -webkit-mask: var(--mark) center / contain no-repeat;
   mask: var(--mark) center / contain no-repeat;
 }
-html[data-look="new"]:not(.mob) #csend::before { width: 16px; height: 16px; translate: -1px 0; }
-html[data-look="new"]:not(.mob):not(.wide) #ctext {
+html:root:not(.mob) #csend::before { width: 16px; height: 16px; translate: -1px 0; }
+html:root:not(.mob):not(.wide) #ctext {
   min-height: 60px; padding: 2px 10px 1px;
 }
 
 
 /* クイックボタンの設定 (ステップ 3b) */
-html[data-look="new"]:not(.mob) #key-settings .key-body { display: grid; grid-template-columns: minmax(0, 1fr) 410px; max-height: calc(100dvh / var(--z, 1) - 195px); overflow: auto; border-block: 1px solid var(--line-raised); }
-html[data-look="new"]:not(.mob) #key-settings section { padding: 18px; background: var(--surface-raised); }
-html[data-look="new"]:not(.mob) #key-settings button, html[data-look="new"]:not(.mob) #key-settings select, html[data-look="new"]:not(.mob) #key-settings input {
+html:root:not(.mob) #key-settings .key-body { display: grid; grid-template-columns: minmax(0, 1fr) 410px; max-height: calc(100dvh / var(--z, 1) - 195px); overflow: auto; border-block: 1px solid var(--line-raised); }
+html:root:not(.mob) #key-settings section { padding: 18px; background: var(--surface-raised); }
+html:root:not(.mob) #key-settings button, html:root:not(.mob) #key-settings select, html:root:not(.mob) #key-settings input {
   min-width: 0; font: inherit; color: inherit; border: 1px solid var(--line-raised); border-radius: var(--radius-button);
   background: var(--surface-recessed); padding: 6px 9px; cursor: pointer;
 }
-html[data-look="new"]:not(.mob) #key-settings button:hover { background: var(--surface-hover); }
-html[data-look="new"]:not(.mob) #key-settings button[aria-pressed="true"] { border-color: var(--focus); background: var(--surface-selected); color: var(--text-selected); }
-html[data-look="new"]:not(.mob) #key-settings kbd { flex: none; border: 1px solid var(--line-raised); background: var(--surface); padding: 2px 7px; border-radius: 5px; }
-html[data-look="new"]:not(.mob) #key-settings [data-slot] { display: flex; align-items: center; gap: 14px; width: 100%; height: 45px; margin-top: 4px; border-color: transparent; background: transparent; }
-html[data-look="new"]:not(.mob) #key-settings [data-slot] b { display: grid; place-items: center; flex: none; width: 42px; overflow: hidden; white-space: nowrap; }
-html[data-look="new"]:not(.mob) #key-settings [data-slot] span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html[data-look="new"]:not(.mob) #key-settings article { min-width: 0; padding: 18px; color: var(--muted); font-size: 12px; }
-html[data-look="new"]:not(.mob) #key-settings .key-line { display: flex; align-items: center; gap: 7px; }
-html[data-look="new"]:not(.mob) #key-settings strong { margin-right: auto; color: var(--text); font-size: 14px; }
-html[data-look="new"]:not(.mob) #key-settings .key-preview { display: flex; gap: 3px; margin: 9px 0; }
-html[data-look="new"]:not(.mob) #key-settings [data-preview] { position: relative; flex: 1; height: 32px; padding: 0 1px 0 5px; }
-html[data-look="new"]:not(.mob) #key-settings [data-preview] b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html[data-look="new"]:not(.mob) #key-settings [data-preview] sup { position: absolute; top: 0; left: 2px; font-size: 8px; }
-html[data-look="new"]:not(.mob) #key-settings .key-draft { padding: 10px 12px; background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-input); }
-html[data-look="new"]:not(.mob) #key-settings .key-draft div { margin-top: 14px; color: var(--text-secondary); }
-html[data-look="new"]:not(.mob) #key-settings .key-draft b { display: grid; margin-left: auto; padding: 7px 10px; border-radius: var(--radius-row); color: white; background: var(--send-end); }
-html[data-look="new"]:not(.mob) #key-settings fieldset { min-width: 0; border: 0; border-top: 1px solid var(--line-raised); margin: 16px 0 8px; padding: 0; color: var(--text-secondary); }
-html[data-look="new"]:not(.mob) #key-settings fieldset .key-line { margin-top: 10px; }
-html[data-look="new"]:not(.mob) #key-settings label:has(input) { min-width: 0; flex: 1; }
-html[data-look="new"]:not(.mob) #key-settings label:has([name="text"]) { flex: 3; }
-html[data-look="new"]:not(.mob) #key-settings input { cursor: text; width: 100%; margin-top: 4px; padding: 9px; color: var(--text); font-size: 14px; }
-html[data-look="new"]:not(.mob) #key-settings [data-tint] { flex: 1; padding: 2px 0; font-size: 18px; }
-html[data-look="new"]:not(.mob) #key-settings [data-tint=""], html[data-look="new"]:not(.mob) #key-settings [data-icon=""] { flex: none; padding: 4px 8px; font-size: 12px; }
-html[data-look="new"]:not(.mob) #key-settings .key-groups { display: flex; margin: 6px 0; }
-html[data-look="new"]:not(.mob) #key-settings [data-group] { background: none; border-color: transparent; }
-html[data-look="new"]:not(.mob) #key-settings .key-icons { display: grid; gap: 5px; grid-template-columns: repeat(8, 1fr); }
-html[data-look="new"]:not(.mob) #key-settings .key-icons button { display: grid; place-items: center; height: 34px; padding: 0; font-size: 14px; }
-html[data-look="new"]:not(.mob) #key-settings .key-clear { margin-top: 12px; color: var(--danger); }
-html[data-look="new"]:not(.mob) #key-settings footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
-html[data-look="new"]:not(.mob) #key-settings footer span { margin-right: auto; color: var(--danger); }
-html[data-look="new"]:not(.mob) #key-settings footer button { flex: none; padding: 7px 16px; }
-html[data-look="new"]:not(.mob) #key-settings .key-save { background: #c73537; color: white; font-weight: 600; }
-html[data-look="new"]:not(.mob) #key-settings .key-save:hover { background: var(--send-end); }
-html[data-look="new"]:not(.mob) #key-settings .key-save:disabled { opacity: .45; cursor: default; }
+html:root:not(.mob) #key-settings button:hover { background: var(--surface-hover); }
+html:root:not(.mob) #key-settings button[aria-pressed="true"] { border-color: var(--focus); background: var(--surface-selected); color: var(--text-selected); }
+html:root:not(.mob) #key-settings kbd { flex: none; border: 1px solid var(--line-raised); background: var(--surface); padding: 2px 7px; border-radius: 5px; }
+html:root:not(.mob) #key-settings [data-slot] { display: flex; align-items: center; gap: 14px; width: 100%; height: 45px; margin-top: 4px; border-color: transparent; background: transparent; }
+html:root:not(.mob) #key-settings [data-slot] b { display: grid; place-items: center; flex: none; width: 42px; overflow: hidden; white-space: nowrap; }
+html:root:not(.mob) #key-settings [data-slot] span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root:not(.mob) #key-settings article { min-width: 0; padding: 18px; color: var(--muted); font-size: 12px; }
+html:root:not(.mob) #key-settings .key-line { display: flex; align-items: center; gap: 7px; }
+html:root:not(.mob) #key-settings strong { margin-right: auto; color: var(--text); font-size: 14px; }
+html:root:not(.mob) #key-settings .key-preview { display: flex; gap: 3px; margin: 9px 0; }
+html:root:not(.mob) #key-settings [data-preview] { position: relative; flex: 1; height: 32px; padding: 0 1px 0 5px; }
+html:root:not(.mob) #key-settings [data-preview] b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root:not(.mob) #key-settings [data-preview] sup { position: absolute; top: 0; left: 2px; font-size: 8px; }
+html:root:not(.mob) #key-settings .key-draft { padding: 10px 12px; background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-input); }
+html:root:not(.mob) #key-settings .key-draft div { margin-top: 14px; color: var(--text-secondary); }
+html:root:not(.mob) #key-settings .key-draft b { display: grid; margin-left: auto; padding: 7px 10px; border-radius: var(--radius-row); color: white; background: var(--send-end); }
+html:root:not(.mob) #key-settings fieldset { min-width: 0; border: 0; border-top: 1px solid var(--line-raised); margin: 16px 0 8px; padding: 0; color: var(--text-secondary); }
+html:root:not(.mob) #key-settings fieldset .key-line { margin-top: 10px; }
+html:root:not(.mob) #key-settings label:has(input) { min-width: 0; flex: 1; }
+html:root:not(.mob) #key-settings label:has([name="text"]) { flex: 3; }
+html:root:not(.mob) #key-settings input { cursor: text; width: 100%; margin-top: 4px; padding: 9px; color: var(--text); font-size: 14px; }
+html:root:not(.mob) #key-settings [data-tint] { flex: 1; padding: 2px 0; font-size: 18px; }
+html:root:not(.mob) #key-settings [data-tint=""], html:root:not(.mob) #key-settings [data-icon=""] { flex: none; padding: 4px 8px; font-size: 12px; }
+html:root:not(.mob) #key-settings .key-groups { display: flex; margin: 6px 0; }
+html:root:not(.mob) #key-settings [data-group] { background: none; border-color: transparent; }
+html:root:not(.mob) #key-settings .key-icons { display: grid; gap: 5px; grid-template-columns: repeat(8, 1fr); }
+html:root:not(.mob) #key-settings .key-icons button { display: grid; place-items: center; height: 34px; padding: 0; font-size: 14px; }
+html:root:not(.mob) #key-settings .key-clear { margin-top: 12px; color: var(--danger); }
+html:root:not(.mob) #key-settings footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+html:root:not(.mob) #key-settings footer span { margin-right: auto; color: var(--danger); }
+html:root:not(.mob) #key-settings footer button { flex: none; padding: 7px 16px; }
+html:root:not(.mob) #key-settings .key-save { background: #c73537; color: white; font-weight: 600; }
+html:root:not(.mob) #key-settings .key-save:hover { background: var(--send-end); }
+html:root:not(.mob) #key-settings .key-save:disabled { opacity: .45; cursor: default; }
 @container (max-width: 720px) {
-  html[data-look="new"]:not(.mob) #key-settings .key-body { display: block; }
-  html[data-look="new"]:not(.mob) #key-settings section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; }
-  html[data-look="new"]:not(.mob) #key-settings section div { display: none; }
-  html[data-look="new"]:not(.mob) #key-settings [data-slot] { gap: 4px; padding: 3px; height: 32px; font-size: 12px; }
-  html[data-look="new"]:not(.mob) #key-settings article { padding: 12px; }
+  html:root:not(.mob) #key-settings .key-body { display: block; }
+  html:root:not(.mob) #key-settings section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; }
+  html:root:not(.mob) #key-settings section div { display: none; }
+  html:root:not(.mob) #key-settings [data-slot] { gap: 4px; padding: 3px; height: 32px; font-size: 12px; }
+  html:root:not(.mob) #key-settings article { padding: 12px; }
 }
 
 /* ステップ 4。行メモは余白・まとめ送信枠・段の下で同じ要素を使う。 */
-html[data-look="new"] .pin b {
+html:root .pin b {
   color: var(--danger); font-size: 12px; font-weight: 550;
 }
-html[data-look="new"] .pin b::before,
-html[data-look="new"] .pin button::before,
-html[data-look="new"] #tray :is(#fattach, #pfold, #copy, #send)::before,
-html[data-look="new"].wide body.rp-margin #tray::before {
+html:root .pin b::before,
+html:root .pin button::before,
+html:root #tray :is(#fattach, #pfold, #copy, #send)::before,
+html:root.wide body.rp-margin #tray::before {
   content: ""; display: inline-block; width: var(--size, 18px); height: var(--size, 18px);
   vertical-align: middle; background: currentColor;
   -webkit-mask: var(--mark, var(--ic-pencil)) center / contain no-repeat;
   mask: var(--mark, var(--ic-pencil)) center / contain no-repeat;
 }
-html[data-look="new"] .pin b::before { --size: 14px; margin-right: 3px; }
-html[data-look="new"] .pin .ps { --mark: var(--ic-bubble); }
-html[data-look="new"] .pin .ps:disabled { opacity: .4; cursor: default; }
-html[data-look="new"] .pin [data-x] { --mark: var(--ic-close); }
-html[data-look="new"] .pin .pa,
-html[data-look="new"] #tray #fattach { --mark: var(--ic-clip); }
-html[data-look="new"] #tray #pfold { --mark: var(--ic-fold); }
-html[data-look="new"] #tray #copy { --mark: var(--ic-copy); }
-html[data-look="new"] :is(#reply, #margin, #tray) .pin button:not([hidden]),
-html[data-look="new"] #tray :is(#fattach, #copy, #send),
-html[data-look="new"].mob #tray #pfold {
+html:root .pin b::before { --size: 14px; margin-right: 3px; }
+html:root .pin .ps { --mark: var(--ic-bubble); }
+html:root .pin .ps:disabled { opacity: .4; cursor: default; }
+html:root .pin [data-x] { --mark: var(--ic-close); }
+html:root .pin .pa,
+html:root #tray #fattach { --mark: var(--ic-clip); }
+html:root #tray #pfold { --mark: var(--ic-fold); }
+html:root #tray #copy { --mark: var(--ic-copy); }
+html:root :is(#reply, #margin, #tray) .pin button:not([hidden]),
+html:root #tray :is(#fattach, #copy, #send),
+html:root.mob #tray #pfold {
   display: flex; align-items: center; justify-content: center; flex: none;
   width: 30px; height: 30px; padding: 0; font-size: 0; line-height: 0;
   border: 0; background: none; color: var(--text-secondary);
 }
-html[data-look="new"] :is(#reply, #margin, #tray) .pin .pa:not([hidden]) {
+html:root :is(#reply, #margin, #tray) .pin .pa:not([hidden]) {
   font-size: 11px; width: auto; min-width: 24px;
 }
-html[data-look="new"] #tray:not([hidden]) #send {
+html:root #tray:not([hidden]) #send {
   --mark: var(--ic-send); width: 40px; height: 36px; border-radius: var(--radius-card);
   background: linear-gradient(165deg, var(--send-start), var(--send-end) 94%);
   box-shadow: inset 0 1px #ffffff45, 0 1px 4px #0003; color: var(--text-inverse);
 }
-html[data-look="new"] #tray textarea,
-html[data-look="new"].wide #margin .pin textarea,
-html[data-look="new"].mob:not(.split) #reply .pin textarea {
+html:root #tray textarea,
+html:root.wide #margin .pin textarea,
+html:root.mob:not(.split) #reply .pin textarea {
   min-width: 0; background: transparent; border-color: transparent; resize: none; outline-color: var(--focus);
 }
-html[data-look="new"].wide #margin .pin {
+html:root.wide #margin .pin {
   background: var(--surface); border-color: var(--line-raised); border-left-color: var(--danger);
   border-radius: var(--radius-card); padding: 2px 4px; gap: 2px;
   /* 空の赤メモの『ひとこと』と左右の余白を先に確保し、残りを番号に使う。 */
   grid-template-columns: minmax(0, auto) minmax(calc(4em + 14px), 1fr) auto auto auto;
   container-type: inline-size;
 }
-html[data-look="new"].wide #margin .pin b { max-width: 4em; }
-html[data-look="new"].wide #margin .pin b.long::before { display: none; }
+html:root.wide #margin .pin b { max-width: 4em; }
+html:root.wide #margin .pin b.long::before { display: none; }
 @container (max-width: 230px) {
-  html[data-look="new"].wide #margin .pin b::before { display: none; }
+  html:root.wide #margin .pin b::before { display: none; }
 }
-html[data-look="new"].wide #margin .pin button:not([hidden]) {
+html:root.wide #margin .pin button:not([hidden]) {
   --size: 16px; color: var(--danger); width: 20px; height: 22px;
 }
 
 
 /* PC は全体メモ欄と操作を同じ行に置く。写真と知らせには別の行を使う。 */
-html[data-look="new"]:not(.mob) #tray:not([hidden]) {
+html:root:not(.mob) #tray:not([hidden]) {
   grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 5px;
   padding: 7px 9px; border: 1px solid var(--line-raised); border-radius: var(--radius-input);
   background: var(--surface);
 }
-html[data-look="new"]:not(.mob) #tray .row { display: contents; }
-html[data-look="new"]:not(.mob) #tray #pins {
+html:root:not(.mob) #tray .row { display: contents; }
+html:root:not(.mob) #tray #pins {
   grid-column: 1 / -1; border-bottom: 1px solid var(--line-raised); padding-bottom: 5px;
 }
-html[data-look="new"]:not(.mob) #tray #pins:empty,
-html[data-look="new"] #tray #akmsg:empty { display: none; }
-html[data-look="new"]:not(.mob) #tray .pin {
+html:root:not(.mob) #tray #pins:empty,
+html:root #tray #akmsg:empty { display: none; }
+html:root:not(.mob) #tray .pin {
   grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(5em, 1.3fr) auto auto auto; gap: 4px;
 }
-html[data-look="new"] #tray .pin b { overflow: hidden; text-overflow: ellipsis; }
-html[data-look="new"]:not(.mob) #tray .pin textarea { grid-area: auto; padding: 4px; }
-html[data-look="new"]:not(.mob) #tray #free { min-height: 27px; height: auto; padding: 4px; }
-html[data-look="new"]:not(.mob) #tray #fimgs { grid-column: 1 / -1; order: 1; }
-html[data-look="new"]:not(.mob) #tray #akmsg { grid-column: 1 / -1; order: -2; }
-html[data-look="new"] #tray #akmsg { overflow-wrap: anywhere; }
-html[data-look="new"].wide body.rp-margin #tray {
+html:root #tray .pin b { overflow: hidden; text-overflow: ellipsis; }
+html:root:not(.mob) #tray .pin textarea { grid-area: auto; padding: 4px; }
+html:root:not(.mob) #tray #free { min-height: 27px; height: auto; padding: 4px; }
+html:root:not(.mob) #tray #fimgs { grid-column: 1 / -1; order: 1; }
+html:root:not(.mob) #tray #akmsg { grid-column: 1 / -1; order: -2; }
+html:root #tray #akmsg { overflow-wrap: anywhere; }
+html:root.wide body.rp-margin #tray {
   grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; background: var(--surface-raised);
 }
-html[data-look="new"].wide body.rp-margin #tray::before { order: -1; --size: 16px; color: var(--danger); }
-html[data-look="new"].wide body.rp-margin #tray::after {
+html:root.wide body.rp-margin #tray::before { order: -1; --size: 16px; color: var(--danger); }
+html:root.wide body.rp-margin #tray::after {
   content: attr(data-count); order: -1; color: var(--danger); font-weight: 550;
 }
 
 /* スマホでは ◀ ▶ と畳む位置、Fold の下寄せを維持する。 */
-html[data-look="new"].mob body.pen #chat { border-color: var(--line-raised); }
-html[data-look="new"].mob #tray .pin,
-html[data-look="new"].mob:not(.split) #reply .pin {
+html:root.mob body.pen #chat { border-color: var(--line-raised); }
+html:root.mob #tray .pin,
+html:root.mob:not(.split) #reply .pin {
   background: var(--surface); border-radius: var(--radius-card); box-shadow: none;
 }
-html[data-look="new"].mob:not(.split) #reply .pin { border-color: var(--danger); }
-html[data-look="new"].mob #tray .pin {
+html:root.mob:not(.split) #reply .pin { border-color: var(--danger); }
+html:root.mob #tray .pin {
   grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 4px;
   padding: 4px 8px; border: 1px solid var(--line-raised);
 }
-html[data-look="new"].mob #tray .pin textarea { grid-row: 2; grid-column: 1 / -1; min-height: 36px; }
-html[data-look="new"].mob #tray #free {
+html:root.mob #tray .pin textarea { grid-row: 2; grid-column: 1 / -1; min-height: 36px; }
+html:root.mob #tray #free {
   padding: 9px; border: 1px solid var(--line-raised); border-radius: var(--radius-input); background: var(--surface-raised);
 }
-html[data-look="new"].mob :is(#reply, #tray) .pin button:not([hidden]),
-html[data-look="new"].mob #tray :is(#fattach, #pfold, #copy, #send) {
+html:root.mob :is(#reply, #tray) .pin button:not([hidden]),
+html:root.mob #tray :is(#fattach, #pfold, #copy, #send) {
   min-width: 44px; height: 44px;
 }
-html[data-look="new"].mob:not(.split) #tray #pfold { bottom: 0; }
-html[data-look="new"].mob #tray #copy { margin-left: auto; }
-html[data-look="new"].mob #tray .row { flex-wrap: wrap; }
+html:root.mob:not(.split) #tray #pfold { bottom: 0; }
+html:root.mob #tray #copy { margin-left: auto; }
+html:root.mob #tray .row { flex-wrap: wrap; }
 /* メッセージを最下段の操作より前の行に置く。送信の成否で開閉ボタンを動かさない。 */
-html[data-look="new"].mob #tray #akmsg { order: -4; flex: 0 0 100%; }
+html:root.mob #tray #akmsg { order: -4; flex: 0 0 100%; }
 
 /* サイドバーを開いている間だけ、閉じるためのハンバーガーメニューを残す。 */
-html[data-look="new"].mob:not(.split) body.dsend.proj-closed #dock > #ptoggle { display: none; }
-html[data-look="new"].mob:not(.split) body.dsend.proj-closed #dock > #dsend { order: 1; width: 56px; }
-html[data-look="new"].mob:not(.split) body.dsend :is(#cbar, #dock) > #chead {
+html:root.mob:not(.split) body.dsend.proj-closed #dock > #ptoggle { display: none; }
+html:root.mob:not(.split) body.dsend :is(#cbar, #dock) > #chead {
   flex-basis: calc(100% - 200px - 4 * var(--g));
 }
 
 /* 広い PC の外枠。左右・開閉は今までと同じ画面の型で決める。 */
-html.wide[data-look="new"] { --head-height: 34px; }
-html.wide[data-look="new"] body {
+html:root.wide { --head-height: 34px; }
+html:root.wide body {
   --projects: 228px; --chat-width: 320px;
   grid-template-rows: var(--head-height, 43px) minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr) var(--chat-width) var(--projects) !important;
 }
-html.wide[data-look="new"].proj-left body {
+html:root.wide.proj-left body {
   grid-template-columns: var(--projects) minmax(0, 1fr) var(--chat-width) !important;
 }
-html.wide[data-look="new"] body.proj-closed { --projects: 46px; }
-html.wide[data-look="new"] body.chat-closed { --chat-width: 34px; }
-html.wide[data-look="new"] :is(main, #chat, #proj) { grid-row: 2; }
-html[data-look="new"]:not(.mob) #bar {
+html:root.wide body.proj-closed { --projects: 46px; }
+html:root.wide body.chat-closed { --chat-width: 34px; }
+html:root.wide :is(main, #chat, #proj) { grid-row: 2; }
+html:root:not(.mob) #bar {
   grid-area: 1 / 1 / 2 / -1; min-width: 0; max-width: none; margin: 0; padding: 0 7px 0 12px;
   gap: 5px; border-bottom: 1px solid var(--line); background: var(--header);
 }
-html[data-look="new"]:not(.mob) #bar::before {
+html:root:not(.mob) #bar::before {
   content: "rmv"; color: var(--text); font: 750 17px/23px system-ui; letter-spacing: -.9px;
   padding-right: 12px; margin-right: 7px; border-right: 1px solid var(--line-raised);
 }
-html[data-look="new"]:not(.mob) #bar #filter {
+html:root:not(.mob) #bar #filter {
   position: relative; max-width: 22%; overflow: hidden; text-overflow: ellipsis; padding-right: 22px;
   background: var(--surface-raised);
 }
-html[data-look="new"]:not(.mob) #filter::after { content: "×"; position: absolute; right: 6px; }
-html[data-look="new"]:not(.mob) #bar :is(button, select) {
+html:root:not(.mob) #filter::after { content: "×"; position: absolute; right: 6px; }
+html:root:not(.mob) #bar :is(button, select) {
   flex: none; border: 0; color: var(--text-secondary); background: transparent; height: 31px; padding: 0 5px;
 }
-html[data-look="new"]:not(.mob) #bar :is(#prev, #next, #newbtn),
-html[data-look="new"]:not(.mob) #phead button:not(#ptoggle) {
+html:root:not(.mob) #bar :is(#prev, #next, #newbtn),
+html:root:not(.mob) #phead button:not(#ptoggle) {
   display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0;
   margin: 0; font-size: 0; border: none; border-radius: var(--radius-button); background: transparent;
   color: var(--muted); cursor: pointer;
 }
-html[data-look="new"]:not(.mob) #bar :is(#prev, #next, #newbtn) span,
-html[data-look="new"]:not(.mob) #chips,
-html[data-look="new"]:not(.mob) #ptoggle,
-html[data-look="new"]:not(.mob) #plist .ptabs { display: none; }
-html[data-look="new"]:not(.mob) #bar #newbtn { position: relative; margin-left: 12px; }
-html[data-look="new"]:not(.mob) #newbtn::before {
+html:root:not(.mob) #bar :is(#prev, #next, #newbtn) span,
+html:root:not(.mob) #chips,
+html:root:not(.mob) #ptoggle,
+html:root:not(.mob) #plist .ptabs { display: none; }
+html:root:not(.mob) #bar #newbtn { position: relative; margin-left: 12px; }
+html:root:not(.mob) #newbtn::before {
   content: ""; position: absolute; left: -9px; height: 20px; border-left: 1px solid var(--line-raised);
 }
-html[data-look="new"]:not(.mob) #newpop { top: 43px; left: auto; right: 4px; }
-html[data-look="new"]:not(.mob) #topic { margin-top: 0; }
+html:root:not(.mob) #newpop { top: 43px; left: auto; right: 4px; }
+html:root:not(.mob) #topic { margin-top: 0; }
 /* 余白に重ねるサイドチャットの高さからもヘッダートップを除く (reply.css の上下 48px は維持)。 */
-html.wide[data-look="new"]:not(.sswap) #sbox { height: calc(100dvh / var(--z, 1) - 48px - var(--head-height)); }
+html:root.wide:not(.sswap) #sbox { height: calc(100dvh / var(--z, 1) - 48px - var(--head-height)); }
 
 /* PC のヘッダートップは下の列と同じグリッドに置く。 */
-html.wide[data-look="new"] {
+html:root.wide {
   & :is(#bar, #head-panel, #head-new) {
     grid-row: 1; min-width: 0; min-height: 0; background: var(--header); border-bottom: 1px solid var(--line);
   }
@@ -528,7 +522,7 @@ html.wide[data-look="new"] {
   & #head-new #newbtn:hover { background: var(--surface-raised); }
   & #newpop { top: var(--head-height); }
 }
-html.wide.proj-left[data-look="new"] {
+html:root.wide.proj-left {
   & #head-new { justify-self: end; width: 46px; z-index: 1; }
   & #bar { grid-column: 2; }
   & #head-panel { grid-column: 3; }
@@ -538,550 +532,550 @@ html.wide.proj-left[data-look="new"] {
 }
 
 /* PC の縦スクロールバー。 */
-html[data-look="new"]:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
+html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent) transparent;
 }
 @supports selector(::-webkit-scrollbar) {
-  html[data-look="new"]:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
+  html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
-  html[data-look="new"]:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar {
+  html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar {
     width: 2px;
   }
-  html[data-look="new"]:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar-thumb {
+  html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--muted) 50%, transparent);
     border-radius: 2px;
   }
 }
 
 /* サイドバー。開閉しても画面端のサイドバータブの位置を保つ。 */
-html[data-look="new"]:not(.mob) body #proj {
+html:root:not(.mob) body #proj {
   display: flex; flex-direction: column; min-height: 0; padding: 0; background: var(--panel);
 }
-html[data-look="new"]:not(.mob) body.proj-closed #proj {
+html:root:not(.mob) body.proj-closed #proj {
   position: static; width: auto; padding: 0; box-shadow: none; overflow-y: auto; z-index: auto;
 }
-html[data-look="new"]:not(.mob) #phead {
+html:root:not(.mob) #phead {
   flex: 1 0 auto; flex-direction: column; align-items: center; gap: 7px; padding: 8px 7px;
 }
-html[data-look="new"]:not(.mob) #phead button#pside { margin-top: auto; }
-html.wide[data-look="new"]:not(.mob) body #proj { flex-direction: row-reverse; }
-html.wide.proj-left[data-look="new"]:not(.mob) body #proj { flex-direction: row; }
+html:root:not(.mob) #phead button#pside { margin-top: auto; }
+html:root.wide:not(.mob) body #proj { flex-direction: row-reverse; }
+html:root.wide.proj-left:not(.mob) body #proj { flex-direction: row; }
 /* 畳んだ時の幅 46px から境界線の 1px を除いた場所にサイドバータブを並べる。 */
-html.wide[data-look="new"]:not(.mob) #phead { flex: 0 0 45px; padding-inline: 0; }
-html.wide[data-look="new"]:not(.mob) #plist { flex: 1; min-width: 0; }
-html[data-look="new"]:not(.mob) #phead button[aria-pressed="true"] {
+html:root.wide:not(.mob) #phead { flex: 0 0 45px; padding-inline: 0; }
+html:root.wide:not(.mob) #plist { flex: 1; min-width: 0; }
+html:root:not(.mob) #phead button[aria-pressed="true"] {
   background: var(--surface-selected); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line-selected);
 }
-html[data-look="new"]:not(.mob) #phead button:disabled { opacity: .35; cursor: default; }
-html[data-look="new"]:not(.mob) #phead button:not(#ptoggle):hover:not(:disabled),
-html[data-look="new"]:not(.mob) #bar :is(#prev, #next, #newbtn, #speak, #rate):hover:not(:disabled) {
+html:root:not(.mob) #phead button:disabled { opacity: .35; cursor: default; }
+html:root:not(.mob) #phead button:not(#ptoggle):hover:not(:disabled),
+html:root:not(.mob) #bar :is(#prev, #next, #newbtn, #speak, #rate):hover:not(:disabled) {
   background: var(--surface-raised); color: var(--text);
 }
-html[data-look="new"]:not(.mob) #phead button.unread { color: var(--danger); }
-html[data-look="new"]:not(.mob) #plist { overflow-y: auto; }
-html[data-look="new"]:not(.mob) #cmedia { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 8px 8px; }
-html[data-look="new"]:not(.mob) #cmedia:empty::before {
+html:root:not(.mob) #phead button.unread { color: var(--danger); }
+html:root:not(.mob) #plist { overflow-y: auto; }
+html:root:not(.mob) #cmedia { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 8px 8px; }
+html:root:not(.mob) #cmedia:empty::before {
   content: "画像はありません"; grid-column: 1 / -1; color: var(--muted); text-align: center;
 }
-html[data-look="new"]:not(.mob) #proj #cmedia { display: grid; }
-html[data-look="new"]:not(.mob) #proj:not([data-images]) #cmedia,
-html[data-look="new"]:not(.mob) #proj[data-images] #plist,
-html[data-look="new"]:not(.mob) body.proj-closed #proj :is(#plist, #cmedia) { display: none; }
+html:root:not(.mob) #proj #cmedia { display: grid; }
+html:root:not(.mob) #proj:not([data-images]) #cmedia,
+html:root:not(.mob) #proj[data-images] #plist,
+html:root:not(.mob) body.proj-closed #proj :is(#plist, #cmedia) { display: none; }
 
 /* 右パネル。行が少ない時もパネル入力欄は下端。 */
-html[data-look="new"]:not(.mob) #chat { background: var(--panel); overflow-y: auto; }
-html[data-look="new"]:not(.mob) #chead { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-html[data-look="new"]:not(.mob) #cto::before {
+html:root:not(.mob) #chat { background: var(--panel); overflow-y: auto; }
+html:root:not(.mob) #chead { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+html:root:not(.mob) #cto::before {
   content: ""; display: inline-block; width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px;
   background: var(--muted); mask: var(--ic-send) center / contain no-repeat;
 }
-html[data-look="new"]:not(.mob) #ctime { flex: none; white-space: nowrap; }
-html[data-look="new"]:not(.mob) #cwait { flex: none; font-size: 12px; color: var(--yellow); }
-html[data-look="new"]:not(.mob) #tstat .lmore em { display: none; }
+html:root:not(.mob) #ctime { flex: none; white-space: nowrap; }
+html:root:not(.mob) #cwait { flex: none; font-size: 12px; color: var(--yellow); }
+html:root:not(.mob) #tstat .lmore em { display: none; }
 /* 送信先リストに 42px を確保し、余りを渡す。許可待ちの行は縮めず、会話の行と Bot通知欄はそれぞれ中で送る。 */
-html[data-look="new"]:not(.mob) #tstat {
+html:root:not(.mob) #tstat {
   flex: 0 1 auto; min-height: 0; overflow-y: auto;
   padding-block: 1px; margin-block: -1px; /* .lives の上下にはみ出す返事待ちの輪を切らない。 */
 }
-html[data-look="new"]:not(.mob) #tstat > :is(.lives, .notes) { min-height: 18px; }
-html[data-look="new"]:not(.mob) #cchips { flex: 1 0 42px; min-height: 42px; max-height: none; align-content: start; }
-html[data-look="new"]:not(.mob) #cform { order: 3; flex: none; }
-html[data-look="new"]:not(.mob) #sug,
-html[data-look="new"]:not(.mob) #cimgs,
-html[data-look="new"]:not(.mob) #cmsg { order: 2; flex: none; }
+html:root:not(.mob) #tstat > :is(.lives, .notes) { min-height: 18px; }
+html:root:not(.mob) #cchips { flex: 1 0 42px; min-height: 42px; max-height: none; align-content: start; }
+html:root:not(.mob) #cform { order: 3; flex: none; }
+html:root:not(.mob) #sug,
+html:root:not(.mob) #cimgs,
+html:root:not(.mob) #cmsg { order: 2; flex: none; }
 
 /* サイドバー。山形と＋の幅を確保し、長い名前・話題だけを省略する。 */
-html[data-look="new"]:not(.mob) .tree-children { padding-left: 16px; }
-html[data-look="new"]:not(.mob) .tree-folder,
-html[data-look="new"]:not(.mob) .tree-session {
+html:root:not(.mob) .tree-children { padding-left: 16px; }
+html:root:not(.mob) .tree-folder,
+html:root:not(.mob) .tree-session {
   display: flex; align-items: center; border-radius: var(--radius-row); min-height: 30px;
 }
-html[data-look="new"]:not(.mob) .tree-folder button,
-html[data-look="new"]:not(.mob) .tree-session {
+html:root:not(.mob) .tree-folder button,
+html:root:not(.mob) .tree-session {
   border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer;
   padding: 0; height: 30px; margin: 0;
 }
-html[data-look="new"]:not(.mob) .tree-folder .prow {
+html:root:not(.mob) .tree-folder .prow {
   display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; padding-right: 6px;
 }
-html[data-look="new"]:not(.mob) .tree-folder .prow.on { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
-html[data-look="new"]:not(.mob) .tree-folder b,
-html[data-look="new"]:not(.mob) .tree-session span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-html[data-look="new"]:not(.mob) .tree-folder [data-fold] { width: 22px; color: var(--muted); }
-html[data-look="new"]:not(.mob) .tree-folder [data-fold]::before {
+html:root:not(.mob) .tree-folder .prow.on { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+html:root:not(.mob) .tree-folder b,
+html:root:not(.mob) .tree-session span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+html:root:not(.mob) .tree-folder [data-fold] { width: 22px; color: var(--muted); }
+html:root:not(.mob) .tree-folder [data-fold]::before {
   display: block; content: ""; width: 16px; height: 16px; margin: auto; background: currentColor;
   -webkit-mask: var(--ic-chevron) center / contain no-repeat; mask: var(--ic-chevron) center / contain no-repeat;
 }
-html[data-look="new"]:not(.mob) .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
-html[data-look="new"]:not(.mob) .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
-html[data-look="new"]:not(.mob) .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
-html[data-look="new"]:not(.mob) .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
-html[data-look="new"]:not(.mob) .tree-session > i { margin-left: -20px; }
-html[data-look="new"]:not(.mob) .tree-folder:hover,
-html[data-look="new"]:not(.mob) .tree-session:hover { background: var(--surface-raised); }
-html[data-look="new"]:not(.mob) .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
-html[data-look="new"]:not(.mob) .tree-session.dead { opacity: .55; }
-html[data-look="new"]:not(.mob) .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
-html[data-look="new"]:not(.mob) .tree-session time:is(.busy, .perm) { color: var(--fg); }
-html[data-look="new"]:not(.mob) .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
-html[data-look="new"]:not(.mob) .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
-html[data-look="new"]:not(.mob) .tree-session time.ok { color: var(--st-ok); }
-html[data-look="new"]:not(.mob) .tree-session.on time { color: inherit; }
-html[data-look="new"]:not(.mob) #plist i:is(.ng, .wait, .perm) {
+html:root:not(.mob) .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
+html:root:not(.mob) .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
+html:root:not(.mob) .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
+html:root:not(.mob) .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
+html:root:not(.mob) .tree-session > i { margin-left: -20px; }
+html:root:not(.mob) .tree-folder:hover,
+html:root:not(.mob) .tree-session:hover { background: var(--surface-raised); }
+html:root:not(.mob) .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
+html:root:not(.mob) .tree-session.dead { opacity: .55; }
+html:root:not(.mob) .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+html:root:not(.mob) .tree-session time:is(.busy, .perm) { color: var(--fg); }
+html:root:not(.mob) .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
+html:root:not(.mob) .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
+html:root:not(.mob) .tree-session time.ok { color: var(--st-ok); }
+html:root:not(.mob) .tree-session.on time { color: inherit; }
+html:root:not(.mob) #plist i:is(.ng, .wait, .perm) {
   position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 3px var(--st-wait-glow);
 }
-html[data-look="new"]:not(.mob) #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
+html:root:not(.mob) #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
 
 /* 幅 900 未満の PC。サイドバーを開いても、アイコンの列と本文エリアの幅は変えない。 */
-html[data-look="new"]:not(.mob, .wide) body {
+html:root:not(.mob, .wide) body {
   grid-template-columns: minmax(0, 1fr) 46px;
   grid-template-rows: 43px auto minmax(0, 1fr);
 }
-html.proj-left[data-look="new"]:not(.mob, .wide) body { grid-template-columns: 46px minmax(0, 1fr); }
-html[data-look="new"]:not(.mob, .wide) main { grid-row: 3; padding: 18px 24px; }
-html[data-look="new"]:not(.mob, .wide) body #proj {
+html:root.proj-left:not(.mob, .wide) body { grid-template-columns: 46px minmax(0, 1fr); }
+html:root:not(.mob, .wide) main { grid-row: 3; padding: 18px 24px; }
+html:root:not(.mob, .wide) body #proj {
   grid-row: 2 / -1; position: static; width: auto; box-shadow: none;
 }
-html[data-look="new"]:not(.mob, .wide) #proj :is(#plist, #cmedia) {
+html:root:not(.mob, .wide) #proj :is(#plist, #cmedia) {
   position: fixed; z-index: 20; top: 43px; bottom: 0; right: 46px;
   width: min(260px, 100% - 46px); overflow-y: auto; align-content: start;
   background: var(--panel); box-shadow: var(--psh, -6px) 0 18px rgb(0 0 0 / .32);
 }
-html.proj-left[data-look="new"]:not(.mob, .wide) #proj :is(#plist, #cmedia) { right: auto; left: 46px; }
-html[data-look="new"]:not(.mob, .wide) #chat { grid-row: 2; gap: 2px 14px; padding: 8px 14px; }
-html[data-look="new"]:not(.mob, .wide) #chead { min-height: 32px; cursor: pointer; }
-html[data-look="new"]:not(.mob, .wide) #ctoggle {
+html:root.proj-left:not(.mob, .wide) #proj :is(#plist, #cmedia) { right: auto; left: 46px; }
+html:root:not(.mob, .wide) #chat { grid-row: 2; gap: 2px 14px; padding: 8px 14px; }
+html:root:not(.mob, .wide) #chead { min-height: 32px; cursor: pointer; }
+html:root:not(.mob, .wide) #ctoggle {
   position: static; transform: none; width: 24px; height: 24px;
   border: 1px solid var(--line); background: var(--panel);
 }
-html[data-look="new"]:not(.mob, .wide) #cto { flex: 1; max-width: none; }
-html[data-look="new"]:not(.mob, .wide) body.chat-closed #chead > :is(#cto, #ctime, #cwait) { display: block; }
-html[data-look="new"]:not(.mob, .wide) #tstat { order: 0; flex: none; }
-html[data-look="new"]:not(.mob, .wide) #cchips { min-width: 0; min-height: 0; }
+html:root:not(.mob, .wide) #cto { flex: 1; max-width: none; }
+html:root:not(.mob, .wide) body.chat-closed #chead > :is(#cto, #ctime, #cwait) { display: block; }
+html:root:not(.mob, .wide) #tstat { order: 0; flex: none; }
+html:root:not(.mob, .wide) #cchips { min-width: 0; min-height: 0; }
 
 /* 左列は稼働リストに必要な分を引いた残りを送信先リストに渡す。右列は添付分だけ下へ伸びる。 */
-html[data-look="new"]:not(.mob, .wide, .xs) body:not(.chat-closed) #chat {
+html:root:not(.mob, .wide, .xs) body:not(.chat-closed) #chat {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 310px);
   grid-template-rows: auto auto max-content max-content minmax(0, 1fr) auto auto;
   min-height: 236px;
 }
-html[data-look="new"]:not(.mob, .wide, .xs) #chead { grid-area: 1 / 1 / 2 / -1; }
-html[data-look="new"]:not(.mob, .wide, .xs) #cwhy { grid-area: 2 / 1 / 3 / -1; }
-html[data-look="new"]:not(.mob, .wide, .xs) #cchips { grid-area: 3 / 1 / 6; contain: size; }
-html[data-look="new"]:not(.mob, .wide, .xs) #cchips:has(> :nth-child(3)) { min-height: 82px; }
-html[data-look="new"]:not(.mob, .wide, .xs) #tstat { grid-area: 6 / 1; }
-html[data-look="new"]:not(.mob, .wide, .xs) :is(#sug, #cimgs, #cmsg) { grid-column: 2; min-width: 0; }
-html[data-look="new"]:not(.mob, .wide, .xs) #sug { grid-row: 3; }
-html[data-look="new"]:not(.mob, .wide, .xs) #cimgs { grid-row: 4; }
-html[data-look="new"]:not(.mob, .wide, .xs) #cform { grid-area: 5 / 2 / 7; align-self: start; margin-top: 2px; }
-html[data-look="new"]:not(.mob, .wide, .xs) #cmsg { grid-row: 7; }
+html:root:not(.mob, .wide, .xs) #chead { grid-area: 1 / 1 / 2 / -1; }
+html:root:not(.mob, .wide, .xs) #cwhy { grid-area: 2 / 1 / 3 / -1; }
+html:root:not(.mob, .wide, .xs) #cchips { grid-area: 3 / 1 / 6; contain: size; }
+html:root:not(.mob, .wide, .xs) #cchips:has(> :nth-child(3)) { min-height: 82px; }
+html:root:not(.mob, .wide, .xs) #tstat { grid-area: 6 / 1; }
+html:root:not(.mob, .wide, .xs) :is(#sug, #cimgs, #cmsg) { grid-column: 2; min-width: 0; }
+html:root:not(.mob, .wide, .xs) #sug { grid-row: 3; }
+html:root:not(.mob, .wide, .xs) #cimgs { grid-row: 4; }
+html:root:not(.mob, .wide, .xs) #cform { grid-area: 5 / 2 / 7; align-self: start; margin-top: 2px; }
+html:root:not(.mob, .wide, .xs) #cmsg { grid-row: 7; }
 /* 上には見出ししかないので、説明はクイックボタンの下に出す。 */
-html[data-look="new"]:not(.mob, .wide, .xs) #cact .q:is(:hover, :focus-visible)::after {
+html:root:not(.mob, .wide, .xs) #cact .q:is(:hover, :focus-visible)::after {
   top: 37px; bottom: auto; box-sizing: border-box;
 }
 
-html.xs[data-look="new"]:not(.mob) main { padding: 14px 12px; }
-html.xs[data-look="new"]:not(.mob) #chat {
+html:root.xs:not(.mob) main { padding: 14px 12px; }
+html:root.xs:not(.mob) #chat {
   --room: calc(100dvh / var(--z, 1));
   --panel-gap: clamp(2px, var(--room) / 10 - 38px, 6px);
   padding: calc(var(--panel-gap) + 2px) 10px; gap: var(--panel-gap);
   /* ヘッダートップと本文エリアの上下の余白を残す。 */
   max-height: calc(var(--room) - 43px - 28px);
 }
-html.xs[data-look="new"]:not(.mob) #cmsg { order: 4; }
-html.xs[data-look="new"]:not(.mob) #cchips { flex: 0 1 76px; min-height: 25px; }
+html:root.xs:not(.mob) #cmsg { order: 4; }
+html:root.xs:not(.mob) #cchips { flex: 0 1 76px; min-height: 25px; }
 /* 不足分を 1000 倍ずつの重みで、開いた稼働リスト・Bot通知欄、パネル入力欄、
    送信先リストの順に負担する。許可待ちは縮めない。 */
-html.xs[data-look="new"]:not(.mob) body:not(.chat-closed) #tstat:has(.lives:not(.fold), .notes > * + *) { display: contents; }
-html.xs[data-look="new"]:not(.mob) #tstat > * { flex: none; }
-html.xs[data-look="new"]:not(.mob) #tstat > :is(.notes, .lives):has(> * + *) {
+html:root.xs:not(.mob) body:not(.chat-closed) #tstat:has(.lives:not(.fold), .notes > * + *) { display: contents; }
+html:root.xs:not(.mob) #tstat > * { flex: none; }
+html:root.xs:not(.mob) #tstat > :is(.notes, .lives):has(> * + *) {
   flex-shrink: 1000000; min-height: 42px; gap: 2px;
 }
-html.xs[data-look="new"]:not(.mob) #tstat > .lives.fold { min-height: 18px; }
+html:root.xs:not(.mob) #tstat > .lives.fold { min-height: 18px; }
 /* クイックボタンと余白 42px、入力 60px 以上、送信ボタンの行 27px。 */
-html.xs[data-look="new"]:not(.mob) #cform { flex: 0 1000 auto; min-height: 129px; }
-html.xs[data-look="new"]:not(.mob) #ctext { max-height: min(40vh, 100% - 42px - 27px); }
-html.xs[data-look="new"]:not(.mob) #bar #filter { flex: 0 1 auto; min-width: 28px; }
-html.xs[data-look="new"]:not(.mob) #bar { gap: 2px; padding-inline: 6px; }
-html.xs[data-look="new"]:not(.mob) #bar::before { margin-right: 2px; padding-right: 5px; }
+html:root.xs:not(.mob) #cform { flex: 0 1000 auto; min-height: 129px; }
+html:root.xs:not(.mob) #ctext { max-height: min(40vh, 100% - 42px - 27px); }
+html:root.xs:not(.mob) #bar #filter { flex: 0 1 auto; min-width: 28px; }
+html:root.xs:not(.mob) #bar { gap: 2px; padding-inline: 6px; }
+html:root.xs:not(.mob) #bar::before { margin-right: 2px; padding-right: 5px; }
 
-html.mob[data-look="new"] #bar { position: relative; isolation: isolate; }
-html.mob[data-look="new"] #bar::before {
+html:root.mob #bar { position: relative; isolation: isolate; }
+html:root.mob #bar::before {
   content: ""; position: absolute; inset: -12px -10px -3px; z-index: -1; background: var(--header); pointer-events: none;
 }
-html.mob[data-look="new"] body.chat-closed #chat,
-html.mob.split[data-look="new"] #chat { background: var(--panel); }
-html.mob[data-look="new"] #bar :is(button, select),
-html.mob[data-look="new"] #dock > button:not(#dto, #dsend, .unread),
-html.mob[data-look="new"] #cact :is(.q, .cpick, #cattach),
-html.mob[data-look="new"] #chat #chead,
-html.mob[data-look="new"] #chips .chip:not(.mbot) {
+html:root.mob body.chat-closed #chat,
+html:root.mob.split #chat { background: var(--panel); }
+html:root.mob #bar :is(button, select),
+html:root.mob #dock > button:not(.unread),
+html:root.mob #cact :is(.q, .cpick, #cattach),
+html:root.mob #chat #chead,
+html:root.mob #chips .chip:not(.mbot) {
   background-color: var(--surface); border-color: #ffffff1c; border-radius: var(--radius-row);
 }
-html.mob[data-look="new"] #chips .chip.on:not(.mbot) {
+html:root.mob #chips .chip.on:not(.mbot) {
   color: #c2daff; background: var(--surface-selected); border-color: #406294;
 }
-html.mob[data-look="new"] #chat #ctext {
+html:root.mob #chat #ctext {
   background: var(--bg); border-color: #ffffff1c; border-radius: var(--radius-input);
 }
-html.mob[data-look="new"] #dock > #dpen {
-  border-color: #c45153; background: #2e191e; color: #ff9693;
+html:root.mob #dock > #dpen { color: #ff9693; background: var(--surface); border-color: #ffffff1c; }
+html:root.mob:not(.split) #dock > #dpen {
+  border-color: #c45153; background: #2e191e;
 }
-html.mob[data-look="new"] #chat :is(#dsend, #csend) {
+html:root.mob #chat #csend {
   background: linear-gradient(var(--send-start), var(--send-end)); border-color: transparent;
   border-radius: 9px; color: var(--text-inverse); --mark: var(--ic-send); --size: 19px;
 }
 
-html.mob[data-look="new"] :is(#prev, #next, #ctoggle) { --mark: var(--ic-fold); }
-html.mob[data-look="new"] #ctoggle { inset: auto; color: var(--fg); }
-html.mob[data-look="new"] #prev::before { rotate: 90deg; }
-html.mob[data-look="new"] #next::before { rotate: -90deg; }
-html.mob[data-look="new"] body.chat-closed #ctoggle::before { content: ""; rotate: 180deg; }
-html.mob[data-look="new"] #cattach { --mark: var(--ic-clip); }
-html.mob[data-look="new"] #newbtn {
+html:root.mob :is(#prev, #next, #ctoggle) { --mark: var(--ic-fold); }
+html:root.mob #ctoggle { inset: auto; color: var(--fg); }
+html:root.mob #prev::before { rotate: 90deg; }
+html:root.mob #next::before { rotate: -90deg; }
+html:root.mob body.chat-closed #ctoggle::before { content: ""; rotate: 180deg; }
+html:root.mob #cattach { --mark: var(--ic-clip); }
+html:root.mob #newbtn {
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M5 12h14M12 5v14'/%3E%3C/svg%3E");
 }
-html.mob[data-look="new"] #ptoggle {
+html:root.mob #ptoggle {
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M4 5h16M4 12h16M4 19h16'/%3E%3C/svg%3E");
 }
-html[data-look="new"] #speak {
+html:root #speak {
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6M19.364 18.364a9 9 0 0 0 0-12.728'/%3E%3C/svg%3E");
 }
-html.mob[data-look="new"] :is(#prev, #next, #ptoggle, #newbtn, #speak, #cattach, #dsend, #csend, #ctoggle):not(.speaking, [aria-busy="true"]) {
+html:root.mob :is(#prev, #next, #ptoggle, #newbtn, #speak, #cattach, #csend, #ctoggle):not(.speaking, [aria-busy="true"]) {
   position: relative; -webkit-text-fill-color: transparent;
 }
-html.mob[data-look="new"] :is(#prev, #next, #ptoggle, #newbtn, #speak, #cattach, #dsend, #csend, #ctoggle):not(.speaking, [aria-busy="true"])::before {
+html:root.mob :is(#prev, #next, #ptoggle, #newbtn, #speak, #cattach, #csend, #ctoggle):not(.speaking, [aria-busy="true"])::before {
   content: ""; position: absolute; inset: 0; margin: auto; width: var(--size, 20px); height: var(--size, 20px);
   background: currentColor; pointer-events: none;
   -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat;
 }
 
-html.mob[data-look="new"] #plist .ptabs .prow:nth-child(1) { --tab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z'/%3E%3C/svg%3E"); }
-html.mob[data-look="new"] #plist .ptabs .prow:nth-child(2) { --tab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7V3H9M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM2 13h2m16 0h2M9 12v3m6-3v3'/%3E%3C/svg%3E"); }
-html.mob[data-look="new"] #plist .ptabs .prow:nth-child(3) { --tab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM3 21v-2a5 5 0 0 1 5-5h4M18 11l1.4 3.6L23 16l-3.6 1.4L18 21l-1.4-3.6L13 16l3.6-1.4Z'/%3E%3C/svg%3E"); }
+html:root.mob #plist .ptabs .prow:nth-child(1) { --tab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z'/%3E%3C/svg%3E"); }
+html:root.mob #plist .ptabs .prow:nth-child(2) { --tab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7V3H9M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM2 13h2m16 0h2M9 12v3m6-3v3'/%3E%3C/svg%3E"); }
+html:root.mob #plist .ptabs .prow:nth-child(3) { --tab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM3 21v-2a5 5 0 0 1 5-5h4M18 11l1.4 3.6L23 16l-3.6 1.4L18 21l-1.4-3.6L13 16l3.6-1.4Z'/%3E%3C/svg%3E"); }
 /* Fold のヘッダートップを両列の上に置く。 */
-html.mob.split[data-look="new"] body { grid-template-rows: auto minmax(0, 1fr); }
-html.mob.split[data-look="new"] :is(main, #chat) { grid-row: 2; }
-html.mob.split[data-look="new"] #foldbar {
+html:root.mob.split body { grid-template-rows: auto minmax(0, 1fr); }
+html:root.mob.split :is(main, #chat) { grid-row: 2; }
+html:root.mob.split #foldbar {
   display:flex; grid-area:1 / 1 / 2 / -1; align-items:center; gap:6px;
   padding:8px; background:var(--header); border-bottom:1px solid var(--line);
 }
-html.mob.split[data-look="new"] #foldbar #bar {
+html:root.mob.split #foldbar #bar {
   margin:0; flex:1; min-width:0; max-width:none; gap:6px; font-size:13px;
 }
-html.mob.split[data-look="new"] #foldbar #bar::before,
-html.mob.split[data-look="new"] #foldbar .lbl { display:none; }
-html.mob.split[data-look="new"] #foldbar #filter { overflow:hidden; text-overflow:ellipsis; max-width:24%; }
-html.mob.split[data-look="new"] #foldbar :is(button,select) { padding-inline:6px; }
-html.mob.split[data-look="new"] #newpop { top:62px; transform:none; }
+html:root.mob.split #foldbar #bar::before,
+html:root.mob.split #foldbar .lbl { display:none; }
+html:root.mob.split #foldbar #filter { overflow:hidden; text-overflow:ellipsis; max-width:24%; }
+html:root.mob.split #foldbar :is(button,select) { padding-inline:6px; }
+html:root.mob.split #newpop { top:62px; transform:none; }
 
 /* クイックボタンは PC と同じマークにし、数字キーの表示は省く。 */
-html.mob[data-look="new"] #cform { display:flex; flex-wrap:wrap; gap:6px 4px; }
-html.mob[data-look="new"] #cform :is(#ctext,#cbar) { flex-basis:100%; min-width:0; }
-html.mob[data-look="new"] #cact .q {
+html:root.mob #cform { display:flex; flex-wrap:wrap; gap:6px 4px; }
+html:root.mob #cform :is(#ctext,#cbar) { flex-basis:100%; min-width:0; }
+html:root.mob #cact .q {
   flex:1 0 32px; min-width:32px; min-height:40px; padding:0 3px; font-weight:600;
   background:linear-gradient(#ffffff0c,#ffffff05); border-color:#ffffff1a;
 }
-html.mob.split[data-look="new"] #cact .q { min-height:44px; }
-html.mob[data-look="new"] #cact .q:is([data-t="全て推奨"],[data-t="続き"],[data-t="/compact"],[data-t="/exit"]) {
+html:root.mob.split #cact .q { min-height:44px; }
+html:root.mob #cact .q:is([data-t="全て推奨"],[data-t="続き"],[data-t="/compact"],[data-t="/exit"]) {
   font-size:0; display:flex; align-items:center; justify-content:center;
 }
-html.mob[data-look="new"] #cact .q:is([data-t="全て推奨"],[data-t="続き"],[data-t="/compact"],[data-t="/exit"])::before {
+html:root.mob #cact .q:is([data-t="全て推奨"],[data-t="続き"],[data-t="/compact"],[data-t="/exit"])::before {
   content:""; width:18px; height:18px; background:currentColor; mask:var(--mark) center/contain no-repeat;
 }
-html.mob[data-look="new"] #cact .q[data-t="/exit"] { background:#ff76760c; color:#ff9388; }
+html:root.mob #cact .q[data-t="/exit"] { background:#ff76760c; color:#ff9388; }
 
 /* 会話チップと『メイン』は指で押せる高さを残し、見える枠だけを薄くする。 */
-html.mob[data-look="new"] #chips .chip:not(.mbot),
-html.mob[data-look="new"] #stabs button {
+html:root.mob #chips .chip:not(.mbot),
+html:root.mob #stabs button {
   border-block:7px solid transparent; border-inline:0; border-radius:10px / 14px;
   background-clip:padding-box; box-shadow:none; padding-block:0;
 }
-html.mob[data-look="new"] #chips .chip.on:not(.mbot) { background-clip:padding-box; border-color:transparent; }
-html.mob[data-look="new"] #chips { margin-block:-5px 0; padding-bottom:0; }
-html.mob[data-look="new"] #stabs { padding:0; border:0; background:transparent; }
-html.mob[data-look="new"] #stabs .cur { background-color:var(--surface-raised); }
-html.mob[data-look="new"] #stabs :is(.cur,.add) { padding-inline:12px; }
-html.mob[data-look="new"] #stabs:has(>button:only-child) { gap:0; }
-html.mob:not(.split)[data-look="new"] :is(#cbar,#dock) > #chead:has(#cctx:empty):has(#dwait:empty) {
+html:root.mob #chips .chip.on:not(.mbot) { background-clip:padding-box; border-color:transparent; }
+html:root.mob #chips { margin-block:-5px 0; padding-bottom:0; }
+html:root.mob #stabs { padding:0; border:0; background:transparent; }
+html:root.mob #stabs .cur { background-color:var(--surface-raised); }
+html:root.mob #stabs :is(.cur,.add) { padding-inline:12px; }
+html:root.mob #stabs:has(>button:only-child) { gap:0; }
+html:root.mob:not(.split) :is(#cbar,#dock) > #chead:has(#cctx:empty):has(#dwait:empty) {
   grid-template-areas:"t d n n"; grid-template-rows:auto;
 }
 
 /* サイドバータブは横一列。＋とハンバーガーメニューの場所を空ける。 */
-html.mob[data-look="new"] #proj { background:var(--panel); padding:8px; }
-html.mob[data-look="new"] #plist { padding:0; }
-html.mob[data-look="new"] #plist .ptabs {
+html:root.mob #proj { background:var(--panel); padding:8px; }
+html:root.mob #plist { padding:0; }
+html:root.mob #plist .ptabs {
   display:flex; gap:3px; padding-bottom:9px; border-bottom:1px solid var(--line); margin-bottom:8px;
 }
-html.mob.split[data-look="new"] #plist .ptabs { padding-right:100px; }
-html.mob[data-look="new"] #plist .ptabs .prow {
+html:root.mob.split #plist .ptabs { padding-right:100px; }
+html:root.mob #plist .ptabs .prow {
   display:grid; flex:1; place-items:center; align-content:center; gap:3px; margin:0; padding:3px 1px;
   font-size:11px; color:var(--muted); line-height:1.2; border-radius:9px;
 }
-html.mob[data-look="new"] #plist .ptabs .prow::before {
+html:root.mob #plist .ptabs .prow::before {
   content:""; background:currentColor; width:18px; height:18px; mask:var(--tab) center/contain no-repeat;
 }
-html.mob[data-look="new"] #plist .prow.on { background:var(--surface-selected); color:#c2daff; }
-html.mob.split[data-look="new"] #cform #ctext { height:62px; }
-html.mob.split.kbd[data-look="new"] #cform { align-content:stretch; }
-html.mob.split.kbd[data-look="new"] #cform #ctext { height:auto; min-height:60px; }
-html.mob.split[data-look="new"] body:not(.proj-closed) #foldbar #bar > :is(#prev,#next,#pos,#speak,#rate) {
+html:root.mob #plist .prow.on { background:var(--surface-selected); color:#c2daff; }
+html:root.mob.split #cform #ctext { height:62px; }
+html:root.mob.split.kbd #cform { align-content:stretch; }
+html:root.mob.split.kbd #cform #ctext { height:auto; min-height:60px; }
+html:root.mob.split body:not(.proj-closed) #foldbar #bar > :is(#prev,#next,#pos,#speak,#rate) {
   visibility:hidden;
 }
 /* サイドバータブを下端に据え、長い一覧だけをスクロールする。 */
-html.mob[data-look="new"] #proj {
+html:root.mob #proj {
   --actions:calc(44px + 56px + 2 * 6px);
   display:flex; flex-direction:column; overflow:hidden; padding:8px 8px 7px;
 }
-html.mob[data-look="new"] body.proj-closed #proj {display:none}
+html:root.mob body.proj-closed #proj {display:none}
 @media (max-width:400px) {
-  html.mob[data-look="new"] #proj { --actions:calc(44px + 56px + 2 * 4px); }
+  html:root.mob #proj { --actions:calc(44px + 56px + 2 * 4px); }
 }
-html.mob[data-look="new"] #plist { display:flex; flex-direction:column; flex:1; min-height:0; }
-html.mob[data-look="new"] #plist .mobile-list {
+html:root.mob #plist { display:flex; flex-direction:column; flex:1; min-height:0; }
+html:root.mob #plist .mobile-list {
   flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-bottom:6px;
 }
-html.mob[data-look="new"] #plist .ptabs {
+html:root.mob #plist .ptabs {
   flex:none; order:1; margin:0; border:0; border-top:1px solid var(--line);
   padding:8px var(--actions) 0 0; gap:4px;
 }
-html.mob[data-look="new"] #plist .ptabs .prow { flex:1 1 0; height:44px; }
-html.mob[data-look="new"] #plist .ptabs .extras { display:flex; gap:4px; }
-html.mob[data-look="new"] #plist .ptabs:has(.extras) {
+html:root.mob #plist .ptabs .prow { flex:1 1 0; height:44px; }
+html:root.mob #plist .ptabs .extras { display:flex; gap:4px; }
+html:root.mob #plist .ptabs:has(.extras) {
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 4px; padding-right:0;
 }
-html.mob[data-look="new"] #plist .ptabs .extras {
+html:root.mob #plist .ptabs .extras {
   grid-column:1/-1; padding-right:var(--actions); gap:4px;
 }
 /* Fold のまとめ送信枠を開いても、📎と送信ボタンは右パネルと同じ幅・間隔。 */
-html.mob.split[data-look="new"] #chat { --send-width:66px; --action-gap:6px; }
-html.mob.split[data-look="new"] #chat :is(#cbar,#tray .row) { gap:var(--action-gap); }
-html.mob.split[data-look="new"] #chat :is(#cbar #csend,#tray:not([hidden]) #send) {
+html:root.mob.split #chat { --send-width:66px; --action-gap:6px; }
+html:root.mob.split #chat :is(#cbar,#tray .row) { gap:var(--action-gap); }
+html:root.mob.split #chat :is(#cbar #csend,#tray:not([hidden]) #send) {
   flex:none; width:var(--send-width); height:44px; padding:0; border-radius:9px; --size:19px;
   background:linear-gradient(var(--send-start),var(--send-end)); box-shadow:none;
 }
-html.mob.split[data-look="new"] #tray #fattach {
+html:root.mob.split #tray #fattach {
   order:1; width:44px; --size:20px; border:1px solid #ffffff1c;
   color:var(--fg); background:var(--surface); border-radius:var(--radius-row);
 }
-html.mob.split[data-look="new"] #tray #send { order:2; }
-html.mob[data-look="new"] #plist .ptabs .pn {display:none}
-html.mob[data-look="new"] #plist .ptabs .prow::before {width:21px;height:21px}
-html.mob[data-look="new"] #plist .ptabs .prow {display:flex;justify-content:center;align-items:center}
-html.mob[data-look="new"] #plist .ptabs:has(.extras) {gap:6px 4px}
-html.mob[data-look="new"] #plist:is([data-gallery]) .mobile-list,
-html.mob[data-look="new"] #plist #pdead,
-html.mob[data-look="new"] #plist[data-gallery] .ptabs > .on {background:transparent;color:var(--muted)}
-html.mob[data-look="new"] #plist[data-gallery] .mobile-list,
-html.mob[data-look="new"] #plist #pdead {display:none}
-html.mob[data-look="new"] #plist #cmedia {display:grid;flex:1;align-content:start;grid-template-columns:1fr 1fr;gap:6px}
-html.mob[data-look="new"] #plist #cmedia:empty::after {content:"画像はありません";grid-column:1/-1;color:var(--muted);text-align:center;padding-block:32px}
-html.mob:not(.split)[data-look="new"] #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
+html:root.mob.split #tray #send { order:2; }
+html:root.mob #plist .ptabs .pn {display:none}
+html:root.mob #plist .ptabs .prow::before {width:21px;height:21px}
+html:root.mob #plist .ptabs .prow {display:flex;justify-content:center;align-items:center}
+html:root.mob #plist .ptabs:has(.extras) {gap:6px 4px}
+html:root.mob #plist:is([data-gallery]) .mobile-list,
+html:root.mob #plist #pdead,
+html:root.mob #plist[data-gallery] .ptabs > .on {background:transparent;color:var(--muted)}
+html:root.mob #plist[data-gallery] .mobile-list,
+html:root.mob #plist #pdead {display:none}
+html:root.mob #cmedia {display:none}
+html:root.mob #plist[data-gallery] #cmedia {display:grid;overflow-y:auto;min-height:0;flex:1;align-content:start;grid-template-columns:1fr 1fr;gap:6px}
+html:root.mob #plist #cmedia:empty::after {content:"画像はありません";grid-column:1/-1;color:var(--muted);text-align:center;padding-block:32px}
+html:root.mob:not(.split) #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
   appearance:none; background-image:none; font-size:12px; text-align:center; text-align-last:center; padding:0;
 }
-html[data-look="new"] #tray .row #copy {display:none}
+html:root #tray .row #copy {display:none}
 #note-destination {display:none}
-html.mob.split[data-look="new"] #tray #note-destination {
+html:root.mob.split #tray #note-destination {
   display:block; flex:1 1 0; min-width:0; overflow:hidden; white-space:nowrap;
   font-size:13px; color:var(--fg); font-weight:600;
 }
-html.mob:not(.split)[data-look="new"] #tray .row #send { margin-left:auto; }
+html:root.mob:not(.split) #tray .row #send { margin-left:auto; }
 
-html.mob.split[data-look="new"] #proj { --actions:100px; padding-bottom:8px; }
-html.mob.split[data-look="new"] #newpop {
+html:root.mob.split #proj { --actions:100px; padding-bottom:8px; }
+html:root.mob.split #newpop {
   top:calc(var(--vvh, 100dvh) - 62px); transform:translateY(-100%); max-height:calc(var(--vvh, 100dvh) - 80px);
 }
-html.mob[data-look="new"] #plist[data-gallery] #cmedia {overflow-y:auto;min-height:0}
-html.mob:not(.split)[data-look="new"] #cbar .cpick.unselected {font-size:11px}
-html.mob:not(.split)[data-look="new"] #tray .row {padding-bottom:1px}
-html.mob:not(.split)[data-look="new"] #tray .row #fattach {
+html:root.mob:not(.split) #cbar .cpick.unselected {font-size:11px}
+html:root.mob:not(.split) #tray .row {padding-bottom:1px}
+html:root.mob:not(.split) #tray .row #fattach {
   width:44px; --size:20px; background:var(--surface); color:var(--fg);
   border:1px solid #ffffff1c; border-radius:var(--radius-row);
 }
-html.mob:not(.split)[data-look="new"] #tray .row #send {
+html:root.mob:not(.split) #tray .row #send {
   width:56px; border-radius:9px; --size:19px;
   background:linear-gradient(var(--send-start),var(--send-end));box-shadow:none;
 }
-html.mob.split[data-look="new"] body:not(.proj-closed) #proj {width:clamp(224px,38%,320px)}
+html:root.mob.split body:not(.proj-closed) #proj {width:clamp(224px,38%,320px)}
 
-html.mob[data-look="new"] .tree-children { padding-left: 16px; }
-html.mob[data-look="new"] .tree-folder,
-html.mob[data-look="new"] .tree-session {
+html:root.mob .tree-children { padding-left: 16px; }
+html:root.mob .tree-folder,
+html:root.mob .tree-session {
   display: flex; align-items: center; border-radius: var(--radius-row); min-height: 30px;
 }
-html.mob[data-look="new"] .tree-folder button,
-html.mob[data-look="new"] .tree-session {
+html:root.mob .tree-folder button,
+html:root.mob .tree-session {
   border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer;
   padding: 0; height: 30px; margin: 0;
 }
-html.mob[data-look="new"] .tree-folder .prow {
+html:root.mob .tree-folder .prow {
   display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; padding-right: 6px;
 }
-html.mob[data-look="new"] .tree-folder .prow.on { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
-html.mob[data-look="new"] .tree-folder b,
-html.mob[data-look="new"] .tree-session span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
-html.mob[data-look="new"] .tree-folder [data-fold] { width: 22px; color: var(--muted); }
-html.mob[data-look="new"] .tree-folder [data-fold]::before {
+html:root.mob .tree-folder .prow.on { color: var(--accent); text-decoration: underline; text-underline-offset: 4px; }
+html:root.mob .tree-folder b,
+html:root.mob .tree-session span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+html:root.mob .tree-folder [data-fold] { width: 22px; color: var(--muted); }
+html:root.mob .tree-folder [data-fold]::before {
   display: block; content: ""; width: 16px; height: 16px; margin: auto; background: currentColor;
   -webkit-mask: var(--ic-chevron) center / contain no-repeat; mask: var(--ic-chevron) center / contain no-repeat;
 }
-html.mob[data-look="new"] .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
-html.mob[data-look="new"] .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
-html.mob[data-look="new"] .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
-html.mob[data-look="new"] .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
-html.mob[data-look="new"] .tree-session > i { margin-left: -20px; }
-html.mob[data-look="new"] .tree-folder:hover,
-html.mob[data-look="new"] .tree-session:hover { background: var(--surface-raised); }
-html.mob[data-look="new"] .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
-html.mob[data-look="new"] .tree-session.dead { opacity: .55; }
-html.mob[data-look="new"] .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
-html.mob[data-look="new"] .tree-session time:is(.busy, .perm) { color: var(--fg); }
-html.mob[data-look="new"] .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
-html.mob[data-look="new"] .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
-html.mob[data-look="new"] .tree-session time.ok { color: var(--st-ok); }
-html.mob[data-look="new"] .tree-session.on time { color: inherit; }
-html.mob[data-look="new"] #plist i:is(.ng, .wait, .perm) {
+html:root.mob .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
+html:root.mob .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
+html:root.mob .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
+html:root.mob .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
+html:root.mob .tree-session > i { margin-left: -20px; }
+html:root.mob .tree-folder:hover,
+html:root.mob .tree-session:hover { background: var(--surface-raised); }
+html:root.mob .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
+html:root.mob .tree-session.dead { opacity: .55; }
+html:root.mob .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+html:root.mob .tree-session time:is(.busy, .perm) { color: var(--fg); }
+html:root.mob .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
+html:root.mob .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
+html:root.mob .tree-session time.ok { color: var(--st-ok); }
+html:root.mob .tree-session.on time { color: inherit; }
+html:root.mob #plist i:is(.ng, .wait, .perm) {
   position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 3px var(--st-wait-glow);
 }
-html.mob[data-look="new"] #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
+html:root.mob #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
 
 
-html.mob[data-look="new"] #plist .tree-folder button,
-html.mob[data-look="new"] #plist .tree-session {height:44px;font-size:14px}
-html.mob[data-look="new"] #plist .tree-folder [data-fold] {width:44px;flex:none}
-html.mob[data-look="new"] #plist .tree-folder [data-fold]::before {width:19px;height:19px}
-html.mob[data-look="new"] #plist .tree-folder .prow {font-weight:700;font-size:15px;gap:5px;background:transparent}
-html.mob[data-look="new"] #plist .tree-folder .rc {font-size:12px}
-html.mob[data-look="new"] #plist .tree-session {padding-left:34px;gap:8px}
-html.mob[data-look="new"] #plist .tree-session time {font-size:12px}
-html.mob[data-look="new"] #plist .tree-children {padding-left:3px}
-html.mob[data-look="new"] #plist .tree-children > .tree-folder {margin-left:12px}
-html.mob[data-look="new"] #plist .tree-children .tree-children {padding-left:10px}
-html.mob[data-look="new"] #plist #porder {height:44px;font-size:12px}
-html.mob:not(.split)[data-look="new"] #dock > #fattach {
+html:root.mob #plist .tree-folder button,
+html:root.mob #plist .tree-session {height:44px;font-size:14px}
+html:root.mob #plist .tree-folder [data-fold] {width:44px;flex:none}
+html:root.mob #plist .tree-folder [data-fold]::before {width:19px;height:19px}
+html:root.mob #plist .tree-folder .prow {font-weight:700;font-size:15px;gap:5px;background:transparent}
+html:root.mob #plist .tree-folder .rc {font-size:12px}
+html:root.mob #plist .tree-session {padding-left:34px;gap:8px}
+html:root.mob #plist .tree-session time {font-size:12px}
+html:root.mob #plist .tree-children {padding-left:3px}
+html:root.mob #plist .tree-children > .tree-folder {margin-left:12px}
+html:root.mob #plist .tree-children .tree-children {padding-left:10px}
+html:root.mob #plist #porder {height:44px;font-size:12px}
+html:root.mob:not(.split) #dock > #fattach {
   font-size:0; width:44px; height:44px; color:var(--fg); background:var(--surface);
 }
-html.mob:not(.split)[data-look="new"] #dock > #fattach::before {
+html:root.mob:not(.split) #dock > #fattach::before {
   content:"";width:20px;height:20px;background:currentColor;grid-area:1/1;place-self:center;
   -webkit-mask:var(--ic-clip) center/contain no-repeat;mask:var(--ic-clip) center/contain no-repeat;
 }
-html.mob:not(.split)[data-look="new"] #tray .row #pfold,
-html.mob:not(.split)[data-look="new"] #dock > #dpen {
+html:root.mob:not(.split) #tray .row #pfold,
+html:root.mob:not(.split) #dock > #dpen {
   position:static;transform:none;width:44px;height:44px;gap:1px;
   background:#301a1f; border:1px solid #873e47; border-radius:var(--radius-row);
   color:#ff9693;font-size:13px;font-weight:650;
 }
-html.mob:not(.split)[data-look="new"] #tray .row #pfold {
+html:root.mob:not(.split) #tray .row #pfold {
   background:#482128; font-size:0; border-color:#c45153;
 }
-html.mob:not(.split)[data-look="new"] #tray .row #pfold::after {content:attr(data-count);font-size:13px;line-height:1.2}
-html.mob:not(.split)[data-look="new"] #tray .row #pfold::before {order:1;width:12px;height:12px}
-html.mob:not(.split)[data-look="new"] body.dsend :is(#cbar,#dock) > #chead {
+html:root.mob:not(.split) #tray .row #pfold::after {content:attr(data-count);font-size:13px;line-height:1.2}
+html:root.mob:not(.split) #tray .row #pfold::before {order:1;width:12px;height:12px}
+html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead {
   flex-basis:calc(100% - 232px - 5 * var(--g));min-width:0;gap:0 3px;
   grid-template-columns:44px 0 minmax(0,1fr) auto;padding-right:3px;
 }
-html.mob:not(.split)[data-look="new"] body.dsend :is(#cbar,#dock) > #chead > #ddot {display:none}
-html.mob:not(.split)[data-look="new"] body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:12px}
-html.mob:not(.split)[data-look="new"] #tray .row #note-destination {
+html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead > #ddot {display:none}
+html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:12px}
+html:root.mob:not(.split) #tray .row #note-destination {
   display:block; flex:1 1 0; min-width:0; margin-left:4px; white-space:nowrap;
   color:var(--fg); font-weight:600;font-size:12px;overflow:hidden;
 }
-html.mob[data-look="new"] #plist .tree-session {font-size:12px;padding-left:19px;gap:4px;padding-right:3px}
-html.mob[data-look="new"] #plist .tree-session > i {margin-left:-16px}
-html.mob:not(.split)[data-look="new"] body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:11px}
-html.mob[data-look="new"] #plist .tree-session time {font-size:11px}
-html.mob:not(.split)[data-look="new"] #chat #fattach {position:relative}
-html.mob:not(.split)[data-look="new"] #chat #fattach[data-files]:not([data-files=""])::after {
+html:root.mob #plist .tree-session {font-size:12px;padding-left:19px;gap:4px;padding-right:3px}
+html:root.mob #plist .tree-session > i {margin-left:-16px}
+html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:11px}
+html:root.mob #plist .tree-session time {font-size:11px}
+html:root.mob:not(.split) #chat #fattach {position:relative}
+html:root.mob:not(.split) #chat #fattach[data-files]:not([data-files=""])::after {
   content:attr(data-files);position:absolute;top:1px;right:1px;
   background:#365479;color:white;min-width:15px;line-height:15px;font-size:11px;border-radius:8px;
 }
 /* 一列のスマホ。パネル入力欄と最下段をPCと同じ背景と枠でつなぐ。 */
-html.mob[data-look="new"] #chat #cform {
+html:root.mob #chat #cform {
   --composer-edge:var(--line-raised);
   --composer-fill:var(--surface-raised);
   --composer-gap:6px;
   row-gap:var(--composer-gap);
 }
-html.mob[data-look="new"] #chat #cform:has(:is(#ctext,#cbar):focus-within) {
+html:root.mob #chat #cform:has(:is(#ctext,#cbar):focus-within) {
   --composer-edge:var(--focus);
 }
-html.mob[data-look="new"] #chat #cform #ctext {
+html:root.mob #chat #cform #ctext {
   border:1px solid var(--composer-edge); border-bottom:0; outline:0;
   border-radius:var(--radius-input) var(--radius-input) 0 0;
   background:var(--composer-fill); padding:10px 12px 4px; opacity:1;
 }
-html.mob[data-look="new"] #chat #cbar {
+html:root.mob #chat #cbar {
   position:relative; isolation:isolate;
 }
-html.mob[data-look="new"] #chat #cbar::before {
+html:root.mob #chat #cbar::before {
   content:""; position:absolute; z-index:-1; inset:calc(-1 * var(--composer-gap)) 0 0;
   background:var(--composer-fill); border:1px solid var(--composer-edge); border-top:0;
   border-radius:0 0 var(--radius-input) var(--radius-input); pointer-events:none;
 }
-html.mob[data-look="new"] #chat #cbar :is(.cpick,#cattach,#chead,#ctoggle) {
+html:root.mob #chat #cbar :is(.cpick,#cattach,#chead,#ctoggle) {
   border-color:transparent; background:transparent; box-shadow:none; color:var(--text-secondary);
 }
-html.mob[data-look="new"] #chat #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
+html:root.mob #chat #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
   font-size:12px; font-weight:550; border:0; appearance:none;
 }
-html.mob[data-look="new"] #chat #cbar :is(.cpick,#cattach,#ctoggle):active {background:var(--surface-selected)}
-html.mob[data-look="new"] #chat #cbar #csend {
+html:root.mob #chat #cbar :is(.cpick,#cattach,#ctoggle):active {background:var(--surface-selected)}
+html:root.mob #chat #cbar #csend {
   border:4px solid transparent; border-radius:14px; background-clip:padding-box;box-shadow:none;
 }
 
 #switch-view{display:none}
-html.mob:not(.split)[data-look="new"] #chat #cbar .cpick {font-size:12px}
-html.mob:not(.split)[data-look="new"] #chat #cbar #csend {margin-left:auto}
-html.mob:not(.split)[data-look="new"] #chat #dock #chead {flex:1 1 auto; margin-left:4px;min-width:0}
-html.mob:not(.split)[data-look="new"] #chat #dock #cto {font-size:13px}
-html.mob:not(.split)[data-look="new"] body.dsend #chat #dock #cto {font-size:11px}
-html.mob:not(.split)[data-look="new"] #chat #dock #ctoggle {background:transparent;color:var(--fg)}
-html.mob:not(.split)[data-look="new"] body:not(.chat-closed) #chat #dock #ctoggle {color:#a4c7ff}
-html.mob:not(.split)[data-look="new"] body:not(.proj-closed) #chat #dock #chead {overflow:hidden;flex-basis:0}
-html.mob:not(.split)[data-look="new"] body:not(.proj-closed) #chat #dock #dsend {display:none}
-html.mob:not(.split)[data-look="new"] #chat #cbar select {color:var(--text-secondary)}
-html.mob:not(.split)[data-look="new"] #chat #dock #ddot {height:9px;width:9px}
-html.mob:not(.split)[data-look="new"] body:not(.proj-closed) #proj {
+html:root.mob:not(.split) #chat #cbar .cpick {font-size:12px}
+html:root.mob:not(.split) #chat #cbar #csend {margin-left:auto}
+html:root.mob:not(.split) #chat #dock #chead {flex:1 1 auto; margin-left:4px;min-width:0}
+html:root.mob:not(.split) #chat #dock #cto {font-size:13px}
+html:root.mob:not(.split) body.dsend #chat #dock #cto {font-size:11px}
+html:root.mob:not(.split) #chat #dock #ctoggle {background:transparent;color:var(--fg)}
+html:root.mob:not(.split) body:not(.chat-closed) #chat #dock #ctoggle {color:#a4c7ff}
+html:root.mob:not(.split) body:not(.proj-closed) #chat #dock #chead {overflow:hidden;flex-basis:0}
+html:root.mob:not(.split) #chat #cbar select {color:var(--text-secondary)}
+html:root.mob:not(.split) #chat #dock #ddot {height:9px;width:9px}
+html:root.mob:not(.split) body:not(.proj-closed) #proj {
   width:100%; top:auto;bottom:0;height:min(490px,calc(var(--vvh,100dvh) * .72));
   border:1px solid var(--line-raised);border-bottom:none;border-radius:19px 19px 0 0;
   padding-top:10px;box-shadow:0 -6px 38px #0008;
 }
-html.mob:not(.split)[data-look="new"] #switch-view {
+html:root.mob:not(.split) #switch-view {
   display:flex;flex:none;gap:4px; border-radius:12px;background:var(--bg);padding:3px;margin:0 0 8px;
 }
-html.mob:not(.split)[data-look="new"] #switch-view button {flex:1;min-height:44px;font:inherit;font-weight:600;font-size:14px;color:var(--muted);border:none;border-radius:9px;background:none}
-html.mob:not(.split)[data-look="new"] #switch-view button[aria-pressed=true] {background:var(--surface-selected);color:#c3dcff}
-html.mob:not(.split)[data-look="new"] #proj #cchips {display:none}
-html.mob:not(.split)[data-look="new"] #proj.show-list #cchips {display:grid;flex:1;max-height:none;min-height:0;overflow:auto;align-content:start;padding-bottom:4px;gap:5px}
-html.mob:not(.split)[data-look="new"] #proj.show-list #plist {flex:none}
-html.mob:not(.split)[data-look="new"] #proj.show-list #plist :is(.mobile-list,#cmedia) {display:none}
-html.mob:not(.split)[data-look="new"] #chat #cbar {padding-left:8px}
+html:root.mob:not(.split) #switch-view button {flex:1;min-height:44px;font:inherit;font-weight:600;font-size:14px;color:var(--muted);border:none;border-radius:9px;background:none}
+html:root.mob:not(.split) #switch-view button[aria-pressed=true] {background:var(--surface-selected);color:#c3dcff}
+html:root.mob:not(.split) #proj #cchips {display:none}
+html:root.mob:not(.split) #proj.show-list #cchips {display:grid;flex:1;max-height:none;min-height:0;overflow:auto;align-content:start;padding-bottom:4px;gap:5px}
+html:root.mob:not(.split) #proj.show-list #plist {flex:none}
+html:root.mob:not(.split) #proj.show-list #plist :is(.mobile-list,#cmedia) {display:none}
+html:root.mob:not(.split) #chat #cbar {padding-left:8px}
 
 #note-help{display:none}
-html.mob:not(.split)[data-look="new"] {
+html:root.mob:not(.split) {
   & body.proj-closed #chat #dock #chead {flex:1 1 0;margin-left:auto;align-self:center;height:46px}
   & #chat #dock #dpen {flex:none;justify-content:center;padding:0;width:44px;height:44px;gap:2px}
   & #chat #dock #dpen[aria-expanded=true] {background:#54232a;border-color:#ff7e7b}
@@ -1092,12 +1086,12 @@ html.mob:not(.split)[data-look="new"] {
   & #chat #dock #ctoggle {border-right:1px solid #354d6a}
 }
 
-html.mob:not(.split)[data-look="new"] body.proj-closed #chat #dock #ptoggle {height:46px}
-html.mob:not(.split)[data-look="new"] body.dsend #chat #dock #chead #cto {font-size:11px}
-html.mob:not(.split)[data-look="new"] #chat:has(#dpen[aria-expanded=true]) #cform {display:none}
+html:root.mob:not(.split) body.proj-closed #chat #dock #ptoggle {height:46px}
+html:root.mob:not(.split) body.dsend #chat #dock #chead #cto {font-size:11px}
+html:root.mob:not(.split) #chat:has(#dpen[aria-expanded=true]) #cform {display:none}
 
 #member-list{display:none}
-html.mob:not(.split)[data-look="new"] {
+html:root.mob:not(.split) {
  & #chat #dock > #fattach, & #chat #tray .row #fattach {display:none}
  & #chat #dock > #dpen, & #chat #tray .row #pfold {display:flex;align-items:center;justify-content:center;font-size:0;gap:3px}
  & #chat #dock > #dpen b, & #chat #tray .row #pfold::after {font:650 13px/1 system-ui}
@@ -1109,16 +1103,16 @@ html.mob:not(.split)[data-look="new"] {
  & #proj.show-list.peer-list > #cchips {display:none}
  & #proj.show-list #plist .ptabs > button[data-m] {gap:7px}
 }
-html.mob[data-look="new"] {
+html:root.mob {
  & body:not(.proj-closed) #proj.peer-list > #member-list {display:grid;flex:1;align-content:start;gap:6px;overflow:auto;font-size:14px}
  & #member-list button {display:grid;text-align:left;gap:4px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;font-size:14px;color:var(--fg)}
  & #member-list span {font-size:12px;color:var(--text-secondary)}
 }
-html.mob[data-look="new"] #proj #plist .ptabs > button[data-m] {
+html:root.mob #proj #plist .ptabs > button[data-m] {
   font-size:12px; font-weight:550;
   &::after {content:attr(aria-label)}
 }
-html.mob.split[data-look="new"] {
+html:root.mob.split {
  & body #proj {display:flex;position:fixed;right:0;left:auto;top:var(--start,60px);bottom:auto;height:var(--extent,52%);width:clamp(224px,38%,320px);max-width:none;overflow:visible;border:0;border-left:1px solid var(--line);box-sizing:border-box;padding:8px;z-index:19}
  & body.proj-closed #proj {height:0;padding:0;border:none;background:none;box-shadow:none}
  & body.proj-closed #proj #plist > :not(.ptabs), & #proj.peer-list #plist .mobile-list {display:none}
@@ -1131,51 +1125,47 @@ html.mob.split[data-look="new"] {
  & body #chat #cform .q {min-width:24px;flex-basis:24px}
  & body #chat #chead {cursor:default}
 }
-html.mob:not(.split)[data-look="new"] body.proj-closed #chat #dock > #chead {
+html:root.mob:not(.split) body.proj-closed #chat #dock > #chead {
  border-radius:10px;border-right:1px solid #3a5271;margin-right:2px;
 }
-html.mob.split[data-look="new"] body:not(.proj-closed) #foldbar #bar > :is(#prev,#next,#pos,#speak,#rate) {visibility:visible}
-html.mob.split[data-look="new"] body #chat #cform #cbar #csend {
+html:root.mob.split body:not(.proj-closed) #foldbar #bar > :is(#prev,#next,#pos,#speak,#rate) {visibility:visible}
+html:root.mob.split body #chat #cform #cbar #csend {
   width:56px;flex:0 0 56px;border:4px solid transparent;border-radius:14px;
   background:linear-gradient(var(--send-start),var(--send-end)) padding-box;
 }
-html.mob.split[data-look="new"] body.pen #proj:not([hidden]) {max-height:calc(100dvh - 92px)}
-html.mob.split[data-look="new"] #chat #chead {min-height:34px}
+html:root.mob.split body.pen #proj:not([hidden]) {max-height:calc(100dvh - 92px)}
+html:root.mob.split #chat #chead {min-height:34px}
 
-html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat #dock > #chead {
+html:root.mob:not(.split) body.dsend.proj-closed #chat #dock > #chead {
   display:grid; grid-template:"t n" 1fr / 44px minmax(0,1fr); align-items:center; gap:0; order:0;
   flex:1 1 0; margin:0; min-width:0; min-height:0; height:44px;
   padding:0 6px 0 0; border:1px solid #3a5271; border-radius:10px; background:var(--surface-selected);
   cursor:pointer; overflow:hidden;
 }
-html.mob:not(.split)[data-look="new"] body.dsend #dock #chead > :is(#cctx,#dwait,#ddot) {display:none}
-html.mob:not(.split)[data-look="new"] body.dsend #chat #dock #chead > #cto {
+html:root.mob:not(.split) body.dsend #dock #chead > :is(#cctx,#dwait,#ddot) {display:none}
+html:root.mob:not(.split) body.dsend #chat #dock #chead > #cto {
   grid-area:n; justify-self:stretch; min-width:0; margin:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
   font-size:11px; line-height:1.3; text-align:left; padding-left:8px;
 }
-html.mob:not(.split)[data-look="new"] body.pen #tray #note-destination {display:none}
-html.mob:not(.split)[data-look="new"] body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {width:56px;height:44px}
-html.mob:not(.split)[data-look="new"] body.pen #tray .row #send {margin-left:0}
-html.mob:not(.split)[data-look="new"] body.dsend #chat #dock > #dsend {flex:none}
-html.mob:not(.split)[data-look="new"] body:not(.pen,.chat-closed) #chat > #dock {
+html:root.mob:not(.split) body.pen #tray #note-destination {display:none}
+html:root.mob:not(.split) body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {width:56px;height:44px}
+html:root.mob:not(.split) body.pen #tray .row #send {margin-left:0}
+html:root.mob:not(.split) body:not(.pen,.chat-closed) #chat > #dock {
   display:flex; flex:none; position:sticky; bottom:0; background:var(--panel);
 }
-html.mob:not(.split)[data-look="new"] body:not(.pen,.chat-closed,.proj-closed) #chat > #dock {
+html:root.mob:not(.split) body:not(.pen,.chat-closed,.proj-closed) #chat > #dock {
   position:static;
 }
-html.mob:not(.split)[data-look="new"] #chat #cto::after {content:none}
-html.mob:not(.split)[data-look="new"] body.proj-closed #chat #dock > #chead {
+html:root.mob:not(.split) #chat #cto::after {content:none}
+html:root.mob:not(.split) body.proj-closed #chat #dock > #chead {
   background:var(--surface-selected);
 }
-html.mob:not(.split)[data-look="new"] body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {
+html:root.mob:not(.split) body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {
   display:grid;
 }
-html.mob:not(.split)[data-look="new"] body.dsend:not(.chat-closed) #chat #dock > #dsend {
-  display:none;
-}
-html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat > #dock {
+html:root.mob:not(.split) body.dsend.proj-closed #chat > #dock {
   padding-bottom:1px;
 }
-html.mob:not(.split)[data-look="new"] body.dsend.proj-closed #chat #dock > #chead:has(#cctx:empty):has(#dwait:empty) {
+html:root.mob:not(.split) body.dsend.proj-closed #chat #dock > #chead:has(#cctx:empty):has(#dwait:empty) {
   grid-template-areas:"t n";
 }

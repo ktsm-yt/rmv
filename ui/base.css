@@ -1,14 +1,5 @@
   :root {
-    color-scheme: light dark;
-    --bg: #f7f7f5; --panel: #ffffff; --fg: #1d1d1f; --muted: #6e6e73; --line: #e3e3e0;
-    --red: #dc2626; --yellow: #d97706; --green: #16a34a;
-    --card: #ffffff; --code-fg: #8a5a00; --link: #1a56db;
-    /* 会話の状態の色 (送信先リストの点と時刻・稼働リスト・パネル展開トグル・スマホ下部バーの点)。黄 = 人の番 (返事待ち・入力待ち)、赤 = 許可待ち、緑 = 済み、青 = 待つだけ (裏で待ち・作業待ち)。明るい・暗い背景で同じ */
-    --st-wait: #e5a50a; --st-perm: #e01b24; --st-ok: #2ec27e; --st-hold: #3584e4; --st-wait-glow: rgb(229 165 10 / .25); --st-perm-glow: rgb(224 27 36 / .25);
     --measure: 760px; /* 返事の列幅: 番号列 (約 72px) + 本文 約 74ch (16px)。#bar #chips #reply #tray で揃える */
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #16171a; --panel: #1f2126; --fg: #e8e8ea; --muted: #9a9aa2; --line: #2e3037; --card: #2a2d33; --code-fg: #f3d9a0; --link: #8ab4f8; }
   }
   * { box-sizing: border-box; }
   #liveerr { max-width: var(--measure); margin: 0 auto; padding: 2px 8px; font-size: 13px; color: var(--yellow); }
@@ -28,8 +19,8 @@
   #newbtn > span:first-child { flex: none; width: 22px; text-align: center; } /* ＋ は畳み (幅 24 = 枠 22 + 線) と同じ位置に固定。広がってもずらさない */
   #newbtn .nl { display: none; font-size: 12px; }
   /* サイドバーが広がっている時 (開いた状態 / 畳んだサイドバーのホバー展開 / 一覧を開いて固定中) だけ ＋ の左にラベルを出す。畳んだサイドバーでは隠す */
-  body:not(.proj-closed) #newbtn, body.proj-closed.proj-peek #newbtn, body.proj-closed.new-open #newbtn { width: auto; padding: var(--nbp, 0 0 0 10px); }
-  body:not(.proj-closed) #newbtn .nl, body.proj-closed.proj-peek #newbtn .nl, body.proj-closed.new-open #newbtn .nl { display: inline; }
+  body:not(.proj-closed) #newbtn, body.proj-closed.new-open #newbtn { width: auto; padding: var(--nbp, 0 0 0 10px); }
+  body:not(.proj-closed) #newbtn .nl, body.proj-closed.new-open #newbtn .nl { display: inline; }
   #ptoggle, #newbtn, #pside, #ctoggle { display: block; font: inherit; font-size: 14px; line-height: 1; width: 24px; height: 24px; padding: 0; margin-bottom: 8px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
   /* ＋ 新規の一覧 (fixed): 開いている間は畳んだ列を広げたまま固定する (body.new-open)。行を押すと即 POST /new */
   body.proj-closed.new-open #proj { position: fixed; right: var(--pr, 0); left: var(--pl, auto); top: 0; bottom: 0; width: 240px; padding: 8px 4px; overflow-y: auto; z-index: 20; box-shadow: var(--psh, -6px) 0 18px rgb(0 0 0 / .18); }
@@ -48,9 +39,6 @@
   body.proj-closed #proj { overflow: hidden; }
   body.proj-closed #plist { display: none; }
   /* 畳んでいてもホバーで重ねて開く (離すと閉じる)。ハンバーガーメニューで開きっぱなしにもできる (2026-09-29 user) */
-  /* 畳んだサイドバーを横切るだけで開いてしまうので、どの幅でも上のハンバーガーメニュー ＋ ⇆ に乗った時だけ開く (proj-peek。2026-10-25 狭い幅 / 10-30 サイドパネル / 11-10 右端に移して広い幅も、user) */
-  body.proj-closed.proj-peek #proj { position: fixed; right: var(--pr, 0); left: var(--pl, auto); top: 0; bottom: 0; width: 240px; padding: 8px 4px; overflow-y: auto; z-index: 20; box-shadow: var(--psh, -6px) 0 18px rgb(0 0 0 / .18); }
-  body.proj-closed.proj-peek #plist { display: block; }
   /* 狭い幅 (< 700px) とスマホ (mobile UA、幅は問わない) は html.narrow (head の script が付ける)。:where で詳細度を上げない (後ろの規則がそのまま勝つ) */
   /* 狭い幅では開いても本文エリアを押し潰さず、上に重ねる */
   :where(html.narrow) body { grid-template-columns: minmax(0, 1fr) 32px; }

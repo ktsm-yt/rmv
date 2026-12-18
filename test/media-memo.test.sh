@@ -46,7 +46,7 @@ COUNT = "() => { window.__mr = 0; window.__fx = 0; const r = mermaid.render; mer
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={"width": 1200, "height": 700})
-    pg.goto(base + "/?look=old")
+    pg.goto(base)
     pg.wait_for_function("typeof mermaid !== 'undefined' && all.length === 5", timeout=20000)
     S = pg.evaluate("Object.fromEntries(all.map((e) => [e.name.slice(19, 20), e.session]))")  # a / b / c / d → 会話
     pg.wait_for_timeout(1500); pg.evaluate(COUNT)  # 開いた直後の会話 (c) の分を数えない
@@ -73,7 +73,7 @@ with sync_playwright() as p:
     # CDN の mermaid が届かない: 図は無し、画像の一覧は出る
     pg2 = b.new_page(viewport={"width": 1200, "height": 700})
     pg2.route("**/mermaid*", lambda r: r.abort())
-    pg2.goto(base + "/?look=old")
+    pg2.goto(base)
     pg2.wait_for_function("all.length === 6", timeout=20000)
     pg2.evaluate("(s) => pickChip(s)", S["a"])
     try: pg2.wait_for_function("cmedia.querySelectorAll('img').length === 1", timeout=8000); ok = True
@@ -81,6 +81,7 @@ with sync_playwright() as p:
     check("mermaid が届かない時も、図のある会話の画像の一覧は出る", ok, pg2.evaluate("cmedia.innerHTML")[:200])
     # 一覧の画像は縮小版 (thumb=1)、押して開く全画面は原寸 (item 299)
     src = pg2.evaluate("cmedia.querySelector('img')?.getAttribute('src') ?? ''")
+    pg2.click("#phead [data-view=images]")
     pg2.click("#cmedia button.mt")
     try: pg2.wait_for_selector("#mmzoom svg image", timeout=5000); zsrc = pg2.evaluate("document.querySelector('#mmzoom svg image').getAttribute('href')")
     except Exception: zsrc = None

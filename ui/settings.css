@@ -1,5 +1,4 @@
-/* 設定は新しい見た目だけ。スマホの高さの標準は look-new.css のまま。 */
-html.mob:not(.split)[data-look="new"] {
+html:root.mob:not(.split) {
   & #switch-view #settings-open {
     order:3; display:grid; place-items:center; flex:0 0 44px; background:var(--surface); color:var(--text-secondary);
   }
@@ -9,7 +8,7 @@ html.mob:not(.split)[data-look="new"] {
   &[data-menu-height="high"] body:not(.proj-closed) #proj { height:85%; }
   & body:not(.proj-closed) #proj { min-height:min(255px,96%); max-height:96%; }
 }
-html.mob.split[data-look="new"] {
+html:root.mob.split {
   & #settings { margin:auto 18px 18px auto; width:min(398px,calc(100% - 36px)); }
   & #settings [data-layout="menuHeight"], & #plist[data-gallery] #settings-row { display:none; }
   & #settings-row { display:flex; flex:none; align-items:center; gap:6px; padding:4px 0; border-top:1px solid var(--line-raised); }
@@ -19,10 +18,10 @@ html.mob.split[data-look="new"] {
     border-radius:10px; padding:0 12px; height:44px; font-size:13px; color:var(--text-secondary);
   }
 }
-html.mob[data-look="new"][data-list-spacing="low"] body :is(#proj.show-list,#chat) #cchips { row-gap:1px; }
-html.mob[data-look="new"][data-list-spacing="high"] body :is(#proj.show-list,#chat) #cchips { row-gap:13px; }
+html:root.mob[data-list-spacing="low"] body :is(#proj.show-list,#chat) #cchips { row-gap:1px; }
+html:root.mob[data-list-spacing="high"] body :is(#proj.show-list,#chat) #cchips { row-gap:13px; }
 
-html[data-look="new"] #settings {
+html:root #settings {
   --edge:22px; --control:32px;
   box-sizing:border-box; container-type:inline-size; margin:auto; padding:0; overscroll-behavior:contain;
   width:min(550px,calc(100% - 24px)); max-width:100%; max-height:calc(100dvh / var(--z,1) - 20px);
@@ -84,7 +83,7 @@ html[data-look="new"] #settings {
     & .group { padding-inline:4px; }
   }
 }
-html.mob[data-look="new"] #settings {
+html:root.mob #settings {
   --edge:16px; --control:42px;
   & .pref-line { min-height:60px; }
 }

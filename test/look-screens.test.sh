@@ -1,70 +1,42 @@
 #!/usr/bin/env bash
-# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る (この試験を変えた PR では回る)
-# 見た目の切り替え (UI 刷新): 全画面の書き出し (tools/screens/screens.py の 20 画面) を今の見た目と標準の新 (指定なし) で撮り、
-#  ⅰ PC は幅ごとの外枠の座標、スマホと Fold は場面ごとの表示、右パネルや下段の部品を検査。開閉前後の操作は look-frame-check.py で検査
-#  ⅱ ui/look-new.css の全セレクタが 20 画面のどこかで 1 つ以上の要素に当たる (main でセレクタが変わると、新の上書きだけ黙って外れるため)
-#  ⅲ 両方の書き出しに外れた操作とエラーが無く、PC は開閉状態、スマホは各場面の状態が正しい
+# 20 画面の配置・操作とセレクタを確かめる。
 # 実行: bash test/look-screens.test.sh   (bun / uv / playwright の chromium が要る。2 分ほど)。別の木で: RMV_DIR=<木> bash test/look-screens.test.sh
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"
 TMP="$(mktemp -d)" || exit 1
 trap 'rm -rf "$TMP"' EXIT
-NOW="$(date -Iseconds)"  # 両方を同じ時刻で撮る (見本データの時刻の字で並びが動かないように)
-SCREENS_NOW="$NOW" SCREENS_LOOK=old uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP/old" >/dev/null 2>"$TMP/old.err" || { echo "FAIL 今の見た目を書き出せない"; tail -5 "$TMP/old.err"; exit 1; }
-SCREENS_NOW="$NOW" SCREENS_LOOK="" uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP/new" >/dev/null 2>"$TMP/new.err" || { echo "FAIL 新の見た目を書き出せない"; tail -5 "$TMP/new.err"; exit 1; }
+uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP" >/dev/null 2>"$TMP/new.err" || { echo "FAIL 新の見た目を書き出せない"; tail -5 "$TMP/new.err"; exit 1; }
 
-PYTHONDONTWRITEBYTECODE=1 uv run --with playwright python - "$RMV_DIR" "$TMP" "$A/tools/screens" <<'EOF'
+PYTHONDONTWRITEBYTECODE=1 uv run --with playwright python - "$RMV_DIR" "$TMP" <<'EOF'
 import glob, json, os, re, sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-root, tmp, compare_dir = sys.argv[1:4]
-sys.path.insert(0, compare_dir)
-from compare import composer_delta
+root, tmp = sys.argv[1:3]
 fail = 0
 def check(label, ok, got=""):
     global fail
     print(("ok   " if ok else "FAIL ") + label + ("" if ok else f" ({got})"))
     fail += 0 if ok else 1
 # ⅲ 書き出しそのもの
-o, n = (json.load(open(f"{tmp}/{k}/screens.json")) for k in ("old", "new"))
-def key(r):
-    h, b = r["class"]
-    if r["rec"] == "pc" and r["key"] == "C":
-        b = b.replace(" proj-peek", "")
-    if (r["rec"], r["key"]) == ("pc", "E"):
-        h = " ".join(c for c in h.split() if c != "sswap")
-    return r["rec"], r["key"], h, b
-for look, rows in (("今", o), ("新", n)):
-    scene = next(r for r in rows if (r["rec"], r["key"]) == ("pc", "E"))
-    classes = scene["class"][0].split()
-    width = scene["sideWidth"]
-    check(f"ⅲ {look}の PC E は余白が 360px 未満ならサイドチャットを入れ替える ({width}px)",
-          "wide" in classes and ("sswap" in classes) == (width < 360), classes)
-check("ⅲ 新の PC は＋でサイドバーを開かない", all("proj-peek" not in r["class"][1] for r in n if r["rec"] == "pc"))
-check(f"ⅲ 両方とも 20 画面", len(o) == len(n) == 20, (len(o), len(n)))
-mobile_modes = {
-    "B": ({"proj-closed"}, {"proj-closed"}),
-    "C": ({"proj-closed", "to-open"}, {"chat-closed"}),
-    "F": ({"chat-closed"}, {"chat-closed"}),
-}
-differences = []
-for a, b in zip(o, n):
-    ra, ka, ha, ba = key(a)
-    rb, kb, hb, bb = key(b)
-    ok = key(a) == key(b)
-    if ra == rb == "sp" and ka == kb and ka in mobile_modes:
-        old_mode, new_mode = mobile_modes[ka]
-        ok = ha == hb and set(ba.split()) == old_mode and set(bb.split()) == new_mode
-    if not ok:
-        differences.append((key(a), key(b)))
-check("ⅲ 画面の型 (class) が各場面の期待どおり", not differences, differences[:5])
-check("ⅲ 外れた操作とエラーが無い", all(not r["missed"] and not r["errors"] for r in o + n), [(r["rec"], r["key"], r["missed"], r["errors"][:1]) for r in o + n if r["missed"] or r["errors"]][:3])
+n = json.load(open(f"{tmp}/screens.json"))
+rows = n
+scene = next(r for r in rows if (r["rec"], r["key"]) == ("pc", "E"))
+classes = scene["class"][0].split()
+width = scene["sideWidth"]
+check(f"ⅲ の PC E は余白が 360px 未満ならサイドチャットを入れ替える ({width}px)",
+      "wide" in classes and ("sswap" in classes) == (width < 360), classes)
+check("20 画面", len(n) == 20, len(n))
+mobile_modes = {"B": {"proj-closed"}, "C": {"chat-closed"}, "F": {"chat-closed"}}
+for row in n:
+    if row["rec"] == "sp" and row["key"] in mobile_modes:
+        check(f"スマホ {row['key']} の開閉", set(row["class"][1].split()) == mobile_modes[row["key"]], row["class"])
+check("ⅲ 外れた操作とエラーが無い", all(not r["missed"] and not r["errors"] for r in n), [(r["rec"], r["key"], r["missed"], r["errors"][:1]) for r in n if r["missed"] or r["errors"]][:3])
 # ⅰ 並び
 small_pc = {f"etc/{key}-rects.json" for key in "CDEF"}
 right = lambda rect: rect[0] + rect[2]
 bottom = lambda rect: rect[1] + rect[3]
-def small_pc_layout(k, x0, y0):
+def small_pc_layout(k, y0):
     # 5b: ヘッダートップの下は右パネル・本文エリアを上下に並べ、サイドバーは端に置く。
     boxes = {r[1] or r[0]: r[2:6] for r in y0 if r[1] or r[0] in ("MAIN", "BODY")}
     w, h = boxes["BODY"][2:4]
@@ -83,57 +55,52 @@ def small_pc_layout(k, x0, y0):
     else:
         arranged = send_to[0] == activity[0] and max(right(send_to), right(activity)) <= form[0] and form[1] < activity[1]
     check(f"ⅰ {k} 右パネル内の並び", within and ordered and arranged, parts)
-    delta = composer_delta(x0, y0)
-    check(f"ⅰ {k} パネル入力欄の高さの増加が 20px 未満", delta < 20, delta)
     check(f"ⅰ {k} 会話チップと画像ギャラリーを隠す", boxes["chips"][2] == boxes["cmedia"][2] == 0)
 
-def mobile_layout(k, old, new):
-    # 同じ見た目の中で、画面の並びと操作できる場所を確かめる。
-    for look, rows in (("今", old), ("新", new)):
-        rect = {r[1] or r[0]: r[2:6] for r in rows if r[1] or r[0] in ("MAIN", "BODY")}
-        w, h = rect["BODY"][2:4]
-        chat, main = rect["chat"], rect["MAIN"]
-        split = k in ("etc/A-rects.json", "etc/B-rects.json")
-        if split:
-            layout = 0 < right(main) <= chat[0] and right(chat) <= w and bottom(chat) == h
-        else:
-            layout = main[0] == chat[0] == 0 and 0 < bottom(main) <= chat[1] + 1 and bottom(chat) == h
-        check(f"ⅰ {look} {k} 本文エリアと右パネル", layout, (main, chat))
+def mobile_layout(k, rows):
+    rect = {r[1] or r[0]: r[2:6] for r in rows if r[1] or r[0] in ("MAIN", "BODY")}
+    w, h = rect["BODY"][2:4]
+    chat, main = rect["chat"], rect["MAIN"]
+    split = k in ("etc/A-rects.json", "etc/B-rects.json")
+    if split:
+        layout = 0 < right(main) <= chat[0] and right(chat) <= w and bottom(chat) == h
+    else:
+        layout = main[0] == chat[0] == 0 and 0 < bottom(main) <= chat[1] + 1 and bottom(chat) == h
+    check(f"ⅰ  {k} 本文エリアと右パネル", layout, (main, chat))
 
-        def visible(*ids):
-            return all(rect[id][2] > 0 and rect[id][3] > 0 for id in ids)
+    def visible(*ids):
+        return all(rect[id][2] > 0 and rect[id][3] > 0 for id in ids)
 
-        def below(upper, lower):
-            return visible(upper, lower) and rect[lower][1] >= bottom(rect[upper]) - 1
+    def below(upper, lower):
+        return visible(upper, lower) and rect[lower][1] >= bottom(rect[upper]) - 1
 
-        if look == "今":
-            continue
-        dock = [rect[id] for id in ("mobile-images", "mobile-history", "dpen", "chead", "ptoggle")]
-        check(f"ⅰ 新 {k} スマホ下部バーの順と位置",
-              all(r[2] >= 35 and r[3] >= 36 and bottom(r) <= h for r in dock)
-              and all(right(a) <= b[0] + .5 for a, b in zip(dock, dock[1:]))
-              and max(bottom(r) for r in dock) - min(bottom(r) for r in dock) <= 1, dock)
-        if split:
-            control = "send" if k.startswith("etc/B") else "csend"
-            check(f"ⅰ 新 {k} 送信の下にハンバーガーメニュー", below(control, "ptoggle"), (rect[control], rect["ptoggle"]))
-        elif k.startswith("sp/B"):
-            check(f"ⅰ 新 {k} 右パネルの下に送り先", below("ctext", "chead") and visible("cattach", "csend"))
-        elif k.startswith("sp/C"):
-            check(f"ⅰ 新 {k} 送信先リストは上の切り替えと下の操作の間", below("switch-view", "cchips") and below("cchips", "ptoggle"))
-        elif k.startswith("sp/E"):
-            check(f"ⅰ 新 {k} 全体メモ欄の下に📎と送信、その下にスマホ下部バー",
-                  below("free", "fattach") and below("free", "send") and below("send", "chead"))
-        elif k.startswith("sp/F"):
-            check(f"ⅰ 新 {k} フォルダを表示し送信先リストを隠す", visible("switch-view", "plist") and not visible("cchips"))
-        else:
-            check(f"ⅰ 新 {k} スマホ下部バーに鉛筆と件数、右パネルを畳む", visible("dpen", "chead") and not visible("ctext"))
+    dock = [rect[id] for id in ("mobile-images", "mobile-history", "dpen", "chead", "ptoggle")]
+    check(f"ⅰ 新 {k} スマホ下部バーの順と位置",
+          all(r[2] >= 35 and r[3] >= 36 and bottom(r) <= h for r in dock)
+          and all(right(a) <= b[0] + .5 for a, b in zip(dock, dock[1:]))
+          and max(bottom(r) for r in dock) - min(bottom(r) for r in dock) <= 1, dock)
+    if split:
+        control = "send" if k.startswith("etc/B") else "csend"
+        check(f"ⅰ 新 {k} 送信の下にハンバーガーメニュー", below(control, "ptoggle"), (rect[control], rect["ptoggle"]))
+    elif k.startswith("sp/B"):
+        check(f"ⅰ 新 {k} 右パネルの下に送り先", below("ctext", "chead") and visible("cattach", "csend"))
+    elif k.startswith("sp/C"):
+        check(f"ⅰ 新 {k} 送信先リストは上の切り替えと下の操作の間", below("switch-view", "cchips") and below("cchips", "ptoggle"))
+    elif k.startswith("sp/E"):
+        check(f"ⅰ 新 {k} 全体メモ欄の下に📎と送信、その下にスマホ下部バー",
+              below("free", "fattach") and below("free", "send") and below("send", "chead"))
+    elif k.startswith("sp/F"):
+        check(f"ⅰ 新 {k} フォルダを表示し送信先リストを隠す", visible("switch-view", "plist") and not visible("cchips"))
+    else:
+        check(f"ⅰ 新 {k} スマホ下部バーに鉛筆と件数、右パネルを畳む", visible("dpen", "chead") and not visible("ctext"))
 
-for f in sorted(glob.glob(f"{tmp}/old/*/*-rects.json")):
-    k = os.path.relpath(f, f"{tmp}/old"); x0 = json.load(open(f)); y0 = json.load(open(f"{tmp}/new/{k}"))
+for f in sorted(glob.glob(f"{tmp}/*/*-rects.json")):
+    k = os.path.relpath(f, tmp)
+    y0 = json.load(open(f))
     if k.startswith("pc/") or k == "full/A-rects.json":
         # 5a: 広い PC は全列の幅と開始位置が変わる。ヘッダートップと各列が窓をすき間なく埋めるかを見る。
         boxes = {r[1]: r[2:6] for r in y0 if r[1]}
-        w, h = next(r[4:6] for r in x0 if r[0] == "BODY")
+        w, h = next(r[4:6] for r in y0 if r[0] == "BODY")
         columns = sorted(r[2:6] for r in y0 if r[0] == "MAIN" or r[1] in ("proj", "chat"))
         headers = [boxes[s] for s in ("bar", "head-panel", "head-new")]
         check(f"ⅰ {k} ヘッダートップと 3 列", len(columns) == 3 and all(r[1] == 0 and r[3] == 34 for r in headers)
@@ -142,9 +109,9 @@ for f in sorted(glob.glob(f"{tmp}/old/*/*-rects.json")):
         check(f"ⅰ {k} 会話チップと画像ギャラリーを隠す", boxes["chips"][2] == boxes["cmedia"][2] == 0)
         continue
     if k in small_pc:
-        small_pc_layout(k, x0, y0)
+        small_pc_layout(k, y0)
         continue
-    mobile_layout(k, x0, y0)
+    mobile_layout(k, y0)
 # ⅱ セレクタの当たり。見本データに出ない部品は名指しで外し、代わりに同じセレクタが今の CSS にまだあるかを字で見る
 ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の CSS に残っているかを見る字
     '#tstat .trow.orca button': ("作業役の『Bot許可』ボタン", '#tstat .trow.orca button'),
@@ -176,7 +143,7 @@ ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の C
     '#cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]))': ("クイックボタンの任意の文 (test/look.test.sh)", '#cact .q'),
 }
 css = re.sub(r"/\*.*?\*/", "", Path(root, "ui/look-new.css").read_text(), flags=re.S)
-files = sorted(glob.glob(f"{tmp}/new/*/[A-F].html"))
+files = sorted(glob.glob(f"{tmp}/*/[A-F].html"))
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_page()
     # ブラウザの構文解析を使い、関数内のコンマと CSS の入れ子を保つ。
@@ -319,7 +286,7 @@ with sync_playwright() as p:
             for s, count in zip(query, counts): hit[s] += count
     b.close()
 base = re.sub(r"/\*.*?\*/", "", "".join(Path(root, "ui", x).read_text() for x in ("base.css", "reply.css", "mobile.css")), flags=re.S)
-bare = lambda s: re.sub(r'^html(\.[a-z-]+)*\[data-look="new"\](:not\(\.mob\))?\s*', "", s)
+bare = lambda s: re.sub(r'^html:root(\.[a-z-]+)*(:not\(\.mob\))?\s*', "", s)
 zero = [s for s in sels if hit[s] == 0 and bare(s) not in ABSENT]
 gone = [s for s in sels if hit[s] == 0 and bare(s) in ABSENT and ABSENT[bare(s)][1] not in base]
 check(f"ⅱ look-new.css のセレクタ {len(sels)} 個が {len(files)} 画面のどこかに当たる (見本に出ない {len(ABSENT)} 個は名指しで外した)", len(sels) > 0 and len(files) == 20 and not zero, zero)

@@ -132,9 +132,10 @@ with sync_playwright() as p:
         elif r.url.endswith("/side/send"): ssends.append(r.post_data_json.get("text"))
         elif r.url.endswith("/send"): sends.append(r.post_data_json.get("text"))
     pg.on("request", req)
-    pg.goto(base + "/?look=old")
+    pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 6')", timeout=10000)
     pg.wait_for_function("document.querySelectorAll('#cmedia .mt').length >= 3", timeout=10000)
+    pg.click("#phead [data-view=images]")
     tiles = pg.locator("#cmedia .mt")
     attrs = tiles.first.evaluate("a => [a.textContent, a.getAttribute('href'), a.getAttribute('target')]")
     src = "/file?p=" + quote(tmp + "/clip.webm", safe="")
@@ -218,7 +219,7 @@ with sync_playwright() as p:
     pg.keyboard.press("g"); pg.wait_for_timeout(300); z = pg.evaluate(ZOOM); pg.evaluate("closeZoom()")
     check("例 2・4: サイド入力欄で打った g は字として入り、全画面は開かない", pg.locator(STA).input_value() == "g" and z is None, [pg.locator(STA).input_value(), z])
 
-    # ---- 例 5: パネル入力欄・サイド入力欄・全体メモ欄の ⇧⌘Enter は何も送らない (元の会話の行メモもサイドチャットへ送らない)。送信は ⌘Enter だけ。サイドボタンが出ていない行メモも何も起きない ----
+    # ---- 例 5: パネル入力欄・サイド入力欄・全体メモ欄の ⇧⌘Enter は何も送らない (元の会話の行メモもサイドチャットへ送らない)。送信は ⌘Enter だけ。サイドボタンが無効な行メモも何も起きない ----
     pg.locator(STA).fill("サイドの字"); pg.locator(STA).click()
     n0 = counts(); pg.keyboard.press("Meta+Shift+Enter"); pg.keyboard.press("Control+Shift+Enter")
     check("例 5: サイド入力欄の ⇧⌘Enter・Ctrl+Shift+Enter は何も送らない", counts() == n0 and pg.locator(STA).input_value() == "サイドの字", [counts(), n0])
@@ -231,12 +232,13 @@ with sync_playwright() as p:
         check(f"例 5: {label}の ⇧⌘Enter・Ctrl+Shift+Enter は何も送らない (元の会話の行メモもサイドチャットへ送らない)", counts() == n0 and pg.evaluate(PINS) == ["4:残る行メモ"] and pg.locator(sel).input_value() == label + "の字", [counts(), n0, pg.evaluate(PINS)])
     pg.locator("#free").fill(""); pg.locator("#ctext").click(); n0 = counts(); pg.keyboard.press("Meta+Enter")
     check("例 5: パネル入力欄の ⌘Enter は今のまま送る", counts()[1] == n0[1] + 1 and sends[-1] == "パネル入力欄の字", sends[n0[1]:])
-    # サイドボタンが出ていない: サイドチャットを開けない (GET /side の canOpen を false にして読み直す)
+    # サイドチャットを開けない時もサイドボタンを薄く表示する
     pg.route("**/side?**", lambda r: r.fulfill(json={**r.fetch().json(), "canOpen": False, "branches": []}))
     pg.evaluate("sideLoad()"); pg.wait_for_timeout(800)
-    hidden = pg.evaluate("[...document.querySelectorAll('.pin .ps')].every((b) => b.hidden)")
+    button = card("4").locator(".ps")
+    disabled = button.is_visible() and button.is_disabled()
     card("4").locator("textarea").click(); n0 = counts(); pg.keyboard.press("Meta+Shift+Enter"); blur(); pg.keyboard.press("Meta+Shift+Enter")
-    check("例 5: サイドボタンが出ていない行メモでは、赤メモの中でも欄の外でも何も起きない (元の会話へも送らない)", hidden and counts() == n0 and pg.evaluate(PINS) == ["4:残る行メモ"], [hidden, counts(), n0, pg.evaluate(PINS)])
+    check("例 5: サイドボタンが無効な行メモでは、赤メモの中でも欄の外でも何も起きない (元の会話へも送らない)", disabled and counts() == n0 and pg.evaluate(PINS) == ["4:残る行メモ"], [disabled, counts(), n0, pg.evaluate(PINS)])
     pg.unroute("**/side?**"); pg.evaluate("sideLoad()"); pg.wait_for_timeout(800)
 
     # ---- 例 6: どの欄にも焦点が無い ⇧⌘Enter → 一番新しい行メモ (Esc が外す順) を送る。押しっぱなしでは次を送らない。行メモが無ければ何も起きない ----

@@ -2,39 +2,22 @@
 // スマホ: 下端の操作 (#dock) とまとめ送信枠 (#tray) を #chat の中に置く。
 // 押した時の処理は id で付くので、移しても変わらない。mermaid の CDN を待つ部品より前に済ませ、読み込み中に並びが跳ねないようにする
 function placeNav() {
-  // 新しい見た目では ◀ ▶ をヘッダートップに残し、送り先をスマホ下部バーに置く。
-  const $ = (id) => document.getElementById(id), prev = $("prev"), next = $("next"), split = document.documentElement.classList.contains("split");
-  const chead = $("chead"), dot = $("ddot"), wait = $("dwait"), dock = $("dock"), chat = $("chat");
-  const newLook = mobileNewLook(), pen = document.body.classList.contains("pen");
-  const tray = $("tray").querySelector(".row");
-  if (newLook || !split) {
-    if (dot.parentElement !== chead) chead.append(dot, wait);
-    const host = newLook || document.body.classList.contains("chat-closed") ? dock : $("cbar");
-    if (chead.parentElement !== host) host.insertBefore(chead, host === dock ? $("newbtn") : $("csend"));
-  } else {
-    if (chead.parentElement !== chat) chat.insertBefore(chead, $("cwhy"));
-    if (dot.parentElement !== $("dto")) { $("dto").prepend(dot); $("dto").append(wait); }
+  const $ = (id) => document.getElementById(id);
+  const split = document.documentElement.classList.contains("split"), dock = $("dock");
+  // 開いたスマホでは＋をサイドバータブと同じ段に置く。一覧を描き直しても残る親に移す。
+  const plus = $("newbtn");
+  if (split && plus.parentElement !== $("proj")) $("proj").append(plus);
+  if (!split && plus.parentElement !== dock) $("ptoggle").before(plus);
+  const free = $("free"), notice = $("akmsg"), bar = $("bar");
+  if (notice.nextElementSibling !== free) free.before(notice);
+  if (split && !$("foldbar")) {
+    const row = Object.assign(document.createElement("div"), { id: "foldbar" });
+    document.querySelector("main").before(row);
+    row.append(bar);
+  } else if (!split && $("foldbar")) {
+    $("band").prepend(bar);
+    $("foldbar").remove();
   }
-  if (newLook) {
-    // 開いたスマホでは＋をサイドバータブと同じ段に置く。一覧を描き直しても残る親に移す。
-    const plus = $("newbtn");
-    if (split && plus.parentElement !== $("proj")) $("proj").append(plus);
-    if (!split && plus.parentElement !== dock) $("ptoggle").before(plus);
-    const free = $("free"), notice = $("akmsg"), bar = $("bar");
-    if (notice.nextElementSibling !== free) free.before(notice);
-    if (split && !$("foldbar")) {
-      const row = Object.assign(document.createElement("div"), { id: "foldbar" });
-      document.querySelector("main").before(row);
-      row.append(bar);
-    } else if (!split && $("foldbar")) {
-      $("band").prepend(bar);
-      $("foldbar").remove();
-    }
-  }
-  const to = split || newLook ? $("bar") : pen ? tray : $("dock");
-  if (prev.parentElement === to) return;
-  if (to.id === "bar") { $("pos").before(prev); $("pos").after(next); }
-  else to.prepend(prev, next);
 }
 // head で読み、index.html の #chat の後ろで buildDock() を 1 回呼ぶ (定義だけをここに置く)
 function buildDock() {
@@ -42,19 +25,18 @@ function buildDock() {
   if (!isMobileUA) return;
   const $ = (id) => document.getElementById(id);
   const dock = Object.assign(document.createElement("div"), { id: "dock" });
-  dock.innerHTML = '<button id="dpen" hidden title="赤ペン欄を開く: 全体へのひとこと・コピー・ピンの一覧 (数字はピンの数)">赤<b></b></button><button id="dsend" hidden title="赤ペンを送る (赤ペン欄の送信と同じ)">送信</button><button id="dto" title="送信欄を開く"><i id="ddot"></i><span id="dname"></span><small id="dwait"></small></button>'; // 赤N は送り先の左 (送り先の位置を右パネルとそろえるため)
-  if(document.documentElement.dataset.look==="new") {
-    $("cto").tabIndex = 0;
-    $("cto").setAttribute("role","button");
-    $("cto").onkeydown = e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();$("cto").click();}};
-    setupMobileSidebar($);
-  }
-  dock.append($("newbtn"), $("ptoggle"));
+  dock.innerHTML = '<button id="dpen" title="まとめ送信枠を開く">赤<b></b></button>';
+  const head = $("chead");
+  head.insertAdjacentHTML("beforeend", '<i id="ddot"></i><small id="dwait"></small>');
+  $("cto").tabIndex = 0;
+  $("cto").setAttribute("role","button");
+  $("cto").onkeydown = e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();$("cto").click();}};
+  setupMobileSidebar($);
+  dock.append(head, $("newbtn"), $("ptoggle"));
   $("chat").prepend(dock);
   $("chat").append($("tray"));
-  if (mobileNewLook()) placeDockChips($, dock);
+  placeDockChips($, dock);
   placeNav();
-  new MutationObserver(placeNav).observe(document.body, { attributes: true, attributeFilter: ["class"] }); // 右パネルの開閉 (chat-closed) で送り先の部品をスマホ下部バー ⇄ 最下段へ移す
 }
 
 // 会話チップは描き直さず移動し、横スクロールと選択を同じ要素に残す。

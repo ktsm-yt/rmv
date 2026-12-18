@@ -176,10 +176,10 @@ with sync_playwright() as p:
     expect(alert).to_be_visible()
     expect(alert).to_contain_text("試験 Bot が許可待ち: Bash git checkout")
     expect(page.locator("#dwait")).to_have_text("待ち 1")
-    expect(page.locator("#dname")).to_have_text("送り先なし")
+    expect(page.locator("#cto")).to_have_text("(送り先なし)")
     expect(alert.locator("button")).to_have_count(0)
     alert.click()
-    expect(page.locator("#dname")).to_have_text("送り先なし")
+    expect(page.locator("#cto")).to_have_text("(送り先なし)")
     assert "s=" not in page.url
     browser.close()
 ''')

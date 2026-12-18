@@ -42,11 +42,11 @@ with server() as (base, state, _), sync_playwright() as pw:
     def exercise(engine):
         path.write_text(json.dumps(original))
         browser = engine.launch()
-        def page(look="new", width=1280, mobile=False):
+        def page(width=1280, mobile=False):
             opts = {"user_agent":"Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile Safari/537.36", "is_mobile":True, "has_touch":True} if mobile else {}
             p = browser.new_page(viewport={"width":width, "height":800}, **opts)
             p.set_default_timeout(6000)
-            p.goto(base + "/?look=" + look)
+            p.goto(base + "/")
             expect(p.locator('#cact [data-k="9"]')).to_have_attribute("data-t", "sync")
             return p
         p = page()
@@ -66,17 +66,17 @@ with server() as (base, state, _), sync_playwright() as pw:
             expect(dialog).not_to_be_visible()
         def appearances():
             result = {}
-            for look,w in [("old",1280), ("old",390), ("old",820), ("new",390), ("new",820)]:
-                old = page(look,w,w < 900)
+            for w in (390,820):
+                phone = page(w,True)
                 if w == 390:
-                    old.locator("#dto:visible, #chead:visible").first.tap()
-                expect(old.locator('#cact [data-k="9"]')).to_be_visible()
-                expect(old.locator('#cact [data-k="9"]')).to_have_text("sync9")
-                assert not old.locator("#key-open,#key-settings").count()
-                keys = old.locator("#cact .q").evaluate_all("els=>els.map(e=>[e.dataset.k,e.innerText,e.getBoundingClientRect().width])")
-                assert len(keys) == 8 and all(width > 0 for _,_,width in keys), (look,w,keys)
-                result[look,w] = keys
-                old.close()
+                    phone.locator("#cto").first.tap()
+                expect(phone.locator('#cact [data-k="9"]')).to_be_visible()
+                expect(phone.locator('#cact [data-k="9"]')).to_have_text("sync9")
+                assert not phone.locator("#key-open,#key-settings").count()
+                keys = phone.locator("#cact .q").evaluate_all("els=>els.map(e=>[e.dataset.k,e.innerText,e.getBoundingClientRect().width])")
+                assert len(keys) == 8 and all(width > 0 for _,_,width in keys), (w,keys)
+                result[w] = keys
+                phone.close()
             return result
         expect(gear).to_have_attribute("aria-label", "設定")
         open_keys()
@@ -111,7 +111,7 @@ with server() as (base, state, _), sync_playwright() as pw:
         for screen in initial:
             print(engine.name, screen, "4 番 (保存前・変更なし・9 番だけ変更)", initial[screen][3], unchanged[screen][3], edited[screen][3])
         assert initial == unchanged == edited
-        print("ok 例5 ほかの端末の再読み込み・今の見た目とスマホ・Fold の字と幅", engine.name)
+        print("ok 例5 ほかの端末の再読み込み・スマホ・Fold の字と幅", engine.name)
         open_keys()
         assert not dialog.locator('[draggable=true], [role=tab], .cpick').count()
         assert all(s not in dialog.inner_text() for s in ("この端末","サーバー","画面操作","画面で試す"))

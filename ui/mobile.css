@@ -43,7 +43,6 @@
   html.mob:not(.split) body.dsend :is(#cbar, #dock) > #chead { flex-basis: calc(100% - 232px - 5 * var(--g)); } /* スマホ下部バーに『送信』(44px) が出ている間は、送り先を右端そのままで左から縮める (232 = ◀ ▶ 赤N 送信 の 44 × 4 + ハンバーガーメニュー 56)。右パネルを開いても同じ幅なので ▲ / ▼ は動かない (右パネルではその分が空く) */
   html.mob:not(.split) :is(#cbar, #dock) > #chead { margin-left: auto; }
   html.mob:not(.split) #dock > #chead { flex-shrink: 1; } /* サイドバーを開いて ＋ が出た間だけ縮む (サイドバーの幕の下) */
-  html.mob:not(.split) #dock > #dto { display: none; }
   html.mob:not(.split) #cbar > .cpick:is([data-cmd=model], [data-cmd=effort]) { flex: 0 0 44px; }
   html.mob:not(.split) #cbar > .cpick[data-cmd=model] { padding: 0 0 0 2px; } /* 44px に『fab』と矢印を入れる (左右 4px のままだと b が矢印に隠れた) */
   html.mob:not(.split) #cbar > #cattach { flex: 0 0 44px; }
@@ -88,7 +87,7 @@
   html.mob #proj { bottom: auto; height: var(--vvh, 100dvh); }
   html.mob body:is(:not(.proj-closed), .new-open)::before { content: ""; position: fixed; inset: 0; z-index: 19; background: rgb(0 0 0 / .25); } /* サイドバーと ＋ の一覧を外を押して閉じる時に、下の段へ行メモが付かないよう幕で受ける */
   html.mob #chat { grid-column: 1; grid-row: 2; gap: 6px; padding: 6px 8px; border: 0; border-top: 1px solid var(--line); font-size: 14px; max-height: calc(var(--vvh, 100dvh) - 96px); overflow-y: auto; }
-  html.mob body.chat-closed #chat > #chead, html.mob body:not(.chat-closed) #dock, html.mob body:not(.to-open) #cchips { display: none; }
+  html.mob body.chat-closed #chat > #chead, html.mob body:not(.chat-closed) #dock, html.mob body #cchips { display: none; }
   html.mob body.chat-closed #chat > #dock { display: flex; }
   html.mob body.chat-closed #chat > #tstat:not(:empty) { display: grid; }
   html.mob body.chat-closed #chat > #cmsg:not(:empty) { display: block; }
@@ -99,10 +98,9 @@
   /* まとめ送信枠を畳む (▼): 書いた分は残したまま元のスマホ下部バー・右パネルに戻し、スマホ下部バーの赤い『赤ペン N』で戻る (行メモを全部消さないと戻れなかった、2026-11-13 user) */
   #pfold { display: none; } html.mob #pfold { display: block; }
   html.mob:not(.split) #tray .row { position: relative; gap: 6px; } @media (max-width: 400px) { html.mob:not(.split) #tray .row { gap: 4px; } } /* 間隔はスマホ下部バーと同じ (スマホ下部バーから赤N で開くと ▶ が 4px 右にずれた) */ html.mob:not(.split) #pfold { position: absolute; left: 50%; transform: translateX(-50%); } /* 1 列は段の中央 (2 列の右パネルは狭く、コピーと重なるので並びのまま) */
-  html.mob body:not(.pen) #chat > #tray, html.mob #dock > :is(#dpen, #dsend)[hidden] { display: none; }
+  html.mob body:not(.pen) #chat > #tray { display: none; }
   html.mob #dock > #dpen { display: flex; align-items: center; gap: 1px; width: auto; padding: 0 8px; white-space: nowrap; color: #fff; background: var(--red); border-color: var(--red); }
   html.mob:not(.split) #dock > #dpen { justify-content: center; width: 44px; padding: 0; } /* 1 列は幅 44 に固定 (行メモが 2 桁になっても右の送信・送り先を押さない) */
-  html.mob #dock > #dsend { font-size: 14px; font-weight: 700; color: #fff; background: var(--red); border-color: var(--red); }
   html.mob body.pen #chat { border-top: 3px solid var(--red); max-height: calc(var(--vvh, 100dvh) * .62); } /* 赤ペン中も本文エリアを 4 割は見せる。行メモが増えたら行メモの段だけスクロールする */
   html.mob #tstat { order: -3; }
   html.mob #cmsg { order: 2; } /* 開いている時は送信の近く (最下段のすぐ下) */
@@ -118,8 +116,6 @@
   /* サイドバーを開いている間: ハンバーガーメニューはその場でサイドバーより手前に出す (サイドバーに隠れて閉じられなかった、2026-11-13 user)。＋ はその左に出す */
   html.mob body.proj-closed #dock > #newbtn { display: none; }
   html.mob body:not(.proj-closed) #dock > :is(#ptoggle, #newbtn) { position: relative; z-index: 21; }
-  html.mob #dock #dto { flex: 1 1 0; display: flex; gap: 6px; width: auto; min-width: 0; padding: 0 8px; font-size: 14px; white-space: nowrap; overflow: hidden; }
-  html.mob #dname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   html.mob #dwait { flex: none; margin-left: auto; font-size: 12px; color: var(--muted); }
   html.mob #dwait b { font-weight: inherit; }
   @media (min-width: 360px) { html.mob #dwait::after { content: " ▲"; } }
@@ -140,7 +136,6 @@
   html.mob #chead, html.mob #chead:hover { order: -1; flex: none; gap: 8px; min-height: 44px; padding-left: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   html.mob #cto { flex: 1 1 0; max-width: none; }
   html.mob #cto::after { content: " ▾"; color: var(--muted); }
-  html.mob body.to-open #cto::after { content: " ▴"; }
   html.mob #ctoggle { position: static; order: 3; transform: none; width: 44px; height: 44px; font-size: 14px; border-left: 1px solid var(--line); border-radius: 0; }
   html.mob #ctoggle::before { content: "▼"; }
   /* 送信先リスト (下の状態行と 2 回並べない): 1 行目 = 名前と時刻、2 行目 = 今の状態か最新の返事の冒頭 */
@@ -194,24 +189,20 @@
   html.mob:not(.split) #reply .pin button:disabled { opacity: .35; cursor: default; }
   /* ＋ の一覧: スマホ下部バーのすぐ上 (下端は --vvh から測る。fixed の bottom は下に置いたアドレスバーに隠れる) */
   html.mob #newpop { top: calc(var(--vvh, 100dvh) - 62px); right: 8px; left: auto; transform: translateY(-100%); max-height: calc(var(--vvh, 100dvh) - 80px); }
-  /* 開いた画面 (html.split = スマホで幅 MOB_SPLIT_MIN 以上): 左に本文エリア、右に列。スマホ下部バーは出さず、右パネルは出したまま。
-     右パネルは上から 返事待ちの数・＋・ハンバーガーメニュー / 許可待ち・Bot通知欄 (判断待ち 3 件まで + 残りを 1 行に畳む) / 送信先リスト (上の chip の代わり) / 画像ギャラリー (幅 900px 以上) / 送り先 1 行 / クイックボタン / パネル入力欄 / モデル・エフォート・📎・送信。
-     入力中 (html.kbd) は数の行と送信先リストを隠してパネル入力欄を伸ばし、モデル・エフォートと 📎・送信は 2 行に分ける。赤ペン中は列ごとまとめ送信枠に入れ替える (右パネルと積むと、キーボードが出た時に行メモの行が画面の外へ押し出された、2026-11-13 user の実機) */
+  /* Fold の2列表示。画像ギャラリーは幅にかかわらず画像ボタンで開く。 */
   html.mob.split body { grid-template-columns: minmax(0, 1fr) clamp(224px, 38%, 320px); grid-template-rows: minmax(0, 1fr); }
   html.mob.split #chat { grid-column: 2; grid-row: 1; max-height: none; padding: 8px; border-top: 0; border-left: 1px solid var(--line); }
   html.mob.split body.pen #chat { max-height: none; border-top: 0; border-left: 3px solid var(--red); }
   html.mob.split #chips { display: none; }
   html.mob.split body:not(.chat-closed) #dock { display: flex; order: -4; }
   html.mob.split.kbd #chat > :is(#dock, #cchips) { display: none; }
-  html.mob.split #dock #dto { padding: 0 4px; background: none; border: 0; pointer-events: none; }
-  html.mob.split #ddot, html.mob.split #dname, html.mob.split #ctoggle { display: none; }
+  html.mob.split #ddot, html.mob.split #ctoggle { display: none; }
   html.mob.split #dwait { margin-left: 0; }
   html.mob.split #dwait::after, html.mob.split #cto::after { content: none; }
   html.mob.split #dwait span { display: inline; }
   html.mob.split #dock :is(#newbtn, #ptoggle) { order: 2; }
-  /* :not(.to-open) は上の html.mob body:not(.to-open) #cchips (display: none) より強くするため。2 列では to-open は付かない。
-     147px = 3 行ぶん (行 45px × 3 + 間 6px × 2)。横向きは画像ギャラリーも出るので、この高さを先に取らないと 0 まで縮んで会話が 1 行も見えなかった (2026-12-11 user)。行の高さは 1 列と同じく中身どおり (auto のままだと、溢れた時に開いた依頼文の全文が 2 行目に重なる) */
-  html.mob.split body:not(.to-open) #cchips { display: grid; flex: 1 1 147px; min-height: 0; max-height: none; order: -1; align-content: start; grid-auto-rows: max-content; }
+  /* 送信先リストの高さの目安は3行分。依頼文を開いた行は中身に合わせる。 */
+  html.mob.split body #cchips { display: grid; flex: 1 1 147px; min-height: 0; max-height: none; order: -1; align-content: start; grid-auto-rows: max-content; }
   html.mob.split #chead { order: 0; padding-right: 12px; }
   /* 行を決め打ちする: クイックボタンは最大 10 個 = 4 行、その下にパネル入力欄、最下段。ふだんのパネル入力欄は 2 行ぶん (字 24px × 2 + 余白と枠 14px) で止め、3 行目からは中で送る。伸びるのは入力中だけ。
      クイックボタンは 36px、最下段は 1 行に詰めて、空いた高さを送信先リストに回す (2026-12-11 user) */
@@ -225,10 +216,6 @@
   html.mob.split #cact .cpick { order: -2; flex: 1 1 45%; min-width: 0; } /* 入力中はモデルとエフォートで 1 行、その下に 📎 と送信 */
   html.mob.split:not(.kbd) #cact .cpick { flex-basis: 0; }
   html.mob.split #tray { margin-top: auto; }
-  /* 横向き・タブレット: 使った画像と PDF の画像ギャラリーを残す (幅 900px 以上では今までも出ていた)。置き場はパネル入力欄の上で、送信先リストの下 (item 283: パネル入力欄の下に置くと送信ボタンが上へ押し上げられた)。
-     パネル入力欄は縮めず、高さが足りない時は画像ギャラリー → 送信先リストと知らせの順に縮んで中で送る (畳んだBot通知欄を先に削らない。1000 は画像ギャラリーが縮みきるまで送信先リストを 3 行に保つための重み)。
-     Bot通知欄を開いた時 (『▼ Bot の知らせ』の行の後ろに知らせが並ぶ) だけは、画像ギャラリーを 96px 残す */
-  @media (min-width: 900px) { html.mob.split:not(.kbd) #cmedia:not(:empty) { display: grid; flex: 0 1000 28%; order: -1; } html.mob.split:not(.kbd) #chat:has([data-more] ~ [data-note]) #cmedia { min-height: 96px; } }
   html.mob.split #tstat:has([data-note]), html.mob.split.kbd #tstat:has(.more) { flex: 0 1 auto; min-height: 0; } /* 縮むのは知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292) と入力中だけ。『▼ Bot の知らせ N 件』の行だけの時は削らない */
   html.mob.split #newpop { top: 60px; transform: none; max-height: calc(var(--vvh, 100dvh) - 76px); }
   .foot { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }

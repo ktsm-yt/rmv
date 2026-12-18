@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 隔離した rmv で、新しい見た目の PC の外枠とサイドバーを検査する。
+# 隔離した rmv で、PC の外枠とサイドバーを検査する。
 # 実行: bash test/look-frame.test.sh
 # 対象の木と例を絞る: RMV_DIR=<木> LOOK_FRAME_EXAMPLE=2 bash test/look-frame.test.sh
 # 5a-2 の例 1〜6 は LOOK_FRAME_EXAMPLE=14〜19。

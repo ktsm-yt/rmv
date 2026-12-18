@@ -35,7 +35,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={"width": 1200, "height": 700})
     pg.route("**/worktrees", lambda r: r.fulfill(status=200, body=json.dumps(["/x/rmv", "/x/usher"]), content_type="application/json"))
     pg.route("**/new", slow_new)
-    pg.goto(base + "/?look=old")
+    pg.goto(base)
     pg.evaluate("document.body.classList.add('proj-closed')")
     box = pg.locator("#newbtn").bounding_box()
     pg.mouse.move(box["x"] + 5, box["y"] + 5); pg.mouse.click(box["x"] + 5, box["y"] + 5)
@@ -58,7 +58,7 @@ with sync_playwright() as p:
     def new(route): posted.append(route.request.post_data_json["cwd"]); route.fulfill(status=200, body="{}", content_type="application/json")
     pg.route("**/new", new)
     def load():
-        pg.goto(base + "/?look=old")
+        pg.goto(base)
         pg.wait_for_selector("#prev:not([disabled])")
         pg.evaluate("Object.defineProperty(Object.assign(document.getElementById('ctext'), { disabled: false }), 'disabled', { set() {} })") # 送り先の端末が無いと欄を押せない。定期の描き直しで無効に戻るのも止める
     def rings(): # 枠のある行 [何行目か, 枠の計算値]
@@ -76,7 +76,7 @@ with sync_playwright() as p:
     ring = first[0][1] if first else "枠なし"
     load(); pg.mouse.click(*[pg.locator("#reply").bounding_box()[k] + 5 for k in ("x", "y")])
     got = ctrl_n(); check("例2 本文をクリック → Ctrl+N: 同じ枠", got == [[0, ring]], got)
-    for name, sel in (("パネル入力欄", "#ctext"), ("☰", "#ptoggle"), ("ヘッダーの『◀ 前』", "#prev")):
+    for name, sel in (("パネル入力欄", "#ctext"), ("会話", "#phead [data-view=main]"), ("ヘッダーの『◀ 前』", "#prev")):
         got = after_click(sel); check(f"例1 {name}をクリック → Ctrl+N: 最初の行に例2 と同じ枠", got == [[0, ring]], got)
         pg.keyboard.press("ArrowDown")
         got = rings(); check(f"例3 {name} → Ctrl+N → ↓: 枠は次の行だけ", got == [[1, ring]], got)
