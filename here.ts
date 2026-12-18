@@ -14,7 +14,7 @@ export function hereOf(rec: Rec & { sub?: unknown }, kind: "reply" | "ask", a: A
   // 端末は、返事は記録から、仮の行は鍵 (ファイル名) から読む
   const handle = ask ? (key.startsWith("term_") || isWorkerHandle(key) ? key.split("__")[0] : null) : ref.terminal || null;
   // 生死・題名・状態・根のフォルダは場所の部品の答え (一覧の前の場所の答えが勝つ。parts.ts の placeSeen)。placed = herdr の pane か Rex の block の記録
-  const shown = placeSeen({ ref, handle, agent: peerOfBy(conv.by).agent }, a);
+  const shown = placeSeen({ ref, handle, sid: conv.session, agent: peerOfBy(conv.by).agent }, a);
   const root = shown.root || cwd;
   const bot = conv.who?.name ?? null;
   const main = bot !== null && (MAIN_BOTS.has(bot.toLowerCase()) || (conv.by === "orca-bot" && MAIN_BOTS.has(conv.who!.id.toLowerCase())));

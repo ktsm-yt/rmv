@@ -12,9 +12,9 @@ const PBPASTE = process.env.RMV_PBPASTE_BIN || "pbpaste"; // 同上 (クリッ�
 const PBCOPY = process.env.RMV_PBCOPY_BIN || "pbcopy";
 export const CLIP_CLASS: Record<string, string> = { png: "PNGf", jpg: "JPEG", gif: "GIFf" }; // osascript でクリップボードに載せられる型だけ
 
-export type Run = { out: string; err: string; code: number };
+export type Run = { out: string; err: string; code: number; stale?: boolean };
 // 打つ先: herdr の pane (sock はその session) か、Rex の block (rex) か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う。rex は pane も handle も無い時だけ
-export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null };
+export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null; agySession?: string };
 export const failure = (t: Target, r: Run) => `${placeAt(t).via} exit ${r.code}: ${r.err.trim() || r.out.trim()}`;
 
 // 本文と Enter を分けて送る: `--enter` は Claude 端末だと「turn が始まったか」を最大 8 秒観察してから戻る

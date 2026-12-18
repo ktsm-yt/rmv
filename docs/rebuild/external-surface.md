@@ -61,7 +61,7 @@
 | 18 | `/side` | 指定なし | `?name=` の親のサイドチャットの一覧・上限・`all` (上限に数えているサイドチャットの一覧、全部の会話)・`herdr` (親が herdr の会話で、herdr が動いている)・`rex` (親が Rex の会話)。親が居ない時はどちらも false。サイドチャットの `hand` は、Hand off Main の文が読まれるのを待つ間だけ true。サイドチャットの `to` は Hand off Main の送り先の行 (ふだんは `reply`、その行が記録から落ちていれば元の会話の一番新しい返事)。サイドチャットの `nth` は同じ返事から開いた何本目か (無い記録は 1) | 画面 | `name` は `NAME` | あり | server.ts `/side`・`sideGet` |
 | 19 | `/side/open` | POST | サイドチャットを押すたびに 1 本起こす | 画面 | Origin | あり | server.ts `/side/open`・`sideAsk` |
 | 20 | `/side/send` | POST | サイドチャットの pane へ送る。体は `{parent, n, made?, text}` で、made がサイドチャットと違えば 409 | 画面 | Origin | あり | server.ts `/side/send`・`sideSend` |
-| 21 | `/side/close` | POST | サイドチャットを止める | 画面 | Origin | あり | server.ts `/side/close`・`sideClose` |
+| 21 | `/side/close` | POST | `{parent, n, made}` で指定したサイドチャットを止める。作成時刻が違うか無ければ 409 | 画面 | Origin | あり | server.ts `/side/close`・`sideClose` |
 | 22 | `/worktrees` | 指定なし | 新規の候補フォルダ。応答ヘッダ `x-rmv-fixed` | 画面 | なし | あり | server.ts `/worktrees`, folders.ts `worktrees` |
 | 23 | `/speak` | POST | 読み上げの WAV (Gemini か VOICEVOX) | 画面 | Origin、4000 字まで | あり | server.ts `/speak`・`speak` |
 | 24 | `/media` | 指定なし | `?name=` の会話で使った画像・PDF `[{p, t}]` (60 件まで) | 画面 | `name` は `NAME` | あり | server.ts `/media`・`media` |

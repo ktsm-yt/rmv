@@ -45,8 +45,11 @@ elif cmd == "pane get":
     p = next((p for p in panes if p["pane_id"] == a[2]), None)
     if not p: print(json.dumps({"error": {"code": "pane_not_found"}})); sys.exit(1)
     say({"pane": p})
+elif cmd == "pane process-info":
+    pid = 201 if a[3] == "w2:p1" else 501
+    say({"process_info": dict(pane_id=a[3], foreground_processes=[dict(pid=pid, argv=["/opt/bin/agy"])])})
 elif cmd == "agent read": print("画面の字")  # 状態だけの行を ↓ で選んだ時の本文
-elif cmd in ("pane read", "pane process-info", "status server"): sys.exit(1)
+elif cmd in ("pane read", "status server"): sys.exit(1)
 else:
     with open(root / "unexpected", "a") as f: f.write(" ".join(a) + "\n")
     sys.exit(1)
@@ -119,7 +122,13 @@ st = {
 }
 (tmp / "herdr.json").write_text(json.dumps(st))
 PY
-TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_LIVE_TTL_MS=0 RMV_MAIN_BOTS=usher RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_CODEX_BIN=/usr/bin/false \
+cat > "$TMP/lsof" <<'STUB'
+#!/bin/sh
+[ "$4" = "201" ] || exit 1
+printf 'p201\nf42\nn%s/91111111-0000-4000-8000-000000000000.lock\n' "$RMV_AGY_PRESENCE_DIR"
+STUB
+chmod +x "$TMP/lsof"
+TEST_TMP="$TMP" RMV_LSOF_BIN="$TMP/lsof" RMV_AGY_PRESENCE_DIR="$TMP/presence" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_LIVE_TTL_MS=0 RMV_MAIN_BOTS=usher RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_CODEX_BIN=/usr/bin/false \
   RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false RMV_PROJECTS_DIR="$TMP/projects" RMV_SESSIONS_DIR="$TMP/sessions" RMV_CC_SETTINGS="$TMP/claude-settings.json" \
   bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
 SV=$!

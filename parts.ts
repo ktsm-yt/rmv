@@ -15,14 +15,14 @@ import { rex } from "./place-rex.ts";
 import { orca, type WorkerApproval } from "./place-orca.ts";
 
 // /history の行のうち、どの相手かを見分ける印と can を決めるのに読む所 (行はほかにも項目を持つ)
-export type Row = { gen?: boolean; name: string; codex?: boolean; codexPane?: boolean; agy?: boolean; paneOnly?: boolean; kind?: unknown; sid?: string | null; bot?: string | null; terminal?: boolean; session?: string; closed?: boolean };
+export type Row = { live?: boolean; gen?: boolean; name: string; codex?: boolean; codexPane?: boolean; agy?: boolean; paneOnly?: boolean; kind?: unknown; sid?: string | null; bot?: string | null; terminal?: boolean; session?: string; closed?: boolean };
 export type Can = { can: Record<"send" | "keys" | "images" | "media" | "model" | "commands" | "alive", boolean>; peer: unknown; delivery: string | null };
 export type SendOpt = { exact?: boolean; check?: (t: SendTarget) => Promise<Response | null>; extendCodexTimeout?: () => void };
 // /send が受けた 1 通。meta = 送り先の記録 (記録の無い行 = Codex の pane・窓口役の Bot の仮の行は null)
 export type Sending = { req: Request; name: string; meta: Record<string, any> | null; body: any; text: string; images: unknown[]; reset: boolean; opt: SendOpt };
 type Conv = { id: string; who: { id: string; name: string } | null };
 // /history の記録の行 (返事の行に変える前。botChat・botId・sub を持つ)。相手の rows・state が読む所だけ
-export type HistItem = { name: string; ts: string | null; end?: unknown; sub: string | null; agent: unknown; bot: string | null; botChat: string | null; botId?: string | null; codex?: boolean; sid?: string | null; agy?: boolean; session?: string };
+export type HistItem = { name: string; ts: string | null; end?: unknown; sub: string | null; agent: unknown; bot: string | null; botChat: string | null; botId?: string | null; codex?: boolean; sid?: string | null; agy?: boolean; session?: string; live?: boolean };
 // rows に渡す記録の読み込み。at = 知らせを頼んだ会話の sid → それが今いる pane の鍵 (server.ts history の sidAt)。botPerms = here.ts の Bot の許可待ち
 export type HistInput = { items: HistItem[]; at: Map<string, string>; botPerms: Map<string, Perm> };
 // 記録の外から相手が出す /history の行 (repo で絞る)
@@ -97,7 +97,7 @@ export interface Place {
   guard(meta: Ref, opt: { exact: boolean; agent: string | undefined }): Promise<Response | SendTarget>; // 送る直前の守りと打つ先 (今の send の 1 枝)。agent = 送る相手の部品の agent
   approve(perm: Perm, key: string, agent: string | undefined): Promise<Response>; // 許可の 1 打。key・agent は本体が相手の部品から渡す (Claude は "1"・"claude")
   ask?(a: Answers, input: AskInput | null): Promise<void>; // 聞いて a を埋める。null = 許可待ちを見る前の最初の問い (ほかの場所と同時)
-  alive(spot: { ref: Ref; handle: string | null; agent?: string }, a: Answers): Seen | null; // 答えだけを見る (聞かない)。agent = 記録の相手の部品の agent (herdr はその種類の agent が居る時だけ生きている)
+  alive(spot: { ref: Ref; handle: string | null; agent?: string; sid?: string | null }, a: Answers): Seen | null; // 答えだけを見る (聞かない)。agent = 記録の相手の部品の agent (herdr はその種類の agent が居る時だけ生きている)
   group?(ref: Ref, key: string, sub: unknown, a: Answers): string | null; // メインでなく Agent 側に出す印
   held?(p: PermRec, now: number, kinds: ReadonlySet<string>): Promise<boolean | null | undefined>; // 許可待ちを今も待っているか (here.ts heldOf)。undefined = この場所の許可待ちでない
   focus?(handle: string): Promise<void>; // 送った後に Orca の端末へ戻す (Orca の端末だけ)
@@ -151,7 +151,7 @@ export interface SidePort {
 export const PLACE_PARTS: Place[] = [herdr, rex, orca];
 export const placeOf = (ref: Ref): Place => PLACE_PARTS.find((p) => p.owns(ref))!;
 export const placeAt = (t: Target): Place => PLACE_PARTS.find((p) => p.targets(t))!;
-export const placeSeen = (spot: { ref: Ref; handle: string | null; agent?: string }, a: Answers): Seen => Object.assign({}, ...PLACE_PARTS.map((p) => p.alive(spot, a)).reverse());
+export const placeSeen = (spot: { ref: Ref; handle: string | null; agent?: string; sid?: string | null }, a: Answers): Seen => Object.assign({}, ...PLACE_PARTS.map((p) => p.alive(spot, a)).reverse());
 export function placeGroup(ref: Ref, key: string, sub: unknown, a: Answers): string | null {
   for (const p of PLACE_PARTS) { const g = p.group?.(ref, key, sub, a); if (g != null) return g; }
   return null;

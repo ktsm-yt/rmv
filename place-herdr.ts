@@ -1,5 +1,6 @@
 // herdr の pane で動く Claude Code の会話の場所の部品 (parts.ts の Place)。打つ・画面を読む・送る前の守り・許可の 1 打・生死・作業役の印・起こす・サイド。
 // terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)
+import { basename } from "node:path";
 import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { CONFIG, HIST, LIVE_TTL, PERM_TTL, PROMPT, type Perm, type Term, herdrSessionName, isWorkerHandle, paneKey, sessionKey } from "./core.ts";
@@ -175,11 +176,15 @@ export async function newInHerdr(cwd: string, near: unknown): Promise<string> {
 // herdr の Claude が居る pane: `herdr agent list` の pane_id → {title: terminal_title (先頭の ◑ / ✳ が作業中 / 入力待ち)}。取れない (herdr 無し / exit 非 0 / JSON 不正) 時は null。memo は liveTerminals と同じ
 // socket ごと (null = 既定 session) に memo する: pane id は herdr の session ごとに w1:p1 から振られて重なる。並走する呼びが同じ list を二重に叩かないよう promise を持つ
 // kinds = 数える agent の種類 (一覧の相手の Peer の agent。claude と agy)。memo は種類で絞る前の一覧
-type PaneAgent = { title: string; status: string | null; tab: string | null; label?: string | null } & { agent: unknown };
+type PaneAgent = { title: string; status: string | null; tab: string | null; label?: string | null; agySession?: string | null } & { agent: unknown };
 const herdrCache = new Map<string, { at: number; agents: Promise<Map<string, PaneAgent> | null> }>();
 export async function herdrAgents(sock: string | null, maxAge: number, kinds: ReadonlySet<string>): Promise<Map<string, PaneAgent> | null> {
   const all = await herdrAll(sock, maxAge);
-  return all && new Map([...all].filter(([, v]) => kinds.has(v.agent as string))); // agent は残す (alive が記録の相手の種類と照らす)
+  if (!all) return null;
+  const current = [...all].filter(([, v]) => kinds.has(v.agent as string));
+  return new Map(await Promise.all(current.map(async ([pane, v]) => [pane, v.agent === "agy"
+    ? { ...v, agySession: await agySession(pane, sock) }
+    : v] as const)));
 }
 function herdrAll(sock: string | null, maxAge: number): Promise<Map<string, PaneAgent> | null> {
   const hit = herdrCache.get(sock ?? "");
@@ -269,11 +274,37 @@ export async function checkHerdrPane(pane: string, sock: string | null, agent: s
   try {
     const r = await herdrRun(["pane", "get", pane], sock);
     if (r.code !== 0) return new Response(`herdr pane gone: ${r.out.trim() || r.err.trim()}`, { status: /pane_not_found/.test(r.out + r.err) ? 409 : 502 });
-    if (JSON.parse(r.out)?.result?.pane?.agent !== agent) return new Response(`herdr pane ${pane} に Claude が居ない`, { status: 409 });
+    if (JSON.parse(r.out)?.result?.pane?.agent !== agent) return new Response(`herdr pane ${pane} に ${agent === "agy" ? "Antigravity" : "Claude"} が居ない`, { status: 409 });
     return null;
   } catch (e) {
     return new Response(`herdr spawn failed: ${e}`, { status: 502 });
   }
+}
+
+// agy 1.5.30 の対話は選んだ会話の presence lock を開く。/clear では同じ PID で開く lock が替わる。
+const LSOF = process.env.RMV_LSOF_BIN || "lsof";
+const AGY_STALE = "Antigravity の会話を確認できないか、別の会話に切り替わりました";
+const AGY_PRESENCE = process.env.RMV_AGY_PRESENCE_DIR || process.env.HOME + "/.gemini/antigravity-cli/presence";
+const AGY_LOCK = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.lock$/;
+async function agySession(pane: string, sock: string | null): Promise<string | null> {
+  try {
+    const r = await herdrRun(["pane", "process-info", "--pane", pane], sock);
+    const info = r.code === 0 ? JSON.parse(r.out)?.result?.process_info : null;
+    if (info?.pane_id !== pane || !Array.isArray(info.foreground_processes)) return null;
+    const agy = info.foreground_processes.filter((p: { pid?: unknown; argv?: unknown }) =>
+      Array.isArray(p.argv) && typeof p.argv[0] === "string" && basename(p.argv[0]) === "agy");
+    const pid = agy[0]?.pid;
+    if (agy.length !== 1 || !Number.isSafeInteger(pid) || pid <= 0) return null;
+    const lsof = Bun.spawn([LSOF, "-nP", "-a", "-p", String(pid), "-Fn"], { stdout: "pipe", stderr: "ignore" });
+    const [out, code] = await Promise.all([new Response(lsof.stdout).text(), lsof.exited]);
+    if (code !== 0) return null;
+    const prefix = "n" + AGY_PRESENCE + "/";
+    const ids = new Set(out.split("\n").flatMap((line) => {
+      const sid = line.startsWith(prefix) ? AGY_LOCK.exec(line.slice(prefix.length))?.[1] : undefined;
+      return sid ? [sid] : [];
+    }));
+    return ids.size === 1 ? ids.values().next().value ?? null : null;
+  } catch { return null; }
 }
 
 // 会話を別の pane で再開すると (claude --resume)、前の pane で書いた記録は前の pane を向いたまま残る
@@ -310,7 +341,11 @@ export const herdr: Place = {
   via: "herdr",
   owns: (ref) => herdrPaneOf(ref) !== null,
   targets: (t: Target) => !!t.pane,
-  type: (t, s) => herdrSend(t.pane!, s, t.sock),
+  async type(t, s) {
+    // 本文と Enter の間にも会話が替わり得る。打鍵のたび確認して止める。
+    if (t.agySession && await agySession(t.pane!, t.sock) !== t.agySession) return { out: "", err: AGY_STALE, code: 1, stale: true };
+    return herdrSend(t.pane!, s, t.sock);
+  },
   async screen(t, what) {
     // 画像: herdr には draft フィールドが無い: 画面 (visible) 上の [Image #N] を数える。送信済みの分も数えるが attach は増減だけ見るので足りる
     if (what === "images") { const r = await herdrRun(["pane", "read", t.pane!, "--source", "visible"], t.sock).catch(() => null); return r && r.code === 0 ? r.out : null; }
@@ -320,14 +355,22 @@ export const herdr: Place = {
   },
   async guard(meta, { agent }) {
     let pane = herdrPaneOf(meta)!, sock = herdrSockOf(meta);
-    const bad = await checkHerdrPane(pane, sock, agent);
-    // 元の pane が閉じた / Claude が居ない / 別の会話が開かれている時は、同じ会話が移った先の pane を探す。そこも送れなければ元の理由で止める
-    const m = !bad || bad.status === 409 ? await movedPane(meta) : null;
+    const sid = typeof meta.session_id === "string" ? meta.session_id : undefined;
+    const check = async (p: string, s: string | null) => {
+      const bad = await checkHerdrPane(p, s, agent);
+      if (bad || agent !== "agy") return bad;
+      return sid && await agySession(p, s) === sid ? null : new Response(AGY_STALE, { status: 409 });
+    };
+    const bad = await check(pane, sock);
+    // 元の pane が閉じた時などは、同じ会話の記録がある移動先も確かめる。
+    const m = ((!bad && agent !== "agy") || bad?.status === 409) ? await movedPane(meta) : null;
     const gone = bad ?? (m?.left ? new Response(`herdr pane ${pane} では別の会話が開かれている`, { status: 409 }) : null);
-    if (gone && (!m?.to || (await checkHerdrPane(herdrPaneOf(m.to)!, herdrSockOf(m.to), agent)))) return gone;
-    if (gone && m?.to) { meta = m.to; pane = herdrPaneOf(m.to)!; sock = herdrSockOf(m.to); }
+    if (gone) {
+      if (!m?.to || await check(herdrPaneOf(m.to)!, herdrSockOf(m.to))) return gone;
+      meta = m.to; pane = herdrPaneOf(meta)!; sock = herdrSockOf(meta);
+    }
     // orca の端末は焦点を戻す先 (herdr を載せている Orca タブ) としてだけ使う。Orca 無しの herdr だけの entry は handle なし (焦点は動かさない)
-    return { meta, pane, sock, handle: meta.terminal || null, rex: null };
+    return { meta, pane, sock, handle: meta.terminal || null, rex: null, agySession: agent === "agy" ? sid : undefined };
   },
   async approve(perm: Perm, key, agent) { // pane に直接 (送り方は send と同じ)
     const bad = await checkHerdrPane(perm.herdr_pane!, herdrSockOf(perm), agent);
@@ -342,13 +385,14 @@ export const herdr: Place = {
     for (const sock of socks) if (herdrSessionName(sock) && !existsSync(sock)) a.gone.add(sock);
   },
   // herdr の list が取れない時 (agents null) は、Orca の端末がある行は Orca の答え (alive・題名) に任せ、無い行は生きている扱い。gone は pane の無い行にも付ける (socket だけで決まる)
-  alive({ ref, handle, agent }, a) {
+  alive({ ref, handle, agent, sid }, a) {
     const pane = herdrPaneOf(ref), sock = herdrSockOf(ref);
     const v: { gone?: boolean; placed?: boolean } = sock !== null && a.gone.has(sock) ? { gone: true } : {};
     if (pane === null) return v;
     v.placed = true;
     const all = a.herdr.get(sock ?? "") ?? null, now = all?.get(pane)?.agent;
     // 記録の相手 (agent) と今その pane に居る agent の種類が違う (Claude の pane で agy を起こした・その逆) = 居ない扱い
+    if (agent === "agy" && (!sid || all?.get(pane)?.agySession !== sid)) return { ...v, alive: false };
     const shown = paneView(pane, agent && now && now !== agent ? new Map() : all);
     if (shown.herdr) return { ...v, alive: shown.alive, title: shown.title, status: shown.status, lastOutputAt: shown.lastOutputAt, label: shown.label };
     return handle ? v : { ...v, alive: true };
