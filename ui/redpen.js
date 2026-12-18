@@ -139,6 +139,16 @@ function decorateDiagrams(el) {
   });
 }
 
+// PC では、見出しから作った行番号を表示する時だけ見出しを省く。
+function pinLabel(row) {
+  const anchor = row.dataset.anchor;
+  if (isMobileUA) return anchor;
+  const heading = row.closest(".blk.nonum[data-label]")?.dataset.label;
+  if (!heading) return anchor;
+  if (row.classList.contains("item")) return row.dataset.item;
+  const suffix = anchor.slice(heading.length + 1);
+  return row.classList.contains("para") && /^段落\d+$/.test(suffix) ? suffix : anchor;
+}
 function applyMarks() {
   const d = drafts.get(curName());
   document.querySelectorAll("#reply [data-pin]").forEach((x) => {
@@ -152,7 +162,7 @@ function applyMarks() {
     if (add) { add.classList.toggle("show", on); add.setAttribute("aria-pressed", String(on && d.pins.get(x.dataset.pin).open)); add.style.gridRow = pick ? String([...opts].findIndex((c) => c.dataset.c === pick) + 1) : ""; } // grid-row = スマホの一覧で選んだ行の右端に重ねる (PC の並びでは効かない)
     if (opts.length) return; // 選択肢ボタンの行は行バッジを出さない (行頭に行バッジが入ると選択肢ボタンが横にずれる)。印は左の赤線と選択肢ボタンの色
     const host = x.tagName === "TR" ? x.cells[0] : x.classList.contains("para") ? x.firstElementChild : x.classList.contains("pic") ? x.querySelector(".cap") : x; // 段落の行バッジは 1 行目の頭に (段落の上に行バッジだけの行を足すと本文が下にずれる)。比較カードは頭の行の頭に (比較カードの 2 段の並びを崩さない)
-    if (on) host.dataset.badge = x.dataset.anchor; else delete host.dataset.badge;
+    if (on) host.dataset.badge = pinLabel(x); else delete host.dataset.badge;
   });
 }
 
@@ -175,16 +185,16 @@ const pinNode = (p, k) => {
   node = document.createElement("div"); node.className = "pin";
   node.dataset.k = k;
   const b = document.createElement("b"), q = document.createElement("span"), field = document.createElement("textarea"), ps = document.createElement("button"), a = document.createElement("button"), x = document.createElement("button");
-  b.textContent = p.anchor; b.title = b.textContent;
+  b.textContent = p.label; b.title = p.anchor;
+  if (!isMobileUA && (p.label.length > 3 || p.label !== p.anchor)) b.className = "long";
   q.className = "q"; q.textContent = `「${p.quote}」`;
   field.rows = 1; field.placeholder = "ひとこと"; field.value = p.comment;
   x.dataset.x = k; x.title = "外す"; x.textContent = "×";
   a.className = "pa"; a.dataset.pa = k; a.title = "写真・動画・PDF を添付 (欄に貼り付け・ドロップでも)";
-  // サイドボタン = この行についてサイドチャットで聞く (ひとこと・選んだ答え・写真があればすぐ送る、何も無ければサイド入力欄の上に引用行を出す)。出すかは renderSide (askable) が決める。狭い幅・スマホは字を隠して 💬 だけ (CSS)
-  ps.className = "ps"; ps.dataset.ps = k; ps.title = "この行についてサイドで聞く (本筋には送らない。送れたらカードは消える)"; ps.innerHTML = '💬<span class="lbl">サイド</span>'; ps.hidden = !isMobileUA;
-  ps.disabled = !askable();
-  ps.setAttribute("aria-label", "サイドチャットで聞く");
-  x.setAttribute("aria-label", x.title);
+  // ひとこと・選んだ答え・写真があれば送る。何も無ければサイド入力欄の上に引用行を出す。
+  ps.className = "ps"; ps.dataset.ps = k; ps.innerHTML = '💬<span class="lbl">サイド</span>';
+  updatePinSideButton(ps, askable());
+  x.ariaLabel = x.title;
   node.append(b, q, field, ps, a, x); pinNodes.set(p, node);
   return node;
 };
@@ -208,6 +218,7 @@ const sideAhead = (b) => all.filter((e) => e.sid === sideData.parent && !e.agent
 const sideClose = (parent, n) => sidePost("/side/close", { parent, n }); // サイドチャットタブの × : 押したらすぐ、そのサイドチャットだけを止める (確かめを足すならここ 1 か所)
 const sidePost = (path, body) => fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 const sideEl = document.getElementById("side"), stabs = document.getElementById("stabs"), snote = document.getElementById("snote"), spanel = document.getElementById("spanel"), sta = spanel.querySelector("textarea"), handBtn = spanel.querySelector(".sho button");
+const desktopSideTabs = () => !isMobileUA && document.documentElement.classList.contains("wide");
 const sideSendBtn = spanel.querySelector(".si > button");
 const sideBubble = '<i class="bubble" aria-hidden="true"></i>';
 sta.placeholder = "サイドチャットに返信";
@@ -299,8 +310,13 @@ function placeSide() {
   parent.insertBefore(sideEl, before);
   if (active) { active.focus({ preventScroll: true }); active.setSelectionRange(start, end, direction); }
 }
-// サイドボタンを出すか: サイドチャットが出せて、表示中の返事から新しく開ける時 (押すたびに新しい 1 本。新しく開けない行では出さない)
+// 表示中の返事からサイドチャットを新しく開けるか。
 const askable = () => sideOnNow && !!sideData && sideFor === curName() && sideData.canOpen;
+function updatePinSideButton(button, ask) {
+  button.disabled = !ask || askingPins.has(curName() + "\0" + button.dataset.ps);
+  button.title = !ask ? "この会話ではサイドチャットを利用できません" : "この行についてサイドで聞く (本筋には送らない。送れたらカードは消える)";
+  button.ariaLabel = !ask ? button.title : "サイドチャットで聞く";
+}
 // 待ちのサイドチャットに書き始めた (サイド入力欄の字・引用行・青行メモがある)・見ているサイドチャットの中に焦点がある: 自動で閉じるのを取りやめるよう server に知らせる。
 // 欄でなくボタンの焦点も数える: 焦点を持ったまま閉じると、続けて押した ⌘+Enter が元の会話の下書きを送る。サイドチャットタブ (#stabs) のボタンは数えない (開いて見ているだけなら閉じる)
 // Hand off Main の返事を待つ間は見ない (送った字がまだ欄に残っていて、自分で取りやめてしまう)。知らせられなければ、次の見回りでまた見る
@@ -332,16 +348,16 @@ function drawSide() {
   const on = rmvScreen({ type: "side", tab: sideTab, w }).sideOn; // 重ねるか入れ替えるか (html.sswap) と side-open は ui/mode.js
   if (sideComposing && !spanel.contains(document.activeElement)) sideComposing = false; // 変換中の青メモが外れた (青行メモを外した・送れて消えた・サイドチャットが消えた・サイドチャットタブを替えた): compositionend は来ない
   placeSide();
+  // 本文エリアが狭い時は、話題と返事の操作の幅を確保してタブをその下に置く。
+  const desktop = desktopSideTabs(), inHeader = desktop && mainEl.clientWidth >= 480;
+  const tabsHost = inHeader ? document.getElementById("bar") : snote.parentElement;
+  if (stabs.parentElement !== tabsHost) tabsHost.insertBefore(stabs, inHeader ? null : snote);
+  stabs.toggleAttribute("data-desktop-tabs", desktop);
   if (sideFull && sideFull.name !== curName()) sideFull = null; // 別の返事へ移った
   sideOnNow = on;
   sideEl.classList.toggle("on", on);
   const ask = askable();
-  const showUnavailable = isMobileUA;
-  document.querySelectorAll(".pin .ps").forEach((button) => {
-    button.hidden = !ask && !showUnavailable;
-    if (showUnavailable) button.ariaLabel = ask ? "サイドチャットで聞く" : "この会話ではサイドチャットを利用できません";
-    button.disabled = !ask || askingPins.has(curName() + "\0" + button.dataset.ps);
-  });
+  document.querySelectorAll(".pin .ps").forEach((button) => updatePinSideButton(button, ask));
   const tab = on ? sideTab : 0;
   if (!on) return;
   const pins = drafts.get(curName())?.pins.size, bs = (sideData?.branches ?? []).slice().sort((a, b) => Date.parse(sideTs(a)) - Date.parse(sideTs(b)) || a.nth - b.nth || Date.parse(a.made) - Date.parse(b.made)); // 聞いている返事の時刻 → 同じ返事の何本目か → 開いた順
@@ -350,9 +366,14 @@ function drawSide() {
     if (short && b.n !== tab) return esc(SIDE_LABEL.short(sideTs(b), b.nth));
     return sideBubble + esc(SIDE_LABEL.short(sideTs(b), b.nth));
   };
-  const tabs = (short) => `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button><span class="sl">`
+  const start = "表示中の返事のサイドを開く (押すたびに新しく開く)";
+  const add = desktop
+    ? `<button class="add" title="${ask ? start : "この会話ではサイドチャットを利用できません"}" aria-label="${ask ? "サイドチャットを開く" : "この会話ではサイドチャットを利用できません"}"${ask && !sideOpening ? "" : " disabled"}>＋</button>`
+    : sideData?.herdr || sideData?.rex ? `<button class="add" title="${start}"${sideData.canOpen && !sideOpening ? "" : " disabled"}>＋</button>` : "";
+  const main = desktop && !bs.length ? "" : `<button data-n="0" class="${tab ? "" : "cur"}">${SIDE_LABEL.rm}${pins ? `<small>${pins}</small>` : ""}</button>`;
+  const tabs = (short) => main + '<span class="sl">'
     + bs.map((b) => { const ahead = sideAhead(b); return `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}${b.hand ? " hand" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${headText(b.replyHead)}」` : "")}${b.why ? esc(" " + b.why) : ""}${ahead ? ` 元の会話はこの後 ${ahead} 返事進んでいる` : ""}${b.hand ? " 元の会話に読まれたら閉じる" : ""}">${tabLabel(b, short)}${ahead ? `<span class="ah">${SIDE_LABEL.ahead(ahead)}</span>` : ""}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : b.hand ? `<span class="st">${SIDE_LABEL.wait}</span>` : ""}${sidePins.get(pinsKey(b))?.length ? `<small class="bn" title="青い札 (このサイドへ送る)">${sidePins.get(pinsKey(b)).length}</small>` : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`; }).join("")
-    + "</span>" + (sideData?.herdr || sideData?.rex ? `<button class="add" title="表示中の返事のサイドを開く (押すたびに新しく開く)"${sideData.canOpen && !sideOpening ? "" : " disabled"}>＋</button>` : "");
+    + "</span>" + add;
   const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中のサイドチャットタブを消さない)
   if (!sidePress) { // 押している間に描き直す・横に送ると、押し下げたボタンが指の下から無くなって click が出ない (離した後に sideRelease が描く)
     sideMissed = false; sideDrawn = { session: cur?.session, data: sideData };
@@ -948,7 +969,7 @@ function openPathLink(ev) {
   return true;
 }
 const openPin = (d, k, t, open = true) => {
-  d.pins.set(k, { anchor: t.dataset.anchor, quote: cut(textOf(t), 30), full: textOf(t).replace(/\s+/g, " ").trim(), comment: "", pick: "", open }); // full = 行の全文 (サイドチャットで聞く文の 2 行目)。pick = 選んだ選択肢ボタンの字 (← → で行き来しても選択肢ボタンの印と赤メモの頭を描き直せる)。open = 赤メモを出す
+  d.pins.set(k, { anchor: t.dataset.anchor, label: pinLabel(t), quote: cut(textOf(t), 30), full: textOf(t).replace(/\s+/g, " ").trim(), comment: "", pick: "", open }); // full = 行の全文 (サイドチャットで聞く文の 2 行目)。pick = 選んだ選択肢ボタンの字 (← → で行き来しても選択肢ボタンの印と赤メモの頭を描き直せる)。open = 赤メモを出す
   sideTab = 0; // サイドチャットを見ている間に行メモを付けたら元の会話へ (サイドチャットは残す)
   penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) はまとめ送信枠を開く。スマホ 1 列は段の下に行メモを出し、下は普段のスマホ下部バーのまま
   if(isMobileUA &&
@@ -1056,7 +1077,7 @@ const pinFiles = (ev, files) => {
   el.addEventListener("compositionend", () => { composingPin = false; scheduleMargin(); });
 });
 marginResize.observe(mainEl);
-new ResizeObserver(fitTopic).observe(document.getElementById("stamp")); // 窓の幅・Fold の開閉・拡大・送信済の表示・件数の桁
+new ResizeObserver(() => requestAnimationFrame(fitTopic)).observe(document.getElementById("stamp")); // 窓の幅・Fold の開閉・拡大・送信済の表示・件数の桁
 ["bar", "topic", "chips", "ask", "reply", "snote"].forEach((id) => marginResize.observe(document.getElementById(id)));
 document.getElementById("ask").addEventListener("toggle", scheduleMargin);
 document.addEventListener("rmx-wide", scheduleMargin);

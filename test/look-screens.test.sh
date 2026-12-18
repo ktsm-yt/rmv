@@ -102,8 +102,9 @@ for f in sorted(glob.glob(f"{tmp}/*/*-rects.json")):
         boxes = {r[1]: r[2:6] for r in y0 if r[1]}
         w, h = next(r[4:6] for r in y0 if r[0] == "BODY")
         columns = sorted(r[2:6] for r in y0 if r[0] == "MAIN" or r[1] in ("proj", "chat"))
-        check(f"ⅰ {k} ヘッダートップと 3 列", boxes["bar"] == [0, 0, w, 43] and len(columns) == 3
-              and all(y == 43 and height == h-43 and width > 0 for x,y,width,height in columns)
+        headers = [boxes[s] for s in ("bar", "head-panel", "head-new")]
+        check(f"ⅰ {k} ヘッダートップと 3 列", len(columns) == 3 and all(r[1] == 0 and r[3] == 34 for r in headers)
+              and all(y == 34 and height == h-34 and width > 0 for x,y,width,height in columns)
               and [0] + [x+width for x,y,width,height in columns] == [x for x,y,width,height in columns] + [w], columns)
         check(f"ⅰ {k} 会話チップと画像ギャラリーを隠す", boxes["chips"][2] == boxes["cmedia"][2] == 0)
         continue
@@ -178,10 +179,11 @@ with sync_playwright() as p:
       return [...new Set(selectors)];
     }""", css)
     query = {s: re.sub(r":(?:hover|focus-visible|focus-within|focus|active|disabled)\b", ":where(*)",
-                      re.sub(r"::?(before|after|placeholder|backdrop)\b", "", s.replace(":not(:disabled)", ":enabled")))
+                      re.sub(r"::?(before|after|placeholder|backdrop|-webkit-scrollbar(?:-thumb)?)\b",
+                             "", s.replace(":not(:disabled)", ":enabled")))
              for s in sels}
     hit = {s: 0 for s in sels}
-    mobile_states = {
+    screen_states = {
         "etc/A.html": ["""() => {
             document.documentElement.classList.add('kbd');
             document.body.classList.remove('proj-closed');
@@ -193,6 +195,14 @@ with sync_playwright() as p:
             const tabs = document.querySelector('#stabs');
             [...tabs.children].filter(e => e !== tabs.querySelector('button')).forEach(e => e.remove());
             document.querySelector('#dpen').setAttribute('aria-expanded', 'true');
+        }"""],
+        "pc/D.html": ["""() => {
+            for (const label of document.querySelectorAll('#margin .pin b')) label.classList.add('long');
+            document.documentElement.classList.add('proj-left');
+            document.body.classList.add('chat-closed');
+        }""", """() => {
+            // 本文エリアが狭いとサイドチャットタブはヘッダートップから本文エリア側へ戻る。
+            document.querySelector('#sbox').prepend(document.querySelector('#stabs'));
         }"""],
         "sp/B.html": ["""() => {
             document.querySelector('#cctx').replaceChildren();
@@ -270,7 +280,7 @@ with sync_playwright() as p:
             counts = pg.evaluate("ss => ss.map(s => document.querySelectorAll(s).length)", list(query.values()))
             for s, count in zip(query, counts): hit[s] += count
         # 操作の成否は look-frame-check.py で確認する。固定した HTML では同じ部品の状態だけ変えて探す。
-        for change in mobile_states.get("/".join(Path(f).parts[-2:]), ()):
+        for change in screen_states.get("/".join(Path(f).parts[-2:]), ()):
             pg.evaluate(change)
             counts = pg.evaluate("ss => ss.map(s => document.querySelectorAll(s).length)", list(query.values()))
             for s, count in zip(query, counts): hit[s] += count

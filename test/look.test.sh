@@ -138,6 +138,28 @@ with sync_playwright() as p:
     sq, sta = pg.evaluate("[(() => { const c = document.querySelector('#spanel .sq'); return c.hidden ? '' : c.innerText })(), document.querySelector('#spanel textarea').value]")
     check("例 7 再読み込み後: 引用行は残る", sq.startswith("12:00 の返事の 1 「"), True)
     check("例 7 再読み込み後: サイド入力欄の書きかけは残る", sta, "サイドの書きかけ")
+    pg.locator("#stabs button[data-n='0']").click()
+    pg.locator('#reply [data-anchor="2"]').first.click()
+    pg.get_by_role("button", name="サイドチャットで聞く").click()
+    pg.wait_for_function("document.querySelector('#stabs .cur')?.dataset.n === '2'", timeout=8000)
+    check("PC の新しい見た目: サイドボタンを押すとサイドチャットが開く",
+          pg.locator("#spanel .sq").inner_text().startswith("12:00 の返事の 2 「"), True)
+    cx.close()
+    # サイドチャットを開けない返事でも、行メモに無効なサイドボタンを出す。
+    cx = b.new_context(**PC); pg = cx.new_page()
+    pg.route("**/side?*", lambda route: route.fulfill(json={**route.fetch().json(), "canOpen": False}))
+    go(pg)
+    pg.wait_for_function("sideData?.canOpen === false")
+    pg.locator('#reply [data-anchor="1"]').first.click()
+    ps = pg.locator(".pin .ps")
+    ps.wait_for(state="attached")
+    unavailable = "この会話ではサイドチャットを利用できません"
+    check("PC のサイドボタンは開けない時も表示し、無効の理由を伝える",
+          [ps.is_visible(), ps.is_disabled(), ps.get_attribute("aria-label"), ps.get_attribute("title")],
+          [True, True, unavailable, unavailable])
+    bars = pg.evaluate("""() => ['main', '#plist', '#cchips'].map(sel =>
+        getComputedStyle(document.querySelector(sel), '::-webkit-scrollbar').width)""")
+    check("PC の縦スクロールバーは 2px", bars, ["2px"] * 3)
     cx.close()
     # ── UI 刷新 2: 送信先リスト・稼働リスト・許可待ちの行の形 (例の番号は bd rmv-qgf.4 の依頼の例 1〜7) ──
     ST8 = ["perm", "wait", "ng", "bg", "hold", "ok", "busy", "idle"]
@@ -276,7 +298,13 @@ with sync_playwright() as p:
                 m = pg.evaluate("() => { const l = document.querySelector('#tstat .lives').getBoundingClientRect(), m = document.querySelector('#tstat .lmore').getBoundingClientRect(); return [l.left, l.right, m.top] }")
                 strip = Image.open(io.BytesIO(pg.screenshot(clip={"x": m[0], "y": m[2] - 1, "width": m[1] - m[0], "height": 2}, animations="disabled"))).convert("L")
                 got[f"{name} 途中まで送った『畳む』の上 1px"] = "のぞかない" if len(set(strip.crop((0, 0, strip.width, 2)).getdata())) == 1 else f"のぞく (色 {sorted(set(strip.crop((0, 0, strip.width, 2)).getdata()))[:4]})"
-            a = pg.evaluate(BOXES); pg.add_style_tag(content=UNFIX); pg.wait_for_timeout(100); z = pg.evaluate(BOXES)
+            # 検査用に上下の余白を外すと WebKit が scrollTop を 30 から 29 に補正する。
+            # 行の外枠を同じスクロール位置で比べる。
+            lives = pg.locator("#tstat .lives")
+            initial = lives.evaluate("el => el.scrollTop")
+            a = pg.evaluate(BOXES); pg.add_style_tag(content=UNFIX); pg.wait_for_timeout(100)
+            lives.evaluate("(el, y) => el.scrollTop = y", initial)
+            z = pg.evaluate(BOXES)
             moved[name] = len(a) == len(z) and max(abs(u - v) for p_, q_ in zip(a, z) for u, v in zip(p_, q_)) <= 0.5
             cx.close()
         check(f"例 1 {tag}稼働リストを開いた時、返事待ちの光の輪は一番上・真ん中・一番下の行でも上下で切れない (送った時も『畳む』の上に行がのぞかない)", got, {k: "のぞかない" if "畳む" in k else "切れない" for k in got})
@@ -790,9 +818,11 @@ with sync_playwright() as p:
           [True, "0.35", False])
     pg.context.close()
 
-    # 見出しつきの番号。空の赤メモが『ひとこと』の途中で折り返していないかも測る。
-    composer_reply(102, 4, "記録\n\n**やったこと**\n\n作業を記録\n\n**決めること**\nⅰ 色\nⅱ 大きさ\nⅲ 日付")
-    labels = ["やったこと-段落2", "決めること-ⅰ", "決めること-ⅱ", "決めること-ⅲ"]
+    # 行メモと行バッジの番号。画面で見出しを省いても、送る行番号には見出しが残る。
+    heading = "設定画面"
+    paragraph = heading + "-段落2"
+    composer_reply(102, 4, f"記録\n\n**{heading}**\n\n作業を記録\n\n**決めること**\nⅰ 色\nⅱ 大きさ\nⅲ 日付\n\n2\\. 一覧\nⅰ 参考")
+    labels = [paragraph, "決めること-ⅰ", "決めること-ⅱ", "決めること-ⅲ", "2-ⅰ"]
     for br, tag in ((b, "Chromium"), (w, "WebKit")):
         if br is None: continue
         for width, mobile in ((1700, False), (400, False), (390, True)):
@@ -804,17 +834,30 @@ with sync_playwright() as p:
             expect(cards).to_have_count(len(labels))
             sizes = cards.evaluate_all("""ns => ns.map(n => {
               const b = n.querySelector('b');
-              return [b.textContent, b.scrollWidth, b.clientWidth, n.offsetHeight];
+              const style = getComputedStyle(b);
+              return [b.title, b.textContent, b.scrollWidth, b.clientWidth, n.offsetHeight, style.direction,
+                      getComputedStyle(b, '::before').display];
             })""")
-            check(f"ステップ 4 例 1・3・4 {tag} {width}: 見出しつきの番号と高さ {sizes}",
-                  sorted(s[0] for s in sizes) == sorted(labels) and all(0 < sw <= cw and (mobile or h <= 30) for _, sw, cw, h in sizes), True)
+            expected = [(label, label.rsplit("-", 1)[-1] if not mobile and label != "2-ⅰ" else label) for label in labels]
+            check(f"ステップ 4 例 1・3・4 {tag} {width}: 行番号と行メモの高さ",
+                  sorted(s[:2] for s in sizes) == sorted([list(pair) for pair in expected])
+                  and all(0 < sw <= cw and (mobile or h <= 30) for _, _, sw, cw, h, _, _ in sizes), True)
+            if width == 1700:
+                check(f"{tag}: 余白の行番号は最大48px、段落名と短い行番号は順序どおり収まる",
+                      all(cw <= 48 and direction == "ltr" for _, _, _, cw, _, direction, _ in sizes), True)
+                check(f"{tag}: 長い行番号は鉛筆を省く",
+                      all(icon == "none" for anchor, _, _, _, _, _, icon in sizes if anchor != "2-ⅰ"), True)
+            badge = pg.locator(f'#reply [data-anchor="{paragraph}"] [data-badge]')
+            check(f"{tag} {width}: 行バッジの表示名", badge.get_attribute("data-badge"), paragraph if mobile else "段落2")
             buttons = ["#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle", "#send"] if mobile else ["#fattach", "#send"]
             # 行メモを置いた直後は次の描画で右余白の高さが決まる。送信ボタンが安定してから測る。
             pg.wait_for_function("marginFrame === 0")
             pg.locator("#send").click(trial=True)
             before = [box(pg, s) for s in buttons]
             pg.route("**/send", lambda r: r.fulfill(status=409, body="試験"))
-            pg.locator("#send").click()
+            with pg.expect_request("**/send") as sent:
+                pg.locator("#send").click()
+            check(f"{tag} {width}: 送る文には完全な行番号がある", paragraph in sent.value.post_data, True)
             expect(pg.locator("#akmsg")).to_have_text("送れませんでした: 409 試験")
             check(f"ステップ 4 例 2・3・4 {tag} {width}: 知らせの前後で {buttons} が動かない",
                   [box(pg, s) for s in buttons], before)

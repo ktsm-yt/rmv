@@ -187,9 +187,18 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             for w in (640, 1280): pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(250); a.append(where())
             check("窓の幅 1280 → 640 → 1280 で帯 → 下の行 → 帯", a == [[True, False], [False, True], [True, False]], a)
             pg.set_viewport_size({"width": 820, "height": 800}); pg.wait_for_timeout(250)
-            put_text = """([id, t]) => new Promise(ok => { const e = document.getElementById(id), s = document.getElementById('stamp'), old = e.textContent; e.textContent = t; requestAnimationFrame(() => requestAnimationFrame(() => { const r = [!!s.querySelector('span'), !document.getElementById('topic')?.hidden]; e.textContent = old; requestAnimationFrame(() => requestAnimationFrame(() => ok([r, !!s.querySelector('span')]))); })) })"""  # 取り直し (2 秒ごと) が書き戻す前に 1 回で見る
-            a = [where(), pg.evaluate(put_text, ["sent", "送信済 12:34 " * 4])]; check("送信済の表示で入りきらなくなったら下の行、消えたら帯", a == [[True, False], [[False, True], True]], a)
-            a = [where(), pg.evaluate(put_text, ["pos", "10000 / 10000 " * 4])]; check("件数の桁が増えて入りきらなくなったら下の行、戻れば帯", a == [[True, False], [[False, True], True]], a)
+            def put_text(id, text):
+                control = pg.locator(f"#{id}")
+                original = control.text_content()
+                try:
+                    control.evaluate("(el, text) => el.textContent = text", text)
+                    until("!document.getElementById('topic').hidden")
+                    dropped = where()
+                finally:
+                    control.evaluate("(el, text) => el.textContent = text", original)
+                return [dropped, until("!!document.querySelector('#stamp span')")]
+            a = [where(), put_text("sent", "送信済 12:34 " * 4)]; check("送信済の表示で入りきらなくなったら下の行、消えたら帯", a == [[True, False], [[False, True], True]], a)
+            a = [where(), put_text("pos", "10000 / 10000 " * 4)]; check("件数の桁が増えて入りきらなくなったら下の行、戻れば帯", a == [[True, False], [[False, True], True]], a)
             pg.set_viewport_size({"width": 820, "height": 800}); pg.wait_for_timeout(250); a = [where()]
             for key in ["="] * 8: pg.keyboard.press("Control+" + key)
             pg.wait_for_timeout(300); z = pg.evaluate("() => document.documentElement.style.zoom"); a.append(where()); t = line(); pg.keyboard.press("Control+0"); pg.wait_for_timeout(300); a.append(where())

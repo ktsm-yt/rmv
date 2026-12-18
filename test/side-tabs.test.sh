@@ -171,13 +171,13 @@ with sync_playwright() as p:
     pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000)
     pg.wait_for_function(ON, timeout=5000)
-    try: pg.wait_for_function(f"{TABS} === 'メイン|＋'", timeout=5000)  # ＋ は /side の返事が着いてから出る (ON はその前に付く)
+    try: pg.wait_for_function("document.querySelector('#stabs .add:enabled') && !document.querySelector('#stabs [data-n=\"0\"]')", timeout=5000)  # ＋ は /side の返事が着いてから出る (ON はその前に付く)
     except Exception: pass  # 出なければ下の 360px の行が赤になり、列の字が出る
     delta = 1700 - pg.evaluate(SW)
     def width(w):
         pg.set_viewport_size({"width": int(w + delta), "height": 800}); pg.wait_for_timeout(250)
         return round(pg.evaluate(SW), 1)
-    check("余白 360px: タブの列が出る (メイン | ＋)、余白に重ねる形", width(360) == 360 and pg.evaluate(ON) and not pg.evaluate(SWAP) and pg.evaluate(TABS) == "メイン|＋", (pg.evaluate(SW), pg.evaluate(TABS)))
+    check("余白 360px: サイドチャットを開くボタンが出て、余白に重ねる形", width(360) == 360 and pg.evaluate(ON) and not pg.evaluate(SWAP) and pg.evaluate(TABS) == "＋" and pg.locator("#stabs .add").is_enabled(), (pg.evaluate(SW), pg.evaluate(TABS)))
     if shots: pg.screenshot(path=f"{shots}/w360.png")
     check("余白 359px: タブの列は出て、返事の場所と入れ替える形 (item 257)", width(359) == 359 and pg.evaluate(ON) and pg.evaluate(SWAP) and pg.locator("#stabs").is_visible(), pg.evaluate(SW))
     width(160); pg.locator('#reply [data-anchor="3"]').click(); pg.wait_for_timeout(300)
@@ -213,16 +213,16 @@ with sync_playwright() as p:
     check("ズーム 1.5 倍: 余白 359px で入れ替え 360px で重ねる", ok, json.dumps(rows, ensure_ascii=False))
     pg.evaluate("setPageZoom(1)"); pg.wait_for_timeout(250)
     width(560)
-    check("メインの札にカードの枚数", pg.evaluate(TABS) == "メイン1|＋", pg.evaluate(TABS))
+    check("サイドチャットが無い時もまとめ送信枠に行メモの枚数が出る", pg.evaluate(TABS) == "＋" and pg.locator("#tray").get_attribute("data-count") == "1", pg.evaluate(TABS))
     pg.locator('#margin .pin button[data-x]').click(); pg.wait_for_timeout(200)
-    # herdr が止まっている: メインだけ
+    # herdr が止まっている時は無効の吹き出しを残す
     open(hs + ".down", "w").close(); pg.reload(); pg.wait_for_function(ON, timeout=5000)
-    try: pg.wait_for_function("sideData?.herdr === false", timeout=5000)  # 列は /side の返事の前も『メイン』なので、止まっているという返事が画面に入ってから読む
+    try: pg.wait_for_function("sideData?.herdr === false", timeout=5000)
     except Exception: pass  # 来なければ下の行が赤になり、返事の値と列の字が出る
     got = pg.evaluate(f"[sideData?.herdr, {TABS}]")
-    check("herdr が止まっている時は『メイン』だけ", got == [False, "メイン"], got)
+    check("herdr が止まっている時はサイドチャットを開くボタンを無効にする", got == [False, "＋"] and pg.locator("#stabs .add").is_disabled(), got)
     if shots: pg.screenshot(path=f"{shots}/herdr-down.png")
-    os.remove(hs + ".down"); pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function(f"{TABS} === 'メイン|＋'", timeout=5000)
+    os.remove(hs + ".down"); pg.reload(); pg.wait_for_function(ON, timeout=5000); pg.wait_for_function("document.querySelector('#stabs .add:enabled') && !document.querySelector('#stabs [data-n=\"0\"]')", timeout=5000)
     # 条件 1・7 (広い幅): 表の行に赤ペン → ひとこと → 💬 の 2 手。サイドが無いので起こし、立ち上がったら押し直しなしで行の全文とひとことが届く
     pin(pg, "表 B", "暗い背景だと読めない？")
     if shots: pg.screenshot(path=f"{shots}/ask-wide-0.png")
@@ -1152,7 +1152,7 @@ with sync_playwright() as p:
     pg = b.new_context(viewport={"width": 1700, "height": 800}, color_scheme="dark", timezone_id="Asia/Tokyo").new_page()
     pg.goto(base)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('段落 30')", timeout=10000)
-    pg.wait_for_function(f"{TABS} === 'メイン|＋'", timeout=8000)
+    pg.wait_for_function("document.querySelector('#stabs .add:enabled') && !document.querySelector('#stabs [data-n=\"0\"]')", timeout=8000)
     # 10:05 の返事のサイドチャット (pane p2): サイドボタンで問い X、続けてサイド入力欄から問い Y。2 つとも届いてから、記録を 1 つ (依頼は後の Y だけ。2 つが 1 回の返事に入った形)
     ask(pg, "表 B", "問い X"); say(pg, "問い Y")
     sent = waitlog("問い X") and waitlog("send-text wS:p2 問い Y")
@@ -1267,7 +1267,8 @@ def check(label, cond, got=""):
     print(("ok   " if cond else "FAIL ") + label + ("" if cond else f" (got {got})"))
     fail += 0 if cond else 1
 TABS = "[...document.querySelectorAll('#stabs button')].map(b => b.textContent + (b.classList.contains('cur') ? '*' : '')).join('|')"
-NOWATCH = "(() => { const f = window.setInterval; window.setInterval = (g, ...a) => /sideLoad/.test(g) ? 0 : f(g, ...a); })()"  # 2 秒おきの見回りだけを止める (/history の読み直しは残す)
+# /history の poll も一覧の復旧時に sideLoad を呼ぶので、サイドチャットの見回りだけを止める。
+NOWATCH = "(() => { const f = window.setInterval; window.setInterval = (g, ...a) => g !== window.poll && /sideLoad/.test(g) ? 0 : f(g, ...a); })()"
 with sync_playwright() as p:
     b = p.chromium.launch()
     def page(watch=False, video=None, first="会話 5 の返事"):  # first = 開いた時に出ている返事の字 (後の節では新しい返事が先頭に来る)
@@ -1290,17 +1291,17 @@ with sync_playwright() as p:
     pg = page()
     ok = move(pg, "ArrowDown", 4) and until(pg, f"{TABS} === 'メイン*|10:04×|＋'")
     check("切り替え 例 1: サイドチャットのある会話へ移ると、見回りを待たずにその会話のサイドチャットタブが出る (GET /side は 1 回)", ok and pg.gets == ["4"], (pg.evaluate(TABS), pg.gets))
-    pg.mode = "hold"; ok = move(pg, "ArrowDown", 3) and until(pg, f"{TABS} === 'メイン*|＋'")
+    pg.mode = "hold"; ok = move(pg, "ArrowDown", 3) and until(pg, f"{TABS} === '＋'")
     check("切り替え 例 2: 無い会話へ移ると、GET /side の返事が来る前に前の会話のサイドチャットタブが消える。＋ は残る", ok and len(pg.held) == 1, (pg.evaluate(TABS), pg.gets))
     while pg.held: pg.held.pop().continue_()
     pg.mode = "go"; pg.wait_for_timeout(500); move(pg, "ArrowUp", 4); until(pg, f"{TABS}.includes('10:04')"); move(pg, "ArrowUp", 5); until(pg, "sideFor === curName()")
     # 例 3: 1 つ目 (10:04、サイドチャットあり) の返事を止めたまま 3 つ先へ。放すと、途中の分は捨てて最後の会話だけを読む
-    pg.gets.clear(); pg.evaluate("__tabs.length = 1; __tabs[0] = 'メイン*|＋'"); pg.mode = "hold"
+    pg.gets.clear(); pg.evaluate("__tabs.length = 1; __tabs[0] = '＋'"); pg.mode = "hold"
     move(pg, "ArrowDown", 4); pg.wait_for_timeout(300); one = len(pg.held); move(pg, "ArrowDown", 3); move(pg, "ArrowDown", 2); pg.wait_for_timeout(300); still = list(pg.gets)
     pg.mode = "go"
     while pg.held: pg.held.pop(0).continue_()
     ok = until(pg, f"{TABS} === 'メイン*|10:02×|＋'"); pg.wait_for_timeout(800); seen = pg.evaluate("__tabs")
-    check("切り替え 例 3: ↓ を続けて 3 つ先まで移ると、最後の会話のサイドチャットタブだけが出る (途中の会話の分は出ない・後から上書きしない)", ok and one == 1 and seen == ["メイン*|＋", "メイン*|10:02×|＋"], (one, seen))
+    check("切り替え 例 3: ↓ を続けて 3 つ先まで移ると、最後の会話のサイドチャットタブだけが出る (途中の会話の分は出ない・後から上書きしない)", ok and one == 1 and seen == ["＋", "メイン*|10:02×|＋"], (one, seen))
     check("切り替え 例 3: 返事を待つ間は GET /side を重ねず、返ったら最後の会話の分だけを出す", still == ["4"] and pg.gets == ["4", "2"], (still, pg.gets))
     # 例 4: 同じ会話の中で前の返事へ移る・新しい返事が届く。選んだサイドチャットタブ・書きかけ・引用行・青行メモがそのまま残り、一瞬も消えない
     pg.locator('#reply [data-anchor="1"]').first.click(); pg.locator(".pin .ps").first.click(); until(pg, "!document.querySelector('#spanel .sq').hidden")
@@ -1405,8 +1406,8 @@ with sync_playwright() as p:
     def cmd(): k = len(sends); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(600); return sends[k:]
     read(4, "前の依頼"); read(2, "前の依頼"); pg.goto(base); until(pg, "document.querySelectorAll('#cchips .chip').length >= 4"); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(500)
     conv(4); until(pg, f"{AHEAD} === '~1,~4'"); ok = press(); got = pg.evaluate(TABS)
-    css = pg.evaluate("[...document.querySelectorAll('#stabs .sl button')].map((b) => getComputedStyle(b).borderTopStyle)")
-    check("自動で閉じる 例 2: 読まれるまでは、押したサイドチャットタブだけに点線の枠と『待ち』が付いて残る。進んだ数の印と並べてどちらも出る", ok and got == "メイン*|09:04~1×|10:04~4待ち×|＋" and css == ["solid", "dashed"] and pg.evaluate(TITLE).endswith(" 元の会話はこの後 4 返事進んでいる 元の会話に読まれたら閉じる"), (got, css, pg.evaluate(TITLE)))
+    css = pg.evaluate("[...document.querySelectorAll('#stabs .sl button')].map((b) => getComputedStyle(b).textDecorationLine === 'underline' && getComputedStyle(b).textDecorationStyle)")
+    check("自動で閉じる 例 2: 読まれるまでは、押したサイドチャットタブだけに点線の下線と『待ち』が付いて残る。進んだ数の印と並べてどちらも出る", ok and got == "メイン*|09:04~1×|10:04~4待ち×|＋" and css == [False, "dashed"] and pg.evaluate(TITLE).endswith(" 元の会話はこの後 4 返事進んでいる 元の会話に読まれたら閉じる"), (got, css, pg.evaluate(TITLE)))
     rec("20261129-110800-conv4", (datetime.datetime.now().astimezone() + datetime.timedelta(seconds=2)).isoformat(timespec="seconds"), "1\\. 会話 4 の続き 4\n"); more = until(pg, f"{AHEAD} === '~2,~5'")
     pg.evaluate("window.__w = innerWidth; addEventListener('resize', () => { __w = innerWidth; })")
     for w in range(700, 200, -5):
@@ -1430,11 +1431,11 @@ with sync_playwright() as p:
         if "w3:p2" not in panes(): break
         pg.wait_for_timeout(200)
     away = pg.evaluate("document.querySelector('#reply').innerText.includes('会話 3 の')"); shut = "w3:p2" not in panes(); conv(2); pg.wait_for_timeout(500); got = pg.evaluate(TABS)
-    check("自動で閉じる 例 3・例 7: 押した後にそのサイドチャットを開いたまま別の会話へ移っても、読まれると閉じる。戻るとそのサイドチャットタブは無く、メインが出る", ok and away and shut and got == "メイン1*|＋", (ok, away, shut, got))
+    check("自動で閉じる 例 3・例 7: 押した後にそのサイドチャットを開いたまま別の会話へ移っても、読まれると閉じる。戻るとそのサイドチャットタブは無く、メインが出る", ok and away and shut and got == "＋" and pg.locator("#tray").get_attribute("data-count") == "1", (ok, away, shut, got))
     # 見ているだけの時: 閉じる前と後の ⌘+Enter が同じ所 (元の会話) へ行く
     pg.locator("#stabs .add").click(); until(pg, "sideData.branches[0]?.state === 'live'", 9000); ok = press(text="まとめ"); pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300)
     was = cmd(); pg.locator("#stabs button[data-n='0']").click(); draft(); pg.locator("#stabs button[data-n='1']").click(); pg.wait_for_timeout(300); seen = pg.evaluate(TABS)
-    read(2, next(x for x in panes()["w3:p1"]["sent"] if "まとめ" in x)); ok = until(pg, f"{TABS} === 'メイン1*|＋'", 9000) and ok; now = cmd()
+    read(2, next(x for x in panes()["w3:p1"]["sent"] if "まとめ" in x)); ok = until(pg, f"{TABS} === '＋' && document.querySelector('#tray').dataset.count === '1'", 9000) and ok; now = cmd()
     check("自動で閉じる: 待ちのサイドチャットを見ているだけなら、読まれると閉じてメインへ戻り、⌘+Enter の行き先は閉じる前と同じ", ok and "待ち×*" in seen and len(was) == 1 and was == now and "元の会話の下書き" in was[0], (ok, seen, was, now))
     # 送る間 (画面は /send の返事待ち) に書き足して別の会話へ移った時
     pg.locator("#stabs .add").click(); ok = until(pg, "sideData.branches[0]?.state === 'live'", 9000); held = []
@@ -1455,7 +1456,8 @@ with sync_playwright() as p:
     def leave(t=True):  # 会話 4 でサイドチャットタブ (t) かメインを開いてから、会話 3 へ移る
         conv(4); until(pg, f"{TABS}.includes('09:04')"); pg.locator(f"#stabs button[data-n='{n4 if t else 0}']").click(); pg.wait_for_timeout(300); pg.evaluate("document.activeElement?.blur()")
         if shots and t: pg.screenshot(path=f"{shots}/back-0.png")
-        return conv(3) and until(pg, f"{TABS} === 'メイン*|＋'")
+        empty = "メイン*|＋" if pg.viewport_size["width"] == 640 else "＋"
+        return conv(3) and until(pg, f"{TABS} === '{empty}'")
     def back():  # 会話 4 へ戻る。(開いたまま出たか, 焦点が入力欄に無いか)
         conv(4); ok = until(pg, OPEN4); return ok, free()
     away = leave(); got = back()
@@ -1485,7 +1487,7 @@ with sync_playwright() as p:
     away = leave(); m = remade(); conv(4); ok = until(pg, f"/^メイン\\d*\\*\\|09:04[^|]*\\|＋$/.test({TABS})")
     check("例 7: 離れている間に閉じられ、同じ番号で別のサイドチャットが開かれていても、戻るとメインが出る", away and ok and next(x for x in json.load(open(f"{state}/side.json"))[P4] if x["n"] == n4)["made"] == m, pg.evaluate(TABS))
     # 例 7: 離れている間に別の所で閉じられたら、戻るとメイン (Hand off Main の後の自動の閉じは上の『自動で閉じる 例 3・例 7』)
-    away = leave(); pg.request.post(f"{base}/side/close", data={"parent": P4, "n": n4}, headers={"origin": base}); conv(4); ok = until(pg, f"{TABS} === 'メイン*|＋'")
+    away = leave(); pg.request.post(f"{base}/side/close", data={"parent": P4, "n": n4}, headers={"origin": base}); conv(4); ok = until(pg, f"{TABS} === '＋'")
     if shots: pg.screenshot(path=f"{shots}/back-closed.png")
     check("例 7: 会話 A を離れている間に、開いていたサイドチャットが閉じられていたら、A へ戻るとメインが出る", away and ok, pg.evaluate(TABS))
     vid = pg.video; pg.context.close()

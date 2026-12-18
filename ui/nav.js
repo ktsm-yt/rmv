@@ -511,14 +511,17 @@ async function poll() {
       if (pageVer && page !== pageVer && !held && !busy()) return location.reload();
       if (!held) pageVer = page;
     }
+    const previousLiveState = liveState;
+    const rows = await hr.json();
     liveState = hr.headers.get("x-rmv-live");
     document.getElementById("liveerr").hidden = liveState !== "unknown"; // herdr・Orca の一覧が取れない (入っていない・止まっている) と画面で気づけるように
-    const rows = await hr.json();
     botPerms = rows.filter((e) => e.name.startsWith("botperm-"));
     const notes = rows.filter((e) => e.name.startsWith("botitem-"));
     botNotes = [...notes, ...botNotes.filter((e) => e.session === SESS && !notes.some((n) => n.session === SESS))];
     sideRows = rows.filter((e) => e.side); // サイドチャットの行: 一覧・追従には出さず、許可ボタンの行にだけ出す
     all = rows.filter((e) => !e.side && !e.name.startsWith("botperm-") && !e.name.startsWith("botitem-"));
+    // 一覧を再び取れたら、表示中の返事でサイドチャットを開けるか確かめ直す。
+    if (previousLiveState === "unknown" && liveState === "ok" && sideData && !sideData.canOpen && sideFor === curName() && !sideMoving) sideLoad();
     if (Date.now() >= nextPaths) refreshPaths();
     renderSide(); // 元の会話が進んだ数: 表示中の行が替わらない間も、返事が増えたら数え直す
     if (hr.ok) dropGonePins();
@@ -603,12 +606,40 @@ function setupDesktopFrame() {
   clear.onclick = () => get("plist").querySelector('[data-m=""]')?.click();
   const time = Object.assign(document.createElement("time"), { id: "ctime" });
   const wait = Object.assign(document.createElement("span"), { id: "cwait" });
+  const headReply = Object.assign(document.createElement("div"), { id: "head-reply" });
+  const controls = Object.assign(document.createElement("div"), { id: "reply-controls" });
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "返事の移動と読み上げ");
+  const headPanel = Object.assign(document.createElement("div"), { id: "head-panel" });
+  const headNew = Object.assign(document.createElement("div"), { id: "head-new" });
+  const chead = get("chead"), toggle = get("ctoggle"), chat = get("chat");
   filter.replaceWith(clear);
   proj.before(bar);
-  bar.append(plus);
   get("pside").before(...buttons);
   get("cto").after(time);
-  get("chead").append(wait);
+  chead.append(wait);
+  function placeHeader() {
+    const active = document.activeElement;
+    if (desktopSideTabs()) {
+      controls.append(...["prev", "pos", "next", "speak", "rate"].map(get));
+      headReply.append(clear, get("stamp"), get("sent"), controls);
+      bar.prepend(headReply);
+      bar.after(headPanel, headNew);
+      headPanel.append(chead);
+      chead.append(toggle);
+      headNew.append(plus);
+    } else {
+      bar.append(clear, get("stamp"), get("sent"), ...["prev", "pos", "next", "speak", "rate"].map(get), plus);
+      chat.prepend(chead);
+      chead.prepend(toggle);
+      headReply.remove();
+      headPanel.remove();
+      headNew.remove();
+    }
+    renderSide();
+    if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
+  }
+  placeHeader();
   syncProjectTabs = syncTabs;
   syncTabs(false);
   for (const [b, name, path] of marks) {
@@ -621,6 +652,7 @@ function setupDesktopFrame() {
   renderChat();
   document.addEventListener("rmx-wide", () => {
     cancelFolderClick();
+    placeHeader();
     syncTabs();
     fitTopic();
   });

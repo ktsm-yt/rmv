@@ -324,6 +324,7 @@ html:root.wide body.rp-margin #tray::before {
 }
 html:root .pin b::before { --size: 14px; margin-right: 3px; }
 html:root .pin .ps { --mark: var(--ic-bubble); }
+html:root .pin .ps:disabled { opacity: .4; cursor: default; }
 html:root .pin [data-x] { --mark: var(--ic-close); }
 html:root .pin .pa,
 html:root #tray #fattach { --mark: var(--ic-clip); }
@@ -356,10 +357,9 @@ html:root.wide #margin .pin {
   grid-template-columns: minmax(0, auto) minmax(calc(4em + 14px), 1fr) auto auto auto;
   container-type: inline-size;
 }
-html:root.wide #margin .pin b { max-width: none; }
+html:root.wide #margin .pin b { max-width: 4em; }
+html:root.wide #margin .pin b.long::before { display: none; }
 @container (max-width: 230px) {
-  /* 余白が狭い時は左を省略し、見出しの後の行番号を残す。 */
-  html:root.wide #margin .pin b { direction: rtl; text-align: left; }
   html:root.wide #margin .pin b::before { display: none; }
 }
 html:root.wide #margin .pin button:not([hidden]) {
@@ -428,9 +428,10 @@ html:root.mob:not(.split) body.dsend :is(#cbar, #dock) > #chead {
 }
 
 /* 広い PC の外枠。左右・開閉は今までと同じ画面の型で決める。 */
+html:root.wide { --head-height: 34px; }
 html:root.wide body {
   --projects: 228px; --chat-width: 320px;
-  grid-template-rows: 43px minmax(0, 1fr);
+  grid-template-rows: var(--head-height, 43px) minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr) var(--chat-width) var(--projects) !important;
 }
 html:root.wide.proj-left body {
@@ -472,7 +473,82 @@ html:root:not(.mob) #newbtn::before {
 html:root:not(.mob) #newpop { top: 43px; left: auto; right: 4px; }
 html:root:not(.mob) #topic { margin-top: 0; }
 /* 余白に重ねるサイドチャットの高さからもヘッダートップを除く (reply.css の上下 48px は維持)。 */
-html:root.wide:not(.sswap) #sbox { height: calc(100dvh / var(--z, 1) - 48px - 43px); }
+html:root.wide:not(.sswap) #sbox { height: calc(100dvh / var(--z, 1) - 48px - var(--head-height)); }
+
+/* PC のヘッダートップは下の列と同じグリッドに置く。 */
+html:root.wide {
+  & :is(#bar, #head-panel, #head-new) {
+    grid-row: 1; min-width: 0; min-height: 0; background: var(--header); border-bottom: 1px solid var(--line);
+  }
+  & #bar { grid-column: 1; padding: 0; gap: 0; container-type: inline-size; }
+  & #bar::before { content: none; }
+  & #head-reply {
+    display: flex; align-items: center; gap: 5px; min-width: min(170px, 60%);
+    flex: 0 1 calc(76px + var(--measure)); padding-inline: 10px 12px;
+  }
+  & #bar:not(:has(#stabs)) #head-reply { flex: 1 1 0; }
+  & #head-reply::before {
+    content: "rmv"; color: var(--text); font: 750 16px/18px system-ui; letter-spacing: -.9px;
+    padding-right: 9px; margin-right: 3px; border-right: 1px solid var(--line-raised);
+  }
+  & #head-reply #stamp { min-width: 5ch; }
+  & #head-reply #filter { flex: 0 1 auto; min-width: 24px; }
+  & #reply-controls {
+    display: flex; align-items: center; flex: none; gap: 2px; height: 26px;
+    border: 1px solid var(--line-raised); border-radius: 6px; background: var(--surface); padding-inline: 2px 3px;
+  }
+  & #reply-controls :is(#prev, #next, #speak, #rate) { width: 22px; height: 24px; padding: 0; }
+  & #reply-controls #pos { min-width: 2.5ch; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
+  & #reply-controls #speak { border-left: 1px solid var(--line-raised); border-radius: 0; width: 27px; }
+  & #reply-controls #speak:not(.speaking) { font-size: 0; }
+  & #reply-controls #speak:not(.speaking)::before {
+    content: ""; display: inline-block; width: 16px; height: 16px; background: currentColor;
+    mask: var(--mark) center / contain no-repeat;
+  }
+  & #reply-controls #rate { width: 46px; }
+  & #head-panel { grid-column: 2; border-left: 1px solid var(--line); }
+  & #head-panel #chead { height: 100%; padding: 0 5px 0 9px; border: 0; overflow: hidden; }
+  & #head-panel #cctx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & #head-panel #ctoggle { width: 24px; height: 24px; margin-left: auto; }
+  & body.chat-closed #head-panel #chead { padding-inline: 4px 5px; }
+  & body.chat-closed #chat { padding: 0; }
+  & #head-new { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; padding-inline: 6px; }
+  & #head-new #newbtn {
+    display: grid; place-items: center; width: 32px; height: 28px; margin: 0; padding: 0;
+    color: var(--text-secondary); background: none; border: 0;
+  }
+  & #head-new #newbtn::before { content: none; }
+  & #head-new #newbtn span { display: none; }
+  & #head-new #newbtn:hover { background: var(--surface-raised); }
+  & #newpop { top: var(--head-height); }
+}
+html:root.wide.proj-left {
+  & #head-new { justify-self: end; width: 46px; z-index: 1; }
+  & #bar { grid-column: 2; }
+  & #head-panel { grid-column: 3; }
+  & body:not(.chat-closed) #head-panel #chead { padding-right: 51px; }
+  & body.chat-closed #head-panel { transform: translateX(-46px); }
+  & body.chat-closed #bar { padding-right: 46px; }
+}
+
+/* PC の縦スクロールバー。 */
+html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 50%, transparent) transparent;
+}
+@supports selector(::-webkit-scrollbar) {
+  html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar {
+    width: 2px;
+  }
+  html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 50%, transparent);
+    border-radius: 2px;
+  }
+}
 
 /* サイドバー。開閉しても画面端のサイドバータブの位置を保つ。 */
 html:root:not(.mob) body #proj {
@@ -686,7 +762,7 @@ html:root.mob #newbtn {
 html:root.mob #ptoggle {
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M4 5h16M4 12h16M4 19h16'/%3E%3C/svg%3E");
 }
-html:root.mob #speak {
+html:root #speak {
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6M19.364 18.364a9 9 0 0 0 0-12.728'/%3E%3C/svg%3E");
 }
 html:root.mob :is(#prev, #next, #ptoggle, #newbtn, #speak, #cattach, #csend, #ctoggle):not(.speaking, [aria-busy="true"]) {
@@ -1058,7 +1134,6 @@ html:root.mob.split body #chat #cform #cbar #csend {
   background:linear-gradient(var(--send-start),var(--send-end)) padding-box;
 }
 html:root.mob.split body.pen #proj:not([hidden]) {max-height:calc(100dvh - 92px)}
-html:root.mob .pin .ps:disabled {opacity:.4}
 html:root.mob.split #chat #chead {min-height:34px}
 
 html:root.mob:not(.split) body.dsend.proj-closed #chat #dock > #chead {

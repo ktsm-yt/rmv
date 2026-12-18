@@ -34,6 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             defer: false
         )
         window.title = "RMV Float"
+        window.titleVisibility = .hidden
+        window.contentMinSize = NSSize(width: 280, height: 0) // Keep space between the traffic lights and the trailing controls.
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName("RMV Float Main Window")
         if !window.setFrameUsingName("RMV Float Main Window") { window.center() }
@@ -68,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             statusLabel.heightAnchor.constraint(equalToConstant: 20)
         ])
         window.contentView = container
-        window.toolbar = makeToolbar()
+        installTitlebarControls()
     }
 
     private func makeMainMenu() -> NSMenu {
@@ -122,11 +124,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return mainMenu
     }
 
-    private func makeToolbar() -> NSToolbar {
-        let toolbar = NSToolbar(identifier: "BrowserToolbar")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
-        return toolbar
+    private func installTitlebarControls() {
+        let reloadButton = titlebarButton("Reload", symbol: "arrow.clockwise", action: #selector(reload(_:)))
+        let homeButton = titlebarButton("Home", symbol: "house", action: #selector(goHome(_:)))
+        let pinButton = titlebarButton("Always on Top", symbol: "pin", action: #selector(toggleAlwaysOnTop(_:)))
+        pinButton.setButtonType(.toggle)
+        alwaysOnTopButton = pinButton
+        updateAlwaysOnTopButton()
+
+        let slider = NSSlider(
+            value: Double(window.alphaValue), minValue: 0.2, maxValue: 1,
+            target: self, action: #selector(setOpacity(_:))
+        )
+        slider.controlSize = .small
+        slider.setAccessibilityLabel("Window opacity")
+        slider.toolTip = "Window opacity"
+        opacitySlider = slider
+
+        let settingsButton = titlebarButton("Settings", symbol: "gearshape", action: #selector(showSettings(_:)))
+        let controls = NSStackView(views: [reloadButton, homeButton, pinButton, slider, settingsButton])
+        controls.spacing = 4
+        controls.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 10)
+        slider.widthAnchor.constraint(equalToConstant: 64).isActive = true
+
+        // A trailing accessory uses the standard title bar without adding a toolbar row.
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .right
+        controls.setFrameSize(controls.fittingSize)
+        accessory.view = controls
+        window.addTitlebarAccessoryViewController(accessory)
+    }
+
+    private func titlebarButton(_ label: String, symbol: String, action: Selector) -> NSButton {
+        let button = NSButton(
+            image: NSImage(systemSymbolName: symbol, accessibilityDescription: label) ?? NSImage(),
+            target: self, action: action
+        )
+        button.bezelStyle = .accessoryBarAction
+        button.controlSize = .small
+        button.toolTip = label
+        button.setAccessibilityLabel(label)
+        button.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        return button
     }
 
     @objc private func reload(_ sender: Any?) { webView.reload() }
@@ -358,62 +397,5 @@ struct RMVFloatMain {
         app.setActivationPolicy(.regular)
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
-    }
-}
-
-extension AppDelegate: NSToolbarDelegate {
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.init("reload"), .init("home"), .flexibleSpace, .space, .init("alwaysOnTop"), .init("opacity"), .init("settings")]
-    }
-
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.init("reload"), .init("home"), .flexibleSpace, .init("settings"), .init("alwaysOnTop"), .init("opacity")]
-    }
-
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        switch identifier.rawValue {
-        case "reload": return toolbarItem(identifier, "Reload", #selector(reload(_:)), image: "arrow.clockwise")
-        case "home": return toolbarItem(identifier, "Home", #selector(goHome(_:)), image: "house")
-        case "opacity":
-            let slider = NSSlider(value: 1, minValue: 0.2, maxValue: 1, target: self, action: #selector(setOpacity(_:)))
-            slider.setAccessibilityLabel("Window opacity")
-            slider.frame.size.width = 80
-            let item = NSToolbarItem(itemIdentifier: identifier)
-            item.label = "Opacity"
-            item.view = slider
-            opacitySlider = slider
-            slider.doubleValue = Double(window.alphaValue)
-            return item
-        case "alwaysOnTop":
-            let button = NSButton()
-            button.title = ""
-            button.setButtonType(.toggle)
-            button.bezelStyle = .texturedRounded
-            button.imagePosition = .imageOnly
-            button.target = self
-            button.action = #selector(toggleAlwaysOnTop(_:))
-            alwaysOnTopButton = button
-            updateAlwaysOnTopButton()
-            let item = NSToolbarItem(itemIdentifier: identifier)
-            item.label = "Always on Top"
-            item.view = button
-            item.visibilityPriority = .high
-            return item
-        case "settings":
-            let item = toolbarItem(identifier, "Settings", #selector(showSettings(_:)), image: "gearshape")
-            item.visibilityPriority = .high
-            return item
-        default: return nil
-        }
-    }
-
-    private func toolbarItem(_ identifier: NSToolbarItem.Identifier, _ label: String, _ action: Selector, image: String) -> NSToolbarItem {
-        let item = NSToolbarItem(itemIdentifier: identifier)
-        item.label = label
-        item.toolTip = label
-        item.target = self
-        item.action = action
-        item.image = NSImage(systemSymbolName: image, accessibilityDescription: label)
-        return item
     }
 }

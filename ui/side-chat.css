@@ -75,6 +75,37 @@ html:root #spanel .a .blk:not(.nonum) { margin: 0 0 4px; padding-block: 3px; }
 html:root #spanel .si>textarea::placeholder { color: #99a2b2; }
 html:root #spanel .a .body .ln.head { line-height: 1.55; }
 html:root #stabs button:not(.cur) small:not(.bn) { background: #52262b; color: #ffb2a7; }
+html:root.wide #stabs[data-desktop-tabs] {
+  height: 34px; align-items: stretch; min-width: 0; gap: 2px; padding: 0 5px;
+}
+html:root.wide #bar #stabs {
+  height: auto; align-self: stretch; flex: 1 0 min(40%, 166px); position: relative; background: var(--header);
+}
+@container (max-width: 640px) {
+  html:root.wide #bar #stabs:has(.sl:empty) { flex-basis: 38px; }
+}
+html:root.wide #bar #stabs::before {
+  content: ""; position: absolute; top: 6px; bottom: 6px; left: 0; border-left: 1px solid var(--line-raised);
+}
+html:root.wide #stabs[data-desktop-tabs] button {
+  height: 100%; width: auto; padding: 0 6px; border: 0; border-radius: 0; background: none;
+  box-shadow: inset 0 -2px transparent; font-size: 12px;
+}
+html:root.wide #stabs[data-desktop-tabs] button.cur {
+  color: var(--accent); box-shadow: inset 0 -2px var(--accent);
+}
+html:root.wide #stabs[data-desktop-tabs] button.hand {
+  text-decoration: underline dashed var(--yellow); text-underline-offset: 4px;
+}
+html:root.wide #stabs[data-desktop-tabs] .sl { gap: 1px; position: relative; }
+html:root.wide #stabs[data-desktop-tabs] .x { margin-left: 4px; }
+html:root.wide #stabs[data-desktop-tabs] .add {
+  width: 27px; margin-left: auto; padding: 0; font-size: 0;
+}
+html:root.wide #stabs[data-desktop-tabs] .add::before {
+  content: ""; width: 17px; height: 17px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h18v13H9l-6 5zM8.5 10.5h7M12 7v7'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 html:root :is(#spanel .a, #reply) .choices .addc {
   display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 9px;
   gap: 0; font-size: 13px; color: #acbed9; border: 1px dashed #50627b; border-radius: 8px;
