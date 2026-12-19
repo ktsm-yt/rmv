@@ -4,6 +4,7 @@
 // ponytail: 下書きはメモリだけ (リロードで消える)。上限 = 1 タブで書いてすぐ送る用途。
 const drafts = new Map();
 const sendingNotes = new Set();
+let sendingOneColNotes = false; // 1 列で送り始めたら、別の返事へ移っても Fold を開いても送信を重ねない
 let pageVer = null; // 読み込んだ index.html の版 (/history の x-rmv-page)
 let cur = null; // 表示中の履歴 entry。latest.html だけ映している間は null (送信不可・コピーのみ)
 const curName = () => cur?.name ?? "";
@@ -814,6 +815,15 @@ spanel.addEventListener("keydown", (ev) => {
 });
 addEventListener("resize", renderSide);
 setInterval(() => { if (sideFull || sideTab || !sideData || curName() !== sideFor || sideData?.branches.some((b) => b.hand || b.state === "starting" || b.state === "stopping" || (b.state === "live" && (b.queue?.length || Date.now() - sideReadAt >= 60_000)))) sideLoad(); }, 2000); // 上限の注意書きが出ている間 (ほかの端末で空きができたら消す)・サイドチャットを開いている間・表示中の行の分をまだ読めていない時 (GET の失敗も)・元の会話に読まれるのを待つサイドチャットがある間・起動中のサイドチャットか、送る文の残る動いているサイドチャットがある間だけ読み直す。動いているサイドチャットがあるだけの時は 60 秒に 1 回 (server が自動で止めた時に『止まった』を付ける) (止まった・失敗したサイドチャットに残る文は、もう送られない)
+// スマホの段の下の赤メモ: 中身に合わせて伸びる指定 (field-sizing) の無いブラウザだけ、高さを字に合わせる。上限 (40vh) は ui/mobile.css のまま
+const fieldGrows = CSS.supports("field-sizing", "content");
+function fitPinNote(field) {
+  if (fieldGrows || !field.closest("#reply")) return;
+  const at = mainEl.scrollTop;
+  field.style.height = "auto"; // 字が減った時に縮める
+  field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+  if (mainEl.scrollTop !== at) mainEl.scrollTop = at; // 測る間だけ縮むので、本文エリアの位置を戻す
+}
 function layoutMargin() {
   if (composingPin) { if (document.activeElement?.closest?.(".pin")) return; composingPin = false; } // 変換中の赤メモごと返事が描き直されると compositionend が届かない (段の下の赤メモは #reply の中)。赤メモに焦点が無ければ変換は終わっている
   const d = drafts.get(curName()), desktop = document.documentElement.classList.contains("wide"); // wide は narrow と同時に付かない (ui/mode.js)
@@ -827,12 +837,15 @@ function layoutMargin() {
   entries.forEach((entry) => {
     entry.node = pinNode(entry.p, entry.k);
     const into = inline && marginAnchor(entry);
-    entry.node.querySelector("textarea").placeholder = into ? `${entry.p.anchor} へのひとこと` : "ひとこと";
+    const field = entry.node.querySelector("textarea");
+    field.placeholder = into ? `${entry.p.anchor} へのひとこと` : "ひとこと";
     if (into) { // 段 (.blk) の本文の末尾。段の外 (冒頭など) は返事の直下の塊の後ろ
       const host = into.closest(".blk")?.querySelector(":scope > .body") ?? into.closest(".blk");
       if (host) movePin(entry.node, host); else { const top = into.closest("#reply > *") ?? into; movePin(entry.node, top.parentElement, top.nextSibling); }
+      fitPinNote(field);
       return;
     }
+    if (isMobileUA && !fieldGrows && entry.node.parentElement !== pinsEl) field.style.height = ""; // 段の下から右パネルへ移す時は、合わせた高さを持ち込まない
     const anchor = available && marginAnchor(entry);
     if (anchor && anchor.getBoundingClientRect().height > 0) {
       entry.anchor = anchor; entry.top = (anchor.getBoundingClientRect().top - mainRect.top) / z + mainEl.scrollTop;
@@ -942,7 +955,7 @@ function renderTray() {
   fimgs.hidden = !(d?.imgs.length);
   fimgs.innerHTML = d?.imgs.map((p, i) => `<span class="cimg">${thumb(p)}${p.pin != null ? `<i class="pk">${esc(d.pins.get(p.pin)?.anchor ?? "")}</i>` : ""}<button data-i="${i}" title="外す">×</button></span>`).join("") ?? "";
   const send = document.getElementById("send");
-  send.disabled = sendingNotes.has(curName()) || !canSendNotes();
+  send.disabled = sendingOneColNotes || sendingNotes.has(curName()) || !canSendNotes();
   send.title = cur?.bot ? "Bot の会話へ手紙で送る" : cur?.codex ? "Codex の会話のキューに積む (文字だけ)" : cur?.terminal ? "返事を出した端末へ打ち込む" : "この返事は Orca / herdr の外で出たので送れません。コピーして貼ってください";
 }
 const refresh = () => { applyMarks(); renderTray(); };
@@ -1064,7 +1077,7 @@ document.getElementById("reply").addEventListener("click", (ev) => {
 const pinInput = (ev) => {
   const k = ev.target.closest("[data-k]")?.dataset.k;
   const p = k != null && drafts.get(curName())?.pins.get(k);
-  if (p) { p.comment = ev.target.value; scheduleMargin(); }
+  if (p) { p.comment = ev.target.value; fitPinNote(ev.target); scheduleMargin(); } // 変換中は layoutMargin が止まるので、高さはここで合わせる
 };
 // Esc (赤メモ): 空ならその行メモを外す / 書きかけなら赤メモを抜けるだけ (打った文字は消さない)。PC は Enter だけでは改行しない (1 行の赤メモだった頃と同じ)、Shift+Enter で改行。スマホは Shift+Enter が打てないので Enter で改行 (2026-12-07 user)
 const pinKeydown = (ev) => {
@@ -1136,19 +1149,29 @@ document.getElementById("copy").onclick = async () => {
   catch (e) { say.textContent = `コピーできませんでした: ${e.message ?? e}`; }
 };
 const noteDraftState = (d) => JSON.stringify([[...d.pins], d.imgs]);
-document.getElementById("send").onclick = async () => {
-  const say = document.getElementById("akmsg");
+document.getElementById("send").onclick = () => sendNotes();
+async function sendNotes(panelKey) {
+  const say = panelKey ? document.getElementById("cmsg") : akmsg;
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
-  if (!canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
+  if (sendingOneColNotes || !canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
+  const single = oneCol();
+  if (single) (panelKey ? akmsg : document.getElementById("cmsg")).textContent = "";
   if (!canOf(cur).images && d.imgs.length) { say.textContent = `${cur.peer ?? "Codex"} には画像を送れません。画像を外してから送ってください`; return; }
   const sharedKey = sharedNoteDraftKey();
   if (sharedKey) d.free = readChatDraft(sharedKey);
   const sharedText = d.free;
+  // Codex の返事と pane は同じ会話でも鍵が違う。下書きは別々に保ち、送る文だけ合わせる。
+  const panelText = panelKey && panelKey !== sharedKey ? readChatDraft(panelKey) : "";
+  const outgoing = panelText && panelText !== sharedText ? { ...d, free: [sharedText, panelText].join("\n") } : d;
   const before = noteDraftState(d);
-  const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(d), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // 行メモの写真は本文のパスの行で送る
+  const attachments = panelKey && canOf(cur).images ? [...pending] : [];
+  const images = d.imgs.filter((p) => p.pin == null).concat(attachments).map((p) => p.path); // 行メモの写真は本文のパスの行で送る
+  const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(outgoing), images });
   sendingNotes.add(n);
+  sendingOneColNotes = single;
   renderTray();
-  say.textContent = "送信中…";
+  say.textContent = panelKey ? "" : "送信中…";
+  if (single) renderChat();
   try {
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (!r.ok) {
@@ -1157,13 +1180,15 @@ document.getElementById("send").onclick = async () => {
       return;
     }
     const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る (読めない時は今までどおりの表示)
+    clearSentImages(attachments);
     // /clear 後の同名の仮の行に写した全体メモは、送信中の編集に数えない。
     const sameText = d.free === sharedText || (sharedKey && d.freeKey !== sharedKey);
-    const unchanged = drafts.get(n) === d && sameText && noteDraftState(d) === before;
+    const unchanged = drafts.get(n) === d && (panelKey || sameText) && noteDraftState(d) === before;
     if (unchanged) {
       d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
       drafts.delete(n);
       clearSharedNoteDraft(sharedKey, sharedText);
+      if (panelText) clearSharedNoteDraft(panelKey, panelText);
     }
     if (curName() === n) {
       say.textContent = unchanged ? "" : "送信中に編集した下書きを残しました";
@@ -1173,7 +1198,10 @@ document.getElementById("send").onclick = async () => {
     if (curName() === n) say.textContent = codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : `送れませんでした: ${e.message ?? e}`;
   } finally {
     sendingNotes.delete(n);
+    if (single) sendingOneColNotes = false;
     if (curName() === n) refresh();
+    else if (single) renderTray();
+    if (single || (curName() === n && oneCol())) renderChat();
   }
-};
+}
 

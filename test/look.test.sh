@@ -619,11 +619,11 @@ with sync_playwright() as p:
         picks = actual["picks"]
         options = [[label for _, label in pick[2]] for pick in picks]
         expected = "dock"
-        check(f"ステップ 3 例 5 スマホ幅 {width}: 入力欄、📎、送り先、ネイティブ select と略した候補",
+        check(f"ステップ 3 例 5 スマホ幅 {width}: 入力欄、📎、送り先、ネイティブ select と略さない候補",
               actual["mobile"] and actual["head"] == expected
               and all(actual[k]["width"] > 0 and actual[k]["height"] > 0 for k in ("text", "attach", "send"))
               and len(picks) == 2 and all(pick[0] == "SELECT" and pick[3]["width"] > 0 for pick in picks)
-              and "son" in options[0] and "xh" in options[1], True)
+              and "sonnet" in options[0] and "xhigh" in options[1], True)
         bar = [p[3] for p in actual["picks"]] + [actual["attach"], actual["send"]]
         check(f"ステップ 3 例 5 スマホ幅 {width}: 入力欄の下に model・effort・📎・送信、ハンバーガーメニューはその下",
               all(left["x"] + left["width"] <= right["x"] + 1

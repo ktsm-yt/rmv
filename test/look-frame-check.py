@@ -1666,7 +1666,7 @@ def mobile_review(br, base, tmp):
             verify_dock(pg, initially)
             if not split:
                 side, clip, text = (box(pg, s) for s in ("#reply .pin .ps", "#reply .pin .pa", "#reply .pin textarea"))
-                assert abs(side[0] - clip[0]) <= 1 and side[3] <= clip[1] + 1 and text[2] <= side[0], (side, clip, text)
+                assert text[2] <= side[0] and side[2] <= clip[0] and max(abs(text[3] - side[3]), abs(side[3] - clip[3])) <= 1, (side, clip, text)
                 assert side[2] - side[0] >= 44 and clip[2] - clip[0] >= 44, (side, clip)
             if not pg.locator("#free").is_visible():
                 pencil.tap()

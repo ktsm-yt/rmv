@@ -931,7 +931,7 @@ html:root.mob #cmedia {display:none}
 html:root.mob #plist[data-gallery] #cmedia {display:grid;overflow-y:auto;min-height:0;flex:1;align-content:start;grid-template-columns:1fr 1fr;gap:6px}
 html:root.mob #plist #cmedia:empty::after {content:"画像はありません";grid-column:1/-1;color:var(--muted);text-align:center;padding-block:32px}
 html:root.mob:not(.split) #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
-  appearance:none; background-image:none; font-size:12px; text-align:center; text-align-last:center; padding:0;
+  appearance:none; background-image:none; font-size:12px; text-align:center; text-align-last:center; padding:0 6px;
 }
 html:root #tray .row #copy {display:none}
 #note-destination {display:none}
@@ -1076,7 +1076,10 @@ html:root.mob #chat #cbar :is(.cpick,#cattach,#chead,#ctoggle) {
 }
 html:root.mob #chat #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
   font-size:12px; font-weight:550; border:0; appearance:none;
+  /* 幅は今の値の字に合わせる (field-sizing の無いブラウザでは一番長い候補の幅)。入らない長い名前は model だけ縮めて … にし、送信ボタンを押し出さない */
+  flex:0 1 auto; min-width:44px; field-sizing:content; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
+html:root.mob #chat #cbar .cpick[data-cmd=effort] {flex-shrink:0}
 html:root.mob #chat #cbar :is(.cpick,#cattach,#ctoggle):active {background:var(--surface-selected)}
 html:root.mob #chat #cbar #csend {
   border:4px solid transparent; border-radius:14px; background-clip:padding-box;box-shadow:none;
@@ -1155,7 +1158,7 @@ html:root.mob.split {
  & body:not(.proj-closed)::before {display:none}
  & body #chat #cbar {padding-left:8px;gap:4px;flex-wrap:nowrap}
  & body #chat #cbar #csend {margin-left:auto;min-width:44px;width:48px}
- & body #chat #cbar .cpick {flex:none;width:auto;padding:0 4px;max-width:27%}
+ & body #chat #cbar .cpick {padding:0 4px}
  & body #chat #ctext {height:68px}
  & body #chat #cform .q {min-width:24px;flex-basis:24px}
  & body #chat #chead {cursor:default}
