@@ -54,7 +54,7 @@ const codexPaneSession = (s) => /^(codex|agent)-pane-/.test(s); // 記録の無�
 const archiveVisible = (e) => !e.archived || showDead;
 const scope = () => {
   if (noteSession(SESS)) return botNotes.filter((e) => e.session === SESS);
-  const entries = inRepo(all, !!SESS).filter(archiveVisible);
+  const entries = inRepo(all, !!SESS).filter((e) => archiveVisible(e) || (isMobileUA && e.session === SESS));
   const pane = entries.find((e) => e.codexPane && e.session === SESS);
   if (pane?.sid) {
     const replies = all.filter((e) => e.codex && !e.codexPane && e.sid === pane.sid && archiveVisible(e));

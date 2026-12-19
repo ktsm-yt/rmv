@@ -1556,6 +1556,63 @@ def mobile_tree_url(br, base, tmp):
         pg.goto(base + "/?repo=sample-app&s=term_102")
         expect(pg.locator('#chips .on[data-s="term_102"]')).to_contain_text("app-feature")
         expect(pg.locator("#reply .num").first).to_be_visible()
+def mobile_history(br, base, tmp):
+    def archive(rows):
+        for row in rows:
+            if row["session"] == "term_107":
+                row.update(archived=True, live=False)
+
+    for initial, route in product(("hide", "show"), ("履歴", "☰", "外", "会話", "終了", "フォルダ", "戻る", "画像", "再読み込み", "設定")):
+        with page(br, base, tree=True, mobile=True, width=390, update_rows=archive) as pg:
+            history = pg.locator("#mobile-history")
+            pg.evaluate("v => localStorage.setItem('rmx.proj.dead', v)", initial)
+            pg.reload()
+            history.tap()
+            expect(history).to_have_attribute("aria-pressed", "true")
+            expect(session(pg, 107)).to_be_visible()
+            saved = "localStorage.getItem('rmx.proj.dead')"
+            assert pg.evaluate(saved) == initial, (initial, route)
+            expected = initial
+            if route == "履歴":
+                history.tap()
+            elif route == "☰":
+                pg.locator("#ptoggle").tap()
+            elif route == "外":
+                pg.touchscreen.tap(388, 400)
+            elif route in ("会話", "終了"):
+                num = 107 if route == "会話" else 113
+                session(pg, num).tap()
+            elif route == "フォルダ":
+                folder(pg, "sample-app").tap()
+            elif route == "戻る":
+                pg.go_back()
+            elif route == "画像":
+                pg.locator("#mobile-images").tap()
+            elif route == "設定":
+                pg.locator("#settings-open").tap()
+                pg.locator("[data-toggle=projDead]").tap()
+                pg.locator("#settings-close").tap()
+                expected = "hide"
+                history.tap()
+            for reload in (False, True):
+                if reload:
+                    pg.reload()
+                elif route == "再読み込み":
+                    continue
+                expect(history).to_have_attribute("aria-pressed", "false")
+                if route == "画像" and not reload:
+                    expect(pg.locator("#mobile-images")).to_have_attribute("aria-pressed", "true")
+                    pg.locator("#mobile-images").tap()
+                expect(pg.locator("body")).to_have_class(CLOSED)
+                if route in ("会話", "終了"):
+                    pg.wait_for_function("s => cur?.session === s", arg=f"term_{num}")
+                    expect(pg.locator("#reply")).to_contain_text("送信先と下書き")
+                assert pg.evaluate(saved) == expected, (initial, route, reload)
+                pg.locator("#ptoggle").tap()
+                expect(session(pg, 107)).to_have_count(int(expected == "show"))
+                pg.locator("#ptoggle").tap()
+
+
 def mobile_review(br, base, tmp):
     controls = ("#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle")
     compared = controls + ("#ctoggle", "#cto")
@@ -2390,6 +2447,7 @@ def run():
     cases.append((side_choices, "サイドチャット", True))
     cases.extend((test, "ヘッダートップ", True) for test in (desktop_header_tabs, rate_owns_keys, playback_rate))
     cases.append((wide_panel_destinations, "ワイドの送信先リスト", True))
+    cases.append((mobile_history, "スマホの履歴", True))
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:
