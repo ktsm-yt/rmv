@@ -376,6 +376,17 @@ def boundary(br, base, tmp):
             assert sizes[sel][3] <= sizes[sel][2] + 1, (sel, sizes)
         stamp = sizes["#stamp"]
         assert stamp[5] == "ellipsis" and stamp[4] == "hidden", stamp
+        assert stamp[6] > 0 and stamp[7] <= stamp[6] + 1, stamp
+        # 送信後は会話名が省略されても、送信済の時刻は最後まで読める。
+        pg.route("**/send", lambda route: route.fulfill(json={"ok": True}))
+        pg.locator("#reply .num").first.click()
+        pg.locator(".pin textarea").first.fill("確認")
+        pg.locator("#send").click()
+        sent = pg.locator("#sent")
+        expect(sent).to_have_text(re.compile(r"^送信済 \d+:\d{2}$"))
+        expect(sent).to_be_in_viewport(ratio=1)
+        assert sent.evaluate("e => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth + 1")
+        assert box(pg, "#stamp")[2] <= box(pg, "#sent")[0] and box(pg, "#sent")[2] <= box(pg, "#prev")[0]
         pg.locator("#cchips").hover()
         pg.mouse.wheel(0, 430)
         pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")
@@ -580,8 +591,10 @@ def topic_fit(br, base, tmp):
                 if pg.locator("body").evaluate("e => e.classList.contains('proj-closed')") != closed:
                     view(pg, "main").click()
                 where = full_topic(pg, TOPIC)
-                if w == 900:
-                    assert where == "下"
+                assert where == "下", (w, closed, where)
+                topic = pg.locator("#topic")
+                expect(topic).to_be_visible()
+                assert topic.evaluate("e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1"), (w, closed)
                 expect(pg.locator("#stamp")).not_to_contain_text(TITLE)
                 print("話題", w, "畳む" if closed else "開く", where, flush=True)
         pg.locator("#prev").click()
@@ -1518,30 +1531,36 @@ def mobile_tree_url(br, base, tmp):
 
     def active(rows):
         for row in rows:
-            if row["session"] in ("term_102", "term_107"):
+            if row["session"] in ("term_102", "term_111"):
                 row["live"] = True
 
     with page(br, base, tree=True, mobile=True, width=390, update_rows=active,
               start="/?repo=sample-app&s=term_102", destination="term_102") as pg:
         pg.locator("#ptoggle").tap()
         chip(pg, 102).tap()
-        pg.locator('#chips .chip[data-s="term_107"]').tap()
+        pg.locator('#chips .chip[data-s="term_111"]').tap()
         for reload in (False, True):
             if reload:
                 pg.reload()
-            expect(pg.locator('#chips .on[data-s="term_107"]')).to_be_visible()
+            expect(pg.locator('#chips .on[data-s="term_111"]')).to_be_visible()
             state = tree_state(pg)
-            assert state["shown"] == "term_107" and state["pin"] == state["to"] == "term_102", state
+            assert state["shown"] == "term_111" and state["pin"] == state["to"] == "term_102", state
             assert "term_102" in state["list"], state
             if pg.locator("#proj").is_visible():
                 pg.locator("#ptoggle").tap()
             pg.locator("#ptoggle").tap()
             expect(chip(pg, 102)).to_be_visible()
 
+    # term_107 の repo は sample-app、始めたフォルダは sample-tools。
+    with page(br, base, tree=True, start="/?repo=sample-app") as pc:
+        order = tree_state(pc)["list"]
+        assert "term_107" not in order and "term_112" in order, order
     with page(br, base, tree=True, mobile=True, width=390, start="/?repo=sample-app") as pg:
+        assert tree_state(pg)["list"] == order
         expect(chip(pg, 102)).to_have_count(1)  # app-feature は sample-app 配下
-        expect(chip(pg, 107)).to_have_count(1)
         pg.goto(base + "/?repo=sample-app&s=term_107")
+        expect(pg.locator('#chips .on[data-s="term_107"]')).to_contain_text("返事なし")
+        pg.goto(base + "/?repo=sample-tools&s=term_107")
         expect(pg.locator("#reply .num").first).to_be_visible()
         assert tree_state(pg)["shown"] == "term_107"
         pg.goto(base + "/?repo=sample-tools&s=term_102")
@@ -1550,6 +1569,65 @@ def mobile_tree_url(br, base, tmp):
         pg.goto(base + "/?repo=sample-app&s=term_102")
         expect(pg.locator('#chips .on[data-s="term_102"]')).to_contain_text("app-feature")
         expect(pg.locator("#reply .num").first).to_be_visible()
+
+
+def mobile_history(br, base, tmp):
+    def archive(rows):
+        for row in rows:
+            if row["session"] == "term_107":
+                row.update(archived=True, live=False)
+
+    for initial, route in product(("hide", "show"), ("履歴", "☰", "外", "会話", "終了", "フォルダ", "戻る", "画像", "再読み込み", "設定")):
+        with page(br, base, tree=True, mobile=True, width=390, update_rows=archive) as pg:
+            history = pg.locator("#mobile-history")
+            pg.evaluate("v => localStorage.setItem('rmx.proj.dead', v)", initial)
+            pg.reload()
+            history.tap()
+            expect(history).to_have_attribute("aria-pressed", "true")
+            expect(session(pg, 107)).to_be_visible()
+            saved = "localStorage.getItem('rmx.proj.dead')"
+            assert pg.evaluate(saved) == initial, (initial, route)
+            expected = initial
+            if route == "履歴":
+                history.tap()
+            elif route == "☰":
+                pg.locator("#ptoggle").tap()
+            elif route == "外":
+                pg.touchscreen.tap(195, 200)
+            elif route in ("会話", "終了"):
+                num = 107 if route == "会話" else 113
+                session(pg, num).tap()
+            elif route == "フォルダ":
+                folder(pg, "sample-app").tap()
+            elif route == "戻る":
+                pg.go_back()
+            elif route == "画像":
+                pg.locator("#mobile-images").tap()
+            elif route == "設定":
+                pg.locator("#settings-open").tap()
+                pg.locator("[data-toggle=projDead]").tap()
+                pg.locator("#settings-close").tap()
+                expected = "hide"
+                history.tap()
+            for reload in (False, True):
+                if reload:
+                    pg.reload()
+                elif route == "再読み込み":
+                    continue
+                expect(history).to_have_attribute("aria-pressed", "false")
+                if route == "画像" and not reload:
+                    expect(pg.locator("#mobile-images")).to_have_attribute("aria-pressed", "true")
+                    pg.locator("#mobile-images").tap()
+                expect(pg.locator("body")).to_have_class(CLOSED)
+                if route in ("会話", "終了"):
+                    pg.wait_for_function("s => cur?.session === s", arg=f"term_{num}")
+                    expect(pg.locator("#reply")).to_contain_text("送信先と下書き")
+                assert pg.evaluate(saved) == expected, (initial, route, reload)
+                pg.locator("#ptoggle").tap()
+                expect(session(pg, 107)).to_have_count(int(expected == "show"))
+                pg.locator("#ptoggle").tap()
+
+
 def mobile_review(br, base, tmp):
     controls = ("#mobile-images", "#mobile-history", "#dpen", "#chead", "#ptoggle")
     compared = controls + ("#ctoggle", "#cto")
@@ -1964,6 +2042,14 @@ def list_top(br, base, tmp):
 
 
 def send_status(br, base, tmp):
+    def outside(rows):
+        for row in rows:
+            row["terminal"] = None
+
+    with page(br, base, tree=True, update_rows=outside) as pg:
+        expect(pg.locator("#send")).to_have_attribute("title", "この返事は Orca / herdr の外で出たので送れません。")
+        expect(pg.locator("#copy")).to_be_hidden()
+
     def codex(rows):
         limit_permissions(2)(rows)
         next(row for row in rows if row["session"] == "term_112")["codex"] = True
@@ -2274,10 +2360,36 @@ def rate_owns_keys(br, base, tmp):
     with page(br, base) as pg:
         select_conversation(pg)
         rate = pg.locator("#rate")
-        rate.select_option("1.5")
+        def change_then(key):
+            rate.focus()
+            rate.select_option("2" if rate.input_value() == "1.5" else "1.5")
+            pg.keyboard.press(key)
+
+        change_then("ArrowDown")
+        expect(pg.locator(ON)).to_have_attribute("data-s", "term_111")
         expect(rate).to_have_value("1.5")
-        pos, chip = pg.locator("#pos"), pg.locator(ON)
-        current_pos, current_session = pos.inner_text(), chip.get_attribute("data-s")
+        change_then("ArrowUp")
+        expect(pg.locator(ON)).to_have_attribute("data-s", "term_112")
+        for path in ("/send", "/approve"):
+            pg.route(base + path, lambda route: route.fulfill(json={"ok": True}))
+        with pg.expect_response(base + "/send") as sent:
+            change_then("1")
+        assert sent.value.request.post_data_json["text"] == "A"
+        speak = []
+        pg.route(base + "/speak", lambda route: speak.append(route))
+        with pg.expect_request(base + "/speak") as request:
+            change_then("r")
+        assert request.value.post_data_json["text"]
+        pg.keyboard.press("r")
+        for route in speak:
+            route.abort()
+        chip(pg, 110).click()
+        with pg.expect_response(base + "/approve") as approved:
+            change_then("y")
+        assert approved.value.request.post_data_json == {"session": "term_110", "id": "p110"}
+        select_conversation(pg)
+        pos, active = pg.locator("#pos"), pg.locator(ON)
+        current_pos, current_session = pos.inner_text(), active.get_attribute("data-s")
         expect(pg.locator("#prev")).to_be_enabled()
         pg.locator("#reply .num").first.click()
         expect(pg.locator(".pin")).to_have_count(1)
@@ -2286,16 +2398,14 @@ def rate_owns_keys(br, base, tmp):
             for (const button of document.querySelectorAll("#send, #csend"))
                 button.addEventListener("click", () => window.sendClicks++);
         }""")
-        rate.focus()
-        for key in ("ArrowLeft", "ArrowDown", "Escape", "Meta+Enter", "Control+Enter"):
+        for key in ("ArrowLeft", "ArrowRight", "Escape", "Meta+Enter", "Control+Enter"):
+            rate.focus()
             pg.keyboard.press(key)
             expect(pos).to_have_text(current_pos)
-            expect(chip).to_have_attribute("data-s", current_session)
+            expect(active).to_have_attribute("data-s", current_session)
             expect(pg.locator(".pin")).to_have_count(1)
             assert pg.evaluate("window.sendClicks") == 0, key
-        rate.blur()
-        # 焦点が速度欄から外れた時は従来のキー操作に戻る。
-        pg.keyboard.press("ArrowLeft")
+        change_then("ArrowLeft")
         expect(pos).not_to_have_text(current_pos)
         pg.keyboard.press("ArrowRight")
         expect(pos).to_have_text(current_pos)
@@ -2352,6 +2462,7 @@ def run():
     cases.append((side_choices, "サイドチャット", True))
     cases.extend((test, "ヘッダートップ", True) for test in (desktop_header_tabs, rate_owns_keys, playback_rate))
     cases.append((wide_panel_destinations, "ワイドの送信先リスト", True))
+    cases.append((mobile_history, "スマホの履歴", True))
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:

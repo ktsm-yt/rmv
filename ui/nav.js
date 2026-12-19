@@ -189,6 +189,9 @@ function cancelFolderClick() {
 function toggleFinished() {
   showDead = !showDead;
   setPref("projDead", showDead ? "show" : "hide");
+  return refreshFinished();
+}
+function refreshFinished() {
   if (inRepo(all).some((e) => e.archived)) return reselect(shownName);
   renderChips(); // chip と送り先も同じスイッチ
   return renderProjects();
@@ -354,6 +357,8 @@ function updateMobileSidebarActions(deadBtn) {
     if (box.hasAttribute("data-phone-history")) {
       box.removeAttribute("data-phone-history");
       pressed(history, false);
+      const saved = getPref("projDead") === "show";
+      if (showDead !== saved) { showDead = saved; refreshFinished(); }
     }
   };
   gallery(box.hasAttribute("data-gallery"));
@@ -367,24 +372,20 @@ function updateMobileSidebarActions(deadBtn) {
       return;
     }
     box.openFolders?.();
-    box.removeAttribute("data-phone-history");
-    pressed(history, false);
+    box.clearMobileView();
     gallery(true);
   };
   history.onclick = ev => {
     ev.stopPropagation();
     gallery(false);
     if (isOpen() && box.hasAttribute("data-phone-history")) {
-      if (showDead) box.querySelector("#pdead")?.click();
-      box.removeAttribute("data-phone-history");
-      pressed(history, false);
       rmvScreen({ type: "back-proj" });
       return;
     }
     box.openFolders?.();
     box.setAttribute("data-phone-history", "");
     pressed(history, true);
-    if (!showDead) box.querySelector("#pdead")?.click();
+    if (!showDead) { showDead = true; refreshFinished(); }
   };
 }
 
