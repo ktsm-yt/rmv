@@ -2,7 +2,7 @@
 // 履歴: list[0] が最新。following = 最新を見ている間は新着で自動的に差し替える。
 // all = /history の全件 (サイドバーのため常に絞らずに取る)、list = そのうち選択中プロジェクト (?repo=) かつセッション (?s=) の分。
 // ← → と追従は list の中だけで動く。
-let sideRows = [], all = [], list = [], idx = 0, following = true, shownName = null, showRequest = 0;
+let sideRows = [], all = [], list = [], idx = 0, following = true, shownName = null, shownAsk, showRequest = 0;
 let botPerms = [];
 // Bot の完了・判断待ちの知らせ (name が botitem-)。all に混ぜず、行を押した時だけ本文に出す。開いている分は稼働リストから消えても持っておく (読んでいる途中で本文が消えない)
 let botNotes = [], noteMore = false, noteBack = { sess: "", name: null, follow: true, why: "", at: "" }; // noteBack = もう一度押した時に戻る表示 (name は前の返事を見ていた時と、書きかけの赤ペンがある時だけ)。at = 開いた時に本文に出ていた返事の session
@@ -77,10 +77,10 @@ async function showIdx(i) {
   renderBar();
   if (e && e.name === cur?.name) renderPrompt(e);
   const samePaneBody = cur?.replyTurn === e?.replyTurn && (!!e?.replyTurn || cur?.status === e?.status);
-  if (!e || (e.name === shownName && (cur?.name !== e.name || e.askSid === cur?.askSid)
+  if (!e || (e.name === shownName && e.askSid === shownAsk
       && e.livePane === cur?.livePane && (!(e.codexPane || e.paneOnly) || samePaneBody))) return;
   const request = ++showRequest;
-  shownName = e.name;
+  shownName = e.name; shownAsk = e.askSid;
   renderChat();
   if (cur?.codex) renderTray();
   let md;

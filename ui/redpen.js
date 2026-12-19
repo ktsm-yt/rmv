@@ -919,7 +919,10 @@ function renderTray() {
   scheduleMargin();
   const free = document.getElementById("free");
   const sharedKey = sharedNoteDraftKey();
-  if (d && sharedKey) d.free = readChatDraft(sharedKey);
+  if (d && sharedKey) {
+    d.freeKey = sharedKey;
+    d.free = readChatDraft(sharedKey);
+  }
   if (free.value !== (d?.free ?? "")) free.value = d?.free ?? "";
   if (d) {
     trimImgs(d);
@@ -1132,7 +1135,7 @@ document.getElementById("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(message(draftOf(curName()))); say.textContent = "コピーしました"; }
   catch (e) { say.textContent = `コピーできませんでした: ${e.message ?? e}`; }
 };
-const noteDraftState = (d) => JSON.stringify([[...d.pins], d.free, d.imgs]);
+const noteDraftState = (d) => JSON.stringify([[...d.pins], d.imgs]);
 document.getElementById("send").onclick = async () => {
   const say = document.getElementById("akmsg");
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
@@ -1154,7 +1157,9 @@ document.getElementById("send").onclick = async () => {
       return;
     }
     const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る (読めない時は今までどおりの表示)
-    const unchanged = drafts.get(n) === d && noteDraftState(d) === before;
+    // /clear 後の同名の仮の行に写した全体メモは、送信中の編集に数えない。
+    const sameText = d.free === sharedText || (sharedKey && d.freeKey !== sharedKey);
+    const unchanged = drafts.get(n) === d && sameText && noteDraftState(d) === before;
     if (unchanged) {
       d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
       drafts.delete(n);
