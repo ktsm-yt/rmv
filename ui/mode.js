@@ -99,9 +99,14 @@ function getPref(name) {
   try { v = localStorage.getItem(p.key); } catch { return undefined; }
   return p.type === "number" ? +v || p.def : v || p.def;
 }
+let prefWriteFailed = false;
 function setPref(name, v) {
   const p = PREFS[name];
-  try { p.type === "number" && v === p.def ? localStorage.removeItem(p.key) : localStorage.setItem(p.key, v); } catch {}
+  try {
+    if (p.type === "number" && v === p.def) localStorage.removeItem(p.key);
+    else localStorage.setItem(p.key, v);
+    prefWriteFailed = false;
+  } catch { prefWriteFailed = true; }
 }
 // 画面に当てる口: 出来事を渡すと、変わった class だけを同期で付け外しし、覚える設定を保存して、次の class を返す
 function rmvScreen(ev) {

@@ -99,11 +99,12 @@ function setupSettings() {
     for (const b of device.querySelectorAll("[data-side]")) pressed(b, b.dataset.side === (document.documentElement.classList.contains("proj-left") ? "left" : "right"));
     const on = { projR: getPref("projR") === "open", chatOpen: getPref("chatOpen") !== "0", chatLives: livesOpen, projDead: showDead };
     for (const b of device.querySelectorAll("[data-toggle]")) b.setAttribute("aria-checked", on[b.dataset.toggle]);
-    device.querySelector("[role=alert]").hidden = getPref("zoom") !== undefined;
+    device.querySelector("[role=alert]").hidden = !prefWriteFailed && getPref("zoom") !== undefined;
   }
   rate.onchange = () => {
     rateSel.value = rate.value;
     rateSel.dispatchEvent(new Event("change"));
+    sync();
   };
   device.onclick = ev => {
     const button = ev.target.closest("button");
@@ -118,7 +119,10 @@ function setupSettings() {
       setPref(button.closest("[data-layout]").dataset.layout, size);
       applyLayout();
     }
-    if (side && button.getAttribute("aria-pressed") !== "true") rmvScreen({ type: "pside" });
+    if (side) {
+      if (button.getAttribute("aria-pressed") === "true") setPref("side", side);
+      else rmvScreen({ type: "pside" });
+    }
     const enable = button.getAttribute("aria-checked") !== "true";
     if (toggle === "projDead") toggleFinished();
     if (toggle === "chatLives") toggleLives();
