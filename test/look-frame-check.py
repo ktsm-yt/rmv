@@ -295,7 +295,7 @@ def panel(br, base, tmp):
         assert chat[1] == 34 and 0 <= head[1] and head[3] <= chat[1] + 1, rows
         assert chat[0] <= head[0] < head[2] <= chat[2], rows
         assert chat[3] == 1006 and rows["#tstat"][3] <= chat[3], rows
-        assert abs(rows["#cchips"][3] - rows["#cchips"][1] - 1006 * .4) <= 1, rows
+        assert abs(rows["#cchips"][3] - rows["#cchips"][1] - 360) <= 1, rows
         print("例4 1673×1006 の右パネルの矩形", rows, flush=True)
 
 
@@ -306,23 +306,31 @@ def wide_panel_destinations(br, base, tmp):
         select_conversation(pg)
         chips = pg.locator("#cchips")
         expect(chips.locator(".chip")).to_have_count(3)
-        before = position(pg, anchors)
-        for count in (10, 12, 3):
-            sessions.clear()
-            sessions.update(f"term_{n}" for n in range(113 - count, 113))
-            expect(chips.locator(".chip")).to_have_count(count)
-            total, visible, full_rows = chips.evaluate("""e => {
-                const bounds = e.getBoundingClientRect();
-                const rows = [...e.children].map(row => row.getBoundingClientRect());
-                const visible = rows.filter(row => row.top >= bounds.top && row.bottom <= bounds.bottom);
-                return [e.scrollHeight, e.clientHeight, visible.length];
-            }""")
-            assert full_rows == min(count, 10) and (total > visible) == (count > 10), (count, total, visible, full_rows)
-            assert position(pg, anchors) == before, (count, before, position(pg, anchors))
-            if count > 10:
-                chips.hover()
-                pg.mouse.wheel(0, 300)
-                pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")
+        for height, list_height in ((800, 320), (1006, 360), (600, 270)):
+            pg.set_viewport_size({"width": 900, "height": height})
+            before = position(pg, anchors)
+            assert abs(before["#cchips"][3] - before["#cchips"][1] - list_height) <= 1, before
+            for count in (10, 12, 3):
+                sessions.clear()
+                sessions.update(f"term_{n}" for n in range(113 - count, 113))
+                expect(chips.locator(".chip")).to_have_count(count)
+                total, visible, full_rows = chips.evaluate("""e => {
+                    const bounds = e.getBoundingClientRect();
+                    const rows = [...e.children].map(row => row.getBoundingClientRect());
+                    const visible = rows.filter(row => row.top >= bounds.top && row.bottom <= bounds.bottom);
+                    return [e.scrollHeight, e.clientHeight, visible.length];
+                }""")
+                assert full_rows == min(count, 10) and (total > visible) == (count > 10), (height, count, total, visible, full_rows)
+                assert position(pg, anchors) == before, (height, count, before, position(pg, anchors))
+                if count == 10:
+                    ninth = box(pg, "#cchips .chip:nth-child(9)")
+                    tenth = box(pg, "#cchips .chip:nth-child(10)")
+                    gap = before[anchors[1]][1] - tenth[3]
+                    assert abs(gap - 6) <= 1 and abs(tenth[1] - ninth[3] - 4) <= 1, (height, gap, ninth, tenth)
+                if count > 10:
+                    chips.hover()
+                    pg.mouse.wheel(0, 300)
+                    pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")
         for toggle in ("#tstat .lmore", "#tstat .note.more", "#tstat .lmore", "#tstat .note.more"):
             pg.locator(toggle).click()
             assert position(pg, anchors) == before, (toggle, before, position(pg, anchors))
@@ -616,12 +624,15 @@ def expanded_panel(br, base, tmp):
                     assert activity.evaluate("e => e.scrollHeight <= e.clientHeight + 1")
                 assert pg.locator("#chat").evaluate("e => e.scrollHeight <= e.clientHeight + 1")
                 for sel in ("#tstat .lives", "#tstat .notes"):
-                    assert pg.locator(sel).evaluate("""e => {
+                    assert pg.locator(sel).evaluate("""(e, tight) => {
                       e.scrollTop = e.scrollHeight;
-                      const ok = e.lastElementChild.getBoundingClientRect().bottom <= e.getBoundingClientRect().bottom + 2;
+                      const last = e.lastElementChild;
+                      const bounds = last.getBoundingClientRect();
+                      const reachesEnd = bounds.bottom <= e.getBoundingClientRect().bottom + 2;
+                      const hit = tight || last.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.bottom - 4));
                       e.scrollTop = 0;
-                      return ok;
-                    }"""), sel
+                      return reachesEnd && hit;
+                    }""", tight), (sel, w, h, z)
 
 
 def heading_time(br, base, tmp):

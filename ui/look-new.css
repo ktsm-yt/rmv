@@ -607,15 +607,21 @@ html:root:not(.mob) #sug,
 html:root:not(.mob) #cimgs,
 html:root:not(.mob) #cmsg { order: 2; flex: none; }
 
-/* 広い PC では、送信先リストに通常の 10 行分 (23.2px × 10、行間 4px × 9、余白 2px) を確保する。
-   背の高い窓では画面の 4 割、低い窓ではパネル入力欄と稼働リストを残せる高さにする。 */
+/* 広い PC では、画面の 4 割を目安に 270〜360px を 10 行で使う。
+   低い窓ではパネル入力欄と稼働リストを残せる高さにする。 */
 html:root.wide:not(.mob) #chat {
   --panel-viewport: calc(100dvh / var(--z, 1));
-  --recipient-height: clamp(42px, max(270px, var(--panel-viewport) * .4), var(--panel-viewport) - 262px);
+  --recipient-height: clamp(42px, clamp(270px, var(--panel-viewport) * .4, 360px), var(--panel-viewport) - 262px);
   row-gap: 4px;
 }
 html:root.wide:not(.mob) body:not(.chat-closed) #chat { padding-bottom: 8px; }
-html:root.wide:not(.mob) #cchips { flex: 0 0 var(--recipient-height); overscroll-behavior-y: contain; }
+html:root.wide:not(.mob) #cchips {
+  flex: 0 0 var(--recipient-height); overscroll-behavior-y: contain;
+  /* 行間 4px × 9 と下の余白 2px を除く。低い窓でも行自体は縮めない。 */
+  grid-auto-rows: minmax(calc((max(270px, var(--recipient-height)) - 38px) / 10), max-content);
+}
+html:root.wide:not(.mob) #cchips .chip { align-items: center; }
+html:root.wide:not(.mob) #cchips .chip > i:not(.mbot):not(.dead) { margin-top: 0; }
 html:root.wide:not(.mob) #cform { order: 0; }
 html:root.wide:not(.mob) #ctext {
   max-height: clamp(6em, var(--panel-viewport) - var(--recipient-height) - 210px - var(--attachment-height, 0px), var(--panel-viewport) * .4);
@@ -626,6 +632,14 @@ html:root.wide:not(.mob) body:not(.chat-closed) #tstat {
   order: 2; display: flex; flex-direction: column; overscroll-behavior-y: contain;
 }
 html:root.wide:not(.mob) #tstat > :not(.lives, .notes) { flex: none; }
+/* Bot通知欄を開いても会話の行が縮まないよう、知らせを先に縮めて中で送る。 */
+html:root.wide:not(.mob) #tstat > .notes { flex-shrink: 1000000; }
+/* 高さ 600px で許可待ち 3 行と開閉ボタンが並ぶ。余りは会話の行と Bot通知欄に分ける。 */
+html:root.wide:not(.mob) #tstat > .notes:has(> * + *) {
+  min-height: clamp(18px, (var(--panel-viewport) - 600px) * .45 + 18px, 78px);
+}
+/* 開閉ボタン (18px) と 2 行の知らせが入らない時だけ、上に送って下の行を押せるようにする。 */
+html:root.wide:not(.mob) #tstat :is(.lmore, .note.more) { top: min(0px, 100% - 56px); }
 html:root.wide:not(.mob) #tstat:not(:empty) { min-height: 32px; }
 
 /* サイドバー。山形と＋の幅を確保し、長い名前・話題だけを省略する。 */

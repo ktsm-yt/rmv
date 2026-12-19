@@ -269,6 +269,15 @@ with sync_playwright() as p:
                 else:
                     pg.evaluate("""() => {
                       document.querySelector('#cimgs').hidden = false; // 広い PC で添付した時のパネル入力欄
+                      // Bot通知欄を開いた時。実際の操作は look-frame で検査する。
+                      document.querySelector('#tstat').insertAdjacentHTML('beforeend', `
+                        <div class="notes">
+                          <div class="trow note more" data-more="1"><span>▲ 畳む</span></div>
+                          <div class="trow note" data-note="botitem-sample" title="Sample の返事を開く">
+                            <i class="ok"></i><span data-t="Sample 完了: 見本"><b>Sample 完了: 見本</b></span>
+                            <time data-t="1分"><b>1分</b></time>
+                          </div>
+                        </div>`);
                       document.querySelector('[data-view=main]').classList.add('unread');
                       document.querySelector('#proj').toggleAttribute('data-images', true);
                       document.querySelector('#cmedia').replaceChildren();
