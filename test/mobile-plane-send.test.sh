@@ -73,11 +73,18 @@ def panel(text=""):
     if text:
         field.fill(text)
 
-def attach():
+def paste(route):
+    photos.append(f"/tmp/rmv-fixture/{len(photos)}.png")
+    route.fulfill(json={"path": photos[-1]})
+
+def attach(button="#cattach", container="#cimgs"):
+    imgs = pg.locator(container + " .cimg")
+    index = imgs.count()
+    png = pg.locator("#reply .num").screenshot()
     with pg.expect_file_chooser() as chooser:
-        press("#cattach")
-    chooser.value.set_files(dict(name="sample.pdf", mimeType="application/pdf", buffer=b"%PDF-1.4"))
-    pg.locator("#cimgs .cimg").wait_for()
+        press(button)
+    chooser.value.set_files(dict(name="sample.png", mimeType="image/png", buffer=png))
+    imgs.nth(index).wait_for()
 
 def switch(route):
     switches.append(route.request.post_data_json["cmd"])
@@ -170,8 +177,11 @@ def together():
     cleared()
 
 def different(same_session=False):
-    pick("term_alpha")
-    if same_session:
+    pick(pane if number == "3-d" else "term_alpha")
+    if number == "3-d":
+        press('#chips [data-s="codex-sa"]')
+        shown(latest)
+    elif same_session:
         press("#prev")
         shown(old)
         assert pg.evaluate("cur.session === chatTo().session && convId(cur) !== convId(chatTo())")
@@ -180,7 +190,11 @@ def different(same_session=False):
         shown(other)
     note()
     panel("追伸")
+    if number == "7-d":
+        attach()
     send()
+    if number == "7-d":
+        assert photo.is_visible()
     shot(number + "-different")
     msg = cmsg.inner_text()
     assert not sent and cmsg.is_visible() and "送" in msg and "alpha" in msg and (same_session or "beta" in msg), (sent, msg)
@@ -220,20 +234,65 @@ def colors():
     attach()
     assert opacity() == "1"
 
-def attachment():
+def attachment(text="", tray=False):
     note()
-    panel("追伸")
+    panel(text)
+    attach()
+    if tray:
+        press("#dpen")
+        send("#send")
+        assert not sent[0]["images"]
+        panel()
+        assert photo.is_visible()
+    else:
+        shot(number + "-before")
+        send()
+        assert sent[0]["images"] == photos and not photo.count(), sent
+        shot(number + "-after")
+    posted(latest, text)
+    cleared()
+
+def added():
+    note()
+    panel()
+    attach()
+    send(result="hold")
+    attach()
+    field.fill("次の文")
+    press("#dpen")  # 行メモの下書きにも次の文が反映された状態で応答を返す
+    assert free.input_value() == "次の文"
+    panel()
+    held.pop().fulfill(json={})
+    pg.wait_for_function("!sendingNotes.size && !marginFrame")
+    posted()
+    assert len(photos) == 2 and sent[0]["images"] == photos[:1], sent
+    assert count.inner_text() == "0" and not red.count()
+    assert field.input_value() == "次の文" and photo.is_visible()
+    shot("7-e-next")
+    assert send() == [dict(name=latest, text="次の文", images=photos[1:], focus=False, reset=False)], sent
+    assert not photo.count() and not field.input_value()
+
+def mixed():
+    note()
+    press("#dpen")
+    attach("#fattach", "#fimgs")
+    panel()
     attach()
     send()
-    posted(latest, "追伸")
-    assert not sent[0]["images"] and pg.locator("#cimgs .cimg").is_visible()
+    posted()
+    assert len(photos) == 2 and sent[0]["images"] == photos, sent
+    assert not pg.locator("#fimgs .cimg, #cimgs .cimg").count()
     cleared()
 
 def failure(kind, text, retry="#csend"):
     note()
     panel(text)
+    if number.startswith("7-c"):
+        attach()
     send(result=kind)
-    shot("5-" + kind + ("-text" if text else ""))
+    if photos:
+        assert sent[0]["images"] == photos and photo.is_visible()
+    shot(number + "-" + kind)
     posted(latest, text)
     msg = cmsg.inner_text()
     assert cmsg.is_visible() and ("500 試験の失敗" in msg if kind == "500" else "送れませんでした" in msg), msg
@@ -241,6 +300,8 @@ def failure(kind, text, retry="#csend"):
     if retry == "#send":
         press("#dpen")
     send(retry)
+    if photos:
+        assert sent[0]["images"] == photos and not photo.count()
     posted(latest, text)
     cleared()
     assert not cmsg.inner_text() and not akmsg.inner_text()
@@ -424,9 +485,10 @@ with sync_playwright() as p:
         ("3-a", "別会話なら両方の名前を出し送らない", different),
         ("3-b", "同じ会話の前の返事には送る", earlier),
         ("3-c", "同じ端末でも会話が違えば送らない", different, True),
+        ("3-d", "Codexの返事とpaneで会話IDが違えば送らない", different),
+        ("3-e", "どちらも会話IDがなく端末が違えば送らない", different),
         ("4-a", "空なら薄く送らず、クイックボタンと添付は使える。入力と全削除", empty),
         ("4-b", "行メモの付け外しと添付で色が変わる", colors),
-        ("4-c", "パネル入力欄の添付は残す", attachment),
         ("5-a", "パネル入力欄が空で500、理由を出して再送", failure, "500", ""),
         ("5-b", "500で両方残して再送", failure, "500", "追伸"),
         ("5-c", "通信断で両方残して再送", failure, "offline", "追伸"),
@@ -437,6 +499,14 @@ with sync_playwright() as p:
         ("6-c", "鉛筆から失敗の理由を見てまとめて再送", tray),
         ("6-d", "Foldの2列は文だけ、空でも濃い", wide),
         ("6-e", "PCは文だけ、空でも濃い", wide),
+        ("7-a", "行メモと写真だけを1通で送り両方消す", attachment),
+        ("7-b", "行メモと追伸と写真を1通で送り全部消す", attachment, "追伸"),
+        ("7-c1", "500で行メモと追伸と写真が残り、再送で消える", failure, "500", "追伸"),
+        ("7-c2", "通信断で行メモと追伸と写真が残り、再送で消える", failure, "offline", "追伸"),
+        ("7-d", "別会話なら送らず行メモと追伸と写真を残す", different),
+        ("7-e", "送信中に足した写真と文だけ残り、次の1通で送れる", added),
+        ("7-f", "鉛筆からの送信ではパネル入力欄の写真を送らず残す", attachment, "追伸", True),
+        ("7-g", "まとめ送信枠の写真とパネル入力欄の写真をこの順で送る", mixed),
         ("8", "Codexの返事とpaneで鍵が違っても両方残し、再送で両方消す", codex),
         ("9", "行メモを送れない時は知らせて両方残す", blocked),
         ("10", "日本語の変換と焦点を保つ", composing),
@@ -455,7 +525,9 @@ with sync_playwright() as p:
         switches = []
         pg.route("**/switch", switch)
         pg.route("**/send", intercept)
-        pg.route("**/paste", lambda r: r.fulfill(json={"path": "/tmp/rmv-fixture/sample.pdf"}))
+        photos = []
+        photo = pg.locator("#cimgs .cimg")
+        pg.route("**/paste", paste)
         sent, held = [], []
         field, free, red, count, cmsg, akmsg = map(pg.locator, ("#ctext", "#free", ".pin textarea", "#dpen b", "#cmsg", "#akmsg"))
         picks = [pg.locator(f"#cact [data-cmd={cmd}]") for cmd in ("model", "effort")]
@@ -465,13 +537,18 @@ with sync_playwright() as p:
                 rows = pg.request.get(base + "/history").json()[:2]
                 rows[1].update(sid="sb")
                 pg.route("**/history", lambda r: r.fulfill(json=rows))
-            if test in (codex, unfold, blocked):
+            if number == "3-e":
+                rows = [dict(r, sid=None, askSid=None) for r in pg.request.get(base + "/history").json()]
+                pg.route("**/history", lambda r: r.fulfill(json=rows))
+            if test in (codex, unfold, blocked) or number == "3-d":
                 row = pg.request.get(base + "/history").json()[0]
                 if test != blocked:
                     row.pop("can", None)
                     row.update(codex=True, terminal=False, session="codex-sa", sid="sa")
                     rows = [row, dict(row, name=pane + ".md", session=pane, codexPane=True, titleSid=True,
                                       live=True, status="done", label="試験", ts=None)]
+                    if number == "3-d":
+                        rows[1].update(sid="sb", label="beta")
                     if test == unfold:
                         rows[1]["can"] = dict(send=True, model=True)
                 else:

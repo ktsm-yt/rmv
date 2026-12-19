@@ -1152,7 +1152,9 @@ async function sendNotes(panelKey) {
   const panelText = panelKey && panelKey !== sharedKey ? readChatDraft(panelKey) : "";
   const outgoing = panelText && panelText !== sharedText ? { ...d, free: [sharedText, panelText].join("\n") } : d;
   const before = noteDraftState(d);
-  const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(outgoing), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // 行メモの写真は本文のパスの行で送る
+  const attachments = panelKey && canOf(cur).images ? [...pending] : [];
+  const images = d.imgs.filter((p) => p.pin == null).concat(attachments).map((p) => p.path); // 行メモの写真は本文のパスの行で送る
+  const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(outgoing), images });
   sendingNotes.add(n);
   sendingOneColNotes = single;
   renderTray();
@@ -1166,9 +1168,10 @@ async function sendNotes(panelKey) {
       return;
     }
     const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る (読めない時は今までどおりの表示)
+    clearSentImages(attachments);
     // /clear 後の同名の仮の行に写した全体メモは、送信中の編集に数えない。
     const sameText = d.free === sharedText || (sharedKey && d.freeKey !== sharedKey);
-    const unchanged = drafts.get(n) === d && sameText && noteDraftState(d) === before;
+    const unchanged = drafts.get(n) === d && (panelKey || sameText) && noteDraftState(d) === before;
     if (unchanged) {
       d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
       drafts.delete(n);

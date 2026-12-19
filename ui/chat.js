@@ -539,13 +539,7 @@ async function sendText(text, clear) {
         }
       }
     }
-    if (attachments.length) {
-      for (const p of attachments) {
-        const at = pending.indexOf(p);
-        if (at >= 0) { URL.revokeObjectURL(p.url); pending.splice(at, 1); }
-      }
-      renderImgs();
-    }
+    clearSentImages(attachments);
     const res = await r.json().catch(() => null), home = res?.home === true; // Look around の返事の行は Bot の Home の会話へ回る
     if ((to.codex || home) && sameTarget()) {
       const accepted = document.createElement("span");
@@ -582,6 +576,14 @@ csend.onclick = () => {
 // 送信時に server が 1 枚ずつクリップボード経由で端末に貼る (Claude Code の欄に [Image #N] で入る)
 const cimgs = document.getElementById("cimgs");
 const pending = []; // Claude の共有下書きに付ける [{ path, url }]
+function clearSentImages(attachments) {
+  if (!attachments.length) return;
+  for (const p of attachments) {
+    const at = pending.indexOf(p);
+    if (at >= 0) { URL.revokeObjectURL(p.url); pending.splice(at, 1); }
+  }
+  renderImgs();
+}
 function renderImgs() {
   const to = chatTo();
   cimgs.hidden = !to || !canOf(to).images || !pending.length;
