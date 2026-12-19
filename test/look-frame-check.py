@@ -1964,6 +1964,14 @@ def list_top(br, base, tmp):
 
 
 def send_status(br, base, tmp):
+    def outside(rows):
+        for row in rows:
+            row["terminal"] = None
+
+    with page(br, base, tree=True, update_rows=outside) as pg:
+        expect(pg.locator("#send")).to_have_attribute("title", "この返事は Orca / herdr の外で出たので送れません。")
+        expect(pg.locator("#copy")).to_be_hidden()
+
     def codex(rows):
         limit_permissions(2)(rows)
         next(row for row in rows if row["session"] == "term_112")["codex"] = True
