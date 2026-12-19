@@ -103,7 +103,11 @@ echo this-is-a-very-long-single-line-command --with many --flags that --cannot f
 9\. 続きの段落です。
 読み進めるための本文です。
 
-終了: NG (決めること待ち)
+**決めること**
+ⅰ 色はどうするか: 赤 / 青 (推奨)
+ⅱ 形はどうするか: 丸 / 四角 (推奨)
+話題: 試験
+終了: NG (返事待ち: 決めること 2 つ)
 MD
 last="$(ls "$STATE/history"/*.md | tail -1)"
 cp "$last" "$STATE/latest.html"; cp "${last%.md}.json" "$STATE/latest.json"
@@ -332,6 +336,9 @@ with sync_playwright() as p:
         try: pg.evaluate(MM)
         except Exception: return False
         return tap(pg, "#mmt svg")
+    def notes(pg): # [場所, まとめ送信枠が開いているか, 行メモのキー (古い順)]。rmv の外では [場所] だけ
+        try: return [pg.evaluate("location.pathname")] + pg.evaluate("[document.body.classList.contains('pen'), [...(drafts.get(curName())?.pins.keys() ?? [])]]")
+        except Exception: return [pg.url.removeprefix(base)]
     def back_tests(bb, name):
         # 1. 開いた物を 1 つずつ閉じる
         pg = page(bb, 360, 860, start=PREV)
@@ -408,6 +415,64 @@ with sync_playwright() as p:
         back(pg); g = st(pg)
         check(f"{name}: 820×900 (2 列) でピン 2 つ → 戻ると赤ペン欄のピンが 1 つ外れる (今までどおり)", g["url"] == "/" and g["pen"] and g["pins"] == 1, g)
         pg.context.close()
+        # 2 列でまとめ送信枠を畳んでも同じ: 新しい行メモから 1 つずつ外し、ひとことか写真のある行メモで止まる (v0.56.4 までは前のページへ出ていた)
+        for way, sel in (("鉛筆", "#dpen"), ("パネル展開トグル", "#ctoggle")):
+            at = f"{name}: 821×900 (2 列) で行メモ 2 つ → {way}で畳んで"
+            pg = page(bb, 821, 900, start=PREV)
+            for k in (2, 3): pin(pg, k)
+            pg.evaluate("document.activeElement?.blur()")
+            keys = notes(pg)[2]; tap(pg, sel)
+            seen = [notes(pg)]; field = pg.locator("#ctext").is_visible()
+            for _ in range(3): back(pg); seen.append(notes(pg))
+            check(f"{at}戻る 2 回 → 新しい方から 1 つずつ外れ、ページはそのまま", field and len(keys) == 2 and seen[:3] == [["/", False, keys], ["/", False, keys[:1]], ["/", False, []]], (field, keys, seen))
+            check(f"{at}行メモが 0 になった後の戻る 1 回 → 前のページ", len(seen[2]) == 3 and seen[2][2] == [] and seen[3] == ["/history"], seen)
+            pg.context.close()
+            for what in ("ひとこと", "写真"):
+                pg = page(bb, 821, 900, start=PREV)
+                for k in (2, 3): pin(pg, k)
+                if what == "ひとこと": pg.locator("#pins .pin textarea >> nth=1").fill("書きかけ")
+                else:
+                    with pg.expect_file_chooser(timeout=3000) as fc: pg.locator("#pins .pin >> nth=1 >> .pa").click()
+                    fc.value.set_files(IMG); pg.wait_for_function("document.querySelectorAll('#fimgs .cimg').length > 0", timeout=5000)
+                pg.evaluate("document.activeElement?.blur()")
+                keys = notes(pg)[2]; tap(pg, sel); seen = [notes(pg)]
+                for _ in range(2): back(pg); seen.append(notes(pg))
+                tap(pg, "#dpen") # 開き直して、書きかけが画面に残っているのを見る
+                left = pg.evaluate("[[...document.querySelectorAll('#pins .pin textarea')].map((e) => e.value), document.querySelectorAll('#fimgs .cimg').length]")
+                check(f"{at}も、新しい方に{what}があれば戻る 2 回で外れず、開き直すと残っている", len(keys) == 2 and seen == [["/", False, keys]] * 3 and left == ([["", "書きかけ"], 0] if what == "ひとこと" else [["", ""], 1]), (keys, seen, left))
+                pg.context.close()
+            # 選択肢を選んだだけの行メモは戻るで外れない。畳んでいる間は数えず、戻る 1 回で前のページへ出る
+            at = f"{name}: 821×900 (2 列) で{way}で畳んで戻る: "
+            def folded(*ops): # 行メモを付けて畳み、戻るを 2 回。畳んだ直後から順に場所と行メモの数
+                pg = page(bb, 821, 900, start=PREV)
+                for op in ops:
+                    if op == "選択肢": tap(pg, "#reply .choice")
+                    else: pin(pg, 2)
+                    if op == "ひとこと": pg.locator("#pins .pin textarea").first.fill("書きかけ")
+                    if op == "写真":
+                        with pg.expect_file_chooser(timeout=3000) as fc: pg.locator("#pins .pin .pa").first.click()
+                        fc.value.set_files(IMG); pg.wait_for_function("document.querySelectorAll('#fimgs .cimg').length > 0", timeout=5000)
+                    pg.evaluate("document.activeElement?.blur()")
+                tap(pg, sel); seen = [notes(pg)]
+                for _ in range(2): back(pg); seen.append(notes(pg))
+                tap(pg, "#dpen"); text = pg.evaluate("[...document.querySelectorAll('#pins .pin textarea')].map((e) => e.value).join('')")
+                pg.context.close()
+                return [(s[0], len(s[2]) if len(s) == 3 else None) for s in seen], text
+            g = folded("選択肢")
+            check(f"{at}選択肢だけの行メモ → 1 回で前のページ", g[0][:2] == [("/", 1), ("/history", None)], g)
+            g = folded("行", "選択肢")
+            check(f"{at}空の行メモの後に選択肢だけ → 1 回で前のページ", g[0][:2] == [("/", 2), ("/history", None)], g)
+            g = folded("選択肢", "行")
+            check(f"{at}選択肢だけの後に空の行メモ → 空の方が外れ、次の 1 回で前のページ", g[0] == [("/", 2), ("/", 1), ("/history", None)], g)
+            g = folded("ひとこと", "選択肢")
+            check(f"{at}ひとことのある行メモの後に選択肢だけ → 外れず、書きかけが残る", g == ([("/", 2)] * 3, "書きかけ"), g)
+            g = folded("写真", "選択肢")
+            check(f"{at}写真のある行メモの後に選択肢だけ → 外れない", g[0] == [("/", 2)] * 3, g)
+        for w, h in ((360, 860), (821, 900)): # 選択肢だけの行メモは、1 列と、2 列でまとめ送信枠を開いている間は今までどおり rmv に残る
+            pg = page(bb, w, h, start=PREV); tap(pg, "#reply .choice"); seen = [notes(pg)]
+            for _ in range(2): back(pg); seen.append(notes(pg))
+            check(f"{name}: {w}×{h} で畳まずに選択肢だけ → 戻る 2 回でも残る", [(x[0], len(x[2]) if len(x) == 3 else None) for x in seen] == [("/", 1)] * 3, seen)
+            pg.context.close()
     back_tests(b, "chromium")
     try: fb = p.firefox.launch()
     except Exception as e: fb = None; print(f"SKIP firefox ({str(e).splitlines()[0][:80]})")
@@ -432,6 +497,9 @@ with sync_playwright() as p:
     pg.evaluate(MM); pg.click("#mmt svg"); pg.wait_for_timeout(150); z = pg.evaluate("!document.querySelector('#mmzoom').hidden"); pg.keyboard.press("Escape"); pg.wait_for_timeout(150)
     g = pg.evaluate("history.length")
     check("PC の UA: ☰・送信欄・図の拡大を開いて閉じても history.length は増えない", z and g == h0, (h0, g, z))
+    for k in (2, 3): pg.click(f"#reply .blk[data-pin] >> nth={k} >> .num"); pg.wait_for_timeout(150)
+    g = notes(pg) + [pg.evaluate("history.length")]
+    check("PC の UA: 行メモを 2 つ付けても history.length は増えない", len(g[2]) == 2 and g[3] == h0, (h0, g))
     pg.context.close()
 
     b.close()
