@@ -167,10 +167,12 @@ function applyMarks() {
   });
 }
 
-function stackNotes(items, gap) {
+function stackNotes(items, gap, scrollTop, noticeBottom) {
   let floor = 0;
   return items.map(({ top, h }) => {
-    const placed = top == null ? floor : Math.max(top, floor);
+    let placed = top == null ? floor : Math.max(top, floor);
+    // 上へ流れ切った行メモは元の位置に残し、見えるものから注意書きの下に積む。
+    if (noticeBottom && placed + h > scrollTop) placed = Math.max(placed, noticeBottom + gap);
     floor = placed + h + gap;
     return placed;
   });
@@ -848,11 +850,12 @@ function layoutMargin() {
   fallback.forEach((entry) => {
     movePin(entry.node, pinsEl); marginResize.observe(entry.node);
   });
-  // 送信に失敗しても、先頭の行メモのサイドボタンを注意書きの下から押し直せるようにする。
-  if (placed.length && !snote.hidden && !document.documentElement.classList.contains("sswap")) {
-    placed[0].top = Math.max(placed[0].top, (snote.getBoundingClientRect().bottom - mainRect.top) / z + 4);
-  }
-  const tops = stackNotes(placed.map((entry) => ({ top: entry.top, h: h(entry.node) })), 4);
+  const scroll = mainEl.scrollTop;
+  const noticeBottom = placed.length && !snote.hidden && !document.documentElement.classList.contains("sswap")
+    ? scroll + (snote.getBoundingClientRect().bottom - mainRect.top) / z : 0;
+  if (noticeBottom) mainEl.addEventListener("scroll", scheduleMargin);
+  else mainEl.removeEventListener("scroll", scheduleMargin);
+  const tops = stackNotes(placed.map((entry) => ({ top: entry.top, h: h(entry.node) })), 4, scroll, noticeBottom);
   tops.forEach((top, i) => { const v = `${top}px`; if (placed[i].node.style.top !== v) placed[i].node.style.top = v; });
   const height = placed.length ? `${tops[tops.length - 1] + h(placed[placed.length - 1].node) + 32}px` : "0px";
   if (margin.style.height !== height) margin.style.height = height;

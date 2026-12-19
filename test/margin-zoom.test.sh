@@ -67,6 +67,60 @@ with sync_playwright() as p:
             pg.evaluate("document.querySelector('#reply [data-anchor=\"決めること-ⅰ\"]').scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(300)
             pg.screenshot(path=f"{shots}/margin-zoom-{z}.png")
         pg.close()
+    for z in ("0.9", "1", "1.2"):
+        pg = b.new_page(viewport={"width": 2200, "height": 800}, color_scheme="dark")
+        pg.set_default_timeout(5000)
+        pg.add_init_script(f"localStorage.setItem('rmx.zoom', '{z}')")
+        pg.route("**/side?*", lambda r: r.fulfill(json=dict(canOpen=True, parent="sample", branches=[], all=[], limit=8)))
+        sent = []
+        def ask(route):
+            sent.append(route.request.post_data_json["text"])
+            if len(sent) == 1:
+                route.fulfill(status=503, body="送れませんでした")
+            else:
+                route.fulfill(json=dict(parent="sample", n=1, made="test", state="starting"))
+        pg.route("**/side/ask", ask)
+        pg.goto(base + "/")
+        for k in (10, 30, 38):
+            pg.locator(f'#reply [data-anchor="{k}"]').click()
+        pins = pg.locator("#margin .pin")
+        pin = pins.nth(1)
+        pin.locator("textarea").fill("もう一度")
+        button = pin.locator(".ps")
+        main = pg.locator("main")
+        start = pin.evaluate("e => e.offsetTop")
+        def scroll_to(offset):
+            main.hover()
+            pg.mouse.wheel(0, float(z) * main.evaluate("(e,y) => y - e.scrollTop", start - offset))
+            pg.wait_for_function("y => Math.abs(document.querySelector('main').scrollTop - y) < 3", arg=start - offset)
+        scroll_to(38)
+        assert pins.first.bounding_box()["y"] + pins.first.bounding_box()["height"] < main.bounding_box()["y"]
+        rect = button.bounding_box()
+        pg.mouse.click(rect["x"] + rect["width"]/2, rect["y"] + rect["height"]/2)
+        pg.locator("#snote").wait_for()
+        assert abs(main.evaluate("e => e.scrollTop") - start + 38) < 3
+        unobstructed = """() => {
+          const note = document.querySelector('#snote').getBoundingClientRect();
+          const main = document.querySelector('main').getBoundingClientRect();
+          return [...document.querySelectorAll('#margin .pin')].every((p,i) => {
+            const r = p.getBoundingClientRect(), b = p.querySelector('.ps'), a = b.getBoundingClientRect();
+            const y = a.top + a.height/2;
+            if (!i) return r.bottom <= main.top;
+            return r.top >= note.bottom && (i !== 1 || r.top < note.bottom + 100) &&
+              (y >= main.bottom || document.elementFromPoint(a.left + a.width/2, y)?.closest('.ps') === b);
+          });
+        }"""
+        pg.wait_for_function(unobstructed)
+        if shots: pg.screenshot(path=f"{shots}/notice-{z}.png")
+        for offset in (80, -12, 38):
+            scroll_to(offset)
+            pg.wait_for_function(unobstructed)
+        button.click()
+        pg.locator("#snote").wait_for(state="hidden")
+        pg.wait_for_function("document.querySelectorAll('#margin .pin').length === 2")
+        check(f"zoom {z}: 注意書きと行メモが重ならず、上下に送ってもサイドボタンで同じ文を再送できる",
+              len(sent) == 2 and sent[0] == sent[1] and "もう一度" in sent[1], sent)
+        pg.close()
     b.close()
 print("FAIL" if fail else "ALL OK")
 sys.exit(1 if fail else 0)
