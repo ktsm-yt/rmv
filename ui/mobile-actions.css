@@ -297,6 +297,34 @@ html:root.mob.split body.proj-closed #chat:has(#dpen[aria-expanded="true"]) > #n
 }
 /* 高さが足りない時は行メモの列だけを縮める。まとめ送信枠は mobile.css の flex のまま。 */
 html:root.mob.split body:not(.pen) #chat #cform {flex:none}
+/* 行メモを付けている間も送信先リストを残す。空きは上から順に配る:
+   1. 許可待ちの行と、全体メモ欄・送信の行 (122px = 間隔 6 + 66 + 6 + 44)。ここは縮めない
+   2. 行メモ 1 件 (100px = 94 + 間隔 6) と、写真があればその 1 列 (68px)
+   3. 一覧の 3 行分 (147px)。写真がある時は、残りの行メモ・写真と分け合う
+   4. 残りの行メモ・写真。余りは一覧
+   grid は空きを 1 本ずつ均等に配るので、先に満たす物ほど多い本数に分けている。並びは、何も無い・行メモだけ・写真だけ・両方の 4 つ。
+   Chromium は repeat のまとまりを合計の小さい順に配るので、1 つの repeat にまとめない (4 の残りより合計が大きいと、空きがあっても 4 に回らない)。
+   行メモと写真は、入りきらない分をそれぞれの中で送る。 */
+html:root.mob.split:not(.kbd) body.pen #chat {
+  display:grid; gap:0; grid-template-columns:minmax(0,1fr);
+  grid-template-rows:max-content max-content [list] minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,1fr) [tray] 122px minmax(0,auto);
+  &:has(#pins > .pin) {
+    grid-template-rows:max-content max-content [list] minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,1fr) [tray] 122px repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) minmax(0,auto);
+  }
+  &:has(#fimgs:not([hidden])) {
+    grid-template-rows:max-content max-content [list] minmax(0,147px) minmax(0,1fr) [tray] 122px minmax(0,17px) minmax(0,17px) minmax(0,17px) minmax(0,17px) minmax(0,auto);
+  }
+  &:has(#pins > .pin):has(#fimgs:not([hidden])) {
+    grid-template-rows:max-content max-content [list] minmax(0,147px) minmax(0,1fr) [tray] 122px repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) minmax(0,17px) minmax(0,17px) minmax(0,17px) minmax(0,17px) minmax(0,auto);
+  }
+  & > #tstat {grid-row:1; margin-bottom:6px}
+  & > #cmsg {grid-row:2; margin-bottom:6px}
+  & > #cchips {display:grid; grid-row:list / tray}
+  & > #tray {grid-row:tray / -1; margin-top:6px; justify-content:flex-end; overflow-y:clip}
+  & #pins {flex-shrink:999; min-height:min(94px,100% - 134px); scroll-snap-type:y mandatory} /* 1 件分の高さしか無い時も、2 件の切れ端でなく 1 件が見える所で止める */
+  & #pins textarea {scroll-snap-align:end; scroll-margin-bottom:5px} /* 94px も無い時は、行メモの上端でなく字を書く欄に合わせる。5px は欄の下の余白と枠 */
+  & #fimgs {flex:0 1 auto; min-height:0; overflow:hidden auto; padding:10px 8px 0 0; margin:-4px -8px 0 0} /* 余白は、写真の角の × が枠で切れない分 */
+}
 
 /* ＋は ☰ から開いた一覧の操作。画像と履歴では出さない。 */
 html:root.mob body:has(#plist:is([data-gallery],[data-phone-history])) #chat #dock > #newbtn {
