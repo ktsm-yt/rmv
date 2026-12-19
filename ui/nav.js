@@ -398,10 +398,11 @@ renderFilter();
 
 // ＋ 新規: GET /worktrees の path を一覧にし、行を押したら即 POST /new (許可する cwd の判定は server だけ)。
 // 並び = server の順 (herdr の workspace の番号順、Orca だけなら Orca の順) のまま。先頭 x-rmv-fixed 件より後ろ (どの workspace にも無い) だけ /history で最近返事があった順 (repo 基準)。
-// worktree (/.worktrees/ /.harness-worktrees/) は親の下に字下げ。選んでいる repo の行は印だけ付け、先頭には移さない (開くたびに順が変わらないように)
+// worktree (/.worktrees/ /.harness-worktrees/ ~/orca/workspaces/<repo>/) は親の下に字下げ。選んでいる repo の行は印だけ付け、先頭には移さない (開くたびに順が変わらないように)
 const newpop = document.getElementById("newpop");
 const closeNew = () => { newpop.hidden = true; rmvScreen({ type: "new-close" }); };
 const WT_RE = /^(.*?)\/\.(?:harness-)?worktrees\//;
+const ORCA_WT_RE = /\/orca\/workspaces\/([^/]+)\/[^/]+$/; // Orca が作る worktree の既定の置き場。親のパスを含まないので、repo 名で親を探す
 async function openNew() {
   const say = document.getElementById("cmsg");
   try {
@@ -417,7 +418,12 @@ async function openNew() {
     const byRank = (a, b) => rank(b) - rank(a);
     const want = (REPO || cur?.repo || "").toLowerCase();
     const curPath = want ? paths.find((p) => base(p).toLowerCase() === want && !WT_RE.test(p)) ?? paths.find((p) => base(p).toLowerCase() === want) : null;
-    const parentOf = (p) => WT_RE.exec(p)?.[1];
+    const parentOf = (p) => {
+      const repo = ORCA_WT_RE.exec(p)?.[1];
+      if (!repo) return WT_RE.exec(p)?.[1];
+      const same = paths.filter((q) => base(q) === repo && !WT_RE.test(q) && !ORCA_WT_RE.test(q));
+      return same.length === 1 ? same[0] : undefined; // 同じ名前の repo が 2 つあれば親を決めない
+    };
     const mains = paths.filter((p) => !parentOf(p) || !paths.includes(parentOf(p)));
     const kids = (m) => paths.filter((p) => parentOf(p) === m).sort(byRank);
     const groupRank = (m) => Math.max(rank(m), ...kids(m).map(rank));

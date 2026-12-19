@@ -43,7 +43,7 @@ trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
 uv run --with playwright python - "$BASE" "$TMP" <<'PY'
-import sys, os
+import json, sys, os
 from playwright.sync_api import sync_playwright
 base, tmp = sys.argv[1], sys.argv[2]
 fail = 0
@@ -69,6 +69,15 @@ with sync_playwright() as p:
     check("Orca + herdr: 選択中が worktree の子なら親の下に印付きで残る", rows(pg, "feat"), ["alpha", "zeta", "rmv", "└ feat選択中", "lone2", "lone1"])
     os.remove(f"{tmp}/hws")
     check("Orca だけ (herdr の workspace が取れない): Orca の順のまま", rows(pg), ["zeta選択中", "rmv", "└ feat", "lone1", "alpha", "lone2"])
+    # Orca が作った worktree は repo の外 (~/orca/workspaces/<repo>/<名前>) にある。旧版は親と同じ高さに出す (2026-12-19 user「同階層に並んで見えてよくない」)
+    wt = open(f"{tmp}/wt.json").read()
+    def orca_only(*ps): open(f"{tmp}/wt.json", "w").write(json.dumps({"result": {"worktrees": [{"path": q} for q in ps]}}))
+    orca_only("/x/zeta", "/h/orca/workspaces/rmv/out1", "/x/rmv", "/x/rmv/.worktrees/feat", "/h/orca/workspaces/gone/out2")
+    got = rows(pg)
+    check("Orca が作った repo の外の worktree: 親の下に字下げ。親が一覧に無ければ今までどおり 1 行", (got[:2], sorted(got[2:4]), got[4:]), (["zeta選択中", "rmv"], ["└ feat", "└ out1"], ["out2"]))
+    orca_only("/x/zeta", "/x/rmv", "/y/rmv", "/h/orca/workspaces/rmv/out1")
+    check("同じ名前の repo が 2 つ: どちらの下にも入れない", rows(pg), ["zeta選択中", "x/rmv", "y/rmv", "out1"])
+    open(f"{tmp}/wt.json", "w").write(wt)
     os.rename(f"{tmp}/wt.json", f"{tmp}/wt.off")
     open(f"{tmp}/hws", "w").write('{"result":{"workspaces":[{"workspace_id":"wR","number":3},{"workspace_id":"wA","number":1},{"workspace_id":"wZ","number":2}]}}')
     check("herdr だけ: pane の cwd を workspace の番号順に", rows(pg), ["alpha", "sub", "feat", "zeta選択中"]) # zeta/sub は自分の pane (2 番) に当たり、zeta は 3 番の pane だけ
