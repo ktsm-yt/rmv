@@ -121,7 +121,7 @@
 | R-091 | 1 列の送り先は 1 つの部品 (`#chead`) を、閉じた帯と開いた送信欄の最下段で同じ幅・同じ位置に置く (開閉で指を動かさない)。送信欄の 1 行目 (送り先・文脈量・▼) は最下段に置く | ui/mobile.css `html.mob :is(#cbar, #dock) > #chead`・`html.mob:not(.split) :is(#cbar, #dock) > #chead` / ui/dock.js `placeNav` | 画面 | mobile-dock.test.sh | なし |
 | R-092 | ◀ ▶ は、2 列の時は上の行、赤ペン中は赤ペン欄の最下段、それ以外は下の帯。1 列ではどちらも左端 | ui/dock.js `placeNav` | 画面 | mobile-dock.test.sh | なし |
 | R-093 | 送信欄を開くと ◀ ▶ の位置にモデル・エフォートが入り、📎 は帯で空いている 3 つ目の位置。入れ替えは ◀→モデル・▶→エフォート・☰→送信 の 3 組だけで、ずれは 2px 以内 | ui/mobile.css `#cbar > #cattach`・`.cpick` / test/mobile-dock.test.sh `SWAP` | 画面 | mobile-dock.test.sh | なし |
-| R-094 | 最下段を 1 行に収めるため、モデルは頭 3 文字・エフォートは頭文字 (xhigh は xh) で出し、`[1m]` の印は出さない。送る値は元のまま。狭い端末では送り先の名前を頭の数文字まで縮める | ui/chat.js `EFFORT_ABBR`・`pickAbbr` / test/mobile-dock.test.sh『最下段を 1 行にするのを優先し』 | 画面 | mobile-dock.test.sh | なし |
+| R-094 | スマホのモデル・エフォートは略さずに出し、`[1m]` の印と Codex の先頭の `gpt-` だけ出さない。送る値は元のまま。最下段は 1 行で、入らない長い名前はモデルの側だけ … にする | ui/chat.js `pickLabel` / ui/look-new.css `#cbar .cpick` | 画面 | mobile-pick-labels.test.sh | なし |
 | R-095 | ☰ の一覧を開いている間は ☰ をその場で一覧より手前に出し、＋ はその左に出す。一覧を閉じている間は ＋ を出さない | ui/mobile.css `#dock > #newbtn` / ui/dock.js `buildDock` | 画面 | mobile-dock.test.sh | なし |
 | R-096 | ピンチは返事の字の大きさ (`--rf`) を変え、ページの拡大は止める。全画面の図・画像は自前のピンチ | ui/mobile.css `html.mob body` の `touch-action`・`--rf` / test/mobile-dock.test.sh『2 本指で広げる = 返事の字だけが大きくなる』 | 画面 | mobile-dock.test.sh | なし |
 | R-097 | 下の帯は見えている高さの下端に置く。ピンチの倍率で縮んだ分は掛け戻す。入力欄を使っていない時の一瞬の縮みでは動かさず、アドレスバー等で縮んだ時は待たずに動かす | ui/mode.js `rmvBoot` (`fit`) / test/mobile-dock.test.sh『ピンチで 2 倍に拡大』『見えている高さが一瞬 4 割に縮んでも』『見えている高さが縮んだら』 | 画面 | mobile-dock.test.sh | なし |
