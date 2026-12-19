@@ -376,6 +376,17 @@ def boundary(br, base, tmp):
             assert sizes[sel][3] <= sizes[sel][2] + 1, (sel, sizes)
         stamp = sizes["#stamp"]
         assert stamp[5] == "ellipsis" and stamp[4] == "hidden", stamp
+        assert stamp[6] > 0 and stamp[7] <= stamp[6] + 1, stamp
+        # 送信後は会話名が省略されても、送信済の時刻は最後まで読める。
+        pg.route("**/send", lambda route: route.fulfill(json={"ok": True}))
+        pg.locator("#reply .num").first.click()
+        pg.locator(".pin textarea").first.fill("確認")
+        pg.locator("#send").click()
+        sent = pg.locator("#sent")
+        expect(sent).to_have_text(re.compile(r"^送信済 \d+:\d{2}$"))
+        expect(sent).to_be_in_viewport(ratio=1)
+        assert sent.evaluate("e => e.clientWidth > 0 && e.scrollWidth <= e.clientWidth + 1")
+        assert box(pg, "#stamp")[2] <= box(pg, "#sent")[0] and box(pg, "#sent")[2] <= box(pg, "#prev")[0]
         pg.locator("#cchips").hover()
         pg.mouse.wheel(0, 430)
         pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")
@@ -580,8 +591,10 @@ def topic_fit(br, base, tmp):
                 if pg.locator("body").evaluate("e => e.classList.contains('proj-closed')") != closed:
                     view(pg, "main").click()
                 where = full_topic(pg, TOPIC)
-                if w == 900:
-                    assert where == "下"
+                assert where == "下", (w, closed, where)
+                topic = pg.locator("#topic")
+                expect(topic).to_be_visible()
+                assert topic.evaluate("e => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1"), (w, closed)
                 expect(pg.locator("#stamp")).not_to_contain_text(TITLE)
                 print("話題", w, "畳む" if closed else "開く", where, flush=True)
         pg.locator("#prev").click()
