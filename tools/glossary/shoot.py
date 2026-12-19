@@ -49,6 +49,8 @@ with server() as (B, S, put), sync_playwright() as pw:
         if mob: pg.locator("#reply .addc:visible").first.click() if pg.locator("#reply .addc:visible").count() else None
         pg.locator(".pin textarea:visible").first.fill("もう少し大きくしたい"); pg.wait_for_timeout(200)
         pg.locator('#reply [data-anchor="3-ⅱ"]').first.click(); pg.wait_for_timeout(300)
+    def to_choice(pg):  # 行メモと選択肢ボタンを 1 枚に入れる
+        pg.locator("#reply .choice").first.evaluate("el => el.scrollIntoView({block: 'end'})"); pg.wait_for_timeout(250)
     def photo(pg):
         f = RAW / "見本.png"; f.write_bytes(picture("/work/shot-1.png"))
         with pg.expect_file_chooser() as fc: pg.locator(".pin .pa:visible").first.click()
@@ -169,9 +171,9 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("sp-1"):
         pg = page(360, 800, True); shoot("sp-1", TITLE["sp-1"], pg, "band chip mbot main pri dock top toggle".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-2"):
-        pg = page(360, 800, True); pins(pg, True); shoot("sp-2", TITLE["sp-2"], pg, "main badge pin say ask choice dock".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
+        pg = page(360, 800, True); pins(pg, True); to_choice(pg); shoot("sp-2", TITLE["sp-2"], pg, "main badge pin say ask choice dock".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-5"):
-        pg = page(360, 800, True, url="/"); pins(pg, True); shoot("sp-5", TITLE["sp-5"], pg, "main badge pin say ask choice chip dock toggle".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
+        pg = page(360, 800, True, url="/"); pins(pg, True); to_choice(pg); shoot("sp-5", TITLE["sp-5"], pg, "main badge pin say ask choice chip dock toggle".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-7"):
         pg = page(820, 920, True, url="/")
         shoot("sp-7", TITLE["sp-7"], pg, "top main col dock menu toggle to quick ctext pick csend".split(), gut=(110, 110, 10, 10)); pg.context.close()

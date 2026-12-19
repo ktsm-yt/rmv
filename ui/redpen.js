@@ -815,6 +815,15 @@ spanel.addEventListener("keydown", (ev) => {
 });
 addEventListener("resize", renderSide);
 setInterval(() => { if (sideFull || sideTab || !sideData || curName() !== sideFor || sideData?.branches.some((b) => b.hand || b.state === "starting" || b.state === "stopping" || (b.state === "live" && (b.queue?.length || Date.now() - sideReadAt >= 60_000)))) sideLoad(); }, 2000); // 上限の注意書きが出ている間 (ほかの端末で空きができたら消す)・サイドチャットを開いている間・表示中の行の分をまだ読めていない時 (GET の失敗も)・元の会話に読まれるのを待つサイドチャットがある間・起動中のサイドチャットか、送る文の残る動いているサイドチャットがある間だけ読み直す。動いているサイドチャットがあるだけの時は 60 秒に 1 回 (server が自動で止めた時に『止まった』を付ける) (止まった・失敗したサイドチャットに残る文は、もう送られない)
+// スマホの段の下の赤メモ: 中身に合わせて伸びる指定 (field-sizing) の無いブラウザだけ、高さを字に合わせる。上限 (40vh) は ui/mobile.css のまま
+const fieldGrows = CSS.supports("field-sizing", "content");
+function fitPinNote(field) {
+  if (fieldGrows || !field.closest("#reply")) return;
+  const at = mainEl.scrollTop;
+  field.style.height = "auto"; // 字が減った時に縮める
+  field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+  if (mainEl.scrollTop !== at) mainEl.scrollTop = at; // 測る間だけ縮むので、本文エリアの位置を戻す
+}
 function layoutMargin() {
   if (composingPin) { if (document.activeElement?.closest?.(".pin")) return; composingPin = false; } // 変換中の赤メモごと返事が描き直されると compositionend が届かない (段の下の赤メモは #reply の中)。赤メモに焦点が無ければ変換は終わっている
   const d = drafts.get(curName()), desktop = document.documentElement.classList.contains("wide"); // wide は narrow と同時に付かない (ui/mode.js)
@@ -828,12 +837,15 @@ function layoutMargin() {
   entries.forEach((entry) => {
     entry.node = pinNode(entry.p, entry.k);
     const into = inline && marginAnchor(entry);
-    entry.node.querySelector("textarea").placeholder = into ? `${entry.p.anchor} へのひとこと` : "ひとこと";
+    const field = entry.node.querySelector("textarea");
+    field.placeholder = into ? `${entry.p.anchor} へのひとこと` : "ひとこと";
     if (into) { // 段 (.blk) の本文の末尾。段の外 (冒頭など) は返事の直下の塊の後ろ
       const host = into.closest(".blk")?.querySelector(":scope > .body") ?? into.closest(".blk");
       if (host) movePin(entry.node, host); else { const top = into.closest("#reply > *") ?? into; movePin(entry.node, top.parentElement, top.nextSibling); }
+      fitPinNote(field);
       return;
     }
+    if (isMobileUA && !fieldGrows && entry.node.parentElement !== pinsEl) field.style.height = ""; // 段の下から右パネルへ移す時は、合わせた高さを持ち込まない
     const anchor = available && marginAnchor(entry);
     if (anchor && anchor.getBoundingClientRect().height > 0) {
       entry.anchor = anchor; entry.top = (anchor.getBoundingClientRect().top - mainRect.top) / z + mainEl.scrollTop;
@@ -1065,7 +1077,7 @@ document.getElementById("reply").addEventListener("click", (ev) => {
 const pinInput = (ev) => {
   const k = ev.target.closest("[data-k]")?.dataset.k;
   const p = k != null && drafts.get(curName())?.pins.get(k);
-  if (p) { p.comment = ev.target.value; scheduleMargin(); }
+  if (p) { p.comment = ev.target.value; fitPinNote(ev.target); scheduleMargin(); } // 変換中は layoutMargin が止まるので、高さはここで合わせる
 };
 // Esc (赤メモ): 空ならその行メモを外す / 書きかけなら赤メモを抜けるだけ (打った文字は消さない)。PC は Enter だけでは改行しない (1 行の赤メモだった頃と同じ)、Shift+Enter で改行。スマホは Shift+Enter が打てないので Enter で改行 (2026-12-07 user)
 const pinKeydown = (ev) => {
