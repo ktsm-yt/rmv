@@ -97,10 +97,7 @@ def send(button="#csend", result="ok"):
     sent.clear()
     press(button)
     if result == "hold":
-        # 1 通目の応答を返す前にもう一度押す。
-        press(button)
-        for route in held:
-            route.fulfill(json={})
+        return
     pg.wait_for_function("!chatBusy && !sendingNotes.size && !marginFrame")
     return sent[:]
 
@@ -128,9 +125,36 @@ def alone():
     assert send("#send") == first, sent
 
 def twice():
+    button = pg.locator("#csend")
+    def edges():
+        return pg.evaluate("""() => [csend.getBoundingClientRect().bottom,
+            document.querySelector('#dock').getBoundingClientRect().top]""")
+
+    panel("追伸")
+    send(result="hold")
+    pg.wait_for_selector('#csend[aria-busy="true"]')
+    plain = edges()
+    held.pop().fulfill(json={})
+    pg.wait_for_function("!chatBusy")
+
     note()
     panel()
+    field.tap()
     send(result="hold")
+    press("#csend")
+    busy = edges()
+    shot("1-b")
+    print("1-b 送信ボタン下端・スマホ下部バー上端", plain, busy, flush=True)
+    try:
+        assert all(abs(a - b) <= 1 for a, b in zip(plain, busy)), (plain, busy)
+        assert not cmsg.text_content(), cmsg.text_content()
+        assert button.get_attribute("aria-busy") == "true" and button.text_content() == "送信中…"
+        assert pg.evaluate("document.activeElement === ctext")
+    finally:
+        for route in held:
+            route.fulfill(json={})
+    pg.wait_for_function("!sendingNotes.size && !marginFrame")
+    assert button.get_attribute("aria-busy") is None
     posted()
     cleared()
 
@@ -310,7 +334,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     for number, label, test, *args in [
         ("1-a", "まとめ送信枠と同じ1通、鉛筆0、赤メモなし", alone),
-        ("1-b", "応答前に続けて押しても1通", twice),
+        ("1-b", "応答前に続けて押しても1通、送信中も位置と焦点を保つ", twice),
         ("2", "行メモと追伸が1回ずつ、両欄が空", together),
         ("3-a", "別会話なら両方の名前を出し送らない", different),
         ("3-b", "同じ会話の前の返事には送る", earlier),

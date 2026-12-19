@@ -199,9 +199,10 @@ function renderChat() {
   // Codex の pane の行のプルダウンは作業中も選べる (選ぶと server が『今は切り替えられません』で断る)。6〜0 は quickOn (上)
   document.querySelectorAll("#cact .cpick").forEach((b) => { b.disabled = to?.codexPane ? chatBusy || !canOf(to).model : terminalControlsDisabled || (!!to && !canOf(to).model); });
   cimgs.hidden = !to || !canOf(to).images || !pending.length;
-  csend.textContent = chatBusy ? "送信中…" : "送信";
+  const sending = chatBusy || (oneCol() && sendingNotes.has(curName()));
+  csend.textContent = sending ? "送信中…" : "送信";
   if (!isMobileUA) csend.setAttribute("aria-label", csend.textContent);
-  if (isMobileUA) csend.ariaBusy = chatBusy ? "true" : null;
+  if (isMobileUA) csend.ariaBusy = sending ? "true" : null;
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
   // 時刻の左に稼働リストと同じ状態アイコン、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。2026-10-25 user
   const dot = (e, st) => isMainBot(e) ? '<i class="mbot">🤖</i>' : `<i class="${st}"></i>`;

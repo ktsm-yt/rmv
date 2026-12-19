@@ -1153,7 +1153,8 @@ async function sendNotes(panelKey) {
   const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(outgoing), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // 行メモの写真は本文のパスの行で送る
   sendingNotes.add(n);
   renderTray();
-  say.textContent = "送信中…";
+  say.textContent = panelKey ? "" : "送信中…";
+  if (oneCol()) renderChat();
   try {
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (!r.ok) {
@@ -1179,7 +1180,10 @@ async function sendNotes(panelKey) {
     if (curName() === n) say.textContent = codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : `送れませんでした: ${e.message ?? e}`;
   } finally {
     sendingNotes.delete(n);
-    if (curName() === n) refresh();
+    if (curName() === n) {
+      refresh();
+      if (oneCol()) renderChat();
+    }
   }
 }
 
