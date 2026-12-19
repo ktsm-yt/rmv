@@ -1593,7 +1593,7 @@ def mobile_history(br, base, tmp):
             elif route == "☰":
                 pg.locator("#ptoggle").tap()
             elif route == "外":
-                pg.touchscreen.tap(388, 400)
+                pg.touchscreen.tap(195, 200)
             elif route in ("会話", "終了"):
                 num = 107 if route == "会話" else 113
                 session(pg, num).tap()
