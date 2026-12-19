@@ -1,5 +1,5 @@
 "use strict";
-// パネル入力欄: 行メモ無しで自由文を送る。サーバーが履歴の name から Claude の端末か Codex の会話を決める。
+// パネル入力欄: 自由文を送る。スマホ1列の送信ボタンは表示中の返事の行メモもまとめて送る。
 // focus:false = 端末タブへ切り替えず viewer に留まる。送信済みの履歴は持たない (2026-09-29 user: 再入力の用途が薄い)。
 const chat = document.getElementById("chat"), ctext = document.getElementById("ctext"), csend = document.getElementById("csend");
 if (!isMobileUA) csend.title = "送信";
@@ -45,7 +45,7 @@ const chatPin = () => {
 };
 // クイックボタン (1〜5・6〜0、opt = 6〜0) を押せるか (送信が押せる時の上乗せ)。Codex の行は字で決め、can.keys・can.model を見ない (Codex の pane の行は can.model が真):
 // / で始まらない字はパネル入力欄で打ったのと同じに送る。/exit は返事の行を閉じる (herdr の pane の行と、📌 で pane にまとめた返事の行では薄い)。ほかの / は薄い (item 555)
-const quickOn = (to, t, opt) => !to ? true
+const quickOn = (to, t, opt) => sendingOneColNotes ? false : !to ? true
   : to.codex ? !/^\s*\//.test(t) || (t.trim() === "/exit" && !to.codexPane && !all.some((e) => e.codexPane && e.sid === to.sid))
   : canOf(to).keys && (!opt || (canOf(to).model && canOf(to).commands));
 // 📌 の会話が一覧から丸ごと消えたら (返事の記録が直近 200 件の外に出た等) 📌 を外して追従に戻す。poll が一覧を受け取った直後に呼ぶ (item 284)。
@@ -197,11 +197,12 @@ function renderChat() {
   document.getElementById("cattach").disabled = terminalControlsDisabled;
   document.querySelectorAll("#cact .q").forEach((b) => { b.disabled = csend.disabled || !quickOn(to, b.dataset.t, !!b.closest("#copt")); }); // #copt の 6〜0 も含む
   // Codex の pane の行のプルダウンは作業中も選べる (選ぶと server が『今は切り替えられません』で断る)。6〜0 は quickOn (上)
-  document.querySelectorAll("#cact .cpick").forEach((b) => { b.disabled = to?.codexPane ? chatBusy || !canOf(to).model : terminalControlsDisabled || (!!to && !canOf(to).model); });
+  document.querySelectorAll("#cact .cpick").forEach((b) => { b.disabled = sendingOneColNotes || (to?.codexPane ? chatBusy : terminalControlsDisabled) || (!!to && !canOf(to).model); });
   cimgs.hidden = !to || !canOf(to).images || !pending.length;
-  csend.textContent = chatBusy ? "送信中…" : "送信";
+  const sending = chatBusy || sendingOneColNotes || (oneCol() && sendingNotes.has(curName()));
+  csend.textContent = sending ? "送信中…" : "送信";
   if (!isMobileUA) csend.setAttribute("aria-label", csend.textContent);
-  if (isMobileUA) csend.ariaBusy = chatBusy ? "true" : null;
+  if (isMobileUA) csend.ariaBusy = sending ? "true" : null;
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
   // 時刻の左に稼働リストと同じ状態アイコン、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。2026-10-25 user
   const dot = (e, st) => isMainBot(e) ? '<i class="mbot">🤖</i>' : `<i class="${st}"></i>`;
@@ -506,7 +507,7 @@ async function pickChip(s) {
 }
 async function sendText(text, clear) {
   const to = chatTo(), say = document.getElementById("cmsg");
-  if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy) return;
+  if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy || sendingOneColNotes) return;
   if (to.codex && text.trim() === "/exit" && !quickOn(to, text)) { say.textContent = "herdr の pane で動く Codex は rmv から閉じません"; return; } // 送信欄で打った /exit もボタンと同じ (pane で動く会話は閉じない)
   if (to.codexPane && !codexPaneReady(to)) return;
   const attachments = clear && canOf(to).images ? [...pending] : [];
@@ -538,13 +539,7 @@ async function sendText(text, clear) {
         }
       }
     }
-    if (attachments.length) {
-      for (const p of attachments) {
-        const at = pending.indexOf(p);
-        if (at >= 0) { URL.revokeObjectURL(p.url); pending.splice(at, 1); }
-      }
-      renderImgs();
-    }
+    clearSentImages(attachments);
     const res = await r.json().catch(() => null), home = res?.home === true; // Look around の返事の行は Bot の Home の会話へ回る
     if ((to.codex || home) && sameTarget()) {
       const accepted = document.createElement("span");
@@ -560,11 +555,35 @@ async function sendText(text, clear) {
     if (sameTarget()) ctext.focus();
   }
 }
-csend.onclick = () => sendText(ctext.value, true);
+csend.onclick = () => {
+  if (!oneCol() || !drafts.get(curName())?.pins.size) return sendText(ctext.value, true);
+  const to = chatTo(), say = document.getElementById("cmsg");
+  if (!canSendNotes() || !to) {
+    say.textContent = "この返事には行メモを送れません";
+    return;
+  }
+  const samePane = cur.codex && to.codexPane && cur.sid && cur.sid === to.sid;
+  if (!samePane && (cur.session !== to.session || convId(cur) !== convId(to))) {
+    const from = document.getElementById("note-destination").title;
+    const target = document.getElementById("cto").dataset.chatName;
+    const origin = cur.session === to.session ? `${from}の前の会話` : from;
+    say.textContent = `行メモは${origin}宛てです。今の送り先（${target}）と違うため、送りませんでした`;
+    return;
+  }
+  return sendNotes(chatDraftKey(to));
+};
 // 画像の貼り付け (⌘V): server が state/paste/ に保存し、パネル入力欄の上に縮小表示で並べる。
 // 送信時に server が 1 枚ずつクリップボード経由で端末に貼る (Claude Code の欄に [Image #N] で入る)
 const cimgs = document.getElementById("cimgs");
 const pending = []; // Claude の共有下書きに付ける [{ path, url }]
+function clearSentImages(attachments) {
+  if (!attachments.length) return;
+  for (const p of attachments) {
+    const at = pending.indexOf(p);
+    if (at >= 0) { URL.revokeObjectURL(p.url); pending.splice(at, 1); }
+  }
+  renderImgs();
+}
 function renderImgs() {
   const to = chatTo();
   cimgs.hidden = !to || !canOf(to).images || !pending.length;
@@ -647,6 +666,10 @@ let fileTo = null; // 📎 を押した時の積む先 (選んでいる間に返
 document.getElementById("fattach").onclick = () => { fileTo = { n: curName(), d: draftOf(curName()) }; ffile.click(); };
 ffile.onchange = () => { attachNote(fileTo ?? { n: curName(), d: draftOf(curName()) }, [...ffile.files].filter(isMedia)); fileTo = null; ffile.value = ""; };
 document.getElementById("free").addEventListener("drop", (ev) => attachNote({ n: curName(), d: draftOf(curName()) }, droppedImages(ev)));
+// 無効なボタンを押してもパネル入力欄の変換を切らない。
+document.getElementById("cact").addEventListener("pointerdown", (ev) => {
+  if (sendingOneColNotes && ev.target.closest(":disabled")) ev.preventDefault();
+});
 document.getElementById("cact").addEventListener("click", (ev) => { const b = ev.target.closest(".q"); if (b) sendText(b.dataset.t, false); });
 // モデル / エフォートのプルダウン。選ぶと server の /switch が、打つ直前に端末の今の会話・許可待ち・入力欄の書きかけを確かめてから `/model X` / `/effort Y` を打つ。
 // 打たなかった時は理由を出してプルダウンを今の値に戻す (v0.13.0 で外した理由 = 書きかけの途中に連結される、を server 側で塞いだので戻した)
@@ -674,7 +697,7 @@ function fillPick(sel) {
 async function switchTo(sel) {
   const to = chatTo(), say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
-  if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy) return fillPick(sel);
+  if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy || sendingOneColNotes) return fillPick(sel);
   if (to.codexPane ? nowDone !== to.name || !nowPicks : nowPicks) return fillPick(sel); // 行を移った直後で /now がまだの間は、前の行の候補 (Codex → Claude・Claude → Codex・Codex → 別の Codex) を打たない
   chatBusy = true;
   say.textContent = "";
