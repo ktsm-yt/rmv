@@ -1136,16 +1136,21 @@ document.getElementById("copy").onclick = async () => {
   catch (e) { say.textContent = `コピーできませんでした: ${e.message ?? e}`; }
 };
 const noteDraftState = (d) => JSON.stringify([[...d.pins], d.imgs]);
-document.getElementById("send").onclick = async () => {
-  const say = document.getElementById("akmsg");
+document.getElementById("send").onclick = () => sendNotes();
+async function sendNotes(panelKey) {
+  const say = panelKey ? document.getElementById("cmsg") : akmsg;
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
   if (!canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
+  if (oneCol()) (panelKey ? akmsg : document.getElementById("cmsg")).textContent = "";
   if (!canOf(cur).images && d.imgs.length) { say.textContent = `${cur.peer ?? "Codex"} には画像を送れません。画像を外してから送ってください`; return; }
   const sharedKey = sharedNoteDraftKey();
   if (sharedKey) d.free = readChatDraft(sharedKey);
   const sharedText = d.free;
+  // Codex の返事と pane は同じ会話でも鍵が違う。下書きは別々に保ち、送る文だけ合わせる。
+  const panelText = panelKey && panelKey !== sharedKey ? readChatDraft(panelKey) : "";
+  const outgoing = panelText && panelText !== sharedText ? { ...d, free: [sharedText, panelText].join("\n") } : d;
   const before = noteDraftState(d);
-  const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(d), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // 行メモの写真は本文のパスの行で送る
+  const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(outgoing), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // 行メモの写真は本文のパスの行で送る
   sendingNotes.add(n);
   renderTray();
   say.textContent = "送信中…";
@@ -1164,6 +1169,7 @@ document.getElementById("send").onclick = async () => {
       d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
       drafts.delete(n);
       clearSharedNoteDraft(sharedKey, sharedText);
+      if (panelText) clearSharedNoteDraft(panelKey, panelText);
     }
     if (curName() === n) {
       say.textContent = unchanged ? "" : "送信中に編集した下書きを残しました";
@@ -1175,5 +1181,5 @@ document.getElementById("send").onclick = async () => {
     sendingNotes.delete(n);
     if (curName() === n) refresh();
   }
-};
+}
 

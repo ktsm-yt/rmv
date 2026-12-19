@@ -1,5 +1,5 @@
 "use strict";
-// パネル入力欄: 行メモ無しで自由文を送る。サーバーが履歴の name から Claude の端末か Codex の会話を決める。
+// パネル入力欄: 自由文を送る。スマホ1列の送信ボタンは表示中の返事の行メモもまとめて送る。
 // focus:false = 端末タブへ切り替えず viewer に留まる。送信済みの履歴は持たない (2026-09-29 user: 再入力の用途が薄い)。
 const chat = document.getElementById("chat"), ctext = document.getElementById("ctext"), csend = document.getElementById("csend");
 if (!isMobileUA) csend.title = "送信";
@@ -560,7 +560,23 @@ async function sendText(text, clear) {
     if (sameTarget()) ctext.focus();
   }
 }
-csend.onclick = () => sendText(ctext.value, true);
+csend.onclick = () => {
+  if (!oneCol() || !drafts.get(curName())?.pins.size) return sendText(ctext.value, true);
+  const to = chatTo(), say = document.getElementById("cmsg");
+  if (!canSendNotes() || !to) {
+    say.textContent = "この返事には行メモを送れません";
+    return;
+  }
+  const samePane = cur.codex && to.codexPane && cur.sid && cur.sid === to.sid;
+  if (!samePane && (cur.session !== to.session || convId(cur) !== convId(to))) {
+    const from = document.getElementById("note-destination").title;
+    const target = document.getElementById("cto").dataset.chatName;
+    const origin = cur.session === to.session ? `${from}の前の会話` : from;
+    say.textContent = `行メモは${origin}宛てです。今の送り先（${target}）と違うため、送りませんでした`;
+    return;
+  }
+  return sendNotes(chatDraftKey(to));
+};
 // 画像の貼り付け (⌘V): server が state/paste/ に保存し、パネル入力欄の上に縮小表示で並べる。
 // 送信時に server が 1 枚ずつクリップボード経由で端末に貼る (Claude Code の欄に [Image #N] で入る)
 const cimgs = document.getElementById("cimgs");
