@@ -1569,6 +1569,8 @@ def mobile_tree_url(br, base, tmp):
         pg.goto(base + "/?repo=sample-app&s=term_102")
         expect(pg.locator('#chips .on[data-s="term_102"]')).to_contain_text("app-feature")
         expect(pg.locator("#reply .num").first).to_be_visible()
+
+
 def mobile_history(br, base, tmp):
     def archive(rows):
         for row in rows:
