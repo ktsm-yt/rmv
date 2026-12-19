@@ -41,7 +41,6 @@ function folderOf(e) {
 }
 function matchesRepo(e) {
   const key = REPO.toLowerCase();
-  if (isMobileUA && e.repo.toLowerCase() === key) return true;
   const f = folderOf(e);
   return f.name.toLowerCase() === key || f.parent?.toLowerCase() === key;
 }

@@ -1518,30 +1518,36 @@ def mobile_tree_url(br, base, tmp):
 
     def active(rows):
         for row in rows:
-            if row["session"] in ("term_102", "term_107"):
+            if row["session"] in ("term_102", "term_111"):
                 row["live"] = True
 
     with page(br, base, tree=True, mobile=True, width=390, update_rows=active,
               start="/?repo=sample-app&s=term_102", destination="term_102") as pg:
         pg.locator("#ptoggle").tap()
         chip(pg, 102).tap()
-        pg.locator('#chips .chip[data-s="term_107"]').tap()
+        pg.locator('#chips .chip[data-s="term_111"]').tap()
         for reload in (False, True):
             if reload:
                 pg.reload()
-            expect(pg.locator('#chips .on[data-s="term_107"]')).to_be_visible()
+            expect(pg.locator('#chips .on[data-s="term_111"]')).to_be_visible()
             state = tree_state(pg)
-            assert state["shown"] == "term_107" and state["pin"] == state["to"] == "term_102", state
+            assert state["shown"] == "term_111" and state["pin"] == state["to"] == "term_102", state
             assert "term_102" in state["list"], state
             if pg.locator("#proj").is_visible():
                 pg.locator("#ptoggle").tap()
             pg.locator("#ptoggle").tap()
             expect(chip(pg, 102)).to_be_visible()
 
+    # term_107 の repo は sample-app、始めたフォルダは sample-tools。
+    with page(br, base, tree=True, start="/?repo=sample-app") as pc:
+        order = tree_state(pc)["list"]
+        assert "term_107" not in order and "term_112" in order, order
     with page(br, base, tree=True, mobile=True, width=390, start="/?repo=sample-app") as pg:
+        assert tree_state(pg)["list"] == order
         expect(chip(pg, 102)).to_have_count(1)  # app-feature は sample-app 配下
-        expect(chip(pg, 107)).to_have_count(1)
         pg.goto(base + "/?repo=sample-app&s=term_107")
+        expect(pg.locator('#chips .on[data-s="term_107"]')).to_contain_text("返事なし")
+        pg.goto(base + "/?repo=sample-tools&s=term_107")
         expect(pg.locator("#reply .num").first).to_be_visible()
         assert tree_state(pg)["shown"] == "term_107"
         pg.goto(base + "/?repo=sample-tools&s=term_102")
