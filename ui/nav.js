@@ -463,10 +463,12 @@ document.addEventListener("keydown", (ev) => { if (ev.code === "Escape" && !newp
 
 // スマホ: ブラウザの戻る (ジェスチャー) = Esc。開いている物の数だけ履歴に印 { rmv: n } を積み、戻る 1 回で上から 1 つ閉じる (前のページへ出て書きかけが消えた、2026-11-27 user)。
 // 積むのは開く操作の中 (操作なしで積んだ印は Chrome・Gecko が戻るで飛ばす)。× や外を押して閉じた後の余りの印はそのまま使い、何も開いていない所へ戻ったら印を全部飛ばして前のページへ。PC では積まない
-// 深さ = 図の拡大 + ＋ + ハンバーガーメニュー + 赤ペン + 1 列の右パネル。赤ペンは、2 列 = 開いたまとめ送信枠の行メモの数、1 列 = 段の下の行メモの数 + 『赤N』で開いたまとめ送信枠
+// 深さ = 図の拡大 + ＋ + ハンバーガーメニュー + 赤ペン + 1 列の右パネル。赤ペンは、2 列 = 行メモの数 (まとめ送信枠を畳んでいても数える。onlyPicked の時だけ 0)、1 列 = 段の下の行メモの数 + 『赤N』で開いたまとめ送信枠
+// 一番新しい行メモが選択肢を選んだだけの物で、どの行メモにもひとこと・写真が無い。戻るで外れないので、2 列で畳んでいる間に数えると前のページへ出られなくなる
+const onlyPicked = (d) => !!d && !![...d.pins.values()].pop()?.pick && ![...d.pins].some(([k, p]) => p.comment.trim() || d.imgs.some((i) => i.pin === k));
 const backDepth = () => {
-  const b = document.body.classList, one = !document.documentElement.classList.contains("split"), pins = drafts.get(curName())?.pins.size ?? 0;
-  return !zoom.hidden + !newpop.hidden + !b.contains("proj-closed") + (one ? pins + b.contains("pen") : b.contains("pen") ? pins : 0) + (one && !b.contains("chat-closed"));
+  const b = document.body.classList, one = !document.documentElement.classList.contains("split"), d = drafts.get(curName()), pins = !one && !b.contains("pen") && onlyPicked(d) ? 0 : d?.pins.size ?? 0;
+  return !zoom.hidden + !newpop.hidden + !b.contains("proj-closed") + pins + (one && b.contains("pen")) + (one && !b.contains("chat-closed"));
 };
 const backN = () => history.state?.rmv ?? 0;
 let backAt = backN(); // 前に居た印の番号。戻ると進むを見分ける
@@ -491,7 +493,7 @@ if (isMobileUA) {
     else if (b.contains("pen") && !document.documentElement.classList.contains("split")) { penFold = true; document.activeElement?.blur(); refresh(); } // 1 列: 『赤N』で開いたまとめ送信枠を畳んで段の下の行メモに戻す (▼ と同じ)
     else if (b.contains("pen")) dropPin(); // ひとことのある行メモでは止まり、下の backSync が印を 1 つ積み直す
     else if (!b.contains("chat-closed") && !document.documentElement.classList.contains("split")) rmvScreen({ type: "back-chat" });
-    else dropPin(); // 1 列: 段の下の行メモを新しい物から 1 つずつ外す (まとめ送信枠と同じく、ひとことか写真のある行メモで止まる)
+    else dropPin(); // 1 列の段の下の行メモと、2 列でまとめ送信枠を畳んだ行メモ: 新しい物から 1 つずつ外す (まとめ送信枠と同じく、ひとことか写真のある行メモで止まる)
     backSync();
   });
 }

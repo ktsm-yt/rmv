@@ -681,13 +681,11 @@ const MODELS_DEFAULT = ["sonnet", "opus", "haiku", "fable"];
 const PICKS = { model: MODELS_DEFAULT, effort: ["low", "medium", "high", "xhigh", "max"] };
 let nowPicks = null;
 const nowVal = { model: null, effort: null }; // 表示する今の値。候補に無ければ候補の先頭に足す
-// スマホ: 最下段を 1 行に収めるため、モデルは頭 3 文字、エフォートは頭文字で出す (送る値は元のまま、2026-11-13 user「fab, opu, son / h m xh」。[1m] の印は「ほぼ無用」で出さない)
-// Codex のモデル (gpt-…) は頭 3 字が全部『gpt』になるので『gpt-』を外した残り (6.2-sol) を出す
-const EFFORT_ABBR = { low: "l", medium: "m", high: "h", xhigh: "xh", max: "max" };
-const pickAbbr = (c, x) => c === "effort" ? EFFORT_ABBR[x] ?? x : x.startsWith("gpt-") ? x.slice(4) : x.slice(0, 3);
+// スマホも略さず出す (2026-12-19 user「正確なものを。fable opus highとかさ」。11-13 の略記を置き換え)。出さないのは 2 つだけ: [1m] の印 (2026-11-13 user「ほぼ無用」) と Codex の先頭の gpt- (2026-12-19 user「gpt-はなくても分かる」)。送る値は元のまま
+const pickLabel = (x) => isMobileUA ? x.replace("[1m]", "").replace(/^gpt-/, "") : x;
 function fillPick(sel) {
   const c = sel.dataset.cmd, v = nowVal[c], l = (nowPicks ?? PICKS)[c];
-  sel.replaceChildren(sel.firstElementChild, ...(v && !l.includes(v) ? [v, ...l] : l).map((x) => new Option(isMobileUA ? pickAbbr(c, x) : x, x)));
+  sel.replaceChildren(sel.firstElementChild, ...(v && !l.includes(v) ? [v, ...l] : l).map((x) => new Option(pickLabel(x), x)));
   if (isMobileUA) {
     sel.firstElementChild.textContent = c;
     sel.classList.toggle("unselected", !v);
