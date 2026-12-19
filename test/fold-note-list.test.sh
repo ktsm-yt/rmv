@@ -56,6 +56,9 @@ NOTE = """(k) => { const e = document.querySelectorAll('#pins .pin')[k], ta = e.
 # 行メモ k 番の字を書く欄が全部見えて押せる: 欄の 4 隅の内側と中央が、どれもその欄に当たる (行メモの枠の残りは見えなくてよい)
 FIELD = """(k) => { const e = document.querySelectorAll('#pins .pin textarea')[k], b = e.getBoundingClientRect();
   return [[b.left + 6, b.top + 4], [b.right - 6, b.top + 4], [b.left + 6, b.bottom - 4], [b.right - 6, b.bottom - 4], [b.left + b.width / 2, b.top + b.height / 2]].every(([x, y]) => document.elementFromPoint(x, y) === e); }"""
+# 行メモの列が止まるまで待つ (0.3 秒続けて同じ位置)。決まった時間だけ待つと、遅い機械では送っている途中を見る
+STILL = """() => new Promise(done => { const p = document.querySelector('#pins'); let top = p.scrollTop, t = performance.now(); const end = t + 5000;
+  const f = () => { const now = performance.now(); if (p.scrollTop !== top) { top = p.scrollTop; t = now; } now - t >= 300 || now > end ? done() : requestAnimationFrame(f); }; f(); })"""
 def perm(ids): # 会話 ids の端末に許可待ちを置く
     for i in range(1, 9):
         f = f"{state}/perm/term_{i}.json"
@@ -139,13 +142,13 @@ def tests(b, name):
         pin = pg.locator("#pins").bounding_box(); reached, ok = set(seen), True
         if pin and pin["height"] >= 1:  # 行メモの列の上でホイールを回し、端から端まで送る (字の欄を直接呼び出して寄せない)
             pg.mouse.move(pin["x"] + pin["width"] / 2, pin["y"] + min(pin["height"] / 2, 6))
-            pg.mouse.wheel(0, -5000); pg.wait_for_timeout(150)
+            pg.mouse.wheel(0, -5000); pg.evaluate(STILL)
             for _ in range(60):
                 for k in range(12):
                     if k + 1 not in reached and pg.evaluate(see, k): reached.add(k + 1)
                 ok = ok and usable(geo(pg))
                 if pg.evaluate("(() => { const p = document.querySelector('#pins'); return p.scrollTop + p.clientHeight >= p.scrollHeight - 1; })()"): break
-                pg.mouse.wheel(0, 100); pg.wait_for_timeout(250)
+                pg.mouse.wheel(0, 100); pg.evaluate(STILL)
         check(f"例3 {at} {w}x{h}: 同じ混雑で、行メモの列を送ると {part}が 12 件とも全部見えて押せる所に来て、その間も全体メモ欄と送信ボタンが使える", len(reached) == 12 and ok, f"届いた{part} {sorted(reached)}")
         if len(reached) == 12:  # 最後の行メモを実際に押して書く
             pg.locator("#pins .pin textarea").nth(11).tap(); pg.keyboard.type("last"); check(f"例3 {at} {w}x{h}: 最後の行メモを押して字を書ける", pg.locator("#pins .pin textarea").nth(11).input_value() == "last"); blur(pg)
