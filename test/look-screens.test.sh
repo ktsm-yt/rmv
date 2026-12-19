@@ -268,6 +268,7 @@ with sync_playwright() as p:
                     }""")
                 else:
                     pg.evaluate("""() => {
+                      document.querySelector('#cimgs').hidden = false; // 広い PC で添付した時のパネル入力欄
                       document.querySelector('[data-view=main]').classList.add('unread');
                       document.querySelector('#proj').toggleAttribute('data-images', true);
                       document.querySelector('#cmedia').replaceChildren();

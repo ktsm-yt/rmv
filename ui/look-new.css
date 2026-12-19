@@ -585,7 +585,7 @@ html:root:not(.mob) #proj:not([data-images]) #cmedia,
 html:root:not(.mob) #proj[data-images] #plist,
 html:root:not(.mob) body.proj-closed #proj :is(#plist, #cmedia) { display: none; }
 
-/* 右パネル。行が少ない時もパネル入力欄は下端。 */
+/* PC の右パネル。 */
 html:root:not(.mob) #chat { background: var(--panel); overflow-y: auto; }
 html:root:not(.mob) #chead { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 html:root:not(.mob) #cto::before {
@@ -606,6 +606,27 @@ html:root:not(.mob) #cform { order: 3; flex: none; }
 html:root:not(.mob) #sug,
 html:root:not(.mob) #cimgs,
 html:root:not(.mob) #cmsg { order: 2; flex: none; }
+
+/* 広い PC では、送信先リストに通常の 10 行分 (23.2px × 10、行間 4px × 9、余白 2px) を確保する。
+   背の高い窓では画面の 4 割、低い窓ではパネル入力欄と稼働リストを残せる高さにする。 */
+html:root.wide:not(.mob) #chat {
+  --panel-viewport: calc(100dvh / var(--z, 1));
+  --recipient-height: clamp(42px, max(270px, var(--panel-viewport) * .4), var(--panel-viewport) - 262px);
+  row-gap: 4px;
+}
+html:root.wide:not(.mob) body:not(.chat-closed) #chat { padding-bottom: 8px; }
+html:root.wide:not(.mob) #cchips { flex: 0 0 var(--recipient-height); overscroll-behavior-y: contain; }
+html:root.wide:not(.mob) #cform { order: 0; }
+html:root.wide:not(.mob) #ctext {
+  max-height: clamp(6em, var(--panel-viewport) - var(--recipient-height) - 210px - var(--attachment-height, 0px), var(--panel-viewport) * .4);
+}
+html:root.wide:not(.mob) #chat:has(#cimgs:not([hidden])) { --attachment-height: 70px; }
+html:root.wide:not(.mob) :is(#cwhy, #sug, #cimgs, #cmsg) { order: 1; }
+html:root.wide:not(.mob) body:not(.chat-closed) #tstat {
+  order: 2; display: flex; flex-direction: column; overscroll-behavior-y: contain;
+}
+html:root.wide:not(.mob) #tstat > :not(.lives, .notes) { flex: none; }
+html:root.wide:not(.mob) #tstat:not(:empty) { min-height: 32px; }
 
 /* サイドバー。山形と＋の幅を確保し、長い名前・話題だけを省略する。 */
 html:root:not(.mob) .tree-children { padding-left: 16px; }

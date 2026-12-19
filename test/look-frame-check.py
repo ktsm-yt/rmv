@@ -288,14 +288,59 @@ def panel(br, base, tmp):
         for sel in ("#csend", '[data-cmd="model"]', '[data-cmd="effort"]'):
             expect(pg.locator(f"#cbar {sel}")).to_be_visible()
         expect(pg.locator("#chat #cmedia")).to_have_count(0)
-        rows = position(pg, ("#chat", "#chead", "#cchips", "#tstat", '#cact .q[data-k="1"]', "#ctext", "#cbar"))
+        rows = position(pg, ("#chat", "#chead", "#cchips", '#cact .q[data-k="1"]', "#ctext", "#cbar", "#tstat"))
         forward = [v for k, v in rows.items() if k != "#chat"]
         assert all(a[3] <= b[1] + 1 for a, b in zip(forward, forward[1:])), rows
         chat, head = rows["#chat"], rows["#chead"]
         assert chat[1] == 34 and 0 <= head[1] and head[3] <= chat[1] + 1, rows
         assert chat[0] <= head[0] < head[2] <= chat[2], rows
-        assert chat[3] == 1006 and 0 <= 1006 - rows["#cbar"][3] <= 16, rows
+        assert chat[3] == 1006 and rows["#tstat"][3] <= chat[3], rows
+        assert abs(rows["#cchips"][3] - rows["#cchips"][1] - 1006 * .4) <= 1, rows
         print("例4 1673×1006 の右パネルの矩形", rows, flush=True)
+
+
+def wide_panel_destinations(br, base, tmp):
+    sessions = {"term_110", "term_111", "term_112"}
+    anchors = ("#cchips", '#cact .q[data-k="1"]', "#ctext", "#csend")
+    with page(br, base, width=900, height=600, tree=True, notices=8, sessions=sessions) as pg:
+        select_conversation(pg)
+        chips = pg.locator("#cchips")
+        expect(chips.locator(".chip")).to_have_count(3)
+        before = position(pg, anchors)
+        for count in (10, 12, 3):
+            sessions.clear()
+            sessions.update(f"term_{n}" for n in range(113 - count, 113))
+            expect(chips.locator(".chip")).to_have_count(count)
+            total, visible, full_rows = chips.evaluate("""e => {
+                const bounds = e.getBoundingClientRect();
+                const rows = [...e.children].map(row => row.getBoundingClientRect());
+                const visible = rows.filter(row => row.top >= bounds.top && row.bottom <= bounds.bottom);
+                return [e.scrollHeight, e.clientHeight, visible.length];
+            }""")
+            assert full_rows == min(count, 10) and (total > visible) == (count > 10), (count, total, visible, full_rows)
+            assert position(pg, anchors) == before, (count, before, position(pg, anchors))
+            if count > 10:
+                chips.hover()
+                pg.mouse.wheel(0, 300)
+                pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")
+        for toggle in ("#tstat .lmore", "#tstat .note.more", "#tstat .lmore", "#tstat .note.more"):
+            pg.locator(toggle).click()
+            assert position(pg, anchors) == before, (toggle, before, position(pg, anchors))
+            assert pg.locator("#chat").evaluate("e => e.scrollTop === 0 && e.scrollHeight <= e.clientHeight + 1")
+        pg.route("**/skills?**", lambda r: r.fulfill(json=[{"name": "sample", "desc": "見本の案"}]))
+        draft = pg.locator("#ctext")
+        draft.fill("/sa")
+        expect(pg.locator("#sug")).to_contain_text("sample")
+        draft.press("Tab")
+        expect(draft).to_have_value("/sample ")
+        draft.fill("長い依頼を入力します。" * 100)
+        attach_image(pg, base)
+        pg.locator("#cimgs button").click(trial=True)
+        for selector in ("#csend", "#tstat .perm button"):
+            pg.locator(selector).click(trial=True)
+        assert pg.locator("#chat").evaluate("e => e.scrollTop === 0 && e.scrollHeight <= e.clientHeight + 1")
+        pg.locator("#ctoggle").click()
+        expect(pg.locator("#tstat")).to_be_hidden()
 
 
 def boundary(br, base, tmp):
@@ -547,20 +592,29 @@ def expanded_panel(br, base, tmp):
             pg.set_viewport_size({"width": w, "height": h})
             for z in (1, 1.1, 1.2):
                 pg.evaluate("z => setPageZoom(z)", z)
+                tight = h == 600 and z > 1
                 rects = pg.evaluate("""() => {
                   const sel = '#ctext,#csend,#cact .q,#tstat .perm button,#tstat .lmore,#tstat .note.more';
                   return [...document.querySelectorAll(sel)].map(e => {
                     const r = e.getBoundingClientRect();
                     const hit = y => e.contains(document.elementFromPoint(r.x+r.width/2, y));
-                    return [e.id || e.className, r.top, r.bottom,
+                    return [e.id || e.className, r.top, r.bottom, !!e.closest('#tstat'),
                       r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight &&
                       r.height > 0 && hit(r.top+2) && hit(r.bottom-2)];
                   });
                 }""")
                 print("両方開く", w, h, z, rects, flush=True)
-                assert len(rects) >= 13 and all(r[-1] for r in rects), rects
-                for sel in ("#chat", "#tstat"):
-                    assert pg.locator(sel).evaluate("e => e.scrollHeight <= e.clientHeight + 1"), sel
+                assert len(rects) >= 13 and all(hit for _, _, _, activity, hit in rects if not (tight and activity)), rects
+                activity = pg.locator("#tstat")
+                if tight:
+                    assert activity.evaluate("e => e.scrollHeight > e.clientHeight")
+                    for control in activity.locator(".perm button, .lmore, .note.more").all():
+                        control.click(trial=True)
+                        assert pg.locator("#chat").evaluate("e => e.scrollTop === 0")
+                    activity.evaluate("e => e.scrollTop = 0")
+                else:
+                    assert activity.evaluate("e => e.scrollHeight <= e.clientHeight + 1")
+                assert pg.locator("#chat").evaluate("e => e.scrollHeight <= e.clientHeight + 1")
                 for sel in ("#tstat .lives", "#tstat .notes"):
                     assert pg.locator(sel).evaluate("""e => {
                       e.scrollTop = e.scrollHeight;
@@ -2286,6 +2340,7 @@ def run():
     cases.append((device_settings, "設定", True))
     cases.append((side_choices, "サイドチャット", True))
     cases.extend((test, "ヘッダートップ", True) for test in (desktop_header_tabs, rate_owns_keys, playback_rate))
+    cases.append((wide_panel_destinations, "ワイドの送信先リスト", True))
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:
