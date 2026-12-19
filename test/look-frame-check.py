@@ -2288,10 +2288,36 @@ def rate_owns_keys(br, base, tmp):
     with page(br, base) as pg:
         select_conversation(pg)
         rate = pg.locator("#rate")
-        rate.select_option("1.5")
+        def change_then(key):
+            rate.focus()
+            rate.select_option("2" if rate.input_value() == "1.5" else "1.5")
+            pg.keyboard.press(key)
+
+        change_then("ArrowDown")
+        expect(pg.locator(ON)).to_have_attribute("data-s", "term_111")
         expect(rate).to_have_value("1.5")
-        pos, chip = pg.locator("#pos"), pg.locator(ON)
-        current_pos, current_session = pos.inner_text(), chip.get_attribute("data-s")
+        change_then("ArrowUp")
+        expect(pg.locator(ON)).to_have_attribute("data-s", "term_112")
+        for path in ("/send", "/approve"):
+            pg.route(base + path, lambda route: route.fulfill(json={"ok": True}))
+        with pg.expect_response(base + "/send") as sent:
+            change_then("1")
+        assert sent.value.request.post_data_json["text"] == "A"
+        speak = []
+        pg.route(base + "/speak", lambda route: speak.append(route))
+        with pg.expect_request(base + "/speak") as request:
+            change_then("r")
+        assert request.value.post_data_json["text"]
+        pg.keyboard.press("r")
+        for route in speak:
+            route.abort()
+        chip(pg, 110).click()
+        with pg.expect_response(base + "/approve") as approved:
+            change_then("y")
+        assert approved.value.request.post_data_json == {"session": "term_110", "id": "p110"}
+        select_conversation(pg)
+        pos, active = pg.locator("#pos"), pg.locator(ON)
+        current_pos, current_session = pos.inner_text(), active.get_attribute("data-s")
         expect(pg.locator("#prev")).to_be_enabled()
         pg.locator("#reply .num").first.click()
         expect(pg.locator(".pin")).to_have_count(1)
@@ -2300,16 +2326,14 @@ def rate_owns_keys(br, base, tmp):
             for (const button of document.querySelectorAll("#send, #csend"))
                 button.addEventListener("click", () => window.sendClicks++);
         }""")
-        rate.focus()
-        for key in ("ArrowLeft", "ArrowDown", "Escape", "Meta+Enter", "Control+Enter"):
+        for key in ("ArrowLeft", "ArrowRight", "Escape", "Meta+Enter", "Control+Enter"):
+            rate.focus()
             pg.keyboard.press(key)
             expect(pos).to_have_text(current_pos)
-            expect(chip).to_have_attribute("data-s", current_session)
+            expect(active).to_have_attribute("data-s", current_session)
             expect(pg.locator(".pin")).to_have_count(1)
             assert pg.evaluate("window.sendClicks") == 0, key
-        rate.blur()
-        # 焦点が速度欄から外れた時は従来のキー操作に戻る。
-        pg.keyboard.press("ArrowLeft")
+        change_then("ArrowLeft")
         expect(pos).not_to_have_text(current_pos)
         pg.keyboard.press("ArrowRight")
         expect(pos).to_have_text(current_pos)

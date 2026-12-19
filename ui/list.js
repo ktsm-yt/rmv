@@ -117,6 +117,7 @@ if (!rateSel.value) rateSel.value = "2"; // 覚えた値が選択肢に無い時
 const ttsRate = () => +rateSel.value;
 rateSel.onchange = () => {
   setPref("ttsRate", rateSel.value);
+  rateSel.blur();
   if (speaking?.audio) speaking.audio.playbackRate = ttsRate(); // 鳴っている Gemini の声にもすぐ効かせる (内蔵の声は次の読み上げから)
 };
 let speaking = null; // 読み上げ中の 1 回分: Gemini = { ctl: AbortController, audio } / 予備 = SpeechSynthesisUtterance
