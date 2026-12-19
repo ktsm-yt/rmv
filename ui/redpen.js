@@ -4,6 +4,7 @@
 // ponytail: 下書きはメモリだけ (リロードで消える)。上限 = 1 タブで書いてすぐ送る用途。
 const drafts = new Map();
 const sendingNotes = new Set();
+let sendingOneColNotes = false; // 1 列で送り始めたら、別の返事へ移っても Fold を開いても送信を重ねない
 let pageVer = null; // 読み込んだ index.html の版 (/history の x-rmv-page)
 let cur = null; // 表示中の履歴 entry。latest.html だけ映している間は null (送信不可・コピーのみ)
 const curName = () => cur?.name ?? "";
@@ -942,7 +943,7 @@ function renderTray() {
   fimgs.hidden = !(d?.imgs.length);
   fimgs.innerHTML = d?.imgs.map((p, i) => `<span class="cimg">${thumb(p)}${p.pin != null ? `<i class="pk">${esc(d.pins.get(p.pin)?.anchor ?? "")}</i>` : ""}<button data-i="${i}" title="外す">×</button></span>`).join("") ?? "";
   const send = document.getElementById("send");
-  send.disabled = sendingNotes.has(curName()) || !canSendNotes();
+  send.disabled = sendingOneColNotes || sendingNotes.has(curName()) || !canSendNotes();
   send.title = cur?.bot ? "Bot の会話へ手紙で送る" : cur?.codex ? "Codex の会話のキューに積む (文字だけ)" : cur?.terminal ? "返事を出した端末へ打ち込む" : "この返事は Orca / herdr の外で出たので送れません。コピーして貼ってください";
 }
 const refresh = () => { applyMarks(); renderTray(); };
@@ -1140,8 +1141,9 @@ document.getElementById("send").onclick = () => sendNotes();
 async function sendNotes(panelKey) {
   const say = panelKey ? document.getElementById("cmsg") : akmsg;
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
-  if (!canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
-  if (oneCol()) (panelKey ? akmsg : document.getElementById("cmsg")).textContent = "";
+  if (sendingOneColNotes || !canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
+  const single = oneCol();
+  if (single) (panelKey ? akmsg : document.getElementById("cmsg")).textContent = "";
   if (!canOf(cur).images && d.imgs.length) { say.textContent = `${cur.peer ?? "Codex"} には画像を送れません。画像を外してから送ってください`; return; }
   const sharedKey = sharedNoteDraftKey();
   if (sharedKey) d.free = readChatDraft(sharedKey);
@@ -1152,9 +1154,10 @@ async function sendNotes(panelKey) {
   const before = noteDraftState(d);
   const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(outgoing), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // 行メモの写真は本文のパスの行で送る
   sendingNotes.add(n);
+  sendingOneColNotes = single;
   renderTray();
   say.textContent = panelKey ? "" : "送信中…";
-  if (oneCol()) renderChat();
+  if (single) renderChat();
   try {
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (!r.ok) {
@@ -1180,10 +1183,10 @@ async function sendNotes(panelKey) {
     if (curName() === n) say.textContent = codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : `送れませんでした: ${e.message ?? e}`;
   } finally {
     sendingNotes.delete(n);
-    if (curName() === n) {
-      refresh();
-      if (oneCol()) renderChat();
-    }
+    if (single) sendingOneColNotes = false;
+    if (curName() === n) refresh();
+    else if (single) renderTray();
+    if (single || (curName() === n && oneCol())) renderChat();
   }
 }
 

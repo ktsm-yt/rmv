@@ -79,6 +79,10 @@ def attach():
     chooser.value.set_files(dict(name="sample.pdf", mimeType="application/pdf", buffer=b"%PDF-1.4"))
     pg.locator("#cimgs .cimg").wait_for()
 
+def switch(route):
+    switches.append(route.request.post_data_json["cmd"])
+    route.fulfill(json={})
+
 def intercept(route):
     assert route.request.method == "POST"
     sent.append(route.request.post_data_json)
@@ -285,6 +289,87 @@ def wide():
     assert send() == [dict(name=latest, text="追伸", images=[], focus=False, reset=False)], sent
     assert red.input_value() == "テスト" and not field.input_value() and opacity() == "1"
 
+def busy(value):
+    button = pg.locator("#csend")
+    assert button.is_enabled() and button.get_attribute("aria-busy") == ("true" if value else None)
+    assert button.text_content() == ("送信中…" if value else "送信")
+    assert pg.locator(quick).is_disabled() == value
+    assert all(b.is_disabled() == value for b in picks)
+
+def overlap(result):
+    note()
+    panel()
+    pg.wait_for_function("nowDone === curName()")
+    for i, sel in enumerate(picks):
+        sel.select_option(index=1)
+        pg.wait_for_function("!chatBusy")
+        assert switches == ["model", "effort"][:i+1], switches
+    switches.clear()
+    field.tap()
+    send(result="hold")
+    busy(True)
+    assert field.is_enabled() and pg.locator("#cattach").is_enabled()
+    assert pg.evaluate("document.activeElement === ctext")
+    cdp = pg.context.new_cdp_session(pg)
+    cdp.send("Input.imeSetComposition", dict(text="次の文", selectionStart=3, selectionEnd=3))
+    for b in [pg.locator(quick)] * 2 + picks:
+        b.tap(force=True)  # 無効の間も同じ場所を押す
+    shot(number + "-busy")
+    assert pg.evaluate("document.activeElement === ctext"), "操作後の焦点"
+    assert not pg.locator("#cact .q:enabled").count()
+    posted()
+    assert not switches and field.input_value() == "次の文"
+    held.pop().fulfill(status=result, body="試験の失敗" if result == 500 else "{}")
+    pg.wait_for_function("!sendingNotes.size")
+    busy(False)
+    assert pg.evaluate("document.activeElement === ctext")
+    cdp.send("Input.insertText", dict(text="次の文"))
+    assert field.input_value() == "次の文" and not switches
+    assert len(send(quick)) == 1 and sent[0]["text"] == "A", sent
+
+def previous(with_note):
+    note()
+    panel("追伸")
+    send(result="hold")
+    press("#prev")
+    shown(old)
+    if with_note:
+        note()
+    panel()
+    assert field.input_value() == "追伸"
+    press("#csend")
+    busy(True)
+    if with_note:
+        press("#dpen")
+        pg.locator("#send").tap(force=True)
+        assert pg.locator("#send").is_disabled()
+    posted()
+    held.pop().fulfill(json={})
+    pg.wait_for_function("!sendingNotes.size")
+    busy(False)
+    assert pg.locator("#send").is_enabled()
+    if with_note:
+        send("#send")
+        posted(old, "前の返事")
+    else:
+        field.fill("次の文")
+        assert len(send()) == 1 and sent[0]["text"] == "次の文", sent
+
+def unfold():
+    pick(pane)
+    note()
+    press("#dpen")
+    busy(False)
+    send("#send", "hold")
+    pg.set_viewport_size(dict(width=820, height=882))
+    pg.wait_for_selector("html.mob.split")
+    panel()
+    busy(True)
+    held.pop().abort("connectionreset")
+    pg.wait_for_function("!sendingNotes.size")
+    busy(False)
+    assert pg.locator("#send").is_enabled()
+
 def composing():
     note()
     panel()
@@ -352,9 +437,14 @@ with sync_playwright() as p:
         ("6-c", "鉛筆から失敗の理由を見てまとめて再送", tray),
         ("6-d", "Foldの2列は文だけ、空でも濃い", wide),
         ("6-e", "PCは文だけ、空でも濃い", wide),
-        ("7", "日本語の変換と焦点を保つ", composing),
         ("8", "Codexの返事とpaneで鍵が違っても両方残し、再送で両方消す", codex),
         ("9", "行メモを送れない時は知らせて両方残す", blocked),
+        ("10", "日本語の変換と焦点を保つ", composing),
+        ("11-a", "行メモの送信中はクイックボタンと切り替えを止め、成功で戻す", overlap, 200),
+        ("11-b", "500でもクイックボタンと切り替えが戻る", overlap, 500),
+        ("11-c", "前の返事でも送信中を保ち、応答後は文を送れる", previous, False),
+        ("11-d", "前の返事の行メモは送信ボタンでもまとめ送信枠でも重ねて送らない", previous, True),
+        ("11-e", "Codexのpaneでまとめ送信中にFoldを開いても通信断まで止める", unfold),
     ]:
         mobile = number != "6-e"
         size = dict(width=1280 if not mobile else 820 if test == wide else 344, height=882)
@@ -362,23 +452,28 @@ with sync_playwright() as p:
             is_mobile=mobile, device_scale_factor=2, record_video_dir=video or None, record_video_size=size if video else None)
         pg = context.new_page()
         pg.set_default_timeout(5000)
+        switches = []
+        pg.route("**/switch", switch)
         pg.route("**/send", intercept)
         pg.route("**/paste", lambda r: r.fulfill(json={"path": "/tmp/rmv-fixture/sample.pdf"}))
         sent, held = [], []
         field, free, red, count, cmsg, akmsg = map(pg.locator, ("#ctext", "#free", ".pin textarea", "#dpen b", "#cmsg", "#akmsg"))
+        picks = [pg.locator(f"#cact [data-cmd={cmd}]") for cmd in ("model", "effort")]
         n += 1
         try:
             if number == "3-c":
                 rows = pg.request.get(base + "/history").json()[:2]
                 rows[1].update(sid="sb")
                 pg.route("**/history", lambda r: r.fulfill(json=rows))
-            if test in (codex, blocked):
+            if test in (codex, unfold, blocked):
                 row = pg.request.get(base + "/history").json()[0]
-                if test == codex:
+                if test != blocked:
                     row.pop("can", None)
                     row.update(codex=True, terminal=False, session="codex-sa", sid="sa")
                     rows = [row, dict(row, name=pane + ".md", session=pane, codexPane=True, titleSid=True,
                                       live=True, status="done", label="試験", ts=None)]
+                    if test == unfold:
+                        rows[1]["can"] = dict(send=True, model=True)
                 else:
                     rows = [dict(row, terminal=False)]
                 pg.route("**/history", lambda r: r.fulfill(json=rows))
