@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # スマホ下部バー、画像ギャラリー、行メモ、キーボード、戻る操作の回帰試験。
-# 本物の state・herdr・Orca・走っている Claude は見ない (RMV_STATE_DIR を一時領域へ、orca / herdr / ps は差し替え)。送信・許可・新規は押さない。
+# 本物の state・herdr・Orca・走っている Claude は見ない (RMV_STATE_DIR を一時領域へ、orca / herdr / ps は差し替え)。送信は画面の試験内で受ける。
 # 実行: bash rmv/test/mobile-dock.test.sh   (bun / uv / playwright の chromium が要る。firefox は任意: あれば戻る操作の試験を firefox でも回し、無ければ SKIP)
 #   RMV_DIR=<dir> で server.ts + index.html の置き場を差し替えられる (旧 index.html に当てると FAIL = negative control)
 #   SHOTS=<dir> で各状態の画面を 1 画面 1 ファイルで保存する
@@ -122,7 +122,7 @@ n = fail = 0
 def check(label, cond, got=""):
     global n, fail
     n += 1
-    print(("ok   " if cond else "FAIL ") + label + ("" if cond else f" (got {got})"))
+    print(f"{'ok' if cond else 'FAIL'} {n} {label}" + ("" if cond else f" (got {got})"))
     fail += 0 if cond else 1
 LIB = r"""
 window.T = {
@@ -246,6 +246,25 @@ with sync_playwright() as p:
         resize(pg, w, 844)
         check(f"Fold を開閉して {w}", pg.locator("#ctext").is_visible() == (w >= 720) and not pg.locator("#cmedia").is_visible())
     pg.context.close()
+    pg = page(b, 360, 860)
+    pin(pg, 5)
+    pg.locator("#reply .pin textarea").fill("開閉しても残る")
+    for w, h, where in ((820, 900, "#pins"), (360, 860, "#reply .blk.pinned")):
+        pg.set_viewport_size({"width": w, "height": h})
+        pg.wait_for_function("split => document.documentElement.classList.contains('split') === split && !marginFrame", arg=w == 820)
+        g = pg.evaluate("""where => ({
+            focus: document.activeElement.matches(where + ' .pin textarea'),
+            text: document.activeElement.value, tray: T.inView('#tray'), closed: !T.r('#tray')
+        })""", where)
+        check(f"Fold {w} で行メモは{'まとめ送信枠の中' if w == 820 else '段の下'}、赤メモの焦点と字を保つ",
+              g["focus"] and g["text"] == "開閉しても残る" and g["tray" if w == 820 else "closed"], g)
+        shot(pg, f"fold-{w}")
+    # mermaid が描画中だけ body の末尾に置く要素を再現する。
+    bottom = pg.evaluate("T.r('#dock').b")
+    pg.evaluate("""document.body.insertAdjacentHTML('beforeend', '<div id="dmmg999" style="height:159px">x</div>')""")
+    after = pg.evaluate("T.r('#dock').b")
+    check("mermaid の描画中もスマホ下部バーの下端は動かない", abs(after - bottom) <= 1, (bottom, after))
+    pg.context.close()
     pg = page(b, 360, 844)
     # Esc (item 144 の戻る操作が乗る): 空の欄で Esc → そのピンを外す
     pin(pg, 5); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
@@ -263,19 +282,31 @@ with sync_playwright() as p:
     check("変換の途中で返事を払って替えても、戻ると段の下の欄が書きかけのまま出て、次に刺した段にも欄が出る", g["back"] == "行き来しても残る" and g["rows"] == 2, g)
     pin(pg, 7)
     # まとめ送信枠から下書きと写真を一緒に送り、失敗時に再送できる。
-    sent = []; bad = [True]
-    pg.route("**/send", lambda r: (sent.append(r.request.post_data), r.fulfill(status=500 if bad[0] else 200, body="試験の失敗" if bad[0] else "試験")))
+    sent = []; held = []
+    pg.route("**/send", lambda r: (sent.append(r.request.post_data), r.fulfill(status=200, body="試験")))
+    pg.route("**/send", lambda r: held.append(r), times=1)
     pg.route("**/paste", lambda r: r.fulfill(status=200, body=json.dumps({"path": "/tmp/rmv-fixture/pin.png"}), content_type="application/json"))
     pin(pg, 3)
     png = state + "/pin.png"; open(png, "wb").write(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000" "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"))
     if pg.locator(".blk.pinned .pin .pa").count(): # 旧版には段の下の欄が無い (例外にせず下の検査で落とす)
         with pg.expect_file_chooser() as fc: pg.locator(".blk.pinned .pin .pa").first.tap()
-        fc.value.set_files(png); pg.wait_for_timeout(400)
+        fc.value.set_files(png)
+        pg.locator("#fimgs .cimg").wait_for(state="attached")
     if not pg.locator("#send").is_visible(): tap(pg, "#dpen")
-    tap(pg, "#send"); pg.wait_for_timeout(500)
-    g = pg.evaluate("({ pen: document.body.classList.contains('pen'), msg: document.querySelector('#akmsg')?.textContent, seen: T.inView('#akmsg'), pins: document.querySelectorAll('#pins .pin').length })")
-    check("帯の送信が失敗 (500): 赤ペン欄が開いて理由が見え、下書きは残る", len(sent) == 1 and g["pen"] and "試験の失敗" in (g["msg"] or "") and g["seen"] and g["pins"] == 2, (len(sent), g))
-    bad[0] = False; sent.clear()
+    pg.locator("#send").tap()
+    pg.locator("#dpen").tap()
+    pg.wait_for_function("!marginFrame")
+    folded = not pg.locator("#tray").is_visible()
+    if held:
+        held[0].fulfill(status=500, body="試験の失敗")
+        pg.wait_for_function("!sendingNotes.size && !marginFrame")
+    g = pg.evaluate("({ closed: !T.r('#tray'), rows: document.querySelectorAll('#reply .pin').length })")
+    check("送信中に鉛筆で畳み、失敗後も畳んだまま行メモが2件残る", held and folded and g["closed"] and g["rows"] == 2, g)
+    tap(pg, "#dpen")
+    g = pg.evaluate("""() => ({ msg: document.querySelector('#akmsg').textContent, seen: T.inView('#akmsg'),
+        notes: [...document.querySelectorAll('#pins .pin textarea')].map(e => e.value), photo: !!T.r('#fimgs .cimg') })""")
+    check("鉛筆で開くと失敗の理由が読め、行メモと写真が残る",
+          "500 試験の失敗" in g["msg"] and g["seen"] and len(g["notes"]) == 2 and "行き来しても残る" in g["notes"] and g["photo"], g)
     shot(pg, "4c-A-send")
     if not pg.locator("#send").is_visible(): tap(pg, "#dpen")
     tap(pg, "#send"); pg.wait_for_timeout(500)
