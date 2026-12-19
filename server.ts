@@ -126,7 +126,14 @@ async function history(repo: string | null, withNotices: boolean, byPane = false
   }), { notices: withNotices });
   // sub は出口でだけ agent にする (上の集計は sub を本体の返事として数える: 端末ごとの最新の返事・今のセッションの判定が pane ごとに要る)
   const state = new Map(PEER_PARTS.flatMap((p) => [...(p.state?.(items) ?? [])])); // 相手が返事の行に足す状態 (Bot の電球アイコンの owed)
-  const replies = items.map(({ root, sub, botChat, botId, ...e }) => ({ ...e, ...state.get(e.name), agent: sub ? { type: sub, id: e.session } : e.agent, asking: (e.name.startsWith("asking-") || curSid.get(e.session) === replySid.get(e.session) ? asking.get(e.session) : null) ?? null })); // 次のセッションの依頼は前のセッションの返事に付けない
+  const replies = items.map(({ root, sub, botChat, botId, ...e }) => {
+    const pending = e.name.startsWith("asking-");
+    return {
+      ...e, ...state.get(e.name), agent: sub ? { type: sub, id: e.session } : e.agent,
+      ...(pending ? { askSid: askSid.get(e.session) ?? null } : {}),
+      asking: (pending || curSid.get(e.session) === replySid.get(e.session) ? asking.get(e.session) : null) ?? null, // 次のセッションの依頼は前のセッションの返事に付けない
+    };
+  });
   // can・peer・delivery は全部の行にここで付ける (作る所を足しても漏れない)。値は行の印で選んだ相手の部品 (parts.ts) が決める。印 (gen) は落とす
   const withPeer = (row: Row) => { const { gen, ...e } = row; return { ...e, ...peerOfRow(row).can(e) }; };
   const startSids = replies.map((e) => e.codex || e.agy || e.gen ? null : e.sid ?? (e.name.startsWith("asking-") ? askSid.get(e.session) : null));

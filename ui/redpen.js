@@ -918,7 +918,11 @@ function renderTray() {
   } // スマホ: 赤ペン中は右パネルをまとめ送信枠に入れ替える (パネル入力欄と 2 段に積まない)
   scheduleMargin();
   const free = document.getElementById("free");
-  if (d && sharedNoteDraftKey()) d.free = ctext.value;
+  const sharedKey = sharedNoteDraftKey();
+  if (d && sharedKey) {
+    d.freeKey = sharedKey;
+    d.free = readChatDraft(sharedKey);
+  }
   if (free.value !== (d?.free ?? "")) free.value = d?.free ?? "";
   if (d) {
     trimImgs(d);
@@ -1109,7 +1113,8 @@ document.getElementById("reply").addEventListener("loadedmetadata", scheduleMarg
 document.getElementById("free").addEventListener("input", (ev) => {
   const text = ev.target.value;
   draftOf(curName()).free = text;
-  if (sharedNoteDraftKey()) ctext.value = text;
+  const sharedKey = sharedNoteDraftKey();
+  if (sharedKey) writeChatDraft(sharedKey, text);
 });
 document.getElementById("fimgs").addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-i]");
@@ -1130,14 +1135,14 @@ document.getElementById("copy").onclick = async () => {
   try { await navigator.clipboard.writeText(message(draftOf(curName()))); say.textContent = "コピーしました"; }
   catch (e) { say.textContent = `コピーできませんでした: ${e.message ?? e}`; }
 };
-const noteDraftState = (d) => JSON.stringify([[...d.pins], d.free, d.imgs]);
+const noteDraftState = (d) => JSON.stringify([[...d.pins], d.imgs]);
 document.getElementById("send").onclick = async () => {
   const say = document.getElementById("akmsg");
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
   if (!canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
   if (!canOf(cur).images && d.imgs.length) { say.textContent = `${cur.peer ?? "Codex"} には画像を送れません。画像を外してから送ってください`; return; }
   const sharedKey = sharedNoteDraftKey();
-  if (sharedKey) d.free = ctext.value;
+  if (sharedKey) d.free = readChatDraft(sharedKey);
   const sharedText = d.free;
   const before = noteDraftState(d);
   const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(d), images: d.imgs.filter((p) => p.pin == null).map((p) => p.path) }); // 行メモの写真は本文のパスの行で送る
@@ -1152,7 +1157,9 @@ document.getElementById("send").onclick = async () => {
       return;
     }
     const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る (読めない時は今までどおりの表示)
-    const unchanged = drafts.get(n) === d && noteDraftState(d) === before;
+    // /clear 後の同名の仮の行に写した全体メモは、送信中の編集に数えない。
+    const sameText = d.free === sharedText || (sharedKey && d.freeKey !== sharedKey);
+    const unchanged = drafts.get(n) === d && sameText && noteDraftState(d) === before;
     if (unchanged) {
       d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
       drafts.delete(n);

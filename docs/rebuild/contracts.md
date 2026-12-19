@@ -156,6 +156,7 @@ a-2 の形で決まった物: 列にして、今のファイルも並べて残�
 | askFrom | string \| null | 依頼文の無い返事の、同じ会話の 1 つ前の依頼の行の name | table.ts `buildTable` の中の `askedIn` | R | 使う (renderPrompt) |
 | next | string \| null | 最新の返事の後に打った依頼 (返事待ち) | table.ts `buildTable` の中の `fresh` | R | 使う (renderPrompt) |
 | sid | string \| null | 会話の ID (session_id / thread) | table.ts `buildTable` の返事の行 / peer-codex.ts `rows` | R C | 使う (show・scope・送り先) |
+| askSid | string \| null | 返事待ちの会話の ID (session_id) | server.ts `history` の中の `replies` | A | 使う (convId・showIdx) |
 | side | boolean | サイドの枝の記録 | here.ts `hereOf` (server.ts `sideMarks`) | R A | 使う (poll で分ける) |
 | terminal | boolean | 送り先を持つ (Bot の返事は常に true) | here.ts `hereOf` (`sendable`) / peer-codex.ts `rows` (false) / peer-orca-bot.ts `permRows` (false) / peer-orca-bot.ts `mainBotSlots` (true) / peer-orca-bot.ts `noticeRows` (false) | 全部 | 使う (送信欄・canOf の代わり) |
 | live | boolean | 稼働中 | here.ts `hereOf` / peer-codex.ts `rows` (true) / peer-orca-bot.ts `permRows` (false) / peer-orca-bot.ts `mainBotSlots` (false) / peer-orca-bot.ts `noticeRows` (false)。table.ts `buildTable` の中の `nowRoot`・`curSid`・`spotNow` で false、table.ts `buildTable` の中の `liveAt` で true | 全部 | 使う (札・状態行・プロジェクト列) |
@@ -206,7 +207,8 @@ type RowBase = {
 /** 会話の行 (今の R と A。A は返事がまだ無い会話) */
 type ConversationRow = RowBase & {
   kind: "reply" | "asking";
-  sid?: string | null;          // A には今は無い (server の中の askSid にだけある)
+  sid?: string | null;          // A には無い
+  askSid?: string | null;       // /history では A の会話の ID をここに出す
   cwd: string;
   label: string | null;         // 今いる場所の名前
   prompt: string | null;
@@ -273,7 +275,7 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 ### b-4. 迷った所 (user に聞く候補)
 
 - 今の session は『場所』(端末・pane) の鍵で、session_id で直す補正が 3 か所ある (次の会話・別 pane の再開・1 つ前の依頼)。会話の鍵にした時、補正のうちどれが要らなくなり、どれが『今いる場所』の決まりとして残るか
-- 返事待ちの仮の行 (A) には sid が無い (server の中の askSid にだけある)。行に出すか
+- 返事待ちの仮の行 (A) には `sid` が無く、`/history` では会話の ID を `askSid` として出す。返事の行と同じく `sid` として出すか
 - `terminal` と `can.send`、`codex` / `bot` と `peer` / `delivery` は意味が重なる。画面は `peer`・`delivery` を使っていない。残すか (docs/dev-notes.md は古い画面と他の道具のために `codex` `codexPane` `bot` `terminal` を消さないと書いている)
 - `agent` が 2 つの意味 (subagent の返事 / Agent 側の pane・作業役) を持つ。分けるか
 - 窓口役でない Bot の行は `bot` と `agent` の両方を持ち、画面はその組で『Bot』タブに分ける。種類を 1 つの項目にするか
