@@ -77,7 +77,8 @@ async function showIdx(i) {
   renderBar();
   if (e && e.name === cur?.name) renderPrompt(e);
   const samePaneBody = cur?.replyTurn === e?.replyTurn && (!!e?.replyTurn || cur?.status === e?.status);
-  if (!e || (e.name === shownName && e.livePane === cur?.livePane && (!(e.codexPane || e.paneOnly) || samePaneBody))) return;
+  if (!e || (e.name === shownName && (cur?.name !== e.name || e.askSid === cur?.askSid)
+      && e.livePane === cur?.livePane && (!(e.codexPane || e.paneOnly) || samePaneBody))) return;
   const request = ++showRequest;
   shownName = e.name;
   renderChat();

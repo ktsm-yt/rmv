@@ -7,18 +7,24 @@ let chipLabels = new Map(), chatNames = new Map(), chatBusy = false;
 const chatDrafts = new Map(); // Codex の会話ごと。null は従来どおり共通の Claude 下書き。
 let draftSession = null, chatStatusSession = null;
 const codexPaneReady = (pane) => !!pane.sid || pane.status === "idle" || pane.status === "done";
+const convId = (e) => e?.sid ?? e?.askSid ?? "";
 const chatDraftKey = (entry) => {
   if (entry.codexPane && entry.sid) return `${entry.session}:${entry.sid}`;
   if (entry.codex) return entry.session;
   // 新しいスマホ表示では通常入力の下書きも送り先ごとに分ける。
-  return isMobileUA && entry.session ? `mobile:${entry.session}:${entry.sid ?? ""}` : null;
+  return isMobileUA && entry.session ? `mobile:${entry.session}:${convId(entry)}` : null;
 };
 function sharedNoteDraftKey() {
-  if (!isMobileUA) return null;
-  const to = chatTo();
-  if (!cur?.session || to?.session !== cur.session || to.sid !== cur.sid || !curName()) return null;
-  const key = chatDraftKey(to);
-  return key && draftSession === key ? key : null;
+  // 送り先を別の会話に固定していても、全体メモ欄は表示中の会話の下書きを使う。
+  return isMobileUA && cur?.session && curName() ? chatDraftKey(cur) : null;
+}
+function readChatDraft(key) {
+  return key === draftSession ? ctext.value : chatDrafts.get(key) ?? "";
+}
+function writeChatDraft(key, text) {
+  if (key === draftSession) ctext.value = text;
+  else if (text) chatDrafts.set(key, text);
+  else chatDrafts.delete(key);
 }
 function clearSharedNoteDraft(key, text) {
   if (!key || (draftSession === key ? ctext.value : chatDrafts.get(key)) !== text) return;
@@ -132,8 +138,9 @@ const chatTo = () => {
   const p = chatPin();
   if (p) return all.find((e) => e.session === p) ?? null;
   if (codexPaneSession(SESS)) return all.find((e) => e.session === SESS) ?? null;
+  if (!cur || shownName === cur.name) return cur;
   const next = list[idx];
-  return cur && (shownName === cur.name || (shownName === next?.name && next.session === cur.session && next.sid === cur.sid)) ? cur : null;
+  return next && shownName === next.name && next.session === cur.session && convId(next) === convId(cur) ? next : null;
 };
 const destinationState = e => e.live ? stOf(e).st : "dead";
 function joinedPanes() {
@@ -507,7 +514,7 @@ async function sendText(text, clear) {
   const key = chatDraftKey(to);
   const sameTarget = () => {
     const next = chatTo();
-    return next?.session === to.session && next.sid === to.sid;
+    return next?.session === to.session && convId(next) === convId(to);
   };
   chatBusy = true;
   say.textContent = "";
