@@ -178,6 +178,15 @@ def tests(b, name):
         pg.locator("#pins .pin textarea").last.focus(); pg.set_viewport_size({"width": w, "height": h - 130}); g = geo(pg)
         check(f"例4 {at} {w}x{h}: 低い 2 列でも、キーボードが出ている間 (高さの模擬) は一覧を隠す", g["kbd"] and not g["list"], g)
         pg.context.close()
+    # 横長の低い 2 列に許可待ちが出て、行メモ 1 件と一覧 1 行の両方は入らない時。一覧の切れ端に場所を取られて行メモが狭くならない (数字は一覧を出す前の版 v0.56.5 の行メモの列の高さ)
+    for waits, notes, least in ((1, 1, 94), (1, 12, 105), (2, 1, 47), (2, 12, 47)):
+        perm(range(1, waits + 1)); pg = page(915, 412); pg.locator("#tstat .trow").nth(waits - 1).wait_for()
+        for k in range(1, notes + 1): num(pg, k)
+        blur(pg); g = geo(pg); shot(pg, f"ex3-low-{waits}-{notes}"); perm([])
+        box = pg.evaluate("(() => { const p = document.querySelector('#pins').getBoundingClientRect(), t = document.querySelector('#tstat').getBoundingClientRect(); return [p.height, p.top - t.bottom]; })()")
+        check(f"例3 {at} 915x412: 許可待ち {waits} 件・行メモ {notes} 件は、一覧を隠して行メモの列が {least}px 以上になり、許可待ちの行に重ならず、全体メモ欄と送信ボタンが使える",
+              g["notes"] == notes and box[0] >= least and box[1] >= 0 and not g["list"] and any(pg.evaluate(FIELD, k) for k in range(notes)) and usable(g), (f"行メモの列の高さと上の間隔 {box}", g))
+        pg.context.close()
 with sync_playwright() as p:
     b = p.chromium.launch(); tests(b, "chromium"); b.close()
     try: fb = p.firefox.launch()

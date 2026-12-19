@@ -309,7 +309,14 @@ html:root.mob.split:not(.kbd) body.pen #chat {
   display:grid; gap:0; grid-template-columns:minmax(0,1fr);
   grid-template-rows:max-content max-content [list] minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,1fr) [tray] 122px minmax(0,auto);
   &:has(#pins > .pin) {
-    grid-template-rows:max-content max-content [list] minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,21px) minmax(0,1fr) [tray] 122px repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) minmax(0,auto);
+    grid-template-rows:max-content max-content [list] repeat(3,minmax(0,7px)) repeat(3,minmax(0,7px)) repeat(3,minmax(0,7px)) repeat(3,minmax(0,7px)) repeat(3,minmax(0,7px)) repeat(3,minmax(0,7px)) repeat(3,minmax(0,7px)) minmax(0,1fr) [tray] 122px repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) repeat(6,minmax(0,calc(100px / 42))) minmax(0,auto);
+  }
+  /* 行メモ 1 件と一覧 1 行 (49px) の両方が入らない高さでは、一覧を隠して空きを全部行メモに回す。
+     それまで一覧は 21 本、行メモは 42 本に同じ幅ずつ配られるので、一覧の分は、まとめ送信枠の区画 (100%) から 122px を引いた半分。
+     一覧が 1 行に届くのは区画が 222px になる所で、それまでの間だけ、その分と間隔 6px を上へ伸ばす (+1px は端数の丸め) */
+  &:has(#pins > .pin):not(:has(#fimgs:not([hidden]))) {
+    & > #cchips {max-height:max(0px,(100% - 49px) * 999)}
+    & > #tray {align-self:end; max-height:calc(100% - 6px + max(0px,min((100% - 122px) / 2 + 7px,(222.2px - 100%) * 999)))}
   }
   &:has(#fimgs:not([hidden])) {
     grid-template-rows:max-content max-content [list] minmax(0,147px) minmax(0,1fr) [tray] 122px minmax(0,17px) minmax(0,17px) minmax(0,17px) minmax(0,17px) minmax(0,auto);
