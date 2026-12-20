@@ -10,7 +10,7 @@ import type { HistInput, HistItem, ListRow, Peer, Row, Sending } from "./parts.t
 const CODEX = process.env.RMV_CODEX_BIN || "codex"; // 同上。Codex の会話への赤ペンを `codex queue` で積む (launchd の PATH では /opt/homebrew/bin/codex)
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Codex の会話と pane は文字だけを送れる。会話 ID の分からない pane だけ端末へ打ち、ほかはキューに積む
 // model = herdr の pane の行だけ (右パネルの model・effort のプルダウン。下の codexNow・codexSwitch)。返事の行 (pane 無し) は切り替えない
-// alive = /exit で閉じた返事か、Codex でアーカイブした会話なら真 (終了扱いにする)
+// alive = /exit で閉じた返事か、最後の返信から 24 時間以上たった会話か、Codex でアーカイブした会話なら真 (終了扱いにする)
 export const codexPeer = (e: { codexPane?: boolean; sid?: string | null; closed?: boolean }) => ({ can: { send: true, keys: false, images: false, media: false, model: !!e.codexPane, commands: false, alive: !!e.closed }, peer: "Codex", delivery: e.codexPane && !e.sid ? "terminal" : "queue" });
 
 // Herdr の pane は端末の ID と組み合わせて選ぶ。Codex の会話 ID は従来どおり履歴のメタデータから取る。
@@ -444,14 +444,27 @@ function archivedCodexSids(items: { sid?: string | null }[]): Set<string> {
   }
 }
 
+export function codexIdle(times: (string | null)[], now: number): boolean {
+  const latest = Math.max(...times.map((ts) => Date.parse(ts ?? "")).filter(Number.isFinite));
+  return Number.isFinite(latest) && now - latest >= 24 * 60 * 60 * 1000;
+}
+
 function closedOf(items: HistItem[]): Map<string, Record<string, unknown>> {
   const codexItems = items.filter((e) => e.codex);
   const archived = archivedCodexSids(codexItems);
+  const times = new Map<string, (string | null)[]>();
+  for (const { sid, ts } of codexItems) {
+    if (!sid) continue;
+    if (!times.has(sid)) times.set(sid, []);
+    times.get(sid)!.push(ts);
+  }
+  const idle = new Set<string>(), now = Date.now();
+  for (const [sid, values] of times) if (codexIdle(values, now)) idle.add(sid);
   const state = new Map<string, Record<string, unknown>>();
   for (const { sid, name } of codexItems) {
     if (!sid) continue;
     if (archived.has(sid)) state.set(name, { closed: true, archived: true });
-    else if (name <= (codexClosed[sid] ?? "")) state.set(name, { closed: true });
+    else if (idle.has(sid) || name <= (codexClosed[sid] ?? "")) state.set(name, { closed: true });
   }
   return state;
 }

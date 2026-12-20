@@ -41,21 +41,23 @@ STUB
 chmod +x "$TMP/orca" "$TMP/ps"
 python3 - "$TMP" <<'PY'
 import json, sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 h = Path(sys.argv[1]) / "state" / "history"
+now = datetime.now(timezone.utc)
 def put(stem, meta, body):
     (h / f"{stem}.json").write_text(json.dumps(meta)); (h / f"{stem}.md").write_text(body)
 # 返事の頭に逆スラッシュのある会話。20 はサイドバーの行 (repo で一番新しい返事) とスマホ、9〜11 は PC の一覧で見る
 HEADS = {20: "1\\. 合ってる。年内に見本の色を決めて、残りは来週に回します。", 11: "1\\. 合ってる。年内に見本の色を決めて、残りは来週に回します。今月は見出しだけです。\n\n2\\. 次は見出しの字です。", 10: "了解、残タスクから外した。\n\n1\\. 頼まれていない直しは入れていません。", 9: "C:\\Users の下に見本 v1\\.2 を置きました。"}
 # 端末の会話 20 件 (番号が大きいほど新しい)。動いているのは先頭から nlive 件 = 古い方から
 for n in range(1, 21):
-    put(f"20261122T09{n:02d}00000-a{n:07d}", {"cwd": "/x/demo", "session_id": f"a{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T09:{n:02d}:00+09:00", "terminal": f"term_{100 + n}"}, HEADS.get(n, f"端末 {n} の返事") + ("\n\n終了: NG (返事待ち: 決めること 1 つ)" if n <= 2 else ""))
+    put(f"20261122T09{n:02d}00000-a{n:07d}", {"cwd": "/x/demo", "session_id": f"a{n:07d}-0000-4000-8000-000000000000", "ts": (now - timedelta(minutes=30-n)).isoformat(), "terminal": f"term_{100 + n}"}, HEADS.get(n, f"端末 {n} の返事") + ("\n\n終了: NG (返事待ち: 決めること 1 つ)" if n <= 2 else ""))
 # Codex の会話 4 件 (動いているかを rmv が判定できない行。端末の会話より古い)
 for n in range(1, 5):
-    put(f"20261122T080{n}00000-c{n:07d}", {"cwd": "/x/demo", "session_id": f"c{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T08:0{n}:00+09:00", "terminal": None, "agent_kind": "codex"}, f"Codex {n} の返事")
+    put(f"20261122T080{n}00000-c{n:07d}", {"cwd": "/x/demo", "session_id": f"c{n:07d}-0000-4000-8000-000000000000", "ts": (now - timedelta(minutes=90-n)).isoformat(), "terminal": None, "agent_kind": "codex"}, f"Codex {n} の返事")
 # 窓口役でない Bot の会話 3 件
 for n in range(1, 4):
-    put(f"20261122T070{n}00000-b{n:07d}-bot", {"cwd": "/x/worker", "session_id": f"b{n:07d}-0000-4000-8000-000000000000", "ts": f"2026-11-22T07:0{n}:00+09:00", "terminal": None,
+    put(f"20261122T070{n}00000-b{n:07d}-bot", {"cwd": "/x/worker", "session_id": f"b{n:07d}-0000-4000-8000-000000000000", "ts": (now - timedelta(minutes=150-n)).isoformat(), "terminal": None,
         "orca_bot": {"id": "d1d6349c-821c-4acf-82fc-673acd8d48df", "name": "Worker", "chat": f"bdfc8e14-4270-4eec-888d-b1071f1ceb5{n}", "home": "/x/worker"}}, f"Bot の返事 {n}")
 PY
 TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false \
@@ -329,7 +331,7 @@ with sync_playwright() as p:
     ctx6 = br.new_context(viewport={"width": 1440, "height": 800})
     ctx6.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.lives', '1')")
     page6 = ctx6.new_page()
-    side = {"n": 1, "state": "live", "why": None, "sid": None, "reply": name11, "to": name11, "replyTs": "2026-11-22T09:11:00+09:00", "made": "2026-11-22T09:12:00+09:00", "replyHead": next(e["head"] for e in hist if e["session"] == T(11)), "queue": [], "msgs": []}
+    side = {"n": 1, "state": "live", "why": None, "sid": None, "reply": name11, "to": name11, "replyTs": next(e["ts"] for e in hist if e["session"] == T(11)), "made": next(e["ts"] for e in hist if e["session"] == T(12)), "replyHead": next(e["head"] for e in hist if e["session"] == T(11)), "queue": [], "msgs": []}
     page6.route("**/side?*", lambda r: r.fulfill(json={"parent": "a0000011-0000-4000-8000-000000000000", "herdr": True, "rex": False, "canOpen": True, "limit": 5, "branches": [side], "all": []}))
     page6.goto(f"{base}/?s={T(11)}")
     expect(page6.locator("#cchips .chip")).to_have_count(11, timeout=SLOW)

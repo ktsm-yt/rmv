@@ -40,6 +40,7 @@ for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; slee
 
 uv run --with playwright python - "$BASE" "$TMP" <<'PY'
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from playwright.sync_api import expect, sync_playwright
@@ -48,10 +49,11 @@ base, tmp = sys.argv[1], Path(sys.argv[2])
 sid_a = "01a1edc0-a35a-7e11-ac64-09ebd9ae1a2c"
 sid_b = "01a1edc0-bb13-7693-b3c6-e47822af640c"
 sid_c = "02345678-aaaa-bbbb-cccc-dddddddddddd"
+start = datetime.now(timezone.utc) - timedelta(minutes=5)
 def write_reply(n, sid, body, codex=True):
     stem = f"20261118T10000{n}000-{sid[:8]}"
     history = tmp / "state" / "history"
-    meta = dict(cwd="/x/demo", session_id=sid, ts=f"2026-11-18T10:00:0{n}+09:00",
+    meta = dict(cwd="/x/demo", session_id=sid, ts=(start + timedelta(seconds=n)).isoformat(),
                 terminal=None if codex else "term_a", agent_kind="codex" if codex else "claude")
     (history / f"{stem}.json").write_text(json.dumps(meta))
     (history / f"{stem}.md").write_text(body)

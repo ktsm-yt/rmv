@@ -17,7 +17,7 @@ const CHILD = !!process.env.RMV_PARTS_CHILD;
 test.if(!CHILD)("部品の試験を子の bun test で流す", () => {
   const r = Bun.spawnSync([process.execPath, "test", import.meta.path], { stdout: "pipe", stderr: "pipe",
     env: { ...process.env, RMV_PARTS_CHILD: "1", RMV_STATE_DIR: STATE, RMV_ORCA_BIN: fail, RMV_HERDR_BIN: fail, RMV_PS_BIN: fail, RMV_CODEX_BIN: fail } });
-  expect([r.exitCode, r.stderr.toString().match(/^ \d+ pass$/m)?.[0]], r.stderr.toString()).toEqual([0, " 11 pass"]);
+  expect([r.exitCode, r.stderr.toString().match(/^ \d+ pass$/m)?.[0]], r.stderr.toString()).toEqual([0, " 12 pass"]);
 }, 30_000);
 const { PEER_AGENTS, PEER_PARTS, PLACE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRows, placeGroup, placeOf, placeStarter, senderOfName, SIDE_PARTS, sideHome, sideOf } = CHILD ? await import("../parts.ts") : ({} as typeof import("../parts.ts")),
   { hereOf } = CHILD ? await import("../here.ts") : ({} as typeof import("../here.ts"));
@@ -140,4 +140,17 @@ test.if(CHILD)("サイドの口: herdr の tab と Rex の block が持ち、Orc
   expect([sideOf(b).key, sideOf({ ...b, rex: { server: null, session: null, block: null } }).key]).toEqual(["herdr", "rex"]);
   const rexRef = { rex_block: "block:00000000-0000-4000-8000-000000000000" };
   expect([sideHome({ herdr_pane: "w1:p1", terminal: "term_a" })?.side.key, sideHome(rexRef)?.side.key, sideHome({ ...rexRef, terminal: "term_a" }), sideHome({ terminal: "term_a" }), sideHome({ herdr_pane: "w1:p1", agent_kind: "agy" })]).toEqual(["herdr", "rex", null, null, null]); // agy の会話からは起こさない
+});
+
+test.if(CHILD)("Codex は読めた一番新しい返事から 24 時間で終了扱い", async () => {
+  const { codexIdle } = await import("../peer-codex.ts");
+  const now = Date.now(), day = 24 * 60 * 60 * 1000;
+  const old = new Date(now - day).toISOString(), recent = new Date(now - day + 1).toISOString();
+  expect(codexIdle([recent], now)).toBe(false);
+  expect(codexIdle([old], now)).toBe(true);
+  expect(codexIdle([null, "不明"], now)).toBe(false);
+  const times = [recent, null, old, "不明"];
+  expect(codexIdle(times, now)).toBe(false);
+  expect(codexIdle(times.reverse(), now)).toBe(false);
+  expect(codexIdle([null, old, "不明"], now)).toBe(true);
 });

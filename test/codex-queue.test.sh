@@ -30,8 +30,8 @@ rollout mcp '{"id":"'"$CA"'","source":"mcp"}'
 printf '{"type":"event_msg","payload":{"id":"%s","source":"vscode"}}\n' "$CA" > "$TMP/wrong-record.jsonl"
 # stop <sid> <rollout 名> [本文] → hook に Codex の Stop の stdin を渡す
 # Orca の Bot の鍵 (ORCA_BOT_TOOLS_TOKEN) は呼んだ shell から引き継がない: 既定は外し、RMV_TEST_BOT_KEY=<値> の時だけその値で渡す
-stop() { python3 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"turn_id":"t","transcript_path":sys.argv[2],"cwd":"/x/a","hook_event_name":"Stop","model":"m","permission_mode":"default","stop_hook_active":False,"last_assistant_message":sys.argv[3]}))' "$1" "$TMP/$2.jsonl" "${3:-返事}" \
-  | if [ -n "${RMV_TEST_BOT_KEY+x}" ]; then ORCA_BOT_TOOLS_TOKEN="$RMV_TEST_BOT_KEY" RMV_STATE_DIR="${RMV_TEST_KSTATE:-$STATE}" python3 "$A/hooks/codex-stop.py"; else env -u ORCA_BOT_TOOLS_TOKEN RMV_STATE_DIR="${RMV_TEST_KSTATE:-$STATE}" python3 "$A/hooks/codex-stop.py"; fi; }
+stop() ( unset ORCA_STRUCTURED_SESSION ORCA_AGENT_SESSION_ID; python3 -c 'import json,sys; print(json.dumps({"session_id":sys.argv[1],"turn_id":"t","transcript_path":sys.argv[2],"cwd":"/x/a","hook_event_name":"Stop","model":"m","permission_mode":"default","stop_hook_active":False,"last_assistant_message":sys.argv[3]}))' "$1" "$TMP/$2.jsonl" "${3:-返事}" \
+  | if [ -n "${RMV_TEST_BOT_KEY+x}" ]; then ORCA_BOT_TOOLS_TOKEN="$RMV_TEST_BOT_KEY" RMV_STATE_DIR="${RMV_TEST_KSTATE:-$STATE}" python3 "$A/hooks/codex-stop.py"; else env -u ORCA_BOT_TOOLS_TOKEN RMV_STATE_DIR="${RMV_TEST_KSTATE:-$STATE}" python3 "$A/hooks/codex-stop.py"; fi; )
 count() { ls "$STATE/history" | grep -c '\.json$'; }
 for source in exec sub guard memory mcp wrong-record missing tui; do stop "$CA" "$source"; done
 stop "not-a-uuid" app; stop "$CA" app "   "
@@ -64,7 +64,7 @@ check "bot T7: 鍵あり・Claude Code・thread_source user → 記録する" "$
 check "bot T8: 鍵あり・Claude Code・thread_source null → 記録しない" "$(kstop t8 bot-null x)" 0
 
 # 同じ時刻を使って、UUID の先頭が同じ 2 会話と、同一会話への 2 回の保存を試す。
-env -u ORCA_BOT_TOOLS_TOKEN RMV_STATE_DIR="$TMP/frozen" python3 - "$A/hooks/codex-stop.py" "$TMP" "$CA" "$CB" <<'PY'
+env -u ORCA_STRUCTURED_SESSION -u ORCA_AGENT_SESSION_ID -u ORCA_BOT_TOOLS_TOKEN RMV_STATE_DIR="$TMP/frozen" python3 - "$A/hooks/codex-stop.py" "$TMP" "$CA" "$CB" <<'PY'
 import datetime
 import importlib.util
 import io
