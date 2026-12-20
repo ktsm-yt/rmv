@@ -523,14 +523,41 @@ async function shrink(path: string) {
 // opt.exact / opt.check は内部からだけ (/ext/deliver)。HTTP の /send は渡さないので挙動は変わらない。
 // /send の本体には手を入れず opt だけ足した: 送り先が決まるのも打ち始めるのも /send の中なので、差し替えの抑止と打つ直前の確認はここからしか差し込めない
 // check は送り先が決まった後 (herdr の pane の追跡・Orca の端末の解決の後)、打つ直前に呼ぶ。Response を返したらそれを返して何も打たない
+// スマホの戻るで行メモが外れなかった時の記録 (ui/nav.js の backSend)。一時の仕組みで、RMV_BACK_LOG=1 の時だけ受ける (docs/config.md)。
+// 行メモの字・本文・題・URL が紛れ込まないよう、決めた項目と値にちょうど合う物だけ書く。class の名前は ui/mode.js の HTML_CLASSES・BODY_CLASSES と同じ (test/back-log.test.sh が比べる)
+const BACK_LOG = process.env.RMV_BACK_LOG === "1";
+const BACK_CLASSES = ["mob", "proj-left", "wide", "xs", "split", "narrow", "zoomed", "kbd", "hid", "sswap", "proj-closed", "chat-closed", "side-open", "rp-margin", "pen", "dsend", "new-open"];
+const BACK_WHY = ["comment", "photo", "pick", "layer", "unknown"];
+const isCount = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 100_000;
+const isSubset = (x: unknown, names: string[]) => Array.isArray(x) && new Set(x).size === x.length && x.every((n) => names.includes(n));
+const BACK_ROW: Record<string, (x: any) => boolean> = {
+  trace: (x) => x === "back",
+  ver: (x) => typeof x === "string" && /^(v\d{1,4}\.\d{1,4}\.\d{1,4}|unknown)$/.test(x),
+  br: (x) => ["firefox", "chromium", "other"].includes(x),
+  w: isCount, h: isCount,
+  cols: (x) => x === 1 || x === 2,
+  cls: (x) => isSubset(x, BACK_CLASSES),
+  pins: (x) => isCount(x) && x > 0,
+  from: isCount, to: (x) => x === null || isCount(x),
+  kbd: (x) => typeof x === "boolean", focus: (x) => typeof x === "boolean",
+  why: (x) => isSubset(x, BACK_WHY) && x.length > 0,
+};
+const isBackRow = (v: any) => Object.keys(v).length === Object.keys(BACK_ROW).length && Object.entries(BACK_ROW).every(([k, ok]) => Object.hasOwn(v, k) && ok(v[k]));
+// 記録に書く版 = CHANGELOG.md の先頭の見出し (頭の書き方の注記の後、3 KB 目あたり)
+const changelogVersion = async () => (await Bun.file(`${DIR}/CHANGELOG.md`).slice(0, 8192).text().catch(() => "")).match(/^## (v\d+\.\d+\.\d+)/m)?.[1] ?? "unknown";
 // POST /dbg {…}: 画面を #dbg 付きで開いた時、幅の判定に使う値を state/dbg.jsonl に 1 行足す。
 // Soul (Android) は WebView のデバッグ口を開けておらず、外から値を読めないので、画面の側から送らせる (2026-11-14 Fold の閉じた画面で 2 列になる件)
 async function dbg(req: Request): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
   const t = await req.text();
-  let v: unknown;
+  let v: any;
   try { v = JSON.parse(t); } catch { return new Response("bad json", { status: 400 }); }
   if (t.length > 4000) return new Response("too long", { status: 400 });
+  if (v?.trace === "back") { // 戻るの記録: ua は付けない
+    if (BACK_LOG && !isBackRow(v)) return new Response("bad back row", { status: 400 });
+    if (BACK_LOG) await appendFile(`${STATE}/dbg.jsonl`, JSON.stringify({ ts: new Date().toISOString(), v }) + "\n");
+    return new Response(null, { status: 204 });
+  }
   await appendFile(`${STATE}/dbg.jsonl`, JSON.stringify({ ts: new Date().toISOString(), ua: req.headers.get("user-agent"), v }) + "\n");
   return new Response(null, { status: 204 });
 }
@@ -1585,6 +1612,7 @@ Bun.serve({
     if (pathname === "/history") {
       const r = await history(searchParams.get("repo"), req.headers.has("x-rmv-notices"), req.headers.get("x-rmv-order") === "pane"); // 知らせの行を分けて扱える viewer だけが付ける (古い画面や他の道具の一覧に混ぜない)
       r.headers.set("x-rmv-page", String(await pageVersion())); // 開きっぱなしの viewer が新しい index.html・部品に気づくための版
+      if (BACK_LOG) r.headers.set("x-rmv-back-log", await changelogVersion()); // 画面に『戻るの記録を送ってよい』と版を伝える
       return r;
     }
     if (pathname === "/sessions") return sessions();

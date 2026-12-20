@@ -176,7 +176,7 @@ a-2 の形で決まった物: 列にして、今のファイルも並べて残�
 
 出口で落とす項目 (行には出ないが一覧の処理が使う): `gen` (汎用の相手の印、here.ts `hereOf` → server.ts `history` の中の `withPeer` で落とす)・`root` (repo と生死のまとめの基準、here.ts `hereOf` → server.ts `history` の中の `replies`)・`sub` (Agent 側の名前、here.ts `hereOf` の `group` → server.ts `history` の中の `replies` で agent に)・`botChat` (知らせの返事を探す、here.ts `hereOf` → server.ts `history` の中の `replies`)・`botId` (窓口役の仮の行を消す、here.ts `hereOf` → server.ts `history` の中の `replies`)。`/sessions`・`/ext/deliver`・`/switch`・サイドは出口の前の items を使う。
 
-行の外の header: `x-rmv-live` (ok / unknown)・`x-rmv-page` (画面の版 = index.html と ui/ 直下の部品の更新時刻の最大)。画面が行に足す項目: `livePane` (index.html の `scope`。Codex の pane の行から会話の返事の行へ付け、`/send` に渡す)。
+行の外の header: `x-rmv-live` (ok / unknown)・`x-rmv-page` (画面の版 = index.html と ui/ 直下の部品の更新時刻の最大)・`x-rmv-back-log` (`RMV_BACK_LOG=1` の時だけ。戻るの記録を送ってよい印と版)。画面が行に足す項目: `livePane` (index.html の `scope`。Codex の pane の行から会話の返事の行へ付け、`/send` に渡す)。
 
 ### b-2. 一覧の行の型 (下書き)
 
