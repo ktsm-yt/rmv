@@ -31,7 +31,7 @@ export function agyDraftOnScreen(screen: string): string | null {
   const prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m ";
   const hint = "\x1b[0m\x1b[38;5;8mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\x1b[0m";
   // agy 1.6.1 の起動直後は空欄なら > の後ろに空白がなく、案内が出ると空白まで青い。
-  if (box.length === 1 && (box[0] === "\x1b[0m\x1b[38;5;12m>\x1b[0m" || box[0] === "\x1b[0m\x1b[38;5;12m> \x1b[0m" + hint)) return "";
+  if (box.length === 1 && (box[0] === "\x1b[0m\x1b[38;5;12m>\x1b[0m" || box[0] === "\x1b[0m\x1b[38;5;12m> " + hint)) return "";
   if (!box[0]?.startsWith(prompt)) return null;
   box[0] = box[0].slice(prompt.length);
   if (box.length === 1 && (box[0] === "" || box[0] === hint)) return "";

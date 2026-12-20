@@ -74,7 +74,7 @@ test("agyDraftOnScreen: 空と灰色の案内 1 行だけが空欄", () => {
 
 const bootEmpty = "\x1b[0m\x1b[38;5;12m>\x1b[0m";
 const bootPrompt = "\x1b[0m\x1b[38;5;12m> \x1b[0m";
-const bootHint = grey("Auto mode: edits & safe commands auto-approved (shift+tab to cycle)");
+const bootHint = "\x1b[38;5;8mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\x1b[0m";
 
 test("agyDraftOnScreen: 起動直後の空欄", () => {
   const narrow = grey("─".repeat(149));
@@ -89,6 +89,7 @@ test("agyDraftOnScreen: 起動直後の形と違う行・複数行・欠けた�
   for (const line of [
     bootEmpty + "本文", bootPrompt + "本文", bootPrompt, bootPrompt + bootHint.slice(0, 24),
     bootPrompt + bootHint.replace(";8m", ";7m"), bootPrompt + "前" + bootHint, bootPrompt + bootHint + "後",
+    bootPrompt + "\x1b[0m" + bootHint,
   ]) expect(agyDraftOnScreen([rule, line, rule].join("\r\n"))).toBeNull();
   for (const line of [bootEmpty, bootPrompt + bootHint]) {
     expect(agyDraftOnScreen([rule, line, "  下", rule].join("\r\n"))).toBeNull();

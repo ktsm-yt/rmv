@@ -113,7 +113,7 @@ prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m "
 if not text and mode == "boot-empty":
     prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m"
 elif not text and mode == "boot-hint":
-    prompt = "\x1b[0m\x1b[38;5;12m> \x1b[0m"
+    prompt = "\x1b[0m\x1b[38;5;12m> "
 lines[0] = prompt + lines[0]
 print("\r\n".join([rule, lines[0], *("  " + s for s in lines[1:]), rule, "  status", ""]))
 PY
