@@ -33,17 +33,21 @@ SV2=$!
 trap 'kill "$SV" "$SV2" 2>/dev/null || true' EXIT
 for b in "$BASE" "$LINUX"; do curl -fsS --retry 5 --retry-connrefused --retry-delay 1 "$b/fragment" >/dev/null 2>"$TMP/curl.log"; done
 
-uv run --with playwright python - "$BASE" "$FILE" "$LINUX" <<'PY'
+uv run --with playwright python - "$BASE" "$FILE" "$LINUX" "$A/test/cdn" <<'PY'
 import sys
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright
 
-base, path, linux = sys.argv[1:]
+base, path, linux, cdn = sys.argv[1:]
+MARKED = "marked@14.1.2/lib/marked.umd.js"  # index.html が CDN から読む物。手元の写し (test/cdn) を返し、CDN が読めない日にも落ちないようにする
 with sync_playwright() as p:
     browser = p.chromium.launch()
     page = browser.new_page()
+    served = []
+    page.route("https://cdn.jsdelivr.net/npm/" + MARKED, lambda r: (served.append(1), r.fulfill(path=f"{cdn}/{MARKED}")))
     page.goto(base)
+    assert len(served) == 1, f"marked は手元の写しを返していない: {served}"
     code = page.locator("#reply pre code")
     code.wait_for()
     assert path in code.inner_text()
@@ -91,6 +95,8 @@ with sync_playwright() as p:
     print(f"ok: clicked /file -> HTTP {response.status}, p={decoded[0]}")
 
     page.goto(linux)
+    assert len(served) == 2, f"marked は手元の写しを返していない: {served}"
+    print("ok: marked は 2 回とも手元の写しを返した")
     prose = page.locator("#reply .ln").nth(len(expected))
     prose.wait_for()
     destinations = prose.locator("a").evaluate_all("(links) => links.map(a => a.dataset.open ?? a.getAttribute('href'))")

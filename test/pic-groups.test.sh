@@ -146,11 +146,12 @@ SV=$!
 trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
-uv run --with playwright --with pillow python - "$BASE" "$I" "$RMV_DIR/ui/list.js" <<'EOF'
+uv run --with playwright --with pillow python - "$BASE" "$I" "$RMV_DIR/ui/list.js" "$A/test/cdn" <<'EOF'
 import json, re, sys
 from PIL import Image
 from playwright.sync_api import sync_playwright
-base, img, listjs = sys.argv[1:4]
+base, img, listjs, cdn = sys.argv[1:5]
+MARKED = "marked@14.1.2/lib/marked.umd.js"  # index.html が CDN から読む物。手元の写し (test/cdn) を返し、CDN が読めない日にも落ちないようにする
 for n, c, size in [("a", "#1e3a5f", (300, 400)), ("b", "#4a1d5f", (300, 400)), ("c", "#14532d", (300, 400)), ("common", "#333", (600, 200)), ("r1", "#553", (300, 200)), ("r2", "#355", (300, 200))]:
     Image.new("RGB", size, c).save(f"{img}/{n}.png")
 fail = 0
@@ -177,10 +178,12 @@ MIR = "#reply .qhd .choices[data-mirror]"
 ON = f"[[...document.querySelectorAll('{ROW} .choice.on')].map((c) => c.dataset.c), [...document.querySelectorAll('#reply .qhd .choice.on')].map((c) => c.dataset.c)]"
 def ctx(b, w, h, mobile=False):
     c = b.new_context(color_scheme="dark", viewport={"width": w, "height": h}, **({"user_agent": ANDROID, "is_mobile": True, "has_touch": True} if mobile else {}))
-    pg = c.new_page(); sends = []
+    pg = c.new_page(); sends = []; served = []
+    pg.route("https://cdn.jsdelivr.net/npm/" + MARKED, lambda r: (served.append(1), r.fulfill(path=f"{cdn}/{MARKED}")))
     pg.route("**/send", lambda r: (sends.append(json.loads(r.request.post_data)), r.fulfill(status=200, content_type="application/json", body='{"ok":true}')))
     pg.on("pageerror", lambda e: check(f"ページの例外なし ({w}px)", False, e))
     pg.goto(base)
+    check(f"marked は手元の写しを返した ({w}px)", len(served) == 1, served)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('決めること') && [...document.querySelectorAll('#reply img')].every((i) => i.complete)", timeout=10000)
     pg.wait_for_timeout(300)
     return c, pg, sends

@@ -41,11 +41,12 @@ SV=$!
 trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
-uv run --with playwright --with pillow python - "$BASE" "${SHOTS:-}" <<'EOF'
+uv run --with playwright --with pillow python - "$BASE" "${SHOTS:-}" "$A/test/cdn" <<'EOF'
 import io, json, sys
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
-base, shots = sys.argv[1:3]
+base, shots, cdn = sys.argv[1:4]
+MARKED = "marked@14.1.2/lib/marked.umd.js"  # index.html が CDN から読む物。手元の写し (test/cdn) を返し、CDN が読めない日にも落ちないようにする
 fail = 0
 def check(label, cond, got=""):
     global fail
@@ -66,9 +67,11 @@ def page(b, w, h, mobile):
     kw = dict(viewport={"width": w, "height": h}, color_scheme="dark")
     if mobile: kw.update(user_agent=ANDROID, has_touch=True, is_mobile=True)
     pg = b.new_context(**kw).new_page()
-    sends = []
+    sends = []; served = []
+    pg.route("https://cdn.jsdelivr.net/npm/" + MARKED, lambda r: (served.append(1), r.fulfill(path=f"{cdn}/{MARKED}")))
     pg.route("**/send", lambda r: (sends.append(json.loads(r.request.post_data)), r.fulfill(status=200, content_type="application/json", body='{"ok":true}')))
     pg.on("pageerror", lambda e: print("pageerror:", e)); pg.goto(base)
+    check(f"marked は手元の写しを返した ({w}px)", len(served) == 1, served)
     pg.wait_for_function("document.querySelectorAll('#reply table').length === 2", timeout=10000)
     pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(400)
     return pg, sends
