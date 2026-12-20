@@ -4,7 +4,7 @@ import { appendFile, lstat, mkdir, open as openFile, readdir, realpath, rename, 
 import { constants, existsSync, realpathSync } from "node:fs";
 import { extname, isAbsolute, normalize } from "node:path";
 import { homedir } from "node:os";
-import { CLIP_CLASS, typeInto, attachImages, submit, inputDraft, inputText, failure } from "./terminal.ts";
+import { CLIP_CLASS, typeInto, attachImages, submit, submitAgy, inputDraft, inputText, failure } from "./terminal.ts";
 import { squash } from "./screen.ts";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST, HOSTS, LIVE_TTL, MAC, NAME, ORIGINS, PERM_ORPHAN, PORT, PROMPT, type Perm, STATE, type SendTarget, TEXT, WSL, isLocalRequest, isWorkerHandle, loadPerm, metaOf, rexOf, sessionKey, splitTopic } from "./core.ts";
 import { readState, recOfFile } from "./events.ts";
@@ -630,10 +630,11 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
       if (r.code !== 0) return new Response(failure(target, r), { status: 502 });
     }
     if (body?.side) hand = await handMark(body.side, meta.session_id, text);
-    const r = await submit(target, text);
+    const r = target.agySession ? await submitAgy(target, text) : await submit(target, text);
     if (hand) await handDone(hand, r.code === 0);
-    if (r.retry) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, enterRetry: true, stuck: r.retry.stuck }) + "\n").catch(() => {});
-    if (r.stale) return new Response(r.err, { status: 409 });
+    if ("leftInBox" in r && r.leftInBox) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, leftInBox: r.leftInBox }) + "\n").catch(() => {});
+    if ("retry" in r && r.retry) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, enterRetry: true, stuck: r.retry.stuck }) + "\n").catch(() => {});
+    if ("status" in r && r.status) return new Response(r.err, { status: r.status });
     if (r.code !== 0) return new Response(failure(target, r), { status: 502 });
     // herdr 内で特定 pane を選ぶ CLI は無い (pane focus は方向指定のみ): Orca のタブを前に出すところまで (place-orca.ts の focus)
     if (focus && handle) await placeFocus(handle);

@@ -2,19 +2,21 @@
 // 場所ごとに違う所 (打つ・画面を読む) は parts.ts の場所の部品の口 (type・screen)。ここは場所によらない所 (画像の貼り方・Enter の送り方)
 import type { RexRef } from "./core.ts";
 import { placeAt } from "./parts.ts";
+import { squash } from "./screen.ts";
 
 // 本文を打ってから Enter を送るまで: 入力欄に本文が見えるまで最大 ENTER_WAIT_MS 待ち (ENTER_POLL_MS ごとに読む)、見えたら ENTER_SETTLE_MS 置いて送る。
 // 入力欄が読めない時は ENTER_BLIND_MS だけ待って送る。送った後も同じ ENTER_WAIT_MS の間、欄が空になるのを待つ。env はテストの時間短縮用
 const ENTER_WAIT_MS = Number(process.env.RMV_ENTER_WAIT_MS ?? 2000);
+const AGY_INPUT_MAX_MS = 30_000;
 const ENTER_POLL_MS = 50, ENTER_SETTLE_MS = 80, ENTER_BLIND_MS = 150;
 const OSASCRIPT = process.env.RMV_OSASCRIPT_BIN || "osascript"; // env はテストの stub 差し替え用
 const PBPASTE = process.env.RMV_PBPASTE_BIN || "pbpaste"; // 同上 (クリップボードの文字の退避と復元)
 const PBCOPY = process.env.RMV_PBCOPY_BIN || "pbcopy";
 export const CLIP_CLASS: Record<string, string> = { png: "PNGf", jpg: "JPEG", gif: "GIFf" }; // osascript でクリップボードに載せられる型だけ
 
-export type Run = { out: string; err: string; code: number; stale?: boolean };
+export type Run = { out: string; err: string; code: number; stale?: "unread" | "changed"; late?: true };
 // 打つ先: herdr の pane (sock はその session) か、Rex の block (rex) か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う。rex は pane も handle も無い時だけ
-export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null; agySession?: string };
+export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null; agySession?: string; agyEnterDeadline?: number };
 export const failure = (t: Target, r: Run) => `${placeAt(t).via} exit ${r.code}: ${r.err.trim() || r.out.trim()}`;
 
 // 本文と Enter を分けて送る: `--enter` は Claude 端末だと「turn が始まったか」を最大 8 秒観察してから戻る
@@ -119,4 +121,94 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
     return { ...r, typed, retry: { stuck: stuck === true } };
   }
   return { ...r, typed };
+}
+
+// 本文を打てた時の会話と文をメモリだけに残す。起こし直した後の書きかけには触らない。
+const agyLeft = new Map<string, { sid: string; text: string }>();
+const agyBusy = new Set<string>();
+const AGY_LEFT = "Enter は押していません。文は Antigravity の入力欄に残っています";
+const AGY_UNSURE = "届いたか分かりません。送り直す前に Antigravity の入力欄を確かめてください";
+type LeftInBox = "unread" | "changed" | "box" | "after" | "type" | "enter";
+
+// 照合できなかった時も、間を置いて欄を 2 回読む所からやり直す。
+async function enterAgy(t: Target, want: string, typedAt?: number): Promise<Run | null> {
+  const limit = typedAt === undefined ? Infinity : typedAt + AGY_INPUT_MAX_MS;
+  let end = Math.min((typedAt ?? performance.now()) + ENTER_WAIT_MS, limit);
+  let longest = 0;
+  let last: Run | null = null;
+  do {
+    last = null;
+    const draft = await inputText(t);
+    const now = performance.now();
+    if (now >= limit) return null;
+    // 本文を打った直後だけ、先頭から一致する字がこれまでより増えた分だけ待ち直す。
+    if (typedAt !== undefined && draft && draft.length > longest && want.startsWith(draft)) {
+      longest = draft.length;
+      end = Math.min(now + ENTER_WAIT_MS, limit);
+    }
+    if (draft === want) {
+      await Bun.sleep(ENTER_SETTLE_MS);
+      if (performance.now() >= limit) return null;
+      if (await inputText(t) === want && performance.now() < limit) {
+        last = await typeInto(typedAt === undefined ? t : { ...t, agyEnterDeadline: limit }, "\r");
+        if (last.late) return null;
+        if (last.stale !== "unread") return last;
+      }
+    }
+    if (performance.now() < end) await Bun.sleep(ENTER_POLL_MS);
+  } while (performance.now() < end);
+  return last;
+}
+
+export async function submitAgy(t: Target, text: string): Promise<Run & { status?: number; leftInBox?: LeftInBox }> {
+  const key = `${t.sock ?? ""}|${t.pane}`, sid = t.agySession!, want = squash(text);
+  const stop = (err: string, leftInBox?: LeftInBox, status = 409) => ({ code: 1, out: "", err, status, leftInBox });
+  if (agyBusy.has(key)) return stop("この Antigravity へは送信中です");
+  agyBusy.add(key);
+  // herdr の出力や例外には本文が含まれ得るので、失敗した操作だけを伝える。
+  let step: "type" | "enter" = "type";
+  const failed = () => stop(`herdr への送信に失敗しました。${AGY_UNSURE}`, step, 502);
+  try {
+    const box = await inputText(t);
+    let typedAt: number | undefined;
+    if (box === null) return stop("Antigravity の入力欄を読めないので、何も打っていません。端末で入力欄の文を送るか消してから、もう一度送ってください。空でも止まる時は端末から送ってください");
+    if (box === "") {
+      agyLeft.delete(key);
+      const r = await typeInto(t, text);
+      typedAt = performance.now();
+      if (r.stale) return stop(r.err);
+      if (r.code !== 0) return failed();
+      agyLeft.set(key, { sid, text });
+    } else {
+      const left = agyLeft.get(key);
+      // 折り返しを除くのは画面だけ。送り直す文は空白・改行まで比べる。
+      if (left?.sid !== sid || left.text !== text || box !== want) return stop("Antigravity の入力欄に文が残っているので、何も打っていません。端末で送るか消してから、もう一度送ってください");
+    }
+
+    step = "enter";
+    for (let attempt = 1; ; attempt++) {
+      const r = await enterAgy(t, want, attempt === 1 ? typedAt : undefined);
+      if (!r || r.stale) {
+        const why = r?.err ?? "Antigravity の入力欄が送る文と同じか確かめられません";
+        return stop(`${why}。${attempt === 1 ? AGY_LEFT : AGY_UNSURE}`, r?.stale ?? (attempt === 1 ? "box" : "after"));
+      }
+      if (r.code !== 0) return failed();
+      const end = Date.now() + ENTER_WAIT_MS;
+      let draft = await inputText(t);
+      while (draft !== "" && Date.now() < end) {
+        await Bun.sleep(ENTER_POLL_MS);
+        draft = await inputText(t);
+      }
+      // 返事の最中に欄を読めない時も、これまでどおり届いた扱い。次の書きかけには Enter を押さない。
+      if (!draft?.includes(want)) {
+        agyLeft.delete(key);
+        return r;
+      }
+      if (draft !== want || attempt === 2) return stop(AGY_UNSURE, "after");
+    }
+  } catch {
+    return failed();
+  } finally {
+    agyBusy.delete(key);
+  }
 }
