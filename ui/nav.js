@@ -477,19 +477,84 @@ const backN = () => history.state?.rmv ?? 0;
 let backAt = backN(); // 前に居た印の番号。戻ると進むを見分ける
 function backSync() {
   if (!isMobileUA) return;
-  for (let n = backN(); n < backDepth(); ) history.pushState({ rmv: ++n }, "");
+  for (let n = backN(); n < backDepth(); backTop = true) history.pushState({ rmv: ++n }, "");
   backAt = backN();
+}
+// 戻るで行メモが外れなかった時だけ、その時の画面の状態を state/dbg.jsonl へ 1 行送る (閉じたスマホでだけ起き、手元で再現できない。原因が分かったら外す一時の仕組み)。server が RMV_BACK_LOG=1 の時だけ動く。行メモの字・本文・題・URL は送らない。
+// 印を飛ばして前の rmv のページへ戻ると、popstate が来ずに読み直される。離れる直前の値を sessionStorage に置き、着いた側で『戻るで来た』と確かめられた時だけ送る
+const BACK_KEY = "rmx.back";
+let backOn = null; // /history の x-rmv-back-log から: 版の字 = 入 / "" = 切 / null = まだ分からない・通信に失敗した
+let backWas = false; // 最後に確かめられた応答が入だった (通信の失敗では変えない)
+let backVer = ""; // 画面の版。記録が入った時に 1 回だけ決める
+let backPage = null; // 最初に受けた x-rmv-page。記録が入る前に部品が新しくなっていたら、画面の版は分からない
+let backAsked = 0, backSeen = 0, backOk = 0; // /history を頼んだ順の番号と、反映した番号 (失敗も数える) と、入か切かを確かめられた番号。遅れて届いた古い応答で入に戻さない
+let backTop = false; // 最後の popstate より後に印を積んだ = 進む先が無い
+let backGone = false; // popstate の中で戻るを扱い終え、前のページへ出ようとしている (通信の失敗中で送れなくても、着いた側で拾い直さない)
+let backHeld = null; // 着いた側で持っている 1 行。入か切かが分かるまで待つ
+function backHeard(n, hr) {
+  if (hr && n > backOk) { backOk = n; if (!hr.headers.get("x-rmv-back-log")) backWas = false, backHeld = null; else if (n >= backSeen) backWas = true; } // 後の回の失敗より遅れて届いても『切』は聞く
+  if (n < backSeen) return;
+  backSeen = n;
+  backOn = hr && (hr.headers.get("x-rmv-back-log") ?? "");
+  if (!hr) return;
+  const page = hr.headers.get("x-rmv-page");
+  backPage ??= page;
+  if (backOn) backVer ||= page === backPage ? backOn : "unknown";
+  backFlush();
+}
+const backIdx = () => window.navigation?.currentEntry?.id ?? null; // 番号 (index) は別サイトを挟むと振り直されるので、履歴の項目の id で比べる
+const backPins = () => drafts.get(curName())?.pins.size ?? 0;
+function backSnap(from) {
+  if (!backVer || !backPins()) return null;
+  const h = document.documentElement.classList, b = document.body.classList, ua = navigator.userAgent;
+  return { ver: backVer, br: /Firefox\//.test(ua) ? "firefox" : /Chrome\//.test(ua) ? "chromium" : "other", w: Math.round(innerWidth), h: Math.round(innerHeight), cols: h.contains("split") ? 2 : 1,
+    cls: [...HTML_CLASSES.filter((c) => h.contains(c)), ...BODY_CLASSES.filter((c) => b.contains(c))], pins: backPins(), from, kbd: h.contains("kbd"), focus: !!document.activeElement?.matches("textarea, input") };
+}
+// 戻るで閉じる物 (下の popstate の並びと同じ) が行メモより先にあれば layer。無ければ、一番新しい行メモが外れない理由 (keepPin の 3 つ)
+function backWhy() {
+  const b = document.body.classList, one = !document.documentElement.classList.contains("split"), d = drafts.get(curName()), [k, p] = [...d.pins].pop();
+  if (!zoom.hidden || !newpop.hidden || !b.contains("proj-closed") || (one && (b.contains("pen") || !b.contains("chat-closed")))) return ["layer"];
+  const why = [p.comment.trim() && "comment", d.imgs.some((i) => i.pin === k) && "photo", p.pick && "pick"].filter(Boolean);
+  return why.length ? why : ["unknown"];
+}
+function backSend(snap, to, why) {
+  if (snap) try { navigator.sendBeacon("/dbg", JSON.stringify({ trace: "back", ...snap, to, why })); } catch {}
+  return !!snap;
+}
+// 離れる直前に置いた値を 1 回だけ取り出す (中身を読む前に消す)。次の 4 つがそろわなければ捨てる: 履歴を動いて着いた / 直前の文書が同じ rmv (別サイトを挟んだ古い値・復元したタブでない) / キャッシュから戻った画面でない / 進むでない
+function backArrived(persisted) {
+  try {
+    const s = sessionStorage.getItem(BACK_KEY);
+    sessionStorage.removeItem(BACK_KEY);
+    if (persisted || !s || sessionStorage.getItem(BACK_KEY) !== null) return null;
+    const { t, top, idx, v, ...rest } = JSON.parse(s), nav = performance.getEntriesByType("navigation")[0], now = backIdx();
+    if (Object.keys(rest).length || !Number.isInteger(t) || typeof top !== "boolean" || !(idx === null || typeof idx === "string") || !v) return null;
+    if (nav.type !== "back_forward") return null;
+    if (!(nav.unloadEventStart > 0 && performance.timeOrigin <= t)) return null;
+    if (!(top || (now !== null && navigation.entries().findIndex((e) => e.id === idx) > navigation.currentEntry.index))) return null;
+    return v;
+  } catch { return null; }
+}
+function backFlush() {
+  if (!backHeld || backOn === null) return;
+  if (backOn) backSend(backHeld, null, ["unknown"]);
+  backHeld = null;
 }
 if (isMobileUA) {
   new MutationObserver(backSync).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   for (const e of [zoom, newpop]) new MutationObserver(backSync).observe(e, { attributes: true, attributeFilter: ["hidden"] });
   addEventListener("pageshow", () => { backAt = backN(); });
   addEventListener("popstate", () => {
-    const n = backN(), back = n < backAt, b = document.body.classList;
+    const n = backN(), back = n < backAt, b = document.body.classList, snap = back && backOn ? backSnap(backAt) : null;
     backAt = n;
+    backTop = backGone = false;
     if (location.href !== urlNow) history.replaceState(history.state, "", urlNow);
     if (!back) return; // 進む: 開き直さない
-    if (!backDepth()) return history.go(-(n + 1)); // ponytail: rmv がタブの最初のページだと戻る先が無く、余りの印の分だけ空振りする
+    if (!backDepth()) {
+      backSend(snap, null, [onlyPicked(drafts.get(curName())) ? "pick" : "unknown"]); backGone = true;
+      return history.go(-(n + 1)); // ponytail: rmv がタブの最初のページだと戻る先が無く、余りの印の分だけ空振りする
+    }
+    const why = snap && backWhy();
     if (!zoom.hidden) closeZoom();
     else if (!newpop.hidden) closeNew();
     else if (!b.contains("proj-closed")) rmvScreen({ type: "back-proj" });
@@ -498,6 +563,19 @@ if (isMobileUA) {
     else if (!b.contains("chat-closed") && !document.documentElement.classList.contains("split")) rmvScreen({ type: "back-chat" });
     else dropPin(); // 1 列の段の下の行メモと、2 列でまとめ送信枠を畳んだ行メモ: 新しい物から 1 つずつ外す (まとめ送信枠と同じく、ひとことか写真のある行メモで止まる)
     backSync();
+    if (snap && backPins() >= snap.pins) backSend(snap, n, why);
+  });
+  addEventListener("pagehide", () => {
+    const v = !backGone && backWas ? backSnap(backN()) : null; // 通信の失敗だけでは置くのをやめない: Firefox は離れる時に取得中の /history を先に打ち切り、失敗が pagehide より前に届く。送るかは着いた側の応答で決める
+    try {
+      sessionStorage.removeItem(BACK_KEY); // 下で書けなくても、前の値を残さない
+      if (v) sessionStorage.setItem(BACK_KEY, JSON.stringify({ t: Date.now(), top: backTop, idx: backIdx(), v }));
+    } catch {}
+  });
+  addEventListener("pageshow", (ev) => {
+    backGone = false;
+    backHeld = backArrived(ev.persisted);
+    backFlush();
   });
 }
 
@@ -511,8 +589,10 @@ new ResizeObserver(() => mainEl.style.setProperty("--bandh", `${document.getElem
 // PC の幅で、下へ読んでいる途中にヘッダーエリアの依頼の行を開いたら一番上へ戻し、開いた依頼文を見せる (開いている間はヘッダーエリアが流れるので、戻さないと開いた物が画面の外に出る。2026-12-01 user 1-B)。狭い幅・スマホは今のまま
 document.getElementById("ask").addEventListener("toggle", (ev) => { if (ev.target.open && !document.documentElement.classList.contains("narrow")) mainEl.scrollTop = 0; });
 async function poll() {
+  const asked = ++backAsked;
   try {
-    const hr = await fetch("/history", { cache: "no-store", headers: { "x-rmv-notices": "1", ...(paneOrder && { "x-rmv-order": "pane" }) } }); // 並び順トグルを入れた端末だけ herdr の位置を頼む (server はほかの要求では読まない)
+    const hr = await fetch("/history", { cache: "no-store", headers: { "x-rmv-notices": "1", ...(paneOrder && { "x-rmv-order": "pane" }) } }).catch((e) => { backHeard(asked, null); throw e; }); // 並び順トグルを入れた端末だけ herdr の位置を頼む (server はほかの要求では読まない)
+    backHeard(asked, hr.ok ? hr : null); // 502 などは切でなく通信の失敗
     // index.html が更新されたら読み直す (サーバー再起動では開いたままの画面は変わらない、2026-09-29 実害)。赤ペンの下書き中は消さない
     // 下書きは中身 (行メモ・ひとこと・写真) のある物だけ数える (Esc で外した後・返事をクリックしただけの空の入れ物で止まっていた、rmv-y1t)。
     // 下書きで見送った時は覚えている版を進めない: 送り終えた・消した後の次の確かめで読み直す (進めると次に部品が変わるまで読み直さなかった)
