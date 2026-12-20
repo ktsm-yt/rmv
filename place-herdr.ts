@@ -7,7 +7,7 @@ import { CONFIG, HIST, LIVE_TTL, PERM_TTL, PROMPT, type Perm, type Term, herdrSe
 import type { PermRec } from "./events.ts";
 import type { Place, SideBranch, SidePort } from "./parts.ts";
 import { ccSessionsDir, claudeElsewhere, parentSeen, pidAlive } from "./peer-claude.ts"; // サイドの口だけが関数の中で読む (peer-claude.ts もこれを読むので、top-level では使わない)
-import { draftTextOnScreen, dropDim } from "./screen.ts";
+import { agyDraftOnScreen, draftTextOnScreen, dropDim } from "./screen.ts";
 import type { Run, Target } from "./terminal.ts";
 
 const HERDR = process.env.RMV_HERDR_BIN || "herdr"; // env はテストの stub 差し替え用 (herdr 配下の Claude へ pane 単位で送る)
@@ -368,7 +368,8 @@ export const herdr: Place = {
     if (what === "images") { const r = await herdrRun(["pane", "read", t.pane!, "--source", "visible"], t.sock).catch(() => null); return r && r.code === 0 ? r.out : null; }
     // 書きかけ: 見えている画面 (色付き、薄字は dropDim で落とす)
     const r = await herdrRun(["pane", "read", t.pane!, "--source", "visible", "--format", "ansi"], t.sock);
-    return r.code === 0 ? draftTextOnScreen(r.out.split("\n").map(dropDim), !!t.agySession) : null;
+    if (r.code !== 0) return null;
+    return t.agySession ? agyDraftOnScreen(r.out) : draftTextOnScreen(r.out.split("\n").map(dropDim));
   },
   async guard(meta, { agent }) {
     let pane = herdrPaneOf(meta)!, sock = herdrSockOf(meta);

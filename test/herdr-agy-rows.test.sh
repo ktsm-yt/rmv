@@ -43,6 +43,7 @@ if cmd == "send-text":
     if mode == "cut": (root / "cut").touch()
     if mode == "pause-check": (root / "pause-check").touch()
     if mode in ("fail", "twice"): (root / "mode").write_text(mode)
+    if mode.startswith("slow-"): (root / "typed-at").write_text(str(time.monotonic()))
 else:
     assert text == "enter", ("T7 Enter 以外", text)
     skip = root / "skip"
@@ -68,13 +69,47 @@ PY
     python3 -c 'import json,sys; pane=sys.argv[1]; print(json.dumps(dict(result=dict(process_info=dict(pane_id=pane,foreground_processes=[dict(pid=1000+int(pane[-1]),argv=["/opt/bin/agy"])])))))' "$4" ;;
   'pane read')
     [ ! -f "$TEST_TMP/blind" ] || exit 1
-    rule=────────────────────
-    if [ -f "$TEST_TMP/cut" ]; then
-      printf '─── ↑ 1 more ───\n  %s\n' "$(awk 'END {print $0}' "$TEST_TMP/box-$3")"
-    else
-      printf '%s\n> %s\n' "$rule" "$(cat "$TEST_TMP/box-$3" 2>/dev/null)"
-    fi
-    echo "$rule" ;;
+    python3 - "$3" <<'PY'
+import os, sys, time, unicodedata
+from pathlib import Path
+root = Path(os.environ["TEST_TMP"])
+box = root / ("box-" + sys.argv[1])
+text = box.read_text() if box.exists() else ""
+mode = (root / "scene").read_text() if (root / "scene").exists() else ""
+if text and mode.startswith("slow-"):
+    elapsed = time.monotonic() - float((root / "typed-at").read_text())
+    count = int(elapsed * 10)
+    if mode == "slow-stop": count = min(count, 18)
+    if mode == "slow-mix" and count > 18 and "人の追記" not in text:
+        text = text[:18] + "人の追記" + text[18:]
+        box.write_text(text)
+    if mode == "slow-change" and count > 18 and (root / "next-lock").exists():
+        (root / "next-lock").replace(root / "lsof-1001")
+    text = text[:count]
+
+WIDTH = 206
+def grey(s):
+    return "\x1b[0m\x1b[38;5;8m" + s + "\x1b[0m"
+rule = grey("─" * WIDTH)
+lines = []
+for line in text.split("\n"):
+    start = width = 0
+    for i, ch in enumerate(line):
+        size = 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+        if width + size > WIDTH - 3:
+            lines.append(line[start:i])
+            start, width = i, 0
+        width += size
+    lines.append(line[start:])
+if len(lines) > 34 or (root / "cut").exists():
+    hidden = max(1, len(lines) - 33)
+    lines = [grey(f"↑ {hidden} more lines"), *lines[hidden:]]
+elif not text and mode == "hint":
+    lines = [grey("Auto mode: edits & safe commands auto-approved (shift+tab to cycle)")]
+lines[0] = "\x1b[0m\x1b[38;5;12m>\x1b[0m " + lines[0]
+print("\r\n".join([rule, lines[0], *("  " + s for s in lines[1:]), rule, "  status", ""]))
+PY
+    ;;
   'tab list') echo '{"result":{"tabs":[]}}' ;;
   *) printf '%s\n' "$*" >> "$TEST_TMP/unexpected"; exit 1 ;;
 esac
@@ -530,6 +565,86 @@ with sync_playwright() as p:
     refuse("T12 交代後の送信", reason="別の会話")
     assert calls.read_text().splitlines() == ["1001", "1001"], ("T12 送信の照合", calls.read_text())
     print("T12 ok")
+    set_active(p1, G1)
+
+    hint = "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)"
+    cases = {
+        "罫線だけの行": "区切りの前\n───\n区切りの後",
+        "見出し": "見出しの前\n─── 見出し ───\n見出しの後",
+        "幅いっぱい": "幅の確認\n" + "─" * 206 + "\n折り返した後",
+        "先頭の罫線": "───\n先頭の次",
+        "行メモと本文": "【赤ペン】\n1「引用した段落」→ ここを直して\n\n続きの本文\n\n最後の段落",
+        "絵文字": "果物の例🍎と🍊",
+        "30 行": "\n".join(f"収まる行{i}" for i in range(30)),
+        "案内": "案内がある時の本文",
+    }
+    for label, text in cases.items():
+        setup("hint" if label == "案内" else "")
+        send_once("T13 " + label, text)
+    setup("hint", draft=hint)
+    refuse("T13 案内と同じ書きかけ", msg)
+    long_text = "\n".join(f"収まらない行{i}" for i in range(80))
+    mismatch = "確かめられません"
+    leave("T13 80 行", "", long_text, mismatch, "box")
+    print("T13 ok")
+
+    # T14 1 秒に 10 字ずつ見せる。時刻は送信の受付時でなく、偽の herdr が本文を打った時から測る。
+    typed_at = tmp / "typed-at"
+    def elapsed_since_type():
+        return time.monotonic() - float(typed_at.read_text())
+
+    slow = "少しずつ入る文" + "あいうえお" * 6
+    setup("slow-grow")
+    send_once("T14a 増え続けてそろう", slow)
+    elapsed = elapsed_since_type()
+    assert len(slow) / 10 <= elapsed < len(slow) / 10 + 5, ("T14a 全文が入るまで", elapsed)
+    print("T14a ok", round(elapsed, 2))
+
+    leave("T14b 18 字で止まる", "slow-stop", slow, mismatch, "box")
+    elapsed = elapsed_since_type()
+    assert 2.8 <= elapsed < 10, ("T14b 停止後の待ち", elapsed)
+    print("T14b ok", round(elapsed, 2))
+
+    limit_text = "上限まで増える文" + "かきくけこ" * 70
+    other = "待っている間の別の文"
+    setup("slow-limit")
+    typed_at.unlink()
+    before = keys()
+    def send_long():
+        req = urllib.request.Request(base + "/send", json.dumps(dict(name=AGY, text=limit_text)).encode(),
+                                     {"Content-Type": "application/json", "Origin": base})
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                raise AssertionError("T14c 上限で止まらない", r.status)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode(), elapsed_since_type()
+
+    with ThreadPoolExecutor(1) as pool:
+        one = pool.submit(send_long)
+        end = time.monotonic() + 10
+        while not one.done() and time.monotonic() < end and (not typed_at.exists() or elapsed_since_type() < 2):
+            time.sleep(.05)
+        assert typed_at.exists() and not one.done(), "T14c 待ちに入らない"
+        t0 = time.monotonic()
+        assert rows()[AGY]["live"] and time.monotonic() - t0 < 3, "T14c /history"
+        t0 = time.monotonic()
+        refuse("T14c 別の文", other, "送信中です")
+        assert time.monotonic() - t0 < 3 and not one.done(), "T14c 別の文への応答が遅い"
+        status, reason, elapsed = one.result()
+    assert status == 409 and mismatch in reason and "Enter は押していません" in reason, ("T14c 拒否", status, reason)
+    assert 30 <= elapsed < 35, ("T14c 30 秒の上限", elapsed)
+    assert (keys(), box.read_text(), sent()) == (before + "T", limit_text, []), ("T14c 打鍵", keys(), sent())
+    left.append("box")
+    print("T14c ok", round(elapsed, 2))
+
+    leave("T14d 人の字が混ざる", "slow-mix", slow, mismatch, "box", draft=slow[:18] + "人の追記" + slow[18:])
+    elapsed = elapsed_since_type()
+    assert 2.7 <= elapsed < 10, ("T14d 混ざった後の待ち", elapsed)
+    print("T14d ok", round(elapsed, 2))
+
+    (tmp / "next-lock").write_text(f"p1001\nf42\nn{tmp}/presence/{G2}.lock\n")
+    leave("T14e 途中で会話が交代", "slow-change", slow, "別の会話", "changed")
+    print("T14e ok")
     stop()
 
     records = [json.loads(line) for line in (tmp / "state/send.jsonl").read_text().splitlines()]
@@ -537,7 +652,9 @@ with sync_playwright() as p:
     assert [r["leftInBox"] for r in remains] == left, ("T8 残った回数と理由", left, remains)
     assert all(set(r) == {"ts", "name", "pane", "handle", "leftInBox"} for r in remains), ("T8 記録の項目", remains)
     secrets = [msg, "別の本文", "送る 本", "送る本", "長い本文", "人の追記", "次の書きかけ", "人の書きかけ",
-               "上の書きかけ", "画面の下書き", "行の指摘", "文字だけ", "赤ペンです"]
+               "上の書きかけ", "画面の下書き", "行の指摘", "文字だけ", "赤ペンです",
+               *cases.values(), hint, long_text, slow, limit_text, other, "少しずつ入る文", "上限まで増える文"]
+    secrets.extend(line for text in [*cases.values(), long_text] for line in text.splitlines() if line)
     files = [f for f in (tmp / "state").rglob("*") if f.is_file() and not (f.parent == history and f.suffix == ".md")]
     print("T8 state", len(files), "files + server.log, leftInBox", len(remains))
     assert files, ("T8 探したファイル数", len(files))

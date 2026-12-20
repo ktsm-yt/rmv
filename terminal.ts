@@ -7,6 +7,7 @@ import { squash } from "./screen.ts";
 // 本文を打ってから Enter を送るまで: 入力欄に本文が見えるまで最大 ENTER_WAIT_MS 待ち (ENTER_POLL_MS ごとに読む)、見えたら ENTER_SETTLE_MS 置いて送る。
 // 入力欄が読めない時は ENTER_BLIND_MS だけ待って送る。送った後も同じ ENTER_WAIT_MS の間、欄が空になるのを待つ。env はテストの時間短縮用
 const ENTER_WAIT_MS = Number(process.env.RMV_ENTER_WAIT_MS ?? 2000);
+const AGY_INPUT_MAX_MS = 30_000;
 const ENTER_POLL_MS = 50, ENTER_SETTLE_MS = 80, ENTER_BLIND_MS = 150;
 const OSASCRIPT = process.env.RMV_OSASCRIPT_BIN || "osascript"; // env はテストの stub 差し替え用
 const PBPASTE = process.env.RMV_PBPASTE_BIN || "pbpaste"; // 同上 (クリップボードの文字の退避と復元)
@@ -130,20 +131,31 @@ const AGY_UNSURE = "届いたか分かりません。送り直す前に Antigrav
 type LeftInBox = "unread" | "changed" | "box" | "after" | "type" | "enter";
 
 // 照合できなかった時も、間を置いて欄を 2 回読む所からやり直す。
-async function enterAgy(t: Target, want: string): Promise<Run | null> {
-  const end = Date.now() + ENTER_WAIT_MS;
+async function enterAgy(t: Target, want: string, typedAt?: number): Promise<Run | null> {
+  const limit = typedAt === undefined ? Infinity : typedAt + AGY_INPUT_MAX_MS;
+  let end = Math.min((typedAt ?? performance.now()) + ENTER_WAIT_MS, limit);
+  let longest = 0;
   let last: Run | null = null;
   do {
     last = null;
-    if (await inputText(t) === want) {
+    const draft = await inputText(t);
+    const now = performance.now();
+    if (now >= limit) return null;
+    // 本文を打った直後だけ、先頭から一致する字がこれまでより増えた分だけ待ち直す。
+    if (typedAt !== undefined && draft && draft.length > longest && want.startsWith(draft)) {
+      longest = draft.length;
+      end = Math.min(now + ENTER_WAIT_MS, limit);
+    }
+    if (draft === want) {
       await Bun.sleep(ENTER_SETTLE_MS);
-      if (await inputText(t) === want) {
+      if (performance.now() >= limit) return null;
+      if (await inputText(t) === want && performance.now() < limit) {
         last = await typeInto(t, "\r");
         if (last.stale !== "unread") return last;
       }
     }
-    if (Date.now() < end) await Bun.sleep(ENTER_POLL_MS);
-  } while (Date.now() < end);
+    if (performance.now() < end) await Bun.sleep(ENTER_POLL_MS);
+  } while (performance.now() < end);
   return last;
 }
 
@@ -157,10 +169,12 @@ export async function submitAgy(t: Target, text: string): Promise<Run & { status
   const failed = () => stop(`herdr への送信に失敗しました。${AGY_UNSURE}`, step, 502);
   try {
     const box = await inputText(t);
+    let typedAt: number | undefined;
     if (box === null) return stop("Antigravity の入力欄を読めないので、何も打っていません。端末で入力欄の文を送るか消してから、もう一度送ってください。空でも止まる時は端末から送ってください");
     if (box === "") {
       agyLeft.delete(key);
       const r = await typeInto(t, text);
+      typedAt = performance.now();
       if (r.stale) return stop(r.err);
       if (r.code !== 0) return failed();
       agyLeft.set(key, { sid, text });
@@ -172,7 +186,7 @@ export async function submitAgy(t: Target, text: string): Promise<Run & { status
 
     step = "enter";
     for (let attempt = 1; ; attempt++) {
-      const r = await enterAgy(t, want);
+      const r = await enterAgy(t, want, attempt === 1 ? typedAt : undefined);
       if (!r || r.stale) {
         const why = r?.err ?? "Antigravity の入力欄が送る文と同じか確かめられません";
         return stop(`${why}。${attempt === 1 ? AGY_LEFT : AGY_UNSURE}`, r?.stale ?? (attempt === 1 ? "box" : "after"));

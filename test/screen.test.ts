@@ -1,6 +1,6 @@
 // screen.ts の入力欄の読み取りを、端末を使わずに画面の文字列だけで試す
 import { expect, test } from "bun:test";
-import { codexDraftOnScreen, draftOnScreen, draftTextOnScreen, dropDim } from "../screen.ts";
+import { agyDraftOnScreen, codexDraftOnScreen, draftOnScreen, draftTextOnScreen, dropDim } from "../screen.ts";
 
 const box = (inner: string[]) => ["out", "─────", ...inner, "─────", "  status"];
 
@@ -35,7 +35,13 @@ test("draftOnScreen: 長い書きかけで上が切れ、上の罫線に『↑ N
   expect(draftOnScreen(["out", "─── History 3/9 ───", "  2 行目", "─────", "  status"])).toBeNull();
 });
 
-test("draftTextOnScreen: whole なら上下の罫線に切れ目や見出しがある欄は読まない", () => {
+const grey = (s: string) => "\x1b[0m\x1b[38;5;8m" + s + "\x1b[0m";
+const prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m ";
+const rule = grey("─".repeat(206));
+const agyBox = (first: string, ...rest: string[]) =>
+  [rule, prompt + first, ...rest, rule, "  status"].join("\r\n");
+
+test("agyDraftOnScreen: 上下の罫線に切れ目や見出しがある欄は読まない", () => {
   for (const lines of [
     ["─── ↑ 1 more ───", "  下", "─────"],
     ["───  ───", "  下", "─────"],
@@ -43,10 +49,46 @@ test("draftTextOnScreen: whole なら上下の罫線に切れ目や見出しが�
     ["─────", "❯ 下", "─── ↓ 1 more ───"],
   ]) {
     expect(draftTextOnScreen(lines)).toBe("下");
-    expect(draftTextOnScreen(lines, true)).toBeNull();
+    const [top, , bottom] = lines;
+    const width = Math.max(top.length, bottom.length);
+    expect(agyDraftOnScreen([grey(top.padEnd(width, "─")), prompt + "下", grey(bottom.padEnd(width, "─"))].join("\n"))).toBeNull();
   }
-  expect(draftTextOnScreen(box(["❯ 上", "  下"]), true)).toBe("上下");
-  expect(draftTextOnScreen(box(["❯ "]), true)).toBe("");
+  expect(agyDraftOnScreen(agyBox("上", "  下"))).toBe("上下");
+  expect(agyDraftOnScreen(agyBox(""))).toBe("");
+});
+
+test("agyDraftOnScreen: 空と灰色の案内 1 行だけが空欄", () => {
+  const narrow = grey("─".repeat(149));
+  expect(agyDraftOnScreen([narrow, prompt, narrow].join("\n"))).toBe("");
+  const hint = "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)";
+  expect(agyDraftOnScreen(agyBox(grey(hint)))).toBe("");
+  expect(agyDraftOnScreen(agyBox(hint))).toBe("Automode:edits&safecommandsauto-approved(shift+tabtocycle)");
+  for (const first of [grey("別の案内"), "前" + grey(hint), grey(hint) + "後", grey(hint).replace(";8m", ";7m"), " ", "　"]) {
+    expect(agyDraftOnScreen(agyBox(first))).toBeNull();
+  }
+  expect(agyDraftOnScreen(agyBox("", "  " + grey(hint)))).toBeNull();
+  expect(agyDraftOnScreen(agyBox(grey(hint), "  "))).toBeNull();
+  expect(agyDraftOnScreen(agyBox("", "  "))).toBeNull();
+  expect(agyDraftOnScreen(agyBox(" ", "  下"))).toBeNull();
+});
+
+test("agyDraftOnScreen: 本文の罫線・空行・折り返しを最後の枠の中で読む", () => {
+  expect(agyDraftOnScreen(agyBox("上", "  ───", "  ─── 見出し ───", "  下"))).toBe("上──────見出し───下");
+  expect(agyDraftOnScreen(agyBox("───", "  本文"))).toBe("───本文");
+  expect(agyDraftOnScreen(agyBox("─".repeat(203), "  ───"))).toBe("─".repeat(206));
+  const old = agyBox("古い文") + "\r\n─────\r\n";
+  expect(agyDraftOnScreen(old + agyBox("日", "  本語", "", " ", "  ", "  exa", "  mple🍎"))).toBe("日本語example🍎");
+  expect(agyDraftOnScreen(agyBox("本文").replaceAll("\r", ""))).toBe("本文");
+});
+
+test("agyDraftOnScreen: 欠けた枠・印や字下げの違い・制御列・上が切れた欄は読まない", () => {
+  for (const lines of [
+    [prompt], [rule, prompt], [rule, rule], [rule, prompt, grey("─".repeat(149))],
+    [grey("──"), grey("───"), prompt, grey("─────")], [" " + rule, prompt, " " + rule],
+    ["─────", prompt, "─────"], [rule, "> 本文", rule], [rule, prompt.trimEnd() + "本文", rule],
+    [rule, prompt + "上", " 下", rule], [rule, prompt + "上", "  下\x1b[2K", rule],
+    [rule, prompt + grey("↑ 47 more lines"), "  末尾", rule],
+  ]) expect(agyDraftOnScreen(lines.join("\r\n"))).toBeNull();
 });
 
 test("dropDim: 薄字 (SGR 2) と制御列を落とし、色指定の中の 2 は薄字と数えない", () => {
