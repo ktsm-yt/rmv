@@ -62,10 +62,11 @@ SV=$!
 trap 'kill $SV 2>/dev/null' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
-uv run --with playwright python - "$BASE" "${SHOTS:-}" <<'EOF'
+uv run --with playwright python - "$BASE" "${SHOTS:-}" "$A/test/cdn" <<'EOF'
 import os, sys
 from playwright.sync_api import sync_playwright
-base, shots = sys.argv[1], sys.argv[2]
+base, shots, cdn = sys.argv[1:4]
+MARKED = "marked@14.1.2/lib/marked.umd.js"  # index.html が CDN から読む物。手元の写し (test/cdn) を返し、CDN が読めない日にも落ちないようにする
 fail = 0
 def check(label, cond, got=""):
     global fail
@@ -75,7 +76,10 @@ WANT = ["段落 1", "1", "2", "表 d61", "表 8c3", "2-d61", "2-8c3", "2-duj", "
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={"width": 1400, "height": 1500}, color_scheme="dark", permissions=["clipboard-read", "clipboard-write"])
+    served = []
+    pg.route("https://cdn.jsdelivr.net/npm/" + MARKED, lambda r: (served.append(1), r.fulfill(path=f"{cdn}/{MARKED}")))
     pg.goto(base)
+    check("marked は手元の写しを返した", len(served) == 1, served)
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('決めること')", timeout=10000)
     got = pg.evaluate("[...document.querySelectorAll('#reply [data-anchor]')].map(x => x.dataset.anchor)")
     check("印の名前の並び (冒頭・番号段落・表の行・段落 4 つ・ⅰ・語の無い段落・A:・決めること)", got == WANT, got)
