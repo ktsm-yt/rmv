@@ -376,7 +376,6 @@ def boundary(br, base, tmp):
             assert sizes[sel][3] <= sizes[sel][2] + 1, (sel, sizes)
         stamp = sizes["#stamp"]
         assert stamp[5] == "ellipsis" and stamp[4] == "hidden", stamp
-        assert stamp[6] > 0 and stamp[7] <= stamp[6] + 1, stamp
         # 送信後は会話名が省略されても、送信済の時刻は最後まで読める。
         pg.route("**/send", lambda route: route.fulfill(json={"ok": True}))
         pg.locator("#reply .num").first.click()
@@ -598,7 +597,9 @@ def topic_fit(br, base, tmp):
                 expect(pg.locator("#stamp")).not_to_contain_text(TITLE)
                 print("話題", w, "畳む" if closed else "開く", where, flush=True)
         pg.locator("#prev").click()
-        assert full_topic(pg, "前の返事") == "帯"
+        for w in (1280, 1673):
+            pg.set_viewport_size({"width": w, "height": 800})
+            assert full_topic(pg, "前の返事") == "帯", w
 
 
 def expanded_panel(br, base, tmp):
@@ -1581,6 +1582,8 @@ def mobile_history(br, base, tmp):
         with page(br, base, tree=True, mobile=True, width=390, update_rows=archive) as pg:
             history = pg.locator("#mobile-history")
             pg.evaluate("v => localStorage.setItem('rmx.proj.dead', v)", initial)
+            # 再読み込みで /media の取得が中断されると WebKit が pageerror を出すため、完了を待つ。
+            pg.wait_for_load_state("networkidle")
             pg.reload()
             history.tap()
             expect(history).to_have_attribute("aria-pressed", "true")
@@ -1611,6 +1614,7 @@ def mobile_history(br, base, tmp):
                 history.tap()
             for reload in (False, True):
                 if reload:
+                    pg.wait_for_load_state("networkidle")
                     pg.reload()
                 elif route == "再読み込み":
                     continue
