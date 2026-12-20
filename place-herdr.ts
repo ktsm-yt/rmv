@@ -360,6 +360,9 @@ export const herdr: Place = {
     if (t.agySession) {
       const bad = await checkAgy(t.pane!, t.sock, t.agySession);
       if (bad) return bad;
+      if (t.agyEnterDeadline !== undefined && performance.now() >= t.agyEnterDeadline) {
+        return { code: 1, out: "", err: "", late: true };
+      }
     }
     return herdrSend(t.pane!, s, t.sock);
   },

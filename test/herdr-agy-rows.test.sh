@@ -43,7 +43,7 @@ if cmd == "send-text":
     if mode == "cut": (root / "cut").touch()
     if mode == "pause-check": (root / "pause-check").touch()
     if mode in ("fail", "twice"): (root / "mode").write_text(mode)
-    if mode.startswith("slow-"): (root / "typed-at").write_text(str(time.monotonic()))
+    if mode.startswith("slow-") or mode == "late-check": (root / "typed-at").write_text(str(time.monotonic()))
 else:
     assert text == "enter", ("T7 Enter 以外", text)
     skip = root / "skip"
@@ -62,6 +62,9 @@ if mode == "error-" + cmd:
 PY
     ;;
   'pane process-info')
+    if [ -f "$TEST_TMP/typed-at" ] && [ "$(cat "$TEST_TMP/scene")" = late-check ]; then
+      python3 -c 'import sys,time; time.sleep(max(0, float(sys.argv[1]) + 30.3 - time.monotonic()))' "$(cat "$TEST_TMP/typed-at")"
+    fi
     if [ -f "$TEST_TMP/pause-check" ]; then
       mv "$TEST_TMP/pause-check" "$TEST_TMP/paused"
       for i in $(seq 1 1000); do [ -f "$TEST_TMP/paused" ] || break; sleep .01; done
@@ -610,17 +613,17 @@ with sync_playwright() as p:
     setup("slow-limit")
     typed_at.unlink()
     before = keys()
-    def send_long():
-        req = urllib.request.Request(base + "/send", json.dumps(dict(name=AGY, text=limit_text)).encode(),
+    def send_long(text, label):
+        req = urllib.request.Request(base + "/send", json.dumps(dict(name=AGY, text=text)).encode(),
                                      {"Content-Type": "application/json", "Origin": base})
         try:
             with urllib.request.urlopen(req, timeout=40) as r:
-                raise AssertionError("T14c 上限で止まらない", r.status)
+                raise AssertionError(label + " 上限で止まらない", r.status, keys()[len(before):])
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode(), elapsed_since_type()
 
     with ThreadPoolExecutor(1) as pool:
-        one = pool.submit(send_long)
+        one = pool.submit(send_long, limit_text, "T14c")
         end = time.monotonic() + 10
         while not one.done() and time.monotonic() < end and (not typed_at.exists() or elapsed_since_type() < 2):
             time.sleep(.05)
@@ -645,6 +648,24 @@ with sync_playwright() as p:
     (tmp / "next-lock").write_text(f"p1001\nf42\nn{tmp}/presence/{G2}.lock\n")
     leave("T14e 途中で会話が交代", "slow-change", slow, "別の会話", "changed")
     print("T14e ok")
+
+    set_active(p1, G1)
+    typed_at.unlink()
+    setup("late-check")
+    late_text = "最後の会話照合で期限を過ぎる文"
+    before = keys()
+    count = len(calls.read_text().splitlines())
+    status, reason, elapsed = send_long(late_text, "T14f")
+    assert status == 409 and "Antigravity の入力欄が送る文と同じか確かめられません。Enter は押していません" in reason, ("T14f 拒否", status, reason)
+    assert 30 <= elapsed < 35, ("T14f 30 秒の上限", elapsed)
+    assert (keys(), box.read_text(), sent()) == (before + "T", late_text, []), ("T14f 打鍵", keys(), sent())
+    # 送信受付の 1 回に加え、本文の前と Enter の前に 1 回ずつ照合する。
+    checks = calls.read_text().splitlines()[count:]
+    assert checks == ["1001"] * (1 + 2), ("T14f 会話照合", checks)
+    left.append("box")
+    scene.write_text("")
+    send_once("T14f 同じ文", late_text, presses="E")
+    print("T14f ok", round(elapsed, 2))
     stop()
 
     records = [json.loads(line) for line in (tmp / "state/send.jsonl").read_text().splitlines()]
@@ -653,7 +674,7 @@ with sync_playwright() as p:
     assert all(set(r) == {"ts", "name", "pane", "handle", "leftInBox"} for r in remains), ("T8 記録の項目", remains)
     secrets = [msg, "別の本文", "送る 本", "送る本", "長い本文", "人の追記", "次の書きかけ", "人の書きかけ",
                "上の書きかけ", "画面の下書き", "行の指摘", "文字だけ", "赤ペンです",
-               *cases.values(), hint, long_text, slow, limit_text, other, "少しずつ入る文", "上限まで増える文"]
+               *cases.values(), hint, long_text, slow, limit_text, other, late_text, "少しずつ入る文", "上限まで増える文"]
     secrets.extend(line for text in [*cases.values(), long_text] for line in text.splitlines() if line)
     files = [f for f in (tmp / "state").rglob("*") if f.is_file() and not (f.parent == history and f.suffix == ".md")]
     print("T8 state", len(files), "files + server.log, leftInBox", len(remains))
