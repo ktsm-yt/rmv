@@ -60,8 +60,9 @@ elif k == "pane run":
     if "HOLD" not in a[3]: P[a[2]]["agent"] = "claude"
     if "REAL" in a[3]:  # 本物の pid と、その記録を持つ Claude
         import subprocess
-        pid = subprocess.Popen(["sleep", "900"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).pid
-        P[a[2]].update(pid=pid, shell=2); open(hs + ".pids", "a").write(f"{pid}\n")
+        mark = f"{hs}.marks/{a[2]}"; open(mark, "w").close()
+        pid = subprocess.Popen([hs + ".double", mark], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).pid
+        P[a[2]].update(pid=pid, mark=mark, shell=2)
         json.dump({"pid": pid, "sessionId": f"e2000000-0000-4000-8000-{pid:012d}", "status": "idle", "statusUpdatedAt": int(time.time() * 1000)}, open(f"{os.environ['RMV_SESSIONS_DIR']}/{pid}.json", "w"))
     out = {"result": {}}
 elif k == "tab close":
@@ -74,7 +75,7 @@ elif k == "pane send-text":
         fcntl.flock(lk, fcntl.LOCK_UN); time.sleep(5); fcntl.flock(lk, fcntl.LOCK_EX); m0 = os.stat(hs).st_mtime_ns; s = json.load(open(hs)); P = s["panes"]
     if a[3] == "/exit" and a[2] in P and not P[a[2]].get("stay"):  # stay = /exit を打っても終わらない
         P[a[2]]["agent"] = None
-        if P[a[2]].get("pid"): os.kill(P[a[2]]["pid"], 9)
+        if P[a[2]].get("mark"): os.remove(P[a[2]]["mark"])  # 印を消すと、その代役だけが終わる
     elif a[2] in P: P[a[2]]["buf"] = P[a[2]].get("buf", "") + a[3]  # 入力欄に溜める
     out = {"result": {}}
 elif k == "pane send-keys":
@@ -402,7 +403,7 @@ elif a[:2] == ["send-key", "enter"]:
     t, b["buf"] = b["buf"], ""; b["sent"].append(t)
     if t == "/exit":
         gone(k)  # 枝の端末は Claude が終わると閉じる
-        if b.get("real"): os.kill(b["pid"], 9)
+        if b.get("mark"): os.remove(b["mark"])
     save()
 STUB
 cat > "$RX/ps" <<'STUB'
@@ -700,6 +701,14 @@ kill $SPID; wait $SPID 2>/dev/null
 
 # ---- 消し忘れたサイドチャットを自動で止める (R-204) ----
 # 6 時間を待つ代わりに、7 時間前から触っていない記録 (side.json と Claude の pid の記録) を置いてから server を起こす。見張りは 0.3 秒ごと。pid は本物の process (試験の子にすると、終わった後も居るように見えるので離して起こす)
+# その process (Claude の代役) は、自分の印のファイルがある間だけ生きる (長くても 900 秒)。1 本を終わらせる時はその印だけを、最後は印の置き場ごと消す。番号へ信号を送らないので、ほかの process には当たらない
+mkdir "$HS.marks"
+cat > "$HS.double" <<'DOUBLE'
+#!/usr/bin/env perl
+my $end = time + 900;
+select undef, undef, undef, 0.1 while -e $ARGV[0] && time < $end;
+DOUBLE
+chmod +x "$HS.double"
 # サイドチャットは 1 つの場面に 1 本。同時に置いて、同じ待ちで見る。見張りが回った数は、止まらないサイドチャット watch の pane を聞いた回数で数える (見張り 1 回に 1 度)
 printf '#!/bin/sh\ncase " $* " in *" -axo "*) exit 0;; esac\nexec "%s" "$@"\n' "$RX/ps" > "$TMP/aps"; chmod +x "$TMP/aps" # 別の置き場の Claude は居ない
 touch "$HS.read"
@@ -709,18 +718,18 @@ anew() { # <名前>: 新しい state と pid の記録の置き場
   echo '{}' > "$STATE/side.json"; echo '{}' > "$STATE/keys.json"; echo '{"next":700,"panes":{}}' > "$HS"; : > "$HLOG"
 }
 cat > "$TMP/amk.py" <<'PY'
-import datetime, json, subprocess, sys, time
+import datetime, json, os, subprocess, sys, time
 st, ses, hs, rs, rx, rsock = sys.argv[1:7]
 side, keys, herdr, rex = (json.load(open(f)) for f in (f"{st}/side.json", f"{st}/keys.json", hs, rs))
 H = 3600; iso = lambda ago: datetime.datetime.fromtimestamp(time.time() - ago, datetime.timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-def proc():
-    p = subprocess.Popen(["sleep", "900"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).pid
-    open(hs + ".pids", "a").write(f"{p}\n"); return p
+def proc(mark):
+    open(mark, "w").close()
+    return subprocess.Popen([hs + ".double", mark], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True).pid
 def mk(key, parent=None, status="idle", used=None, up=None, sid=True, own=True, at="herdr", pane={}, **extra):
-    i = len(keys) + 1; pid = proc(); my = f"{'e1' if parent else 'a1'}000000-0000-4000-8000-{i:012d}"
-    k = keys[key] = {"pid": pid, "sid": my, "parent": parent and keys[parent]["sid"], "pane": f"wA:p{i}", "tab": f"wA:t{i}"}
+    i = len(keys) + 1; mark = f"{hs}.marks/{os.path.basename(st)}-{key}"; pid = proc(mark); my = f"{'e1' if parent else 'a1'}000000-0000-4000-8000-{i:012d}"
+    k = keys[key] = {"pid": pid, "mark": mark, "sid": my, "parent": parent and keys[parent]["sid"], "pane": f"wA:p{i}", "tab": f"wA:t{i}"}
     json.dump({"pid": pid, "sessionId": my, "status": status, "statusUpdatedAt": int((time.time() - 7 * H) * 1000)}, open(f"{ses}/{pid}.json", "w"))
-    if at == "herdr": herdr["panes"][k["pane"]] = {"tab": k["tab"], "ws": "wA", "agent": "claude", "term": f"term-a{i}", "pid": pid, "shell": 2, **pane}
+    if at == "herdr": herdr["panes"][k["pane"]] = {"tab": k["tab"], "ws": "wA", "agent": "claude", "term": f"term-a{i}", "pid": pid, "mark": mark, "shell": 2, **pane}
     if not parent: return
     bs = side.setdefault(k["parent"], []); k["n"] = len(bs) + 1
     b = {"n": k["n"], "pane": k["pane"], "socket": None, "tab": k["tab"], "term": f"term-a{i}", "sid": my if sid else None, "state": "live", "made": iso(7 * H), **extra}
@@ -730,7 +739,7 @@ def mk(key, parent=None, status="idle", used=None, up=None, sid=True, own=True, 
     if at == "rex":
         k["block"] = f"block:00000000-0000-7000-8000-0000000a{i:04d}"; s = f"session:00000000-0000-7000-8000-0000000a{i:04d}"
         b.update(pane="", tab="", rex={"server": rsock, "session": s, "block": k["block"]}); del b["term"]
-        rex["sessions"][s] = {"label": "rmv-side", "windows": [{"label": "x", "block": k["block"]}]}; rex["blocks"][k["block"]] = {"pid": pid, "real": 1, "buf": "", "sent": []}
+        rex["sessions"][s] = {"label": "rmv-side", "windows": [{"label": "x", "block": k["block"]}]}; rex["blocks"][k["block"]] = {"pid": pid, "mark": mark, "buf": "", "sent": []}
         open(f"{rx}/psp/{pid}", "w").write("claude --resume x")
     bs.append(b)
 for l in sys.stdin.read().splitlines():
@@ -743,7 +752,11 @@ ak() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[
 ab() { python3 -c 'import json,sys; k=json.load(open(sys.argv[1]+"/keys.json"))[sys.argv[2]]; b=[b for b in json.load(open(sys.argv[1]+"/side.json"))[k["parent"]] if b["n"]==k["n"]][0]; print(eval(sys.argv[3]))' "$STATE" "$1" "$2" 2>&1 | tail -n 1; } # side.json のその枝の <式>
 abody() { python3 -c 'import json,sys; k=json.load(open(sys.argv[1]))[sys.argv[2]]; print(json.dumps({"parent": k["parent"], "n": k["n"], **dict(x.split("=", 1) for x in sys.argv[3:])}))' "$STATE/keys.json" "$@"; } # POST の体: <名前> [項目=値…]
 arec() { python3 -c 'import json,sys,time; json.dump({"pid": int(sys.argv[2]), "sessionId": sys.argv[3], "status": "idle", "statusUpdatedAt": int((time.time()-7*3600)*1000)}, open(f"{sys.argv[1]}/{sys.argv[2]}.json", "w"))' "$AS" "$1" "$2"; } # <pid> <会話 ID>: 7 時間前から入力待ちの記録に書き換える
-aend() { kill -9 "$(ak "$1" pid)"; } # その会話の Claude を終わらせる (記録のファイルは消え残る)
+aend() { # その会話の Claude を終わらせ、居なくなるまで待つ (記録のファイルは消え残る)
+  rm "$(ak "$1" mark)"
+  local p; p=$(ak "$1" pid)
+  for _ in $(seq 100); do kill -0 "$p" 2>/dev/null || return; sleep 0.1; done; echo "代役が終わらない: $1"
+}
 apane() { hsedit "s['panes'][a[0]]$2" "$(ak "$1" pane)"; }
 typed() { for k in "$@"; do grep -c -E "pane send-(text|keys) $(ak "$k" pane) " "$HLOG"; done | xargs; } # その端末に打った回数
 closed() { for k in "$@"; do grep -c "tab close $(ak "$k" tab)\$" "$HLOG"; done | xargs; }
@@ -797,7 +810,7 @@ hsedit 's["panes"]["wZ:p9"]={**s["panes"].pop(a[0]), "tab": "wZ:t9", "ws": "wZ"}
 for k in pend pclear pback pbusy; do until_ 50 "ab $k '\"up\" in b'" True; done
 aend C; arec "$(ak D pid)" a9000000-0000-4000-8000-000000000001; aend E; aend F
 waitlooks 5
-(sleep 900 > /dev/null 2>&1 & echo $!) > "$TMP/newpid"; cat "$TMP/newpid" >> "$HS.pids"; arec "$(cat "$TMP/newpid")" "$(ak E sid)" # 元の会話を別の pid で開き直した
+: > "$HS.marks/E-again"; ("$HS.double" "$HS.marks/E-again" > /dev/null 2>&1 & echo $!) > "$TMP/newpid"; arec "$(cat "$TMP/newpid")" "$(ak E sid)" # 元の会話を別の pid で開き直した
 MSGS='[(b["state"], b["why"], [m["body"].strip() for m in b["msgs"]], b["to"], b["replyHead"]) for b in d["branches"] if b["n"] == 1][0]'
 until_ 200 "side $AROW 'd[\"branches\"][0][\"state\"]'" gone # 画面の読み直し (GET /side) を打ち続けても延びない
 stopped closefail pend pclear
@@ -878,6 +891,7 @@ elsewhere() { printf '#!/bin/sh\n%s\n' "$1" > "$TMP/eps"; chmod +x "$TMP/eps"; R
 mkdir -p "$TMP/same"; ln -s "$AS" "$TMP/same/sessions"
 check "別の置き場の Claude: 居る・同じ置き場だけ・ps が失敗 (分からない)" "$(elsewhere 'echo "claude --model x CLAUDE_CONFIG_DIR=/other/place"') $(elsewhere "echo '/usr/local/bin/claude CLAUDE_CONFIG_DIR=$TMP/same'") $(elsewhere 'exit 1')" "true false null"
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
-xargs kill -9 < "$HS.pids" 2>/dev/null
+rm -r "$HS.marks" # 残っている代役は、全部ここで終わる (居なくなるのを最大 5 秒待つ)
+for _ in $(seq 50); do pgrep -f "$HS.double" > /dev/null || break; sleep 0.1; done
 [ "$FAIL" = 0 ] && rm -rf "$TMP" || { echo "log: $TMP/server.log"; tail -20 "$TMP/server.log"; }
 [ "$FAIL" = 0 ]
