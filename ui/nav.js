@@ -598,8 +598,8 @@ async function poll() {
     // 下書きで見送った時は覚えている版を進めない: 送り終えた・消した後の次の確かめで読み直す (進めると次に部品が変わるまで読み直さなかった)
     const page = hr.headers.get("x-rmv-page");
     if (page) {
-      const savedChat = [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim());
-      const held = [...drafts.keys()].some(hasDraft) || savedChat;
+      const savedChat = [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim() && (!isMobileUA || all.some((e) => chatDraftKey(e) === key)));
+      const held = [...drafts.keys()].some((n) => hasDraft(n) && (!isMobileUA || all.some((e) => e.name === n && (!drafts.get(n).at || drafts.get(n).at === rowAt(e))))) || savedChat;
       if (pageVer && page !== pageVer && !held && !busy()) return location.reload();
       if (!held) pageVer = page;
     }

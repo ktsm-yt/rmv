@@ -69,7 +69,7 @@
 | R-051 | 窓口役の Bot の仮の行は『最新』・← →・プロジェクト列に混ぜない | docs/dev-notes.md:20 | 画面 | mainbot-slot.test.sh | なし |
 | R-052 | 本文を下へスクロールして読んでいる途中・入力中・赤ペンの書きかけがある間は、新着で表示中の返事を差し替えない。一番上に戻ったら追従を再開する | ui/nav.js `typing`・`busy` / ui/nav.js `poll` (`keep`) / test/viewer-scroll.test.sh の冒頭『同じ訴えを 3 回受け』 (fa1d783 → 5ea9b0d → e84e97b。対照は 5ea9b0d~1) | 画面 | viewer-scroll.test.sh | 同じ訴えを 3 回受け、経路ごとに直した (出どころの commit) |
 | R-053 | 読んでいる途中・入力中でも、表示中と同じセッションの新着には切り替える | ui/nav.js `poll` (`sameSess`) | 画面 | viewer-scroll.test.sh | なし |
-| R-054 | 配っている index.html か ui/ の部品が新しくなったら画面を読み直す。中身 (ピン・ひとこと・写真) のある赤ペンの下書きがある間は読み直さず、その版を覚えずにおいて、送り終えた・外した後の次の確かめで読み直す | ui/nav.js `poll` (`x-rmv-page`) | 画面 | rule-gaps.test.sh / ui-parts.test.sh | なし |
+| R-054 | 配っている index.html か ui/ の部品が新しくなったら画面を読み直す。中身 (ピン・ひとこと・写真) のある赤ペンの下書きがある間は読み直さず、その版を覚えずにおいて、送り終えた・外した後の次の確かめで読み直す。スマホは下書きが読み直しの後も残るので、今の一覧にある返事・会話の物だけを数える (消えた返事の下書きで読み直しが止まり続けないように) | ui/nav.js `poll` (`x-rmv-page`) | 画面 | rule-gaps.test.sh / ui-parts.test.sh / mobile-draft-keep.test.sh | なし |
 | R-055 | 選択中の chip が見えるよう、chip の帯だけを横に動かす (本文を縦に動かさない) | ui/nav.js `renderChips` | 画面 | rule-gaps.test.sh | なし |
 | R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。上の『最新』は送り先の固定を外して最新に戻す (『追従』の行は v0.34.0 で無くした) | ui/chat.js `pickChip` / ui/nav.js `#chips` の click / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh / codex-chat.test.sh | なし |
 | R-057 | 送り先の固定は repo ごとに覚える (`rmx.chat.pin`)。固定先の端末の行が全部 live でなければ固定を無視して追従に戻す。Codex の行と、今のモードの Bot の行の固定は残す | ui/chat.js `chatPin` | 画面 | akapen.test.sh | 試験は index.html に処理があるかの文字列検査 |
@@ -133,6 +133,7 @@
 | R-103 | 案表は列の役割の class と `data-th` を付けて CSS でカードにし、罫線図は字を縮めて幅に収める (9px でも収まらない行は元の大きさで横スクロール) | docs/dev-notes.md:35 (`cardify` / `fitPre`) | 画面 | mobile-dock.test.sh | なし |
 | R-104 | 下の帯の『待ち』は人の番 (返事が要る・許可待ち) だけ数える | docs/dev-notes.md:26 | 画面 | end-wait.test.sh / bot-perm.test.sh | なし |
 | R-208 | 送信先リストは既定で新しい順。サイドバー末尾の『送信先の並びを固定』(並び順トグル、端末ごとに `rmx.chat.order`) を入れると、herdr の pane の位置の順 (workspace の番号 → tab list の順 → 上の行から → 行の中は左から。行の先頭と同じ y で始まる pane のうち一番低い物の高さの半分より上で始まる pane は同じ行にまとめる) に並べ、位置の無い行 (Orca の端末・終わった会話) はその後ろに新しい順で置く。↑↓ も同じ順に移る。位置は `/history` を header `x-rmv-order: pane` で呼んだ時だけ読み、一部の pane が読めない回は前に全部読めた位置を使い、log は同じ失敗が続く間は最初の 1 回だけ出す (zoom 中も herdr は分割の位置を返すので、そのまま使う) | ui/nav.js `paneOrder`・`#porder` / ui/chat.js `renderChat` (`listed`) / server.ts `history` (`paneOfSession`) / place-herdr.ts `herdrPos` | 画面 | pane-order.test.sh / prefs.test.sh | なし |
+| R-209 | スマホの書きかけ (行メモ・選んだ選択肢・全体メモ・パネル入力欄の字・写真) は sessionStorage (`rmx.notes`・`rmx.chat.drafts`・`rmx.chat.imgs`) にも持ち、同じタブなら読み直し・外へ出た後に戻す。行メモと写真は書いた返事だけ、字とパネルの写真は書いた会話だけ (会話 ID の無い記録は 1 件ずつ別) に出す。返事の前の依頼の行は次の依頼でも同じ名前なので、行メモと写真を保存せず、開いたまま依頼が替わったら本文を描き直して外す。送る直前にも一覧を取り直し、依頼が替わった・終わった・確かめられない時は送らず、パネルに理由を出す。送信が成功したら送った分だけを抜き、待つ間に足した分を残す。ひとりでに送り直さない。書き込めない時はその表の保存を消す。PC はメモリだけで、読み直すと消える | ui/redpen.js `SessionMap`・`unsent`・`dropOldAsk`・`sendNotes` / ui/chat.js `chatDraftKey`・`panelImgs` / ui/list.js `askOf` | 画面 | mobile-draft-keep.test.sh | 依頼に番号が無いので、開いたまま同じ会話・同じ秒・同じ文の依頼に替わった時は見分けられない。送る直前の確かめから端末へ届くまでに替わった時も止められない。行メモを次の依頼へ持ち越さない決まりの例外として、次の 2 つを残す (どちらもひとりでには送らない): ① まだ返事の無い同じ会話で、同じ秒に同じ文の依頼が続いた時は、その間に付けた行メモ・選択・写真が次の依頼に残る場合がある (秒をまたぐ 1 秒未満は含まない)。② herdr・Orca の端末で `/clear` だけをして次の依頼を打つ前は、開いたままのスマホから前の行メモを手で送れる (実物の端末に届く所までは未確認) |
 
 ## 3. 返事の読み取り (返事の段落・箇条・選択肢の拾い)
 

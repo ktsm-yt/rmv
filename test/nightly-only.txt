@@ -12,6 +12,7 @@ bot-bulb.test.sh
 side-watch.test.sh
 band-sticky.test.sh
 mobile-dock.test.sh
+mobile-draft-keep.test.sh
 self-restart.test.sh
 look-screens.test.sh
 back-log.test.sh
