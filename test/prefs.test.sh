@@ -24,7 +24,7 @@ for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; slee
 
 uv run --with playwright python - "$BASE" <<'EOF'
 import json, sys
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 base = sys.argv[1]
 fail = 0
 def check(label, got, want):
@@ -82,6 +82,37 @@ with sync_playwright() as p:
     check("読めない時: 会話の行は畳む", pg.evaluate(READ["rmx.chat.lives"]), False)
     check("読めない時: 終了したものは隠す", pg.evaluate(READ["rmx.proj.dead"]), False)
     check("読めない時: 送信先リストは新しい順", pg.evaluate(READ["rmx.chat.order"]), False)
+    pg.keyboard.press("Meta+Comma")
+    alert = "#device-settings [role=alert]"
+    expect(pg.locator(alert)).to_be_visible()
+    ctx.close()
+
+    for before, other in (("right", "left"), ("left", "right")):
+        ctx, pg = open_page(b, PC, f"localStorage.setItem('rmx.side', '{before}')")
+        tab = ctx.new_page()
+        tab.goto(base)
+        for page in (pg, tab):
+            page.keyboard.press("Meta+Comma")
+        pg.click(f"[data-side={other}]")
+        assert tab.evaluate("localStorage.getItem('rmx.side')") == other
+        assert tab.evaluate(READ["rmx.side"]) == (before == "left")
+        tab.click(f"[data-side={before}]")
+        check("別タブで表示中の位置を保存", tab.evaluate("localStorage.getItem('rmx.side')"), before)
+        assert tab.evaluate(READ["rmx.side"]) == (before == "left")
+        ctx.close()
+
+    ctx, pg = open_page(b, PC)
+    pg.keyboard.press("Meta+Comma")
+    pg.evaluate("""() => {
+        window.restore = [Storage.prototype.setItem, Storage.prototype.removeItem];
+        Storage.prototype.setItem = Storage.prototype.removeItem = () => { throw Error("full") };
+    }""")
+    pg.select_option("#settings-rate", "1.5")
+    expect(pg.locator(alert)).to_have_text("このブラウザには設定を保存できません。")
+    expect(pg.locator(alert)).to_be_visible()
+    pg.evaluate("[Storage.prototype.setItem, Storage.prototype.removeItem] = window.restore")
+    pg.select_option("#settings-rate", "2")
+    expect(pg.locator(alert)).to_be_hidden()
     ctx.close()
     # 書く: 操作した後に保存される字
     ctx, pg = open_page(b, PC, "")

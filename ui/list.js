@@ -41,7 +41,6 @@ function folderOf(e) {
 }
 function matchesRepo(e) {
   const key = REPO.toLowerCase();
-  if (isMobileUA && e.repo.toLowerCase() === key) return true;
   const f = folderOf(e);
   return f.name.toLowerCase() === key || f.parent?.toLowerCase() === key;
 }
@@ -55,7 +54,7 @@ const codexPaneSession = (s) => /^(codex|agent)-pane-/.test(s); // 記録の無�
 const archiveVisible = (e) => !e.archived || showDead;
 const scope = () => {
   if (noteSession(SESS)) return botNotes.filter((e) => e.session === SESS);
-  const entries = inRepo(all, !!SESS).filter(archiveVisible);
+  const entries = inRepo(all, !!SESS).filter((e) => archiveVisible(e) || (isMobileUA && e.session === SESS));
   const pane = entries.find((e) => e.codexPane && e.session === SESS);
   if (pane?.sid) {
     const replies = all.filter((e) => e.codex && !e.codexPane && e.sid === pane.sid && archiveVisible(e));
@@ -118,6 +117,7 @@ if (!rateSel.value) rateSel.value = "2"; // 覚えた値が選択肢に無い時
 const ttsRate = () => +rateSel.value;
 rateSel.onchange = () => {
   setPref("ttsRate", rateSel.value);
+  rateSel.blur();
   if (speaking?.audio) speaking.audio.playbackRate = ttsRate(); // 鳴っている Gemini の声にもすぐ効かせる (内蔵の声は次の読み上げから)
 };
 let speaking = null; // 読み上げ中の 1 回分: Gemini = { ctl: AbortController, audio } / 予備 = SpeechSynthesisUtterance

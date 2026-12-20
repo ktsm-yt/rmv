@@ -99,9 +99,14 @@ function getPref(name) {
   try { v = localStorage.getItem(p.key); } catch { return undefined; }
   return p.type === "number" ? +v || p.def : v || p.def;
 }
+let prefWriteFailed = false;
 function setPref(name, v) {
   const p = PREFS[name];
-  try { p.type === "number" && v === p.def ? localStorage.removeItem(p.key) : localStorage.setItem(p.key, v); } catch {}
+  try {
+    if (p.type === "number" && v === p.def) localStorage.removeItem(p.key);
+    else localStorage.setItem(p.key, v);
+    prefWriteFailed = false;
+  } catch { prefWriteFailed = true; }
 }
 // 画面に当てる口: 出来事を渡すと、変わった class だけを同期で付け外しし、覚える設定を保存して、次の class を返す
 function rmvScreen(ev) {
@@ -170,7 +175,7 @@ function rmvBoot() {
       maxH = Math.max(maxH, h);
       rmvScreen({ type: "vv", scale: vv.scale, h, maxH, typing: !!document.activeElement?.matches?.("textarea, input") });
       document.documentElement.style.setProperty("--vvh", `${h}px`);
-      requestAnimationFrame(() => { const a = document.activeElement; a?.closest?.("#reply .pin")?.scrollIntoView({ block: "nearest" }); /* 段の下の行メモは 1 行ごと見える所まで本文エリアを寄せる。nearest なので刺した段は行メモの上に残り、両方入らない時は行メモを優先 */ if (a?.matches?.("textarea, input") && a.closest("#chat")) { a.closest("#tray")?.querySelector(".row")?.scrollIntoView({ block: "nearest" }); a.scrollIntoView({ block: "nearest" }); } }); // まとめ送信枠は欄の下の『コピー / 送信』も見せる (欄だけ送るとボタンがキーボードの裏に残った、2026-11-13 user)。狭くて両方入らない時は書いている欄を優先
+      requestAnimationFrame(() => { const a = document.activeElement; a?.closest?.("#reply .pin")?.scrollIntoView({ block: "nearest" }); /* 段の下の行メモは 1 行ごと見える所まで本文エリアを寄せる。nearest なので刺した段は行メモの上に残り、両方入らない時は行メモを優先 */ if (a?.matches?.("textarea, input") && a.closest("#chat")) { a.closest("#tray")?.querySelector(".row")?.scrollIntoView({ block: "nearest" }); a.scrollIntoView({ block: "nearest" }); } }); // まとめ送信枠は欄の下の『送信』も見せる (欄だけ送るとボタンがキーボードの裏に残った、2026-11-13 user)。狭くて両方入らない時は書いている欄を優先
     };
     visualViewport.addEventListener("resize", fit);
     fit();

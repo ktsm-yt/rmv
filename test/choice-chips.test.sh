@@ -119,7 +119,6 @@ def focus_on_tap(pg, selector):  # click の処理が終わった時点で、次
     pg.locator(selector).tap()
     return pg.evaluate("window.noteFocusedOnTap")
 SENT = "!drafts.has(curName()) && !sendingNotes.has(curName())"  # 送り終えて下書きが消えた
-COPIED = "document.getElementById('akmsg').textContent === 'コピーしました'"
 picked = lambda t, row=ROW: f"document.querySelector('{row} .choice.on')?.dataset.c === '{t}'"  # 選択肢ボタンに選んだ印が付いた
 def cap(pg, text, ms=0):  # 録画の字幕 (SHOTS の時だけ)。画面の上に 1 行
     if not shots: return
@@ -157,7 +156,7 @@ want1 = f"決めること-ⅰ「{QUOTE}」→ {C} 足した字"
 with sync_playwright() as p:
     b = p.chromium.launch()
     # ---- PC ----
-    pg, sends, close = ctx(b, "pc", viewport={"width": 1400, "height": 900}, permissions=["clipboard-read", "clipboard-write"])
+    pg, sends, close = ctx(b, "pc", viewport={"width": 1400, "height": 900})
     check("札は『決めること』の ⅰ (3 枚)・ⅱ (2 枚)・ⅳ・ⅴ (2 枚ずつ) だけ。残タスク・番号段落の ⅰ・ⅲ (『 / 』無し)・(A) の行には出ない",
           pg.evaluate("[...document.querySelectorAll('#reply .choice')].map((c) => c.closest('[data-anchor]').dataset.anchor + ':' + c.dataset.c)")
           == [f"決めること-ⅰ:{B}", f"決めること-ⅰ:{C}", f"決めること-ⅰ:{D}", "決めること-ⅱ:/Users/x/docs/a.md", "決めること-ⅱ:/Users/x/docs/b.md", "決めること-ⅳ:はい", "決めること-ⅳ:いいえ", "決めること-ⅴ:はい", f"決めること-ⅴ:{LONG}"],
@@ -179,9 +178,6 @@ with sync_playwright() as p:
     check("別の札 → 印が 3-C に入れ替わり、欄は出ないまま・焦点も入力欄に無い", pg.evaluate(ON) == [C] and not pg.evaluate(OPEN) and not pg.evaluate(TYPING), [pg.evaluate(ON), pg.evaluate(OPEN)])
     check("入れ替えても札と入口の位置と幅が変わらない", pg.evaluate(BOX, ROW) == before, [before, pg.evaluate(BOX, ROW)])
     if shots: frame(pg, f"{shots}/pc.png", [f"{ROW} .choice.on", ADD])
-    pg.locator("#copy").evaluate("e => e.click()"); until(pg, COPIED)
-    copied = pg.evaluate("navigator.clipboard.readText()")
-    check("コピーの文 (欄を開かずに): 『決めること-ⅰ「…」→ 3-C 今月は手で書く』", copied.split("\n")[1:] == [want0], copied)
     cap(pg, "欄を一度も開かずに、そのまま送る。")
     check("欄を開いていなくても送信ボタンが押せる", pg.locator("#send").is_enabled())
     pg.locator("#send").click(); until(pg, SENT)
@@ -243,17 +239,17 @@ with sync_playwright() as p:
     pg.locator(f'.pin[data-k="{pg.evaluate(KEY)}"] [data-x]').click()
     row2 = '#reply [data-anchor="決めること-ⅱ"]'
     chip(pg, "/Users/x/docs/b.md", row2).click(); until(pg, picked("/Users/x/docs/b.md", row2))
-    pg.locator("#copy").evaluate("e => e.click()"); until(pg, COPIED)
-    copied = pg.evaluate("navigator.clipboard.readText()")
-    check("パスの選択肢: 札の字と送る文の → の後ろが元のパスのまま", chip(pg, "/Users/x/docs/b.md", row2).inner_text() == "/Users/x/docs/b.md" and copied.endswith("→ /Users/x/docs/b.md"), copied)
+    pg.locator("#send").click(); until(pg, SENT)
+    sent = sends[-1]["text"]
+    check("パスの選択肢: 札の字と送る文の → の後ろが元のパスのまま", chip(pg, "/Users/x/docs/b.md", row2).inner_text() == "/Users/x/docs/b.md" and sent.endswith("→ /Users/x/docs/b.md"), sent)
     row4 = '#reply [data-anchor="決めること-ⅳ"]'
     chip(pg, "はい", row4).click(); until(pg, picked("はい", row4))
-    pg.locator("#copy").evaluate("e => e.click()"); pg.wait_for_timeout(200)
-    copied = pg.evaluate("navigator.clipboard.readText()")
-    check("短い行の引用に入口の字が混ざらない: 『決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい』", copied.split("\n")[-1] == "決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい", copied)
+    pg.locator("#send").click(); until(pg, SENT)
+    sent = sends[-1]["text"]
+    check("短い行の引用に入口の字が混ざらない: 『決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい』", sent.split("\n")[-1] == "決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい", sent)
     close()
     # ---- 括弧つきの見出し (『**決めること** (user がすべき意思決定)』) の返事 ----
-    pg, sends, close = ctx(b, "paren", viewport={"width": 1400, "height": 900}, permissions=["clipboard-read", "clipboard-write"])
+    pg, sends, close = ctx(b, "paren", viewport={"width": 1400, "height": 900})
     pg.keyboard.press("ArrowLeft"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('一つ前の返事')")
     pg.keyboard.press("ArrowLeft"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('括弧つきの見出し')"); pg.wait_for_timeout(300)
     check("括弧つきの見出し: 段の区切りになり (残タスク・決めること)、札は『決めること』の ⅰ だけ、見出しの行に括弧の説明が残る",
@@ -262,9 +258,9 @@ with sync_playwright() as p:
           and pg.evaluate("document.querySelector('#reply [data-label=\"決めること\"] .ln.head').textContent") == "決めること (user がすべき意思決定)",
           [pg.evaluate("[...document.querySelectorAll('#reply .blk')].map((b) => b.dataset.label ?? b.querySelector('.num').textContent)"), pg.evaluate("[...document.querySelectorAll('#reply .choice')].map((c) => c.dataset.c)")])
     pg.locator('#reply [data-anchor="決めること-ⅰ"] .choice[data-c="はい"]').click(); until(pg, picked("はい"))
-    pg.locator("#copy").evaluate("e => e.click()"); until(pg, COPIED)
-    copied = pg.evaluate("navigator.clipboard.readText()")
-    check("括弧つきの見出し: 札を押した印が『決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい』", copied.split("\n")[1:] == ["決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい"], copied)
+    pg.locator("#send").click(); until(pg, SENT)
+    sent = sends[-1]["text"]
+    check("括弧つきの見出し: 札を押した印が『決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい』", sent.split("\n")[1:] == ["決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい"], sent)
     close()
     # ---- スマホ (1 列): 札を押す → そのまま帯の送信で送る ----
     MOB = dict(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True)
