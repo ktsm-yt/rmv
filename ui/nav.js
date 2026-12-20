@@ -2,6 +2,7 @@
 // セッション chip: 選択中プロジェクトの all (新しい順) で各セッションが最初に現れた entry = そのセッションの最新返事。並びも新しい順。
 // 同じ repo のセッションが 2 つ以上なら HH:MM を添えて見分ける。
 let chipsHtml = null;
+const chipsHeld = holdWhilePressed(document.getElementById("chips"), ".chip", () => renderChips());
 const chipBtn = (key, on, label, title, raw = false, repo = null, cls = "") => `<button class="chip${cls}${on ? " on" : ""}" data-s="${esc(key)}" aria-pressed="${on}" title="${esc(title)}"${repo === null ? "" : ` style="--rc:${repoColor(repo)}"`}>${raw ? label : esc(label)}</button>`;
 function renderChips() {
   const seen = new Map();
@@ -29,7 +30,7 @@ function renderChips() {
   const bots = mainBots(ss).map((e) => chipBtn(e.session, e.session === SESS, `🤖 ${esc(e.bot)} Bot${e.ts ? ` <time>${esc(hhmm(new Date(e.ts)))}</time>` : ""}`, `${e.bot} の一番新しい返事を開く`, true, null, " mbot")).join("");
   let html = ss.length || SESS ? chip("", "最新", "最後に返事したセッションを追う") + bots + shown.map((e) => chipBtn(e.session, e.session === SESS, rcDot + esc(label(e)), `${e.repo} / ${e.session}`, true, e.repo)).join("") : "";
   if (SESS && !seen.has(SESS)) html += chip(SESS, note ? `${note.bot} item ${note.notice.number}` : "選択中 (返事なし)", SESS); // 履歴から消えたセッションを URL で指している
-  if (html === chipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
+  if (html === chipsHtml || chipsHeld()) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   chipsHtml = html;
   const box = document.getElementById("chips");
   box.innerHTML = html;
@@ -61,6 +62,7 @@ let lastSeen = null;
 try { lastSeen = JSON.parse(localStorage.getItem("rmx.seen")); } catch {}
 const saveSeen = () => { try { localStorage.setItem("rmx.seen", JSON.stringify(lastSeen)); } catch {} };
 const renderFilter = () => { document.getElementById("filter").innerHTML = REPO ? `[<span class="lbl">repo: </span>${esc(REPO)}]` : ""; };
+const plistHeld = holdWhilePressed(document.getElementById("plist"), ".tree-session", () => renderProjects());
 let projHtml = null;
 // 終了した repo (live な entry が 1 つも無い = 端末が全部閉じた) は既定で隠す。liveState = /history の x-rmv-live (ok 以外 = 判定不能なので全部出す)
 let liveState = null, showDead = getPref("projDead") === "show";
@@ -208,6 +210,7 @@ function renderProjects() {
   document.getElementById("plist").title = judged ? "" : "端末の生死を判定できないので全部表示中";
   document.getElementById("ptoggle").classList.toggle("unread", unread); // 畳んでいても未読が分かるように
   if (html === projHtml) return syncProjectTabs?.(); // 毎 poll 描き直すと hover とスクロール位置が飛ぶ
+  if (plistHeld()) return;
   projHtml = html;
   const box = document.getElementById("plist"), focus = document.activeElement;
   const restore = syncProjectTabs && box.contains(focus);

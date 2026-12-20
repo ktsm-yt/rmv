@@ -347,6 +347,7 @@ function sideUsed() {
   sidePost("/side/used", { parent: sideData.parent, n: b.n, made: b.made }).then((r) => { if (!r.ok) again(); }, again);
 }
 for (const type of ["pointerdown", "keydown"]) spanel.addEventListener(type, sideUsed, true);
+const snoteHeld = holdWhilePressed(snote, "button", () => renderSide()), queueHeld = holdWhilePressed(spanel, "[data-qa]", () => renderSide());
 function drawSide() {
   sideKeep();
   const z = parseFloat(document.documentElement.style.zoom) || 1, cs = getComputedStyle(mainEl);
@@ -391,8 +392,9 @@ function drawSide() {
     if (c && (c.offsetLeft < sl.scrollLeft || c.offsetLeft + c.offsetWidth > sl.scrollLeft + sl.clientWidth)) sl.scrollLeft = c.offsetLeft - (sl.clientWidth - c.offsetWidth) / 2; // 選んだサイドチャットタブを見える所へ
   } else sideMissed = true;
   const why = sideHeld?.at === snote ? sideHeld.say : sideErr || sideFull?.say;
-  snote.hidden = !why;
-  set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${sideFull ? '<button data-off title="この注意書きを閉じる">閉じる</button><div class="ls">' + (sideData?.all ?? []).map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.ts, x.nth))}<button data-p="${esc(x.parent)}" data-n="${x.n}" data-made="${esc(x.made ?? "")}" title="この枝を止める">×</button></span>`).join("<br>") + "</div>" : ""}`); // 一覧は最大 15 行。狭い幅で下の帯に隠れないよう、高さを抑えて中を送る (reply.css の #snote .ls)
+  const noteHeld = snoteHeld(); // 押している間は、閉じるのも中身を替えるのも離した後
+  if (!noteHeld) snote.hidden = !why;
+  if (!noteHeld) set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${sideFull ? '<button data-off title="この注意書きを閉じる">閉じる</button><div class="ls">' + (sideData?.all ?? []).map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.ts, x.nth))}<button data-p="${esc(x.parent)}" data-n="${x.n}" data-made="${esc(x.made ?? "")}" title="この枝を止める">×</button></span>`).join("<br>") + "</div>" : ""}`); // 一覧は最大 15 行。狭い幅で下の帯に隠れないよう、高さを抑えて中を送る (reply.css の #snote .ls)
   const b = bs.find((x) => x.n === tab);
   spanel.hidden = !b;
   if (!b) return;
@@ -417,9 +419,9 @@ function drawSide() {
   const wait = pend.filter((t) => !q.some((x) => t.text.startsWith(x.text))).map((t) => t.text); // queue に残る文は queue の方 (理由つき) で出す
   const sm = spanel.querySelector(".sm"), prev = sm.dataset.h;
   // .a に返事の name (青行メモの key) と青行メモに出す時刻を書く: 字が同じで name・時刻だけ替わった時も描き直す
-  set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a" data-name="${esc(m.name ?? "")}" data-at="${esc(sideAt(b, m))}">${renderLowLoad(m.body ?? "")}</div>`).join("")
+  if (!queueHeld()) set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a" data-name="${esc(m.name ?? "")}" data-at="${esc(sideAt(b, m))}">${renderLowLoad(m.body ?? "")}</div>`).join("")
     + wait.map((t) => `<div class="q wait">${esc(t)}</div>`).join("")
-    + q.map((x) => `<div class="q wait">${esc(x.text)}</div>` + (x.why ? `<p class="why">${esc(x.why)}${x.state === "sending" ? ` <button data-qa="retry" data-id="${esc(x.id)}">もう一度送る</button><button data-qa="drop" data-id="${esc(x.id)}">捨てる</button>` : ""}</p>` : "")).join("")
+    + q.map((x) => `<div class="q wait">${esc(x.text)}</div>` + (x.why ? `<p class="why">${esc(x.why)}${x.state === "sending" ? ` <button data-qa="retry" data-id="${esc(x.id)}" data-side="${esc(pk)}">もう一度送る</button><button data-qa="drop" data-id="${esc(x.id)}" data-side="${esc(pk)}">捨てる</button>` : ""}</p>` : "")).join("")
     + (b.state === "starting" ? `<p class="why">起動中…${q.length ? " 立ち上がったら送る" : ""}</p>` : b.state === "failed" ? `<p class="why">起動に失敗した: ${esc(b.why ?? "")}</p>` : b.state === "gone" ? `<p class="why">止まった: ${esc(b.why ?? "")}</p>` : ""));
   if (sm.dataset.h !== prev) { // 描き直した時だけ: 本文エリアと同じ錨を付け、図を描き、下端へ
     sm.querySelectorAll(":scope > .a").forEach((a) => decorate(a, true));
@@ -601,6 +603,7 @@ spanel.addEventListener("click", async (ev) => {
   const qa = ev.target.closest("button[data-qa]");
   if (qa) {
     const parent = sideData?.parent, n = sideTab, b = sideData?.branches.find((x) => x.n === n), pk = b && sideKeyFor(b);
+    if (qa.dataset.side !== pk) return; // 押している間に別のサイドチャットに替わった: 見えていた物と違う物に効くので、何もしない
     const t = b?.queue?.find((x) => x.id === qa.dataset.id)?.text;
     if (qa.dataset.qa === "drop" && t) sidePending.set(pk, (sidePending.get(pk) ?? []).filter((x) => !x.text.startsWith(t))); // 捨てた文は待ちの吹き出しからも消す
     const r = await sidePost("/side/queue", { parent, n, id: qa.dataset.id, act: qa.dataset.qa });

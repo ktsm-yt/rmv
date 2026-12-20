@@ -306,6 +306,27 @@ if (isMobileUA) {
     setReplyFont(replyFont);
   }, { passive: true });
 }
+// 押している間は box の中を描き直さない (サイドチャットタブの sidePress (ui/redpen.js) と同じ考え方)。押し下げたボタンが innerHTML の入れ替えで消えると、マウスでは click が出ず、指ではその場所へ来た別の物に当たる。
+// 返した関数は、sel の上で押している間だけ true。描く側は true なら描かずに戻り、離した後に redraw を 1 回呼ぶ。
+// マウスは離したらすぐ解く。指は click まで待つ (来なければ 400ms)。指で横に送ると pointercancel が来るが、指はまだ置いてあるので touchend / touchcancel まで解かない
+function holdWhilePressed(box, sel, redraw) {
+  let on = false, missed = false, touch = false, free = 0;
+  box.addEventListener("pointerdown", (ev) => {
+    if (!ev.target.closest(sel)) return;
+    clearTimeout(free); // 続けて押した時に、前の解除で外れない
+    on = true;
+    touch = ev.pointerType === "touch";
+  });
+  const release = (ev) => {
+    if (!on) return;
+    if (ev.type !== "click" && (touch ? !ev.touches || ev.touches.length : ev.type === "pointermove" && ev.buttons)) return; // マウスは、離した知らせが来ない所 (枠の中・右クリックのメニュー) で離しても、ボタンを押していない動きで解く
+    clearTimeout(free);
+    if (ev.type === "click") on = false; // click はもう出た。押した事の描き直しを遅らせない
+    free = setTimeout(() => { on = false; if (missed) { missed = false; redraw(); } }, touch && ev.type !== "click" ? 400 : 0);
+  };
+  for (const t of ["pointerup", "pointercancel", "click", "contextmenu", "pointermove", "touchend", "touchcancel"]) addEventListener(t, release, true);
+  return () => on && (missed = true);
+}
 // 図の全画面: 図の複製を画面いっぱいに置き、viewBox を動かして拡大・移動する (CSS transform より拡大しても線がぼやけない)。
 // 表示域と viewBox の縦横比を常に揃えるので preserveAspectRatio="none" で歪まない。
 const zoom = document.getElementById("mmzoom");

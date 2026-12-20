@@ -251,6 +251,7 @@ function renderChat() {
   document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
   // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot通知欄より大事なので先に置く (item 355)
   const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
+  if (cchipsHeld()) return; // 稼働リストは送信先リストの上にあり、行が増えると押している行が下がる。ここから下は離した後にまとめて描く
   renderTstat([...perms, ...botPerms, ...live, ...noteRows(notes)]);
   if (isMobileUA) { // スマホ下部バー: 送り先の名前と状態の点、返事を待っているセッションの数 (閉じていても分かるように)
     const sts = [...new Map([...perms, ...chipEntries.values()].filter((e) => e.live).map((e) => [e.session, stOf(e).st])).values()];
@@ -488,6 +489,7 @@ async function answerRex(b) {
   }
   tstatHtml = null; renderTstat(tstatList);
 }
+const cchipsHeld = holdWhilePressed(cchips, ".chip", () => renderChat());
 cchips.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-s]");
   if (!b) return;
