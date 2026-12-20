@@ -251,6 +251,7 @@ function renderChat() {
   document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
   // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot通知欄より大事なので先に置く (item 355)
   const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
+  if (cchipsHeld()) return; // 稼働リストは送信先リストの上にあり、行が増えると押している行が下がる。ここから下は離した後にまとめて描く
   renderTstat([...perms, ...botPerms, ...live, ...noteRows(notes)]);
   if (isMobileUA) { // スマホ下部バー: 送り先の名前と状態の点、返事を待っているセッションの数 (閉じていても分かるように)
     const sts = [...new Map([...perms, ...chipEntries.values()].filter((e) => e.live).map((e) => [e.session, stOf(e).st])).values()];
@@ -264,7 +265,7 @@ function renderChat() {
   const listed = orderDestinations(shown);
   let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと 📌: 送り先を ${e.bot} の一番新しい会話にする`, true, null, " mbot")).join("") + listed.map((e) => chipBtn(e.session, pinOn(e), chipContent(e), `押すと 📌: 送り先をここにする: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
   if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "📌 (返事なし)", `押すと 📌 を外す: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
-  if (html === cchipsHtml || cchipsHeld()) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
+  if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   cchipsHtml = html;
   const top = cchips.scrollTop;
   cchips.innerHTML = html;

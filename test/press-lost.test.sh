@@ -40,8 +40,8 @@ def page(b, touch, w=884):  # 指: 会話チップは閉じたスマホ (412)、
 class Press:  # マウスか、指を置いたまま (CDP)。held = 押していたミリ秒
     def __init__(self, pg, touch): self.pg = pg; self.c = pg.context.new_cdp_session(pg) if touch else None
     def send(self, kind, *xy): self.c.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": xy[0], "y": xy[1]}] if xy else []})
-    def down(self, loc):
-        r = loc.bounding_box(); self.xy = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2; self.t = time.time()
+    def down(self, loc, fx=.5):
+        r = loc.bounding_box(); self.xy = r["x"] + r["width"] * fx, r["y"] + r["height"] / 2; self.t = time.time()
         if self.c: self.send("touchStart", *self.xy)
         else: self.pg.mouse.move(*self.xy); self.pg.mouse.down()
     def up(self):
@@ -74,6 +74,27 @@ def moved(pg, name, touch):  # 行を押している間に、下の行の会話�
         pg.wait_for_timeout(700)
     good = until(pg, ok, want, 1500); pg.wait_for_timeout(700)
     return dict(want=want, other=other, arrived=got and ids.index(other) > ids.index(want), still=still, good=good, sess=pg.evaluate("SESS"), after=keys(pg, name), held=round(p.held))
+
+NOTE = {"name": "botitem-u0.k.md", "session": "botitem-u0", "bot": "Manager", "repo": "Manager", "head": "見本の知らせ", "ts": "2026-12-20T03:00:00+09:00", "live": False, "terminal": False, "agent": None, "perm": None, "asking": None, "notice": {"kind": "done", "seen": False, "number": 1}}
+def grows(b, touch, what, fx):  # 送信先リストの行を押している間に、上の稼働リストへ許可待ち (what = perm) か Bot の知らせ (note) が 1 行増える。fx = 行の中の横の位置 (0.93 は、下がった後に『許可』が来る所)。/approve は画面の手前で受ける
+    new = "#tstat .trow.perm" if what == "perm" else "#tstat .notes"
+    for n in range(5):
+        pg = page(b, touch); st = {"new": None}; sent = []
+        def history(r):
+            o = r.fetch(); d = o.json()
+            if st["new"] and what == "note": d = [NOTE] + d
+            for e in d:
+                if what == "perm" and e.get("session") == st["new"]: e.update(live=True, perm=dict(id="id1", tool="Bash", detail="echo 見本"))
+            r.fulfill(response=o, json=d)
+        pg.route(re.compile(r"/history$"), history); pg.route(re.compile(r"/approve$"), lambda r: (sent.append(r.request.post_data_json), r.fulfill(json={"ok": True})))
+        pg.goto(base); until(pg, "all.length > 3"); show(pg, "送信先リスト", touch); pg.wait_for_selector("#cchips .chip"); first = pg.locator(f"#cchips .chip[data-s='{keys(pg, '送信先リスト')[2]}']"); first.tap() if touch else first.click(); pg.wait_for_timeout(600); show(pg, "送信先リスト", touch)
+        ids = keys(pg, "送信先リスト"); want = ids[0 if fx > .9 else 1]; row = pg.locator(f"#cchips .chip[data-s='{want}']"); was = row.bounding_box()
+        p = Press(pg, touch); p.down(row, fx); st["new"] = ids[3]; pg.evaluate("poll()"); got = until(pg, "all.some((e) => e.perm) || botNotes.length > 0", t=2500); pg.wait_for_timeout(30)
+        now = row.bounding_box(); still = now == was and not pg.locator(new).count(); p.up()
+        if not touch or p.held < 420 or n == 4: break
+        pg.context.close()
+    good = until(pg, LIST["送信先リスト"][3], want, 1500); fresh = until(pg, "(s) => !!document.querySelector(s)", new, 900); pg.wait_for_timeout(500)
+    r = dict(want=want, arrived=got, moved=round(now["y"] - was["y"]), still=still, good=good, fresh=fresh, sess=pg.evaluate("SESS"), approve=sent, held=round(p.held)); pg.context.close(); return r
 
 P = sid(1)
 made = lambda n: f"2026-12-15T10:{n:02d}:30+09:00"
@@ -123,6 +144,12 @@ with sync_playwright() as p:
                 pg.keyboard.press("ArrowDown" if at + 1 < len(ids) else "ArrowUp"); check("例 5 離した後も ↑↓ で送り先が 1 つ移る", until(pg, "(s) => chatPin() === s", to), (ids, at, pg.evaluate("chatPin()")))
             if touch: show(pg, name, True); want = next(x for x in keys(pg, name)[1:] if x != pg.evaluate("SESS")); pg.locator(f'{LIST[name][1]}[data-{LIST[name][2]}="{want}"]').first.tap(); check(f"{name}: 1 回の tap で選ばれる", until(pg, LIST[name][3], want, 1500), pg.evaluate("SESS"))
             pg.context.close()
+
+    # 稼働リストは送信先リストの上にある。押している間に行が増えて送信先リストが下がると、指の下に隣の会話や『許可』が来る
+    for touch, what, fx, label in ((True, "perm", .5, "許可待ちが増えても"), (True, "perm", .93, "許可待ちが増えても (一番上の行の右端)"), (True, "note", .5, " Bot の知らせが増えても"), (False, "perm", .5, "許可待ちが増えても")):
+        how = "指・幅 884" if touch else "マウス"; r = grows(b, touch, what, fx)
+        check(f"例 3 送信先リスト ({how}): 押している間に稼働リストへ{label}、離すと押した会話が選ばれ、/approve は 0 件", r["arrived"] and r["good"] and r["sess"] == r["want"] and r["approve"] == [], r)
+        check(f"例 4 送信先リスト ({how}): 押している間に稼働リストへ{label}、行は動かず、離した後に稼働リストへ出る", r["arrived"] and r["still"] and r["fresh"], r)
 
     # 押していない時と、離した後の更新の速さ
     pg = open_list(b, "送信先リスト", False); last = keys(pg, "送信先リスト")[-1]; reply(last)
