@@ -11,7 +11,7 @@
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="${RMV_SERVER:-$A/server.ts}"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 1
 R="$TMP/repo"; STATE="$TMP/state"; LOG="$TMP/server.log"
 mkdir -p "$R/launchd" "$STATE/history" "$TMP/bin"
 FAIL=0; CASES=0
@@ -63,18 +63,25 @@ commit_remote() {
 orca_merge() { G fetch -q origin && G -c core.hooksPath=/dev/null merge -q --ff-only "$1"; }
 
 # launchd (KeepAlive) の代わり。RMV_RESTART_ON_CHANGE は harness-rmv が付ける
+# server を止めるのはこのループだけで、相手は自分が今起こしている 1 つ ($S) だけ。頼み方は 2 つ:
+#   $TMP/restart に今の番号を書く = その server を止めて起こし直す / $TMP/stop を置く = 止めてループも終わる
 (
-  while :; do
+  while [ ! -e "$TMP/stop" ]; do
     env -u RMV_RESTART_ON_CHANGE HOME="$TMP" BUN="$(command -v bun)" RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_ORIGINS= RMV_ENTER_WAIT_MS=600 \
       RMV_ORCA_BIN=/usr/bin/false RMV_HERDR_BIN="$TMP/bin/herdr" RMV_PS_BIN=/usr/bin/false RMV_SESSIONS_DIR="$TMP/sessions" RMV_PROJECTS_DIR="$TMP/projects" \
       RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false RMV_OPEN_BIN=/usr/bin/false "$R/launchd/harness-rmv" >> "$LOG" 2>&1 &
-    echo $! > "$TMP/pid"
-    wait $!
+    S=$!
+    echo "$S" > "$TMP/pid"
+    while [ "$(jobs -rp)" = "$S" ]; do # 自分の子として動いている間だけ (終わった番号には送らない)
+      if [ -e "$TMP/stop" ] || [ "$(cat "$TMP/restart" 2>/dev/null)" = "$S" ]; then kill "$S"; break; fi
+      sleep 0.1
+    done
+    wait "$S"
     sleep 0.3
   done
 ) 2>/dev/null &
 LOOP=$!
-cleanup() { chmod 755 "$R/locked" 2>/dev/null; kill $LOOP 2>/dev/null; wait $LOOP 2>/dev/null; pkill -f "$TMP/" 2>/dev/null; }
+cleanup() { chmod 755 "$R/locked" 2>/dev/null; touch "$TMP/stop"; wait $LOOP 2>/dev/null; }
 trap cleanup EXIT
 
 pid() { cat "$TMP/pid"; }
@@ -143,7 +150,7 @@ check "(h) 読めないフォルダがあっても server.ts の commit で 30 �
 chmod 755 "$R/locked"
 
 CASES=$((CASES + 1)); P=$(pid)
-touch -t 203001010000 "$R/terminal.ts"; kill "$P"; changed "$P" 30 > /dev/null; P=$(pid)
+touch -t 203001010000 "$R/terminal.ts"; echo "$P" > "$TMP/restart"; changed "$P" 30 > /dev/null; P=$(pid)
 check "(f) 更新時刻が未来のファイルがある: 起動から 25 秒たっても pid は同じ" "$(changed "$P" 25)" same
 
 cleanup; trap - EXIT

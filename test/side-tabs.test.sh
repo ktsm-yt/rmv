@@ -1513,7 +1513,11 @@ kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
 # ---- 消し忘れたサイドチャットを自動で止める (R-204) の画面: 例 1・例 4。止める側の判定は side-tabs-server.test.sh。触らずに置いてよい長さを 1 秒に縮め、Claude の pid の記録を作業中から入力待ちに替えた時に止まるようにする ----
 export HS="$TMP/herdr5.json"
 STATE="$TMP/state5"; export RMV_SESSIONS_DIR="$TMP/sessions5" RMV_SIDE_IDLE_MS=1000 RMV_SIDE_LOOK_MS=200; mkdir -p "$STATE/history" "$STATE/perm" "$STATE/prompt" "$RMV_SESSIONS_DIR"
-for _ in 1 2 3; do (sleep 900 > /dev/null 2>&1 & echo $!); done > "$HS.pids" # サイドチャット 3 本 (最初の 2 本と、サイドボタンで開く 3 本目) の Claude の代わり (試験の子にすると、終わった後も居るように見える)
+# サイドチャット 3 本 (最初の 2 本と、サイドボタンで開く 3 本目) の Claude の代わり (試験の子にすると、終わった後も居るように見える)
+P1=$(sleep 900 > /dev/null 2>&1 & echo $!); P2=$(sleep 900 > /dev/null 2>&1 & echo $!); P3=$(sleep 900 > /dev/null 2>&1 & echo $!)
+born() { ps -o lstart= -p "$1"; } # <番号>: 起動時刻。途中で /exit で終わった番号を別の process が使っていたら、ここが変わる
+B1=$(born "$P1"); B2=$(born "$P2"); B3=$(born "$P3")
+printf '%s\n' "$P1" "$P2" "$P3" > "$HS.pids"
 : > "$HLOG"; touch "$HS.read"
 python3 - "$STATE" "$RMV_SESSIONS_DIR" "$HS" "$P" <<'PY'
 import datetime, json, sys
@@ -1594,6 +1598,9 @@ sys.exit(1 if fail else 0)
 PYEOF
 [ $? = 0 ] || FAIL=$((FAIL + 1))
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null
-xargs kill -9 < "$HS.pids" 2>/dev/null
+# 上で起こした 3 本のうち、まだ同じ process の物だけを止める
+[ -n "$B1" ] && [ "$(born "$P1")" = "$B1" ] && kill -9 "$P1"
+[ -n "$B2" ] && [ "$(born "$P2")" = "$B2" ] && kill -9 "$P2"
+[ -n "$B3" ] && [ "$(born "$P3")" = "$B3" ] && kill -9 "$P3"
 [ "$FAIL" = 0 ] && rm -rf "$TMP" || { echo "log: $TMP/server.log"; tail -20 "$TMP/server.log"; }
 [ "$FAIL" = 0 ]
