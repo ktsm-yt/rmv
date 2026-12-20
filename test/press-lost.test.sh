@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# 押している間に一覧が描き直されても、離した時に『押した時に見えていた物』に効く (rmv-0v9)。
+# 見る所は 5 つ: 送信先リスト・会話チップ・サイドバーの会話の行・上限の注意書きの ×・サイドチャットの待っている質問のボタン。マウスと指の両方で押す。
+# orca / herdr は使わない。/side の口は画面の手前で作り物を返す。本物の state・端末は触らない。
+# 実行: bash rmv/test/press-lost.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<旧版> で FAIL = negative control
+set -u
+A="$(cd "$(dirname "$0")/.." && pwd)"
+RMV_DIR="${RMV_DIR:-$A}"
+TMP="$(mktemp -d)"
+mkdir -p "$TMP/state/history"
+PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+BASE="http://127.0.0.1:$PORT"
+RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_ORCA_BIN=/usr/bin/false RMV_HERDR_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_CC_SETTINGS="$TMP/none.json" RMV_PROJECTS_DIR="$TMP/projects" bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
+SV=$!
+trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
+for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
+
+uv run --with playwright python - "$BASE" "$TMP/state/history" <<'PY'
+import datetime, json, re, sys, time
+from playwright.sync_api import sync_playwright
+base, hist = sys.argv[1:3]
+fail = 0
+def check(label, ok, got=None):
+    global fail
+    print(("ok   " if ok else "FAIL ") + label + ("" if ok else f" (got {got})"), flush=True)
+    fail += 0 if ok else 1
+def until(pg, js, arg=None, t=5000):
+    try: pg.wait_for_function(js, arg=arg, timeout=t); return True
+    except Exception: return False
+sid = lambda k: f"{k:08d}-bbbb-4bbb-8bbb-111111111111"
+def reply(key):  # その会話 (t1〜t4) に返事が届く。一覧では一番上へ来る
+    k = int(key[1:]); t = datetime.datetime.now().astimezone(); n = f"{t:%Y%m%dT%H%M%S}{t.microsecond // 1000:03d}-{sid(k)[:8]}.md"
+    open(f"{hist}/{n}", "w").write(f"1\\. 会話 {k} の返事 {t:%H:%M:%S.%f}。\n\n終了: OK")
+    json.dump({"session_id": sid(k), "ts": t.isoformat(timespec="milliseconds"), "name": n, "cwd": f"/x/p{k}", "terminal": key}, open(f"{hist}/{n[:-3]}.json", "w"))
+    return n
+UA = "Mozilla/5.0 (Linux; Android 14; SM-F956Q) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
+def page(b, touch, w=884):  # 指: 会話チップは閉じたスマホ (412)、ほかは開いた Fold (884) に出る
+    kw = dict(viewport={"width": w, "height": 900 if w < 800 else 1000}, user_agent=UA, is_mobile=True, has_touch=True) if touch else dict(viewport={"width": 1700, "height": 900})
+    return b.new_context(locale="ja-JP", **kw).new_page()
+class Press:  # マウスか、指を置いたまま (CDP)。held = 押していたミリ秒
+    def __init__(self, pg, touch): self.pg = pg; self.c = pg.context.new_cdp_session(pg) if touch else None
+    def send(self, kind, *xy): self.c.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": xy[0], "y": xy[1]}] if xy else []})
+    def down(self, loc):
+        r = loc.bounding_box(); self.xy = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2; self.t = time.time()
+        if self.c: self.send("touchStart", *self.xy)
+        else: self.pg.mouse.move(*self.xy); self.pg.mouse.down()
+    def up(self):
+        self.held = (time.time() - self.t) * 1000
+        if self.c: self.send("touchEnd")
+        else: self.pg.mouse.up()
+        return self
+KEEP = "(s) => { window.kept = [...document.querySelectorAll(s)]; window.keptText = kept.map((e) => e.textContent).join() }"  # 同じ部品が同じ字のまま並んでいる = 描き直していない (送り先の色だけの付け替えは数えない)
+SAME = "(s) => { const now = [...document.querySelectorAll(s)]; return now.length === kept.length && now.every((e, i) => e === kept[i]) && now.map((e) => e.textContent).join() === keptText }"
+# box / 行 / 鍵の属性 / 選べた事
+LIST = {
+    "送信先リスト": ("#cchips", "#cchips .chip", "s", "(s) => SESS === s && chatPin() === s && cur?.session === s"),
+    "会話チップ": ("#chips", "#chips .chip", "s", "(s) => SESS === s && cur?.session === s"),
+    "サイドバーの会話の行": ("#plist", "#plist .tree-session", "session", "(s) => SESS === s && cur?.session === s"),
+}
+def show(pg, name, touch):  # その一覧を見える所へ出す
+    if name == "送信先リスト" and touch and pg.evaluate("document.body.classList.contains('chat-closed')"): pg.locator("#ctoggle").tap()
+    if name == "サイドバーの会話の行" and pg.evaluate("document.body.classList.contains('proj-closed')"): pg.locator("#ptoggle").first.tap() if touch else pg.locator('[data-view="main"]').click()
+def open_list(b, name, touch):
+    pg = page(b, touch, 412 if name == "会話チップ" else 884); pg.goto(base); until(pg, "all.length > 3"); show(pg, name, touch); pg.wait_for_selector(LIST[name][1]); pg.wait_for_timeout(400); return pg
+def keys(pg, name): return [x for x in pg.evaluate("([s, k]) => [...document.querySelectorAll(s)].map((e) => e.dataset[k])", [LIST[name][1], LIST[name][2]]) if x]
+def arrive(pg, key): n = reply(key); pg.evaluate("poll()"); return until(pg, "(n) => all.some((e) => e.name === n)", n)  # 2 秒ごとの見回りと同じ取り直しを、すぐ起こす
+def moved(pg, name, touch):  # 行を押している間に、下の行の会話に返事が届いて一番上へ来る (押した所に別の会話が来る並び)。指は 0.5 秒で長押しになるので、間に合わなかった回はやり直す
+    box, row, attr, ok = LIST[name]
+    for _ in range(5):
+        show(pg, name, touch); ids = keys(pg, name); sess = pg.evaluate("SESS"); want = next(x for x in ids[1:3] if x != sess); other = next(x for x in reversed(ids) if x != want)
+        pg.evaluate(KEEP, row); p = Press(pg, touch); p.down(pg.locator(f'{row}[data-{attr}="{want}"]').first)
+        got = arrive(pg, other); pg.wait_for_timeout(30); still = pg.evaluate(SAME, row); p.up()
+        if not touch or p.held < 420: break
+        pg.wait_for_timeout(700)
+    good = until(pg, ok, want, 1500); pg.wait_for_timeout(700)
+    return dict(want=want, other=other, arrived=got and ids.index(other) > ids.index(want), still=still, good=good, sess=pg.evaluate("SESS"), after=keys(pg, name), held=round(p.held))
+
+P = sid(1)
+made = lambda n: f"2026-12-15T10:{n:02d}:30+09:00"
+branch = lambda n, q=(): {"n": n, "parent": P, "parentName": "x", "made": made(n), "ts": made(n), "replyTs": made(n), "nth": 1, "reply": "x", "state": "live", "msgs": [], "queue": list(q)}
+def side_page(b, touch, state):  # /side の口だけ作り物 (server にも端末にも届かない)。state["ns"] = 開いている番号、state["q"] = 番号ごとの質問
+    pg = page(b, touch); posts = []
+    def data(r): bs = [branch(n, state["q"].get(n, ())) for n in state["ns"]]; r.fulfill(json={"parent": P, "herdr": True, "rex": False, "canOpen": True, "limit": 15, "branches": bs, "all": bs})
+    def post(r):
+        path = r.request.url.rsplit("/", 1)[1]; posts.append((path, r.request.post_data_json))
+        r.fulfill(status=409, headers={"x-rmv-side-limit": "15"}, body="上限") if path == "open" else r.fulfill(json={"ok": True})
+    pg.route(re.compile(r"/side\?"), data); pg.route(re.compile(r"/side/\w+$"), post)
+    pg.goto(f"{base}/?s=t1"); pg.wait_for_function("(n) => document.querySelectorAll('#stabs .x').length === n", arg=len(state["ns"]), timeout=20000); return pg, posts
+def note(b, touch, after):  # 上限の注意書きの ×: 押している間に、別の画面で 1 番が閉じる (after = その後に開いている番号)
+    for _ in range(5):
+        st = {"ns": list(range(1, 16)), "q": {}}; pg, posts = side_page(b, touch, st)
+        pg.locator("#stabs .add").click(); pg.wait_for_function("document.querySelectorAll('#snote button[data-p]').length === 15"); pg.wait_for_timeout(300)
+        p = Press(pg, touch); p.down(pg.locator("#snote button[data-n='2']")); st["ns"] = after; pg.evaluate("sideLoad()"); got = until(pg, "!sideData.all.some((x) => x.n === 1)"); pg.wait_for_timeout(30)
+        still = pg.evaluate("!snote.hidden && !!snote.querySelector(\"[data-n='1']\")"); p.up(); pg.wait_for_timeout(700)
+        shut = [(j["n"], j["made"]) for k, j in posts if k == "close"]; now = pg.evaluate("snote.hidden ? 'なし' : [...snote.querySelectorAll('[data-p]')].map((e) => +e.dataset.n)"); pg.context.close()
+        if not touch or p.held < 420: break
+    return got, still, shut, now
+Q = lambda k: dict(id=f"q{k}", text=f"質問 {k}", state="sending", why="届いたか分からない")
+def ask(b, touch, act, change):  # 待っている質問のボタン: 押している間に change(st, pg) が起きる
+    for _ in range(5):
+        st = {"ns": [1, 2], "q": {1: [Q(1), Q(2)], 2: [Q(2)]}}; pg, posts = side_page(b, touch, st)
+        pg.locator("#stabs button[data-n='1']").click(position={"x": 12, "y": 10}); btn = pg.locator(f"#spanel button[data-id='q2'][data-qa='{act}']"); btn.wait_for(); pg.wait_for_timeout(300)
+        p = Press(pg, touch); p.down(btn); change(st, pg); pg.wait_for_timeout(30); p.up(); pg.wait_for_timeout(700)
+        sent = [(j["n"], j["id"], j["act"]) for k, j in posts if k == "queue"]; shown = pg.evaluate("[...document.querySelectorAll('#spanel [data-qa=retry]')].map((e) => e.dataset.id)"); pg.context.close()
+        if not touch or p.held < 420: break
+    return sent, shown
+def more(st, pg): st["q"][1].append(Q(3)); pg.evaluate("sideLoad()"); until(pg, "sideData.branches[0].queue.length === 3")
+def swap(st, pg): pg.evaluate("sideTab = 2; renderSide()")  # 押している間に、別のサイドチャットの欄に替わる (質問の番号は同じ q2)
+
+for k in (4, 3, 2, 1): reply(f"t{k}"); time.sleep(0.01)
+with sync_playwright() as p:
+    b = p.chromium.launch(); print("browser", b.version, flush=True)
+    for name in LIST:
+        for touch in (False, True):
+            if name == "会話チップ" and not touch: continue  # 会話チップは閉じたスマホにだけ出る
+            how = "指" if touch else "マウス"; pg = open_list(b, name, touch); r = moved(pg, name, touch)
+            check(f"例 {'1' if name == '送信先リスト' else '2'} {name} ({how}): 押している間にほかの会話の返事が届いても、離すと押した会話が選ばれる", r["arrived"] and r["good"], r)
+            check(f"例 3 {name} ({how}): 並びが変わっても、同じ位置に来た別の会話は選ばれない", r["arrived"] and r["sess"] == r["want"], r)
+            check(f"例 4 {name} ({how}): 押している間は描き直さず、離した後に届いた会話が一番上に出る", r["arrived"] and r["still"] and r["after"][0] == r["other"], r)
+            if not touch and name == "送信先リスト":
+                if not r["good"]: pg.locator(f'#cchips .chip[data-s="{r["want"]}"]').click()  # 旧版: 効かなかった分を、何も届かない時に押して選ぶ
+                ids = keys(pg, name); at = ids.index(pg.evaluate("chatPin()")); to = ids[at + 1] if at + 1 < len(ids) else ids[at - 1]
+                pg.keyboard.press("ArrowDown" if at + 1 < len(ids) else "ArrowUp"); check("例 5 離した後も ↑↓ で送り先が 1 つ移る", until(pg, "(s) => chatPin() === s", to), (ids, at, pg.evaluate("chatPin()")))
+            if touch: show(pg, name, True); want = next(x for x in keys(pg, name)[1:] if x != pg.evaluate("SESS")); pg.locator(f'{LIST[name][1]}[data-{LIST[name][2]}="{want}"]').first.tap(); check(f"{name}: 1 回の tap で選ばれる", until(pg, LIST[name][3], want, 1500), pg.evaluate("SESS"))
+            pg.context.close()
+
+    # 押していない時と、離した後の更新の速さ
+    pg = open_list(b, "送信先リスト", False); last = keys(pg, "送信先リスト")[-1]; reply(last)
+    check("例 5 押していない時は、2 秒ごとの見回りで届いた会話が一番上に出る", until(pg, "(s) => document.querySelector('#cchips .chip[data-s]:not([data-s=\"\"])').dataset.s === s", last, 4000), keys(pg, "送信先リスト"))
+    ids = keys(pg, "送信先リスト"); pin = pg.evaluate("chatPin()"); p1 = Press(pg, False); p1.down(pg.locator(f"#cchips .chip[data-s='{ids[1]}']")); got = arrive(pg, ids[-1]); still = keys(pg, "送信先リスト") == ids
+    pg.mouse.move(850, 300); p1.up(); pg.wait_for_timeout(100)
+    check("例 4 マウスを行の外へ出して離すと、何も選ばず、すぐ新しくなる", got and still and pg.evaluate("chatPin()") == pin and keys(pg, "送信先リスト")[0] == ids[-1], (got, still, pg.evaluate("chatPin()"), keys(pg, "送信先リスト")))
+    ids = keys(pg, "送信先リスト"); pg.locator(f"#cchips .chip[data-s='{ids[1]}']").dispatch_event("pointerdown", {"pointerType": "mouse", "buttons": 1, "bubbles": True}); got = arrive(pg, ids[-1]); still = keys(pg, "送信先リスト") == ids
+    pg.mouse.move(800, 310); pg.wait_for_timeout(100)
+    check("離した知らせが来なくても、次にマウスを動かすと新しくなる (止まったままにならない)", got and keys(pg, "送信先リスト")[0] == ids[-1], (got, still, keys(pg, "送信先リスト")))
+    pg.context.close()
+
+    # 会話チップを指で横に送っている間: 途中で pointercancel が来ても、指を離すまで描き直さない
+    pg = open_list(b, "会話チップ", True); ids = keys(pg, "会話チップ"); sess = pg.evaluate("SESS"); pg.evaluate("window.cancelled = 0; addEventListener('pointercancel', () => cancelled++, true)")
+    pg.evaluate(KEEP, "#chips .chip"); p1 = Press(pg, True); p1.down(pg.locator("#chips .chip").nth(2)); x, y = p1.xy
+    for d in (15, 30, 60): p1.send("touchMove", x - d, y); pg.wait_for_timeout(20)
+    got = arrive(pg, ids[-1]); pg.wait_for_timeout(600); still = pg.evaluate(SAME, "#chips .chip"); gone = pg.evaluate("cancelled"); p1.up(); fresh = until(pg, "(s) => [...document.querySelectorAll('#chips .chip')].map((e) => e.dataset.s).find(Boolean) === s", ids[-1], 900)
+    check("例 4 会話チップを指で横に送っている間は描き直さず、離して 0.4 秒ほどで新しくなる", got and gone > 0 and still and fresh and pg.evaluate("SESS") == sess, (got, gone, still, fresh, pg.evaluate("SESS"), sess)); pg.context.close()
+
+    for touch in (False, True):
+        how = "指" if touch else "マウス"
+        got, still, shut, now = note(b, touch, list(range(2, 17)))
+        check(f"上限の注意書きの × ({how}): 押している間に一覧の中身が替わっても、押した 2 番だけを閉じる", got and shut == [(2, made(2))], (got, shut))
+        check(f"上限の注意書き ({how}): 押している間は描き直さず、離した後に新しくなる", got and still and now != "なし" and 1 not in now and 16 in now, (got, still, now))
+        got, still, shut, now = note(b, touch, list(range(2, 16)))
+        check(f"上限の注意書きの × ({how}): 押している間に 14 本に減っても、押した 2 番だけを閉じ、離した後に注意書きが消える", got and still and shut == [(2, made(2))] and now == "なし", (got, still, shut, now))
+        for act in ("retry", "drop"):
+            sent, shown = ask(b, touch, act, more); check(f"待っている質問のボタン {act} ({how}): 押している間に質問が増えても、押した質問に 1 回だけ効き、離した後に増えた質問が出る", sent == [(1, "q2", act)] and "q3" in shown, (sent, shown))
+        sent, shown = ask(b, touch, "drop", swap); check(f"待っている質問のボタン ({how}): 押している間に別のサイドチャットに替わったら、離しても何も送らない", sent == [] and shown == ["q2"], (sent, shown))
+    pg, posts = side_page(b, True, {"ns": list(range(1, 16)), "q": {1: [Q(1)]}}); pg.locator("#stabs .add").click(); pg.locator("#snote button[data-n='2']").tap(); pg.wait_for_timeout(500)
+    check("上限の注意書きの ×: 1 回の tap で効く", [j["n"] for k, j in posts if k == "close"] == [2], posts); pg.context.close()
+    pg, posts = side_page(b, True, {"ns": [1], "q": {1: [Q(1)]}}); pg.locator("#stabs button[data-n='1']").tap(position={"x": 12, "y": 10}); pg.locator("#spanel [data-qa='retry']").tap(); pg.wait_for_timeout(500)
+    check("待っている質問のボタン: 1 回の tap で効く", [j["id"] for k, j in posts if k == "queue"] == ["q1"], posts); pg.context.close()
+    b.close()
+print(f"FAIL {fail} 件" if fail else "all ok")
+sys.exit(1 if fail else 0)
+PY

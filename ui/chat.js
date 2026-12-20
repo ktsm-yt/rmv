@@ -264,7 +264,7 @@ function renderChat() {
   const listed = orderDestinations(shown);
   let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと 📌: 送り先を ${e.bot} の一番新しい会話にする`, true, null, " mbot")).join("") + listed.map((e) => chipBtn(e.session, pinOn(e), chipContent(e), `押すと 📌: 送り先をここにする: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
   if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "📌 (返事なし)", `押すと 📌 を外す: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
-  if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
+  if (html === cchipsHtml || cchipsHeld()) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   cchipsHtml = html;
   const top = cchips.scrollTop;
   cchips.innerHTML = html;
@@ -488,6 +488,7 @@ async function answerRex(b) {
   }
   tstatHtml = null; renderTstat(tstatList);
 }
+const cchipsHeld = holdWhilePressed(cchips, ".chip", () => renderChat());
 cchips.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-s]");
   if (!b) return;
