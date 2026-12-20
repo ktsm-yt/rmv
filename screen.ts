@@ -20,25 +20,44 @@ export function draftTextOnScreen(lines: string[]): string | null {
 }
 export const squash = (s: string) => s.replace(/[\s ]/g, ""); // 空白を除く (入力欄の字と送る本文を比べる時は両方に通す)
 
-// agy 1.6.1 で実測。灰色 (8) の枠の間に青い (12) > と空白、続きは空白 2 つ。本文の罫線は色なし。
+function agyLine(line: string) {
+  let text = "";
+  let color: number | null = null;
+  const colors: (number | null)[] = [];
+  for (const [, index, ch] of line.matchAll(/\x1b\[(?:0?|39|(?:0;)?38;5;(\d{1,3}))m|(.)/gsu)) {
+    if (ch === undefined) {
+      color = index === undefined ? null : Number(index);
+      if (color !== null && color > 255) return null;
+    } else {
+      if (/\p{Cc}/u.test(ch)) return null;
+      text += ch;
+      colors.push(color);
+    }
+  }
+  return { text, colors };
+}
+
+// agy 1.6.1 で実測。青い > の後の空白は会話の前は色なし、会話の後は青。灰色の枠の中で本文は色なし、案内は全文が灰色。
 export function agyDraftOnScreen(screen: string): string | null {
-  const lines = screen.split(/\r?\n/);
-  const rules = lines.flatMap((l, i) => /^\x1b\[0m\x1b\[38;5;8m─+\x1b\[0m$/.test(l) ? [i] : []);
+  const lines = screen.split(/\r?\n/).map(agyLine);
+  const rules = lines.flatMap((l, i) => l && /^─+$/.test(l.text) && l.colors.every(c => c === 8) ? [i] : []);
   if (rules.length < 2) return null;
   const [top, bottom] = rules.slice(-2);
-  if (lines[top] !== lines[bottom]) return null;
-  const box = lines.slice(top + 1, bottom);
-  const prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m ";
-  const hint = "\x1b[0m\x1b[38;5;8mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\x1b[0m";
-  // agy 1.6.1 の起動直後は空欄なら > の後ろに空白がなく、案内が出ると空白まで青い。
-  if (box.length === 1 && (box[0] === "\x1b[0m\x1b[38;5;12m>\x1b[0m" || box[0] === "\x1b[0m\x1b[38;5;12m> " + hint)) return "";
-  if (!box[0]?.startsWith(prompt)) return null;
-  box[0] = box[0].slice(prompt.length);
-  if (box.length === 1 && (box[0] === "" || box[0] === hint)) return "";
-  if (box[0] && !box[0].trim()) return null;
-  if (box.slice(1).some(l => !l.startsWith("  ") && l.trim())) return null;
-  const text = box.join("");
-  if (/\p{Cc}/u.test(text)) return null; // 上が切れた印 (灰色の ↑ N more lines) など
+  if (lines[top]!.text !== lines[bottom]!.text) return null;
+  const [first, ...rest] = lines.slice(top + 1, bottom);
+  if (!first || first.text[0] !== ">" || first.colors[0] !== 12) return null;
+  if (first.text === ">") return rest.length ? null : "";
+  if (first.text[1] !== " " || (first.colors[1] !== 12 && first.colors[1] !== null)) return null;
+
+  let text = first.text.slice(2);
+  const colors = first.colors.slice(2);
+  const hint = "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)";
+  if (!rest.length && (!text || (text === hint && colors.every(c => c === 8)))) return "";
+  if ((text && !text.trim()) || colors.some(c => c !== null)) return null;
+  for (const line of rest) {
+    if (!line || line.colors.some(c => c !== null) || (line.text.trim() && !line.text.startsWith("  "))) return null;
+    text += line.text;
+  }
   return squash(text) || null;
 }
 

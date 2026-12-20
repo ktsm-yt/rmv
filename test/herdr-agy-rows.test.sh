@@ -46,6 +46,9 @@ if cmd == "send-text":
     if mode.startswith("slow-") or mode == "late-check": (root / "typed-at").write_text(str(time.monotonic()))
 else:
     assert text == "enter", ("T7 Enter 以外", text)
+    if (root / "talked").exists() and mode == "slow-grow":
+        elapsed = time.monotonic() - float(read(root / "typed-at"))
+        assert elapsed >= len(read(box)) / 10, ("T15 全文が入る前に Enter", elapsed)
     skip = root / "skip"
     n = int(read(skip) or 0)
     if n:
@@ -107,10 +110,12 @@ for line in text.split("\n"):
 if len(lines) > 34 or (root / "cut").exists():
     hidden = max(1, len(lines) - 33)
     lines = [grey(f"↑ {hidden} more lines"), *lines[hidden:]]
-elif not text and mode in ("hint", "boot-hint"):
+elif not text and mode in ("hint", "boot-hint") and not (root / "talked").exists():
     lines = [grey("Auto mode: edits & safe commands auto-approved (shift+tab to cycle)")]
 prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m "
-if not text and mode == "boot-empty":
+if (root / "talked").exists():
+    prompt = "\x1b[0m\x1b[38;5;12m> \x1b[0m" if text else "\x1b[0m\x1b[38;5;12m>\x1b[0m"
+elif not text and mode == "boot-empty":
     prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m"
 elif not text and mode == "boot-hint":
     prompt = "\x1b[0m\x1b[38;5;12m> "
@@ -676,6 +681,23 @@ with sync_playwright() as p:
     scene.write_text("")
     send_once("T14f 同じ文", late_text, presses="E")
     print("T14f ok", round(elapsed, 2))
+
+    talked = tmp / "talked"
+    talked.touch()
+    for label, text in cases.items():
+        setup()
+        send_once("T15 " + label, text)
+    talked_draft = "会話の後の書きかけ"
+    for draft in (hint, talked_draft):
+        setup(draft=draft)
+        refuse("T15 " + draft)
+    leave("T15 80 行", "", long_text, mismatch, "box")
+    setup("slow-grow")
+    send_once("T15 増え続けてそろう", slow)
+    elapsed = elapsed_since_type()
+    assert len(slow) / 10 <= elapsed < len(slow) / 10 + 5, ("T15 全文が入るまで", elapsed)
+    talked.unlink()
+    print("T15 ok", round(elapsed, 2))
     stop()
 
     records = [json.loads(line) for line in (tmp / "state/send.jsonl").read_text().splitlines()]
@@ -684,7 +706,7 @@ with sync_playwright() as p:
     assert all(set(r) == {"ts", "name", "pane", "handle", "leftInBox"} for r in remains), ("T8 記録の項目", remains)
     secrets = [msg, "別の本文", "送る 本", "送る本", "長い本文", "人の追記", "次の書きかけ", "人の書きかけ",
                "上の書きかけ", "画面の下書き", "行の指摘", "文字だけ", "赤ペンです",
-               *cases.values(), hint, long_text, slow, limit_text, other, late_text, "少しずつ入る文", "上限まで増える文"]
+               *cases.values(), hint, talked_draft, long_text, slow, limit_text, other, late_text, "少しずつ入る文", "上限まで増える文"]
     secrets.extend(line for text in [*cases.values(), long_text] for line in text.splitlines() if line)
     files = [f for f in (tmp / "state").rglob("*") if f.is_file() and not (f.parent == history and f.suffix == ".md")]
     print("T8 state", len(files), "files + server.log, leftInBox", len(remains))

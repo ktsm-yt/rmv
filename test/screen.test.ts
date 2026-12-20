@@ -87,14 +87,41 @@ test("agyDraftOnScreen: 起動直後の灰色の案内", () => {
 
 test("agyDraftOnScreen: 起動直後の形と違う行・複数行・欠けた枠は読まない", () => {
   for (const line of [
-    bootEmpty + "本文", bootPrompt + "本文", bootPrompt, bootPrompt + bootHint.slice(0, 24),
+    bootEmpty + "本文", bootPrompt + bootHint.slice(0, 24),
     bootPrompt + bootHint.replace(";8m", ";7m"), bootPrompt + "前" + bootHint, bootPrompt + bootHint + "後",
-    bootPrompt + "\x1b[0m" + bootHint,
   ]) expect(agyDraftOnScreen([rule, line, rule].join("\r\n"))).toBeNull();
   for (const line of [bootEmpty, bootPrompt + bootHint]) {
     expect(agyDraftOnScreen([rule, line, "  下", rule].join("\r\n"))).toBeNull();
     expect(agyDraftOnScreen([rule, line].join("\r\n"))).toBeNull();
   }
+});
+
+test("agyDraftOnScreen: 区切りの空白の色が青でも色なしでも同じに読む", () => {
+  const hint = "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)";
+  for (const head of [bootPrompt, prompt]) {
+    const read = (body: string, ...rest: string[]) =>
+      agyDraftOnScreen([rule, head + body, ...rest, rule].join("\r\n"));
+    expect(read("本文")).toBe("本文");
+    expect(read("")).toBe("");
+    expect(read(bootHint)).toBe("");
+    expect(read("\x1b[0m" + bootHint)).toBe("");
+    expect(read("字")).toBe("字");
+    expect(read("日", "  本語", "", "  ───", "  exa", "  mple🍎")).toBe("日本語───example🍎");
+    expect(read("> 本文")).toBe(">本文");
+    expect(read(hint)).toBe("Automode:edits&safecommandsauto-approved(shift+tabtocycle)");
+    for (const body of [
+      " ", "　", grey("↑ 47 more lines"), grey(hint.slice(0, -1)) + ")",
+      "本\x1b[2K文", "本\t文", "\x1b[38;5;7m本文", "\x1b[1m本文", "\x1b[2m本文",
+      "\x1b[48;5;8m本文", "\x1b[34m本文", "\x1b[38;2;1;2;3m本文",
+    ]) expect(read(body)).toBeNull();
+    expect(read("上", " 下")).toBeNull();
+    expect(read("上", "  " + grey("下"))).toBeNull();
+    expect(read(bootHint, "  下")).toBeNull();
+    expect(agyDraftOnScreen([rule, head.replace(";12m", ";7m") + "本文", rule].join("\n"))).toBeNull();
+  }
+  expect(agyDraftOnScreen([rule, bootEmpty + grey(" ") + "本文", rule].join("\n"))).toBeNull();
+  const border = "\x1b[0;38;5;8m" + "─".repeat(206) + "\x1b[m";
+  expect(agyDraftOnScreen([border, "\x1b[0;38;5;12m> \x1b[39m本\x1b[m文", rule].join("\n"))).toBe("本文");
 });
 
 test("agyDraftOnScreen: 本文の罫線・空行・折り返しを最後の枠の中で読む", () => {
