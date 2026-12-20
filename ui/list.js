@@ -69,6 +69,8 @@ function renderBar() {
   document.getElementById("prev").disabled = idx >= list.length - 1;
   document.getElementById("next").disabled = idx <= 0;
 }
+// 同じ名前のまま中身が替わる依頼の行を見分ける。スマホは同じ会話の次の依頼でも開き直す (前の依頼の行メモを持ち越さない)
+const askOf = (e) => isMobileUA && e.name.startsWith("asking-") ? rowAt(e) : e.askSid;
 async function showIdx(i) {
   idx = Math.max(0, Math.min(i, list.length - 1));
   following = idx === 0;
@@ -76,10 +78,10 @@ async function showIdx(i) {
   renderBar();
   if (e && e.name === cur?.name) renderPrompt(e);
   const samePaneBody = cur?.replyTurn === e?.replyTurn && (!!e?.replyTurn || cur?.status === e?.status);
-  if (!e || (e.name === shownName && e.askSid === shownAsk
+  if (!e || (e.name === shownName && askOf(e) === shownAsk
       && e.livePane === cur?.livePane && (!(e.codexPane || e.paneOnly) || samePaneBody))) return;
   const request = ++showRequest;
-  shownName = e.name; shownAsk = e.askSid;
+  shownName = e.name; shownAsk = askOf(e);
   renderChat();
   if (cur?.codex) renderTray();
   let md;
@@ -87,6 +89,8 @@ async function showIdx(i) {
     const reply = await fetch(`/history/${encodeURIComponent(e.name)}`, { cache: "no-store" });
     if (!reply.ok && !e.codexPane && !e.paneOnly) throw new Error(`history: ${reply.status}`);
     md = await reply.text();
+    // スマホ: 一覧を取った後に依頼が替わっていたら出さない (前の依頼の行メモが新しい本文に付く)。次の poll が新しい一覧で出し直す
+    if (isMobileUA && e.asking && e.name.startsWith("asking-") && (md.match(/^\(返事待ち\)\n\n(.*)$/s)?.[1] ?? "") !== e.asking.prompt) throw new Error("依頼が替わりました");
   } catch (err) {
     if (request === showRequest && shownName === e.name) { shownName = null; renderChat(); if (cur?.codex) renderTray(); }
     throw err;

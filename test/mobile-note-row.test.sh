@@ -115,7 +115,7 @@ def tests(b, name, grows=True):
             check(f"例2 {at}: 変換中 (模擬) の長い字でも赤メモが伸びる", g["text"]["h"] > empty["text"]["h"] + 10 and g["hidden"] <= 0 and in_row(g), brief(g))
             ime.send("Input.imeSetComposition", {"text": "", "selectionStart": 0, "selectionEnd": 0}); pg.wait_for_timeout(60)
             check(f"日本語の変換 (模擬) {at}: 変換中の字が混ざらず、同じ欄のまま", done == memo.input_value() == "パス" and pg.evaluate("document.querySelector('#reply .pin textarea') === window.memoNode && document.activeElement === window.memoNode"), (done, memo.input_value()))
-        memo.fill(""); pg.reload()  # 長い見出しの下の行。薄い字『番号 へのひとこと』が欄の幅より長い
+        memo.fill(""); pg.evaluate("sessionStorage.clear()"); pg.reload()  # スマホの行メモは読み直しても戻るので消しておく。長い見出しの下の行。薄い字『番号 へのひとこと』が欄の幅より長い
         pg.locator("#reply [data-anchor$='-ⅰ']").get_by_text("見出しの下の項目です").tap()
         memo.wait_for(state="visible"); g = pg.evaluate(GEO); shot(pg, f"{tag}-{w}-long-label")
         check(f"例1 {at}: 番号が長い行でも、空の赤メモは 1 行の高さ", len(memo.get_attribute("placeholder")) > 18 and in_row(g) and g["pin"]["h"] == empty["pin"]["h"], (memo.get_attribute("placeholder"), brief(g)))

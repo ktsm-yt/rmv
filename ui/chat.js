@@ -4,7 +4,13 @@
 const chat = document.getElementById("chat"), ctext = document.getElementById("ctext"), csend = document.getElementById("csend");
 if (!isMobileUA) csend.title = "送信";
 let chipLabels = new Map(), chatNames = new Map(), chatBusy = false;
-const chatDrafts = new Map(); // Codex の会話ごと。null は従来どおり共通の Claude 下書き。
+const keyHasConv = (k) => /^mobile:.*:(@.*|[^:]+)$|[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/s.test(k); // 会話 ID か、その 1 件の印 (@) で終わる鍵か
+const chatDrafts = new SessionMap(isMobileUA && "rmx.chat.drafts", keyHasConv); // Codex の会話ごと。null は従来どおり共通の Claude 下書き。
+for (const [k, v] of [...chatDrafts]) if (typeof v !== "string") chatDrafts.delete(k);
+// パネル入力欄の写真。スマホは字と同じく送り先の会話ごと、PC は今までどおり 1 つ (鍵は "")
+const panelImgs = new SessionMap(isMobileUA && "rmx.chat.imgs", keyHasConv), imgKey = (to) => (isMobileUA ? chatDraftKey(to) : ""), panelImgsOf = (to) => panelImgs.get(imgKey(to)) ?? [];
+for (const [k, l] of [...panelImgs]) try { cleanImgs(l); } catch { panelImgs.delete(k); }
+const keepChatDraft = () => { if (isMobileUA && draftSession) { if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession); } };
 let draftSession = null, chatStatusSession = null;
 const codexPaneReady = (pane) => !!pane.sid || pane.status === "idle" || pane.status === "done";
 const convId = (e) => e?.sid ?? e?.askSid ?? "";
@@ -12,7 +18,8 @@ const chatDraftKey = (entry) => {
   if (entry.codexPane && entry.sid) return `${entry.session}:${entry.sid}`;
   if (entry.codex) return entry.session;
   // 新しいスマホ表示では通常入力の下書きも送り先ごとに分ける。
-  return isMobileUA && entry.session ? `mobile:${entry.session}:${convId(entry)}` : null;
+  // 会話 ID の無い返事・依頼は、その 1 件だけの下書きにする (どの会話の物か分からないため)。汎用の相手 (peer.) は session が会話そのもの
+  return isMobileUA && entry.session ? `mobile:${entry.session}:${convId(entry) || (entry.session.startsWith("peer.") ? "chat" : /^\d{8}T/.test(entry.name) ? "@" + entry.name : entry.name.startsWith("asking-") ? "@" + rowAt(entry) : "")}` : null;
 };
 function sharedNoteDraftKey() {
   // 送り先を別の会話に固定していても、全体メモ欄は表示中の会話の下書きを使う。
@@ -22,7 +29,7 @@ function readChatDraft(key) {
   return key === draftSession ? ctext.value : chatDrafts.get(key) ?? "";
 }
 function writeChatDraft(key, text) {
-  if (key === draftSession) ctext.value = text;
+  if (key === draftSession) { ctext.value = text; keepChatDraft(); }
   else if (text) chatDrafts.set(key, text);
   else chatDrafts.delete(key);
 }
@@ -163,6 +170,7 @@ function renderChat() {
       if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession);
       draftSession = key;
       ctext.value = chatDrafts.get(key) ?? "";
+      if (isMobileUA) renderImgs();
     }
   }
   if (chatStatusSession !== (to?.session ?? null)) {
@@ -198,7 +206,7 @@ function renderChat() {
   document.querySelectorAll("#cact .q").forEach((b) => { b.disabled = csend.disabled || !quickOn(to, b.dataset.t, !!b.closest("#copt")); }); // #copt の 6〜0 も含む
   // Codex の pane の行のプルダウンは作業中も選べる (選ぶと server が『今は切り替えられません』で断る)。6〜0 は quickOn (上)
   document.querySelectorAll("#cact .cpick").forEach((b) => { b.disabled = sendingOneColNotes || (to?.codexPane ? chatBusy : terminalControlsDisabled) || (!!to && !canOf(to).model); });
-  cimgs.hidden = !to || !canOf(to).images || !pending.length;
+  cimgs.hidden = !to || !canOf(to).images || !panelImgsOf(to).length;
   const sending = chatBusy || sendingOneColNotes || (oneCol() && sendingNotes.has(curName()));
   csend.textContent = sending ? "送信中…" : "送信";
   if (!isMobileUA) csend.setAttribute("aria-label", csend.textContent);
@@ -512,13 +520,15 @@ async function sendText(text, clear) {
   if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy || sendingOneColNotes) return;
   if (to.codex && text.trim() === "/exit" && !quickOn(to, text)) { say.textContent = "herdr の pane で動く Codex は rmv から閉じません"; return; } // 送信欄で打った /exit もボタンと同じ (pane で動く会話は閉じない)
   if (to.codexPane && !codexPaneReady(to)) return;
-  const attachments = clear && canOf(to).images ? [...pending] : [];
+  const attachments = clear && canOf(to).images ? [...panelImgsOf(to)] : [];
   if (!text.trim() && !attachments.length) return;
   const key = chatDraftKey(to);
   const sameTarget = () => {
     const next = chatTo();
     return next?.session === to.session && convId(next) === convId(to);
   };
+  const rest = isMobileUA && clear && key ? unsent(() => readChatDraft(key)) : null;
+  let left = null;
   chatBusy = true;
   say.textContent = "";
   renderChat();
@@ -530,7 +540,10 @@ async function sendText(text, clear) {
       if (sameTarget()) say.textContent = reason;
       return;
     }
-    if (clear && (draftSession === key ? ctext.value : chatDrafts.get(key)) === text) {
+    if (rest) { // スマホ: 送った字だけを抜き、待つ間に全体メモ欄で足した字を残す
+      endComposing(rest); left = rest(); writeChatDraft(key, left);
+      if (sharedNoteDraftKey() === key) { const d = drafts.get(curName()); if (d) d.free = left; document.getElementById("free").value = d ? left : ""; }
+    } else if (clear && (draftSession === key ? ctext.value : chatDrafts.get(key)) === text) {
       chatDrafts.delete(key);
       if (draftSession === key) ctext.value = "";
       if (sharedNoteDraftKey() === key && key) {
@@ -552,6 +565,7 @@ async function sendText(text, clear) {
   } catch (e) {
     if (sameTarget()) say.textContent = to.codexPane && !to.sid ? "送信結果を確認できません。端末を確認してください" : to.codex ? "通信が切れ、登録できたか分かりません。Codexのキューを確認してください" : e.message ?? String(e);
   } finally {
+    if (rest && left === null) rest();
     chatBusy = false;
     renderChat();
     if (sameTarget()) ctext.focus();
@@ -565,7 +579,7 @@ csend.onclick = () => {
     return;
   }
   const samePane = cur.codex && to.codexPane && cur.sid && cur.sid === to.sid;
-  if (!samePane && (cur.session !== to.session || convId(cur) !== convId(to))) {
+  if (!samePane && (cur.session !== to.session || convId(cur) !== convId(to) || (isMobileUA && chatDraftKey(cur) !== chatDraftKey(to)))) { // 会話 ID の無い記録どうしは、同じ場所でも 1 件ずつ別
     const from = document.getElementById("note-destination").title;
     const target = document.getElementById("cto").dataset.chatName;
     const origin = cur.session === to.session ? `${from}の前の会話` : from;
@@ -577,42 +591,53 @@ csend.onclick = () => {
 // 画像の貼り付け (⌘V): server が state/paste/ に保存し、パネル入力欄の上に縮小表示で並べる。
 // 送信時に server が 1 枚ずつクリップボード経由で端末に貼る (Claude Code の欄に [Image #N] で入る)
 const cimgs = document.getElementById("cimgs");
-const pending = []; // Claude の共有下書きに付ける [{ path, url }]
 function clearSentImages(attachments) {
   if (!attachments.length) return;
-  for (const p of attachments) {
-    const at = pending.indexOf(p);
-    if (at >= 0) { URL.revokeObjectURL(p.url); pending.splice(at, 1); }
-  }
+  for (const p of attachments) URL.revokeObjectURL(p.url);
+  for (const [k, l] of [...panelImgs]) { const left = l.filter((p) => !attachments.includes(p)); if (left.length < l.length) { if (left.length) panelImgs.set(k, left); else panelImgs.delete(k); } }
   renderImgs();
 }
 function renderImgs() {
-  const to = chatTo();
-  cimgs.hidden = !to || !canOf(to).images || !pending.length;
-  cimgs.innerHTML = pending.map((p, i) => `<span class="cimg">${thumb(p)}<button data-i="${i}" title="外す">×</button></span>`).join("");
+  const to = chatTo(), list = to ? panelImgsOf(to) : [];
+  cimgs.hidden = !to || !canOf(to).images || !list.length;
+  cimgs.innerHTML = list.map((p, i) => `<span class="cimg">${thumb(p)}<button data-i="${i}" title="外す">×</button></span>`).join("");
 }
 cimgs.addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-i]");
   if (!b) return;
-  URL.revokeObjectURL(pending[+b.dataset.i].url);
-  pending.splice(+b.dataset.i, 1);
-  renderImgs();
+  clearSentImages([panelImgsOf(chatTo())[+b.dataset.i]]);
 });
-// 貼り付け (⌘V) も 📎 で選んだ写真も同じ経路: server に預けて pending に積む
+// 貼り付け (⌘V) も 📎 で選んだ写真も同じ経路: server に預けて、送り先の会話の一覧 (panelImgs) に積む
 // list = 積む先の配列、render = 描き直し、say = 失敗を出す要素 (パネル入力欄と赤ペンで共用)
 // 動画・PDF も同じ経路で預ける。server はそれらをクリップボードでなくパスで端末に送る (Claude Code はパスから PDF を読む)
 function isMedia(f) { return /^(image|video)\//.test(f.type) || f.type === "application/pdf"; }
-function thumb(p) { return p.pdf ? `<span class="cpdf" title="${esc(p.pdf)}">📄 ${esc(p.pdf)}</span>` : p.video ? `<video src="${p.url}" muted></video>` : `<img src="${p.url}" alt="">`; }
+function thumb(p) { return p.pdf ? `<span class="cpdf" title="${esc(p.pdf)}">📄 ${esc(p.pdf)}</span>` : p.url.startsWith("blob:") && p.video ? `<video src="${p.url}" muted></video>` : `<img src="${p.url}" alt="">`; }
+// 付けた写真の縮小の絵。スマホは保存して戻せるよう、長い辺 240px の絵を字 (data URL) で持つ。送る前の写真は /file では読めない
+async function still(f) {
+  const url = URL.createObjectURL(f);
+  if (!isMobileUA || f.type === "application/pdf") return url;
+  try {
+    const el = f.type.startsWith("video/") ? Object.assign(document.createElement("video"), { muted: true, preload: "auto" }) : new Image();
+    await new Promise((ok, no) => { el.onload = el.onloadeddata = ok; el.onerror = no; setTimeout(no, 3000); el.src = url; });
+    const w = el.videoWidth || el.naturalWidth, h = el.videoHeight || el.naturalHeight, k = Math.min(1, 240 / Math.max(w, h));
+    const c = Object.assign(document.createElement("canvas"), { width: Math.max(1, w * k), height: Math.max(1, h * k) });
+    c.getContext("2d").drawImage(el, 0, 0, c.width, c.height);
+    const data = c.toDataURL("image/webp", 0.7);
+    URL.revokeObjectURL(url);
+    return data;
+  } catch { return url; }
+}
 // extra (赤ペンだけ): pin = 付ける行メモのキー / alive = 預け終わった時にまだ積んでよいか (偽なら捨てて gone を出す) / max = 積める枚数
 async function addImages(fs, list, render, say, extra = {}) {
   for (const f of fs) {
     try {
       const r = await fetch("/paste", { method: "POST", headers: { "content-type": f.type }, body: f });
       if (!r.ok) throw new Error((await r.text()) || String(r.status));
-      const path = (await r.json()).path;
+      const path = (await r.json()).path, url = await still(f);
       if (extra.alive && !extra.alive()) { say.textContent = extra.gone; continue; }
       if (extra.max && list.length >= extra.max) { say.textContent = `写真は ${extra.max} 枚までです`; continue; }
-      list.push({ path, url: URL.createObjectURL(f), video: f.type.startsWith("video/"), pdf: f.type === "application/pdf" ? f.name || "PDF" : "", ...(extra.pin != null ? { pin: extra.pin } : {}) });
+      list.push({ path, url, video: f.type.startsWith("video/"), pdf: f.type === "application/pdf" ? f.name || "PDF" : "", ...(extra.pin != null ? { pin: extra.pin } : {}) });
+      drafts.save();
       say.textContent = "";
     } catch (e) { say.textContent = `画像を貼れませんでした: ${e.message ?? e}`; }
   }
@@ -628,7 +653,8 @@ const cfile = document.getElementById("cfile"), cattach = document.getElementByI
 function addChatImages(fs) {
   const to = chatTo();
   if (!to?.terminal || !canOf(to).images || chatBusy || !fs.length) return;
-  addImages(fs, pending, renderImgs, document.getElementById("cmsg"));
+  const k = imgKey(to), list = { get length() { return panelImgs.get(k)?.length ?? 0; }, push(p) { panelImgs.set(k, [...panelImgs.get(k) ?? [], p]); } }; // 預け終わるまでに送り先が替わっても、選んだ時の会話に積む
+  addImages(fs, list, renderImgs, document.getElementById("cmsg"));
 }
 cattach.onclick = () => { if (!cattach.disabled) cfile.click(); };
 cfile.onchange = () => { addChatImages([...cfile.files].filter(isMedia)); cfile.value = ""; }; // 同じ写真をもう一度選べるように空に戻す
@@ -797,8 +823,9 @@ function renderSug() {
   sug.hidden = !sugItems.length;
   sug.innerHTML = sugItems.map((s, i) => `<div data-i="${i}"${i === sugI ? ' class="on"' : ""}><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></div>`).join("");
 }
-const pickSug = (i) => { ctext.value = `/${sugItems[i].name} `; sugItems = []; sug.hidden = true; ctext.focus(); };
-ctext.addEventListener("input", () => { sugI = 0; loadSkills(); renderSug(); });
+// 選んだ候補は全部が新しい字。送っている途中 (unsent) に、前の字と重なる頭を送った字と数えないよう、一度空になった事を知らせる
+const pickSug = (i) => { const v = `/${sugItems[i].name} `; ctext.value = ""; document.dispatchEvent(new Event("input")); ctext.value = v; sugItems = []; sug.hidden = true; keepChatDraft(); ctext.focus(); };
+ctext.addEventListener("input", () => { keepChatDraft(); sugI = 0; loadSkills(); renderSug(); });
 ctext.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !ev.isComposing && sug.hidden) { ev.preventDefault(); return ctext.blur(); } // Esc = パネル入力欄を抜ける (打った文字は消さない。変換中は変換の取り消し、候補が出ている時は候補を閉じるのが先)
   if (sug.hidden || ev.metaKey || ev.ctrlKey) return;
