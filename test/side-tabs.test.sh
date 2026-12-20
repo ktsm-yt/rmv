@@ -1569,8 +1569,11 @@ with sync_playwright() as p:
     with open(hs + ".lock", "w") as lk:
         __import__("fcntl").flock(lk, 2); st = json.load(open(hs)); st["panes"][p3].update(agent="claude", pid=pids[2], shell=2); open(hs + ".tmp", "w").write(json.dumps(st)); os.replace(hs + ".tmp", hs)
     json.dump({"pid": pids[2], "sessionId": s3, "status": "busy", "statusUpdatedAt": 1}, open(f"{ses}/{pids[2]}.json", "w"))
-    json.dump({"cwd": "/tmp/proj", "session_id": s3, "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": p3, "herdr_tab": branch(3)["tab"], "prompt": "依頼 3"}, open(f"{state}/history/20261129-100103-side.json", "w")); open(f"{state}/history/20261129-100103-side.md", "w").write("1\\. サイドの返事 3。\n")
+    json.dump({"cwd": "/tmp/proj", "session_id": s3, "ts": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": None, "herdr_pane": p3, "herdr_tab": branch(3)["tab"], "prompt": "依頼 3"}, open(f"{state}/history/20261129-100103-side.json", "w")); open(f"{state}/history/20261129-100103-side.md", "w").write("1\\. サイドの返事 3。\n\n```\necho copy-me\n```\n")
     wait(lambda: branch(3).get("ownSid") == s3, 150); until("document.querySelector('#spanel .sm .a [data-pin]')")
+    # コードブロックの ⧉ (rmv-t1t): 押した時の処理が元の会話の返事にしか無く、サイドチャットでは何も起きなかった。クリップボードは試験の画面で差し替えて、渡った字を見る
+    pg.evaluate("window.__cp = null; navigator.clipboard.writeText = async (t) => { window.__cp = t; }"); pg.locator("#spanel .sm .a .cpbtn").first.click(); cp_ok = until("window.__cp !== null && document.querySelector('#spanel .sm .a .cpbtn').textContent === '✓'", 3000)
+    check("コピー: サイドチャットの返事のコードブロックの ⧉ を押すと、中の字がコピーされ ✓ が出る", cp_ok and pg.evaluate("window.__cp") == "echo copy-me", (cp_ok, pg.evaluate("window.__cp"), pg.evaluate("document.querySelector('#spanel .sm .a .cpbtn')?.textContent")))
     pg.locator("#spanel .sm .a [data-pin]").first.click(); until("document.activeElement?.matches('#spanel .sp .spin textarea')"); pg.keyboard.type("青メモの字"); pg.locator("#spanel .si textarea").fill("まとめの書きかけ"); pg.wait_for_timeout(300)
     k0 = pg.evaluate(KEEP); idle(3); ok = until("document.querySelector('#stabs .cur .st')?.textContent === '止まった'"); pg.wait_for_timeout(300); k1 = pg.evaluate(KEEP)
     check("自動で止まる 例 4: 止まっても、書きかけ・引用行・青行メモ・サイド入力欄の焦点が残り、中に理由が出る", ok and all(k0) and k0 == k1 and "使っていないので止めた" in pg.evaluate("document.getElementById('spanel').innerText"), (ok, k0, k1))

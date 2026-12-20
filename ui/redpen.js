@@ -620,6 +620,8 @@ spanel.addEventListener("click", async (ev) => {
   }
   const ch = ev.target.closest(".sm .a .choice");
   if (ch) return sidePickChoice(ch);
+  const cb = ev.target.closest(".sm .cpbtn");
+  if (cb) return copyWithFeedback(cb, cb.previousElementSibling.textContent.replace(/\n$/, "")); // コードブロックの ⧉ は元の会話の返事と同じ (下の button の除けより先に受ける)
   if (!ev.target.closest(".sm") || openPathLink(ev)) return;
   // 選択肢ボタンの隙間・リンク・ボタン・欄・画像や動画・図の拡大と、文字の選択中は青行メモにしない (元の会話の返事の click と同じ除け)
   if (ev.target.closest(".choices, a, button, input, textarea, iframe, .media, .pin, .mmzoom") || String(getSelection())) return;
