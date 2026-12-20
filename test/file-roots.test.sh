@@ -73,7 +73,7 @@ start() {
   for _ in $(seq 1 100); do curl -sf "$B/history" >/dev/null 2>&1 && return; sleep 0.1; done
   echo "server が起動しない"; cat "$TMP/server.log"; exit 1
 }
-stop() { kill "$SV" 2>/dev/null; wait "$SV" 2>/dev/null; }
+stop() { [ -n "$SV" ] && { kill "$SV" 2>/dev/null; wait "$SV" 2>/dev/null; }; SV=""; } # 起動していない時と、止めた後の 2 回目は何も止めない
 trap stop EXIT
 file() { code "$B/file?p=$(enc "$1")"; }
 thumb() { code "$B/file?p=$(enc "$1")&thumb=1"; }
