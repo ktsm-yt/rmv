@@ -2,6 +2,7 @@
 // 場所ごとに違う所 (打つ・画面を読む) は parts.ts の場所の部品の口 (type・screen)。ここは場所によらない所 (画像の貼り方・Enter の送り方)
 import type { RexRef } from "./core.ts";
 import { placeAt } from "./parts.ts";
+import { squash } from "./screen.ts";
 
 // 本文を打ってから Enter を送るまで: 入力欄に本文が見えるまで最大 ENTER_WAIT_MS 待ち (ENTER_POLL_MS ごとに読む)、見えたら ENTER_SETTLE_MS 置いて送る。
 // 入力欄が読めない時は ENTER_BLIND_MS だけ待って送る。送った後も同じ ENTER_WAIT_MS の間、欄が空になるのを待つ。env はテストの時間短縮用
@@ -12,7 +13,7 @@ const PBPASTE = process.env.RMV_PBPASTE_BIN || "pbpaste"; // 同上 (クリッ�
 const PBCOPY = process.env.RMV_PBCOPY_BIN || "pbcopy";
 export const CLIP_CLASS: Record<string, string> = { png: "PNGf", jpg: "JPEG", gif: "GIFf" }; // osascript でクリップボードに載せられる型だけ
 
-export type Run = { out: string; err: string; code: number; stale?: boolean };
+export type Run = { out: string; err: string; code: number; stale?: "unread" | "changed" };
 // 打つ先: herdr の pane (sock はその session) か、Rex の block (rex) か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う。rex は pane も handle も無い時だけ
 export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null; agySession?: string };
 export const failure = (t: Target, r: Run) => `${placeAt(t).via} exit ${r.code}: ${r.err.trim() || r.out.trim()}`;
@@ -119,4 +120,80 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
     return { ...r, typed, retry: { stuck: stuck === true } };
   }
   return { ...r, typed };
+}
+
+// 本文を打てた時の会話と文をメモリだけに残す。起こし直した後の書きかけには触らない。
+const agyLeft = new Map<string, { sid: string; text: string }>();
+const agyBusy = new Set<string>();
+const AGY_LEFT = "Enter は押していません。文は Antigravity の入力欄に残っています";
+const AGY_UNSURE = "届いたか分かりません。送り直す前に Antigravity の入力欄を確かめてください";
+type LeftInBox = "unread" | "changed" | "box" | "after" | "type" | "enter";
+
+// 照合できなかった時も、間を置いて欄を 2 回読む所からやり直す。
+async function enterAgy(t: Target, want: string): Promise<Run | null> {
+  const end = Date.now() + ENTER_WAIT_MS;
+  let last: Run | null = null;
+  do {
+    last = null;
+    if (await inputText(t) === want) {
+      await Bun.sleep(ENTER_SETTLE_MS);
+      if (await inputText(t) === want) {
+        last = await typeInto(t, "\r");
+        if (last.stale !== "unread") return last;
+      }
+    }
+    if (Date.now() < end) await Bun.sleep(ENTER_POLL_MS);
+  } while (Date.now() < end);
+  return last;
+}
+
+export async function submitAgy(t: Target, text: string): Promise<Run & { status?: number; leftInBox?: LeftInBox }> {
+  const key = `${t.sock ?? ""}|${t.pane}`, sid = t.agySession!, want = squash(text);
+  const stop = (err: string, leftInBox?: LeftInBox, status = 409) => ({ code: 1, out: "", err, status, leftInBox });
+  if (agyBusy.has(key)) return stop("この Antigravity へは送信中です");
+  agyBusy.add(key);
+  // herdr の出力や例外には本文が含まれ得るので、失敗した操作だけを伝える。
+  let step: "type" | "enter" = "type";
+  const failed = () => stop(`herdr への送信に失敗しました。${AGY_UNSURE}`, step, 502);
+  try {
+    const box = await inputText(t);
+    if (box === null) return stop("Antigravity の入力欄を読めないので、何も打っていません。端末で入力欄の文を送るか消してから、もう一度送ってください。空でも止まる時は端末から送ってください");
+    if (box === "") {
+      agyLeft.delete(key);
+      const r = await typeInto(t, text);
+      if (r.stale) return stop(r.err);
+      if (r.code !== 0) return failed();
+      agyLeft.set(key, { sid, text });
+    } else {
+      const left = agyLeft.get(key);
+      // 折り返しを除くのは画面だけ。送り直す文は空白・改行まで比べる。
+      if (left?.sid !== sid || left.text !== text || box !== want) return stop("Antigravity の入力欄に文が残っているので、何も打っていません。端末で送るか消してから、もう一度送ってください");
+    }
+
+    step = "enter";
+    for (let attempt = 1; ; attempt++) {
+      const r = await enterAgy(t, want);
+      if (!r || r.stale) {
+        const why = r?.err ?? "Antigravity の入力欄が送る文と同じか確かめられません";
+        return stop(`${why}。${attempt === 1 ? AGY_LEFT : AGY_UNSURE}`, r?.stale ?? (attempt === 1 ? "box" : "after"));
+      }
+      if (r.code !== 0) return failed();
+      const end = Date.now() + ENTER_WAIT_MS;
+      let draft = await inputText(t);
+      while (draft !== "" && Date.now() < end) {
+        await Bun.sleep(ENTER_POLL_MS);
+        draft = await inputText(t);
+      }
+      // 返事の最中に欄を読めない時も、これまでどおり届いた扱い。次の書きかけには Enter を押さない。
+      if (!draft?.includes(want)) {
+        agyLeft.delete(key);
+        return r;
+      }
+      if (draft !== want || attempt === 2) return stop(AGY_UNSURE, "after");
+    }
+  } catch {
+    return failed();
+  } finally {
+    agyBusy.delete(key);
+  }
 }

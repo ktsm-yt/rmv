@@ -2,7 +2,7 @@
 // terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)
 import { basename } from "node:path";
 import { existsSync } from "node:fs";
-import { readdir } from "node:fs/promises";
+import { readdir, realpath } from "node:fs/promises";
 import { CONFIG, HIST, LIVE_TTL, PERM_TTL, PROMPT, type Perm, type Term, herdrSessionName, isWorkerHandle, paneKey, sessionKey } from "./core.ts";
 import type { PermRec } from "./events.ts";
 import type { Place, SideBranch, SidePort } from "./parts.ts";
@@ -176,14 +176,14 @@ export async function newInHerdr(cwd: string, near: unknown): Promise<string> {
 // herdr の Claude が居る pane: `herdr agent list` の pane_id → {title: terminal_title (先頭の ◑ / ✳ が作業中 / 入力待ち)}。取れない (herdr 無し / exit 非 0 / JSON 不正) 時は null。memo は liveTerminals と同じ
 // socket ごと (null = 既定 session) に memo する: pane id は herdr の session ごとに w1:p1 から振られて重なる。並走する呼びが同じ list を二重に叩かないよう promise を持つ
 // kinds = 数える agent の種類 (一覧の相手の Peer の agent。claude と agy)。memo は種類で絞る前の一覧
-type PaneAgent = { title: string; status: string | null; tab: string | null; label?: string | null; agySession?: string | null } & { agent: unknown };
+type PaneAgent = { title: string; status: string | null; tab: string | null; label?: string | null; agySession?: string | null; lock?: Promise<string | null> } & { agent: unknown };
 const herdrCache = new Map<string, { at: number; agents: Promise<Map<string, PaneAgent> | null> }>();
 export async function herdrAgents(sock: string | null, maxAge: number, kinds: ReadonlySet<string>): Promise<Map<string, PaneAgent> | null> {
   const all = await herdrAll(sock, maxAge);
   if (!all) return null;
   const current = [...all].filter(([, v]) => kinds.has(v.agent as string));
   return new Map(await Promise.all(current.map(async ([pane, v]) => [pane, v.agent === "agy"
-    ? { ...v, agySession: await agySession(pane, sock) }
+    ? { ...v, agySession: await (v.lock ??= agySession(pane, sock)) } // 一覧と同じ間だけ使い回す。送信時は毎回照合する
     : v] as const)));
 }
 function herdrAll(sock: string | null, maxAge: number): Promise<Map<string, PaneAgent> | null> {
@@ -282,8 +282,8 @@ export async function checkHerdrPane(pane: string, sock: string | null, agent: s
 }
 
 // agy 1.5.30 の対話は選んだ会話の presence lock を開く。/clear では同じ PID で開く lock が替わる。
+// 1.6.1 では起動直後は 0 個、初回の発話後に 1 個。/clear で PID は同じまま別の会話 ID の 1 個に替わった。
 const LSOF = process.env.RMV_LSOF_BIN || "lsof";
-const AGY_STALE = "Antigravity の会話を確認できないか、別の会話に切り替わりました";
 const AGY_PRESENCE = process.env.RMV_AGY_PRESENCE_DIR || process.env.HOME + "/.gemini/antigravity-cli/presence";
 const AGY_LOCK = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.lock$/;
 async function agySession(pane: string, sock: string | null): Promise<string | null> {
@@ -296,15 +296,29 @@ async function agySession(pane: string, sock: string | null): Promise<string | n
     const pid = agy[0]?.pid;
     if (agy.length !== 1 || !Number.isSafeInteger(pid) || pid <= 0) return null;
     const lsof = Bun.spawn([LSOF, "-nP", "-a", "-p", String(pid), "-Fn"], { stdout: "pipe", stderr: "ignore" });
-    const [out, code] = await Promise.all([new Response(lsof.stdout).text(), lsof.exited]);
+    // 子が出力を開いたまま親だけ終わる時も、1 秒で待つのをやめる。
+    const read = Promise.all([new Response(lsof.stdout).text(), lsof.exited]);
+    const result = await Promise.race([read, Bun.sleep(1000)]);
+    if (!result) {
+      lsof.kill("SIGKILL");
+      return null;
+    }
+    const [out, code] = result;
     if (code !== 0) return null;
-    const prefix = "n" + AGY_PRESENCE + "/";
+    const dir = await realpath(AGY_PRESENCE).catch(() => AGY_PRESENCE);
+    const prefix = `n${dir}/`;
     const ids = new Set(out.split("\n").flatMap((line) => {
       const sid = line.startsWith(prefix) ? AGY_LOCK.exec(line.slice(prefix.length))?.[1] : undefined;
       return sid ? [sid] : [];
     }));
     return ids.size === 1 ? ids.values().next().value ?? null : null;
   } catch { return null; }
+}
+async function checkAgy(pane: string, sock: string | null, sid: string | undefined): Promise<Run | null> {
+  const now = await agySession(pane, sock);
+  if (!now || !sid) return { code: 1, out: "", stale: "unread", err: "Antigravity の会話を確認できません" };
+  if (now !== sid) return { code: 1, out: "", stale: "changed", err: "Antigravity が別の会話に切り替わりました" };
+  return null;
 }
 
 // 会話を別の pane で再開すると (claude --resume)、前の pane で書いた記録は前の pane を向いたまま残る
@@ -343,7 +357,10 @@ export const herdr: Place = {
   targets: (t: Target) => !!t.pane,
   async type(t, s) {
     // 本文と Enter の間にも会話が替わり得る。打鍵のたび確認して止める。
-    if (t.agySession && await agySession(t.pane!, t.sock) !== t.agySession) return { out: "", err: AGY_STALE, code: 1, stale: true };
+    if (t.agySession) {
+      const bad = await checkAgy(t.pane!, t.sock, t.agySession);
+      if (bad) return bad;
+    }
     return herdrSend(t.pane!, s, t.sock);
   },
   async screen(t, what) {
@@ -351,7 +368,7 @@ export const herdr: Place = {
     if (what === "images") { const r = await herdrRun(["pane", "read", t.pane!, "--source", "visible"], t.sock).catch(() => null); return r && r.code === 0 ? r.out : null; }
     // 書きかけ: 見えている画面 (色付き、薄字は dropDim で落とす)
     const r = await herdrRun(["pane", "read", t.pane!, "--source", "visible", "--format", "ansi"], t.sock);
-    return r.code === 0 ? draftTextOnScreen(r.out.split("\n").map(dropDim)) : null;
+    return r.code === 0 ? draftTextOnScreen(r.out.split("\n").map(dropDim), !!t.agySession) : null;
   },
   async guard(meta, { agent }) {
     let pane = herdrPaneOf(meta)!, sock = herdrSockOf(meta);
@@ -359,7 +376,8 @@ export const herdr: Place = {
     const check = async (p: string, s: string | null) => {
       const bad = await checkHerdrPane(p, s, agent);
       if (bad || agent !== "agy") return bad;
-      return sid && await agySession(p, s) === sid ? null : new Response(AGY_STALE, { status: 409 });
+      const mismatch = await checkAgy(p, s, sid);
+      return mismatch ? new Response(mismatch.err, { status: 409 }) : null;
     };
     const bad = await check(pane, sock);
     // 元の pane が閉じた時などは、同じ会話の記録がある移動先も確かめる。

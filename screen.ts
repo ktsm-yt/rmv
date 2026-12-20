@@ -7,14 +7,16 @@ export function draftOnScreen(lines: string[]): boolean | null {
   return d === null ? null : d !== "";
 }
 // 入力欄の書きかけの字を空白 (改行・折り返しの字下げ・全角空白) を除いて返す。"" = 空 / null = 入力欄が見つからない。読み方は draftOnScreen と同じ
-export function draftTextOnScreen(lines: string[]): string | null {
+export function draftTextOnScreen(lines: string[], whole = false): string | null {
   const rules = lines.flatMap((l, i) => (/^\s*─{3}/.test(l) ? [i] : []));
   if (rules.length < 2) return null;
-  const box = lines.slice(rules[rules.length - 2] + 1, rules[rules.length - 1]);
+  const [top, bottom] = rules.slice(-2);
+  if (whole && ![top, bottom].every((i) => /^─+$/.test(lines[i].trim()))) return null;
+  const box = lines.slice(top + 1, bottom);
   // 長い書きかけは上が切れて ❯ の行が見えず、上の罫線が `─── ↑ 1 more ───` になる。その時は ❯ が無くても入力欄として読む。
   // `↑ 1 more` は薄字なので、herdr の色付きの画面を dropDim に通すと `───  ───` (罫線の途中に空白 2 つ) だけが残る
   // ponytail: herdr の経路では上の罫線の薄字の見出しは何でも空白になり `↑ N more` と区別できない。別の薄字の見出しが出る画面が見つかったら、罫線の行だけ dropDim の前の文字で読む
-  const cut = /^\s*─{3} (?:↑ \d+ more)? ─/.test(lines[rules[rules.length - 2]]);
+  const cut = /^\s*─{3} (?:↑ \d+ more)? ─/.test(lines[top]);
   if (!box.length || (!cut && !/^\s*[❯>]/.test(box[0]))) return null;
   return squash(box.join("").replace(/^\s*[❯>]/, ""));
 }

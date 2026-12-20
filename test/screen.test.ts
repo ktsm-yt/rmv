@@ -1,6 +1,6 @@
 // screen.ts の入力欄の読み取りを、端末を使わずに画面の文字列だけで試す
 import { expect, test } from "bun:test";
-import { codexDraftOnScreen, draftOnScreen, dropDim } from "../screen.ts";
+import { codexDraftOnScreen, draftOnScreen, draftTextOnScreen, dropDim } from "../screen.ts";
 
 const box = (inner: string[]) => ["out", "─────", ...inner, "─────", "  status"];
 
@@ -33,6 +33,20 @@ test("draftOnScreen: 長い書きかけで上が切れ、上の罫線に『↑ N
   expect(draftOnScreen(herdr.map(dropDim))).toBe(true);
   // ❯ の無い欄を読むのは `↑ N more` の罫線の時だけ。見出しの付いた罫線 (履歴の呼び出し) は今までどおり ❯ を要る
   expect(draftOnScreen(["out", "─── History 3/9 ───", "  2 行目", "─────", "  status"])).toBeNull();
+});
+
+test("draftTextOnScreen: whole なら上下の罫線に切れ目や見出しがある欄は読まない", () => {
+  for (const lines of [
+    ["─── ↑ 1 more ───", "  下", "─────"],
+    ["───  ───", "  下", "─────"],
+    ["─── History ───", "❯ 下", "─────"],
+    ["─────", "❯ 下", "─── ↓ 1 more ───"],
+  ]) {
+    expect(draftTextOnScreen(lines)).toBe("下");
+    expect(draftTextOnScreen(lines, true)).toBeNull();
+  }
+  expect(draftTextOnScreen(box(["❯ 上", "  下"]), true)).toBe("上下");
+  expect(draftTextOnScreen(box(["❯ "]), true)).toBe("");
 });
 
 test("dropDim: 薄字 (SGR 2) と制御列を落とし、色指定の中の 2 は薄字と数えない", () => {
