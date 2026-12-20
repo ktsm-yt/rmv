@@ -107,9 +107,14 @@ for line in text.split("\n"):
 if len(lines) > 34 or (root / "cut").exists():
     hidden = max(1, len(lines) - 33)
     lines = [grey(f"↑ {hidden} more lines"), *lines[hidden:]]
-elif not text and mode == "hint":
+elif not text and mode in ("hint", "boot-hint"):
     lines = [grey("Auto mode: edits & safe commands auto-approved (shift+tab to cycle)")]
-lines[0] = "\x1b[0m\x1b[38;5;12m>\x1b[0m " + lines[0]
+prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m "
+if not text and mode == "boot-empty":
+    prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m"
+elif not text and mode == "boot-hint":
+    prompt = "\x1b[0m\x1b[38;5;12m> \x1b[0m"
+lines[0] = prompt + lines[0]
 print("\r\n".join([rule, lines[0], *("  " + s for s in lines[1:]), rule, "  status", ""]))
 PY
     ;;
@@ -584,6 +589,11 @@ with sync_playwright() as p:
     for label, text in cases.items():
         setup("hint" if label == "案内" else "")
         send_once("T13 " + label, text)
+    for action in ("boot-empty", "boot-hint"):
+        setup(action)
+        send_once("T13 " + action)
+    setup("boot-hint", draft=hint)
+    refuse("T13 起動直後の案内と同じ書きかけ", msg)
     setup("hint", draft=hint)
     refuse("T13 案内と同じ書きかけ", msg)
     long_text = "\n".join(f"収まらない行{i}" for i in range(80))

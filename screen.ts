@@ -29,9 +29,11 @@ export function agyDraftOnScreen(screen: string): string | null {
   if (lines[top] !== lines[bottom]) return null;
   const box = lines.slice(top + 1, bottom);
   const prompt = "\x1b[0m\x1b[38;5;12m>\x1b[0m ";
+  const hint = "\x1b[0m\x1b[38;5;8mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\x1b[0m";
+  // agy 1.6.1 の起動直後は空欄なら > の後ろに空白がなく、案内が出ると空白まで青い。
+  if (box.length === 1 && (box[0] === "\x1b[0m\x1b[38;5;12m>\x1b[0m" || box[0] === "\x1b[0m\x1b[38;5;12m> \x1b[0m" + hint)) return "";
   if (!box[0]?.startsWith(prompt)) return null;
   box[0] = box[0].slice(prompt.length);
-  const hint = "\x1b[0m\x1b[38;5;8mAuto mode: edits & safe commands auto-approved (shift+tab to cycle)\x1b[0m";
   if (box.length === 1 && (box[0] === "" || box[0] === hint)) return "";
   if (box[0] && !box[0].trim()) return null;
   if (box.slice(1).some(l => !l.startsWith("  ") && l.trim())) return null;

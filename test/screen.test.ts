@@ -72,6 +72,30 @@ test("agyDraftOnScreen: 空と灰色の案内 1 行だけが空欄", () => {
   expect(agyDraftOnScreen(agyBox(" ", "  下"))).toBeNull();
 });
 
+const bootEmpty = "\x1b[0m\x1b[38;5;12m>\x1b[0m";
+const bootPrompt = "\x1b[0m\x1b[38;5;12m> \x1b[0m";
+const bootHint = grey("Auto mode: edits & safe commands auto-approved (shift+tab to cycle)");
+
+test("agyDraftOnScreen: 起動直後の空欄", () => {
+  const narrow = grey("─".repeat(149));
+  expect(agyDraftOnScreen([narrow, bootEmpty, narrow].join("\r\n"))).toBe("");
+});
+
+test("agyDraftOnScreen: 起動直後の灰色の案内", () => {
+  expect(agyDraftOnScreen([rule, bootPrompt + bootHint, rule].join("\r\n"))).toBe("");
+});
+
+test("agyDraftOnScreen: 起動直後の形と違う行・複数行・欠けた枠は読まない", () => {
+  for (const line of [
+    bootEmpty + "本文", bootPrompt + "本文", bootPrompt, bootPrompt + bootHint.slice(0, 24),
+    bootPrompt + bootHint.replace(";8m", ";7m"), bootPrompt + "前" + bootHint, bootPrompt + bootHint + "後",
+  ]) expect(agyDraftOnScreen([rule, line, rule].join("\r\n"))).toBeNull();
+  for (const line of [bootEmpty, bootPrompt + bootHint]) {
+    expect(agyDraftOnScreen([rule, line, "  下", rule].join("\r\n"))).toBeNull();
+    expect(agyDraftOnScreen([rule, line].join("\r\n"))).toBeNull();
+  }
+});
+
 test("agyDraftOnScreen: 本文の罫線・空行・折り返しを最後の枠の中で読む", () => {
   expect(agyDraftOnScreen(agyBox("上", "  ───", "  ─── 見出し ───", "  下"))).toBe("上──────見出し───下");
   expect(agyDraftOnScreen(agyBox("───", "  本文"))).toBe("───本文");
