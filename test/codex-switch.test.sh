@@ -57,6 +57,7 @@ for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; slee
 
 uv run --with playwright python - "$BASE" "$TMP" "$SCR" <<'PY'
 import json, sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
@@ -78,10 +79,11 @@ def screens(**kw): put("screens.json", {k.replace("_", ":"): v for k, v in kw.it
 def prompts(): p = tmp / "prompt.jsonl"; return [json.loads(l) for l in p.read_text().splitlines()] if p.exists() else []
 def reset(): (tmp / "prompt.jsonl").unlink(missing_ok=True); (tmp / "queue.json").unlink(missing_ok=True)
 h = tmp / "state" / "history"
+ts = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
 for n, sid, kind, extra in (("20261214T090000000-codexa.md", SID, "codex", {}), ("20261214T090100000-codexo.md", OTHER, "codex", {}),
                             ("20261214T090200000-claude.md", "8d0f3a52-1111-4222-8333-944455556666", "claude", {"herdr_pane": "wF:pH", "herdr_socket": None})):
     (h / n).write_text("返事の本文")
-    (h / n.replace(".md", ".json")).write_text(json.dumps({"cwd": "/x/rmv", "session_id": sid, "ts": "2026-12-14T09:00:00+09:00", "terminal": None, "herdr_pane": None, "agent_kind": kind, **extra}))
+    (h / n.replace(".md", ".json")).write_text(json.dumps({"cwd": "/x/rmv", "session_id": sid, "ts": ts, "terminal": None, "herdr_pane": None, "agent_kind": kind, **extra}))
 panes(A_, B_, C_, H_)
 screens(wF_pA="empty-astra-high", wF_pB="empty-astra-high", wF_pC="empty-astra-high")
 put("after.json", {"/model gpt-6.2-sol --reasoning=high": "after-sol-high", "/model --reasoning=xhigh": "after-astra-xhigh",

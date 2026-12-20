@@ -15,8 +15,9 @@ port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); 
 CA=01a1edc0-a35a-7e11-ac64-09ebd9ae1a2c # Codex の会話 A (返事 2 つ)
 CB=01a1edc0-bb13-7693-b3c6-e47822af640c # Codex の会話 B
 CC=01a26f7d-0000-7000-8000-00000000000c # Codex の側で archived の会話 C
+TS="$(python3 -c 'from datetime import datetime, timedelta, timezone; print((datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat())')"
 # put <名前> <sid> → history に Codex の返事 1 件
-put() { echo "返事" > "$STATE/history/$1.md"; printf '{"cwd":"/x/a","session_id":"%s","ts":"2026-11-18T10:00:00+09:00","terminal":null,"herdr_pane":null,"agent_kind":"codex"}' "$2" > "$STATE/history/$1.json"; }
+put() { echo "返事" > "$STATE/history/$1.md"; printf '{"cwd":"/x/a","session_id":"%s","ts":"%s","terminal":null,"herdr_pane":null,"agent_kind":"codex"}' "$2" "$TS" > "$STATE/history/$1.json"; }
 # 名前の形は 2 つを混ぜる: 今の hook の形 (<時刻>-<sid>-<乱数>) と、sid の頭 8 字だけの形 (test/codex-chat.test.sh の形)
 NA1="20261118T100000000001-$CA-0f0f.md"; put "${NA1%.md}" "$CA"
 NA2="20261118T100001000002-01a1edc0.md"; put "${NA2%.md}" "$CA"

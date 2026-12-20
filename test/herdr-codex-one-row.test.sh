@@ -40,6 +40,7 @@ for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; slee
 
 uv run --with playwright python - "$BASE" "$TMP" <<'PY'
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 from playwright.sync_api import expect, sync_playwright
@@ -73,10 +74,11 @@ def queued():
     q = tmp / "queue.jsonl"
     return [json.loads(line) for line in q.read_text().splitlines()] if q.exists() else []
 
-record("20261213T100000000-a-old", A, "A の古い返事", "2026-12-13T10:00:00+09:00")
-record("20261213T100100000-a-new", A, "A の新しい返事\n\n二つ目の段落", "2026-12-13T10:01:00+09:00")
-record("20261213T095000000-b", B, "B の返事", "2026-12-13T09:50:00+09:00")
-record("20261213T094000000-c", C, "C の返事", "2026-12-13T09:40:00+09:00")
+latest = datetime.now(timezone(timedelta(hours=9))) - timedelta(minutes=5)
+record("20261213T100000000-a-old", A, "A の古い返事", (latest - timedelta(minutes=1)).isoformat())
+record("20261213T100100000-a-new", A, "A の新しい返事\n\n二つ目の段落", latest.isoformat())
+record("20261213T095000000-b", B, "B の返事", (latest - timedelta(minutes=11)).isoformat())
+record("20261213T094000000-c", C, "C の返事", (latest - timedelta(minutes=21)).isoformat())
 pa = pane("wF:pA", "term_a", "依頼A", title(C, A))   # 題名の頭は会話 C の UUID。最後の字 (A の前方) を取る
 panes(pa)
 
@@ -101,7 +103,7 @@ with sync_playwright() as p:
     expect(a_rows).to_have_count(1)
     expect(a_rows).to_have_attribute("data-s", PANE.removesuffix(".md"))
     expect(a_rows).to_contain_text("Codex · 依頼A · 完了")
-    expect(a_rows).to_contain_text("10:01")
+    expect(a_rows).to_contain_text(latest.strftime("%H:%M"))
     expect(page.locator('#cchips button:has-text("B の返事")')).to_have_count(1)
     expect(page.locator('#cchips button:has-text("C の返事")')).to_have_count(1)
 
@@ -143,7 +145,7 @@ with sync_playwright() as p:
     assert len(queued()) == 3
 
     # 1-5b: 送る直前に同じ前方の会話が 1 つ増えた → 409。1-5: その間は pane の行と A の返事の行の 2 行に戻る
-    record("20261213T100200000-a2", A2, "A2 の返事", "2026-12-13T09:30:00+09:00")
+    record("20261213T100200000-a2", A2, "A2 の返事", (latest - timedelta(minutes=31)).isoformat())
     assert post(name=PANE, liveThread=A, text="紛らわしい").status == 409
     assert sid_of(PANE) is None
     expect(page.locator('#cchips button:has-text("A の新しい返事")')).not_to_have_attribute("data-s", PANE.removesuffix(".md"), timeout=8000)
@@ -152,8 +154,8 @@ with sync_playwright() as p:
         f.unlink()
     assert sid_of(PANE) == A
     # 1-5: 前方が 2 つの会話に当たる・題名に ID が無い → 結ばない
-    record("20261213T090000000-d1", D1, "D1", "2026-12-13T09:00:00+09:00")
-    record("20261213T090100000-d2", D2, "D2", "2026-12-13T09:01:00+09:00")
+    record("20261213T090000000-d1", D1, "D1", (latest - timedelta(minutes=61)).isoformat())
+    record("20261213T090100000-d2", D2, "D2", (latest - timedelta(minutes=60)).isoformat())
     panes(dict(pa, terminal_title=title("D", D1)))
     assert sid_of(PANE) is None
     panes(dict(pa, terminal_title="ふつうの題 | Usher"))

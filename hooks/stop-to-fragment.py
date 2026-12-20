@@ -165,20 +165,27 @@ def bot_key(name):
 
 
 def orca_bot(transcript_path):
-    chat = os.environ.get("ORCA_AGENT_SESSION_ID", "")
-    if os.environ.get("ORCA_STRUCTURED_SESSION") != "1" or not UUID.fullmatch(chat):
-        return None
     if not isinstance(transcript_path, str) or not os.path.isabs(transcript_path):
         return None
     project = os.path.basename(os.path.dirname(transcript_path))
+    return bot_at(lambda path: re.sub(r"[^A-Za-z0-9]", "-", path) == project)
+
+
+def no_reply(text):
+    return text.rstrip().splitlines()[-1].strip() == "NO_REPLY"
+
+
+def bot_at(matches):
+    chat = os.environ.get("ORCA_AGENT_SESSION_ID", "")
+    if os.environ.get("ORCA_STRUCTURED_SESSION") != "1" or not UUID.fullmatch(chat):
+        return None
     bots_dir = os.path.abspath(os.environ.get("RMV_ORCA_BOTS_DIR") or os.path.expanduser("~/.orca/bots"))
     try:
         with os.scandir(bots_dir) as entries:
-            matches = [entry.path for entry in entries if entry.is_dir()
-                       and re.sub(r"[^A-Za-z0-9]", "-", entry.path) == project]
-        if len(matches) != 1:
+            homes = [entry.path for entry in entries if entry.is_dir() and matches(entry.path)]
+        if len(homes) != 1:
             return None
-        home = matches[0]
+        home = homes[0]
         with open(os.path.join(home, "bot.json"), encoding="utf-8") as f:
             bot = json.load(f)
     except (OSError, ValueError):
@@ -474,7 +481,7 @@ def main():
             if title:
                 meta["session_title"] = title
             pf = os.path.join(STATE, "prompt", key + ".json")
-            if bot and text.rstrip().splitlines()[-1].strip() == "NO_REPLY":
+            if bot and no_reply(text):
                 os.unlink(pf)
                 event("reply-none", now, key, dict(meta, orca_bot=bot))
                 return

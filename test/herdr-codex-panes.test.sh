@@ -72,6 +72,7 @@ for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; slee
 
 uv run --with playwright python - "$BASE" "$TMP" "$BACKEND" "$MANAGED" <<'PY'
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 import time
@@ -204,9 +205,10 @@ with sync_playwright() as p:
     assert len((tmp / "prompt.jsonl").read_text().splitlines()) == 3
     history = tmp / "state" / "history"
     history.mkdir(parents=True)
+    ts = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
     (history / "20261119T100000000-saved.json").write_text(json.dumps(dict(
         agent_kind="codex", session_id="01a1edc0-a35a-7e11-ac64-09ebd9ae1a2c",
-        cwd="/x/Usher", ts="2026-11-19T10:00:00+09:00")))
+        cwd="/x/Usher", ts=ts)))
     (history / "20261119T100000000-saved.md").write_text("**保存した返事**\n\n本文")
     expect(page.locator("#cwhy")).to_contain_text("選んだ端末が見つかりません", timeout=8000)
     assert "codex-pane-wF-pD-term_b" in page.url
@@ -230,7 +232,7 @@ with sync_playwright() as p:
     name_a, name_b = "20261119T100001000-a.md", "20261119T100002000-b.md"
     for n, thread, text in [(name_a, sid, "会話 A の返信"), (name_b, sid_b, "会話 B の返信")]:
         (history / n.replace(".md", ".json")).write_text(json.dumps(dict(
-            agent_kind="codex", session_id=thread, cwd="/x/Usher", ts="2026-11-19T10:00:00+09:00")))
+            agent_kind="codex", session_id=thread, cwd="/x/Usher", ts=ts)))
         (history / n).write_text(text)
     managed = dict(second, pane_id="wF:pE", terminal_id="term_c", label="専用 App Server")
     def foreground_argv(argv):
