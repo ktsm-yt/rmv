@@ -62,6 +62,10 @@ addEventListener("click", (ev) => {
   T.real++; if (T.swallow) { T.eaten++; ev.stopImmediatePropagation(); ev.preventDefault(); } // A の自然な click を止めておく
 }, true);"""  # 画面の部品より先に登録する (後から足すと、守りの後ろに並ぶ)
 class Page:
+    marks = None  # 区切りの時刻 (外へずらす場面だけ)。全部 押し始め t0 からの ms、Python の time.time() (rmv-qjr9)
+    def ms(self, t=None): return round(((time.time() if t is None else t) - self.t0) * 1000, 1)
+    def mark(self, k, t):
+        if self.marks is not None: self.marks.setdefault(k, []).append([self.ms(t), self.ms()])  # route が受けた時刻と返し終えた時刻
     def __init__(self, touch, w, rows, chips=False):
         kw = dict(viewport={"width": w, "height": 900 if w == 412 else 1000}, user_agent=UA, is_mobile=True, has_touch=True) if touch else dict(viewport={"width": w, "height": 900})
         self.ctx = browser.new_context(locale="ja-JP", service_workers="block", **kw); self.ctx.add_init_script(INIT)
@@ -78,9 +82,11 @@ class Page:
             if how == "drop": return r.abort()
             return r.fulfill(status=409, body="許可待ちはもう無い") if how else r.fulfill(json={"ok": True})
         if not q.url.startswith(base): return r.fulfill(path=f"{cdn}/{MARKED}") if q.url.endswith(MARKED) else r.abort()
-        if q.url.endswith("/history"): return r.fulfill(json=self.rows, headers={"x-rmv-live": "ok"})
+        t = time.time()
+        if q.url.endswith("/history"): r.fulfill(json=self.rows, headers={"x-rmv-live": "ok"}); return self.mark("history", t)
         m = re.search(r"/history/.*-(\w+)\.md$", q.url)
-        return r.fulfill(body=f"会話 {m[1]} の返事。\n\n終了: OK", content_type="text/plain; charset=utf-8") if m else r.continue_()
+        if not m: return r.continue_()
+        r.fulfill(body=f"会話 {m[1]} の返事。\n\n終了: OK", content_type="text/plain; charset=utf-8"); self.mark("本文", t)
     def close(self):
         for r in self.hung:
             try: r.abort()
@@ -119,8 +125,8 @@ class Page:
 
 # ---- 数える
 fail, total, seen = 0, dict(natural=0, made=0, thrown=0, sent=0, wrong=0, gone=0, missing=0, redo=0), {}
-log = {}  # 時間の記録: 場面ごとに全試行の [n, k, held, redo, 秒] (丸めない)。k が 1 以上 = やり直しが出た
-atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False), flush=True))
+log, cnt = {}, {}  # 時間の記録: 場面ごとに全試行の [n, k, held, redo, 秒] (丸めない)。k が 1 以上 = やり直しが出た。cnt = 場面ごとの [送った件数, 期待した件数] (数だけ)
+atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "件数": cnt, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False), flush=True))
 def extra(xs, ys):  # xs のうち ys に無い分 (同じ物が 2 回なら 2 回目を数える)
     ys = list(ys); return [x for x in xs if not (x in ys and (ys.remove(x) or True))]
 def alive(g): return {r["perm"]["id"] for r in g.rows if "perm" in r and not {"answered", "personOnly"} & r["perm"].get("approval", {}).keys()}  # 最新の一覧で押せる許可・質問の id
@@ -133,13 +139,13 @@ def case(ex, name, touch, w, run, made=False, key=None):  # run(n) → (Page, �
         for k in range(8):
             t = time.time()
             g, want, more = run(n); late = g.redo or touch and g.held > HOLD
-            log.setdefault(label, []).append([n, k, g.held, g.redo, time.time() - t])
+            log.setdefault(label, []).append([n, k, g.held, g.redo, time.time() - t] + ([g.marks] if g.marks else []))
             if not late or k == 7: break
             total["redo"] += 1; g.close()
         sent = g.sent(); ph = g.phases or [(sent, want)]; over, miss = [x for s, w in ph for x in extra(s, w)], sum(len(extra(w, s)) for s, w in ph); ids = alive(g); gone = sum((x[1].get("approvalId") or x[1].get("id") or "") not in ids for x in over if x[0] != "seen"); wrong = len(over) - gone; thrown = g.js("T.landed")
         more = {**more, "狙った押し方ができた": not late, "画面のエラーなし": not g.errors}; ok = sent == want and all(more.values())
-        total["made" if made else "natural"] += 1; total["thrown"] += thrown; total["sent"] += len(sent); total["wrong"] += wrong; total["gone"] += gone; total["missing"] += miss
-        rec.write(json.dumps(dict(case=label, n=n + 1, made=made, pressed=g.pressed, released=g.released, held=round(g.held), real=g.js("T.real"), thrown=thrown, want=want, sent=sent, wrong=wrong, gone=gone, missing=miss, ok=ok, failed=[k for k, v in more.items() if not v], errors=g.errors), ensure_ascii=False) + "\n"); rec.flush()
+        total["made" if made else "natural"] += 1; total["thrown"] += thrown; total["sent"] += len(sent); total["wrong"] += wrong; total["gone"] += gone; total["missing"] += miss; cnt.setdefault(label, []).append([len(sent), len(want)])
+        rec.write(json.dumps(dict(case=label, n=n + 1, made=made, pressed=g.pressed, released=g.released, held=round(g.held), real=g.js("T.real"), thrown=thrown, want=want, sent=sent, wrong=wrong, gone=gone, missing=miss, ok=ok, failed=[k for k, v in more.items() if not v], errors=g.errors, marks=g.marks), ensure_ascii=False) + "\n"); rec.flush()
         good += ok; got.append(json.dumps(sent, ensure_ascii=False)); bad = bad or (None if ok else dict(sent=sent, want=want, failed=[k for k, v in more.items() if not v], errors=g.errors[:1])); g.close()
     seen.setdefault(key or f"{name}", {})[how] = sorted(set(got)); fail += good != N
     print(f"{'ok  ' if good == N else 'FAIL'} {label}: {good}/{N}" + (f" {json.dumps(bad, ensure_ascii=False)}" if bad else ""), flush=True)
@@ -210,10 +216,17 @@ with sync_playwright() as p:
         for d in (2, 5): case(5, f"{JA[k]}: 縁の外 {d}px を押す", True, 412, lambda n: press(True, 412, rows, rows, left(-d), want, r=12))
         case(5, f"{JA[k]}: 縁の内側から同じ行の中へ 8px ずらす", True, 412, lambda n: press(True, 412, rows, rows, left(4), want, moved=(-8, 0)))
     def away(touch, w):  # 外へずらして離す。保留した一覧は 0.9 秒以内に出る
-        g = Page(touch, w, [P("a"), P("b")]); was = g.where(); xy = g.at(btn("b")); g.pressed = g.under(*xy); g.down(xy); g.rows = [P("c"), P("a"), P("b")]  # 押している間の往復を 1 回に: 差し替え・届いたか・描き直していないか (CI の macOS で 420ms を超えた)
-        ok, still = g.js("async () => { const now = () => JSON.stringify([all, botPerms, botNotes]); const was = now(); await poll(); return [now() !== was, !document.querySelector(\"#tstat [data-s='pc']\")]; }")
+        g = Page(touch, w, [P("a"), P("b")]); was = g.where(); xy = g.at(btn("b")); g.pressed = g.under(*xy); g.down(xy); g.marks = dict(押した=[g.ms()]); g.rows = [P("c"), P("a"), P("b")]  # 押している間の往復を 1 回に: 差し替え・届いたか・描き直していないか (CI の macOS で 420ms を超えた)
+        get = "const now = () => JSON.stringify([all, botPerms, botNotes]); const was = now(), t = Date.now(), seen = () => [now() !== was, !document.querySelector(\"#tstat [data-s='pc']\"), t, Date.now()]"
+        if touch: g.js(f"() => {{ {get}; T.p = poll().then(seen); }}")  # 指: 取り直しを待たずにずらし始める (rmv-qjr9)。取り直しが終わった時点の 2 つの値はページで控える
+        else: ok, still, *tp = g.js(f"async () => {{ {get}; await poll(); return seen(); }}")
+        g.marks["ずらし"] = [g.ms()]
         for d in (20, 80, 200): g.move(xy[0] - d, xy[1] + (d if touch else -d))  # touchMove は応答を待って返る
-        g.released = g.under(*g.xy); g.up()
+        g.marks["ずらし"].append(g.ms())
+        if touch: ok, still, *tp, still2 = g.js("async () => [...await T.p, !document.querySelector(\"#tstat [data-s='pc']\")]"); g.marks["描き直さない"] = [still, still2]; still = still and still2  # 取り直しの時点と離す直前の両方
+        g.marks["取り直し"] = [g.ms(x / 1000) for x in tp]  # ページの Date.now()
+        if touch: g.marks["離す直前"] = [g.ms()]; g.up(); g.released = g.under(*g.xy)  # 指は離した後 400ms 描き直さない (ui/list.js:329)。記録だけの値なので離した後に取る
+        else: g.released = g.under(*g.xy); g.marks["離す直前"] = [g.ms()]; g.up()
         try: g.pg.wait_for_function("document.querySelector(\"#tstat [data-s='pc']\")", timeout=900); fresh = True
         except Exception: fresh = False
         return g, [], {"一覧が届いた": ok, "押している間は描き直さない": still, "0.9 秒以内に最新の一覧": fresh and g.latest(), "送り先・表示は前のまま": g.where() == was}
