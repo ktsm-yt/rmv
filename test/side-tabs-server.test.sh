@@ -887,7 +887,7 @@ arec "$(ak broken pid)" "$(ak broken sid)"; apane stay '.pop("stay")'
 stopped lost stay
 check "分からない時・終わらない Claude: 読めるようになる・/exit が効くようになると、それぞれの理由で止まる" "$(states lost stay | xargs) $(closed lost stay)" "$(echo "1 ('gone', '$IDLE') 1 ('gone', '$PARENT')" | xargs) 1 1"
 # 元の会話を別の置き場 (CLAUDE_CONFIG_DIR) の設定で開き直すと、こちらの記録には出ない
-elsewhere() { printf '#!/bin/sh\n%s\n' "$1" > "$TMP/eps"; chmod +x "$TMP/eps"; RMV_PS_BIN="$TMP/eps" RMV_STATE_DIR="$STATE" bun -e 'const { claudeElsewhere } = await import(process.argv[1]); console.log(String(await claudeElsewhere(process.argv[2])))' "$(dirname "$SERVER")/peer-orca-term.ts" "$AS"; }
+elsewhere() { printf '#!/bin/sh\n%s\n' "$1" > "$TMP/eps"; chmod +x "$TMP/eps"; RMV_PS_BIN="$TMP/eps" RMV_STATE_DIR="$STATE" bun -e 'const { claudeElsewhere } = await import(process.argv[1]); console.log(String(await claudeElsewhere(process.argv[2])))' "$(dirname "$SERVER")/peer-claude.ts" "$AS"; }
 mkdir -p "$TMP/same"; ln -s "$AS" "$TMP/same/sessions"
 check "別の置き場の Claude: 居る・同じ置き場だけ・ps が失敗 (分からない)" "$(elsewhere 'echo "claude --model x CLAUDE_CONFIG_DIR=/other/place"') $(elsewhere "echo '/usr/local/bin/claude CLAUDE_CONFIG_DIR=$TMP/same'") $(elsewhere 'exit 1')" "true false null"
 kill $SPID 2>/dev/null; wait $SPID 2>/dev/null

@@ -53,7 +53,7 @@
 | 10 | `/send` | POST | 本文・画像を送る (端末 / Codex / Bot / 窓口役の仮の行 / 汎用の口の相手) | 画面 (赤ペン・チャット欄・数字キー・サイドの『Hand off Main』。Hand off Main だけは体に `side: {parent, n, made}` を足し、読まれたら閉じるサイドチャットを指す。控えられなくても送る事と応答は変わらない) | Origin。`name` は `NAME`、画像は state/paste/ の名前だけ | あり | server.ts `/send`・`send` |
 | 11 | `/notice/seen` | POST | 知らせを開いた印を state/notice-seen.json に残す | 画面 | Origin | あり | server.ts `/notice/seen`, peer-orca-bot.ts `noticeSeenPost` |
 | 12 | `/dbg` | POST | 幅の値を state/dbg.jsonl に 1 行 (`#dbg` 付きで開いた時)。`trace` が `back` の物は戻るの記録で、`RMV_BACK_LOG=1` の時だけ、決めた項目と値にちょうど合えば書き (外れたら 400)、無ければ書かずに 204 | 画面 | Origin、4000 字まで | あり (戻るの記録。test/back-log.test.sh) | server.ts `/dbg`・`dbg` |
-| 13 | `/switch` | POST | `/model <v>` か `/effort <v>` を打つ | 画面 (送信欄のプルダウン) | Origin、値の正規表現 | あり | server.ts `/switch`・`switchTo` |
+| 13 | `/switch` | POST | `/model <v>` か `/effort <v>` を打つ (Codex の pane は `/model <v> --reasoning=<今の effort>` か `/model --reasoning=<v>`) | 画面 (送信欄のプルダウン) | Origin、値の正規表現 | あり | server.ts `/switch`・`switchTo` |
 | 14 | `/approve` | POST | 許可待ちの端末へ `1` だけ送る (`{session, id}` の id 照合)。Orca の作業役 (`structworker_`) には何も打たず 409 | 画面 (許可ボタン・`y`) | Origin | あり | server.ts `/approve`・`approve` |
 | 15 | `/paste` | POST | 貼った画像・動画・PDF を state/paste/ に置き、`{path}` を返す | 画面 | Origin、型 7 種、120 MB まで | あり | server.ts `/paste`・`paste` |
 | 16 | `/open` | POST | Mac でファイルを開く / Finder に出す (`{p, reveal}`) | 画面 | Origin、置き場 (`FILE_ROOTS`)、実行されうる物はエディタで開く | あり | server.ts `/open`・`open` |

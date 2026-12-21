@@ -17,7 +17,7 @@ const ENV = { RMV_STATE_DIR: STATE, RMV_ORCA_BIN: tool("orca", "exit 1"),
   // Rex: block …0a の前面は pid 21 の Claude (記録は sessions/21.json)。ほかの block は rex が答えない (exit 1)
   RMV_REX_BIN: tool("rex", `case "$*" in *"block:01a2aaaa-0000-7000-8000-00000000000a"*) echo '{"foreground":{"pid":21}}';; *) exit 1;; esac`), RMV_SESSIONS_DIR: `${TMP}/sessions` };
 Object.assign(process.env, ENV);
-const { endOf } = await import("../core.ts"), { readState, recOfFile } = await import("../events.ts"), { heldOf, hereOf } = await import("../here.ts"), { buildTable } = await import("../table.ts"), { claudeTerminals } = await import("../peer-orca-term.ts");
+const { endOf } = await import("../core.ts"), { readState, recOfFile } = await import("../events.ts"), { heldOf, hereOf } = await import("../here.ts"), { buildTable } = await import("../table.ts"), { claudeTerminals } = await import("../peer-claude.ts");
 
 type Json = Record<string, any>;
 const NOW = Date.parse("2026-12-10T12:00:00+09:00"), MIN = 60_000;

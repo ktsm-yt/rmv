@@ -168,14 +168,14 @@ def notify_labels():
     return None
 
 
-# rex の CLI。peer-rex.ts の REX と同じ場所 (RMV_REX_BIN → Rex の入れ場所。片方だけ直さない)。記録の REX_BIN_DIR は使わない
+# rex の CLI。place-rex.ts の REX と同じ場所 (RMV_REX_BIN → Rex の入れ場所。片方だけ直さない)。記録の REX_BIN_DIR は使わない
 REX_BIN = os.environ.get("RMV_REX_BIN") or os.path.expanduser(
     "~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex")
 
 
 def rex_names(rec):
     """Rex の block の [session 名, タブ (window) 名]。取れない時 (server 停止・block が無い・打ち切り) は取れた分だけ ([] もある)。
-    rex は peer-rex.ts と同じく --autostart=false (Rex の server を起こさない)。1 回 1.5 秒で打ち切り、2 回で hook の timeout 5 秒に収める"""
+    rex は place-rex.ts と同じく --autostart=false (Rex の server を起こさない)。1 回 1.5 秒で打ち切り、2 回で hook の timeout 5 秒に収める"""
     def rex(*args):
         server = ["-S", rec["rex_server"]] if rec.get("rex_server") else []
         out = subprocess.run([REX_BIN, "--autostart=false", "--timeout=1s", *server, *args, "--json"],
