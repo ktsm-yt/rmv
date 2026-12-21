@@ -44,7 +44,7 @@ jobs:
     steps:
       - name: 開始の時刻 (夜だけの試験を足すのは、ここから 14 分まで)
         run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # PR・push が変えた試験を git diff で見るため
           fetch-depth: 0
@@ -52,7 +52,7 @@ jobs:
       - name: bash 5
         run: brew install bash && bash --version | head -1
       - uses: oven-sh/setup-bun@v2
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - name: playwright の Chromium
         run: |
           uv run --with playwright python -m playwright --version

@@ -387,7 +387,7 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 | hooks/stop-to-fragment.py | `terminal_ids` / `pane_info` / `session_key` | herdr と Orca | 環境変数から端末と pane を読み、herdr CLI で pane の名前と tab を引く |
 | hooks/perm-state.py | `notify` | herdr | herdr CLI で pane の名前を引いて、外へ知らせるか決める |
 
-place-*.ts・peer-*.ts どうしの読み込み (値だけ): peer-claude.ts → place-herdr.ts (`herdrAgents`)、place-herdr.ts → peer-claude.ts (`ccSessionsDir`・`claudeElsewhere`・`parentSeen`・`pidAlive`。サイドの口の中でだけ読む)、place-rex.ts → place-herdr.ts (`herdrSockOf`) と peer-claude.ts (同じ 4 つ)、place-orca.ts → peer-claude.ts (`claudeTerminals`)、peer-codex.ts → place-herdr.ts (`herdrRun`・`readHerdrPanes`)、peer-orca-bot.ts → place-orca.ts (`ORCA`)、peer-generic.ts → peer-orca-bot.ts (`NOTICE_BOT`)。peer-orca-term.ts は peer-claude.ts の `claudeElsewhere`・`claudeProcs`・`claudeTerminals`・`envOf` を出し直すだけ。Codex の pane は herdr に頼っている。
+place-*.ts・peer-*.ts どうしの読み込み (値だけ): peer-claude.ts → place-herdr.ts (`herdrAgents`)、place-herdr.ts → peer-claude.ts (`ccSessionsDir`・`claudeElsewhere`・`parentSeen`・`pidAlive`。サイドの口の中でだけ読む)、place-rex.ts → place-herdr.ts (`herdrSockOf`) と peer-claude.ts (同じ 4 つ)、place-orca.ts → peer-claude.ts (`claudeTerminals`)、peer-codex.ts → place-herdr.ts (`herdrRun`・`readHerdrPanes`)、peer-orca-bot.ts → place-orca.ts (`ORCA`)、peer-generic.ts → peer-orca-bot.ts (`NOTICE_BOT`)。Codex の pane は herdr に頼っている。
 
 herdr 0.9.5 の変化の知らせ (`events.subscribe`) を受けられるかは未確認 (試していない)。今の rmv は herdr を毎回 CLI で聞き、LIVE_TTL (既定 5 秒) 覚える。
 

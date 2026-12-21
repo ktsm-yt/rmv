@@ -40,7 +40,7 @@
   html.mob:not(.split) :is(#cbar, #dock) { --g: 6px; gap: var(--g); flex-wrap: nowrap; }
   @media (max-width: 400px) { html.mob:not(.split) :is(#cbar, #dock) { --g: 4px; } }
   html.mob:not(.split) :is(#cbar, #dock) > #chead { flex: 0 0 calc(100% - 200px - 4 * var(--g)); }
-  html.mob:not(.split) body.dsend :is(#cbar, #dock) > #chead { flex-basis: calc(100% - 232px - 5 * var(--g)); } /* スマホ下部バーに『送信』(44px) が出ている間は、送り先を右端そのままで左から縮める (232 = ◀ ▶ 赤N 送信 の 44 × 4 + ハンバーガーメニュー 56)。右パネルを開いても同じ幅なので ▲ / ▼ は動かない (右パネルではその分が空く) */
+  html.mob:not(.split) body.dsend :is(#cbar, #dock) > #chead { flex-basis: calc(100% - 232px - 5 * var(--g)); } /* dsend は、行メモがあり、まとめ送信枠を畳んでいる間。スマホ下部バーに『送信』は無く、送り先の位置と幅は mobile-actions.css の #dock の格子が決めるので、この flex-basis は今は効いていない */
   html.mob:not(.split) :is(#cbar, #dock) > #chead { margin-left: auto; }
   html.mob:not(.split) #dock > #chead { flex-shrink: 1; } /* サイドバーを開いて ＋ が出た間だけ縮む (サイドバーの幕の下) */
   html.mob:not(.split) #cbar > #cattach { flex: 0 0 44px; }

@@ -20,7 +20,7 @@ afterAll(() => { claude.kill(); rmSync(TMP, { recursive: true }); });
 
 // 別の process で聞く: ほかの試験が process.env に入れた偽の ps を継がない。手元の本物の Claude も載るので、出すのはこの試験の pid の分だけ
 const run = (cmd: string[], env: Record<string, string>) => Bun.spawnSync(cmd, { env: { PATH: process.env.PATH!, HOME: TMP, RMV_STATE_DIR: `${TMP}/state`, RMV_SESSIONS_DIR: SESSIONS, PYTHONDONTWRITEBYTECODE: "1", ...env } }).stdout.toString().trim();
-const server = (env = {}) => run([process.execPath, "-e", `import { claudeProcs, envOf } from ${JSON.stringify(`${ROOT}/peer-orca-term.ts`)};
+const server = (env = {}) => run([process.execPath, "-e", `import { claudeProcs, envOf } from ${JSON.stringify(`${ROOT}/peer-claude.ts`)};
   const p = (await claudeProcs())?.find((p) => p.pid === "${PID}"); console.log(p ? envOf(p.env, "HERDR_PANE_ID") : "読めない");`], env);
 const hook = (env = {}) => run(["python3", "-c", `import importlib.util, sys
 s = importlib.util.spec_from_file_location("frag", sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)

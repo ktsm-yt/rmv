@@ -1293,7 +1293,7 @@ check "herdr だけ new: herdr に開いてある cwd → 200、pane を分割�
 rm -f "$TMP/hcalls"
 check "herdr だけ new: herdr に無い cwd → 403、herdr を呼ばない" "$(p3 new '{"cwd":"/Users/i/elsewhere"}') [$(cat "$TMP/hcalls" 2>/dev/null)]" "403 []"
 
-# --- item 263: Orca の作業役 (structworker_) の許可待ちを行に出す。/approve は何も打たない。試験の rmv は 4323、orca と ps は偽物 ---
+# --- item 263: Orca の作業役 (structworker_) の許可待ちを行に出す。/approve は何も打たない。試験の rmv は空いている port (固定の番号だと、同時に流した別の回の server に当たる)、orca と ps は偽物 ---
 WS="$TMP/worker-state"; WD="$TMP/worker"; mkdir -p "$WS/prompt" "$WD"
 WORCA="$WD/orca"; WPS="$WD/ps"
 # 偽の orca: 引数と env の ORCA_ の数を orca-calls に書く。worker-list・inbox・approve は $WD の wl.json・inbox.json・approve.json を返す (無ければ空)。
@@ -1322,8 +1322,9 @@ pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$
 WPID="$(field "$WS/perm/$WH.json" id)"
 printf '{"prompt":"段 1","ts":"%s","cwd":"/w/rmv/lookdown","session_id":"sw1","terminal":"%s"}' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$WH" > "$WS/prompt/$WH.json"
 wlive
-BW="http://127.0.0.1:4323"
-RMV_STATE_DIR="$WS" RMV_PORT=4323 RMV_ORCA_BIN="$WORCA" RMV_PS_BIN="$WPS" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN="$OSASTUB" RMV_LIVE_TTL_MS=0 RMV_ORCA_WAIT_MS=1000 RMV_WT_TTL_MS=0 RMV_ORIGINS="$BW" bun run "$SERVER" > "$TMP/server-worker.log" 2>&1 &
+PORTW="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+BW="http://127.0.0.1:$PORTW"
+RMV_STATE_DIR="$WS" RMV_PORT="$PORTW" RMV_ORCA_BIN="$WORCA" RMV_PS_BIN="$WPS" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN="$OSASTUB" RMV_LIVE_TTL_MS=0 RMV_ORCA_WAIT_MS=1000 RMV_WT_TTL_MS=0 RMV_ORIGINS="$BW" bun run "$SERVER" > "$TMP/server-worker.log" 2>&1 &
 SRVW=$!
 trap 'kill $SRV $SRV3 $SRVW 2>/dev/null' EXIT
 for _ in $(seq 50); do curl -s -o /dev/null "$BW/history" && break; sleep 0.1; done

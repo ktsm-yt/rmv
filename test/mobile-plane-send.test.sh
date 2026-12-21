@@ -284,6 +284,26 @@ def mixed():
     assert not pg.locator("#fimgs .cimg, #cimgs .cimg").count()
     cleared()
 
+def kept_for_claude():
+    pick("term_beta")
+    shown(other)
+    panel()
+    attach()
+    pick("codex-sa")
+    shown(latest)
+    note()
+    panel("追伸")
+    shot(number + "-before")
+    send()
+    posted(latest, "追伸")
+    assert sent[0]["images"] == [], sent
+    shot(number + "-after")
+    pick("term_beta")
+    shown(other)
+    panel()
+    assert len(photos) == photo.count() == 1 and photo.is_visible(), (photos, photo.count())
+    shot(number + "-claude")
+
 def failure(kind, text, retry="#csend"):
     note()
     panel(text)
@@ -507,6 +527,7 @@ with sync_playwright() as p:
         ("7-e", "送信中に足した写真と文だけ残り、次の1通で送れる", added),
         ("7-f", "鉛筆からの送信ではパネル入力欄の写真を送らず残す", attachment, "追伸", True),
         ("7-g", "まとめ送信枠の写真とパネル入力欄の写真をこの順で送る", mixed),
+        ("7-h", "Claudeに付けた写真はCodexの行メモと一緒に送らず残す", kept_for_claude),
         ("8", "Codexの返事とpaneで鍵が違っても両方残し、再送で両方消す", codex),
         ("9", "行メモを送れない時は知らせて両方残す", blocked),
         ("10", "日本語の変換と焦点を保つ", composing),
@@ -539,6 +560,11 @@ with sync_playwright() as p:
                 pg.route("**/history", lambda r: r.fulfill(json=rows))
             if number == "3-e":
                 rows = [dict(r, sid=None, askSid=None) for r in pg.request.get(base + "/history").json()]
+                pg.route("**/history", lambda r: r.fulfill(json=rows))
+            if test == kept_for_claude:
+                rows = pg.request.get(base + "/history").json()
+                rows[0].pop("can", None)
+                rows[0].update(codex=True, terminal=False, session="codex-sa", sid="sa")
                 pg.route("**/history", lambda r: r.fulfill(json=rows))
             if test in (codex, unfold, blocked) or number == "3-d":
                 row = pg.request.get(base + "/history").json()[0]

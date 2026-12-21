@@ -9,11 +9,12 @@
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 1
+trap 'rm -r "$TMP"' EXIT
 mkdir -p "$TMP/state/history" "$TMP/bots/usher" "$TMP/bots/manager"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
-# stub: orchestration send は $TEST_TMP/mode で振る舞いを変える (ok / fail = 終了コード 1 / kill = signal で止まる = 届いたか不明 / hold = $TEST_TMP/go ができるまで待つ)
+# stub: orchestration send は $TEST_TMP/mode で振る舞いを変える (ok / fail = 終了コード 1 / kill = signal で止まる = 届いたか不明 / hold = $TEST_TMP/go ができるまで待つ。途中で終わった試験に取り残されないよう、一時領域が消えるか 40 秒で抜ける)
 cat > "$TMP/orca" <<'STUB'
 #!/bin/sh
 if [ "$1 $2" = "orchestration send" ]; then
@@ -21,7 +22,7 @@ if [ "$1 $2" = "orchestration send" ]; then
   case "$(cat "$TEST_TMP/mode" 2>/dev/null)" in
     fail) exit 1 ;;
     kill) kill -9 $$ ;;
-    hold) touch "$TEST_TMP/holding"; while [ ! -e "$TEST_TMP/go" ]; do sleep 0.05; done ;;
+    hold) touch "$TEST_TMP/holding"; n=0; while [ ! -e "$TEST_TMP/go" ] && [ -d "$TEST_TMP" ] && [ $n -lt 800 ]; do n=$((n + 1)); sleep 0.05; done ;;
   esac
   printf '%s\n' "$*" >> "$TEST_TMP/sent"; echo '{}'; exit 0
 fi
@@ -40,29 +41,45 @@ USHER=a0000000-0000-4000-8000-00000000000a
 MANAGER=d0000000-0000-4000-8000-00000000000d
 printf '{"id":"%s","name":"Usher"}' "$USHER" > "$TMP/bots/usher/bot.json"
 printf '{"id":"%s","name":"Manager"}' "$MANAGER" > "$TMP/bots/manager/bot.json"
-start() {
-  TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_MAIN_BOTS="Usher" RMV_NOTICE_BOT="" RMV_ORCA_BOTS_DIR="$TMP/bots" \
-    RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false \
-    RMV_PROJECTS_DIR="$TMP/projects" RMV_SESSIONS_DIR="$TMP/sessions" RMV_CC_SETTINGS="$TMP/claude-settings.json" bun "$RMV_DIR/server.ts" >>"$TMP/server.log" 2>&1 &
-  SV=$!
-  for _ in $(seq 1 100); do curl -sf "$BASE/history" >/dev/null 2>&1 && return 0; sleep 0.1; done
-  return 1
-}
-start || { cat "$TMP/server.log" >&2; exit 1; }
-trap 'kill "$SV" 2>/dev/null || true; wait "$SV" 2>/dev/null || true; rm -r "$TMP"' EXIT
-export -f start; export TMP PORT BASE RMV_DIR SV
-
-uv run --with playwright python - "$BASE" "$TMP" "$USHER" "$MANAGER" <<'PY'
-import json, os, re, signal, subprocess, sys, time
+# server はこの Python が子として起動し、起動し直しも終わりの回収も Python がする (番号を控えて止めない)。ここの env は server へそのまま渡る
+TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_MAIN_BOTS="Usher" RMV_NOTICE_BOT="" RMV_ORCA_BOTS_DIR="$TMP/bots" \
+  RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false \
+  RMV_PROJECTS_DIR="$TMP/projects" RMV_SESSIONS_DIR="$TMP/sessions" RMV_CC_SETTINGS="$TMP/claude-settings.json" \
+  uv run --with playwright python - "$BASE" "$TMP" "$USHER" "$MANAGER" "$RMV_DIR" <<'PY'
+import atexit, json, os, re, signal, subprocess, sys, time
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-base, tmp, usher, manager = sys.argv[1], Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+base, tmp, usher, manager, rmv = sys.argv[1], Path(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]
 H = tmp / "state" / "history"
 fails = []
 def check(name, ok, detail=""):
     print(("ok   " if ok else "FAIL ") + name + ("" if ok else f"  {str(detail)[:300]}"), flush=True)
     if not ok: fails.append(name)
+    if sig: sys.exit(128 + sig[0])
+kids, ends, sig = [], [], []  # 起動した server / 回収した server の終わり方 / 届いた中断の信号
+def start():  # 待ち受けに成功した server だけが出す 1 行 (server.ts の末尾) を待つ。応答の有無で見ると、同じ port を先に取った別の process と取り違える
+    log = tmp / "server.log"
+    with log.open("a") as f:
+        kids.append(subprocess.Popen(["bun", f"{rmv}/server.ts"], stdin=subprocess.DEVNULL, stdout=f, stderr=f))
+    end = time.monotonic() + 30
+    while time.monotonic() < end and not sig and kids[-1].poll() is None:
+        if log.read_text(errors="replace").count(f"rmx-a: {base}\n") == len(kids): return
+        time.sleep(0.1)
+    sys.exit("試験用の server が起動しない\n" + log.read_text(errors="replace"))
+def stop():  # まだ回収していない自分の子だけを止めて、終わるのを受け取る。受け取り済みの子には Popen が信号を送らない
+    for p in kids[len(ends):]:
+        how = "止める前に落ちていた" if p.poll() is not None else "止めた"
+        p.terminate()
+        try: p.wait(5)
+        except subprocess.TimeoutExpired: how = "TERM で終わらず KILL した"; p.kill(); p.wait(5)
+        ends.append(how)
+        print(f"試験用の server {p.pid} を回収: {how} (終了値 {p.returncode})", flush=True)
+signal.signal(signal.SIGCHLD, signal.SIG_DFL)  # 無視を継いでいると、子の番号が回収の前に使い回されうる
+for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # 控えるだけ。次の check で抜ける (起動や回収の途中で割り込まない)
+    if signal.getsignal(s) != signal.SIG_IGN: signal.signal(s, lambda n, _: sig.append(n))
+atexit.register(stop)  # 検査の失敗・例外・起動失敗・中断の時の回収
+start()
 NG, OK, WORK = "\n\n話題: 見回り\n終了: NG (返事待ち: 決めること 1 つ)\n", "\n\n話題: 見回り\n終了: OK\n", "\n\n話題: 見回り\n終了: NG (結果待ち: Manager の作業 稼働中)\n"
 CHAT1, CHAT2 = "c1000000-0000-4000-8000-000000000001", "c2000000-0000-4000-8000-000000000002"
 n = [0]
@@ -75,7 +92,7 @@ def bot(who, bid, chat, body, hh, mm, sec=0):
                "orca_bot": {"id": bid, "name": who, "chat": chat, "home": f"/x/{who.lower()}"}}, body)
     return stem + ".md"
 def hist():
-    return json.load(urlopen(base + "/history"))
+    return json.load(urlopen(base + "/history", timeout=40))
 def owed():
     return sorted(e["name"] for e in hist() if e.get("owed"))
 def send(name, text="A"):
@@ -124,10 +141,7 @@ check("消える: その Bot の返事の行へ rmv から送って ok (古い�
 before = owed(); time.sleep(0.3)
 check("NO_REPLY の回 (返事の記録が増えない): 消えたまま", owed() == before == [], owed())
 # 起動し直しても消えたまま (state/bot-replied.json に残る)
-os.kill(int(os.environ["SV"]), signal.SIGTERM); time.sleep(0.5)
-r = subprocess.run(["bash", "-c", "start && echo $SV"], capture_output=True, text=True)
-os.environ["SV"] = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
-(tmp / "sv.pid").write_text(os.environ["SV"])
+stop(); start()
 check("起動し直しても消えたまま (返した記録はファイルに残る)", owed() == [], owed())
 ng4 = bot("Usher", usher, CHAT1, "1\\. 見回りの提案を 3 つまとめました。どれを進めるか選んでください。\n\n2\\. 二つ目の段です。" + NG, 20, 12)
 check("点く: 返した後の新しい NG の返事でまた点く", owed() == [ng4], owed())
@@ -241,6 +255,8 @@ with sync_playwright() as pw:
     check("Bot の行の時刻は右端・電球アイコンは名前の後ろ", k["rightmost"] and k["bulbAfterName"], k)
     pg.context.close()
     br.close()
+stop()
+check("試験用の server 2 個を、どちらも自分で止めて回収した", ends == ["止めた"] * 2, ends)
 if fails:
     print(f"\n落ちた試験 {len(fails)} 件:\n" + "\n".join(fails)); sys.exit(1)
 print("all ok")
