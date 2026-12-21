@@ -1241,7 +1241,13 @@ async function sendNotes(panelKey) {
   const say = panelKey ? document.getElementById("cmsg") : akmsg;
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
   if (sendingOneColNotes || !canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
-  const single = oneCol();
+  const single = oneCol(), sent = cur;
+  // 1 列で別の返事へ移った後 (読み込み中も) の失敗は #cmsg に出す。開いているのが送った会話の返事か、開いている返事も送り先も無い時だけ (別の会話の画面には出さない)
+  const sayFailure = (text) => {
+    const open = list[idx] ?? chatTo(), moved = curName() !== n || shownName !== n;
+    if (single && moved && (!open || (open.session === sent.session && convId(open) === convId(sent)))) document.getElementById("cmsg").textContent = text;
+    else if (curName() === n) say.textContent = text;
+  };
   if (single || isMobileUA) (panelKey ? akmsg : document.getElementById("cmsg")).textContent = "";
   if (!canOf(cur).images && d.imgs.length) { say.textContent = `${cur.peer ?? "Codex"} には画像を送れません。画像を外してから送ってください`; return; }
   const sharedKey = sharedNoteDraftKey();
@@ -1272,7 +1278,7 @@ async function sendNotes(panelKey) {
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (!r.ok) {
       const reason = await r.text();
-      if (curName() === n) say.textContent = `送れませんでした: ${r.status} ${reason}`;
+      sayFailure(`送れませんでした: ${r.status} ${reason}`);
       return;
     }
     const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る (読めない時は今までどおりの表示)
@@ -1299,10 +1305,11 @@ async function sendNotes(panelKey) {
       document.getElementById("sent").textContent = `${codex ? "キューに登録" : home ? "Home に送信済" : "送信済"} ${hhmm(new Date())}`;
     }
   } catch (e) {
-    if (curName() === n) say.textContent = codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : `送れませんでした: ${e.message ?? e}`;
+    sayFailure(codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : `送れませんでした: ${e.message ?? e}`);
   } finally {
     if (held && !passed) { held.pins.forEach((f) => f(false)); held.free(); held.panel?.(); }
     sendingNotes.delete(n);
+    if (akmsg.textContent === "送信中…" && !sendingNotes.has(curName())) akmsg.textContent = ""; // 送信中に返事を描き直すと show() が書く
     if (single) sendingOneColNotes = false;
     if (curName() === n) refresh();
     else if (single) renderTray();

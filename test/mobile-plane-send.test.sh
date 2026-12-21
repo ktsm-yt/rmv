@@ -495,6 +495,180 @@ def blocked():
     assert not sent and cmsg.is_visible() and "送れ" in cmsg.inner_text(), (sent, cmsg.inner_text())
     assert red.input_value() == "テスト" and field.input_value() == "追伸"
 
+def polled():
+    for _ in range(2):  # 一覧の読み直しで理由が消えない・出ないことまで見る
+        pg.wait_for_event("requestfinished", predicate=lambda r: r.url == base + "/history")
+    pg.wait_for_function("!marginFrame")
+
+def start(button):
+    note()
+    panel("追伸")
+    if button == "#send":
+        press("#dpen")
+    send(button, "hold")
+    posted(latest, "追伸")
+
+def finish(result):
+    route = held.pop()
+    if result == "offline":
+        route.abort("connectionreset")
+    else:
+        route.fulfill(status=result, body="試験の失敗" if result == 500 else "{}")
+    pg.wait_for_function("!sendingNotes.size")
+    polled()
+
+def reason(result):
+    want = "500 試験の失敗" if result == 500 else "送れませんでした"
+    assert cmsg.is_visible() and want in cmsg.inner_text() and not akmsg.text_content(), (cmsg.text_content(), akmsg.text_content())
+
+def kept():
+    assert red.input_value() == "テスト" and field.input_value() == free.input_value() == "追伸"
+
+def moved(button, result):
+    start(button)
+    if button == "#send":
+        press("#dpen")
+    press("#prev")
+    shown(old)
+    shot(number + "-sending")
+    finish(result)
+    assert pg.evaluate("curName()") == old
+    shot(number + "-failed")
+    reason(result)
+    press("#next")
+    shown(latest)
+    reason(result)
+    kept()
+
+def loading():
+    start("#send")
+    press("#dpen")
+    wait = []
+    pg.route("**/history/" + old, lambda r: wait.append(r))
+    press("#prev")
+    pg.wait_for_function("n => shownName === n && curName() !== n", arg=old)
+    held.pop().fulfill(status=500, body="試験の失敗")
+    pg.wait_for_function("!sendingNotes.size")
+    wait.pop().continue_()
+    shown(old)
+    polled()
+    reason(500)
+
+def no_target(empty):
+    rows = pg.request.get(base + "/history").json()
+    if empty:
+        pick("term_alpha")
+        start("#csend")
+        pg.route("**/history", lambda r: r.fulfill(json=[e for e in rows if e["session"] != "term_alpha"]))
+        pg.wait_for_function("!cur && !chatTo()")
+    else:  # 固定した Codex の pane が一覧から消え、表示中の返事だけが残っている
+        pg.evaluate("chatPins[''] = 'codex-pane-gone'; renderChat()")
+        note()
+        press("#dpen")
+        free.fill("追伸")
+        send("#send", "hold")
+        press("#dpen")
+        press("#prev")
+        shown(old)
+    finish(500)
+    assert pg.evaluate("chatTo()") is None
+    shot(number + "-failed")
+    reason(500)
+    if empty:
+        pg.unroute("**/history")
+        pg.route("**/history", lambda r: r.fulfill(json=rows))
+    else:
+        press("#next")
+    shown(latest)
+    assert red.input_value() == "テスト" and free.input_value() == "追伸"
+
+def no_target_elsewhere():
+    pg.evaluate("chatPins[''] = 'codex-pane-gone'; renderChat()")
+    note()
+    press("#dpen")
+    send("#send", "hold")
+    press("#dpen")
+    press('#chips [data-s="term_beta"]')
+    shown(other)
+    finish(500)
+    assert pg.evaluate("chatTo()") is None and not cmsg.text_content() and not akmsg.text_content(), (cmsg.text_content(), akmsg.text_content())
+
+def around(result):
+    start("#csend")
+    press("#prev")
+    shown(old)
+    press("#next")
+    shown(latest)
+    press("#dpen")
+    assert akmsg.is_visible() and akmsg.inner_text() == "送信中…", akmsg.text_content()
+    shot(number + "-sending")
+    finish(result)
+    if result == 200:  # 送れて空になったので、次の行メモを書いてまとめ送信枠をまた開く
+        assert not cmsg.text_content() and count.inner_text() == "0"
+        note()
+        press("#dpen")
+    shot(number + "-done")
+    assert free.is_visible() and not akmsg.text_content(), akmsg.text_content()
+    if result == 500:
+        reason(500)
+        kept()
+
+def ask(sid, text):
+    file = Path(state, "prompt", "term_gamma.json")
+    file.parent.mkdir(exist_ok=True)
+    tmp = file.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dict(terminal="term_gamma", session_id=sid, prompt=text, cwd="/tmp/rmv-fixture/gamma",
+                                   ts=(now + timedelta(seconds=30)).isoformat(timespec="seconds"))))
+    tmp.replace(file)
+    return file
+
+def clear(result):
+    file, name = ask("sg1", "最初の依頼"), "asking-term_gamma.md"
+    try:
+        press('#chips [data-s="term_gamma"]')
+        shown(name)
+        pg.locator("#reply [data-pin]").first.tap()
+        red.fill("テスト")
+        panel("追伸")
+        send(result="hold")
+        for _ in range(100): sent or pg.wait_for_timeout(50) # v0.56.17: スマホの依頼の行は送る前に /history を取り直すので、/send が少し後に出る
+        posted(name, "追伸")
+        ask("sg2", "次の依頼")
+        pg.wait_for_function("cur?.askSid === 'sg2' && !marginFrame")
+        assert akmsg.text_content() == "送信中…"
+        finish(result)
+        assert pg.evaluate("cur.askSid") == "sg2" and not akmsg.text_content(), akmsg.text_content()
+        if result == 500:
+            reason(500)
+    finally:
+        file.unlink()
+
+def elsewhere(pinned):
+    if pinned:
+        pick("term_alpha")
+    start("#csend")
+    press("#ctoggle")
+    press('#chips [data-s="term_beta"]')
+    shown(other)
+    assert pg.evaluate("chatTo().session") == ("term_alpha" if pinned else "term_beta")
+    finish(500)
+    shot(number + "-other")
+    assert pg.evaluate("curName()") == other and not cmsg.text_content() and not akmsg.text_content(), (cmsg.text_content(), akmsg.text_content())
+    press('#chips [data-s="term_alpha"]')
+    shown(latest)
+    kept()
+
+def silent():
+    note()
+    if mobile:
+        panel()
+    send("#csend" if mobile else "#send", "hold")
+    press("#prev")
+    shown(old)
+    assert pg.evaluate("[cur.session, convId(cur)]") == ["term_alpha", "sb" if mobile else "sa"]
+    finish(500)
+    assert not cmsg.text_content() and not akmsg.text_content(), (cmsg.text_content(), akmsg.text_content())
+
 n = fail = 0
 with sync_playwright() as p:
     browser = p.chromium.launch()
@@ -536,8 +710,23 @@ with sync_playwright() as p:
         ("11-c", "前の返事でも送信中を保ち、応答後は文を送れる", previous, False),
         ("11-d", "前の返事の行メモは送信ボタンでもまとめ送信枠でも重ねて送らない", previous, True),
         ("11-e", "Codexのpaneでまとめ送信中にFoldを開いても通信断まで止める", unfold),
+        ("12-a", "送信中に前の返事へ移っても500の理由を出し、行メモと字が残る", moved, "#csend", 500),
+        ("12-b", "送信中に前の返事へ移っても通信断の理由を出し、行メモと字が残る", moved, "#csend", "offline"),
+        ("12-c", "まとめ送信枠から送って前の返事へ移っても500の理由を出す", moved, "#send", 500),
+        ("12-d", "前の返事を読み込んでいる間に失敗しても理由が消えない", loading),
+        ("13-a", "送信中に送り先も返事も無くなっても失敗の理由を出す", no_target, True),
+        ("13-b", "送り先なしで前の返事へ移っても失敗の理由を出す", no_target, False),
+        ("13-c", "送り先なしでも、別の会話を開いている画面には理由を出さない", no_target_elsewhere),
+        ("14-a", "送信中に往復して鉛筆を開いても、成功で『送信中…』が消える", around, 200),
+        ("14-b", "送信中に往復して鉛筆を開いても、500で『送信中…』が消え理由が出る", around, 500),
+        ("15-a", "送信中に/clearしても、成功で『送信中…』が消える", clear, 200),
+        ("15-b", "送信中に/clearしても、500で『送信中…』が消える", clear, 500),
+        ("16-a", "別の会話を開いている画面には失敗の理由を出さない", elsewhere, False),
+        ("16-b", "送り先を送った会話に固定していても、別の会話の画面には理由を出さない", elsewhere, True),
+        ("16-c", "同じ端末でも、/clear前の別の会話の画面には理由を出さない", silent),
+        ("17", "PCでは、同じ会話の前の返事へ移った画面に理由を出さない", silent),
     ]:
-        mobile = number != "6-e"
+        mobile = number not in ("6-e", "17")
         size = dict(width=1280 if not mobile else 820 if test == wide else 344, height=882)
         context = browser.new_context(viewport=size, user_agent=ua if mobile else None, has_touch=mobile,
             is_mobile=mobile, device_scale_factor=2, record_video_dir=video or None, record_video_size=size if video else None)
@@ -554,7 +743,7 @@ with sync_playwright() as p:
         picks = [pg.locator(f"#cact [data-cmd={cmd}]") for cmd in ("model", "effort")]
         n += 1
         try:
-            if number == "3-c":
+            if number in ("3-c", "16-c"):
                 rows = pg.request.get(base + "/history").json()[:2]
                 rows[1].update(sid="sb")
                 pg.route("**/history", lambda r: r.fulfill(json=rows))
