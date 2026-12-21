@@ -296,9 +296,10 @@ with sync_playwright() as p:
     def hop(n):  # 許可ボタンから外へずらして離し、保留が解ける前 (0.4 秒) に送信先リストの行を押す
         rows = [P("a"), P("b"), conv("x", 1), conv("y", 2)]; g = Page(True, 884, rows, chips=True); xy = g.at(btn("b")); g.down(xy); ok = g.change([P("c"), *rows])
         for d in (20, 80, 200): g.move(xy[0] - d, xy[1] + d); g.wait(10)
-        g.up(); t = time.time(); g.wait(200); to = g.at("#cchips .chip[data-s='py']"); g.pressed = g.under(*to); g.held = 0; g.down(to); g.wait(max(0, 550 - (time.time() - t) * 1000)); span = (time.time() - t) * 1000; g.released = g.under(*to); g.up(); g.wait(700)
+        to = g.at("#cchips .chip[data-s='py']"); g.pressed = g.under(*to)  # 押す所は 1 回目を離す前に測る。離した後の往復を 0.4 秒の保留の中に入れない (CI の macOS で 428ms かかり、解除の後に押した)
+        g.up(); t = time.time(); g.wait(200); first_held = g.held; g.held = 0; g.down(to); g.wait(max(0, 550 - (time.time() - t) * 1000)); span = (time.time() - t) * 1000; g.released = g.under(*to); g.up(); g.wait(700)
         more = {"一覧が届いた": ok, "0.4 秒の予約が押している間に来た": span > 450, "押した会話が選ばれる": (s := g.js("[chatPin(), SESS]")) == ["py", "py"], "最新の一覧": g.latest() and g.js("!!document.querySelector(\"#tstat [data-s='pc']\")")}
-        h = g.js("T.hop"); g.marks = {"離して押すまで": [None if h["gap"] is None else round(h["gap"], 1)], "押した時に pc": [h["pc"]]}  # 評価の後に読む。1 回目の touchend から 2 回目の pointerdown まで (ページの時計の ms)
+        h = g.js("T.hop"); g.marks = {"1 回目の held (ms)": [first_held], "離して押すまで": [None if h["gap"] is None else round(h["gap"], 1)], "押した時に pc": [h["pc"]]}  # 1 回目の held は Python の time.time() で測る。離して押すまではページの時計で 1 回目の touchend から 2 回目の pointerdown までを測る (ともに ms)。T.hop は評価の後に読む。
         if g.sent() or g.errors or not all(more.values()): g.marks |= {"押した先": [h["at"]], "click": h["clicks"], "選択": s}  # 落ちた回だけ: 2 回目の的・その後の click の的・最終の [chatPin(), SESS]
         return g, [], more
     case("境目", "許可ボタンを離した直後に送信先リストの行を押す", True, 884, hop)

@@ -1,7 +1,7 @@
 # PR と main への push で、毎回の束を Linux (WSL の Ubuntu と同じ道具) でも回す。
 # ci.yml (macOS) と分けてあるのは、docs だけの変更で Mac の実行機を起こさないため。こちらは docs だけの変更でも回る
 # (docs を読む試験がある: test/rules-linked.test.ts)。
-# 1 つの job では 20 分に収まらなくなったので、ci.yml と同じ half() で 2 つの job (linux 1/2・linux 2/2) に分けて回す (束が違うので組の中身は macOS と別)。
+# 1 つの job では 20 分に収まらなくなったので、2 つの job (linux 1/2・linux 2/2) に分けて回す。
 name: linux
 
 on:
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   # 毎回の束から、Mac にしか無い物の試験 (test/mac-only.txt) を除いて回す。飛ばした物は本数と名前を job summary に出す
-  # 残りを偶奇で 2 組に分ける。ci.yml の重い試験の寄せ方は写さない (2026-12-21 の並びの予測で、写すと 2 組目が最長 970 秒、偶奇だけなら 802 秒)
+  # 残りを偶奇で 2 組に分ける。macOS の PR・push で行う重い 3 本の固定はしない。
   linux:
     name: linux ${{ matrix.shard }}/2
     strategy:
