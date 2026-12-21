@@ -54,14 +54,20 @@ def kinds(n): return [KINDS[n // 4 % 3]] * 3 if n % 4 == 3 else [KINDS[(i + n) %
 
 # ---- 画面
 INIT = """window.T = { swallow: false, eaten: 0, real: 0, landed: 0, down: null };
-addEventListener("pointerdown", (ev) => { const b = ev.target.closest?.("#tstat button"); T.down = b && (b.dataset.approval ?? b.dataset.id); }, true); // 押した時に画面に出ていた許可・質問の id
+T.tag = (e) => { const r = e?.closest?.("[data-s]"); return r ? `${r.closest("#tstat") ? "稼働" : r.closest("#cchips") ? "送信先" : "他"} ${r.dataset.s}` : "外"; }; // 記録に出す的は data-s だけ
+addEventListener("touchend", () => { T.lift = performance.now(); }, { capture: true, passive: true }); // 指を離した時刻 (hop の記録)
+addEventListener("pointerdown", (ev) => { const b = ev.target.closest?.("#tstat button"); T.down = b && (b.dataset.approval ?? b.dataset.id); T.hop = { gap: T.lift == null ? null : performance.now() - T.lift, pc: !!document.querySelector("#tstat [data-s='pc']"), at: T.tag(ev.target), clicks: [] }; }, true); // 押した時に画面に出ていた許可・質問の id。hop の記録: 前に指を離してからの ms・稼働リストの行 pc・的
 { const f = fetch, last = {}; T.fetching = 0; window.fetch = (...a) => (T.fetching++, f(...a).finally(() => T.fetching--)); T.steady = (s, idle) => { const r = JSON.stringify(document.querySelector(s).getBoundingClientRect()), same = r === last[s] && !(idle && T.fetching); last[s] = r; return same; }; } // 決まった待ちの代わり: 外形が 2 フレーム続けて同じ (idle なら取り途中の fetch も 0)
 const cut = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = (ms) => cut(ms >= 30000 ? 300 : ms); // 結果不明の時間切れを 30 秒待たない
 addEventListener("click", (ev) => {
   if (!ev.isTrusted) { if (ev.detail && ev.target.closest?.("#tstat button")) T.landed++; return; }
-  T.real++; if (T.swallow) { T.eaten++; ev.stopImmediatePropagation(); ev.preventDefault(); } // A の自然な click を止めておく
+  T.real++; T.hop?.clicks.push(T.tag(ev.target)); if (T.swallow) { T.eaten++; ev.stopImmediatePropagation(); ev.preventDefault(); } // A の自然な click を止めておく
 }, true);"""  # 画面の部品より先に登録する (後から足すと、守りの後ろに並ぶ)
 class Page:
+    marks = None  # 区切りの時刻 (外へずらす場面) と hop の記録。外へずらす場面は 押し始め t0 からの ms、Python の time.time()
+    def ms(self, t=None): return round(((time.time() if t is None else t) - self.t0) * 1000, 1)
+    def mark(self, k, t):
+        if self.marks is not None: self.marks.setdefault(k, []).append([self.ms(t), self.ms()])  # route が受けた時刻と返し終えた時刻
     def __init__(self, touch, w, rows, chips=False):
         kw = dict(viewport={"width": w, "height": 900 if w == 412 else 1000}, user_agent=UA, is_mobile=True, has_touch=True) if touch else dict(viewport={"width": w, "height": 900})
         self.ctx = browser.new_context(locale="ja-JP", service_workers="block", **kw); self.ctx.add_init_script(INIT)
@@ -78,9 +84,11 @@ class Page:
             if how == "drop": return r.abort()
             return r.fulfill(status=409, body="許可待ちはもう無い") if how else r.fulfill(json={"ok": True})
         if not q.url.startswith(base): return r.fulfill(path=f"{cdn}/{MARKED}") if q.url.endswith(MARKED) else r.abort()
-        if q.url.endswith("/history"): return r.fulfill(json=self.rows, headers={"x-rmv-live": "ok"})
+        t = time.time()
+        if q.url.endswith("/history"): r.fulfill(json=self.rows, headers={"x-rmv-live": "ok"}); return self.mark("history", t)
         m = re.search(r"/history/.*-(\w+)\.md$", q.url)
-        return r.fulfill(body=f"会話 {m[1]} の返事。\n\n終了: OK", content_type="text/plain; charset=utf-8") if m else r.continue_()
+        if not m: return r.continue_()
+        r.fulfill(body=f"会話 {m[1]} の返事。\n\n終了: OK", content_type="text/plain; charset=utf-8"); self.mark("本文", t)
     def close(self):
         for r in self.hung:
             try: r.abort()
@@ -119,8 +127,8 @@ class Page:
 
 # ---- 数える
 fail, total, seen = 0, dict(natural=0, made=0, thrown=0, sent=0, wrong=0, gone=0, missing=0, redo=0), {}
-log = {}  # 時間の記録: 場面ごとに全試行の [n, k, held, redo, 秒] (丸めない)。k が 1 以上 = やり直しが出た
-atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False), flush=True))
+log, cnt = {}, {}  # 時間の記録: 場面ごとに全試行の [n, k, held, redo, 秒] (丸めない)。k が 1 以上 = やり直しが出た。cnt = 場面ごとの [送った件数, 期待した件数] (数だけ)
+atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "件数": cnt, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False), flush=True))
 def extra(xs, ys):  # xs のうち ys に無い分 (同じ物が 2 回なら 2 回目を数える)
     ys = list(ys); return [x for x in xs if not (x in ys and (ys.remove(x) or True))]
 def alive(g): return {r["perm"]["id"] for r in g.rows if "perm" in r and not {"answered", "personOnly"} & r["perm"].get("approval", {}).keys()}  # 最新の一覧で押せる許可・質問の id
@@ -133,13 +141,13 @@ def case(ex, name, touch, w, run, made=False, key=None):  # run(n) → (Page, �
         for k in range(8):
             t = time.time()
             g, want, more = run(n); late = g.redo or touch and g.held > HOLD
-            log.setdefault(label, []).append([n, k, g.held, g.redo, time.time() - t])
+            log.setdefault(label, []).append([n, k, g.held, g.redo, time.time() - t] + ([g.marks] if g.marks else []))
             if not late or k == 7: break
             total["redo"] += 1; g.close()
         sent = g.sent(); ph = g.phases or [(sent, want)]; over, miss = [x for s, w in ph for x in extra(s, w)], sum(len(extra(w, s)) for s, w in ph); ids = alive(g); gone = sum((x[1].get("approvalId") or x[1].get("id") or "") not in ids for x in over if x[0] != "seen"); wrong = len(over) - gone; thrown = g.js("T.landed")
         more = {**more, "狙った押し方ができた": not late, "画面のエラーなし": not g.errors}; ok = sent == want and all(more.values())
-        total["made" if made else "natural"] += 1; total["thrown"] += thrown; total["sent"] += len(sent); total["wrong"] += wrong; total["gone"] += gone; total["missing"] += miss
-        rec.write(json.dumps(dict(case=label, n=n + 1, made=made, pressed=g.pressed, released=g.released, held=round(g.held), real=g.js("T.real"), thrown=thrown, want=want, sent=sent, wrong=wrong, gone=gone, missing=miss, ok=ok, failed=[k for k, v in more.items() if not v], errors=g.errors), ensure_ascii=False) + "\n"); rec.flush()
+        total["made" if made else "natural"] += 1; total["thrown"] += thrown; total["sent"] += len(sent); total["wrong"] += wrong; total["gone"] += gone; total["missing"] += miss; cnt.setdefault(label, []).append([len(sent), len(want)])
+        rec.write(json.dumps(dict(case=label, n=n + 1, made=made, pressed=g.pressed, released=g.released, held=round(g.held), real=g.js("T.real"), thrown=thrown, want=want, sent=sent, wrong=wrong, gone=gone, missing=miss, ok=ok, failed=[k for k, v in more.items() if not v], errors=g.errors, marks=g.marks), ensure_ascii=False) + "\n"); rec.flush()
         good += ok; got.append(json.dumps(sent, ensure_ascii=False)); bad = bad or (None if ok else dict(sent=sent, want=want, failed=[k for k, v in more.items() if not v], errors=g.errors[:1])); g.close()
     seen.setdefault(key or f"{name}", {})[how] = sorted(set(got)); fail += good != N
     print(f"{'ok  ' if good == N else 'FAIL'} {label}: {good}/{N}" + (f" {json.dumps(bad, ensure_ascii=False)}" if bad else ""), flush=True)
@@ -210,10 +218,17 @@ with sync_playwright() as p:
         for d in (2, 5): case(5, f"{JA[k]}: 縁の外 {d}px を押す", True, 412, lambda n: press(True, 412, rows, rows, left(-d), want, r=12))
         case(5, f"{JA[k]}: 縁の内側から同じ行の中へ 8px ずらす", True, 412, lambda n: press(True, 412, rows, rows, left(4), want, moved=(-8, 0)))
     def away(touch, w):  # 外へずらして離す。保留した一覧は 0.9 秒以内に出る
-        g = Page(touch, w, [P("a"), P("b")]); was = g.where(); xy = g.at(btn("b")); g.pressed = g.under(*xy); g.down(xy); g.rows = [P("c"), P("a"), P("b")]  # 押している間の往復を 1 回に: 差し替え・届いたか・描き直していないか (CI の macOS で 420ms を超えた)
-        ok, still = g.js("async () => { const now = () => JSON.stringify([all, botPerms, botNotes]); const was = now(); await poll(); return [now() !== was, !document.querySelector(\"#tstat [data-s='pc']\")]; }")
+        g = Page(touch, w, [P("a"), P("b")]); was = g.where(); xy = g.at(btn("b")); g.pressed = g.under(*xy); g.down(xy); g.marks = dict(押した=[g.ms()]); g.rows = [P("c"), P("a"), P("b")]  # 押している間の往復を 1 回に: 差し替え・届いたか・描き直していないか (CI の macOS で 420ms を超えた)
+        get = "const now = () => JSON.stringify([all, botPerms, botNotes]); const was = now(), t = Date.now(), seen = () => [now() !== was, !document.querySelector(\"#tstat [data-s='pc']\"), t, Date.now()]"
+        if touch: g.js(f"() => {{ {get}; T.p = poll().then(seen); }}")  # 指: 取り直しを待たずにずらし始める。取り直しが終わった時点の 2 つの値はページで控える
+        else: ok, still, *tp = g.js(f"async () => {{ {get}; await poll(); return seen(); }}")
+        g.marks["ずらし"] = [g.ms()]
         for d in (20, 80, 200): g.move(xy[0] - d, xy[1] + (d if touch else -d))  # touchMove は応答を待って返る
-        g.released = g.under(*g.xy); g.up()
+        g.marks["ずらし"].append(g.ms())
+        if touch: ok, still, *tp, still2 = g.js("async () => [...await T.p, !document.querySelector(\"#tstat [data-s='pc']\")]"); g.marks["描き直さない"] = [still, still2]; still = still and still2  # 取り直しの時点と離す直前の両方
+        g.marks["取り直し"] = [g.ms(x / 1000) for x in tp]  # ページの Date.now()
+        if touch: g.marks["離す直前"] = [g.ms()]; g.up(); g.released = g.under(*g.xy)  # 指は離した後 400ms 描き直さない (ui/list.js:329)。記録だけの値なので離した後に取る
+        else: g.released = g.under(*g.xy); g.marks["離す直前"] = [g.ms()]; g.up()
         try: g.pg.wait_for_function("document.querySelector(\"#tstat [data-s='pc']\")", timeout=900); fresh = True
         except Exception: fresh = False
         return g, [], {"一覧が届いた": ok, "押している間は描き直さない": still, "0.9 秒以内に最新の一覧": fresh and g.latest(), "送り先・表示は前のまま": g.where() == was}
@@ -282,7 +297,10 @@ with sync_playwright() as p:
         rows = [P("a"), P("b"), conv("x", 1), conv("y", 2)]; g = Page(True, 884, rows, chips=True); xy = g.at(btn("b")); g.down(xy); ok = g.change([P("c"), *rows])
         for d in (20, 80, 200): g.move(xy[0] - d, xy[1] + d); g.wait(10)
         g.up(); t = time.time(); g.wait(200); to = g.at("#cchips .chip[data-s='py']"); g.pressed = g.under(*to); g.held = 0; g.down(to); g.wait(max(0, 550 - (time.time() - t) * 1000)); span = (time.time() - t) * 1000; g.released = g.under(*to); g.up(); g.wait(700)
-        return g, [], {"一覧が届いた": ok, "0.4 秒の予約が押している間に来た": span > 450, "押した会話が選ばれる": g.js("[chatPin(), SESS]") == ["py", "py"], "最新の一覧": g.latest() and g.js("!!document.querySelector(\"#tstat [data-s='pc']\")")}
+        more = {"一覧が届いた": ok, "0.4 秒の予約が押している間に来た": span > 450, "押した会話が選ばれる": (s := g.js("[chatPin(), SESS]")) == ["py", "py"], "最新の一覧": g.latest() and g.js("!!document.querySelector(\"#tstat [data-s='pc']\")")}
+        h = g.js("T.hop"); g.marks = {"離して押すまで": [None if h["gap"] is None else round(h["gap"], 1)], "押した時に pc": [h["pc"]]}  # 評価の後に読む。1 回目の touchend から 2 回目の pointerdown まで (ページの時計の ms)
+        if g.sent() or g.errors or not all(more.values()): g.marks |= {"押した先": [h["at"]], "click": h["clicks"], "選択": s}  # 落ちた回だけ: 2 回目の的・その後の click の的・最終の [chatPin(), SESS]
+        return g, [], more
     case("境目", "許可ボタンを離した直後に送信先リストの行を押す", True, 884, hop)
     def back(n, touch, w, k, gap, rows):  # 逆順: 送信先リストの行を押して外へずらし、一覧が替わり、離す。その保留 (指は 0.4 秒、マウスは次の描き直しまで) の間に許可ボタンを押す
         x = [conv("x", 1), conv("y", 2)]; g = Page(touch, w, [P("a", k), P("b", k), *x], chips=True); was = g.where(); stay = rows[-1] == P("b", k); old, to = g.at(btn("b")), g.at("#cchips .chip[data-s='py']"); g.down(to); g.wait(20)

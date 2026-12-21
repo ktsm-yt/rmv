@@ -1,6 +1,7 @@
 # PR と main への push で、毎回の束を Linux (WSL の Ubuntu と同じ道具) でも回す。
 # ci.yml (macOS) と分けてあるのは、docs だけの変更で Mac の実行機を起こさないため。こちらは docs だけの変更でも回る
 # (docs を読む試験がある: test/rules-linked.test.ts)。
+# 1 つの job では 20 分に収まらなくなったので、ci.yml と同じ half() で 2 つの job (linux 1/2・linux 2/2) に分けて回す (束が違うので組の中身は macOS と別)。
 name: linux
 
 on:
@@ -18,7 +19,13 @@ concurrency:
 
 jobs:
   # 毎回の束から、Mac にしか無い物の試験 (test/mac-only.txt) を除いて回す。飛ばした物は本数と名前を job summary に出す
+  # 残りを偶奇で 2 組に分ける。ci.yml の重い試験の寄せ方は写さない (2026-12-21 の並びの予測で、写すと 2 組目が最長 970 秒、偶奇だけなら 802 秒)
   linux:
+    name: linux ${{ matrix.shard }}/2
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -30,9 +37,12 @@ jobs:
           uv run --with playwright python -m playwright --version
           uv run --with playwright python -m playwright install --with-deps chromium
       - name: bun の試験 (本物の ps で環境変数を読む ps-env.test.ts もここ)
+        if: matrix.shard == 1
         run: bun test test/
       - name: シェルの試験 (1 本ずつ、飛ばした物と落ちた物を最後にまとめて出す)
         shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           names() { sed 's/#.*//' "$1" | tr -d ' \t' | sed '/^$/d'; }
           mac=$(names test/mac-only.txt); night=$(names test/nightly-only.txt)
@@ -43,6 +53,8 @@ jobs:
             elif grep -qxF "${t#test/}" <<<"$night"; then skip_night+=("${t#test/}")
             else tests+=("$t"); fi
           done
+          half() { local i=0 t; for t in "$@"; do [ $((i++ % 2 + 1)) != "$SHARD" ] || echo "$t"; done; }
+          mapfile -t tests < <(half "${tests[@]}")
           if [ ${#tests[@]} -eq 0 ]; then echo "::error::回す試験が 0 本"; exit 1; fi
 
           failed=(); log="$RUNNER_TEMP/tests.log"
@@ -52,7 +64,7 @@ jobs:
             echo "::endgroup::"
           done
           {
-            echo "## Linux で回した試験 ${#tests[@]} 本 (赤 ${#failed[@]} 本: ${failed[*]})"
+            echo "## Linux $SHARD/2 で回した試験 ${#tests[@]} 本 (赤 ${#failed[@]} 本: ${failed[*]})"
             echo "- Mac にしか無い物の試験で飛ばした ${#skip_mac[@]} 本: ${skip_mac[*]}"
             echo "- 夜だけの試験で飛ばした ${#skip_night[@]} 本: ${skip_night[*]}"
             echo "- 試験の中で飛ばした所 $(grep -c '^skip' "$log" || true) 件:"
