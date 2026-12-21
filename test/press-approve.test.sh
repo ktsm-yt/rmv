@@ -24,6 +24,7 @@ for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; slee
 
 uv run --with playwright python - "$BASE" "$A/test/cdn" "${N:-1}" "${ONLY:-}" "${REC:-$TMP/rec.jsonl}" <<'PY'
 import json, re, sys, time
+import atexit
 from playwright.sync_api import sync_playwright
 base, cdn, N, only, rec = sys.argv[1], sys.argv[2], int(sys.argv[3]), re.compile(sys.argv[4]), open(sys.argv[5], "w")
 MARKED = "marked@14.1.2/lib/marked.umd.js"
@@ -54,6 +55,7 @@ def kinds(n): return [KINDS[n // 4 % 3]] * 3 if n % 4 == 3 else [KINDS[(i + n) %
 # ---- 画面
 INIT = """window.T = { swallow: false, eaten: 0, real: 0, landed: 0, down: null };
 addEventListener("pointerdown", (ev) => { const b = ev.target.closest?.("#tstat button"); T.down = b && (b.dataset.approval ?? b.dataset.id); }, true); // 押した時に画面に出ていた許可・質問の id
+{ const f = fetch, last = {}; T.fetching = 0; window.fetch = (...a) => (T.fetching++, f(...a).finally(() => T.fetching--)); T.steady = (s, idle) => { const r = JSON.stringify(document.querySelector(s).getBoundingClientRect()), same = r === last[s] && !(idle && T.fetching); last[s] = r; return same; }; } // 決まった待ちの代わり: 外形が 2 フレーム続けて同じ (idle なら取り途中の fetch も 0)
 const cut = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = (ms) => cut(ms >= 30000 ? 300 : ms); // 結果不明の時間切れを 30 秒待たない
 addEventListener("click", (ev) => {
   if (!ev.isTrusted) { if (ev.detail && ev.target.closest?.("#tstat button")) T.landed++; return; }
@@ -65,8 +67,8 @@ class Page:
         self.ctx = browser.new_context(locale="ja-JP", service_workers="block", **kw); self.ctx.add_init_script(INIT)
         self.pg = pg = self.ctx.new_page(); self.touch, self.rows, self.posts, self.errors, self.fail, self.hung, self.phases, self.t0, self.held, self.redo = touch, rows, [], [], [], [], None, None, 0, False
         pg.on("pageerror", lambda e: self.errors.append(str(e))); pg.route("**/*", self.guard); pg.goto(base)
-        pg.wait_for_function("all.length > 0 || botNotes.length > 0"); pg.wait_for_function("!!document.querySelector('#tstat').firstChild || !tstatList.length"); pg.wait_for_timeout(250)
-        if chips and pg.evaluate("document.body.classList.contains('chat-closed')"): pg.locator("#ctoggle").click(); pg.wait_for_timeout(300)
+        pg.wait_for_function("all.length > 0 || botNotes.length > 0"); pg.wait_for_function("!!document.querySelector('#tstat').firstChild || !tstatList.length"); pg.wait_for_function("T.steady('#tstat', true)", polling="raf")
+        if chips and pg.evaluate("document.body.classList.contains('chat-closed')"): pg.locator("#ctoggle").click(); pg.wait_for_function("T.steady('#cchips')", polling="raf")
         self.cdp = self.ctx.new_cdp_session(pg) if touch else None
     def guard(self, r):
         q = r.request
@@ -117,6 +119,8 @@ class Page:
 
 # ---- 数える
 fail, total, seen = 0, dict(natural=0, made=0, thrown=0, sent=0, wrong=0, gone=0, missing=0, redo=0), {}
+log = {}  # 時間の記録: 場面ごとに全試行の [n, k, held, redo, 秒] (丸めない)。k が 1 以上 = やり直しが出た
+atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False), flush=True))
 def extra(xs, ys):  # xs のうち ys に無い分 (同じ物が 2 回なら 2 回目を数える)
     ys = list(ys); return [x for x in xs if not (x in ys and (ys.remove(x) or True))]
 def alive(g): return {r["perm"]["id"] for r in g.rows if "perm" in r and not {"answered", "personOnly"} & r["perm"].get("approval", {}).keys()}  # 最新の一覧で押せる許可・質問の id
@@ -127,7 +131,9 @@ def case(ex, name, touch, w, run, made=False, key=None):  # run(n) → (Page, �
     good, bad, got = 0, None, []
     for n in range(N):
         for k in range(8):
+            t = time.time()
             g, want, more = run(n); late = g.redo or touch and g.held > HOLD
+            log.setdefault(label, []).append([n, k, g.held, g.redo, time.time() - t])
             if not late or k == 7: break
             total["redo"] += 1; g.close()
         sent = g.sent(); ph = g.phases or [(sent, want)]; over, miss = [x for s, w in ph for x in extra(s, w)], sum(len(extra(w, s)) for s, w in ph); ids = alive(g); gone = sum((x[1].get("approvalId") or x[1].get("id") or "") not in ids for x in over if x[0] != "seen"); wrong = len(over) - gone; thrown = g.js("T.landed")
@@ -204,8 +210,9 @@ with sync_playwright() as p:
         for d in (2, 5): case(5, f"{JA[k]}: 縁の外 {d}px を押す", True, 412, lambda n: press(True, 412, rows, rows, left(-d), want, r=12))
         case(5, f"{JA[k]}: 縁の内側から同じ行の中へ 8px ずらす", True, 412, lambda n: press(True, 412, rows, rows, left(4), want, moved=(-8, 0)))
     def away(touch, w):  # 外へずらして離す。保留した一覧は 0.9 秒以内に出る
-        g = Page(touch, w, [P("a"), P("b")]); was = g.where(); xy = g.at(btn("b")); g.pressed = g.under(*xy); g.down(xy); ok = g.change([P("c"), P("a"), P("b")]); still = not g.js("!!document.querySelector(\"#tstat [data-s='pc']\")")
-        for d in (20, 80, 200): g.move(xy[0] - d, xy[1] + (d if touch else -d)); g.wait(15)
+        g = Page(touch, w, [P("a"), P("b")]); was = g.where(); xy = g.at(btn("b")); g.pressed = g.under(*xy); g.down(xy); g.rows = [P("c"), P("a"), P("b")]  # 押している間の往復を 1 回に: 差し替え・届いたか・描き直していないか (CI の macOS で 420ms を超えた)
+        ok, still = g.js("async () => { const now = () => JSON.stringify([all, botPerms, botNotes]); const was = now(); await poll(); return [now() !== was, !document.querySelector(\"#tstat [data-s='pc']\")]; }")
+        for d in (20, 80, 200): g.move(xy[0] - d, xy[1] + (d if touch else -d))  # touchMove は応答を待って返る
         g.released = g.under(*g.xy); g.up()
         try: g.pg.wait_for_function("document.querySelector(\"#tstat [data-s='pc']\")", timeout=900); fresh = True
         except Exception: fresh = False
