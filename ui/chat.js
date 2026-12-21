@@ -419,7 +419,7 @@ function renderTstat(list) {
     rows.splice(ci, cn, `<div class="lives${livesOpen ? "" : " fold"}">${more}${rows.slice(ci, ci + cn).join("")}</div>`);
   }
   const html = rows.join("");
-  if (html === tstatHtml) return; // chip と同じ: 同じ内容なら書き直さない
+  if (html === tstatHtml || tstatHeld()) return; // chip と同じ: 同じ内容なら書き直さない。押している間も書き直さず、離した後にまとめて描く
   tstatHtml = html;
   const lt = tstat.querySelector(".lives")?.scrollTop ?? 0; // 会話の行の箱の送り位置は書き直しをまたいで保つ (経過時間の字が変わるたびに先頭へ戻さない)
   tstat.innerHTML = html;
@@ -429,11 +429,10 @@ function renderTstat(list) {
 tstat.addEventListener("click", async (ev) => {
   if (onNote(ev)) return;
   if (ev.target.closest("[data-lives]")) { toggleLives(); return; }
-  const w = ev.target.closest("[data-worker-approve]");
-  if (w) return approveWorker(w); // 行の押下 (送り先の切り替え) は起こさない
-  const an = ev.target.closest("[data-answer]");
-  if (an) return answerRex(an);
-  const b = ev.target.closest("[data-approve]");
+  const hit = ev.target.closest("button"), b = hit && fresh(hit);
+  if (hit && !b) return; // 押している間に、その許可・質問が消えたか替わった
+  if (b?.matches("[data-worker-approve]")) return approveWorker(b); // 行の押下 (送り先の切り替え) は起こさない
+  if (b?.matches("[data-answer]")) return answerRex(b);
   if (!b) {
     const r = ev.target.closest("[data-s]");
     if (!r) return;
@@ -497,6 +496,25 @@ async function answerRex(b) {
   }
   tstatHtml = null; renderTstat(tstatList);
 }
+// 稼働リストの押下は、押し始めた物・離した所・click の的がそろった時だけ通す。押している間に一覧が替わったりボタンが動いたりすると、指では同じ位置に来た別の会話の許可・回答に click が届く (rmv-m5zr)。
+// 同じ物かは一番近いボタンか行の data-* と title で見る (回答ボタンは title に選択肢の文が入るので、並びが替わった選択肢は別の物になる)
+const tstatKey = (t) => { const el = t?.closest?.("#tstat :is(button, .trow)"); return el ? JSON.stringify({ ...el.dataset }) + el.title : ""; };
+let tstatDown = null; // 今の押下。null か up が false の間は、どの click も通さない (前の押下の click が遅れて来ても、離していない物・取りやめた物には効かない)
+addEventListener("pointerdown", (ev) => { tstatDown = { key: tstatKey(ev.target), row: tstatKey(ev.target.closest?.(".trow")), x: ev.clientX, y: ev.clientY, up: false }; }, true);
+addEventListener("touchstart", (ev) => { if (ev.touches.length > 1) tstatDown = null; }, { capture: true, passive: true }); // 指が 2 本以上: 次に 1 本で押すまで通さない
+addEventListener("pointerup", (ev) => { // 指の ev.target は押し始めの物のままなので、離した所は座標で見る。ボタンの縁を押したタップは同じ行の字や外で離した事になるので、タップと数える 16px 未満なら通す
+  const d = tstatDown, at = tstatKey(document.elementFromPoint(ev.clientX, ev.clientY));
+  if (d) d.up = at === d.key || (["", d.row].includes(at) && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 16);
+}, true);
+addEventListener("click", (ev) => { // y キーの b.click() は detail が 0 なので見ない
+  if (!ev.detail || !tstat.contains(ev.target)) return;
+  if (tstatDown?.up && tstatKey(ev.target) === tstatDown.key) tstatDown = null; // 1 回の押下で通すのは 1 回
+  else ev.stopImmediatePropagation();
+}, true);
+const tstatHeld = holdWhilePressed(tstat, ".trow", () => renderChat()); // 上の click より後に置く (通さない click で保留を解かない)。描き直しは renderChat から (送信先リストを押している間は稼働リストを伸ばさない)
+// 送る直前に、止めていた描き直しを済ませて同じボタンを引き直す。もう無い・押せない形に替わっていれば undefined。
+// renderChat から描く: 送信先リストの保留 (指は離して 0.4 秒) の間は tstatList も古いままで、そこから描くと消えた許可に送る
+const fresh = (b) => { const k = tstatKey(b); renderChat(); return [...tstat.querySelectorAll("button:not(:disabled)")].find((x) => tstatKey(x) === k); };
 const cchipsHeld = holdWhilePressed(cchips, ".chip", () => renderChat());
 cchips.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-s]");
