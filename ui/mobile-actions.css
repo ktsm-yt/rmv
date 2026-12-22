@@ -8,7 +8,7 @@ html:root.mob:not(.split) body.dsend:not(.chat-closed).proj-closed #chat #dock >
   display:grid; flex:0 0 46px; width:46px; height:46px; margin-left:auto;
 }
 html:root.mob:not(.split) body #chat #dock > #dpen { display:flex; }
-html:root.mob:not(.split) body:not(.dsend) #chat:has(#ctext:placeholder-shown):has(#cimgs[hidden]) #csend { opacity:.35; }
+html:root.mob:not(.split) body:not(.dsend) #chat:has(#ctext:placeholder-shown):has(#cimgs[hidden]) #csend:not([aria-busy="true"]) { opacity:.35; }
 html:root.mob:not(.split) body.pen #chat #dock > #dpen {
   background:#54232a; border-color:#ff7e7b;
 }

@@ -185,9 +185,10 @@ def same_conversation(replacement):
     if replacement is None:
         posted = send("#csend")
         assert posted["text"] == "元の字" and posted["name"] == two, posted
+        assert not field.is_visible()
     else:
         field.fill(replacement)
-    pg.locator("#ctoggle").tap()
+        pg.locator("#ctoggle").tap()
     pg.locator("#prev").tap()
     shown(one)
     pencil.tap()

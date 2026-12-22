@@ -199,7 +199,8 @@ function renderChat() {
     : !canOf(to).send ? (to.session?.startsWith("structworker_") ? "Orca の作業役へは rmv から送れない (Orca で送る)" : pin ? "選んだ会話は Orca / herdr 外の端末（送れない）" : "この返事は Orca / herdr 外の端末 (送れない)") : "";
   document.getElementById("cwhy").textContent = why;
   ctext.placeholder = (pane && !pane.sid ? "メッセージを入力（1行）" : "メッセージを入力") + (isMobileUA ? "" : ` (${SEND_KEY})`);
-  ctext.disabled = pane ? chatBusy : !!why || chatBusy;
+  const canContinue = oneCol() && chatBusy === "send";
+  ctext.disabled = (!pane && !!why) || (chatBusy && !canContinue);
   csend.disabled = !!why || chatBusy;
   if (to?.notice) { document.getElementById("cwhy").textContent = noteBack.why; ctext.placeholder = "知らせを表示中 (ここからは返せません)"; } // 案内の行を足しも消しもしない (下の知らせの行が動くため)
   const terminalControlsDisabled = csend.disabled || (!!to && !canOf(to).keys);
@@ -209,7 +210,7 @@ function renderChat() {
   document.querySelectorAll("#cact .cpick").forEach((b) => { b.disabled = sendingOneColNotes || (to?.codexPane ? chatBusy : terminalControlsDisabled) || (!!to && !canOf(to).model); });
   cimgs.hidden = !to || !canOf(to).images || !panelImgsOf(to).length;
   const sending = chatBusy || sendingOneColNotes || (oneCol() && sendingNotes.has(curName()));
-  csend.textContent = sending ? "送信中…" : "送信";
+  csend.textContent = !isMobileUA && sending ? "送信中…" : "送信";
   if (!isMobileUA) csend.setAttribute("aria-label", csend.textContent);
   if (isMobileUA) csend.ariaBusy = sending ? "true" : null;
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
@@ -551,8 +552,10 @@ async function sendText(text, clear, to = chatTo()) {
     return next?.session === to.session && convId(next) === convId(to);
   };
   const rest = isMobileUA && clear && key ? unsent(() => readChatDraft(key)) : null;
-  let left = null;
-  chatBusy = true;
+  const fromPanel = oneCol() && !document.body.matches(".chat-closed, .pen");
+  const expectedDraft = clear ? "" : ctext.value; // クイックボタンを押す前の書きかけは残したまま閉じる
+  let left = null, sent = false;
+  chatBusy = "send";
   say.textContent = "";
   renderChat();
   try {
@@ -585,13 +588,19 @@ async function sendText(text, clear, to = chatTo()) {
       accepted.textContent = home ? "Home に送りました" : res?.via === "closed" ? "行を閉じました" : to.codexPane && !to.sid ? "端末へ送信" : "キューに登録";
       say.replaceChildren(accepted);
     }
+    sent = true;
   } catch (e) {
     if (sameTarget()) say.textContent = to.codexPane && !to.sid ? "送信結果を確認できません。端末を確認してください" : to.codex ? "通信が切れ、登録できたか分かりません。Codexのキューを確認してください" : e.message ?? String(e);
   } finally {
     if (rest && left === null) rest();
     chatBusy = false;
     renderChat();
-    if (sameTarget()) ctext.focus();
+    if (sameTarget()) {
+      if (sent && fromPanel && oneCol() && draftSession === key && ctext.value === expectedDraft && !composing) {
+        ctext.blur();
+        rmvScreen({ type: "back-chat" });
+      } else ctext.focus();
+    }
   }
 }
 csend.onclick = () => {
@@ -762,7 +771,7 @@ async function switchTo(sel) {
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
   if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy || sendingOneColNotes) return fillPick(sel);
   if (to.codexPane ? nowDone !== to.name || !nowPicks : nowPicks) return fillPick(sel); // 行を移った直後で /now がまだの間は、前の行の候補 (Codex → Claude・Claude → Codex・Codex → 別の Codex) を打たない
-  chatBusy = true;
+  chatBusy = "switch";
   say.textContent = "";
   renderChat();
   try {
