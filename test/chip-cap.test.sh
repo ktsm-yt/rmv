@@ -95,7 +95,7 @@ with sync_playwright() as p:
 
     chips.nth(7).click()  # 上から 8 件目 = 端末 4
     expect(page.locator(f'#cchips .chip.on[data-s="{T(4)}"]')).to_have_count(1)
-    expect(page.locator("#cto")).to_contain_text("📌")
+    expect(page.locator("#chead")).to_have_css("background-color", "rgb(27, 41, 65)")  # 見出しの塗り (送り先ハイライト)。字は dest-highlight.test.sh
     page.locator("#ctext").fill("8 件目へ")
     page.locator("#csend").click()
     sent = tmp / "terminal"
@@ -103,7 +103,7 @@ with sync_playwright() as p:
         if sent.exists() and "term_104" in sent.read_text(): break
         time.sleep(0.1)
     assert "term_104" in sent.read_text(), sent.read_text() if sent.exists() else "(送っていない)"
-    print("ok   例 2: 6 件目より下の行を押すと、その行が塗りつぶし・見出しが 📌 になり、送った文がその端末に届く", flush=True)
+    print("ok   例 2: 6 件目より下の行を押すと、その行が塗りつぶし・見出しも塗りになり、送った文がその端末に届く", flush=True)
 
     def fits(n):
         m = page.evaluate("""() => { const r = (id) => document.getElementById(id).getBoundingClientRect(), c = document.getElementById('cchips'), l = document.querySelector('#tstat .lives');
