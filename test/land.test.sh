@@ -1,0 +1,266 @@
+#!/usr/bin/env bash
+# tools/land.sh の確かめ。GitHub の代わりに手元の bare repo、gh の代わりに偽の gh を使い、外には何も送らない。
+# 実行: bash test/land.test.sh [写しの置き場]   置き場は新しい名前で渡す (写しは消さずに残る)。既定は mktemp
+#   FULL=1 で、小さい見本でなく、この repo の origin/main の履歴とタグを丸ごと写して流す
+#   REAL_HOOK=1 で、本物の pre-push (viewer-scroll 込み) を通す 1 場面だけを流す
+set -euo pipefail
+A="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="${1:-$(mktemp -d)/land}"
+[ ! -e "$ROOT" ] || {
+  echo "FAIL $ROOT は既にある"; exit 1
+}
+mkdir -p "$ROOT/bin"
+ROOT=$(cd "$ROOT" && pwd)
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR RMV_DIR
+export LC_ALL=C GIT_ALLOW_PROTOCOL=file GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 UV_OFFLINE=1
+unset RMV_MINOR_OK
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+n=0
+bad=0
+ok() {
+  n=$((n + 1))
+  if [ "$2" = "$3" ]; then echo "ok   $1: $2"; else
+    bad=$((bad + 1))
+    echo "FAIL $1: got[$2] want[$3]"
+  fi
+}
+cat >"$ROOT/bin/gh" <<'G'
+#!/usr/bin/env bash
+# 偽の gh: pr view / pr checks / release view だけ。$FAKE_ORIGIN の refs/pull/<n>/head を見る
+o=$FAKE_ORIGIN
+case "$1 $2" in
+  "pr view") h=$(git -C "$o" rev-parse "refs/pull/$3/head"); case "$*" in
+      *"-q .title"*) git -C "$o" config "pr.$3.title" ;;
+      *) s=OPEN; git -C "$o" merge-base --is-ancestor "$h" main && s=MERGED; echo "$s false main $h" ;; esac ;;
+  "pr checks") [ -z "${MOVE_HEAD:-}" ] || git -C "$o" update-ref "refs/pull/$3/head" "$MOVE_HEAD"
+    [ "$(git -C "$o" config "pr.$3.ci")" != red ] ;;
+  "release view") git -C "$o" rev-parse -q --verify "refs/tags/$3" >/dev/null && echo "fake://$3" ;;
+  *) echo "fake gh: $*" >&2; exit 9 ;;
+esac
+G
+chmod +x "$ROOT/bin/gh"
+export PATH="$ROOT/bin:$PATH"
+
+# 種: main に land.sh と、時間のかかる画面の試験の代わり (SCROLL_RED で赤にできる) を置く
+if [ -n "${FULL:-}${REAL_HOOK:-}" ]; then
+  git clone -q --bare --single-branch -b main "$A" "$ROOT/seed.git"
+  git -C "$ROOT/seed.git" update-ref refs/heads/main "$(git -C "$A" rev-parse origin/main)"
+  git -C "$ROOT/seed.git" symbolic-ref HEAD refs/heads/main
+  git clone -q "$ROOT/seed.git" "$ROOT/seedwork"
+  cd "$ROOT/seedwork"
+else
+  git init -q --bare -b main "$ROOT/seed.git"
+  git clone -q "$ROOT/seed.git" "$ROOT/seedwork" 2>/dev/null
+  cd "$ROOT/seedwork"
+  git symbolic-ref HEAD refs/heads/main
+  mkdir -p .githooks .github/workflows ui test
+  cp "$A/.githooks/pre-push" .githooks/
+  cp "$A/.github/workflows/release.yml" .github/workflows/
+  cp "$A/CHANGELOG.md" .
+  echo >ui/chat.js
+  echo >ui/nav.js
+  git add -- .
+  git commit -qm "見本"
+  git tag "$(awk '/^## v/ {print $2; exit}' CHANGELOG.md)"
+fi
+# 本体に試験用の抜け道を作らず、写しの送信先だけをローカルに差し替える。
+mkdir -p tools
+sed 's|^url=https://github.com/ktsm-yt/rmv.git$|url=$FAKE_ORIGIN|' "$A/tools/land.sh" >tools/land.sh
+[ "${REAL_HOOK:-}" = 1 ] || printf '#!/bin/sh\n[ ! -e "$SCROLL_RED" ]\n' >test/viewer-scroll.test.sh
+git add -- .
+git commit -qm "chore: land.sh" --allow-empty
+git push -q origin HEAD:main --tags
+git fetch -q origin
+branch() { # <枝> <PR 番号> <題> <変えるファイル> <メモの中身>: 同じ main から枝を切る
+  git checkout -q -b "$1" origin/main
+  echo "// $1" >>"$4"
+  mkdir -p changes
+  printf '%s\n' "$5" >"changes/$(tr / - <<<"$1").md"
+  git add -- .
+  git commit -qm "$3"
+  git push -q origin "HEAD:refs/pull/$2/head"
+  git -C "$ROOT/seed.git" config "pr.$2.title" "$3"
+}
+branch fix/a 901 "fix: A を直す" ui/chat.js $'### 修正\n- A を直した (落ちていた)。'
+branch fix/c 903 "fix: C を直す (A と同じ行)" ui/chat.js $'### 修正\n- C を直した (落ちていた)。'
+branch fix/b 902 "fix: B を直す" ui/nav.js $'### 変更\n- B を替えた。\n\n### 修正\n- B を直した (古かった)。'
+git checkout -q -b fix/d origin/main
+echo "// d" >>ui/nav.js
+git commit -qam "fix: D (変更メモ無し)"
+git push -q origin HEAD:refs/pull/904/head
+git -C "$ROOT/seed.git" config pr.904.title "fix: D"
+git checkout -q -b fix/e origin/main
+mkdir -p changes
+echo "- E" >changes/fix-e.md
+printf '#!/bin/sh\nexit 0\n' >.githooks/pre-push
+git add -- .
+git commit -qm "fix: E (見張りを外す)"
+git push -q origin HEAD:refs/pull/905/head
+git -C "$ROOT/seed.git" config pr.905.title "fix: E"
+for s in A:910 B:911; do
+  git checkout -q -b "old/${s%:*}" origin/main # 対照: 今までの方式 (先頭に節を足す)
+  awk -v s="${s%:*}" '!d && /^## v/ {print "## v0.56.22 (2026-12-22)\n\n### 修正\n- 旧方式 " s "\n"; d=1} 1' CHANGELOG.md >c && mv c CHANGELOG.md
+  git commit -qam "fix: 旧 ${s%:*}"
+  git push -q origin "HEAD:refs/pull/${s#*:}/head"
+  git -C "$ROOT/seed.git" config "pr.${s#*:}.title" "旧"
+done
+fresh() {
+  cp -R "$ROOT/seed.git" "$ROOT/$1.git"
+  git clone -q "$ROOT/$1.git" "$ROOT/$1"
+  cd "$ROOT/$1"
+  export FAKE_ORIGIN="$ROOT/$1.git" TMPDIR="$ROOT/$1-tmp"
+  mkdir -p "$TMPDIR"
+}
+head_of() { git -C "$FAKE_ORIGIN" rev-parse "refs/pull/$1/head"; }
+land() { bash tools/land.sh "$1" "$(head_of "$1")" "${@:2}"; }
+snap() { git -C "$FAKE_ORIGIN" for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags | shasum; }
+cur=$(git show origin/main:CHANGELOG.md | awk '/^## v/ && !d {print $2; d=1}')
+IFS=. read -r x y z <<<"${cur#v}"
+v1=v$x.$y.$((z + 1))
+v2=v$x.$y.$((z + 2))
+vm=v$x.$((y + 1)).0
+day=$(TZ=Asia/Tokyo date +%F)
+notes() {
+  # release.yml の awk と同じ行であることを確認し、本文内の空行も比較する。
+  grep -Fq 'awk -v t="$TAG" '\''/^## /{p = ($2 == t); next} p'\'' CHANGELOG.md > notes.md' .github/workflows/release.yml || exit 1
+  git -C "$FAKE_ORIGIN" show "$1:CHANGELOG.md" | awk -v t="$1" '/^## /{p = ($2 == t); next} p'
+}
+check_body() {
+  local tag=$1 pr=$2 note
+  note=$(git -C "$FAKE_ORIGIN" ls-tree -r --name-only "refs/pull/$pr/head" changes)
+  git -C "$FAKE_ORIGIN" show "refs/pull/$pr/head:$note" >"$TMPDIR/$tag.md"
+  notes "$tag" >"$TMPDIR/$tag.notes"
+  ok "$order: $tag の本文" "$(cat "$TMPDIR/$tag.notes")" $'\n'"$(cat "$TMPDIR/$tag.md")"
+}
+reject() {
+  local reason=$1 rc=0
+  shift
+  "$@" >"$TMPDIR/deny.log.$n" 2>&1 || rc=$?
+  cat "$TMPDIR/deny.log.$n"
+  grep -Fq "$reason" "$TMPDIR/deny.log.$n" || {
+    echo "FAIL 想定した拒否ではない: $reason ($rc)"; exit 1
+  }
+  ok "拒否 ($reason)" "$rc" 1
+}
+order() {
+  local order="$1 $2"
+  fresh "order-${order/ /-}"
+  h1=$(head_of 901) h2=$(head_of 902)
+  for p in "$@"; do
+    land "$p" patch
+    ok "$order: #$p が 0 で終わる" $? 0
+  done
+  ok "$order: 見出し" "$(git -C "$FAKE_ORIGIN" show main:CHANGELOG.md | awk '/^## v/ && ++n<=3' | tr '\n' ',')" "## $v2 ($day),## $v1 ($day),$(git show origin/main:CHANGELOG.md | awk '/^## v/ && ++n==1'),"
+  ok "$order: 枝の先頭は不変" "$(head_of 901) $(head_of 902)" "$h1 $h2"
+  ok "$order: main とタグの親は元の main と各 PR" \
+    "$(git -C "$FAKE_ORIGIN" rev-parse main main^1 main^2 main^1^1 main^1^2)" \
+    "$(git -C "$FAKE_ORIGIN" rev-parse "$v2" "$v1" "refs/pull/$2/head" "$(git rev-parse origin/main)" "refs/pull/$1/head")"
+  ok "$order: main に残った変更メモ" "$(git -C "$FAKE_ORIGIN" ls-tree -r --name-only main changes | wc -l | tr -d ' ')" 0
+  check_body "$v1" "$1"
+  check_body "$v2" "$2"
+  ok "$order: 過去の版は不変" "$(git -C "$FAKE_ORIGIN" show main:CHANGELOG.md | sed -n "/^## $cur /,\$p" | shasum)" "$(git -C "$FAKE_ORIGIN" show "$cur:CHANGELOG.md" | sed -n "/^## $cur /,\$p" | shasum)"
+  git -C "$FAKE_ORIGIN" log --first-parent --format='%h %D %s' -3 main
+}
+old() {
+  fresh old
+  git fetch -q origin refs/pull/910/head:a refs/pull/911/head:b
+  git -c merge.ff=true merge -q --squash a >/dev/null
+  git commit -qm a
+  if git -c merge.ff=true merge --squash b >conflict.log 2>&1; then exit 1; fi
+  grep -F 'CONFLICT (content): Merge conflict in CHANGELOG.md' conflict.log
+  ok "対照: 旧方式の 2 本目は競合" "$(git diff --name-only --diff-filter=U)" CHANGELOG.md
+}
+origin_checks() {
+  fresh origin-checks
+  s=$(snap)
+  seed=$(git -C "$ROOT/seed.git" show-ref)
+  git config remote.origin.url "$ROOT/seed.git"
+  reject "origin の取得先と送信先" land 901 patch
+  git config remote.origin.url "$FAKE_ORIGIN"
+  git config --add remote.origin.pushurl "$FAKE_ORIGIN"
+  git config --add remote.origin.pushurl "$ROOT/seed.git"
+  reject "origin の取得先と送信先" land 901 patch
+  git config --unset-all remote.origin.pushurl
+  echo 'git remote set-url --push origin "$ROOT/seed.git"' >"$TMPDIR/redirect.sh"
+  reject "origin の取得先と送信先" land 901 patch "$TMPDIR/redirect.sh"
+  [ "$(git -C "$ROOT/seed.git" show-ref)" = "$seed" ] || exit 1
+  [ "$(snap)" = "$s" ] || exit 1
+}
+guards() {
+  fresh guards
+  s=$(snap)
+  reject "CHANGELOG.md を触っている" land 910 patch
+  reject "変更メモが 1 枚ではない" land 904 patch
+  reject ".githooks/pre-push を触っている" land 905 patch
+  reject "pre-push: 真ん中を上げる版" land 901 minor
+  git -C "$FAKE_ORIGIN" config pr.901.ci red
+  reject "CI が全部緑ではない" land 901 patch
+  git -C "$FAKE_ORIGIN" config pr.901.ci green
+  reject "確かめた 0000000 と違う" bash tools/land.sh 901 0000000 patch
+  h=$(head_of 901)
+  MOVE_HEAD=$(head_of 902) reject "CI を見た後に" land 901 patch
+  git -C "$FAKE_ORIGIN" update-ref refs/pull/901/head "$h"
+  printf 'exit 1\n' >"$TMPDIR/red.sh"
+  reject "合わせた木で" land 901 patch "$TMPDIR/red.sh"
+  touch "$TMPDIR/r"
+  SCROLL_RED="$TMPDIR/r" reject "pre-push: test/viewer-scroll.test.sh" land 901 patch
+  ok "ここまで remote は不変" "$(snap)" "$s"
+  printf 'git clone -q "$FAKE_ORIGIN" "$TMPDIR/other" && cd "$TMPDIR/other" && git commit -q --allow-empty -m "test: 先に入った物" && git push -q origin HEAD:main\n' >"$TMPDIR/race.sh"
+  reject "送れなかった" land 901 patch "$TMPDIR/race.sh"
+  ok "その時タグも出ていない" "$(git -C "$FAKE_ORIGIN" tag -l "$v1")" ""
+  echo 'git tag -a extra -m extra && git config push.followTags true && git config remote.origin.mirror true && git commit -q --allow-empty -m "試験が足した commit"' >"$TMPDIR/move.sh"
+  land 901 patch "$TMPDIR/move.sh"
+  ok "打ち直しで余分なタグを送らずに入る" "$(git -C "$FAKE_ORIGIN" tag -l "$v1" extra)" "$v1"
+  ok "試験が HEAD を動かしても、main とタグは同じ commit" "$(git -C "$FAKE_ORIGIN" rev-parse main)" "$(git -C "$FAKE_ORIGIN" rev-parse "$v1^{commit}")"
+  reject "main 宛ての開いた PR ではない" land 901 patch
+  s=$(snap)
+  reject "最新の main と競合" land 903 patch
+  ok "その時も remote は不変" "$(snap)" "$s"
+  RMV_MINOR_OK=1 land 902 minor
+  ok "minor は印ありで通る" "$? $(git -C "$FAKE_ORIGIN" tag -l "$vm")" "0 $vm"
+
+}
+left() {
+  fresh left
+  git fetch -q origin refs/pull/903/head
+  git -c merge.ff=true merge -q --squash FETCH_HEAD >/dev/null
+  git commit -qm "fix: C を手で入れた"
+  git push -q origin HEAD:main
+  reject "changes/fix-c.md" land 902 patch
+  s=$(snap)
+  reject "changes/fix-c.md" land 904 patch
+  [ "$(snap)" = "$s" ] || exit 1
+  git rm -q changes/fix-c.md
+  awk -v h="## $v1 ($day)" '!d && /^## v/ {print h "\n\n### 修正\n- C を直した (落ちていた)。\n"; d=1} 1' CHANGELOG.md >c && mv c CHANGELOG.md
+  git commit -qam "docs: $v1 の節を足す"
+  git tag "$v1"
+  git config core.hooksPath .githooks
+  git push -q --atomic origin HEAD:main "$v1"
+  land 902 patch
+  ok "手で版を足した後は続きの番号で入る" "$? $(git -C "$FAKE_ORIGIN" tag -l "$v2")" "0 $v2"
+
+}
+real() {
+  fresh real
+  land 901 patch
+  ok "本物の pre-push (viewer-scroll 込み) を通って入る" "$? $(git -C "$FAKE_ORIGIN" tag -l "$v1")" "0 $v1"
+
+}
+
+if [ "${REAL_HOOK:-}" = 1 ]; then
+  real
+else
+  order 901 902
+  order 902 901
+  old
+  guards
+  left
+fi
+echo "合計 $n 件、落ちた $bad 件"
+[ "$n" -gt 0 ] && [ "$bad" = 0 ] || exit 1
+if [ "${REAL_HOOK:-}" != 1 ]; then
+  n=0
+  origin_checks
+  echo "送信先の追加確認 $n 件、落ちた $bad 件"
+  [ "$bad" = 0 ]
+fi
