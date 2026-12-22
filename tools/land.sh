@@ -44,7 +44,7 @@ git fetch -q origin "refs/pull/$pr/head"
 touched=$(git diff --name-only "origin/main...$sha" -- CHANGELOG.md .githooks)
 [ -z "$touched" ] || die "PR #$pr は $touched を触っている。節は changes/ に書く。見張り (.githooks) の変更は、変更メモの無い別の PR に分ける"
 left=$(git ls-tree -r --name-only origin/main changes)
-[ -z "$left" ] || die "main に変更メモが残っている: $left。先に版を付ける"
+[ -z "$left" ] || die "main に変更メモが残っている: ${left}。先に版を付ける"
 git merge -q --no-ff --no-commit "$sha" || die "最新の main と競合した。枝の持ち主が直す"
 
 [ "$(git rev-parse MERGE_HEAD)" = "$sha" ] || die "確認した PR の merge になっていない"
@@ -67,7 +67,7 @@ BODY="$(cat "$note")" awk -v h="## $v ($(TZ=Asia/Tokyo date +%F))" '!done && /^#
 cp "$T.md" CHANGELOG.md
 git --literal-pathspecs restore --source=HEAD --staged --worktree -- "$note"
 git add CHANGELOG.md
-git commit -qm "$title（$v） (#$pr)"
+git commit -qm "${title}（${v}） (#$pr)"
 merged=$(git rev-parse HEAD)
 git tag "$v" "$merged"
 for t in "$@"; do bash "$t" || die "合わせた木で $t が落ちた ($T)"; done
@@ -82,7 +82,12 @@ git -c remote.origin.mirror=false -c http.followRedirects=false push -q --atomic
 echo "land: PR #$pr を $v として main に入れた ($(git rev-parse --short "$merged"))"
 
 for _ in $(seq 36); do
-  gh release view "$v" -R $repo --json url -q .url 2>/dev/null && exit 0
+  if gh release view "$v" -R $repo --json url -q .url 2>/dev/null; then
+    if ! state=$(pr_state 2>/dev/null) || [[ $state != "MERGED "* ]]; then
+      echo "land: main とタグは送信済みです。PR #$pr のマージを確認できません。land.sh を再実行せず、gh pr view $pr -R $repo で確認してください" >&2
+    fi
+    exit 0
+  fi
   sleep 5
 done
 die "main とタグは入ったが、リリース $v が 3 分たっても無い。gh run list -R $repo -w release.yml で見て、赤なら gh run rerun <run> --failed (land.sh は打ち直さない)"
