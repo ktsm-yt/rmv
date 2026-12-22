@@ -740,16 +740,16 @@ document.getElementById("cact").addEventListener("click", (ev) => {
 // 打たなかった時は理由を出してプルダウンを今の値に戻す (v0.13.0 で外した理由 = 書きかけの途中に連結される、を server 側で塞いだので戻した)
 // 表示 = 送り先セッションの今の値 (server の /now: transcript の最後の /model・/effort と assistant 行、model は無ければ settings.json)。送り先が変わった時と新しい返事が来た時に取り直す
 // ponytail: 端末で直接 /model を打った分は次の返事まで古い表示。上限 = 返事ごとの 1 回の取得で足りる間
-// モデルの候補は既定 4 つ。state/keys.json の "models": ["sonnet[1m]", ...] がその並びで置き換える (renderKeys が読む)
+// Claude のモデル候補は既定で fable / opus / sonnet / haiku の順。state/keys.json の "models": ["sonnet[1m]", ...] がその並びで置き換える (renderKeys が読む)
 // Codex の pane の行は /now の models・efforts (Codex の一覧) に替え、Claude の行へ戻ったら PICKS に戻す (nowPicks)
-const MODELS_DEFAULT = ["sonnet", "opus", "haiku", "fable"];
+const MODELS_DEFAULT = ["fable", "opus", "sonnet", "haiku"];
 const PICKS = { model: MODELS_DEFAULT, effort: ["low", "medium", "high", "xhigh", "max"] };
 let nowPicks = null;
 const nowVal = { model: null, effort: null }; // 表示する今の値。候補に無ければ候補の先頭に足す
 // スマホも略さず出す (2026-12-19 user「正確なものを。fable opus highとかさ」。11-13 の略記を置き換え)。出さないのは 2 つだけ: [1m] の印 (2026-11-13 user「ほぼ無用」) と Codex の先頭の gpt- (2026-12-19 user「gpt-はなくても分かる」)。送る値は元のまま
 const pickLabel = (x) => isMobileUA ? x.replace("[1m]", "").replace(/^gpt-/, "") : x;
 function fillPick(sel) {
-  const c = sel.dataset.cmd, v = nowVal[c], l = (nowPicks ?? PICKS)[c];
+  const c = sel.dataset.cmd, v = nowVal[c], l = (nowPicks ?? PICKS)[c].filter((x) => !v || x === v || x !== pickLabel(v)); // スマホで今の値が opus[1m] の時、同じ字に見える opus を落とす
   sel.replaceChildren(sel.firstElementChild, ...(v && !l.includes(v) ? [v, ...l] : l).map((x) => new Option(pickLabel(x), x)));
   if (isMobileUA) {
     sel.firstElementChild.textContent = c;

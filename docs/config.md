@@ -61,7 +61,7 @@ config.json に `keys` が無ければ、今までどおり `state/keys.json` �
 `6`〜`0` に `""` を書くと、その番号の既定を消します。
 `1`〜`5` も置き換えられますが、`""` は既定の文に戻ります。
 Codex の行では、`/` で始まらない字のボタンと `/exit` だけが押せます (下の『Codex』の節)。
-`"models": ["sonnet[1m]", "opus[1m]"]` と書くと、モデルのプルダウンの候補がその並びになります (既定は sonnet / opus / haiku / fable)。
+`"models": ["sonnet[1m]", "opus[1m]"]` と書くと、モデルのプルダウンの候補がその並びになります (Claude の既定は fable / opus / sonnet / haiku)。
 `state/` は git に入りません。
 
 PC と Float では、サイドバーのアイコン列の一番下にある設定アイコンから『クイックボタン』を選んで編集できます。
