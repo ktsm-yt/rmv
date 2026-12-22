@@ -1,9 +1,10 @@
 # test/ の試験を 2 段で回す。
 # PR と main への push: bun の試験と、test/nightly-only.txt に無いシェルの試験 (毎回の束)。
-#   2 つの job (test 1/2・test 2/2) に分ける。束 (glob の順) と夜だけの一覧 (書いた順) を別々に、i 番目 (0 始まり) を i % 2 + 1 番で回し、bun の試験は 1/2 だけ。PR・push の回は press-approve と herdr-agy-rows を 2/2 の末尾で回す。
-#   その PR・push が変えた・足した『夜だけ』の試験も、毎回の束の後に、job の開始から 14 分まで回す (同じ偶奇で分ける)。
+#   重い 3 本を 1 本ずつ固定し、残りを glob 順に test 1/3・test 2/3・test 3/3 に振り分ける。bun の試験はどの回も 1 組目だけ。
+#   変えた・足した『夜だけ』の試験は一覧順に 3 組に分け直し、毎回の束の後、job の開始から 14 分まで回す。
 #   見ていない物は赤にせず、名前を注記と job summary に出す (夜の全量で回る)。
-# 夜 (03:17 JST) と手で起こした回 (workflow_dispatch): 全部を、同じ分け方の 2 つの job で。job ごとに、落ちた試験だけを同じ job の中で 1 回流し直し、
+# 夜 (03:17 JST) と手で起こした回 (workflow_dispatch): 毎回の束と夜だけの一覧を別々に偶奇で 2 組に分け、全部回す。
+#   job ごとに、落ちた試験だけを同じ job の中で 1 回流し直し、
 #   最初に落ちた / 流し直しで緑 / 流し直しても赤 を job summary に書く。流し直しても赤が残った時だけ赤。
 # macOS で回す: akapen.test.sh の画像の貼り付け・縮小は sips など macOS の道具を使い、launchd も macOS のもの。
 # docs/ の下と *.md だけの PR・push では、この workflow は起きない (paths-ignore)。md を読む試験は linux が見る。
@@ -33,13 +34,13 @@ concurrency:
 
 jobs:
   test:
-    name: test ${{ matrix.shard }}/2
+    name: test ${{ matrix.shard }}/${{ strategy.job-total }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1,2]' || '[1,2,3]') }}
     runs-on: macos-latest
-    # 夜は全量 (70 本) を 2 つの job に分けて各約 23 分。45 分は side-tabs の流し直しまで入れた余裕。PR・push は各約 7 分、夜だけの試験を変えた時は 14 分で打ち切るまで足す
+    # 夜と手の回は流し直しを含めて 45 分。PR・push は 20 分で、夜だけの試験を足すのは開始から 14 分まで。
     timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 45 || 20 }}
     steps:
       - name: 開始の時刻 (夜だけの試験を足すのは、ここから 14 分まで)
@@ -58,13 +59,14 @@ jobs:
           uv run --with playwright python -m playwright --version
           uv run --with playwright python -m playwright install chromium
       - name: bun の試験
-        if: matrix.shard != 2
+        if: matrix.shard == 1
         run: bun test test/
       - name: シェルの試験 (1 本ずつ、落ちた分を最後にまとめて出す)
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
           SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
         run: |
           full=false
           case "$EVENT" in schedule|workflow_dispatch) full=true ;; esac
@@ -78,28 +80,28 @@ jobs:
             fi
           fi
           tests=(); added=()
-          # PR・push の回は重い 2 本を 2/2 の末尾で回す (1/2 が 20 分の上限に当たった、2026-12-21)。press-approve は偶奇に掛ける前に抜き、後ろの試験の組を変えない
-          moved=(test/herdr-agy-rows.test.sh test/press-approve.test.sh)
+          # PR・push では重い 3 本を別の組に固定し、残りだけを glob 順に数える。
+          i=0
           for t in test/*.test.sh; do
-            if ! grep -qxF "${t#test/}" <<<"$night" && { $full || [ "$t" != test/press-approve.test.sh ]; }; then tests+=("$t"); fi
+            if grep -qxF "${t#test/}" <<<"$night"; then continue; fi
+            case "$full:$t" in
+              false:test/look-frame.test.sh) slot=1 ;;
+              false:test/press-approve.test.sh) slot=2 ;;
+              false:test/herdr-agy-rows.test.sh) slot=3 ;;
+              *) slot=$((i++ % SHARDS + 1)) ;;
+            esac
+            if [ "$slot" = "$SHARD" ]; then tests+=("$t"); fi
           done
-          # 夜だけの試験は一覧の順 (軽い順)。夜と手の回は全部、PR・push は変えた物だけ
+          # 夜だけの一覧は軽い順。対象を絞ってから 1 組目から数え直す。
+          i=0
           for t in $night; do
-            if $full; then [ ! -e "test/$t" ] || added+=("test/$t")
-            elif grep -qxF "test/$t" <<<"$changed"; then added+=("test/$t"); fi
+            if $full; then [ -e "test/$t" ] || continue
+            elif ! grep -qxF "test/$t" <<<"$changed"; then continue; fi
+            if (( i++ % SHARDS + 1 == SHARD )); then added+=("test/$t"); fi
           done
-          # 束と夜だけの一覧を別々に偶奇で分ける (重い夜だけの試験が片方に寄らないように)
-          half() { local i=0 t; for t in "$@"; do [ $((i++ % 2 + 1)) != "$SHARD" ] || echo "$t"; done; }
-          mapfile -t tests < <(half "${tests[@]}")
-          mapfile -t added < <(half "${added[@]}")
-          if ! $full; then
-            kept=(); for t in "${tests[@]}"; do [ "$t" = test/herdr-agy-rows.test.sh ] || kept+=("$t"); done
-            [ "$SHARD" != 2 ] || for t in "${moved[@]}"; do [ ! -e "$t" ] || kept+=("$t"); done
-            tests=("${kept[@]}")
-          fi
           if $full; then tests+=("${added[@]}"); added=(); fi
           echo "全量: $full / 回す試験 $((${#tests[@]} + ${#added[@]})) 本 (夜だけの一覧から足した ${#added[@]} 本: ${added[*]})"
-          echo "shard $SHARD: 回す試験 ${#tests[@]} 本: ${tests[*]#test/}"
+          echo "shard $SHARD/$SHARDS: 回す試験 ${#tests[@]} 本: ${tests[*]#test/}"
           if [ ${#tests[@]} -eq 0 ]; then echo "::error::回す試験が 0 本"; exit 1; fi
 
           run_tests() {
@@ -161,11 +163,11 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          if [ -z "${T0:-}" ]; then echo "::warning::test $SHARD/2 の job の時間が測れない (T0 が無い)"; exit 0; fi
+          if [ -z "${T0:-}" ]; then echo "::warning::test $SHARD/3 の job の時間が測れない (T0 が無い)"; exit 0; fi
           s=$(($(date +%s) - T0))
-          echo "test $SHARD/2: 開始から ${s} 秒"
+          echo "test $SHARD/3: 開始から ${s} 秒"
           if [ $s -gt 900 ]; then
-            msg="test $SHARD/2 の job が $((s / 60)) 分 $((s % 60)) 秒かかった (15 分超え)。ここまで掛かるのは明らかにおかしいので、docs/dev-notes.md の『CI の時間』に従って直す"
+            msg="test $SHARD/3 の job が $((s / 60)) 分 $((s % 60)) 秒かかった (15 分超え)。ここまで掛かるのは明らかにおかしいので、docs/dev-notes.md の『CI の時間』に従って直す"
             echo "::warning::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi

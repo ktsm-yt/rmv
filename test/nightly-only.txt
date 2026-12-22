@@ -2,7 +2,8 @@
 # 夜の回 (schedule) と手で起こした回 (workflow_dispatch) は、ここにある物も含めて全部回す。
 # PR と push でも、その PR・push が変えた・足した試験はここにあっても回す (.github/workflows/ci.yml)。
 # 軽い順に並べる。PR と push では上から順に、job の開始から 14 分まで回す (見ていない物の名前は注記に出る)。
-# 夜と手の回は、この並びの奇数番目が test 1/2、偶数番目が test 2/2 に入る (PR と push は、変えた物だけを抜き出した後の順で同じ分け方)。同じ名前を 2 回書かない。
+# PR と push は変えた・足した物だけを一覧の上から test 1/3・test 2/3・test 3/3 に順に振り分ける。
+# 夜と手の回は、この並びの奇数番目が test 1/2、偶数番目が test 2/2 に入る。同じ名前を 2 回書かない。
 codex-chat.test.sh
 herdr-codex-panes.test.sh
 rule-gaps.test.sh

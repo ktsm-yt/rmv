@@ -57,6 +57,7 @@ class T:
         kw = dict(viewport=dict(width=w, height=h), user_agent=ua, has_touch=True, device_scale_factor=2, record_video_dir=video or None)
         if br == "chromium": kw["is_mobile"] = ua == UA
         s.c = B.new_context(**kw); s.c.route("https://cdn.jsdelivr.net/**", cdn); s.p = s.c.new_page(); s.p.set_default_timeout(20000); s.sent = []; s.hold = False; s.other = []
+        if br == "firefox": s.p.on("filechooser", lambda fc: None)  # ponytail: 購読を常駐させ、押下ごとの有効化・無効化を止める (rmv-pv79。Juggler 1572 での知らせの欠けの疑いで、原因は未確定)。playwright を上げたら外せるか見直す
         s.c.route("**/send", s._send)
         s.c.on("request", lambda r: s.other.append(r.url.replace(base, "")) if r.method == "POST" else None)
     def _send(s, r):
