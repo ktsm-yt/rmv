@@ -120,7 +120,6 @@
 | R-090 | 1 列でスマホ下部バーの送り先の名前 (`#cto`) を押すとパネル入力欄が開く。画像ギャラリーは『画像』で開く | ui/chat.js `#chead` の onclick / ui/mode.js `screenStep` の `composer` | 画面 | mobile-dock.test.sh『パネル入力欄だけを開く』『画像ボタンで開く』 | なし |
 | R-091 | 1 列の送り先は 1 つの部品 (`#chead`) を、閉じた帯と開いた送信欄の最下段で同じ幅・同じ位置に置く (開閉で指を動かさない)。送信欄の 1 行目 (送り先・文脈量・▼) は最下段に置く | ui/mobile.css `html.mob :is(#cbar, #dock) > #chead`・`html.mob:not(.split) :is(#cbar, #dock) > #chead` / ui/dock.js `placeNav` | 画面 | mobile-dock.test.sh | なし |
 | R-092 | ◀ ▶ はまとめ送信枠を開いてもヘッダートップ (`#bar`) の中。2 列ではヘッダートップごと `#foldbar` に移し、サイドバーを開いていても ◀ ▶ は見えて押せる | index.html `#prev`・`#next` / ui/dock.js `placeNav` / ui/mobile-actions.css・ui/look-new.css `#bar` | 画面 | mobile-dock.test.sh『◀ ▶ で返事を行き来して描き直しても、段の下の欄の書きかけは残る』 | なし |
-| R-093 | 送信欄を開くと ◀ ▶ の位置にモデル・エフォートが入り、📎 は帯で空いている 3 つ目の位置。入れ替えは ◀→モデル・▶→エフォート・☰→送信 の 3 組だけで、ずれは 2px 以内 | ui/mobile.css `#cbar > #cattach`・`.cpick` / test/mobile-dock.test.sh `SWAP` | 画面 | mobile-dock.test.sh | なし |
 | R-094 | スマホのモデル・エフォートは略さずに出し、`[1m]` の印と Codex の先頭の `gpt-` だけ出さない。送る値は元のまま。最下段は 1 行で、入らない長い名前はモデルの側だけ … にする | ui/chat.js `pickLabel` / ui/look-new.css `#cbar .cpick` | 画面 | mobile-pick-labels.test.sh | なし |
 | R-095 | ☰ の一覧を開いている間は ☰ をその場で一覧より手前に出し、＋ はその左に出す。一覧を閉じている間は ＋ を出さない | ui/mobile.css `#dock > #newbtn` / ui/dock.js `buildDock` | 画面 | mobile-dock.test.sh | なし |
 | R-096 | ピンチは返事の字の大きさ (`--rf`) を変え、ページの拡大は止める。全画面の図・画像は自前のピンチ | ui/mobile.css `html.mob body` の `touch-action`・`--rf` / test/mobile-dock.test.sh『2 本指で広げる = 返事の字だけが大きくなる』 | 画面 | mobile-dock.test.sh | なし |

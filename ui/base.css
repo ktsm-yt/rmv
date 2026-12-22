@@ -212,7 +212,6 @@
     /* 狭い幅の進行状況: 送信の下に出す (2026-10-03 user: ぐるぐるが消えていた / パネル入力欄の上だと送り先の行と見分けにくい)。全端末の稼働リストは高さを食うので、2026-12-13 からは会話の行を『▼ 会話 N 件』に畳む (上の .lmore)。依頼文は既定で畳み、行を押すと開く */
     #cform, #cmsg { order: 1; }
     #tstat { order: 2; }
-    #tstat > .trow:not(.perm, .note):not(:has(i.busy, i.bg, i.hold, i.ng)), #tstat > .trow:not(.perm, .note):not(:has(i.busy, i.bg, i.hold, i.ng)) + .task { display: none; } /* 裏で待ちも出す (2026-10-15 user: monitor / shell で待っている画面が見えなかった)。返事が要る (終了: NG) も出す (2026-10-23)。稼働リストの箱 (.lives、PC だけ) の中の会話の行には当てない: PC の狭い幅も『▼ 会話 N 件』に畳み、開くと全件を並べる (2026-12-13 user「狭かろうがデフォで畳んでおいていい」)。畳んでいる間、返事待ちは畳んだ行の右の『返事待ち N』で、作業中・裏で待ちは上の送信先リストの状態アイコンと開いた中の行で見える */
     #chat { grid-column: 1; grid-row: 1; gap: 4px; padding: 6px 12px; border-left: 0; border-bottom: 1px solid var(--line); }
     body.chat-closed #chat { padding: 4px 12px; }
     /* 本文エリアの上の帯では、同じ行の真ん中に ▲ (上へ畳む) / ▼ (開く) を置く */
