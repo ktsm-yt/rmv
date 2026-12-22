@@ -964,7 +964,11 @@ function renderDockDestination() {
   const noteTarget = isMobileUA &&
     document.body.matches(".pen, .dsend.chat-closed") ? document.getElementById("note-destination") : null;
   label.textContent = noteTarget?.title || label.dataset.chatName || "";
-  if (isMobileUA) label.title = label.textContent;
+  // 送り先ハイライト: 送り先を選んでいる間だけ見出しを塗る。行メモの宛先を出している間は、選んだ会話の名前ではないので塗らない
+  const pinned = !noteTarget?.title && !!label.dataset.destPin;
+  label.parentElement.classList.toggle("dest-pin", pinned);
+  // Bot の知らせを開いている間の名前は知らせの物で、選んだ会話ではない
+  label.title = (pinned && !label.dataset.notice ? "選んだ会話: " : "") + label.textContent;
 }
 function renderTray() {
   const d = drafts.get(curName());

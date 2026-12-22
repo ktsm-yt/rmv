@@ -106,6 +106,10 @@ with server() as (B, S, put), sync_playwright() as pw:
         shoot("pc-10", TITLE["pc-10"], pg, ["ctext", "quick", "pick", "csend"], gut=(32, 32, 44, 116),
               clip=(r["x"] - 8, r["y"] - 7, r["width"] + 16, r["height"] + 14),
               selectors={"ctext": "#ctext, #cbar >> union", "pick": "#cbar .cpick >> union"}); pg.context.close()
+    if go("pc-18"):
+        pg = page(1700, 960); pg.locator('#cchips [data-s="herdr__wS-p1"]').click(); pg.wait_for_selector("#chead.dest-pin"); pg.mouse.move(700, 900); pg.wait_for_timeout(500)
+        r = pg.locator("#chat").bounding_box()
+        shoot("pc-18", TITLE["pc-18"], pg, ["desthl"], gut=(130, 130, 10, 10), clip=(int(r["x"]), 0, int(r["width"]), 330)); pg.context.close()
     if go("pc-11"):
         pg = page(1280, 900, url="/")
         pg.locator("#settings-open").click()
@@ -197,6 +201,10 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg = page(820, 920, True, url="/")
         pg.locator("#ptoggle").tap(); pg.locator("#proj .ptabs [data-m]").first.wait_for()
         shoot("sp-11", TITLE["sp-11"], pg, "proj ptabs ctext dock toggle menu keyopen porder".split(), gut=(110, 110, 10, 10)); pg.context.close()
+    if go("sp-12"):
+        pg = page(390, 844, True, url="/"); pg.locator("#ptoggle").tap(); pg.locator('#cchips [data-s="herdr__wS-p1"]').tap(); pg.wait_for_selector("#chead.dest-pin"); pg.wait_for_timeout(500)
+        if not pg.evaluate("document.body.classList.contains('proj-closed')"): pg.locator("#ptoggle").tap()
+        pg.wait_for_timeout(500); shoot("sp-12", TITLE["sp-12"], pg, "desthl chip dock toggle menu".split(), R=11, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-3"):
         pg = page(820, 920, True); shoot("sp-3", TITLE["sp-3"], pg, "band main pri to dot bulb quick ctext".split(), gut=(110, 110, 10, 10)); pg.context.close()
     if go("sp-4"):

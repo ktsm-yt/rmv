@@ -140,8 +140,8 @@ html:root #tstat .trow > i.ok { --m: var(--ic-check); color: var(--st-ok); backg
 html:root:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > time { order: 1; }
 html:root:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > span { flex: 1; }
 html:root:not(.mob) #cchips .chip > b { flex: none; } /* Bot の行の名前 (chat.js の row が新の端末だけ出す) */
-/* 選んだ行は青い地 (紫の Bot の行は今の紫と外の輪のまま)。左の色の帯は残す */
-html:root:not(.mob) #cchips .chip.on:not(.mbot):not(:has(.live-codex-label)) { background: var(--surface-selected); color: var(--text-selected); border-top-color: var(--line-selected); border-right-color: var(--line-selected); border-bottom-color: var(--line-selected); }
+/* 選んだ行は青い地 (紫の Bot の行は今の紫と外の輪のまま)。左の色の帯は残す。--pin-blue は青い行の印 (chat.js が読み、無い行だけ色を見出しへ写す) */
+html:root:not(.mob) #cchips .chip.on:not(.mbot):not(:has(.live-codex-label)) { background: var(--surface-selected); color: var(--text-selected); border-top-color: var(--line-selected); border-right-color: var(--line-selected); border-bottom-color: var(--line-selected); --pin-blue: 1; }
 
 /* 許可ボタンと Bot許可ボタンは同じグレーと角丸にする。PC では y の字を隠し、許可ボタンの高さに揃える */
 html:root #tstat .trow.perm button[data-approve],
@@ -590,10 +590,17 @@ html:root:not(.mob) #chat { background: var(--panel); overflow-y: auto; }
 html:root:not(.mob) #chead { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 html:root:not(.mob) #cto::before {
   content: ""; display: inline-block; width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px;
-  background: var(--muted); mask: var(--ic-send) center / contain no-repeat;
+  background: var(--dest-fg, var(--muted)); mask: var(--ic-send) center / contain no-repeat;
 }
+/* 送り先ハイライト: 選んだ行と同じ地と下線。青くない行 (紫の Bot・pane) は chat.js が行の地と字の色を --dest-bg・--dest-fg に写す。その下線は、すぐ下の暗い地に溶けないよう塗りを 2px 残した上に引く。広い PC で右パネルを畳んだ時は名前が隠れるので塗らない */
+html:root:not(.mob, .wide) #chead.dest-pin,
+html:root.wide body:not(.chat-closed) #chead.dest-pin { background: var(--dest-bg, var(--surface-selected)); color: var(--dest-fg, inherit); box-shadow: inset 0 -2px var(--dest-bg, var(--accent)), inset 0 -4px var(--dest-fg, transparent); }
 html:root:not(.mob) #ctime { flex: none; white-space: nowrap; }
-html:root:not(.mob) #cwait { flex: none; font-size: 12px; color: var(--yellow); }
+html:root:not(.mob) #cwait { flex: none; font-size: 12px; color: var(--dest-fg, var(--yellow)); }
+/* 使った量の字も、青くない見出しでは行の字の色。ふだんは base.css と同じ (多い時は赤、目安を超えたら黄、ほかは薄い字) */
+html:root:not(.mob) #cctx { color: var(--dest-fg, var(--red)); }
+html:root:not(.mob) #cctx:not(.crit) { color: var(--dest-fg, var(--yellow)); }
+html:root:not(.mob) #cctx:not(.crit, .warn) { color: var(--dest-fg, var(--muted)); }
 html:root:not(.mob) #tstat .lmore em { display: none; }
 /* 送信先リストに 42px を確保し、余りを渡す。許可待ちの行は縮めず、会話の行と Bot通知欄はそれぞれ中で送る。 */
 html:root:not(.mob) #tstat {
@@ -1121,7 +1128,8 @@ html:root.mob:not(.split) {
   & #note-help strong{font-size:14px;color:#ffa19f}
   & #chat > #dock {order:5}
   & #tray .row #pfold {order:-2}
-  & #chat #dock #ctoggle {border-right:1px solid #354d6a}
+  & #chat #dock #ctoggle {border-right:1px solid var(--line-raised)}
+  & #chat #dock .dest-pin #ctoggle {border-right-color:#354d6a}
 }
 
 html:root.mob:not(.split) body.proj-closed #chat #dock #ptoggle {height:46px}

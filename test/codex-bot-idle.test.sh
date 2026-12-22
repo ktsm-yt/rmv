@@ -266,7 +266,7 @@ def pin():
         target = p.locator(f'#cchips [data-s="{thread}"]')
         chip = p.locator(f'#chips [data-s="{thread}"].on')
         target.click()
-        expect(p.locator("#cto")).to_contain_text("📌")
+        expect(p.locator("#chead.dest-pin")).to_have_count(1)  # 送り先ハイライト
         expect(chip).to_have_count(1)
         expect(p.locator("#reply")).to_contain_text("表示中の返事")
         if exit:
@@ -274,7 +274,7 @@ def pin():
             equal(res.status, 200)
         else: age(file, day)
         expect(target).to_have_count(0, timeout=4000)
-        return ("📌" in p.locator("#cto").inner_text(), chip.count(), "表示中の返事" in p.locator("#reply").inner_text(),
+        return (p.locator("#chead.dest-pin").count(), chip.count(), "表示中の返事" in p.locator("#reply").inner_text(),
                 p.evaluate("JSON.parse(localStorage.getItem('rmx.chat.pin'))['']") == thread)
     equal(compare(sid, False), compare(uid(), True))
 

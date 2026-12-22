@@ -64,6 +64,7 @@ PARTS = [
  P("folder", "#plist .tree-folder", "山形・色の丸・フォルダ名・未読などの印", "フォルダの行", " PC で、開いた{proj}に出る、会話を始めたフォルダの名前の行。worktree の{folder}は親の下に並ぶ。名前を 1 回押すとその中の会話に絞り、親を選ぶと worktree の会話も含む。名前を 2 回押すか山形を押すと、絞りを変えずに開閉できる。", ""),
  P("session", "#plist .tree-session", "話題と時刻", "会話の行", " PC で、{proj}の{folder}の下に会話ごとに 1 行ずつ並ぶ。押すと、表示する返事と送り先が一緒にその会話に切り替わる。", ""),
  P("folderplus", "#plist .tree-folder [data-cwd]", "『＋』", "フォルダの＋", " PC で、{proj}の{folder}にマウスを乗せるかキーで移ると右端に出る。『新規セッション』の一覧にあり、場所を 1 つに特定できるフォルダにだけ出る。押すとそのフォルダで会話を始める。", ""),
+ P("desthl", "#chead.dest-pin", "送り先の名前と時刻", "送り先ハイライト", "{to}で会話を選んでいる間だけ付く、送り先の名前の所の塗りと下線。塗りの色は、PC では選んだ行と同じ (ふつうの会話は青、紫の Bot の行は紫、Codex などの pane の行は明るい灰色)、スマホではどの会話も青。PC では{col}の見出し、スマホでは{dock}の送り先に付く。選んでいない時は、PC は塗りも下線も無く、スマホは枠だけになる。スマホで{pin}の宛先を出している間は付かない。", "📌"),
 ]
 for i, p in enumerate(PARTS): p["n"] = i + 1
 BY = {p["key"]: p for p in PARTS}; REC = {k: p["rec"] for k, p in BY.items()}
@@ -76,6 +77,7 @@ TITLE = {k: v.format(**REC) for k, v in {
  "pc-15": "幅 864px の{col}と{proj}",
  "pc-16": "幅 400px の{col}",
  "pc-17": "PC: {side}の『＋ ひとこと』を押した時",
+ "pc-18": "PC の{to}で会話を選んだ時の{desthl}",
  "pc-10": "PC の{ctext}と{quick}",
  "pc-11": "PC の{keysettings}を開いた時",
  "pc-12": "PC の{margin}と{tray}",
@@ -83,6 +85,7 @@ TITLE = {k: v.format(**REC) for k, v in {
  "sp-8": "閉じたスマホで{col}を開いた所",
  "sp-9": "閉じたスマホで{menu}から{to}を開いた所",
  "sp-11": "開いたスマホで{menu}から{proj}を開いた所",
+ "sp-12": "閉じたスマホで会話を選んだ時の{desthl}",
  "sp-10": "閉じたスマホで{tray}を開いた所",
  "sp-5": "スマホの段の下の{pin}と{dock}",
  "sp-6": "開いたスマホの{tray}",
