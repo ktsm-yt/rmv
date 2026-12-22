@@ -77,6 +77,8 @@ branch() { # <枝> <PR 番号> <題> <変えるファイル> <メモの中身> [
   echo "// $1" >>"$4"
   mkdir -p changes
   printf '%s\n' "$5" >"changes/$(tr / - <<<"$1").${6:-md}"
+  [ "$1" != fix/link ] || ln -sf ../dummy.txt changes/fix-link.md
+  [ "$1" != fix/sub ] || (mkdir -p changes/sub && mv changes/fix-sub.md changes/sub/)
   git add -- .
   git commit -qm "$3"
   git push -q origin "HEAD:refs/pull/$2/head"
@@ -101,6 +103,8 @@ git -C "$ROOT/seed.git" config pr.905.title "fix: E"
 branch fix/text 906 "fix: 拡張子違い" ui/nav.js "- F" txt
 branch fix/empty 907 "fix: 空白だけ" ui/nav.js $' \t\n'
 branch fix/heading 908 "fix: 節の混入" ui/nav.js $'### 修正\n- H\n## 別の節'
+branch fix/link 909 "fix: メモがリンク" dummy.txt ""
+branch fix/sub 912 "fix: 下位フォルダのメモ" ui/nav.js "- sub"
 for s in A:910 B:911; do
   git checkout -q -b "old/${s%:*}" origin/main # 対照: 今までの方式 (先頭に節を足す)
   awk -v s="${s%:*}" '!d && /^## v/ {print "## v0.56.22 (2026-12-22)\n\n### 修正\n- 旧方式 " s "\n"; d=1} 1' CHANGELOG.md >c && mv c CHANGELOG.md
@@ -239,6 +243,8 @@ release_guards() {
   chmod +x "$TMPDIR/git"
   REAL_GIT=$(command -v git) PATH="$TMPDIR:$PATH" reject_unchanged "確認した PR の merge になっていない" land 901 patch
   reject_unchanged "changes/ 直下の通常の .md ファイルが必要" land 906 patch
+  reject_unchanged "changes/ 直下の通常の .md ファイルが必要" land 909 patch
+  reject_unchanged "changes/ 直下の通常の .md ファイルが必要" land 912 patch
   reject_unchanged "changes/fix-empty.md が空" land 907 patch
   reject_unchanged "changes/fix-heading.md に『## 』の行がある" land 908 patch
   git -C "$FAKE_ORIGIN" tag "$v2" main
@@ -247,6 +253,8 @@ release_guards() {
   fresh after-tests
   echo 'git config core.hooksPath disabled' >"$TMPDIR/hooks.sh"
   reject_unchanged "pre-push が無効" land 901 patch "$TMPDIR/hooks.sh"
+  printf '%s\n' 'git config core.fileMode false' 'chmod -x .githooks/pre-push' >"$TMPDIR/no-exec.sh"
+  reject_unchanged "pre-push が無効" land 901 patch "$TMPDIR/no-exec.sh"
   echo 'echo x >>ui/nav.js' >"$TMPDIR/edit.sh"
   reject_unchanged "試験中に送る木と作業内容がずれた" land 901 patch "$TMPDIR/edit.sh"
   echo "git update-ref refs/tags/$v1 HEAD^" >"$TMPDIR/tag.sh"
