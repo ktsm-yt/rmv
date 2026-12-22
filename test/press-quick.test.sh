@@ -47,12 +47,13 @@ addEventListener("touchstart", (ev) => { T.touches = Math.max(T.touches, ev.touc
 addEventListener("click", (ev) => { if (!ev.isTrusted && ev.detail && ev.target.closest?.(".q")) T.landed++; }, true);"""  # 画面の部品より先に登録する
 # 指は離した時も押し始めたボタンが target になる。判定にはその瞬間の座標の下の要素を使う。
 INIT += """
-for (const type of ["touchstart", "touchend", "pointerdown", "pointerup"]) {
+for (const type of ["touchstart", "touchmove", "touchend", "pointerdown", "pointermove", "pointerup"]) {
   addEventListener(type, ev => {
     if (type.startsWith("pointer") && ev.pointerType !== "mouse") return;
     const p = ev.changedTouches ? ev.changedTouches[0] : ev;
     const tag = e => e && [e.tagName, e.id, e.getAttribute("class"), e.closest(".q")?.dataset.t];
-    const row = {xy: p && [p.clientX, p.clientY], target: tag(ev.target)};
+    const row = {wall: Date.now(), now: performance.now(), ts: ev.timeStamp, buttons: ev.buttons,
+      xy: p && [p.clientX, p.clientY], target: tag(ev.target)};
     (T.rel[type] ??= []).push(row);
     if (!p || (type !== "touchend" && type !== "pointerup")) return;
     const hit = document.elementFromPoint(...row.xy);
@@ -126,6 +127,7 @@ class Page:
         self.t0 = time.time(); self.fingers("touchStart", (*xy, 1)) if self.touch else self.pg.mouse.down()
         self.mark("押した")
     def move(self, x, y):
+        self.mark("移動前")
         self.fingers("touchMove", (x, y, 1)) if self.touch else self.pg.mouse.move(x, y)
         self.mark("移動")
     def up(self):
@@ -135,7 +137,8 @@ class Page:
     def close(self): self.ctx.close()
 
 log = {}  # 各試行の [n, k, held (ms), 捨てたか, 所要 (秒), 押し始めからの時刻 (ms), 位置と結果]
-atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False, separators=(",", ":")), flush=True))
+controls = {}
+atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "対照": controls, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False, separators=(",", ":")), flush=True))
 fail, total = 0, dict(runs=0, sent=0, redo=0)
 def case(ex, name, touch, w, run):  # run() → (Page, 期待する送り先の name の列, 前提 {名前: 真偽})
     global fail
@@ -152,7 +155,7 @@ def case(ex, name, touch, w, run):  # run() → (Page, 期待する送り先の 
             reason = release_error(events, touch, g.rel) if ex == 4 else None
             if reason: missed.append(dict(n=n, k=k, reason=reason, events=events))
             info = dict(kept=not late or k == 7, release_ok=not reason if ex == 4 else None,
-                        next_ms=g.next_ms, two_next_ms=g.two_next_ms,
+                        t0_ms=g.t0 * 1000, next_ms=g.next_ms, two_next_ms=g.two_next_ms,
                         reason=reason, events=events, planned=g.planned, sent=g.sent())
             log.setdefault(label, []).append([n, k, g.held, late and k < 7, seconds, g.marks, info])
             if not late or k == 7: break
@@ -166,7 +169,7 @@ def case(ex, name, touch, w, run):  # run() → (Page, 期待する送り先の 
     fail += good != N
     print(f"{'ok  ' if good == N else 'FAIL'} {label}: {good}/{N}" + (f" {json.dumps(bad, ensure_ascii=False)}" if bad else ""), flush=True)
 
-def press(touch, w, before, during, want, to=None, rel=None, pin=None, key=False, prev=False):
+def press(touch, w, before, during, want, to=None, rel=None, pin=None, key=False, prev=False, control=None):
     """『続き』を押す → (during があれば) 一覧が替わる → (rel があれば) 外へずらす → 離す。
     to = 押している間に chatTo() が返すはずの name (None = 押し始めのまま、"*" = 見ない)。rel = 'out' 上 80px / 'edge' 上の縁から 6px 外 / 'next' 隣のクイックボタン。prev = 押す前に ◀ で 1 つ前の返事 (b) を表示する"""
     g = Page(touch, w, before, pin); more = {}
@@ -177,6 +180,27 @@ def press(touch, w, before, during, want, to=None, rel=None, pin=None, key=False
         neighbor = g.at(NEXT)[0]
         g.next_ms = (time.time() - t) * 1000
     xy, r = g.at(Q); start = g.to(); lbl0 = g.label()
+    if control is not None:
+        control["start"] = start
+        control["before"] = g.js("""([sel, xy]) => {
+          const q = document.querySelector(sel), r = q.getBoundingClientRect();
+          const actions = el => {
+            const values = [];
+            for (; el; el = el.parentElement) {
+              const a = getComputedStyle(el).touchAction;
+              if (a !== "auto") values.push(a);
+            }
+            return values;
+          };
+          const original = actions(q);
+          const div = T.control = document.createElement("div");
+          Object.assign(div.style, {position: "fixed", zIndex: "2147483647",
+            left: r.left+"px", top: r.top+"px", width: r.width+"px", height: r.height+"px"});
+          q.parentElement.append(div);
+          return {original, actions: actions(div), hit: document.elementFromPoint(...xy) === div,
+            rect: r.toJSON(), q: q.getBoundingClientRect().toJSON(), div: div.getBoundingClientRect().toJSON(),
+            scroll: [window.scrollY, mainEl.scrollTop]};
+        }""", [Q, xy])
     g.down(xy); g.wait(20); g.mark("20ms 待ち")
     more["押下が『続き』に届いた"] = g.js("T.down") == ["続き"]
     g.mark("押下の確認")
@@ -237,6 +261,23 @@ with sync_playwright() as p:
         case(5, "◀ で前の会話を表示: 端末の今の会話 (押す前から s2) に新しい返事", touch, w, P(OLD, [b4, *OLD], [b["name"]], to="*", prev=True))
         if touch:
             for inside in (True, False): case(5, f"2 本目の指が #cact の{'中' if inside else '外'}", touch, w, lambda: two(w, inside))
+    # 本体の集計には入れず、同じブラウザで各 1 回だけ比べる。
+    for rel, during, to in (("edge", None, b["name"]), ("out", CBA, c["name"])):
+        control = controls[rel] = {}
+        existing = browser.contexts
+        try:
+            g, _, more = press(True, 884, BA, during, [], to=to, rel=rel, control=control)
+            control.update(g.js("""() => ({events: T.rel, down: T.down, connected: T.control.isConnected,
+              scroll: [window.scrollY, mainEl.scrollTop], to: chatTo()?.name})"""))
+            control.update(t0_ms=g.t0 * 1000, marks=g.marks, held=g.held, planned=g.planned,
+                           more=more, sent=g.sent(), errors=g.errors)
+        except Exception as err:
+            control["error"] = str(err)
+        finally:
+            for ctx in browser.contexts:
+                if ctx in existing: continue
+                try: ctx.close()
+                except Exception as err: control["close_error"] = str(err)
     browser.close()
 
 if not total["runs"]: print("FAIL 調べた押下が 0 件"); fail += 1
