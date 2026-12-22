@@ -11,7 +11,8 @@ import { readState, recOfFile } from "./events.ts";
 import { askPeers, heldOf } from "./here.ts";
 import { herdrPos } from "./place-herdr.ts";
 import { buildTable, permOpen } from "./table.ts";
-import { type Row, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
+import { listSeen } from "./pane-read-log.ts";
+import { type ListRow, type Row, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
 import { folders, worktrees } from "./folders.ts";
 const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
@@ -109,7 +110,7 @@ function rememberStartCwds(sids: (string | null | undefined)[]) {
     void value.then((cwd) => { if (!cwd) entry.retryAt = Date.now() + START_CWD_RETRY; });
   }
 }
-async function history(repo: string | null, withNotices: boolean, byPane = false): Promise<Response> {
+async function history(repo: string | null, withNotices: boolean, byPane = false, seen?: (out: ListRow[]) => void): Promise<Response> {
   // 並び順トグルを入れた端末の要求 (byPane) だけ herdr の位置を読み、live の行に pos を付ける。要求ごとの引数で持つ (共有の値に置くと、印の無い要求の行にも付く)
   const pos = byPane ? herdrPos() : null;
   // 記録の読み込みと、相手が記録の外から出す行 (Codex の pane 探しなど) を同時に始める。相手の rows は parts.ts の並びでつなぐ
@@ -146,6 +147,7 @@ async function history(repo: string | null, withNotices: boolean, byPane = false
   const out = [...withStart, ...more].map(withPeer);
   if (pos) { const at = await pos; for (const e of out as (typeof out[number] & { pos?: number })[]) { const p = e.live ? paneOfSession(e.session ?? "") : null; if (p && at.has(p)) e.pos = at.get(p); } }
   const want = repo?.toLowerCase();
+  seen?.(more); // 状態だけの行は記録の外から来る
   return Response.json(want ? out.filter((e) => e.repo.toLowerCase() === want) : out, { headers: { "cache-control": "no-store", "x-rmv-live": live } });
 }
 
@@ -1610,7 +1612,7 @@ Bun.serve({
       return new Response(splitTopic(await f.text()).body, { headers: { ...TEXT, "last-modified": new Date(f.lastModified).toUTCString() } });
     }
     if (pathname === "/history") {
-      const r = await history(searchParams.get("repo"), req.headers.has("x-rmv-notices"), req.headers.get("x-rmv-order") === "pane"); // 知らせの行を分けて扱える viewer だけが付ける (古い画面や他の道具の一覧に混ぜない)
+      const r = await history(searchParams.get("repo"), req.headers.has("x-rmv-notices"), req.headers.get("x-rmv-order") === "pane", listSeen(req)); // 知らせの行を分けて扱える viewer だけが付ける (古い画面や他の道具の一覧に混ぜない)
       r.headers.set("x-rmv-page", String(await pageVersion())); // 開きっぱなしの viewer が新しい index.html・部品に気づくための版
       if (BACK_LOG) r.headers.set("x-rmv-back-log", await changelogVersion()); // 画面に『戻るの記録を送ってよい』と版を伝える
       return r;

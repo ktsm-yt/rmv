@@ -108,6 +108,7 @@
 | `bot-replied.json` | `{<bot id>: <返事の name>}` (窓口役の Bot ごとに、rmv から返した時のその Bot の一番新しい返事) | `/send` (窓口役の Bot の返事の行へ送って ok の時) | `/history` の `owed` (送り先の一覧の紫の行の 💡) | 空として扱う (読めない時は console に 1 行) | peer-orca-bot.ts `BOT_REPLIED`・`markReplied`・`owedOf` (server.ts `history` が `state` で当てる)、peer-orca-bot.ts `send` の中の `markReplied` |
 | `send.jsonl` | 送信の記録 1 行 1 件 (本文は書かない)。形は送り先で違う (端末 / `enterRetry` / Bot / 汎用 / Codex) | server | 無し (書くだけ) | | server.ts `send` の中の `send.jsonl`・`enterRetry`, peer-orca-bot.ts `botSend`, peer-generic.ts `peerSend`, peer-codex.ts `codexQueue` |
 | `perm-orphan.jsonl` | 許可待ちに載せる行が無かった記録 | server | 無し | | core.ts `PERM_ORPHAN`, server.ts `historyItems` の中の `PERM_ORPHAN` |
+| `pane-read.jsonl` | 状態だけの行の本文取得と一覧から推定した区間 (既定は切、0600) | server | 無し | | pane-read-log.ts |
 | `dbg.jsonl` | `{ts, ua, v}`。戻るの記録は `ua` の無い `{ts, v}` | `/dbg` | 無し | | server.ts `dbg` |
 | `keys.json` | `{"<数字>": "<送る文>", "models": [...]}` | 利用者 | `/keys` | | server.ts `/keys` |
 | `config.json` | 設定 1 枚 (docs/config.md) | 利用者 | 起動時に 1 回 (core.ts)・perm-state.py は許可待ちのたび (`permNotifyLabels`) | | core.ts `CONFIG_TYPES`・`parseConfig`・`loadConfig`, perm-state.py `notify_labels` |
@@ -145,7 +146,7 @@ README.md と docs/config.md に書いてある物だけ。
 | 起動 | `bun run server.ts` で手で起動。`bash launchd/install.sh` で常駐 (ログイン時に起動)。常駐中は `.ts` (フォルダの下も。`test/`・`state/`・`node_modules/`・`.` で始まるフォルダを除く) か `launchd/harness-rmv` が手元の main で新しくなると、処理中の送信を待って (最長 60 秒) 起動し直す | README『セットアップ』 |
 | port | 既定 4310、`RMV_PORT` で変える。`127.0.0.1` だけで待ち受け、認証なし | config.md『ポート』、README『注意』 |
 | 設定 1 枚 | state/config.json の項目: `mainBots` `noticeBot` `workerLabels` `permNotifyLabels` `keys` `editorApp` `newCommand` `sideCommand` `ttsProvider` `ttsKeychainService` `ttsModel` `ttsVoice` `ttsStyle` `voicevoxUrl` `voicevoxSpeaker` `peers`。読む順 環境変数 → config.json → 既定。読めない時は config.last-good.json | config.md『設定 1 枚』 |
-| 環境変数 | `RMV_ORIGINS` `RMV_EXT_ORIGINS` `RMV_PORT` `RMV_MAIN_BOTS` `RMV_NOTICE_BOT` `RMV_EDITOR_APP` `RMV_NEW_CMD` `RMV_HERDR_BIN` `RMV_CC_SETTINGS` `RMV_CODEX_BIN` `RMV_CODEX_PANE_BACKENDS` `RMV_CODEX_PANE_REPLIES` `RMV_BACK_LOG` `RMV_TTS_*` `RMV_VOICEVOX_*` `GEMINI_API_KEY`、合言葉の `RMV_PEER_TOKEN_*` | README・config.md |
+| 環境変数 | `RMV_ORIGINS` `RMV_EXT_ORIGINS` `RMV_PORT` `RMV_MAIN_BOTS` `RMV_NOTICE_BOT` `RMV_EDITOR_APP` `RMV_NEW_CMD` `RMV_HERDR_BIN` `RMV_CC_SETTINGS` `RMV_CODEX_BIN` `RMV_CODEX_PANE_BACKENDS` `RMV_CODEX_PANE_REPLIES` `RMV_PANE_COUNT` `RMV_BACK_LOG` `RMV_TTS_*` `RMV_VOICEVOX_*` `GEMINI_API_KEY`、合言葉の `RMV_PEER_TOKEN_*` | README・config.md |
 | ファイル | state/config.json・state/keys.json・state/env (launchd で読む)・state/perm-notify・state/config.last-good.json (rmv が書く)・履歴は state/ に直近 200 件 | config.md、README『注意』 |
 | 受け口 | `GET /sessions` (項目・`x-rmv-live`・CORS なし)、`POST /ext/deliver` (本文・409 の頭の語・200 の形・`RMV_EXT_ORIGINS`)、`POST /peer/<name>/reply` (`x-rmv-token`・`id` `chat` `text` の形と上限・同じ id は増えない・403)、画面は `http://127.0.0.1:4310` | README『一覧を読む』『端末へ合図を送る』、config.md『HTTP で受ける口』 |
 | 送るコマンド | `peers[].send` を配列のまま起こす、`{chat}` を置き換え、本文は標準入力、環境は `PATH` `HOME` だけ、30 秒で止める | config.md『コマンドで送る口』 |
