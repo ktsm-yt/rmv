@@ -290,7 +290,8 @@ with sync_playwright() as p:
             counts = pg.evaluate("ss => ss.map(s => document.querySelectorAll(s).length)", list(query.values()))
             for s, count in zip(query, counts): hit[s] += count
         # 操作の成否は look-frame-check.py で確認する。固定した HTML では同じ部品の状態だけ変えて探す。
-        for change in screen_states.get("/".join(Path(f).parts[-2:]), ()):
+        # 最後の 1 つは送り先を選んだ状態 (送り先ハイライト)。見た目は test/dest-highlight.test.sh で実際に描いて見る。
+        for change in (*screen_states.get("/".join(Path(f).parts[-2:]), ()), "document.querySelector('#chead')?.classList.add('dest-pin')"):
             pg.evaluate(change)
             counts = pg.evaluate("ss => ss.map(s => document.querySelectorAll(s).length)", list(query.values()))
             for s, count in zip(query, counts): hit[s] += count

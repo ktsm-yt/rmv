@@ -69,6 +69,8 @@ with sync_playwright() as p:
     page.goto(base)
     text, send, status = (page.locator(f"#{id}") for id in ("ctext", "csend", "cmsg"))
     label = page.locator("#cto")
+    head = page.locator("#chead")
+    PAINT = "rgb(27, 41, 65)"  # 送り先を選んでいる間の見出しの塗り (送り先ハイライト)
     reply = page.locator("#reply")
     top_a = page.locator(f'#chips [data-s="{sid_a}"]')
     top_b = page.locator(f'#chips [data-s="{sid_b}"]')
@@ -76,7 +78,7 @@ with sync_playwright() as p:
     pin_b = page.locator(f'#cchips [data-s="{sid_b}"]')
     expect(reply).to_contain_text("Codex A")
     expect(label).to_contain_text("Codex")
-    expect(label).not_to_contain_text("📌")
+    expect(head).not_to_have_css("background-color", PAINT)
     expect(pin_b).to_be_visible()  # live:false の Codex も右の送り先に出る
     expect(text).to_be_enabled()
     for selector in ("#cattach", '#cact [data-k="6"]', '#cact [data-cmd="model"]'):
@@ -105,7 +107,8 @@ with sync_playwright() as p:
 
     text.fill("Aの下書き")
     pin_b.click()
-    expect(label).to_contain_text("📌 Codex")
+    expect(label).to_contain_text("Codex")
+    expect(head).to_have_css("background-color", PAINT)
     expect(reply).to_contain_text("Codex B")
     expect(text).to_have_value("")
     text.fill("pinned B")
@@ -117,7 +120,7 @@ with sync_playwright() as p:
     assert (tmp / "queue").read_text().splitlines()[-1] == f"{sid_b} --message=pinned B"
     page.locator('#chips [data-s=""]').evaluate("e => e.click()")  # 上の『最新』で送り先の固定も外れる (『追従』の行は無くした、rmv-crd)
     expect(page.locator("#cchips")).not_to_contain_text("追従")
-    expect(label).not_to_contain_text("📌")
+    expect(head).not_to_have_css("background-color", PAINT)
     expect(reply).to_contain_text("Codex A")
     expect(text).to_have_value("Aの下書き")
 
@@ -216,7 +219,7 @@ with sync_playwright() as p:
     expect(reply).not_to_be_empty()
     expect(page.locator("#cwhy")).to_have_text("")
     expect(page.locator("#csend")).to_be_enabled()
-    # 生死が取れない時 (x-rmv-live: unknown) は外さない。『📌 (返事なし)』の行を押すと外れる (rmv-crd)
+    # 生死が取れない時 (x-rmv-live: unknown) は外さない。『選んだ会話（返事なし）』の行を押すと外れる
     def unknown(route):
         try: r = route.fetch()
         except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
@@ -224,7 +227,7 @@ with sync_playwright() as p:
     page.route("**/history", unknown)
     page.evaluate("localStorage.setItem('rmx.chat.pin', JSON.stringify({ '': 'gone-session' }))")
     page.reload()
-    expect(ghost).to_have_text("📌 (返事なし)")
+    expect(ghost).to_have_text("選んだ会話（返事なし）")
     page.wait_for_timeout(5000)
     assert "gone-session" in (page.evaluate("localStorage.getItem('rmx.chat.pin')") or "")
     ghost.click()
@@ -242,7 +245,8 @@ with sync_playwright() as p:
     row = lambda pg, sid: pg.locator(f'#cchips [data-s="{sid}"]')
     expect(row(pc, sid_d)).to_have_count(1); expect(row(mob, sid_d)).to_have_count(1)
     row(pc, sid_d).click()  # 📌 D
-    expect(pc.locator("#cto")).to_contain_text("📌 Codex")
+    expect(pc.locator("#cto")).to_contain_text("Codex")
+    expect(pc.locator("#chead")).to_have_css("background-color", PAINT)
     expect(pc.locator("#reply")).to_contain_text("Codex D")
     key = lambda k: pc.locator(f'#cact [data-k="{k}"]')
     def press(k, by_key=False):

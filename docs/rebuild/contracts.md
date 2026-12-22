@@ -369,7 +369,7 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 |---|---|---|---|
 | (フェーズ 3 PR 2 で place-herdr.ts に移った) | `herdrRun` | herdr | herdr CLI を socket を指して起こす。サイドの herdr の生死は place-herdr.ts `herdr.side` の `down` (フェーズ 3 PR 3) |
 | (フェーズ 3 PR 2 で place-herdr.ts に移った) | `herdrSend` | herdr | pane に本文・キーを送る。place-herdr.ts `herdr` の `approve` (許可の 1 打) |
-| terminal.ts | `typeInto` / `submit` / `attachImages` / `inputDraft` / `failure` | herdr と Orca の端末 | pane があれば herdr、無ければ Orca の端末へ (中で分ける)。server.ts `send` (送る)・server.ts `extCheck` (書きかけ)・server.ts `sideDeliver` (サイドへ送る) |
+| terminal.ts | `typeInto` / `submit` / `attachImages` / `inputDraft` / `failure` | herdr と Rex と Orca の端末 | 場所 (herdr の pane・Rex の block・Orca の端末) へ打つ (中で分ける)。server.ts `send` (送る)・server.ts `extCheck` (書きかけ)・server.ts `sideDeliver` (サイドへ送る) |
 | (フェーズ 3 PR 2 で place-orca.ts に移った) | `ORCA` | Orca | Orca CLI の名前。place-orca.ts `orca` の `approve` (許可の 1 打を Orca の端末へ) |
 | terminal.ts | `CLIP_CLASS` | Claude の端末 | クリップボードに載せられる画像の型。server.ts `asText` |
 | core.ts | `sessionKey` / `paneKey` / `herdrSessionName` | herdr と Orca | 行のまとめ鍵 (herdr の pane・名前付き session を鍵に入れる) |
@@ -379,9 +379,9 @@ Orca・herdr・Rex のどれの中でもない Claude の返事は今は記録�
 | here.ts | `heldOf` | herdr | herdr の pane が blocked の間は期限を過ぎた許可待ちも残す |
 | here.ts | `askPeers` の中の `gone` | herdr | 名前付き herdr session の socket が無ければ live にしない・行を出さない |
 | table.ts | `buildTable` の中の `spotNow`・`liveAt` | herdr | session の `__` (pane 付き) を見て生死を直す・寄せる |
-| server.ts | `send` | herdr と Orca | pane があれば checkHerdrPane と movedPane、無ければ resolveTerminal |
+| server.ts | `send` | 全部の相手 | 自分で送る相手は相手の部品の `deliver` に渡す。ほかは打つ先を parts.ts `placeOf` の `guard` が決め、terminal.ts が打つ |
 | server.ts | `extCheck` | herdr と Orca | Claude のプロセスの環境変数 (HERDR_PANE_ID・HERDR_SOCKET_PATH・ORCA_TERMINAL_HANDLE) で端末を見分け、herdr の blocked を見る |
-| server.ts | `approve` | herdr と Orca | herdr は herdrSend、Orca は Orca CLI を直に起こす |
+| server.ts | `approve` | herdr と Orca と Rex | 許可の 1 打を parts.ts `placeOf` の `approve` に渡す |
 | server.ts | `extDeliver` | herdr と Orca と Rex | 応答の via を session の頭の `rex_` と `__` で決める |
 | (フェーズ 3 PR 3 で parts.ts のサイドの口 `SidePort` に移った) | サイド (`sideGet` ほか、`SIDE` から下) | herdr と Rex | 枝は herdr の tab か Rex の block (`b.rex`)。起こす・見る・打つ・閉じるは place-herdr.ts `herdr.side`・place-rex.ts `rex.side` が持ち、server.ts は parts.ts `sideOf`・`sideHome` で口を引く |
 | hooks/stop-to-fragment.py | `terminal_ids` / `pane_info` / `session_key` | herdr と Orca | 環境変数から端末と pane を読み、herdr CLI で pane の名前と tab を引く |

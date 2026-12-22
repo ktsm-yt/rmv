@@ -182,20 +182,21 @@ function renderChat() {
   const cto = document.getElementById("cto"), time = document.getElementById("ctime");
   const labels = time ? chatNames : chipLabels;
   const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (labels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
-  const name = lbl ? `${pin ? "📌 " : ""}${lbl}` : "(送り先なし)";
+  const name = lbl || "(送り先なし)";
   if (isMobileUA) highlightDestination(to);
   if (time) {
     highlightDestination(to);
     time.textContent = to?.ts ? hhmm(new Date(to.ts)) : "";
     time.hidden = !time.textContent;
-    cto.title = name;
   }
   cto.dataset.chatName = (isMobileUA || time ? "" : "→ ") + name;
+  cto.dataset.destPin = pin;
+  cto.dataset.notice = to?.notice ? "1" : "";
   renderDockDestination();
   const why = pane ? (codexPaneReady(pane) ? "" : "Codexが入力できる状態になるまで待ってください")
     : only ? "返事が保存されていないので送れません"
-    : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "📌 の会話の返事が一覧に無い (送れない)" : "表示中の返事が無い (送れない)")
-    : !canOf(to).send ? (to.session?.startsWith("structworker_") ? "Orca の作業役へは rmv から送れない (Orca で送る)" : pin ? "📌 の会話は Orca / herdr 外の端末 (送れない)" : "この返事は Orca / herdr 外の端末 (送れない)") : "";
+    : !to ? (codexPaneSession(pin || SESS) ? "選んだ端末が見つかりません" : pin ? "選んだ会話の返事が一覧に無い（送れない）" : "表示中の返事が無い (送れない)")
+    : !canOf(to).send ? (to.session?.startsWith("structworker_") ? "Orca の作業役へは rmv から送れない (Orca で送る)" : pin ? "選んだ会話は Orca / herdr 外の端末（送れない）" : "この返事は Orca / herdr 外の端末 (送れない)") : "";
   document.getElementById("cwhy").textContent = why;
   ctext.placeholder = (pane && !pane.sid ? "メッセージを入力（1行）" : "メッセージを入力") + (isMobileUA ? "" : ` (${SEND_KEY})`);
   ctext.disabled = pane ? chatBusy : !!why || chatBusy;
@@ -214,7 +215,7 @@ function renderChat() {
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
   // 時刻の左に稼働リストと同じ状態アイコン、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。2026-10-25 user
   const dot = (e, st) => isMainBot(e) ? '<i class="mbot">🤖</i>' : `<i class="${st}"></i>`;
-  // 送り先に選んだ行は塗りつぶしで示し、行に 📌 は付けない (📌 は見出しだけ)。同じ日に行の頭の 📌 だけにしたが見づらかった (2026-12-07 user「📌よりハイライトのほうが見やすかった」)
+  // 送り先に選んだ行は塗りつぶしで示し、行に 📌 は付けない。見出しは同じ色の塗りと下線で示す (送り先ハイライト、redpen.js の renderDockDestination)。同じ日に行の頭の 📌 だけにしたが見づらかった (2026-12-07 user「📌よりハイライトのほうが見やすかった」)
   // 窓口役の Bot が owner に返事を求めている電球アイコン (server の owed = その Bot の一番新しい返事が『終了: NG (返事待ち…)』で、rmv から返していない。item 296)。
   // 出すのは送信先リストの紫の行だけで、時刻の後ろに置く。右パネルの見出しには出さない (2026-12-08 user「Usher Botの赤枠のあたりにだけ💡がつけばいい」)。スマホの行では 2 行目の頭 (🤖 の下) に入る
   const owedBots = new Set(all.filter((e) => e.owed).map((e) => e.bot));
@@ -271,8 +272,8 @@ function renderChat() {
   // 並び順トグル (ui/nav.js の paneOrder): 送信先リストの行だけ herdr の pane の位置の順にする。位置の無い行 (Rex・Orca の端末・終わった会話) は後ろに今の新しい順のまま (安定な並べ替え)。
   // 紫の Bot の行 (bots)・枠 (cap・room)・稼働リスト (上の live)・上の帯のチップは並べ替えない
   const listed = orderDestinations(shown);
-  let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと 📌: 送り先を ${e.bot} の一番新しい会話にする`, true, null, " mbot")).join("") + listed.map((e) => chipBtn(e.session, pinOn(e), chipContent(e), `押すと 📌: 送り先をここにする: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
-  if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "📌 (返事なし)", `押すと 📌 を外す: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
+  let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと送り先に選ぶ: 送り先を ${e.bot} の一番新しい会話にする`, true, null, " mbot")).join("") + listed.map((e) => chipBtn(e.session, pinOn(e), chipContent(e), `押すと送り先に選ぶ: 送り先をここにする: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
+  if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "選んだ会話（返事なし）", `押すと選ぶのをやめる: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
   if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   cchipsHtml = html;
   const top = cchips.scrollTop;
@@ -284,6 +285,10 @@ function renderChat() {
   const on = cchips.querySelector(".chip.on"), key = on?.dataset.s ?? null;
   if (on && key !== cchipsOn) { const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, r.bottom - c.bottom); }
   cchipsOn = key;
+  // 見出しを選んだ行と同じ色にする (look-new.css の #chead.dest-pin)。青い行は見出しの元の色のまま、ほかの行は描いた行の色を写す。行が無ければ空にして青に戻す
+  const look = on && getComputedStyle(on), own = look && !look.getPropertyValue("--pin-blue"), head = cto.parentElement.style;
+  head.setProperty("--dest-bg", own ? look.backgroundColor : "");
+  head.setProperty("--dest-fg", own ? look.color : "");
 }
 // 端末ごとの待ち状態: title 先頭 ◑◐◓◒ = 作業中 / ✳ = 入力待ち (Claude Code が tab 題名に付ける)。行を押すと chip と同じ (pickChip)
 const tstat = document.getElementById("tstat");
