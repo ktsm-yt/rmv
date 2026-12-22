@@ -61,24 +61,20 @@ type Dir = "history" | "prompt" | "perm" | "bg";
 export type State = {
   replies: ReplyRec[]; // 名前の新しい順
   asks: Map<string, AskRec>; perms: Map<string, PermRec>; bgs: Map<string, BgRec>; // 鍵 = ファイル名 (place.key)。順は置き場の一覧の順
-  holes: Record<Dir, number>; // 出来事が欠けていて今のファイルから読んだ数 (書いている途中と、記録が始まる前の分は数えない)
-  bad: number; // 読めなかった出来事の行
-  days: Record<string, number>; // 日 → その日のファイルの大きさ
 };
 
 let log = new Map<string, RmvEvent>(); // 今のファイル (<置き場>/<名前>) → それを書いた時の一番新しい出来事
 let done: Record<string, number> = {}; // 日のファイル → 読み終えた位置
-let bad = 0, since = Infinity; // since = 記録にある一番古い出来事の時刻
 // その出来事が書いた今のファイル。消した出来事は null (終わりは『ファイルが無い』で決める)
 const fileOf = (e: RmvEvent) =>
   e.kind === "reply" ? `history/${e.record.slice(0, -3)}` : e.kind === "start" || e.kind === "prompt" ? `prompt/${e.place.key}`
   : e.kind === "perm-ask" ? `perm/${e.place.key}` : e.kind === "bg" && e.tasks.length ? `bg/${e.place.key}` : null;
 
 // 出来事のファイルの増えた分だけを読む。縮んだファイルがあれば全部読み直す。途中で await しない (並んだ呼びが同じ行を 2 度読まない)
-function readLog(): Record<string, number> {
+function readLog(): void {
   let sizes: Record<string, number> = {};
   try { sizes = Object.fromEntries(readdirSync(EVENTS).filter((n) => DAY.test(n)).sort().map((n) => [n, statSync(`${EVENTS}/${n}`).size])); } catch {}
-  if (Object.entries(sizes).some(([n, size]) => size < (done[n] ?? 0))) { log = new Map(); done = {}; bad = 0; since = Infinity; }
+  if (Object.entries(sizes).some(([n, size]) => size < (done[n] ?? 0))) { log = new Map(); done = {}; }
   for (const [n, size] of Object.entries(sizes)) {
     const from = done[n] ?? 0, buf = Buffer.alloc(size - from);
     if (!buf.length) continue;
@@ -95,12 +91,10 @@ function readLog(): Record<string, number> {
         // 知らない版と、時刻・会話・場所・Bot の id か名前の欠けた行は使わない (今のファイルの方を読む)
         if (e.v !== 1 || typeof e.at !== "string" || !e.conv || !e.place?.key || !e.place.ref || (e.conv.by === "orca-bot" && !(typeof e.conv.who?.id === "string" && typeof e.conv.who.name === "string"))) throw new Error("形が違う");
         const to = fileOf(e);
-        since = Math.min(since, e.wrote);
         if (to && !(Date.parse(log.get(to)?.at ?? "") > Date.parse(e.at))) log.set(to, e);
-      } catch { bad++; }
+      } catch {} // 読めない行は飛ばす
     }
   }
-  return sizes;
 }
 
 // 今のファイルの代わりに出来事を使ってよいか。更新時刻が出来事より後なら、書き損ねたか別の版が書いたのでファイルを使う。
@@ -119,9 +113,9 @@ export function recOfFile(raw: Json, key?: string): Rec {
   return { ts: ts ?? null, conv, place: { key: key ?? (gen ? `peer.${peer.name}.${peer.chat}` : sessionKey(raw)), cwd: cwd == null ? null : String(cwd), ref } };
 }
 
-const SETTLE = 5000; // 今のファイルを書いてから出来事を書くまでの間を、穴に数えない
 export async function readState(): Promise<State> {
-  const days = readLog(), known = new Map(log), holes = { history: 0, prompt: 0, perm: 0, bg: 0 }, here = new Set<string>();
+  readLog();
+  const known = new Map(log), here = new Set<string>();
   // 今のファイル 1 つを、出来事か、今のファイルの中身にする。無い・読めない時は null
   const take = async (dir: Dir, key: string): Promise<{ e: RmvEvent; raw?: undefined } | { raw: Json; e?: undefined } | null> => {
     here.add(`${dir}/${key}`);
@@ -132,7 +126,6 @@ export async function readState(): Promise<State> {
     const raw = await Bun.file(path).json().catch(() => null);
     if (!raw || typeof raw !== "object") return null;
     if (usable(e, mtime, raw.id)) return { e };
-    if (mtime >= since && Date.now() - mtime > SETTLE) holes[dir]++;
     return { raw };
   };
   const each = async <T>(dir: Dir, make: (t: NonNullable<Awaited<ReturnType<typeof take>>>, key: string) => T | null): Promise<Map<string, T>> => {
@@ -155,7 +148,7 @@ export async function readState(): Promise<State> {
     const tasks: unknown = e?.kind === "bg" ? e.tasks : raw?.tasks;
     return Array.isArray(tasks) && tasks.length ? { ...(e ? recOfEvent(e) : recOfFile(raw!, key)), tasks: tasks.map((t) => ({ type: String(t.type ?? "shell"), description: String(t.description ?? "") })) } : null;
   });
-  const state = await Promise.all([replies, asks, perms, bgs]).then(([replies, asks, perms, bgs]) => ({ replies, asks, perms, bgs, holes, bad, days: Object.fromEntries(Object.entries(days).map(([n, size]) => [n.slice(0, 10), size])) })); // 1 つずつ待つと、待つ前に落ちた読みが受け手の無い失敗になり、server ごと終わる
+  const state = await Promise.all([replies, asks, perms, bgs]).then(([replies, asks, perms, bgs]) => ({ replies, asks, perms, bgs })); // 1 つずつ待つと、待つ前に落ちた読みが受け手の無い失敗になり、server ごと終わる
   for (const [k, e] of known) if (!here.has(k) && log.get(k) === e) log.delete(k); // 今のファイルが消えた出来事は覚えておかない
   return state;
 }

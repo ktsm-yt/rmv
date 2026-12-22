@@ -35,7 +35,7 @@
   html.mob :is(#cbar, #dock) > #chead > :is(#cctx, #dwait):empty { display: none; }
   html.mob #cbar > #csend { order: 1; margin-left: 0; }
   /* 1 列: 送り先の部品はスマホ下部バーでも右パネルの最下段でも同じ幅・同じ位置 (開いて閉じる間に指を動かさない、2026-11-13 user)。
-     スマホ下部バーの他の部品の幅を決め打ちし (◀ 44 / ▶ 44 / 空き / ハンバーガーメニュー 56)、送り先は残り全部を右寄せ。
+     スマホ下部バーの並びは、今は mobile-actions.css の #dock の格子が決める。
      モデルとエフォートの幅は字に合わせる (look-new.css の #cbar .cpick) */
   html.mob:not(.split) :is(#cbar, #dock) { --g: 6px; gap: var(--g); flex-wrap: nowrap; }
   @media (max-width: 400px) { html.mob:not(.split) :is(#cbar, #dock) { --g: 4px; } }
@@ -44,7 +44,7 @@
   html.mob:not(.split) :is(#cbar, #dock) > #chead { margin-left: auto; }
   html.mob:not(.split) #dock > #chead { flex-shrink: 1; } /* サイドバーを開いて ＋ が出た間だけ縮む (サイドバーの幕の下) */
   html.mob:not(.split) #cbar > #cattach { flex: 0 0 44px; }
-  /* 開くと ◀ ▶ (左右の切り替え) の位置にモデル・エフォートが入れ替わり、📎 はスマホ下部バーで空いている 3 つ目の位置に置く。📎 を左端に置くと ◀ と入れ替わり、開閉のたびに位置が変わって見えた (2026-11-15 user) */
+  /* 右パネルを開くと左からモデル・エフォート・📎 の順に並べる (◀ ▶ はヘッダートップにあり、開いても動かない)。📎 は 3 つ目: 左端に置くと、開閉のたびに位置が変わって見えた (2026-11-15 user) */
   html.mob:not(.split) #cbar > .cpick[data-cmd=model] { order: -3; }
   html.mob:not(.split) #cbar > .cpick[data-cmd=effort] { order: -2; }
   html.mob:not(.split) :is(#cbar > #csend, #dock > #ptoggle) { flex: none; width: 56px; padding: 0; }
@@ -77,7 +77,7 @@
   html.mob.zoomed body { touch-action: auto; } /* もうページが拡大されている時 (止める前の版で拡大したまま等) は、ブラウザのピンチで縮めて戻せるようにする */
   html.mob #reply { zoom: var(--rf, 1); }
   /* 操作は下の 1 本に集める: 右端のサイドバーは出さず、#chat を画面の下端の欄にする。高さは今までどおり body の --vvh (見えている範囲) の中なので、下に置いたアドレスバーにも隠れない。
-     ふだん (chat-closed) は 1 本のスマホ下部バー #dock = ◀ ▶ / 送り先 / 赤N / ハンバーガーメニュー (＋ はサイドバーの右下)。送り先を押すと送信先リストまで開く。赤ペン中 (body.pen) は同じ場所をまとめ送信枠 #tray に入れ替える (下の欄は 1 つ)。
+     ふだん (chat-closed) は 1 本のスマホ下部バー #dock = 画像 / 履歴 / 鉛筆と件数 / 送り先 / ハンバーガーメニュー (＋ はサイドバーの右下)。送り先を押すと送信先リストまで開く。赤ペン中 (body.pen) は同じ場所をまとめ送信枠 #tray に入れ替える (下の欄は 1 つ)。
      『許可待ち』の行 (#tstat) と ＋・許可の失敗 (#cmsg) は、閉じていても赤ペン中でもスマホ下部バーのすぐ上に出す */
   html.mob body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   html.mob main { grid-column: 1; grid-row: 1; }

@@ -152,7 +152,7 @@ test("3. 何も消さなかった perm-state.py は出来事を書かない", ()
   expect(s.files["perm/term_a__w1-p1.json"]).toBeDefined();
 }, 60_000);
 
-test("4. 時刻・会話・場所・Bot の名前のどれかが欠けた出来事は読めない行に数えて飛ばし、/history には全部の行が残る", async () => {
+test("4. 時刻・会話・場所・Bot の名前のどれかが欠けた出来事は飛ばして今のファイルの方を読み、/history には全部の行が残る", async () => {
   const state = `${TMP}/s5`, env = { PATH: process.env.PATH!, HOME: TMP, RMV_STATE_DIR: state, RMV_ORCA_BOTS_DIR: `${TMP}/bots`, RMV_HERDR_BIN: herdr, RMV_ORCA_BIN: "/usr/bin/false", RMV_REX_BIN: "/usr/bin/false", RMV_PS_BIN: "/usr/bin/false" };
   const w = walk(state), record = (s: Step) => s.events.at(-1)!.record as string;
   const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response() }), port = probe.port;
@@ -164,10 +164,18 @@ test("4. 時刻・会話・場所・Bot の名前のどれかが欠けた出来�
     for (let i = 0; i < 100 && !before; i++) before = await list().catch(() => Bun.sleep(100).then(() => null));
     expect(before![1].map((e: Json) => e.name).sort()).toEqual([w.sub, w.stopBg, w.stopDone, w.botReply, w.codex, w.peer].map(record).sort());
     const lost = new Map([[record(w.stopBg), "at"], [record(w.codex), "conv"], [record(w.stopDone), "place"], [record(w.botReply), "name"]]);
-    const day = `${state}/events/${readdirSync(`${state}/events`)[0]}`;
-    writeFileSync(day, readFileSync(day, "utf8").split("\n").filter(Boolean).map((l) => { const e = JSON.parse(l), key = lost.get(e.record) ?? ""; delete (key === "name" ? e.conv.who : e)[key]; return `\n${JSON.stringify(e)}\n`; }).join(""));
+    const day = `${state}/events/${readdirSync(`${state}/events`)[0]}`, whole = readFileSync(day, "utf8");
+    const drop = (lost: Map<string, string>) => writeFileSync(day, whole.split("\n").filter(Boolean).map((l) => { const e = JSON.parse(l), key = lost.get(e.record) ?? ""; delete (key === "name" ? e.conv.who : e)[key]; return `\n${JSON.stringify(e)}\n`; }).join(""));
+    drop(lost);
     expect(await list()).toEqual([200, before![1]]);
-    const read = Bun.spawnSync([process.execPath, "-e", `import { readState } from ${JSON.stringify(`${ROOT}/events.ts`)}; console.log((await readState()).bad)`], { env });
-    expect(String(read.stdout)).toBe("4\n");
+    // 欠け方 4 つを 1 つずつ: どれを飛ばし忘れても、その返事の時刻・会話・場所が変わるか、読むのが落ちる
+    const read = () => String(Bun.spawnSync([process.execPath, "-e", `import { readState } from ${JSON.stringify(`${ROOT}/events.ts`)}; console.log(JSON.stringify((await readState()).replies))`], { env }).stdout);
+    writeFileSync(day, whole);
+    const all = read();
+    expect(JSON.parse(all).length).toBe(6);
+    // 正しい行は捨てない: 出来事の依頼文だけを返事の記録の名前に変える。捨てて今のファイルを読めば元の依頼文が出る
+    writeFileSync(day, whole.split("\n").filter(Boolean).map((l) => { const e = JSON.parse(l); return `\n${JSON.stringify(e.kind === "reply" ? { ...e, prompt: e.record } : e)}\n`; }).join(""));
+    expect(JSON.parse(read()).map((r: Json) => r.prompt)).toEqual(JSON.parse(all).map((r: Json) => r.name));
+    for (const one of lost) { drop(new Map([one])); expect([one[1], read()]).toEqual([one[1], all]); }
   } finally { server.kill(); await server.exited; }
 }, 60_000);
