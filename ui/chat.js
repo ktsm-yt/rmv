@@ -242,7 +242,7 @@ function renderChat() {
   const cap = 5, term = entries.filter((e) => !e.codexPane && !e.paneOnly && !e.bot);
   let room = Math.max(0, cap - term.filter((e) => e.live).length);
   const plain = term.filter((e) => !e.archived && (e.live || room-- > 0 || e.session === pin));
-  const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && !e.paneOnly && e.bot && !isMainBot(e)).slice(0, Math.max(0, cap - plain.length))]);
+  const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && !e.paneOnly && e.bot && !isMainBot(e)).filter((e, i) => i < cap - plain.length || e.session === pin)]);
   const shown = [...entries.filter((e) => keep.has(e) || (e.archived && !e.codexPane)), ...entries.filter((e) => e.codexPane || e.paneOnly)];
   const paneRow = (e, r = joined.has(e.sid) && paneReply.get(e.sid), st = stOf(e).st) => r
     ? `<i class="${st}"></i>${r.ts ? `<time class="${st}">${esc(hhmm(new Date(r.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Codex · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(listExcerpt(r.head))}</span>`
