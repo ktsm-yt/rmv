@@ -24,7 +24,7 @@ trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
 uv run --with playwright python - "$BASE" "$A/test/cdn" "${N:-1}" "${ONLY:-}" "${REC:-$TMP/rec.jsonl}" <<'PY'
-import json, re, sys, time
+import atexit, json, re, sys, time
 from playwright.sync_api import sync_playwright
 base, cdn, N, only, rec = sys.argv[1], sys.argv[2], int(sys.argv[3]), re.compile(sys.argv[4]), open(sys.argv[5], "w")
 MARKED = "marked@14.1.2/lib/marked.umd.js"
@@ -41,12 +41,56 @@ b3 = conv("b", 0, sid="s3", name="20261220T103000b3-b.md")  # ◀ で前の会�
 b4 = conv("b", -1, sid="s2", name="20261220T103100b4-b.md")  # 押す前から端末の今の会話だった s2 の新しい返事 (会話は替わらない)
 BA, CBA = [b, a], [c, b, a]
 
-INIT = """window.T = { down: [], landed: 0, touches: 0 };
+INIT = """window.T = { down: [], landed: 0, touches: 0, rel: {} };
 addEventListener("pointerdown", (ev) => T.down.push(ev.target.closest?.(".q")?.dataset.t ?? (ev.target.closest?.("#cact") ? "#cact" : "外")), true);
 addEventListener("touchstart", (ev) => { T.touches = Math.max(T.touches, ev.touches.length); }, true);
 addEventListener("click", (ev) => { if (!ev.isTrusted && ev.detail && ev.target.closest?.(".q")) T.landed++; }, true);"""  # 画面の部品より先に登録する
+# 指は離した時も押し始めたボタンが target になる。判定にはその瞬間の座標の下の要素を使う。
+INIT += """
+for (const type of ["touchstart", "touchend", "pointerdown", "pointerup"]) {
+  addEventListener(type, ev => {
+    if (type.startsWith("pointer") && ev.pointerType !== "mouse") return;
+    const p = ev.changedTouches ? ev.changedTouches[0] : ev;
+    const tag = e => e && [e.tagName, e.id, e.getAttribute("class"), e.closest(".q")?.dataset.t];
+    const row = {xy: p && [p.clientX, p.clientY], target: tag(ev.target)};
+    (T.rel[type] ??= []).push(row);
+    if (!p || (type !== "touchend" && type !== "pointerup")) return;
+    const hit = document.elementFromPoint(...row.xy);
+    const q = document.querySelector(SEL_Q), next = document.querySelector(SEL_NEXT);
+    const rect = e => {
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      return [r.left, r.top, r.right, r.bottom];
+    };
+    Object.assign(row, {hit: tag(hit), q: rect(q), next: rect(next),
+      inQ: q?.contains(hit), onNext: q !== next && hit?.closest(".q") === next});
+  }, {capture: true, passive: true});
+}
+""".replace("SEL_Q", json.dumps(Q)).replace("SEL_NEXT", json.dumps(NEXT))
+
+def release_error(events, touch, rel):
+    down, up = ("touchstart", "touchend") if touch else ("pointerdown", "pointerup")
+    for name in (down, up):
+        rows = (events or {}).get(name, [])
+        if len(rows) != 1: return f"{name} {len(rows)} 回"
+        if not rows[0].get("xy"): return f"{name} 座標なし"
+    x0, y0 = events[down][0]["xy"]
+    end = events[up][0]
+    x, y = end["xy"]
+    if not end.get("hit"): return "要素なし"
+    q, nxt = end.get("q"), end.get("next")
+    if not q or not nxt: return "矩形なし"
+    def inside(r): return r[0] <= x < r[2] and r[1] <= y < r[3]
+    if rel == "next":
+        if not (inside(nxt) and end["onNext"]): return "隣のボタンを外れた"
+    elif inside(q) or end["inQ"]: return "続きの内側"
+    elif rel == "edge":
+        if not (q[0] <= x < q[2] and abs(y - (q[1] - 6)) <= 1): return "上の縁から 6px 外ではない"
+    elif abs(x - x0) > 1 or abs(y - (y0 - 80)) > 1: return "押した点の真上 80px ではない"
+
 class Page:
     def __init__(self, touch, w, rows, pin=None):
+        self.marks, self.next_ms, self.two_next_ms = {}, None, None
         kw = dict(viewport={"width": w, "height": 900 if w <= 412 else 1000}, user_agent=UA, is_mobile=True, has_touch=True) if touch else dict(viewport={"width": w, "height": 900})
         self.ctx = browser.new_context(locale="ja-JP", service_workers="block", **kw); self.ctx.add_init_script(INIT)
         self.pg = pg = self.ctx.new_page(); self.touch, self.rows, self.posts, self.errors, self.held, self.t0 = touch, rows, [], [], 0, None
@@ -54,7 +98,7 @@ class Page:
         pg.wait_for_function("all.length > 0"); pg.wait_for_timeout(300)
         if pg.evaluate("document.body.classList.contains('chat-closed')"): pg.locator("#ctoggle").click(); pg.wait_for_timeout(300)
         if pin: pg.evaluate("(s) => pickChip(s)", pin); pg.wait_for_timeout(300)
-        self.cdp = self.ctx.new_cdp_session(pg) if touch else None; self.js("T.down = []")  # 送信欄を開いた押下は数えない
+        self.cdp = self.ctx.new_cdp_session(pg) if touch else None; self.js("T.down = []; T.rel = {}")  # 送信欄を開いた押下は数えない
     def guard(self, r):
         q = r.request
         if q.method not in ("GET", "HEAD"):
@@ -75,28 +119,50 @@ class Page:
     def at(self, sel, fy=.5):
         l = self.pg.locator(sel).first; l.wait_for(state="visible", timeout=3000); l.scroll_into_view_if_needed(); r = l.bounding_box(); return [r["x"] + r["width"] / 2, r["y"] + r["height"] * fy], r
     def fingers(self, kind, *pts): self.cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [dict(x=x, y=y, id=i, radiusX=1, radiusY=1) for x, y, i in pts]})
+    def mark(self, key):
+        self.marks.setdefault(key, []).append((time.time() - self.t0) * 1000)
     def down(self, xy):
         if not self.touch: self.pg.mouse.move(*xy)
         self.t0 = time.time(); self.fingers("touchStart", (*xy, 1)) if self.touch else self.pg.mouse.down()
-    def move(self, x, y): self.fingers("touchMove", (x, y, 1)) if self.touch else self.pg.mouse.move(x, y)
-    def up(self): self.held = (time.time() - self.t0) * 1000; self.fingers("touchEnd") if self.touch else self.pg.mouse.up()
+        self.mark("押した")
+    def move(self, x, y):
+        self.fingers("touchMove", (x, y, 1)) if self.touch else self.pg.mouse.move(x, y)
+        self.mark("移動")
+    def up(self):
+        self.held = (time.time() - self.t0) * 1000
+        self.marks["離す直前"] = [self.held]
+        self.fingers("touchEnd") if self.touch else self.pg.mouse.up()
     def close(self): self.ctx.close()
 
+log = {}  # 各試行の [n, k, held (ms), 捨てたか, 所要 (秒), 押し始めからの時刻 (ms), 位置と結果]
+atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False, separators=(",", ":")), flush=True))
 fail, total = 0, dict(runs=0, sent=0, redo=0)
 def case(ex, name, touch, w, run):  # run() → (Page, 期待する送り先の name の列, 前提 {名前: 真偽})
     global fail
     label = f"例 {ex} {name} ({'指' if touch else 'マウス'} {w})"
     if not only.search(label): return
     good, bad = 0, None
+    missed = []
     for n in range(N):
         for k in range(8):
+            t = time.time()
             g, want, more = run(); late = touch and g.held > HOLD
+            seconds = time.time() - t
+            events = g.js("T.rel ?? null")  # 離した後の 1 回で読む。捨てる試行も判定する
+            reason = release_error(events, touch, g.rel) if ex == 4 else None
+            if reason: missed.append(dict(n=n, k=k, reason=reason, events=events))
+            info = dict(kept=not late or k == 7, release_ok=not reason if ex == 4 else None,
+                        next_ms=g.next_ms, two_next_ms=g.two_next_ms,
+                        reason=reason, events=events, planned=g.planned, sent=g.sent())
+            log.setdefault(label, []).append([n, k, g.held, late and k < 7, seconds, g.marks, info])
             if not late or k == 7: break
             total["redo"] += 1; g.close()
+        if ex == 4: more["離した点が狙いどおり (捨てた試行も)"] = not missed
         sent = g.sent(); more = {**more, "狙った押し方ができた": not late, "画面のエラーなし": not g.errors}; ok = sent == want and all(more.values())
         total["runs"] += 1; total["sent"] += len(sent)
         rec.write(json.dumps(dict(case=label, n=n + 1, held=round(g.held), down=g.js("T.down"), want=want, sent=sent, ok=ok, failed=[k for k, v in more.items() if not v], errors=g.errors), ensure_ascii=False) + "\n"); rec.flush()
         good += ok; bad = bad or (None if ok else dict(sent=sent, want=want, failed=[k for k, v in more.items() if not v], errors=g.errors[:1])); g.close()
+    if missed: bad["離した点の不一致"] = missed
     fail += good != N
     print(f"{'ok  ' if good == N else 'FAIL'} {label}: {good}/{N}" + (f" {json.dumps(bad, ensure_ascii=False)}" if bad else ""), flush=True)
 
@@ -104,27 +170,47 @@ def press(touch, w, before, during, want, to=None, rel=None, pin=None, key=False
     """『続き』を押す → (during があれば) 一覧が替わる → (rel があれば) 外へずらす → 離す。
     to = 押している間に chatTo() が返すはずの name (None = 押し始めのまま、"*" = 見ない)。rel = 'out' 上 80px / 'edge' 上の縁から 6px 外 / 'next' 隣のクイックボタン。prev = 押す前に ◀ で 1 つ前の返事 (b) を表示する"""
     g = Page(touch, w, before, pin); more = {}
-    if prev: g.pg.locator("#prev").click(); g.wait(600); g.js("T.down = []"); more["押す前に ◀ で b を表示 (端末の一番新しい行は別)"] = g.to() == b["name"] and g.js("all[0].name") != b["name"]
+    if prev: g.pg.locator("#prev").click(); g.wait(600); g.js("T.down = []; T.rel = {}"); more["押す前に ◀ で b を表示 (端末の一番新しい行は別)"] = g.to() == b["name"] and g.js("all[0].name") != b["name"]
+    neighbor = None
+    if rel == "next":  # スクロールしても押す点が古くならないよう、Q はこの後で測る
+        t = time.time()
+        neighbor = g.at(NEXT)[0]
+        g.next_ms = (time.time() - t) * 1000
     xy, r = g.at(Q); start = g.to(); lbl0 = g.label()
-    g.down(xy); g.wait(20); more["押下が『続き』に届いた"] = g.js("T.down") == ["続き"]
-    if during: more["一覧が届いた"] = g.change(during)
-    if to != "*": more["押している間の送り先が期待どおり"] = g.to() == (to or start)
-    lbl1 = g.label()
-    end = {"out": [xy[0], xy[1] - 80], "edge": [xy[0], r["y"] - 6], "next": g.at(NEXT)[0]}.get(rel, xy)
+    g.down(xy); g.wait(20); g.mark("20ms 待ち")
+    more["押下が『続き』に届いた"] = g.js("T.down") == ["続き"]
+    g.mark("押下の確認")
+    if during:
+        g.mark("差し替え前")
+        more["一覧が届いた"] = g.change(during)
+        g.mark("差し替え後")
+    if to != "*":
+        more["押している間の送り先が期待どおり"] = g.to() == (to or start)
+        g.mark("送り先")
+    lbl1 = g.label(); g.mark("表示")
+    end = {"out": [xy[0], xy[1] - 80], "edge": [xy[0], r["y"] - 6], "next": neighbor}.get(rel, xy)
     for i in range(1, 6) if rel else (): g.move(xy[0] + (end[0] - xy[0]) * i / 5, xy[1] + (end[1] - xy[1]) * i / 5)
     g.up(); g.wait(700 if touch else 300)
     if during == CBA and not pin: more["送り先の表示が押している間に新着へ替わる (今と同じ)"] = "repo-b" in lbl0 and "repo-c" in lbl1
     if key:  # 外で離した控えが残った後に新着 c → 数字キー 5。今の送り先 c に 1 回
         more["一覧が届いた"] = g.change(CBA); g.wait(300)
         g.js("() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '5', code: 'Digit5', bubbles: true, cancelable: true }))"); g.wait(500)
+    g.rel, g.planned = rel, [xy, end]
     return g, want, more
 
 def two(w, inside):  # 1 本目で『続き』を押し、2 本目を #cact の中 (隣のクイックボタン) / 外 (本文の上) に置いてから、detail 1 の click を『続き』に投げる
-    g = Page(True, w, BA); xy = g.at(Q)[0]; other = g.at(NEXT)[0] if inside else [xy[0], 120]
+    g = Page(True, w, BA); xy = g.at(Q)[0]
+    if inside:
+        t = time.time()
+        other = g.at(NEXT)[0]
+        g.two_next_ms = (time.time() - t) * 1000
+    else: other = [xy[0], 120]
     g.t0 = time.time(); g.fingers("touchStart", (*xy, 1)); g.fingers("touchStart", (*xy, 1), (*other, 2)); g.wait(20)
     where = g.js("([x, y]) => !!document.elementFromPoint(x, y)?.closest('#cact')", other)
     g.js("(s) => document.querySelector(s).dispatchEvent(new PointerEvent('click', { detail: 1, bubbles: true, cancelable: true, pointerType: 'touch' }))", Q)
     g.fingers("touchEnd", (*other, 2)); g.held = (time.time() - g.t0) * 1000; g.fingers("touchEnd"); g.wait(700)
+    g.marks["離す直前"] = [g.held]
+    g.rel, g.planned = None, [xy, other]
     return g, [], {"1 本目が『続き』に届いた": g.js("T.down")[0] == "続き", "指が 2 本になった": g.js("T.touches") == 2, f"2 本目は #cact の{'中' if inside else '外'}": where == inside, "作った click が着いた": g.js("T.landed") == 1}
 
 with sync_playwright() as p:
