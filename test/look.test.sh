@@ -297,7 +297,8 @@ with sync_playwright() as p:
                 pg.evaluate("document.querySelector('#tstat .lives').scrollTop = 30"); pg.wait_for_timeout(200)
                 m = pg.evaluate("() => { const l = document.querySelector('#tstat .lives').getBoundingClientRect(), m = document.querySelector('#tstat .lmore').getBoundingClientRect(); return [l.left, l.right, m.top] }")
                 strip = Image.open(io.BytesIO(pg.screenshot(clip={"x": m[0], "y": m[2] - 1, "width": m[1] - m[0], "height": 2}, animations="disabled"))).convert("L")
-                got[f"{name} 途中まで送った『畳む』の上 1px"] = "のぞかない" if len(set(strip.crop((0, 0, strip.width, 2)).getdata())) == 1 else f"のぞく (色 {sorted(set(strip.crop((0, 0, strip.width, 2)).getdata()))[:4]})"
+                colors = set(strip.crop((0, 0, strip.width, 2)).get_flattened_data())
+                got[f"{name} 途中まで送った『畳む』の上 1px"] = "のぞかない" if len(colors) == 1 else f"のぞく (色 {sorted(colors)[:4]})"
             # 検査用に上下の余白を外すと WebKit が scrollTop を 30 から 29 に補正する。
             # 行の外枠を同じスクロール位置で比べる。
             lives = pg.locator("#tstat .lives")

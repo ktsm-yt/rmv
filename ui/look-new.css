@@ -423,9 +423,6 @@ html:root.mob #tray #akmsg { order: -4; flex: 0 0 100%; }
 
 /* サイドバーを開いている間だけ、閉じるためのハンバーガーメニューを残す。 */
 html:root.mob:not(.split) body.dsend.proj-closed #dock > #ptoggle { display: none; }
-html:root.mob:not(.split) body.dsend :is(#cbar, #dock) > #chead {
-  flex-basis: calc(100% - 200px - 4 * var(--g));
-}
 
 /* 広い PC の外枠。左右・開閉は今までと同じ画面の型で決める。 */
 html:root.wide { --head-height: 34px; }
@@ -1038,7 +1035,7 @@ html:root.mob:not(.split) #tray .row #pfold {
 html:root.mob:not(.split) #tray .row #pfold::after {content:attr(data-count);font-size:13px;line-height:1.2}
 html:root.mob:not(.split) #tray .row #pfold::before {order:1;width:12px;height:12px}
 html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead {
-  flex-basis:calc(100% - 232px - 5 * var(--g));min-width:0;gap:0 3px;
+  min-width:0;gap:0 3px;
   grid-template-columns:44px 0 minmax(0,1fr) auto;padding-right:3px;
 }
 html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead > #ddot {display:none}
