@@ -16,7 +16,9 @@ case "$1 $2" in
     python3 -c 'import json,os,sys; from pathlib import Path; root=Path(os.environ["TEST_TMP"]); panes=json.loads((root/"panes.json").read_text())["result"]["panes"]; p=next((p for p in panes if p["pane_id"]==sys.argv[1]),None); print(json.dumps({"result":{"pane":p}} if p else {"error":{"code":"pane_not_found"}})); sys.exit(0 if p else 1)' "$3" ;;
   'agent list')
     python3 -c 'import json,os; from pathlib import Path; panes=json.loads((Path(os.environ["TEST_TMP"])/"panes.json").read_text())["result"]["panes"]; print(json.dumps({"result":{"agents":[dict(pane_id=p["pane_id"],agent=p["agent"],agent_status=p["agent_status"],terminal_title=p.get("terminal_title",""),tab_id="w1:t1") for p in panes if p.get("agent")]}}))' ;;
-  'agent read') printf '%s\n' "opencode の画面 $3" '```' '中の囲み' '```' '' '' ;;
+  'agent read')
+    if [ -f "$TEST_TMP/screen" ]; then cat "$TEST_TMP/screen"
+    else printf '%s\n' "opencode の画面 $3" '```' '中の囲み' '```' '' ''; fi ;;
   'pane send-text'|'pane send-keys')
     shift
     printf '%s\n' "$*" >> "$TEST_TMP/typed"
@@ -321,6 +323,38 @@ with sync_playwright() as p:
     expect(page.locator("#send")).to_be_disabled()
     expect(page.locator("#stamp")).to_contain_text("Opencode: ")
     page.screenshot(path=str(tmp / "pane-only.png"))
+
+    # 例 4: 同じ字が 2 か所。前に字が増えても選んだ後ろの方を保つ。
+    def screen(status, text):
+        (tmp / "screen").write_text(text)
+        panes(p1, dict(p2, agent_status=status), p3, p5, p6)
+        expect(reply).to_contain_text(text, timeout=8000)
+
+    def select_last(word):
+        reply.locator("pre").evaluate("""(pre, word) => {
+            const node = (pre.querySelector("code") || pre).firstChild;
+            const i = node.data.lastIndexOf(word);
+            getSelection().setBaseAndExtent(node, i, node, i + word.length);
+        }""", word)
+        assert page.evaluate("String(getSelection())") == word
+
+    screen("working", "先頭の見本 と 後ろの見本")
+    select_last("見本")
+    screen("idle", "追記 先頭の見本 と 後ろの見本")
+    selected = page.evaluate("""() => {
+        const s = getSelection();
+        return [String(s), s.anchorNode.textContent.slice(0, s.anchorOffset).slice(-3)];
+    }""")
+    assert selected == ["見本", "後ろの"], selected
+    screen("working", "選んだ字は消えた")
+    assert page.evaluate("String(getSelection())") == ""
+    # 同じ本文の別の行には引き継がない。マウスで選択を解除せずに移る。
+    select_last("消えた")
+    page.locator(f'#cchips button[data-s="{P3}"]').press("Enter")
+    expect(page.locator("#stamp")).to_contain_text("Antigravity: ")
+    expect(reply).to_contain_text("選んだ字は消えた")
+    assert page.evaluate("String(getSelection())") == ""
+    print("PASS: pane selection moved with the text, cleared on removal and row change", flush=True)
 
     # 2-3b: 同じ pane 番号でも名前つき socket の agy の記録では替わらない。既定の socket の記録ができたら返事の行 1 行に替わる
     named = "20261214T110000000000-" + G3 + "-s"
