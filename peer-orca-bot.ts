@@ -392,9 +392,26 @@ export async function lookAroundHome(target: { id?: unknown; chat?: unknown }, t
   if (!home || chats.some((c) => typeof c?.id === "string" && c.id.toLowerCase() === chat.toLowerCase())) return null;
   return home.id;
 }
-export async function botRowSend(name: string, meta: { orca_bot: { id?: unknown; chat?: unknown; name?: unknown }; session_title?: unknown }, text: string, images: unknown[], signal: AbortSignal): Promise<Response> {
+export async function botRowSend(name: string, meta: { orca_bot: { id?: unknown; chat?: unknown; name?: unknown }; session_title?: unknown; session_id?: unknown }, text: string, images: unknown[], signal: AbortSignal): Promise<Response> {
   const bot = meta.orca_bot;
-  const home = await lookAroundHome(bot, meta.session_title);
+  let title = meta.session_title;
+  const sid = meta.session_id;
+  // Codex の hook はファイル名に UUID 全体を入れる。Claude の hook は先頭 8 字だけ。
+  if (title == null && isBotUuid(sid) && name.includes(`-${sid}-`)) {
+    const codexHome = process.env.CODEX_HOME || `${homedir()}/.codex`;
+    try {
+      const index = await Bun.file(`${codexHome}/session_index.jsonl`).text();
+      if (index.split("\n").some((line) => {
+        try {
+          const entry = JSON.parse(line);
+          return entry?.id === sid && entry.thread_name === "Look around";
+        } catch { return false; }
+      })) title = "Look around";
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error("codex session index:", String(err));
+    }
+  }
+  const home = await lookAroundHome(bot, title);
   if (signal.aborted) return new Response("送信は中断されました", { status: 499 });
   if (!home && isMainBot(bot) && isBotUuid(bot.id) && isBotUuid(bot.chat)) { // 窓口役の返事の行: 行の会話が冷えていれば新しい会話へ。一覧が読めなければ今までどおり行の会話へ
     let chats: any[] | null = null;
@@ -403,7 +420,7 @@ export async function botRowSend(name: string, meta: { orca_bot: { id?: unknown;
     if (chats) return coldSend(name, bot.id, bot.chat, chats, text, images, `(この文は ${String(bot.name ?? "Bot")} の会話『${meta.session_title}』の返事への返事です。その会話は最後の動きから時間が空いたので、新しい会話に送りました。元の返事: ${HIST}/${name})`);
   }
   if (!home) return botSend(name, bot, text, images);
-  const note = `(この文は ${String(bot.name ?? "Bot")} の会話『${meta.session_title}』の返事への返事です。その会話は読むだけなので Home に送りました。元の返事: ${HIST}/${name})`;
+  const note = `(この文は ${String(bot.name ?? "Bot")} の会話『${title}』の返事への返事です。その会話は読むだけなので Home に送りました。元の返事: ${HIST}/${name})`;
   return botSend(name, { id: bot.id, chat: home }, text, images, { redirect: { from: bot.chat as string, note } });
 }
 
