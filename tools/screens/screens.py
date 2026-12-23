@@ -166,7 +166,7 @@ print(json.dumps({"ok": True, "result": r}))
                 if (rec, key) == ("sp", "B") and os.environ.get("SCREENS_SENDING") == "1":
                     # look-screens 用。通常の見本を保存してから、応答を返す前の右パネルも残す。
                     held = []
-                    pg.route(B + "/send", held.append)
+                    pg.route(B + "/send", lambda route: held.append(route))
                     pg.locator("#ctext").fill("見本の送信")
                     with pg.expect_request(B + "/send"):
                         pg.locator("#csend").tap()
