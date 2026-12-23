@@ -55,7 +55,7 @@ USHER=a0000000-0000-4000-8000-00000000000a
 MANAGER=b0000000-0000-4000-8000-00000000000b
 FRONT=f0000000-0000-4000-8000-00000000000f
 echo "{\"id\":\"$FRONT\",\"name\":\"Front\"}" > "$TMP/bots/front/bot.json"
-TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_MAIN_BOTS="Usher,Front" RMV_ORCA_BOTS_DIR="$TMP/bots" RMV_NOTICE_TTL_MS=200 RMV_CODEX_QUEUE_TIMEOUT_MS=2000 \
+TEST_TMP="$TMP" HOME="$TMP" CODEX_HOME="$TMP/codex" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_MAIN_BOTS="Usher,Front" RMV_ORCA_BOTS_DIR="$TMP/bots" RMV_NOTICE_TTL_MS=200 RMV_CODEX_QUEUE_TIMEOUT_MS=2000 \
   RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN=/usr/bin/false RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false \
   RMV_PROJECTS_DIR="$TMP/projects" RMV_SESSIONS_DIR="$TMP/sessions" RMV_CC_SETTINGS="$TMP/claude-settings.json" bun "$SERVER" >"$TMP/server.log" 2>&1 &
 SV=$!
@@ -152,6 +152,20 @@ st, body = send(r5)
 assert st == 200 and to(sent()[-1]) == chat(5), sent()[-1]
 assert manager not in (tmp / "chats.log").read_text().split(), "窓口役でない Bot の一覧を読んだ"
 print("ok   例 5: 窓口役でない Bot の行は冷えていても同じ会話へ送り、一覧を読まない", flush=True)
+
+# 5-e: 題の無い Codex の記録も、題を引けない時は窓口役の既存の送り先判定を通る。
+codex_sid = "e0000000-0000-4000-8000-00000000000e"
+codex = row(f"20261213T090400000-{codex_sid}-{'1' * 32}-bot", usher, "Usher", chat(7), None)
+meta = hist / codex.replace(".md", ".json")
+value = json.loads(meta.read_text())
+value.pop("session_title")
+meta.write_text(json.dumps({**value, "session_id": codex_sid}))
+listed(usher, (chat(7), now() - 56 * MIN))
+n = len(sent())
+st, body = send(codex)
+assert st == 200 and "home" not in json.loads(body) and [to(r) for r in sent()[n:]] == ["new"], (st, body, sent()[n:])
+assert sent()[-1]["stdin"] == f"A\n{note(codex, 'undefined')}\n{SIGN}", sent()[-1]
+print("ok   5-e: 題を引けない Codex の 56 分経った会話からは、新しい会話へ 1 回送る", flush=True)
 
 # 例 1 (仮の行): 返事の記録が 0 件の窓口役の仮の行から、冷えた一番新しい会話へ送ると新しい会話へ (元の返事が無いので案内なし)。
 # 画面がまだ前の会話を指したまま (名前が前の会話のまま) もう一度送っても 409 にせず、開いた会話へ続ける
