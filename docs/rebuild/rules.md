@@ -58,7 +58,7 @@
 | R-040 | 状態の印は絵で出す: 作業中 = 1 秒 12 コマで回るリング、人の番 = 黄の点、静か = 薄い丸。なめらかな回転にせずコマ送りにし、印がいくつあっても同じ瞬間に描き直すよう回転の時計をそろえる | ui/base.css `#cchips .chip i`・`#tstat i` / ui/chat.js `syncSpin` | 画面 | bg-blink.test.sh | 描き直しの回数 (10 秒 約 130 回) は注釈の実測で、作業中の回転だけを測る試験は無い |
 | R-041 | 裏で待ちの印は青のリングを 1 秒 12 コマで明滅させる (作業中の回転と同じ刻み・同じ瞬間)。黄 = 人の番、青 = 待つだけ。ページが隠れている間は明滅を止める | ui/base.css `i.bg`・`@keyframes tblink` / ui/chat.js `onVis` / test/bg-blink.test.sh の冒頭『裏で待ち (i.bg、黄のリング) の明滅の試験』 / test/bg-blink.test.sh『明滅は 1 秒 10 コマ以上で刻む』 | 画面 | bg-blink.test.sh | 試験の頭の注釈は『黄のリング』のまま (コードは青)。気づき K-03 |
 | R-042 | 送り先 chip の各行は 時刻 + 最新の返事の冒頭 にし、時刻の左に下の一覧と同じ丸を出し、時刻の色も状態で変える (作業中 = 明るく太字 / 黄 = 返事が要る / 緑 = 閉じてよい / 灰 = 静か・終了)。窓口役の Bot は丸の代わりに 🤖 | ui/chat.js `renderChat` (`dot`) / docs/dev-notes.md:33 | 画面 | end-wait.test.sh | なし |
-| R-043 | 送信先リストは、PC もスマホも稼働中の端末の会話を全部出す (入りきらない分は一覧の中で送る)。稼働中でない行 (生死を判定できない会話・『終了したものも表示』の行・窓口役でない Bot) は、稼働中の会話と合わせて 5 枠までの余りにだけ入り、稼働中の端末の chip を押し出さない。送り先に選んだ会話は枠の中なら枠を使い、枠の外の時だけ 1 行足して出す (枠の中の行を選んでも行の数は変わらない)。`closed` の付いた Codex の返事の行は終わった行と同じで、選んでいても無視する (R-207)。窓口役の Bot は会話がいくつあっても Bot ごとに 1 個 (一番新しい会話) | ui/chat.js `renderChat` / docs/dev-notes.md:33 | 画面 | bot-chips.test.sh / bot-pin-row.test.sh / chip-cap.test.sh | なし |
+| R-043 | 送信先リストは、PC もスマホも稼働中の端末の会話を全部出す (入りきらない分は送信先リストの中で送る)。稼働中でない行 (生死を判定できない会話・『終了したものも表示』の行・窓口役でない Bot) は、稼働中の会話と合わせて 5 枠までの余りにだけ入り、稼働中の端末の chip を押し出さない。送り先に選んだ会話は枠の中なら枠を使い、枠の外の時だけ 1 行足して出す (枠の中の行を選んでも行の数は変わらない)。`closed` の付いた Codex の返事の行は終わった行と同じで、選んでいても無視する (R-207)。窓口役の Bot は会話がいくつあっても Bot ごとに 1 個 (一番新しい会話) | ui/chat.js `renderChat` / docs/dev-notes.md:33 | 画面 | bot-chips.test.sh / bot-pin-row.test.sh / chip-cap.test.sh | なし |
 | R-044 | 窓口役の Bot の札は塗りつぶしの紫 + 🤖 にし、同じ名前の repo の札と見分ける。選んでいる時は紫のまま外に黒の輪 | ui/reply.css `.chip.mbot` | 画面 | なし (目で見る: 同じ名前の repo の札と見分けられるかが規則の目的で、色の値を写す試験は CSS を写すだけになる) | なし |
 | R-045 | 狭い幅の進行状況は送信の下に出す。会話の行は広い幅と同じく『▼ 会話 N 件』に畳み、開くと全件を並べる (R-046)。依頼文は既定で畳む (行を押すと開く) | index.html `#tstat` / ui/base.css `#tstat .trow` | 画面 | end-wait.test.sh | なし |
 | R-046 | Bot の知らせは普段 1 行に畳み、押すと開き、もう一度押すと畳む。スマホの 1 列は全部を畳み、下の欄を閉じている間と赤ペン中は、その行も出さない (許可待ちの行は残す。未読の数は帯の『待ち N』)。PC は上から 許可待ち → 生きている会話の行 → 知らせ の順に並べる (スマホは会話の行を出さない)。PC では幅に関係なく会話の行も『▼ 会話 N 件』の 1 行に畳み (右に返事待ちの数)、押すと全件を開く。開閉は覚え (幅で分けない)、既定は畳む。PC と 2 列は判断待ちを 3 件まで畳まずに畳んだ行の上へ出し、畳む物が無ければ畳んだ行は出さない。畳んだ側に入った判断待ちの数を畳んだ行に出し、開いた時は知らせ全体を画面の高さの 30% までにして残りを中で送る | ui/chat.js `noteRows` / ui/base.css `#tstat .note.more` / ui/mobile.css `#tstat .note` | 画面 | orca-notice.test.sh / mobile-dock.test.sh / chip-cap.test.sh | なし |
@@ -119,7 +119,7 @@
 | R-088 | スマホでは起動時にスマホ下部バー (`#dock`) を右パネル (`#chat`) の先頭に作り、送り先の名前・＋・ハンバーガーメニューを入れる。まとめ送信枠 (`#tray`) は右パネルの末尾。2 列では ＋ をサイドバーへ移す | ui/dock.js `buildDock`・`placeNav` / ui/mobile-actions.css `#dock` | 画面 | mobile-dock.test.sh『起動時の表示』『スマホ下部バー』 | なし |
 | R-089 | スマホのチャット欄は毎回畳んで始める (返事を先に見せる。2 列の時は出したまま)。PC は細い幅でも覚えた開閉 | ui/mode.js `screenStep` (`chat-init`) | 画面 | mobile-dock.test.sh | なし |
 | R-090 | 1 列でスマホ下部バーの送り先の名前 (`#cto`) を押すとパネル入力欄が開く。画像ギャラリーは『画像』で開く | ui/chat.js `#chead` の onclick / ui/mode.js `screenStep` の `composer` | 画面 | mobile-dock.test.sh『パネル入力欄だけを開く』『画像ボタンで開く』 | なし |
-| R-091 | 1 列の送り先は 1 つの部品 (`#chead`) を、閉じた帯と開いた送信欄の最下段で同じ幅・同じ位置に置く (開閉で指を動かさない)。送信欄の 1 行目 (送り先・文脈量・▼) は最下段に置く | ui/mobile.css `html.mob :is(#cbar, #dock) > #chead`・`html.mob:not(.split) :is(#cbar, #dock) > #chead` / ui/dock.js `placeNav` | 画面 | mobile-dock.test.sh | なし |
+| R-091 | スマホの 1 列表示では、右パネルを開いても閉じても、送り先とパネル展開トグル (`#chead`) はスマホ下部バー (`#dock`) の同じ位置に同じ幅で残る | ui/dock.js `buildDock` / ui/mobile-actions.css `html:root.mob:not(.split) body #chat > #dock`・`html:root.mob:not(.split) body #chat #dock > #chead:has(#cto):has(#ctoggle)` | 画面 | mobile-dock.test.sh | なし |
 | R-092 | ◀ ▶ はまとめ送信枠を開いてもヘッダートップ (`#bar`) の中。2 列ではヘッダートップごと `#foldbar` に移し、サイドバーを開いていても ◀ ▶ は見えて押せる | index.html `#prev`・`#next` / ui/dock.js `placeNav` / ui/mobile-actions.css・ui/look-new.css `#bar` | 画面 | mobile-dock.test.sh『◀ ▶ で返事を行き来して描き直しても、段の下の欄の書きかけは残る』 | なし |
 | R-094 | スマホのモデル・エフォートは略さずに出し、`[1m]` の印と Codex の先頭の `gpt-` だけ出さない。送る値は元のまま。最下段は 1 行で、入らない長い名前はモデルの側だけ … にする | ui/chat.js `pickLabel` / ui/look-new.css `#cbar .cpick` | 画面 | mobile-pick-labels.test.sh | なし |
 | R-095 | ☰ の一覧を開いている間は ☰ をその場で一覧より手前に出し、＋ はその左に出す。一覧を閉じている間は ＋ を出さない | ui/mobile.css `#dock > #newbtn` / ui/dock.js `buildDock` | 画面 | mobile-dock.test.sh | なし |
@@ -170,7 +170,7 @@
 | R-141 | Bot の知らせは、その Bot の返事が記録に 1 件以上あるか一度 Orca を読めた時だけ聞き、15 秒より古ければ `/history` を待たせずに裏で取り直す | peer-orca-bot.ts `noticeRows` / docs/dev-notes.md:19 | つなぎ役 | orca-notice.test.sh | なし |
 | R-142 | Codex の pane は、専用の App Server で pane と会話 ID を確かめ、確かめられない時は送り先にしない | peer-codex.ts `liveCodexThread` | つなぎ役 | herdr-codex-panes.test.sh | なし |
 | R-143 | Orca の CLI で状態を読む・Bot へ送る時は、子の環境から ORCA_* を外し cwd `/` で呼ぶ (知らせ・作業役の一覧・Bot への送信)。ORCA_* があると呼んだ会話の Bot に絞られるため | peer-orca-bot.ts `orcaItem` / peer-orca-bot.ts `requesterOf` | つなぎ役 | orca-worker.test.sh / orca-notice.test.sh / orca-bot.test.sh | なし |
-| R-122 | 端末の画面の入力欄は、最後の 2 本の罫線の間だけを見て、`❯` の後ろに字があれば書きかけとする。長い書きかけで上が切れ『↑ N more』が出た欄も入力欄として読む。薄字 (入力例) は書きかけにしない。欄が見つからない画面は「分からない」 | screen.ts `draftOnScreen` / screen.ts `dropDim` / test/screen.test.ts『2026-11-20 実機の 20 行』 | つなぎ役 | screen.test.ts | 送信の前 (Enter の確かめ・外部の合図の書きかけ判定) に使う |
+| R-122 | Claude Code の入力欄は、最後の 2 本の罫線の間だけを見て、`❯` の後ろに字があれば書きかけとする。長い書きかけで上が切れ『↑ N more』が出た欄も入力欄として読む。色つきの画面では薄字 (入力例) を書きかけにしない。Antigravity では色つきの画面を使い、同じ長さの灰色の罫線 2 本の間で、青い `>` に続く色のない字を読む。欄が見つからない画面は「分からない」 | screen.ts `draftOnScreen` / screen.ts `dropDim` / screen.ts `agyDraftOnScreen` / test/screen.test.ts『2026-11-20 実機の 20 行』 | つなぎ役 | screen.test.ts | 送信の前 (Enter の確かめ・外部の合図の書きかけ判定) に使う |
 | R-123 | Codex の画面の入力欄も同じく読み、状態表示が無い・確認画面は「分からない」 | screen.ts `codexDraftOnScreen` | つなぎ役 | screen.test.ts | なし |
 
 ## 5. 送信 (端末・相手へ届ける)
@@ -279,7 +279,7 @@ hook の記録は 6 つの層のどれにも入りきらないので、ここに
 | K-08 | 生死 (live) は table.ts `buildTable` の中で、作る時の判定のあと R-006 → R-007 → R-008 → R-009 の順に何度も上書きされる。順に依存していて、1 本の関数にする時はこの順を試験で固定したい | R-006〜R-010 |
 | K-09 | 締めの読み取り (`endOf`) は server、状態 1 語の決め方 (`stOf`) は画面にある。同じ『待ち』の規則が server と画面に分かれており、`/sessions` を読む外部ツールは画面と同じ状態を受け取れない | R-034〜R-037 |
 | K-10 | 画面の規則のいくつかは、akapen.test.sh の『index.html にその処理がある』という文字列の検査でしか見ていない (待機中の表示・読み上げボタン・y キー・終了した端末の固定外し・案表の採用の廃止 など)。動きは確かめていない | R-057 / R-114 / R-160 |
-| K-11 | 試験の無い規則は 22 個 (R-036・R-044・R-047・R-054・R-055・R-060・R-064・R-066・R-067・R-068・R-069・R-070・R-105・R-106・R-078・R-079・R-080・R-081・R-082・R-086・R-155・R-200)。画面の細部と、日付つきの事故の注釈から来た規則が多い。試験が通りがかりに触れるだけの物も『なし』にした | 各行 |
+| K-11 | 試験の無い規則は 7 個 (R-044・R-047・R-066・R-069・R-079・R-080・R-081)。いずれも画面の層で、試験の欄が『なし』で始まる | 各行 |
 | K-12 | 外部ツール向けの口 (`/sessions`・`/ext/deliver`) と画面向けの口 (`/history`) で、出す行・出さない行 (知らせ・窓口役の仮の行・枝・Codex の記録・作業役) の決まりが行ごとに散っている | R-021 / R-022 / R-024 / R-028 / R-031 |
 
 ## fix の commit 120 件の仕分け
