@@ -28,6 +28,7 @@ from playwright.sync_api import sync_playwright
 base, shots = sys.argv[1], sys.argv[2]
 UA = {"chromium": "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
       "firefox": "Mozilla/5.0 (Android 16; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0"}
+DEFAULT_MODELS = ["fable", "opus", "sonnet", "haiku"]
 CLAUDE = {"model": "opus", "effort": "high"}
 CODEX = {"model": "gpt-6.3-astra", "effort": "medium", "models": ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"], "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"]}
 LONG = {**CODEX, "model": "gpt-6.3-astra-extended-preview-with-a-very-long-name-2026-12-19"}
@@ -83,6 +84,11 @@ fits = lambda s: s["need"] <= s["room"] + .5
 brief = lambda g: {**{k: {x: (round(v, 1) if isinstance(v, float) else v) for x, v in g[k].items() if x in ("text", "l", "r", "w", "h", "need", "room", "font")} for k in ("model", "effort", "clip", "send")}, "pageOver": g["pageOver"]}
 def shot(pg, name):
     if shots: pg.screenshot(path=f"{shots}/{name}.png")
+def check_configured(pg, at):
+    models = ["haiku", "sonnet", "opus"]
+    pg.evaluate("models => renderKeys({models})", models)
+    m = pg.evaluate(STATE)["model"]
+    check(f"例B {at}: models の指定順を優先し、今の opus を維持", m["opts"] == m["values"] == models and m["text"] == "opus", m)
 def mobile_tests(b, name):
     has = None
     # 既定 と、中身の幅に縮む CSS (field-sizing) が無いブラウザの代わり (一番長い候補の幅になる)
@@ -91,12 +97,14 @@ def mobile_tests(b, name):
             at = f"{name} {b.version} 幅 {w}{tag}"
             pg = page(b, name, w, CLAUDE, css=css); g = pg.evaluate(STATE); shot(pg, f"{name}-{w}-claude{'-fixed' if css else ''}")
             print("     " + at, json.dumps(brief(g), ensure_ascii=False))
-            check(f"例1 {at}: opus・high をそのまま出し、候補も略さない", (g["model"]["text"], g["effort"]["text"]) == ("opus", "high") and g["model"]["opts"] == ["sonnet", "opus", "haiku", "fable"] and g["effort"]["opts"] == ["low", "medium", "high", "xhigh", "max"], (g["model"], g["effort"]))
+            check(f"例1 {at}: opus・high をそのまま出し、候補も略さない", (g["model"]["text"], g["effort"]["text"]) == ("opus", "high") and g["model"]["opts"] == g["model"]["values"] == DEFAULT_MODELS and g["effort"]["opts"] == ["low", "medium", "high", "xhigh", "max"], (g["model"], g["effort"]))
             check(f"例1 {at}: 欠けずに 1 行、字 12px", fits(g["model"]) and fits(g["effort"]) and one_row(g) and g["model"]["font"] == g["effort"]["font"] == "12px", brief(g))
+            if not css: check_configured(pg, at)
             pg.context.close()
             pg = page(b, name, w, CODEX, css=css); g = pg.evaluate(STATE); shot(pg, f"{name}-{w}-codex{'-fixed' if css else ''}")
             print("     " + at, json.dumps(brief(g), ensure_ascii=False))
             check(f"例2 {at}: Codex は先頭の gpt- だけ外して出し、値は gpt- 付きのまま", g["model"]["text"] == "6.3-astra" and g["model"]["opts"] == ["6.3-astra", "6.2-sol", "6-luna"] and g["model"]["values"] == CODEX["models"], g["model"])
+            check(f"例C {at}: Codex の effort は指定順のまま", g["effort"]["opts"] == g["effort"]["values"] == CODEX["efforts"], g["effort"])
             check(f"例3 {at}: 6.3-astra・medium が欠けず、📎・送信と重ならず 1 行", g["effort"]["text"] == "medium" and fits(g["model"]) and fits(g["effort"]) and one_row(g), brief(g))
             send = g["send"]
             pg.locator("#cact .cpick[data-cmd=model]:not(:disabled)").select_option(label="6.2-sol" if "6.2-sol" in g["model"]["opts"] else "gpt-6.2-sol")
@@ -114,6 +122,13 @@ def mobile_tests(b, name):
                 pg.wait_for_function("document.querySelector('#cact .cpick[data-cmd=model]').value === 'sonnet'")
                 check(f"例4 {at}: 選んで打つ値は xhigh・sonnet", [(s["cmd"], s["value"]) for s in pg.sent] == [("effort", "xhigh"), ("model", "sonnet")], pg.sent)
             pg.context.close()
+            pg = page(b, name, w, {"model": "opus[1m]", "effort": "high"}, css=css); g = pg.evaluate(STATE)
+            check(f"例5 {at}: 今の値が opus[1m] なら候補の opus は 1 つで、値は opus[1m]", list(zip(g["model"]["opts"], g["model"]["values"])) == [("opus", "opus[1m]"), ("fable", "fable"), ("sonnet", "sonnet"), ("haiku", "haiku")], g["model"])
+            if name == "chromium" and not css:
+                sel = pg.locator("#cact .cpick[data-cmd=model]"); sel.click(); pg.wait_for_function("document.querySelector('#cact .cpick[data-cmd=model]').matches(':open')")
+                sel.click(force=True); pg.wait_for_function("!document.querySelector('#cact .cpick[data-cmd=model]').matches(':open')")
+                check(f"例5 {at}: 開いて閉じるだけでは opus[1m] のまま、何も送らない", sel.input_value() == "opus[1m]" and pg.sent == [], (sel.input_value(), pg.sent))
+            pg.context.close()
 with sync_playwright() as p:
     b = p.chromium.launch()
     mobile_tests(b, "chromium")
@@ -121,7 +136,18 @@ with sync_playwright() as p:
     print("     PC 1440", json.dumps(brief(g), ensure_ascii=False))
     check("例4 PC: [1m] を付けたまま出す", (g["model"]["text"], g["effort"]["text"]) == ("fable[1m]", "medium"), (g["model"], g["effort"]))
     pg.context.close(); pg = page(b, "chromium", 1440, CODEX, mobile=False); g = pg.evaluate(STATE); shot(pg, "pc-1440-codex")
-    check("例2 PC: Codex は gpt- を付けたまま出す", g["model"]["text"] == "gpt-6.3-astra" and g["model"]["opts"] == CODEX["models"], g["model"])
+    check("例2 PC: Codex は gpt- を付けたまま出す", g["model"]["text"] == "gpt-6.3-astra" and g["model"]["opts"] == g["model"]["values"] == CODEX["models"], g["model"])
+    check("例C PC: Codex の effort は指定順のまま", g["effort"]["opts"] == g["effort"]["values"] == CODEX["efforts"], g["effort"])
+    pg.context.close(); pg = page(b, "chromium", 1440, {"model": "opus[1m]", "effort": "high"}, mobile=False); g = pg.evaluate(STATE)
+    check("例5 PC: [1m] を隠さないので、候補は opus[1m] と opus の両方", g["model"]["opts"] == g["model"]["values"] == ["opus[1m]", *DEFAULT_MODELS], g["model"])
+    for who, now in (("Claude", CLAUDE), ("Codex", CODEX)):
+        pg.context.close(); pg = page(b, "chromium", 1440, now, mobile=False)
+        t = pg.evaluate("[...document.querySelectorAll('#cact .cpick')].map((e) => e.title)")
+        check(f"例6 PC {who}: hover の説明は相手によらず同じ", t == ["モデルを切り替える", "エフォートを切り替える"], t)
+        if who == "Claude":
+            g = pg.evaluate(STATE)
+            check("例A PC: Claude の既定順", g["model"]["opts"] == g["model"]["values"] == DEFAULT_MODELS, g["model"])
+            check_configured(pg, "PC")
     b.close()
     try: fb = p.firefox.launch()
     except Exception as e: fb = None; print(f"SKIP firefox ({str(e).splitlines()[0][:80]})")

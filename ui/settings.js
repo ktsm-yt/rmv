@@ -86,6 +86,9 @@ function setupSettings() {
   }
   if (isMobileUA) applyLayout();
 
+  // スマホで履歴を開いている間の showDead は一時の表示なので、設定は保存値を見る。
+  const inPhoneHistory = () => $("plist").hasAttribute("data-phone-history");
+
   function sync() {
     rate.value = rateSel.value;
     for (const item of device.querySelectorAll("[data-scale]")) {
@@ -97,7 +100,7 @@ function setupSettings() {
     }
     for (const b of device.querySelectorAll("[data-size]")) pressed(b, b.dataset.size === layoutValue(b.closest("[data-layout]").dataset.layout));
     for (const b of device.querySelectorAll("[data-side]")) pressed(b, b.dataset.side === (document.documentElement.classList.contains("proj-left") ? "left" : "right"));
-    const on = { projR: getPref("projR") === "open", chatOpen: getPref("chatOpen") !== "0", chatLives: livesOpen, projDead: showDead };
+    const on = { projR: getPref("projR") === "open", chatOpen: getPref("chatOpen") !== "0", chatLives: livesOpen, projDead: inPhoneHistory() ? getPref("projDead") === "show" : showDead };
     for (const b of device.querySelectorAll("[data-toggle]")) b.setAttribute("aria-checked", on[b.dataset.toggle]);
     device.querySelector("[role=alert]").hidden = !prefWriteFailed && getPref("zoom") !== undefined;
   }
@@ -124,7 +127,10 @@ function setupSettings() {
       else rmvScreen({ type: "pside" });
     }
     const enable = button.getAttribute("aria-checked") !== "true";
-    if (toggle === "projDead") toggleFinished();
+    if (toggle === "projDead") {
+      if (inPhoneHistory()) setPref("projDead", enable ? "show" : "hide");
+      else toggleFinished();
+    }
     if (toggle === "chatLives") toggleLives();
     if (toggle === "projR") {
       setPref("projR", enable ? "open" : "closed");
