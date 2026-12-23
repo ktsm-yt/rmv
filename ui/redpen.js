@@ -821,7 +821,7 @@ async function sideHandoff(word = false) {
   renderSide();
   sideLoad(); // 待ちの印を出す
 }
-handBtn.addEventListener("click", () => sideHandoff());
+handBtn.addEventListener("click", (ev) => { if (!sideMoved(ev)) sideHandoff(); });
 // サイドチャットで聞く文: 1 行目 = どの返事のどこか / 2 行目 = 指した行の全文 / 3 行目 = 選んだ選択肢ボタンとひとこと / 📎 = その行メモの写真のパス (1 行 1 枚)
 const sideMessage = (p, k, d) => [`【サイドで聞く】${cur?.ts ? `${hhmm(new Date(cur.ts))} の返事の ` : ""}${p.anchor}`, `「${p.full ?? p.quote}」`, [p.pick, p.comment.trim()].filter(Boolean).join(" "),
   ...d.imgs.filter((i) => i.pin === k && i.path).map((i) => `📎 ${i.path}`)].filter(Boolean).join("\n");
@@ -881,8 +881,8 @@ async function askSide(k) {
     if (!say && sideCur() && sideKeyFor(sideCur()) === key && !spanel.hidden) { sta.focus(); sta.setSelectionRange(sta.value.length, sta.value.length); }
   } finally { held?.(false); askingPins.delete(ak); renderSide(); } // 行メモを消すまで止める (sideLoad の間に ⇧⌘Enter でもう一度押せない)
 }
-sideSendBtn.addEventListener("click", () => sideSend(true));
-spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button")) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
+sideSendBtn.addEventListener("click", (ev) => { if (!sideMoved(ev)) sideSend(true); });
+spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button") && !sideMoved(ev)) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
 sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); sideButtons(); });
 // 変換中 (サイド入力欄と青行メモの青メモ) は #side を動かさない (動かすと変換が切れる)
 spanel.addEventListener("compositionstart", (ev) => { if (ev.target.matches?.("textarea")) sideComposing = true; });
@@ -1143,12 +1143,15 @@ const replyPressKey = () => cur ? JSON.stringify([
   (cur.codexPane || cur.paneOnly) && [cur.replyTurn, cur.replyTurn ? null : cur.status],
 ]) : "";
 let replyPress;
+const sidePressKey = () => { const b = sideCur(); return b ? sideKeyFor(b) : ""; };
+const sideMoved = (ev) => ev.detail && replyPress && replyPress.side !== sidePressKey();
+const replyMoved = (ev) => ev?.detail && replyPress && replyPress.name !== curName();
 addEventListener("pointerdown", (ev) => {
   if (!ev.isPrimary) return;
   const step = ev.target.closest("#prev") ? 1 : ev.target.closest("#next") ? -1 : 0;
   replyPress = {
     key: replyPressKey(), name: curName(), to: chatTo(), body: !!ev.target.closest("#reply"),
-    at: list[idx]?.name, destination: step ? list[idx + step]?.name : null,
+    side: sidePressKey(), at: list[idx], destination: step ? list[idx + step] : null,
   };
 }, true);
 const replyChanged = (ev) => ev.detail && replyPress && replyPress.key !== replyPressKey();
@@ -1261,7 +1264,7 @@ document.getElementById("copy").onclick = async () => {
   catch (e) { say.textContent = `コピーできませんでした: ${e.message ?? e}`; }
 };
 const noteDraftState = (d) => JSON.stringify([[...d.pins], d.imgs]);
-document.getElementById("send").onclick = () => sendNotes();
+document.getElementById("send").onclick = (ev) => { if (!replyMoved(ev)) return sendNotes(); };
 async function sendNotes(panelKey) {
   const say = panelKey ? document.getElementById("cmsg") : akmsg;
   const n = curName(), codex = cur?.codex, d = drafts.get(n);

@@ -265,8 +265,13 @@ if ("speechSynthesis" in window) { speechSynthesis.addEventListener("voiceschang
 const stepFrom = (n) => (ev) => {
   if (!ev.detail || !replyPress) return n > 0 ? older() : newer();
   const { at, destination } = replyPress;
-  if (!destination || !list.some((e) => e.name === at)) return;
-  const i = list.findIndex((e) => e.name === destination);
+  const now = (row) => {
+    const i = list.findIndex((e) => e.name === row.name);
+    // 仮の行だけは最初の返事で名前が替わる。
+    return i < 0 && row.name.startsWith("asking-") ? list.findIndex((e) => sameRecipient(e, row)) : i;
+  };
+  if (!at || !destination || now(at) < 0) return;
+  const i = now(destination);
   if (i < 0) return;
   cancelFolderClick();
   traceSwitch();

@@ -439,7 +439,7 @@ def folder_controls(b, touch):
     pg.context.close()
 
 def held_target(b, touch, key, sel, gone):
-    a = A
+    a = dict(A, live=False) if key == "dead" else A
     if touch and key == "live":
         a = dict(A, perm=dict(id="id1", tool="Bash", detail="echo 見本"))
         sel += " > span"  # スマホは許可待ちの行の本文を押す
@@ -453,7 +453,7 @@ def held_target(b, touch, key, sel, gone):
     if key == "side":
         pg.route("**/side?name=*", lambda r: r.fulfill(json=dict(parent=B["sid"], herdr=True, canOpen=True, limit=15, branches=[], all=[])))
         pg.evaluate("sideLoad()")
-    if key in ("fold", "new", "order", "tree"):
+    if key in ("fold", "new", "order", "dead", "tree"):
         show(pg, "サイドバーの会話の行", touch)
     elif key in ("model", "effort", "send", "dest", "live"):
         show(pg, "送信先リスト", touch)
@@ -464,7 +464,7 @@ def held_target(b, touch, key, sel, gone):
     pg.wait_for_timeout(300)
     press = Press(pg, touch)
     press.down(btn)
-    st["rows"] = [C, B] if gone and key in ("dest", "live", "fold", "new", "tree") else [C, a] if gone else [C, B, a]
+    st["rows"] = [C, B] if gone and key in ("dest", "live", "fold", "new", "dead", "tree") else [C, a] if gone else [C, B, a]
     if key in ("side", "summary"):
         st["rows"][0] = dict(C, session=B["session"], sid=B["sid"], topic="長い話題" * 30,
                             prompt="別の依頼" if gone else "最初の依頼")
@@ -483,6 +483,7 @@ def held_target(b, touch, key, sel, gone):
     if key == "fold": ok = closed == ([] if gone else ["a"])
     elif key == "side": ok = [j["name"] for u, j in posts if u == "open"] == ([] if gone else [B["name"]])
     elif key == "summary": ok = pg.evaluate("document.querySelector('#ask').open") != gone
+    elif key == "dead": ok = pg.evaluate("showDead")
     elif key == "order": ok = pg.evaluate("paneOrder")
     elif key == "new": ok = [j["cwd"] for u,j in posts if u == "new"] == ([] if gone else ["/x/a"])
     elif key in ("dest", "live", "tree"): ok = not posts and ((cur == "pc" and pin != "pa") if gone else pin == "pa")
@@ -725,19 +726,141 @@ def reply_actions(b):
                 reply_action(b, touch, key, change)
     reply_action(b, True, "code", "outside")
 
+def requests_from(pg):
+    posts = []
+    def record(r):
+        posts.append((r.request.url.split("/", 3)[-1], r.request.post_data_json))
+        r.fulfill(json={"ok": True})
+    pg.route(re.compile(r"/(send|side/send|switch)$"), record)
+    return posts
+
+def side_target(b, touch, key, change):
+    old = row("c", 3)
+    pg, st = fixture(b, touch, 884, [B, old], lambda n: "返事 " + n)
+    posts = requests_from(pg)
+    def side(r):
+        x = old if "-c.md" in r.request.url else B
+        bs = [dict(branch(1), parent=x["sid"], reply=x["name"], msgs=[dict(name="side-" + x["sid"], ts=made(3), body="元の返事", prompt="問い")])]
+        r.fulfill(json=dict(parent=x["sid"], herdr=True, canOpen=True, limit=15, branches=bs, all=bs))
+    pg.route(re.compile(r"/side\?"), side)
+    for i, x in ((1, old), (0, B)):
+        pg.evaluate("i => showIdx(i)", i)
+        pg.wait_for_function("s => sideData?.parent === s && document.querySelectorAll('#stabs .x').length === 1", arg=x["sid"])
+        pg.evaluate("sideBack = false")
+        tab = pg.locator("#stabs button[data-n='1']")
+        (tab.tap if touch else tab.click)(position={"x": 12, "y": 10})
+        ta = pg.locator("#spanel .si textarea")
+        ta.fill(x["sid"] + " の字"); ta.blur()
+        pg.evaluate("sideQuotes.set(sideShown, {text: sideShown + ' の引用', label: '引用'}); renderSide()")
+    pg.evaluate("following = true")
+    sel = {"送信": ".si > button", "Hand off Main": ".sho button", "引用の ×": ".sq button"}[key]
+    btn = pg.locator("#spanel " + sel).first
+    btn.scroll_into_view_if_needed()
+    p = Press(pg, touch); p.down(btn)
+    if change:
+        assert swap_rows(pg, st, [C, B, old], "sideData?.parent === 'sid-c' && sideTab === 1 && sta.value === 'sid-c の字'")
+    elif key == "Hand off Main":
+        pg.evaluate("sideCur().msgs.push({name:'last',ts:new Date().toISOString(),body:'後から届いた返事',prompt:'問い'}); renderSide()")
+    mid = pg.evaluate("[curName(), sideShown, sta.value]")
+    p.up(); pg.wait_for_timeout(350)
+    left = pg.evaluate("[...sideQuotes.keys()].map(k => k.split(':')[0]).sort()")
+    if change or key == "引用の ×":
+        ok = not posts and left == (["sid-b", "sid-c"] if change else ["sid-c"])
+    else:
+        target = ("side/send", B["sid"]) if key == "送信" else ("send", B["name"])
+        ok = [(u, j.get("parent") or j.get("name")) for u,j in posts] == [target] and "sid-b の字" in posts[0][1]["text"]
+        if key == "Hand off Main": ok = ok and "後から届いた返事" in posts[0][1]["text"]
+    check(f"サイド {key} touch={touch} change={change}", ok and mid[0] == (C if change else B)["name"], (mid, posts, left))
+    pg.context.close()
+
+def tray_target(b, touch, key, change):
+    pg, st = fixture(b, touch, 884, [B, A], lambda n: "返事 " + n)
+    posts, opened = requests_from(pg), []
+    pg.on("filechooser", lambda f: opened.append(True))
+    for i, k in ((1, "A"), (0, "B")):
+        pg.evaluate("i => showIdx(i)", i)
+        pg.wait_for_function("i => curName() === list[i].name && shownName === curName()", arg=i)
+        line = pg.locator("#reply [data-pin]").first
+        line.tap() if touch else line.click()
+        pg.evaluate("t => { [...drafts.get(curName()).pins.values()][0].comment=t; drafts.save(); refresh(); document.activeElement.blur() }", k + " のメモ")
+    btn = pg.locator("#" + key)
+    btn.scroll_into_view_if_needed()
+    p = Press(pg, touch); p.down(btn)
+    if change: assert swap_rows(pg, st, [A], "curName() === list[0].name && cur.session === 'pa' && hasDraft(curName())")
+    p.up(); pg.wait_for_timeout(300)
+    to, imgs = pg.evaluate("[fileTo?.n, [...drafts.values()].flatMap(d => d.imgs)]")
+    ok = not posts and not opened and not to and not imgs
+    if not change:
+        if key == "send": ok = [(u,j["name"]) for u,j in posts] == [("send", B["name"])] and "B のメモ" in posts[0][1]["text"]
+        else: ok = opened == [True] and to == B["name"] and not posts
+    check(f"まとめ送信枠 {key} touch={touch} change={change}", ok, (posts, opened, to, imgs))
+    pg.context.close()
+
+def first_reply(b, touch, key, before, after, allowed):
+    arrow = key in ("prev", "next")
+    pg, st = fixture(b, touch, 884, [before, A], lambda n: "(返事待ち)\n\n依頼" if n.startswith("asking-") else "返事 " + n,
+                     "" if arrow else "?s=" + before["session"])
+    posts = requests_from(pg)
+    pg.evaluate("n => { draftOf(n).free = 'A のメモ' }", A["name"])
+    if arrow:
+        if key == "next": pg.evaluate("showIdx(1)")
+        btn = pg.locator("#" + key)
+    else:
+        picks = dict(models=["opus", "gpt-a"], efforts=["low", "high"]) if before.get("codexPane") else {}
+        pg.route("**/now?*", lambda r: r.fulfill(json=dict(model="opus", effort="high", **picks)))
+        pg.evaluate("nowFor = undefined; renderChat()")
+        show(pg, "送信先リスト", touch); pg.wait_for_timeout(300)
+        btn = pg.locator(f"#cact [data-cmd={key}]")
+    p = Press(pg, touch); p.down(btn)
+    # 別の会話に替わっても、同じ端末の古い返事は履歴に残る。
+    st["rows"] = [after, before, A] if before == B and not allowed else [after, A]
+    pg.evaluate("poll()")
+    mid = pg.evaluate("[list[0].name, convId(list[0]), curName()]" if arrow else "[chatTo()?.name, convId(chatTo()), curName()]")
+    assert mid[:2] == [after["name"], after["sid"] or ""], mid
+    p.up()
+    if not arrow:
+        pg.keyboard.press("Escape")
+        btn.select_option(index=1 if key == "effort" else 2, timeout=2000)
+    pg.wait_for_timeout(300)
+    got = pg.evaluate("curName()")
+    if arrow:
+        ok = got == ((A if key == "prev" else after)["name"] if allowed else mid[2])
+    else:
+        ok = [(u,j["name"],j["cmd"],j.get("liveThread")) for u,j in posts] == ([("switch",after["name"],key,after["sid"] if after.get("codexPane") else None)] if allowed else [])
+    check(f'{key} touch={touch} {before["name"]} {before["sid"]} → {after["sid"]} allowed={allowed}', ok, (mid, got, posts))
+    pg.context.close()
+
+def press_changes(b):
+    asking = dict(B, name="asking-pb.md", sid=None, askSid="sid-b", asking={"prompt":"依頼","ts":B["ts"]})
+    def pane(s):
+        return row("b", 1, name="codex-pane-w1-b.md", session="codex-pane-w1-b", codex=True, codexPane=True,
+                   replyTurn="t1", status="idle", sid=s, terminal=False, ts=None, title="w1:p1", label="b",
+                   can=dict(send=True, keys=False, images=False, media=False, model=True, commands=False))
+    for touch in (False, True):
+        for change in (False, True):
+            for key in ("送信", "Hand off Main", "引用の ×"): side_target(b, touch, key, change)
+            for key in ("send", "fattach"): tray_target(b, touch, key, change)
+        for key in ("prev", "next"):
+            for same in (True, False): first_reply(b, touch, key, asking, B if same else dict(B, sid="other"), same)
+        for key in ("model", "effort"):
+            for x,y,ok in ((dict(asking, askSid=None), B, True), (pane(None), pane("sid-b"), True),
+                           (pane("sid-b"), pane(None), False), (B, row("e", session="pb", sid="other"), False)):
+                first_reply(b, touch, key, x, y, ok)
+
 with sync_playwright() as p:
     b = p.chromium.launch(); print("browser", b.version, flush=True)
+    press_changes(b)
     reply_actions(b)
     for touch in (False, True):
         gallery_first_reply(b, touch)
         for key, sel in (("fold", "#plist [data-fold=a]"), ("dest", "#cchips [data-s=pa]"),
-                         ("tree", "#plist [data-session=pa]"), ("order", "#porder"),
+                         ("tree", "#plist [data-session=pa]"), ("order", "#porder"), ("dead", "#pdead"),
                          ("side", "#stabs .add"), ("summary", "#ask summary"),
                          ("live", "#tstat [data-s=pa]"), ("row", "#reply [data-pin]"),
                          ("prev", "#prev"), ("model", "#cact [data-cmd=model]"),
                          ("effort", "#cact [data-cmd=effort]"), ("send", "#csend"),
                          ("new", "#plist [data-cwd='/x/a']")):
-            if touch and key == "new": continue  # PC だけに出る ＋
+            if touch and key in ("new", "dead"): continue  # PC だけ
             for gone in (False, True): held_target(b, touch, key, sel, gone)
         previous_twice(b, touch)
         for sel in ("#spanel .sm .choice", "#spanel .a [data-pin]:not(:has(.choice))"):

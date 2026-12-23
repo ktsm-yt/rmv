@@ -734,7 +734,11 @@ function attachNote(t, fs) {
   addImages(fs, t.d.imgs, refresh, say, { pin: t.k, alive, max: NOTE_IMGS_MAX, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" }).finally(() => noteUploads.delete(t));
 }
 let fileTo = null; // 📎 を押した時の積む先 (選んでいる間に返事を切り替えても、押した時の下書きに入る)
-document.getElementById("fattach").onclick = () => { fileTo = { n: curName(), d: draftOf(curName()) }; ffile.click(); };
+document.getElementById("fattach").onclick = (ev) => {
+  if (replyMoved(ev)) return;
+  fileTo = { n: curName(), d: draftOf(curName()) };
+  ffile.click();
+};
 ffile.onchange = () => { attachNote(fileTo ?? { n: curName(), d: draftOf(curName()) }, [...ffile.files].filter(isMedia)); fileTo = null; ffile.value = ""; };
 document.getElementById("free").addEventListener("drop", (ev) => attachNote({ n: curName(), d: draftOf(curName()) }, droppedImages(ev)));
 // 無効なボタンを押してもパネル入力欄の変換を切らない。
@@ -781,7 +785,10 @@ function fillPick(sel) {
 }
 async function switchTo(sel) {
   const from = sel.from;
-  const to = !from || sameRecipient(from, chatTo()) ? chatTo() : quickRows(from.session).find((x) => sameRecipient(x, from));
+  let to = chatTo();
+  if (from && from.session !== to?.session) to = quickRows(from.session).find((x) => sameRecipient(x, from));
+  // 同じ端末で会話 ID が付くのは通す。既にあった ID が替わったり消えたりしたら、古い行が残っていても止める。
+  if (convId(from) && !sameRecipient(from, to)) to = null;
   const say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
   if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy || sendingOneColNotes) return fillPick(sel);
