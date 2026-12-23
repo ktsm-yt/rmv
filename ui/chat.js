@@ -556,6 +556,7 @@ async function sendText(text, clear, to = chatTo()) {
   const expectedDraft = clear ? "" : ctext.value; // クイックボタンを押す前の書きかけは残したまま閉じる
   let left = null, sent = false;
   chatBusy = "send";
+  if (!clear) { quickTo = to; renderSend(); }
   say.textContent = "";
   renderChat();
   try {
@@ -594,6 +595,7 @@ async function sendText(text, clear, to = chatTo()) {
   } finally {
     if (rest && left === null) rest();
     chatBusy = false;
+    if (!clear) { quickTo = null; renderSend(); }
     renderChat();
     if (sameTarget()) {
       if (sent && fromPanel && oneCol() && draftSession === key && ctext.value === expectedDraft && !composing) {

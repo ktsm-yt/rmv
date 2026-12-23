@@ -24,6 +24,7 @@ for (const [n, d] of [...drafts]) {
   } catch { drafts.delete(n); }
 }
 const sendingNotes = new Set();
+let quickTo = null; // クイックボタンの文を送っている間の送り先。パネル入力欄の送信と model・effort の切り替えでは null のまま (chatBusy は全部で立つ)
 let composing = false, picked = []; // picked = 最後に知らされた、欄とその選んでいる範囲。変換が自分で元の字を取り込んだ時は、変換が始まるまでに知らされない
 if (isMobileUA) for (const t of ["compositionstart", "compositionend"]) document.addEventListener(t, () => { composing = t === "compositionstart"; }, true);
 if (isMobileUA) document.addEventListener("selectionchange", () => { const f = document.activeElement; picked = [f, f?.selectionStart, f?.selectionEnd]; });
@@ -106,6 +107,8 @@ const textOf = (el) => {
   c.querySelectorAll(".pic").forEach((x) => x.replaceWith(x.querySelector("template.was").content));
   return el.tagName === "TR" ? [...c.cells].map((td) => td.textContent.trim()).join(" | ") : (c.querySelector(".body") ?? c).textContent;
 };
+// 行メモの引用。描いた mermaid 図の中の <style> の字 (#mermaid-…{font…) は入れない。図の名札は残る
+const quoteOf = (el) => { const c = el.cloneNode(true); c.querySelectorAll("svg style").forEach((x) => x.remove()); return cut(textOf(c), 30); };
 const hhmm = (d) => d.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 // スマホ: 案表を行ごとのカードにする。DOM は表のまま、列ごとの役割の class と見出しの文字 (data-th) を足して CSS で並べる。
@@ -361,7 +364,7 @@ async function sideLoad() {
   if (sideTab && !d?.branches.some((b) => b.n === sideTab)) sideTab = 0;
   renderSide();
 }
-// 元の会話ごとに、離れた時に開いていたサイドチャット (親 → { n, made })。画面を開いている間だけ覚える (再読み込みの後はメインから)。sideBack = 会話を移った後、まだ戻す所を見ていない
+// 元の会話ごとに、離れた時に開いていたサイドチャット (親 → { n, made })。画面を開いている間だけ覚える (再読み込みの後はメインから)。sideBack = 会話を移った後、まだ戻す所を見ていない。一覧が返る前に人が操作したら消す (下の capture の聞き手)
 const sideBackTo = new Map();
 let sideBack = false;
 // 表示中の行が替わった (render.js の show): 2 秒おきの見回りを待たずに読み直す。was = 替わる前の行
@@ -721,6 +724,8 @@ if (!isMobileUA) {
 const SIDE_HELD = { say: "サイドの送信の直後なので送っていません。もう一度押すと送ります", at: [sideWhy] }, SIDE_TOUCHED = { say: "サイドを触った直後なので送っていません。もう一度押すと送ります", at: [sideWhy, snote, akmsg] };
 for (const t of ["keydown", "pointerdown", "click"]) document.addEventListener(t, (ev) => { // capture: 途中で止められるキーも拾う
   if (ev.repeat || ["Meta", "Control", "Shift", "Alt"].includes(ev.key)) return; // 修飾キーだけの打鍵と押しっぱなしは操作に数えない
+  // 会話へ戻った後に操作した人を、遅れて返った一覧でサイドチャットへ移さない。会話を移る ↑↓ と会話の行を押すのは操作に数えない。覚えた物 (sideBackTo) は残す
+  if (t === "keydown" ? !moveKey(ev) : t === "click" && !ev.target.closest?.("[data-s], [data-session], [data-peer], [data-note]")) sideBack = false;
   if (t !== "pointerdown") sideUnsay(); // 押し下げた時に消すと下の行がずれて、そのクリックが外れる
   if (!(ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.shiftKey)) sideJustSent = null; // ⇧⌘Enter はサイドボタンを押したのと同じ扱い (クリックと同じく消し、送る時は askSide が付け直す)
 }, true);
@@ -1043,9 +1048,16 @@ function renderTray() {
   const fimgs = document.getElementById("fimgs");
   fimgs.hidden = !(d?.imgs.length);
   fimgs.innerHTML = d?.imgs.map((p, i) => `<span class="cimg">${thumb(p)}${p.pin != null ? `<i class="pk">${esc(d.pins.get(p.pin)?.anchor ?? "")}</i>` : ""}<button data-i="${i}" title="外す">×</button></span>`).join("") ?? "";
-  const send = document.getElementById("send");
-  send.disabled = sendingOneColNotes || sendingNotes.has(curName()) || !canSendNotes();
-  send.title = cur?.bot ? "Bot の会話へ手紙で送る" : cur?.codex ? "Codex の会話のキューに積む (文字だけ)" : cur?.terminal ? "返事を出した端末へ打ち込む" : "この返事は Orca / herdr の外で出たので送れません。";
+  renderSend();
+  document.getElementById("send").title = cur?.bot ? "Bot の会話へ手紙で送る" : cur?.codex ? "Codex の会話のキューに積む (文字だけ)" : cur?.terminal ? "返事を出した端末へ打ち込む" : "この返事は Orca / herdr の外で出たので送れません。";
+}
+// クイックボタンの文を、表示中の返事と同じ端末か同じ会話へ送っている途中か。端末へ 2 つ続けて打つと 1 通につながって届く
+const quickBusy = () => !!quickTo && !!cur && (cur.session === quickTo.session || (!!cur.sid && cur.sid === quickTo.sid));
+// 『クイック送信中…』は #akmsg に書かない (前の失敗の理由や、後から来た知らせを消すため)
+function renderSend() {
+  const busy = quickBusy();
+  document.getElementById("quickmsg").hidden = !busy;
+  document.getElementById("send").disabled = sendingOneColNotes || sendingNotes.has(curName()) || busy || !canSendNotes();
 }
 const dropOldAsk = () => { const n = curName(), at = drafts.get(n)?.at; if (at && at !== rowAt(cur)) drafts.delete(n), draftOf(n); }; // 全体メモの字は会話の鍵で持つので、空の下書きを作り直せば出る
 const refresh = () => { dropOldAsk(); applyMarks(); renderTray(); };
@@ -1097,7 +1109,7 @@ function openPathLink(ev) {
   return true;
 }
 const openPin = (d, k, t, open = true) => {
-  d.pins.set(k, { anchor: t.dataset.anchor, label: pinLabel(t), quote: cut(textOf(t), 30), full: textOf(t).replace(/\s+/g, " ").trim(), comment: "", pick: "", open }); // full = 行の全文 (サイドチャットで聞く文の 2 行目)。pick = 選んだ選択肢ボタンの字 (← → で行き来しても選択肢ボタンの印と赤メモの頭を描き直せる)。open = 赤メモを出す
+  d.pins.set(k, { anchor: t.dataset.anchor, label: pinLabel(t), quote: quoteOf(t), full: textOf(t).replace(/\s+/g, " ").trim(), comment: "", pick: "", open }); // full = 行の全文 (サイドチャットで聞く文の 2 行目)。pick = 選んだ選択肢ボタンの字 (← → で行き来しても選択肢ボタンの印と赤メモの頭を描き直せる)。open = 赤メモを出す
   sideTab = 0; // サイドチャットを見ている間に行メモを付けたら元の会話へ (サイドチャットは残す)
   penFold = isMobileUA && !document.documentElement.classList.contains("split"); // 2 列 (と PC) はまとめ送信枠を開く。スマホ 1 列は段の下に行メモを出し、下は普段のスマホ下部バーのまま
   if(isMobileUA &&
@@ -1258,7 +1270,7 @@ document.getElementById("send").onclick = () => sendNotes();
 async function sendNotes(panelKey) {
   const say = panelKey ? document.getElementById("cmsg") : akmsg;
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
-  if (sendingOneColNotes || !canSendNotes() || !hasDraft(n) || sendingNotes.has(n)) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
+  if (sendingOneColNotes || !canSendNotes() || !hasDraft(n) || sendingNotes.has(n) || quickBusy()) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
   const single = oneCol(), sent = cur;
   // 1 列で別の返事へ移った後 (読み込み中も) の失敗は #cmsg に出す。開いているのが送った会話の返事か、開いている返事も送り先も無い時だけ (別の会話の画面には出さない)
   const sayFailure = (text) => {
