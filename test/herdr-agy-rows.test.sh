@@ -354,6 +354,26 @@ with sync_playwright() as p:
     expect(page.locator("#stamp")).to_contain_text("Antigravity: ")
     expect(reply).to_contain_text("選んだ字は消えた")
     assert page.evaluate("String(getSelection())") == ""
+    # Codex の状態だけの行も同じ。保存済みの返事は描き直しで選択を戻さない。
+    def select_word(word):
+        reply.evaluate("""(el, word) => {
+            const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let n; n = w.nextNode();) { const i = n.data.indexOf(word); if (i >= 0) return getSelection().setBaseAndExtent(n, i, n, i + word.length); }
+        }""", word)
+        assert page.evaluate("String(getSelection())") == word
+    panes(p1, p2, p3, p5, p6, cx := dict(p2, pane_id="w1:p9", agent="codex", terminal_id="term_9", agent_status="working"))
+    page.locator('#cchips button[data-s="codex-pane-w1-p9-term_9"]').click()
+    expect(reply).to_have_text("Codex · 作業中")
+    select_word("Codex")
+    panes(p1, p2, p3, p5, p6, dict(cx, agent_status="idle"))
+    expect(reply).to_have_text("Codex · 待機中", timeout=8000)
+    assert page.evaluate("String(getSelection())") == "Codex"
+    agy_row.click()
+    expect(reply).to_contain_text("agy の返事です")
+    select_word("返事")
+    page.evaluate("show('agy の返事です', cur)")
+    assert page.evaluate("String(getSelection())") == ""
+    panes(p1, p2, p3, p5, p6)
     print("PASS: pane selection moved with the text, cleared on removal and row change", flush=True)
 
     # 2-3b: 同じ pane 番号でも名前つき socket の agy の記録では替わらない。既定の socket の記録ができたら返事の行 1 行に替わる
