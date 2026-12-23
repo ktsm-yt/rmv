@@ -31,7 +31,8 @@ o=$FAKE_ORIGIN
 case "$1 $2" in
   "pr view") h=$(git -C "$o" rev-parse "refs/pull/$3/head"); case "$*" in
       *"-q .title"*) git -C "$o" config "pr.$3.title" ;;
-      *) s=OPEN; git -C "$o" merge-base --is-ancestor "$h" main && s=MERGED; echo "$s false main $h" ;; esac ;;
+      *) [ ! -f "$TMPDIR/pr-head" ] || h=$(cat "$TMPDIR/pr-head")
+        s=OPEN; git -C "$o" merge-base --is-ancestor "$h" main && s=MERGED; echo "$s false main $h" ;; esac ;;
   "pr checks") [ -z "${MOVE_HEAD:-}" ] || git -C "$o" update-ref "refs/pull/$3/head" "$MOVE_HEAD"
     [ "$(git -C "$o" config "pr.$3.ci")" != red ] ;;
   "release view") git -C "$o" rev-parse -q --verify "refs/tags/$3" >/dev/null && echo "fake://$3" ;;
@@ -71,11 +72,13 @@ git add -- .
 git commit -qm "chore: land.sh" --allow-empty
 git push -q origin HEAD:main --tags
 git fetch -q origin
-branch() { # <枝> <PR 番号> <題> <変えるファイル> <メモの中身>: 同じ main から枝を切る
+branch() { # <枝> <PR 番号> <題> <変えるファイル> <メモの中身> [拡張子]: 同じ main から枝を切る
   git checkout -q -b "$1" origin/main
   echo "// $1" >>"$4"
   mkdir -p changes
-  printf '%s\n' "$5" >"changes/$(tr / - <<<"$1").md"
+  printf '%s\n' "$5" >"changes/$(tr / - <<<"$1").${6:-md}"
+  [ "$1" != fix/link ] || ln -sf ../dummy.txt changes/fix-link.md
+  [ "$1" != fix/sub ] || (mkdir -p changes/sub && mv changes/fix-sub.md changes/sub/)
   git add -- .
   git commit -qm "$3"
   git push -q origin "HEAD:refs/pull/$2/head"
@@ -97,6 +100,11 @@ git add -- .
 git commit -qm "fix: E (見張りを外す)"
 git push -q origin HEAD:refs/pull/905/head
 git -C "$ROOT/seed.git" config pr.905.title "fix: E"
+branch fix/text 906 "fix: 拡張子違い" ui/nav.js "- F" txt
+branch fix/empty 907 "fix: 空白だけ" ui/nav.js $' \t\n'
+branch fix/heading 908 "fix: 節の混入" ui/nav.js $'### 修正\n- H\n## 別の節'
+branch fix/link 909 "fix: メモがリンク" dummy.txt ""
+branch fix/sub 912 "fix: 下位フォルダのメモ" ui/nav.js "- sub"
 for s in A:910 B:911; do
   git checkout -q -b "old/${s%:*}" origin/main # 対照: 今までの方式 (先頭に節を足す)
   awk -v s="${s%:*}" '!d && /^## v/ {print "## v0.56.22 (2026-12-22)\n\n### 修正\n- 旧方式 " s "\n"; d=1} 1' CHANGELOG.md >c && mv c CHANGELOG.md
@@ -220,6 +228,41 @@ guards() {
   ok "minor は印ありで通る" "$? $(git -C "$FAKE_ORIGIN" tag -l "$vm")" "0 $vm"
 
 }
+reject_unchanged() {
+  local refs="$TMPDIR/refs.$n"
+  git -C "$FAKE_ORIGIN" show-ref >"$refs.before"
+  reject "$@"
+  git -C "$FAKE_ORIGIN" show-ref >"$refs.after"
+  diff -u "$refs.before" "$refs.after"
+}
+release_guards() {
+  fresh release-guards
+  # この1件だけ、本物の merge が済んだ直後に統合相手を差し替える。
+  printf '%s\n' '#!/bin/sh' 'set -e' '"$REAL_GIT" "$@"' \
+    'if [ "$1" = merge ]; then "$REAL_GIT" rev-parse HEAD >.git/MERGE_HEAD; fi' >"$TMPDIR/git"
+  chmod +x "$TMPDIR/git"
+  REAL_GIT=$(command -v git) PATH="$TMPDIR:$PATH" reject_unchanged "確認した PR の merge になっていない" land 901 patch
+  reject_unchanged "changes/ 直下の通常の .md ファイルが必要" land 906 patch
+  reject_unchanged "changes/ 直下の通常の .md ファイルが必要" land 909 patch
+  reject_unchanged "changes/ 直下の通常の .md ファイルが必要" land 912 patch
+  reject_unchanged "changes/fix-empty.md が空" land 907 patch
+  reject_unchanged "changes/fix-heading.md に『## 』の行がある" land 908 patch
+  git -C "$FAKE_ORIGIN" tag "$v2" main
+  reject_unchanged "CHANGELOG の先頭 ($cur) と最後のタグ ($v2) が違う" land 901 patch
+
+  fresh after-tests
+  echo 'git config core.hooksPath disabled' >"$TMPDIR/hooks.sh"
+  reject_unchanged "pre-push が無効" land 901 patch "$TMPDIR/hooks.sh"
+  printf '%s\n' 'git config core.fileMode false' 'chmod -x .githooks/pre-push' >"$TMPDIR/no-exec.sh"
+  reject_unchanged "pre-push が無効" land 901 patch "$TMPDIR/no-exec.sh"
+  echo 'echo x >>ui/nav.js' >"$TMPDIR/edit.sh"
+  reject_unchanged "試験中に送る木と作業内容がずれた" land 901 patch "$TMPDIR/edit.sh"
+  echo "git update-ref refs/tags/$v1 HEAD^" >"$TMPDIR/tag.sh"
+  reject_unchanged "試験中にタグが動いた" land 901 patch "$TMPDIR/tag.sh"
+  # 送信先の参照は動かさず、試験後の gh の返答だけを変える。
+  printf 'echo %s >"$TMPDIR/pr-head"\n' "$(head_of 902)" >"$TMPDIR/head.sh"
+  reject_unchanged "試験中に PR の先頭が動いた" land 901 patch "$TMPDIR/head.sh"
+}
 left() {
   fresh left
   git fetch -q origin refs/pull/903/head
@@ -254,6 +297,7 @@ else
   order 902 901
   old
   guards
+  release_guards
   left
 fi
 echo "合計 $n 件、落ちた $bad 件"
