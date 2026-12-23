@@ -82,7 +82,7 @@ export function rexOf(meta: { terminal?: unknown; herdr_pane?: unknown; rex_bloc
   const { rex_block: b, rex_server: s } = meta;
   if (typeof b !== "string" || !REX_BLOCK.test(b)) return null;
   if (s != null && !(typeof s === "string" && s.startsWith("unix://"))) return null;
-  return { block: b, server: s ?? null };
+  return { block: b, server: typeof s === "string" ? s : null };
 }
 export function herdrSessionName(sock: unknown): string {
   return typeof sock === "string" ? (/\/sessions\/([^/]+)\/herdr\.sock$/.exec(sock)?.[1] ?? "").replace(/[^A-Za-z0-9_-]/g, "") : "";

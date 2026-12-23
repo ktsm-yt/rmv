@@ -121,7 +121,7 @@ async function orcaRun(args: string[], wait: number): Promise<OrcaOut> {
 // 読めた JSON の result。読めない (時間切れ・exit 0 以外・壊れた JSON・ok でない) は null
 async function orcaRead(args: string[]): Promise<Record<string, unknown> | null> {
   const r = await orcaRun(args, ORCA_WAIT);
-  if (r.timeout || r.code !== 0) return null;
+  if (r.timeout === true || r.code !== 0) return null;
   try { const j = JSON.parse(r.out); return j?.ok === true && j.result && typeof j.result === "object" ? j.result : null; } catch { return null; }
 }
 // 作業役の今の仕事: worker-list で dispatchStatus が dispatched の行がちょうど 1 つの時だけ (同じ handle の前の dispatch の行が残る事がある)
@@ -221,7 +221,7 @@ export async function approveWorker(handle: string, dispatchId: string, approval
   if (!canAllow(a)) return text(PERSON, 409);
   const r = await orcaRun(["orchestration", "approve", "--dispatch", dispatchId, "--prompt", approvalId, "--reason", "Allowed by the user from rmv.", "--from", `run:${d.runId}`, "--json"], ORCA_WAIT * 2);
   // approve が Orca に届いた後に切れた恐れがある。押し直すと照らしの『もう答えが出ている』で止まる
-  if (r.timeout) return text("Orca の返事が来ない。Orca で通ったか見て", 504);
+  if (r.timeout === true) return text("Orca の返事が来ない。Orca で通ったか見て", 504);
   let j: any = null;
   try { j = JSON.parse(r.out); } catch {}
   if (r.code === 0 && j?.ok === true) { approvalsCall = null; return Response.json(j.result ?? {}); } // 次の一覧は取り直す (押せるボタンのまま返さない)

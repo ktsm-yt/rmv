@@ -12,7 +12,7 @@ import { askPeers, heldOf } from "./here.ts";
 import { herdrPos } from "./place-herdr.ts";
 import { buildTable, permOpen } from "./table.ts";
 import { listSeen } from "./pane-read-log.ts";
-import { type ListRow, type Row, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
+import { type ListRow, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
 import { folders, worktrees } from "./folders.ts";
 const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
 const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
@@ -136,7 +136,7 @@ async function history(repo: string | null, withNotices: boolean, byPane = false
     };
   });
   // can・peer・delivery は全部の行にここで付ける (作る所を足しても漏れない)。値は行の印で選んだ相手の部品 (parts.ts) が決める。印 (gen) は落とす
-  const withPeer = (row: Row) => { const { gen, ...e } = row; return { ...e, ...peerOfRow(row).can(e) }; };
+  const withPeer = (row: ListRow) => { const { gen, ...e } = row; return { ...e, ...peerOfRow(row).can(e) }; };
   const startSids = replies.map((e) => e.codex || e.agy || e.gen ? null : e.sid ?? (e.name.startsWith("asking-") ? askSid.get(e.session) : null));
   rememberStartCwds(startSids);
   const withStart = await Promise.all(replies.map(async (e, i) => {
@@ -837,7 +837,7 @@ async function speakVoicevox(text: string, requestSignal: AbortSignal): Promise<
   return new Response(wav, { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
 }
 // 16bit little-endian mono の PCM に 44 byte の WAV ヘッダを付ける
-function pcmToWav(pcm: Buffer, rate: number): Buffer {
+function pcmToWav(pcm: Buffer, rate: number) {
   const h = Buffer.alloc(44);
   h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVE", 8);
   h.write("fmt ", 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
@@ -1198,7 +1198,7 @@ async function handRows(file: string, at: number) {
 // 控えた文が全部、どれか 1 つのファイルの中で読まれたか。1 行は 1 回分だけに使う (同じ文を 2 回送ったら 2 行要る)。新しい文から順に、合う行のうち一番新しい物を取る
 async function handRead(hand: Hand) {
   for (const [file, at] of Object.entries(hand.at)) {
-    const rows = await handRows(file, at).catch(() => []);
+    const rows: Awaited<ReturnType<typeof handRows>> = await handRows(file, at).catch(() => []);
     if (hand.want.toSorted((x, y) => Date.parse(y.t) - Date.parse(x.t)).every((w) => {
       const i = rows.reduce((best, r, j) => (r.h === w.h && r.t >= Date.parse(w.t) && (best < 0 || r.t > rows[best].t) ? j : best), -1);
       return i >= 0 && rows.splice(i, 1);
@@ -1328,7 +1328,7 @@ async function sideAsk(req: Request): Promise<Response> {
     // tab を作ったらすぐ pane・tab・端末を書く (Claude を打つ途中で rmv が落ちても、起き直した照らし合わせと × がその tab を見つけて閉じられる)
     const cmd = SIDE_CMD.replaceAll("{session}", p.sid);
     try {
-      await p.side.start(b, p.at, from, cmd, Object.values(s).flat(), sideCtx(s));
+      await p.side.start(b, p.at, from as { cwd: string } | null, cmd, Object.values(s).flat(), sideCtx(s));
     }
     catch (e) { Object.assign(b, { state: "failed", why: e instanceof Error ? e.message : String(e) }); }
     if (b.state === "starting" && text) waitBoot(p.sid, n);

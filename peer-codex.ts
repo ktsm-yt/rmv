@@ -121,7 +121,8 @@ async function codexPaneThread(pane: string, { url, tokenEnv }: CodexPaneBackend
     const clients = info.foreground_processes.filter(({ argv }: { argv?: string[] }) =>
       Array.isArray(argv) && typeof argv[0] === "string" && basename(argv[0]) === "codex");
     if (clients.length !== 1 || codexArg(clients[0].argv, "--remote") !== url || codexArg(clients[0].argv, "--remote-auth-token-env") !== tokenEnv) return null;
-    const ws = new WebSocket(url, { headers: { Authorization: `Bearer ${token}` } });
+    type BunSocket = new (url: string, options: Bun.WebSocketOptions) => WebSocket;
+    const ws = new (WebSocket as typeof WebSocket & BunSocket)(url, { headers: { Authorization: `Bearer ${token}` } });
     return await new Promise<string | null>((resolve) => {
       let sid: string | null = null;
       // 先に resolve する。Bun 1.3.5 (Mac) では ws.close() の中で onclose が同期で走り、close 由来の finish(null) が先に決まって sid が常に null になっていた
