@@ -167,7 +167,8 @@ def ex3(B):
     ss = t.p.evaluate("[sessionStorage['rmx.notes'] ?? '', sessionStorage['rmx.chat.drafts'] ?? '']"); t.leave("reload"); t.to(a); post = t.st()
     check("3", "送信中に別の返事へ移り、応答の直後の保存に残らず、再読み込みでも戻らない", not post["pins"] and not post["free"] and "送る" not in str(ss) and "全体" not in str(ss), (ss, post)); t.c.close()
     t = T(B, 821, 900); t.open(a); t.pick(0); t.note(0, "待つ"); t.free("全体"); pre = t.st(); t.hold = True; t.tap("#send"); k = len(t.sent); t.hold = False; t.leave("reopen"); t.to(a); t.p.wait_for_timeout(2500); post = t.st()
-    check("3", "応答待ちで外へ出ると残り、送り直さない", k == 1 and len(t.sent) == 1 and same(pre, post), (len(t.sent), pre, post)); t.c.close()
+    check("3", "応答待ちで外へ出ると残り、送り直さない", k == 1 and len(t.sent) == 1 and same(pre, post), (len(t.sent), pre, post))
+    t.held.abort(); t.c.close()
     t = T(B); t.open(a); t.panel("送るパネル"); t.tap("#csend"); t.p.wait_for_function("!chatBusy"); t.leave("reload"); t.to(a); post = t.st()
     check("3", "パネルから送った字は戻らない", len(t.sent) == 1 and not post["ctext"] and not post["free"], post); t.c.close(); fresh()
 def ex4(B):
@@ -283,7 +284,9 @@ def multi(B): # 2 枚のうち 1 枚だけ預け終わった所で離れる
         if len(box) > 1: break
         t.p.wait_for_timeout(100)
     t.p.wait_for_timeout(300); kept = "data:image/" in (t.p.evaluate("sessionStorage['rmx.notes']") or ""); t.leave("reload"); t.to(a); post = t.st()
-    check("1", "2 枚目を預けている間に離れても、1 枚目は残る (離れる前に保存済み)", kept and len(box) > 1 and post["imgs"] == [True], (len(box), post)); t.c.close(); fresh()
+    check("1", "2 枚目を預けている間に離れても、1 枚目は残る (離れる前に保存済み)", kept and len(box) > 1 and post["imgs"] == [True], (len(box), post))
+    for route in box[1:]: route.abort()
+    t.c.close(); fresh()
 def codex(B): # Codex の返事
     def cx(text, term, sid):
         n = reply(text, "term_c", sid); f = (H / n).with_suffix(".json"); m = json.loads(f.read_text()); m.update(agent_kind="codex", terminal=term); f.write_text(json.dumps(m)); return n
@@ -394,7 +397,8 @@ def askrow(B): # 返事の前の依頼の行。行メモと写真は保存せず
     ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); t.note(0, "送る"); t.free("送る全体"); t.photo(); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); live = t.st(); t.leave("reload"); t.to(N); post = t.st()
     check("3", "依頼の行: 行メモ・写真・全体メモを送れ、送った物は残らず戻らない", len(t.sent) == 1 and len(t.sent[0]["images"]) == 1 and "送る全体" in t.sent[0]["text"] and empty(live) and empty(post), (t.sent, live, post)); t.c.close(); fresh()
     ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); t.note(0, "待つ"); t.free("待つ全体"); hold_send(t, "#send"); t.leave("reopen"); t.to(N); t.p.wait_for_timeout(2500); post = t.st()
-    check("3", "依頼の行: 応答待ちで外へ出ると全体メモが残り、送り直さない", len(t.sent) == 1 and gone(post) and post["ctext"] == "待つ全体", (len(t.sent), post)); t.c.close(); fresh()
+    check("3", "依頼の行: 応答待ちで外へ出ると全体メモが残り、送り直さない", len(t.sent) == 1 and gone(post) and post["ctext"] == "待つ全体", (len(t.sent), post))
+    t.held.abort(); t.c.close(); fresh()
     # 会話 ID の無い依頼の行 (依頼文に : と改行)
     z = reply("Z", "term_z", "sz"); ask("term_n", None, "1\\. 最初: 依頼\n\n2\\. 二つ目: 終わり:"); t = T(B, 821, 900); t.open(N); pre = fill(t); t.leave("reload"); t.to(N); post = t.st(); t.p.goto(base + "/history"); ask("term_n", None, R2); t.p.goto(base); t.ready(); t.to(N); nxt = t.st()
     check("2", "依頼の行 会話 ID 無し: 行メモと写真は戻らず、字とパネルの写真はその依頼の間だけ戻る", pre["pins"] == 1 and pre["pimg"] == [True] and pre["ctext"] and gone(post) and same(pre, post, OWN), (pre, post))
@@ -422,7 +426,8 @@ def panel(B): # ① パネル入力欄の写真
     t.pphoto(); t.tap("#csend"); t.p.wait_for_function("!chatBusy"); live = t.st(); t.leave("reload"); t.to(a); t.p.wait_for_timeout(2500); post = t.st()
     check("3", "①パネルの写真: 送った写真は戻らず、送り直さない", len(t.sent) == 1 and len(t.sent[0]["images"]) == 1 and t.sent[0]["name"] == a and not live["pimg"] and not post["pimg"], (t.sent, live, post))
     t.pphoto(); t.hold = True; t.tap("#csend"); t.p.wait_for_timeout(200); t.hold = False; t.leave("reopen"); t.to(a); t.p.wait_for_timeout(2500); post = t.st()
-    check("3", "①パネルの写真: 応答待ちで外へ出ると残り、送り直さない", len(t.sent) == 2 and post["pimg"] == [True], (len(t.sent), post)); t.c.close(); fresh()
+    check("3", "①パネルの写真: 応答待ちで外へ出ると残り、送り直さない", len(t.sent) == 2 and post["pimg"] == [True], (len(t.sent), post))
+    t.held.abort(); t.c.close(); fresh()
     a = reply("A"); t = T(B); t.open(a); t.pphoto(); t.note(0, "まとめて"); t.open_panel(); t.tap("#csend"); t.p.wait_for_function("!sendingNotes.size && !chatBusy"); t.leave("reload"); t.to(a); post = t.st()
     check("3", "①パネルの写真: 1 列で行メモとまとめて送った後も戻らない", len(t.sent) == 1 and len(t.sent[0]["images"]) == 1 and empty(post), (t.sent, post)); t.c.close(); fresh()
     a = reply("A"); t = T(B, 821, 900); t.open(a); t.pphoto(); t.p.evaluate("() => { const f = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'rmx.chat.imgs') throw new DOMException('full', 'QuotaExceededError'); return f.call(this, k, v) } }"); t.tap("#csend"); t.p.wait_for_function("!chatBusy"); t.leave("reload"); t.to(a); post = t.st()
@@ -490,7 +495,8 @@ def remain(B): # 例 3: 成功を確かめた後は、足した分だけが残�
         live = t.st(); t.leave("reload"); t.to(a); t.p.wait_for_timeout(2500); post = t.st()
         check("3", f"送信が{tag}時は、送った分も足した分も残り、送り直さない", len(t.sent) == 1 and mid["memo"] == ["送る足す"] and same(mid, live, KEYS) and same(mid, post, KEYS), (mid, live, post)); t.c.close(); fresh()
     a = reply("A"); t = T(B, 821, 900); t.open(a); t.note(0, "送る"); hold_send(t, "#send"); add(t, PIN, 2, "足す"); t.blur(); mid = t.st(); t.leave("reopen"); t.to(a); t.p.wait_for_timeout(2500); post = t.st()
-    check("3", "成功を見る前に外へ出た時は、全部残り、送り直さない", len(t.sent) == 1 and post["memo"] == ["送る足す"], (mid, post)); t.c.close(); fresh()
+    check("3", "成功を見る前に外へ出た時は、全部残り、送り直さない", len(t.sent) == 1 and post["memo"] == ["送る足す"], (mid, post))
+    t.held.abort(); t.c.close(); fresh()
     a = reply("A"); t = T(B, 821, 900); t.open(a); t.open_panel(); t.panel("パネルを送る"); hold_send(t, "#csend"); t.p.evaluate("() => { const f = document.getElementById('free'); f.value += 'と足す'; f.dispatchEvent(new Event('input', { bubbles: true })) }"); done(t); live = t.st(); t.leave("reload"); t.to(a); post = t.st()
     check("3", "パネルから送った時も、足した字だけが残る", live["ctext"] == post["ctext"] == "と足す", (live, post)); t.c.close(); fresh()
     a = reply("A"); t = T(B, 821, 900); t.open(a); t.note(0, "送る"); hold_send(t, "#send"); box = []; t.c.route("**/paste", lambda r: box.append(r)); t.pen()

@@ -1676,6 +1676,10 @@ def mobile_review(br, base, tmp):
     def current(pg):
         return pg.evaluate("() => [cur?.session, chatTo()?.session]")
 
+    def dock_position(pg):
+        pg.locator("#cto").element_handle().wait_for_element_state("stable", timeout=2000)
+        return position(pg, compared)
+
     def verify_dock(pg, before):
         assert pg.evaluate("""ids => {
           const dock = document.querySelector('#chat > #dock');
@@ -1685,7 +1689,7 @@ def mobile_review(br, base, tmp):
               document.querySelectorAll(sel).length === 1;
           });
         }""", controls)
-        after = position(pg, compared)
+        after = dock_position(pg)
         assert all(abs(a - b) <= 1 for sel in compared for a, b in zip(before[sel], after[sel])), (before, after)
         assert all(after[a][2] <= after[b][0] + .5 for a, b in zip(controls, controls[1:])), after
         gaps = [after[b][0] - after[a][2] for a, b in zip(controls, controls[1:])]
@@ -1715,6 +1719,9 @@ def mobile_review(br, base, tmp):
 
     def add_history(rows):
         for row in rows:
+            # 時刻が分をまたぐと同名を区別する末尾が消える。比較する送り先は両方とも固定の名前にする。
+            if row["session"] == "term_111":
+                row.update(label="Sample 一覧画面")
             if row["session"] == "term_113":
                 row.update(archived=True, live=False)
 
@@ -1731,7 +1738,7 @@ def mobile_review(br, base, tmp):
               window.testDock = document.querySelector('#chat > #dock');
               window.testControls = ids.map(sel => document.querySelector(sel));
             }""", controls)
-            initially = position(pg, compared)
+            initially = dock_position(pg)
             verify_dock(pg, initially)
             expect(pg.locator("#newbtn")).to_be_hidden()
             pencil = pg.locator("#dpen")
