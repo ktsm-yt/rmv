@@ -18,7 +18,7 @@ echo "run=$TMP port=$PORT src=$RMV_DIR"
 curl -fs --retry 5 --retry-connrefused --retry-delay 1 "$BASE/history" >/dev/null || { cat "$TMP/server.log"; exit 1; }
 
 uv run --with playwright python - "$BASE" "$STATE" "${SHOTS:-}" "${VIDEO:-}" <<'PY'
-import json, sys
+import base64, json, sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -159,7 +159,7 @@ def twice():
     try:
         assert all(abs(a - b) <= 1 for a, b in zip(plain, busy)), (plain, busy)
         assert not cmsg.text_content(), cmsg.text_content()
-        assert button.get_attribute("aria-busy") == "true" and button.text_content() == "送信中…"
+        assert button.get_attribute("aria-busy") == "true" and button.text_content() == "送信"
         assert pg.evaluate("document.activeElement === ctext")
     finally:
         for route in held:
@@ -326,15 +326,93 @@ def failure(kind, text, retry="#csend"):
     cleared()
     assert not cmsg.inner_text() and not akmsg.inner_text()
 
+def plane():
+    button = pg.locator("#csend")
+    def background():
+        png = base64.b64encode(button.screenshot()).decode()
+        return pg.evaluate("""async data => {
+            const img = new Image();
+            img.src = "data:image/png;base64," + data;
+            await img.decode();
+            const ctx = document.createElement("canvas").getContext("2d");
+            ctx.drawImage(img, 0, 0);
+            return [...ctx.getImageData(img.width / 5, img.height / 2, 1, 1).data].slice(0, 3);
+        }""", png)
+
+    panel("追伸")
+    original = background()
+    icon = button.evaluate("b => getComputedStyle(b, '::before').maskImage")
+    assert icon != "none" and original[0] > max(150, *original[1:]), original
+    for status in (200, 500):
+        box = button.bounding_box()
+        send(result="hold")
+        pg.wait_for_selector('#csend[aria-busy="true"]')
+        during = background()
+        assert all(a < b for a, b in zip(during, original)), ("暗さ", during, original)
+        assert during[0] > max(during[1:]) * 2, ("暗い赤", during)
+        assert button.bounding_box() == box, ("位置と大きさ", box, button.bounding_box())
+        assert button.text_content() == "送信"
+        assert button.evaluate("""(b, icon) => {
+            const mark = getComputedStyle(b, "::before");
+            return mark.content === '""' && mark.maskImage === icon && getComputedStyle(b).opacity === "1" &&
+                getComputedStyle(b).webkitTextFillColor === "rgba(0, 0, 0, 0)";
+        }""", icon), "紙飛行機"
+        assert pg.get_by_role("button", name="送信", exact=True).and_(button).count() == 1
+        assert button.is_disabled()
+        print(number, status, "背景", original, during, "紙飛行機・位置と大きさ・aria", box, flush=True)
+        button.tap(force=True)
+        held.pop().fulfill(status=status, body="試験の失敗" if status == 500 else "{}")
+        pg.wait_for_function("!chatBusy")
+        assert [r["text"] for r in sent] == ["追伸"], sent
+        assert button.get_attribute("aria-busy") is None and button.is_enabled()
+        panel("追伸")
+        restored = background()
+        assert restored == original, ("背景の復帰", restored, original)
+        print(number, status, "復帰", restored, "連打で1通", flush=True)
+
 def plain():
     panel("追伸")
-    assert send() == [dict(name=latest, text="追伸", images=[], focus=False, reset=False)], sent
-    assert not field.input_value()
+    height = pg.locator("main").bounding_box()["height"]
+    send(result="hold")
+    pg.wait_for_selector('#csend[aria-busy="true"]')
+    assert sent == [dict(name=latest, text="追伸", images=[], focus=False, reset=False)], sent
+    assert field.is_visible() and field.input_value() == "追伸"
+    field.tap()
+    held.pop().fulfill(json={})
+    pg.wait_for_function("!chatBusy")
+    assert not field.input_value() and not field.is_visible()
+    assert pg.evaluate("document.activeElement !== ctext") and pg.locator("#dock").is_visible()
+    assert pg.locator("main").bounding_box()["height"] > height
+
+def panel_failure():
+    panel("追伸")
+    for button in ("#csend", quick):
+        assert len(send(button, "500")) == 1
+        assert field.is_visible() and field.input_value() == "追伸"
+        assert cmsg.is_visible() and "試験の失敗" in cmsg.inner_text()
+
+def more_text(button):
+    panel("追伸")
+    send(button, "hold")
+    pg.wait_for_selector('#csend[aria-busy="true"]')
+    assert field.is_editable() and pg.locator("#csend").is_disabled() and pg.locator(quick).is_disabled()
+    field.tap()
+    pg.keyboard.press("End")
+    pg.keyboard.insert_text("あと字も大きく")
+    held.pop().fulfill(json={})
+    pg.wait_for_function("!chatBusy")
+    assert [r["text"] for r in sent] == (["追伸"] if button == "#csend" else ["A"]), sent
+    assert field.is_visible() and pg.evaluate("document.activeElement === ctext")
+    assert field.input_value() == ("あと字も大きく" if button == "#csend" else "追伸あと字も大きく")
 
 def shortcut():
     note()
-    panel()
-    assert send(quick) == [dict(name=latest, text="A", images=[], focus=False, reset=True)], sent
+    panel("書きかけ")
+    for text in ("A", "続き"):
+        assert send(f'#cact .q[data-t="{text}"]') == [dict(name=latest, text=text, images=[], focus=False, reset=True)], sent
+        assert not field.is_visible() and pg.locator("#dock").is_visible()
+        panel()
+        assert field.input_value() == "書きかけ"
     assert red.input_value() == "テスト"
 
 def tray():
@@ -369,11 +447,13 @@ def wide():
     field.fill("追伸")
     assert send() == [dict(name=latest, text="追伸", images=[], focus=False, reset=False)], sent
     assert red.input_value() == "テスト" and not field.input_value() and opacity() == "1"
+    assert field.is_visible() and pg.evaluate("document.activeElement === ctext")
+    assert len(send(quick)) == 1 and field.is_visible()
 
 def busy(value):
     button = pg.locator("#csend")
     assert button.is_enabled() and button.get_attribute("aria-busy") == ("true" if value else None)
-    assert button.text_content() == ("送信中…" if value else "送信")
+    assert button.text_content() == "送信"
     assert pg.locator(quick).is_disabled() == value
     assert all(b.is_disabled() == value for b in picks)
 
@@ -385,6 +465,7 @@ def overlap(result):
         sel.select_option(index=1)
         pg.wait_for_function("!chatBusy")
         assert switches == ["model", "effort"][:i+1], switches
+        assert field.is_visible()
     switches.clear()
     field.tap()
     send(result="hold")
@@ -688,8 +769,13 @@ with sync_playwright() as p:
         ("5-c", "通信断で両方残して再送", failure, "offline", "追伸"),
         ("5-d", "まとめ送信枠で再送後に失敗の文が消える", failure, "500", "追伸", "#send"),
         ("5-e", "送信ボタンで再送後にまとめ送信枠の失敗の文が消える", reverse),
-        ("6-a", "行メモなしならパネル入力欄の文だけ", plain),
-        ("6-b", "クイックボタンはAだけ", shortcut),
+        ("6-i", "1列で紙飛行機の背景だけが暗くなり、失敗・成功で戻る。連打は1通", plane),
+        ("6-j", "2列で紙飛行機の背景だけが暗くなり、失敗・成功で戻る。連打は1通", plane),
+        ("6-a", "行メモなしならパネル入力欄の文だけ送り、成功後に本文エリアに戻る", plain),
+        ("6-b", "クイックボタンのAと続きで閉じ、開き直すと書きかけが残る", shortcut),
+        ("6-f", "送信失敗では右パネルに文と理由が残る", panel_failure),
+        ("6-g", "送信中に書き足した文だけが残り、閉じない", more_text, "#csend"),
+        ("6-h", "クイックボタンの送信中に書き足しても閉じない", more_text, quick),
         ("6-c", "鉛筆から失敗の理由を見てまとめて再送", tray),
         ("6-d", "Foldの2列は文だけ、空でも濃い", wide),
         ("6-e", "PCは文だけ、空でも濃い", wide),
@@ -727,7 +813,7 @@ with sync_playwright() as p:
         ("17", "PCでは、同じ会話の前の返事へ移った画面に理由を出さない", silent),
     ]:
         mobile = number not in ("6-e", "17")
-        size = dict(width=1280 if not mobile else 820 if test == wide else 344, height=882)
+        size = dict(width=1280 if not mobile else 820 if test == wide or number == "6-j" else 344, height=882)
         context = browser.new_context(viewport=size, user_agent=ua if mobile else None, has_touch=mobile,
             is_mobile=mobile, device_scale_factor=2, record_video_dir=video or None, record_video_size=size if video else None)
         pg = context.new_page()

@@ -6,7 +6,7 @@ A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"
 TMP="$(mktemp -d)" || exit 1
 trap 'rm -rf "$TMP"' EXIT
-uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP" >/dev/null 2>"$TMP/new.err" || { echo "FAIL 新の見た目を書き出せない"; tail -5 "$TMP/new.err"; exit 1; }
+SCREENS_SENDING=1 uv run --quiet --with playwright python "$A/tools/screens/screens.py" "$RMV_DIR" "$TMP" >/dev/null 2>"$TMP/new.err" || { echo "FAIL 新の見た目を書き出せない"; tail -5 "$TMP/new.err"; exit 1; }
 
 PYTHONDONTWRITEBYTECODE=1 uv run --with playwright python - "$RMV_DIR" "$TMP" <<'EOF'
 import glob, json, os, re, sys
@@ -295,12 +295,18 @@ with sync_playwright() as p:
             pg.evaluate(change)
             counts = pg.evaluate("ss => ss.map(s => document.querySelectorAll(s).length)", list(query.values()))
             for s, count in zip(query, counts): hit[s] += count
+    # 応答待ちの見本で追加するのは、送信中の送信ボタン自身に当たるセレクタだけ。
+    pg.goto((Path(tmp) / "sp/B-sending.html").as_uri())
+    button = pg.locator('#csend[aria-busy="true"]')
+    check("スマホの送信中は送信ボタンが見えて押せない", button.is_visible() and button.is_disabled())
+    for s in button.evaluate("(el, ss) => ss.filter(s => el.matches(s))", [s for s in sels if "aria-busy" in s]):
+        hit[s] += 1
     b.close()
 base = re.sub(r"/\*.*?\*/", "", "".join(Path(root, "ui", x).read_text() for x in ("base.css", "reply.css", "mobile.css")), flags=re.S)
 bare = lambda s: re.sub(r'^html:root(\.[a-z-]+)*(:not\(\.mob\))?\s*', "", s)
 zero = [s for s in sels if hit[s] == 0 and bare(s) not in ABSENT]
 gone = [s for s in sels if hit[s] == 0 and bare(s) in ABSENT and ABSENT[bare(s)][1] not in base]
-check(f"ⅱ look-new.css のセレクタ {len(sels)} 個が {len(files)} 画面のどこかに当たる (見本に出ない {len(ABSENT)} 個は名指しで外した)", len(sels) > 0 and len(files) == 20 and not zero, zero)
+check(f"ⅱ look-new.css のセレクタ {len(sels)} 個が {len(files)} 画面か送信中の送信ボタンに当たる (見本に出ない {len(ABSENT)} 個は名指しで外した)", len(sels) > 0 and len(files) == 20 and not zero, zero)
 check("ⅱ 見本に出ない部品のセレクタが、今の CSS (base・reply・mobile) にまだある", not gone, gone)
 print("FAIL" if fail else "PASS", f"{fail} failed")
 sys.exit(1 if fail else 0)

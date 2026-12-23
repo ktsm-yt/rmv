@@ -163,6 +163,18 @@ print(json.dumps({"ok": True, "result": r}))
                 (d / f"{key}.html").write_text(frozen); pg.screenshot(path=str(d / f"{key}-live.png"), animations="disabled")
                 (d / f"{key}-rects.json").write_text(json.dumps(pg.evaluate(RECTS)))
                 res.append({"rec": rec, "key": key, "name": name, "w": w, "h": h, "class": cls, "missed": missed, "errors": errs})
+                if (rec, key) == ("sp", "B") and os.environ.get("SCREENS_SENDING") == "1":
+                    # look-screens 用。通常の見本を保存してから、応答を返す前の右パネルも残す。
+                    held = []
+                    pg.route(B + "/send", lambda route: held.append(route))
+                    pg.locator("#ctext").fill("見本の送信")
+                    with pg.expect_request(B + "/send"):
+                        pg.locator("#csend").tap()
+                    pg.wait_for_selector('#csend[aria-busy="true"]')
+                    (d / "B-sending.html").write_text(pg.evaluate(FREEZE, dark))
+                    route, = held
+                    assert route.request.method == "POST" and route.request.post_data_json["text"] == "見本の送信"
+                    route.fulfill(json={})
                 if (rec, key) == ("pc", "E"):
                     # 本文エリアの内側からサイドチャットに使える余白を測る。入れ替え後の #side 自体は広がる。
                     res[-1]["sideWidth"] = pg.eval_on_selector("main", """main => {
