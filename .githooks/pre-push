@@ -55,9 +55,13 @@ if report=$(mktemp "${TMPDIR:-/tmp}/rmv-scroll-failed.XXXXXXXX" 2>/dev/null); th
       if ($0 in labels) { print; found++ }
       next
     }
-    /^([a-zA-Z_][a-zA-Z0-9_]*\.)*([A-Z][a-zA-Z0-9]*)?(Error|Exception|KeyboardInterrupt|SystemExit)(:|$)/ {
+    /^([a-zA-Z_][a-zA-Z0-9_]*\.)*[A-Z][a-zA-Z0-9]*(:|$)/ {
       sub(/:.*/, "")
       sub(/^.*\./, "")
+      if ($0 !~ /^(Error|Exception|KeyboardInterrupt|SystemExit)$/ &&
+          $0 !~ /^(Timeout|TargetClosed|CalledProcess|Assertion|Runtime|Type|Value|Key|Index|Attribute|Name)Error$/ &&
+          $0 !~ /^(Import|ModuleNotFound|Syntax|OS|FileNotFound|Permission|Connection|ConnectionRefused)Error$/ &&
+          $0 !~ /^(Unicode|UnicodeEncode|UnicodeDecode|JSONDecode)Error$/) next
       print
       found++
     }
