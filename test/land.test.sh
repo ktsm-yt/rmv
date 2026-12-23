@@ -89,6 +89,13 @@ def job(i, attempt):
                 runner_name="" if state in ("queued", "cancelled") else "Mac")
 
 jobs = [job(i, a) for a in range(1, last+1) for i in range(1, 4)]
+if mode == "running-red":
+    jobs[1].update(status="in_progress", conclusion=None, steps=[dict(conclusion="failure"), dict(conclusion=None)])
+if mode in ("cut", "had-runner"):
+    jobs[1].update(status="completed", conclusion="cancelled", steps=[dict(conclusion="cancelled")] if mode == "cut" else [],
+                   runner_name="Mac" if mode == "had-runner" else "")
+if mode == "other-sha":
+    jobs[1]["head_sha"] = "0" * 40
 if path == "checks":
     data = [dict(name=f"linux {i}/2", workflow="linux", link=url+f"2/job/{i}", state="SUCCESS") for i in (1, 2)]
     if mode in ("linux-red", "linux-wait"):
@@ -97,23 +104,31 @@ if path == "checks":
         data.pop()
     if mode == "other":
         data.append(dict(name="lint", workflow="lint", state="FAILURE"))
-    if mode != "docs":
+    if mode not in ("docs", "no-ci"):
         for j in jobs[-3:]:
             data.append(dict(name=j["name"], workflow="ci", link=url+f"1/job/{j['id']}",
                              state=(j["conclusion"] or j["status"]).upper()))
+    if mode == "stale-link":
+        data[0]["link"] = url + "9/job/1"
+    if mode == "stale-result":
+        data[3]["state"] = "SUCCESS"
 elif path == base+"actions/runs" and params["event"] == ["pull_request"]:
     runs = [run("linux", 2, 1)]
-    if mode != "docs":
+    if mode not in ("docs", "no-ci"):
         runs.append(run("ci", 1, last))
     if mode == "ambiguous":
         runs.append(run("ci", 3, 1))
-    data = dict(total_count=len(runs), workflow_runs=runs)
+    if mode == "run-sha":
+        runs[1]["head_sha"] = "0" * 40
+    data = dict(total_count=len(runs) + (mode == "partial"), workflow_runs=runs)
 elif path == base+"actions/runs/1/jobs" and params["filter"] == ["all"]:
     if mode == "api":
         sys.exit(1)
     if mode == "missing":
         jobs.pop()
     data = dict(total_count=len(jobs), jobs=jobs)
+elif path == base+"pulls/901/files":
+    data = [dict(filename="ui/chat.js" if mode == "no-ci" else "docs/a.md"), dict(filename="changes/fix-a.md")]
 elif path == base+"check-runs/12/annotations":
     data = [dict(message="cancelled" if mode == "wrong-note" else "The job was not acquired by Runner")]
 else:
@@ -255,13 +270,13 @@ old() {
 ci_checks() {
   local mode before reason
   export CI_CASE
-  for mode in docs unassigned queued running retry-wait; do
+  for mode in docs unassigned queued running retry-wait retry-red-green; do
     fresh "ci-$mode"
     CI_CASE=$mode
     land 901 patch >"$TMPDIR/result"
     cat "$TMPDIR/result"
     ok "$mode main とタグ" "$(git -C "$FAKE_ORIGIN" rev-parse main)" "$(git -C "$FAKE_ORIGIN" rev-parse "$v1")"
-    if [ "$mode" != docs ]; then
+    if [ "$mode" != docs ] && [ "$mode" != retry-red-green ]; then
       ok "$mode 未確認組" "$(grep -Fc 'Mac 未確認 test 2/3' "$TMPDIR/result")" 2
     fi
   done
@@ -281,7 +296,6 @@ ci_checks() {
   done <<'CASES'
 red 試行 1 は failure
 retry-red-wait 試行 1 は failure
-retry-red-green 試行 1 は failure
 timeout 試行 1 は timed_out
 linux-red linux 1/2 が未成功
 linux-wait linux 1/2 が未成功
@@ -292,6 +306,15 @@ api 取得失敗
 missing 試行履歴が不完全
 wrong-note 未割当を確認できない
 ambiguous ci の回を特定できない
+running-red 試行 1 は in_progress
+cut 試行 1 は cancelled
+no-ci docs 以外の変更があるのに
+had-runner 試行 1 は cancelled
+other-sha test 2/3 の対象が違う
+stale-link linux の check が別の回
+stale-result 最新結果が不一致
+run-sha ci の対象が違う
+partial 取得が不完全
 queued 試行 1 は failure
 CASES
   unset CI_CASE

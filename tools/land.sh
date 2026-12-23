@@ -87,6 +87,8 @@ def check():
     run_for("linux", linux)
     # docs だけなら ci.yml は起動しない。
     if not mac and not any(r["name"] == "ci" for r in runs):
+        files = gh("api", f"repos/{repo}/pulls/{pr}/files?per_page=100")
+        require(len(files) < 100 and all(f["filename"].startswith("docs/") or f["filename"].endswith(".md") for f in files), "docs 以外の変更があるのに ci の回が無い")
         return
     matrix(mac, "test")
     run = run_for("ci", mac)
@@ -95,6 +97,7 @@ def check():
     require(type(last) is int and last > 0 and len(jobs) == last * len(mac)
             and len({j["id"] for j in jobs}) == len(jobs), "Mac の試行履歴が不完全")
     pending = []
+    green = all(c["state"] == "SUCCESS" for c in mac)
     for attempt in range(1, last + 1):
         batch = [j for j in jobs if j["run_attempt"] == attempt]
         matrix(batch, "test")
@@ -105,7 +108,7 @@ def check():
                 state = result if status == "completed" else status
                 require(any(c["name"] == name and c["link"].endswith(f"/job/{j['id']}")
                             and c["state"] == state.upper() for c in mac), name + " の最新結果が不一致")
-            if status == "completed" and result == "success":
+            if status == "completed" and (result == "success" or green and attempt < last):
                 continue
             if status == "completed" and result == "cancelled" and j["steps"] == [] and j["runner_name"] == "":
                 notes = gh("api", f"repos/{repo}/check-runs/{j['id']}/annotations?per_page=100")
