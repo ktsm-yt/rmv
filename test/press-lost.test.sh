@@ -92,9 +92,12 @@ def grows(b, touch, what, fx):  # 送信先リストの行を押している間�
         p = Press(pg, touch); p.down(row, fx); st["new"] = ids[3]; pg.evaluate("poll()"); got = until(pg, "all.some((e) => e.perm) || botNotes.length > 0", t=2500); pg.wait_for_timeout(30)
         now = row.bounding_box(); still = now == was and not pg.locator(new).count(); p.up()
         if not touch or p.held < 420 or n == 4: break
+        pg.unroute_all(behavior="wait")
         pg.context.close()
     good = until(pg, LIST["送信先リスト"][3], want, 1500); fresh = until(pg, "(s) => !!document.querySelector(s)", new, 900); pg.wait_for_timeout(500)
-    r = dict(want=want, arrived=got, moved=round(now["y"] - was["y"]), still=still, good=good, fresh=fresh, sess=pg.evaluate("SESS"), approve=sent, held=round(p.held)); pg.context.close(); return r
+    r = dict(want=want, arrived=got, moved=round(now["y"] - was["y"]), still=still, good=good, fresh=fresh, sess=pg.evaluate("SESS"), approve=sent, held=round(p.held))
+    pg.unroute_all(behavior="wait")
+    pg.context.close(); return r
 
 P = sid(1)
 made = lambda n: f"2026-12-15T10:{n:02d}:30+09:00"
