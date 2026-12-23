@@ -1610,7 +1610,7 @@ def mobile_history(br, base, tmp):
                 pg.locator("#settings-open").tap()
                 pg.locator("[data-toggle=projDead]").tap()
                 pg.locator("#settings-close").tap()
-                expected = "hide"
+                expected = "hide" if initial == "show" else "show"
                 history.tap()
             for reload in (False, True):
                 if reload:
@@ -1630,6 +1630,43 @@ def mobile_history(br, base, tmp):
                 pg.locator("#ptoggle").tap()
                 expect(session(pg, 107)).to_have_count(int(expected == "show"))
                 pg.locator("#ptoggle").tap()
+
+
+def mobile_history_setting(br, base, tmp):
+    """終了した会話 (term_113) の設定は、スマホで履歴を開いていても保存値を見せ、1 回押すと逆の値を保存する。"""
+    for width, initial, in_history in product((390, 820), ("hide", "show"), (True, False)):
+        with page(br, base, tree=True, mobile=True, width=width) as pg:
+            case = (width, initial, in_history)
+            history, ended = pg.locator("#mobile-history"), session(pg, 113)
+            switch = pg.locator("[data-toggle=projDead]")
+
+            def state(value):
+                expect(switch).to_have_attribute("aria-checked", str(value == "show").lower())
+                assert pg.evaluate("localStorage.getItem('rmx.proj.dead')") == value, case
+
+            pg.evaluate("v => localStorage.setItem('rmx.proj.dead', v)", initial)
+            pg.wait_for_load_state("networkidle")
+            pg.reload()
+            (history if in_history else pg.locator("#ptoggle")).tap()
+            expect(ended).to_have_count(int(in_history or initial == "show"))
+            pg.locator("#settings-open").tap()
+            state(initial)
+            flipped = "hide" if initial == "show" else "show"
+            for value in (flipped, initial, flipped):
+                switch.tap()
+                state(value)
+                # 履歴は保存値によらず終了した会話を見せ、履歴の外の一覧は設定にすぐ従う。
+                expect(ended).to_have_count(int(in_history or value == "show"))
+            pg.locator("#settings-close").tap()
+            if in_history:
+                expect(history).to_have_attribute("aria-pressed", "true")
+                expect(ended).to_be_visible()
+                history.tap()
+                pg.locator("#ptoggle").tap()
+            expect(ended).to_have_count(int(flipped == "show"))
+            pg.locator("#settings-open").tap()
+            state(flipped)
+            print("設定", *case, "→", flipped, flush=True)
 
 
 def mobile_review(br, base, tmp):
@@ -2467,6 +2504,7 @@ def run():
     cases.extend((test, "ヘッダートップ", True) for test in (desktop_header_tabs, rate_owns_keys, playback_rate))
     cases.append((wide_panel_destinations, "ワイドの送信先リスト", True))
     cases.append((mobile_history, "スマホの履歴", True))
+    cases.append((mobile_history_setting, "スマホの履歴と設定", True))
     selected = int(os.environ.get("LOOK_FRAME_EXAMPLE", "0"))
     assert 0 <= selected <= len(cases)
     if selected:
