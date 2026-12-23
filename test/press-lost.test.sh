@@ -142,8 +142,9 @@ def folders(*names): return [row(n, i) for i, n in enumerate(names)]
 def choice_body(key, mirror=False):
     cards = "1-A: 絵なし\n\n1-B: 絵なし\n\n" if mirror else ""
     return f"{cards}会話 {key} の返事。\n\n**決めること**\nⅰ 会話 {key} の問い: 1-A 案 {key}1 / 1-B 案 {key}2 (推奨)\n\n終了: NG (返事待ち: 決めること 1 つ)"
-def fixture(b, touch, w, rows, body, suffix="", media=False, marked=False):
+def fixture(b, touch, w, rows, body, suffix="", media=False, marked=False, clock=False):
     pg = page(b, touch, w)
+    if clock: pg.clock.install()
     state = {"rows": rows, "delay": None, "waiting": []}
     def route(r):
         u = r.request.url
@@ -494,14 +495,15 @@ def held_target(b, touch, key, sel, gone):
 def held_panel(b, touch, key, sel, gone):
     peer = dict(A, agent={"type": "worker", "id": "pa"}, bot="Worker", terminal=False)
     a = peer if key == "peer" else A
-    pg, st = fixture(b, touch, 412 if key == "chip" else 884, [B, a], lambda _: "返事", media=key == "gallery")
+    gallery = key == "gallery"
+    pg, st = fixture(b, touch, 412 if key == "chip" else 884, [B, a], lambda _: "返事", media=gallery, clock=gallery)
     posts = []
     def start(r):
         posts.append(r.request.post_data_json)
         r.fulfill(json={"ok": True})
     pg.route("**/new", start)
     if key == "near": pg.evaluate("openNew()")
-    if key == "gallery": pg.evaluate("""document.querySelector('#mobile-images').click()""" if touch else """document.querySelector('[data-view=images]').click()""")
+    if gallery: pg.evaluate("""document.querySelector('#mobile-images').click()""" if touch else """document.querySelector('[data-view=images]').click()""")
     if key == "chip" and not pg.evaluate("document.body.classList.contains('chat-closed')"): pg.locator("#ctoggle").tap()
     if key == "peer":
         show(pg, "サイドバーの会話の行", touch)
@@ -521,8 +523,15 @@ def held_panel(b, touch, key, sel, gone):
         pg.evaluate("gone => {panelImgs.set(imgKey(chatTo()), gone ? [pics[0], pics[2]] : pics.slice(1)); renderImgs()}", gone)
     else:
         st["rows"] = [C, B] if gone and key in ("chip", "peer") else [C, a] if gone else [C, B, a]
-        pg.evaluate("async () => { await poll() }")
-        if key == "gallery": pg.wait_for_timeout(265)
+        if gallery:
+            # 画像ギャラリーの 250ms 待ちだけ画面の時計で進める。指を置いた実時間は Press で測る。
+            with pg.expect_response(base + "/media?name=" + C["name"]) as media:
+                pg.evaluate("poll()")
+                pg.clock.fast_forward(250)
+            media.value.finished()
+            held_image = btn.locator("img").get_attribute("alt")
+        else:
+            pg.evaluate("async () => { await poll() }")
     p.up()
     pg.wait_for_timeout(350)
     if key == "near":
@@ -531,7 +540,9 @@ def held_panel(b, touch, key, sel, gone):
     elif key == "photo":
         got = pg.evaluate("panelImgsOf(chatTo()).map(i=>i.path)")
         want = ["a", "c"] if gone else ["c"]
-    elif key == "gallery":
+    elif gallery:
+        images = (held_image, btn.locator("img").get_attribute("alt"))
+        check(f"画像ギャラリー touch={touch} gone={gone} 押下 {p.held:.1f}ms", images == ("b.md.png", "c.md.png"), images)
         got = pg.locator("#mmzoom image").evaluate_all("els => els.map(i => decodeURIComponent(i.getAttribute('href')).split('/').pop())")
         want = [] if gone else ["b.md.png"]
     else:
