@@ -77,10 +77,10 @@ def paste(route):
     photos.append(f"/tmp/rmv-fixture/{len(photos)}.png")
     route.fulfill(json={"path": photos[-1]})
 
-def attach(button="#cattach", container="#cimgs"):
+def attach(button="#cattach", container="#cimgs", source="#reply .num"):
     imgs = pg.locator(container + " .cimg")
     index = imgs.count()
-    png = pg.locator("#reply .num").screenshot()
+    png = pg.locator(source).screenshot()
     with pg.expect_file_chooser() as chooser:
         press(button)
     chooser.value.set_files(dict(name="sample.png", mimeType="image/png", buffer=png))
@@ -703,6 +703,24 @@ def ask(sid, text):
     tmp.replace(file)
     return file
 
+def panel_ask():
+    file = ask("sg1", "最初の依頼")
+    try:
+        press('#chips [data-s="term_gamma"]')
+        shown("asking-term_gamma.md")
+        panel("追伸")
+        attach(source="#ctext")
+        with pg.expect_request("**/send") as request:
+            send(result="hold")
+        assert request.value.post_data_json == dict(name="asking-term_gamma.md", expectedAskSid="sg1",
+                                                    text="追伸", images=photos, focus=False, reset=False)
+        held.pop().fulfill(status=409, body="元の会話を確認できません")
+        pg.wait_for_function("!chatBusy")
+        assert field.is_visible() and field.input_value() == "追伸" and photo.is_visible()
+        assert cmsg.is_visible() and "元の会話" in cmsg.inner_text()
+    finally:
+        file.unlink()
+
 def clear(result):
     file, name = ask("sg1", "最初の依頼"), "asking-term_gamma.md"
     try:
@@ -823,6 +841,7 @@ with sync_playwright() as p:
         ("14-b", "送信中に往復して鉛筆を開いても、500で『送信中…』が消え理由が出る", around, 500),
         ("15-a", "送信中に/clearしても、成功で『送信中…』が消える", clear, 200),
         ("15-b", "送信中に/clearしても、500で『送信中…』が消える", clear, 500),
+        ("15-c", "依頼の行から押した時の会話に送り、409で字と写真を残す", panel_ask),
         ("16-a", "別の会話を開いている画面には失敗の理由を出さない", elsewhere, False),
         ("16-b", "送り先を送った会話に固定していても、別の会話の画面には理由を出さない", elsewhere, True),
         ("16-c", "同じ端末でも、/clear前の別の会話の画面には理由を出さない", silent),

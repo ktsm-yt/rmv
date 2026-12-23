@@ -39,7 +39,11 @@ case "\$1 \$2" in
   "tab list") echo '{"result":{"tabs":[{"workspace_id":"wS","tab_id":"wS:t1","number":1},{"workspace_id":"wS","tab_id":"wS:t2","number":2}]}}'; exit 0 ;;
   "pane list") echo '{"result":{"panes":[]}}'; exit 0 ;;
   "pane get") echo '{"result":{"pane":{"pane_id":"x","agent":"claude"}}}'; exit 0 ;;
-  "pane read") cat "$TMP/hscreen"; exit 0 ;;
+  "pane read")
+    if [ -f "$TMP/next-session" ] && grep -q '^pane|send-text|' "$TMP/hcalls"; then
+      mv "$TMP/next-session" "$TMP/sessions/102.json"
+    fi
+    cat "$TMP/hscreen"; exit 0 ;;
 esac
 printf '%s|' "\$@" >> "$TMP/hcalls"; echo >> "$TMP/hcalls"
 echo '{"result":{"type":"ok"}}'
@@ -119,6 +123,23 @@ ok1() { dl "$P1" "$1" -H "Origin: $EXT"; }
 sb() { printf '{"sid":"%s","ticket":"%s"}' "$1" "$2"; }
 typed() { cat "$TMP/calls" "$TMP/hcalls" 2>/dev/null | wc -l | tr -d ' '; }
 reset() { : > "$TMP/calls"; : > "$TMP/hcalls"; }
+
+# 依頼の行のパネル入力欄も同じ端末と pid の記録を使う。依頼が更新されない /clear も含む。
+panel() {
+  curl -s -o "$TMP/body" -w '%{http_code}' -H "Origin: http://127.0.0.1:$P0" -H 'content-type: application/json' \
+    --data "{\"name\":\"asking-term_h__wS-p1.md\",\"expectedAskSid\":\"$1\",\"text\":\"追伸\",\"focus\":false}" "http://127.0.0.1:$P0/send"
+}
+reset
+check "画面の会話と依頼が違えば打たない" "$(panel "$SB") $(typed)" "409 0"
+reset; pidf 102 "$SN"
+check "依頼は同じでも端末の会話が替われば打たない" "$(panel "$SB2") $(typed)" "409 0"
+reset; pidsok
+check "同じ会話に本文と Enter を各1回" "$(panel "$SB2") $(cat "$TMP/hcalls")|$(typed)" "200 pane|send-text|wS:p1|追伸|
+pane|send-keys|wS:p1|enter||2"
+reset
+printf '{"pid":102,"sessionId":"%s"}' "$SN" > "$TMP/next-session"
+check "本文を打った後に替われば Enter を打たない" "$(panel "$SB2") $(cat "$TMP/hcalls")|$(typed)" "409 pane|send-text|wS:p1|追伸||1"
+pidsok
 
 # --- opt-in: RMV_EXT_ORIGINS が空なら閉じたまま ---
 reset
