@@ -388,13 +388,6 @@ html:root:not(.mob) #tray #free { min-height: 27px; height: auto; padding: 4px; 
 html:root:not(.mob) #tray #fimgs { grid-column: 1 / -1; order: 1; }
 html:root:not(.mob) #tray #akmsg { grid-column: 1 / -1; order: -2; }
 html:root #tray #akmsg { overflow-wrap: anywhere; }
-/* クイック送信中の字。出ても消えてもほかの部品が動かないように、並びに入れず重ねる。PC は枠の上の線、スマホは添付と送信の間の空き */
-#quickmsg {
-  position: absolute; top: -1px; right: 8px; translate: 0 -50%; white-space: nowrap; pointer-events: none;
-  padding: 0 6px; border: 1px solid var(--line-raised); border-radius: 8px;
-  font-size: 11px; line-height: 14px; color: var(--fg); background: var(--surface-raised);
-}
-html.mob #quickmsg { top: 50%; right: 70px; padding: 0; border: 0; background: none; font-size: 13px; }
 html:root.wide body.rp-margin #tray {
   grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; background: var(--surface-raised);
 }

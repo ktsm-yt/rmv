@@ -26,7 +26,7 @@ UA = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like G
 PHONE = dict(user_agent=UA, has_touch=True, is_mobile=True, device_scale_factor=2)
 KIND = {"PC": dict(viewport=dict(width=1500, height=900), device_scale_factor=2), "細いPC": dict(viewport=dict(width=520, height=900), device_scale_factor=2),
         "1列": dict(PHONE, viewport=dict(width=360, height=800)), "2列": dict(PHONE, viewport=dict(width=884, height=1000))}
-WORD, QUICK = "クイック送信中…", '#cact .q[data-t="A"]'
+QUICK = '#cact .q[data-t="A"]'
 now = datetime.now().astimezone() - timedelta(minutes=5)
 
 def reply(term, sid, body):
@@ -42,13 +42,13 @@ CLEARED = reply("alpha", "s0", "同じ端末の前の会話")     # 端末は同
 OTHER = reply("beta", "sb", "別の会話")
 HERE = reply("alpha", "sa", "今の会話")
 
-STATE = """() => { const q = document.querySelector('#quickmsg'), s = document.querySelector('#send'), d = drafts.get(curName());
-  return { off: s.disabled, opacity: getComputedStyle(s).opacity, word: q?.checkVisibility() ? q.textContent : '', notes: [...(d?.pins.values() ?? [])].map(p => p.comment), free: document.querySelector('#free').value, ak: akmsg.textContent }; }"""
-# 行メモ・まとめ送信枠・スマホ下部バーの、見えている部品の位置。#quickmsg は別に返す
+STATE = """() => { const s = document.querySelector('#send'), d = drafts.get(curName());
+  return { off: s.disabled, opacity: getComputedStyle(s).opacity, notes: [...(d?.pins.values() ?? [])].map(p => p.comment), free: document.querySelector('#free').value, ak: akmsg.textContent }; }"""
+# 行メモ・まとめ送信枠・スマホ下部バーの、見えている部品の位置と大きさ
 PARTS = """() => { const out = {}, box = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10); };
   document.querySelectorAll('#tray, #tray *, #margin .pin, #margin .pin *, #reply .blk, #reply .pin *, #dock, #dock *').forEach((e, i) => {
-    if (e.id !== 'quickmsg' && e.checkVisibility() && e.getBoundingClientRect().width) out[i + ' ' + e.tagName + '#' + e.id + '.' + e.className] = box(e); });
-  const q = document.querySelector('#quickmsg'); return { parts: out, word: q?.checkVisibility() ? box(q) : null, view: [innerWidth, innerHeight] }; }"""
+    if (e.checkVisibility() && e.getBoundingClientRect().width) out[i + ' ' + e.tagName + '#' + e.id + '.' + e.className] = box(e); });
+  return out; }"""
 
 total = bad = 0
 def check(label, cond, got=""):
@@ -102,15 +102,18 @@ class Screen:
     def shot(self, name):
         if shots: self.pg.screenshot(path=f"{shots}/{kind}-{name}.png")
 
-def stopped(s): return s["off"] and s["word"] == WORD and float(s["opacity"]) < 1
-def free(s): return not s["off"] and s["word"] == "" and s["opacity"] == "1"
+def stopped(s): return s["off"] and float(s["opacity"]) < 1
+def free(s): return not s["off"] and s["opacity"] == "1"
 
 def stop_and_back(s):
     s.note(); s.tray(); s.pg.locator("#free").fill("全体のメモ")
-    check("平時は『送信』が押せて、停止の字は無い", free(s.state()), s.state()); s.shot("idle")
+    check("平時は『送信』が押せて、元の濃さ", free(s.state()), s.state()); s.shot("idle")
     s.quick(); s.tray(); got = s.state(); s.shot("quick")
-    check("① クイック送信中は『送信』が押せない", got["off"], got)
-    check("④ 『送信』が薄く、『クイック送信中…』が見える", stopped(got), got)
+    check("① クイック送信中は『送信』が薄くなって押せない", stopped(got), got)
+    check("④ 画面に『クイック送信中』が出ない", "クイック送信中" not in s.pg.locator("body").inner_text())
+    if kind == "PC":
+        button = s.pg.locator("#csend")
+        check("送信ボタンの文字と読み上げ名が『送信中…』になる", button.text_content() == button.get_attribute("aria-label") == "送信中…")
     s.press("#send", force=True)
     for key in ("Meta+Enter", "Control+Enter"): s.pg.locator("#free").press(key)
     s.pg.evaluate("() => { document.activeElement.blur(); }")
@@ -123,7 +126,7 @@ def stop_and_back(s):
     check("① 送り終わると戻り、メモは残る", free(got) and got["notes"] == ["行のメモ"] and got["free"] == "全体のメモの続き", got)
     s.pg.locator("#free").press("Meta+Enter"); s.asked(2); got = s.state()
     check("② ⌘+Enter で、行メモと全体メモだけの別の 1 通になる", len(s.sent) == 2 and s.sent[1].split("\n")[1:] == ["1「今の会話。」→ 行のメモ", "全体のメモの続き"], s.sent)
-    check("③ 行メモの送信中の表示は今までどおり『送信中…』", got["off"] and got["ak"] == "送信中…" and got["word"] == "", got)
+    check("③ 行メモの送信中の表示は今までどおり『送信中…』", got["off"] and got["ak"] == "送信中…", got)
     s.answer(); got = s.state()
     check("③ 送れたらメモが空になる", got["notes"] == [] and got["free"] == "" and got["ak"] == "", got)
 
@@ -136,25 +139,18 @@ def back_after_failure(s):
 def message_kept(s):
     s.note(); s.tray(); s.press("#send"); s.asked(1); s.answer(status=500, body="前の失敗"); s.pg.wait_for_timeout(100)
     was = s.state()["ak"]
-    s.quick(); s.tray(); mid = s.state(); s.shot("old-error"); geo = s.pg.evaluate(PARTS); s.answer(); got = s.state()
+    s.quick(); s.tray(); mid = s.state(); s.shot("old-error"); s.answer(); got = s.state()
     check("前の失敗の理由が、停止中も終わった後も残る", "前の失敗" in was and mid["ak"] == got["ak"] == was and stopped(mid) and free(got), (was, mid, got))
-    check("失敗の理由が出ていても、停止の字がほかの部品に重ならない", geo["word"] and not over(geo), over(geo) or geo["word"])
     s.quick(); s.tray(); s.pg.evaluate("() => document.getElementById('copy').onclick()"); later = s.state()["ak"]; s.answer()
     check("停止中に来た知らせが、終わった後も残る", later.startswith("コピー") and s.state()["ak"] == later, (later, s.state()))
-
-def over(g): # 停止の字と重なる部品。枠そのもの (#tray・.row・#dock) と、その中の空きは数えない
-    x, y, w, h = g["word"] or [0, 0, 0, 0]
-    return [k for k, (a, b, c, d) in g["parts"].items() if not any(t in k for t in ("#tray", ".row", "DIV#dock")) and x < a + c and a < x + w and y < b + d - .5 and b < y + h - .5]
 
 def nothing_moves(s):
     s.note(); s.tray(); s.pg.locator("#free").fill("全体のメモ" * 12); s.pg.evaluate("() => { document.activeElement.blur(); }"); s.pg.wait_for_timeout(200)
     a = s.pg.evaluate(PARTS)
     # 部品を開き閉めせずに送る: 画面の切り替えが混ざらないよう、ボタンと同じ呼び出しをする
     s.pg.evaluate("() => { sendText('A', false); }"); s.asked(1); b = s.pg.evaluate(PARTS); s.answer(); c = s.pg.evaluate(PARTS)
-    moved = lambda p, q: [k for k in p["parts"].keys() | q["parts"].keys() if p["parts"].get(k) != q["parts"].get(k)]
-    check(f"送信中も後も {len(a['parts'])} 個の部品の位置と大きさが同じ", len(a["parts"]) > 8 and not moved(a, b) and not moved(a, c), (moved(a, b), moved(a, c)))
-    x, y, w, h = b["word"] or [-1, -1, 0, 0]
-    check("停止の字が画面の中にあり、ほかの部品に重ならない", w > 50 and h > 8 and x >= 0 and y >= 0 and x + w <= b["view"][0] and y + h <= b["view"][1] and not over(b), (b["word"], over(b)))
+    moved = lambda p, q: [k for k in p.keys() | q.keys() if p.get(k) != q.get(k)]
+    check(f"送信中も後も {len(a)} 個の部品の位置と大きさが同じ", len(a) > 8 and not moved(a, b) and not moved(a, c), (moved(a, b), moved(a, c)))
 
 def same_target(s):
     s.note(); s.quick()
@@ -189,14 +185,14 @@ def not_stopped_by_switch(s):
         check(f"{cmd} の切り替え中も行メモを送れる", len(s.sent) == n + 1, s.sent)
         s.answer(1, 500, "試験の失敗"); s.answer(0)
 
-def side_open(s): # 細い PC はサイドチャットの下にまとめ送信枠が並ぶ。停止の字がその枠の上の線に付いていること
+def side_open(s): # 細い PC はサイドチャットの下にまとめ送信枠が並ぶ
     b = dict(n=1, made=now.isoformat(), replyTs=now.isoformat(), replyHead="返事", reply="r1", nth=1, state="live", queue=[], msgs=[], hand=False)
     s.pg.route("**/side?name=*", lambda r: r.fulfill(json=dict(parent="sa", herdr=True, rex=False, canOpen=True, limit=15, branches=[b], all=[])))
     s.pg.route("**/side/used", lambda r: r.fulfill(json={}))
     s.note(); s.pg.evaluate("() => { document.activeElement.blur(); sideLoad(); }"); s.pg.locator("#stabs button[data-n='1']").click(); s.pg.locator("body.side-open").wait_for()
-    box = "() => ['#tray', '#quickmsg'].map(q => document.querySelector(q)).map(e => e?.checkVisibility() ? [e.getBoundingClientRect().top, e.getBoundingClientRect().bottom] : null)"
-    was = s.pg.evaluate(box); s.pg.evaluate("() => { sendText('A', false); }"); s.asked(1); tray, word = s.pg.evaluate(box)
-    check("サイドチャットを開いていても枠は動かず、停止の字は枠の上の線に付く", was[0] == tray and bool(word) and word[0] < tray[0] < word[1], (was, tray, word))
+    tray = s.pg.locator("#tray")
+    was = tray.bounding_box(); s.pg.evaluate("() => { sendText('A', false); }"); s.asked(1); got = tray.bounding_box()
+    check("サイドチャットを開いていてもまとめ送信枠は動かない", was is not None and was == got, (was, got))
 
 def one_column_button(s):
     s.note(); s.panel(); s.pg.locator("#ctext").fill("全体のメモ"); s.press(QUICK); s.asked(1); s.shot("panel-quick")

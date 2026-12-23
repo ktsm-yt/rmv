@@ -1053,10 +1053,8 @@ function renderTray() {
 }
 // クイックボタンの文を、表示中の返事と同じ端末か同じ会話へ送っている途中か。端末へ 2 つ続けて打つと 1 通につながって届く
 const quickBusy = () => !!quickTo && !!cur && (cur.session === quickTo.session || (!!cur.sid && cur.sid === quickTo.sid));
-// 『クイック送信中…』は #akmsg に書かない (前の失敗の理由や、後から来た知らせを消すため)
 function renderSend() {
   const busy = quickBusy();
-  document.getElementById("quickmsg").hidden = !busy;
   document.getElementById("send").disabled = sendingOneColNotes || sendingNotes.has(curName()) || busy || !canSendNotes();
 }
 const dropOldAsk = () => { const n = curName(), at = drafts.get(n)?.at; if (at && at !== rowAt(cur)) drafts.delete(n), draftOf(n); }; // 全体メモの字は会話の鍵で持つので、空の下書きを作り直せば出る
