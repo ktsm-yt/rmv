@@ -64,7 +64,7 @@ PR・push の macOS の 3 組 (`test 1/3`・`test 2/3`・`test 3/3`、.github/wo
 
 macOS の PR・push は、1 組目に press-approve と mobile-plane-send、2 組目に look-frame、3 組目に press-quick と herdr-agy-rows を固定し、毎回の束の残りを glob 順に配る。変えた・足した夜だけの試験は、一覧の上から 3 組に配り直し、毎回の束の後に job 開始から 14 分まで回す。見送った試験の名前は注記と job summary に出る。
 
-夜と手動の全量は、毎回の束と軽い順の夜だけの一覧をそれぞれ先頭から 4 組に配る (各 45 分、落ちた試験を 1 回だけ流し直す)。
+夜と手動の全量は、毎回の束を 2〜4 組目に、軽い順の夜だけの一覧を 1〜4 組目に順に配る (各 45 分、落ちた試験を 1 回だけ流し直す)。
 
 Linux は 3 組とも上限 20 分。linux 1/3・2/3 は毎回の束から Mac 専用の試験を除いて回す。1 組目に look-frame・press-approve・mobile-plane-send、2 組目に press-quick・herdr-agy-rows・chip-cap・press-lost を固定し、残りを glob 順に交互に配る。
 
