@@ -181,7 +181,7 @@ html:root.mob:not(.split) #reply .pin textarea::placeholder {
 
 /* 細くするだけで、スクロールできる範囲と操作は維持する。 */
 html:root.mob :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
-  textarea, #chat, #cchips, #cchips .task, #tstat, #tstat .task, #pins, #cmedia,
+  textarea, #chat, #cchips, #cchips .task, #tstat, #pins, #cmedia,
   #proj, #plist, .mobile-list, #member-list, #newpop, #spanel .sm, #spanel .sp, #snote .ls) {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted) 40%, transparent) transparent;
@@ -189,21 +189,21 @@ html:root.mob :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
 
 @supports selector(::-webkit-scrollbar) {
   html:root.mob :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
-    textarea, #chat, #cchips, #cchips .task, #tstat, #tstat .task, #pins, #cmedia,
+    textarea, #chat, #cchips, #cchips .task, #tstat, #pins, #cmedia,
     #proj, #plist, .mobile-list, #member-list, #newpop, #spanel .sm, #spanel .sp, #snote .ls) {
     scrollbar-width: auto;
     scrollbar-color: auto;
   }
 
   html:root.mob :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
-    textarea, #chat, #cchips, #cchips .task, #tstat, #tstat .task, #pins, #cmedia,
+    textarea, #chat, #cchips, #cchips .task, #tstat, #pins, #cmedia,
     #proj, #plist, .mobile-list, #member-list, #newpop, #spanel .sm, #spanel .sp, #snote .ls)::-webkit-scrollbar {
     width: 4px;
     height: 4px;
   }
 
   html:root.mob :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
-    textarea, #chat, #cchips, #cchips .task, #tstat, #tstat .task, #pins, #cmedia,
+    textarea, #chat, #cchips, #cchips .task, #tstat, #pins, #cmedia,
     #proj, #plist, .mobile-list, #member-list, #newpop, #spanel .sm, #spanel .sp, #snote .ls)::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--muted) 40%, transparent);
     border-radius: 4px;

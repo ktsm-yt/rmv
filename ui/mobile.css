@@ -1,5 +1,5 @@
   /* ここから下はスマホ (mobile UA = html.mob) だけ。PC は細い幅でも変えない (2026-11-13 user: スマホでも使いやすく) */
-  /* 押す物は 44px 角以上 (24px のハンバーガーメニュー ＋ ◀ ▶ と高さ 21px の chip は指で外した) */
+  /* 指で押しやすいよう、ボタンなどの基本の大きさを 44px 角にする。 */
   html.mob :is(button, select, .chip) { min-width: 44px; min-height: 44px; }
   html.mob #newpop .it, html.mob #cact :is(.q, .cpick) { min-width: 44px; min-height: 44px; }
   html.mob .chip { padding-inline: 12px; }
@@ -19,10 +19,8 @@
   html.mob:not(.split) #cform { display: flex; flex-wrap: wrap; }
   html.mob:not(.split) #cact .q { flex: 1 1 auto; min-width: 32px; min-height: 32px; height: 32px; font-size: 13px; padding: 0 6px; }
   html.mob:not(.split) :is(#ctext, #cbar) { flex-basis: 100%; }
-  /* 送り先・文脈量・パネル展開トグルを最下段のモデル・エフォートと送信の間に 2 段で詰める。パネル展開トグルは送信から離して左に置く (押し違えて送らない)。幅が足りない端末では送信と一緒に次の行へ回る */
   html.mob #cbar { flex-wrap: wrap; }
-  /* 1 列の送り先は 1 つの部品 (#chead) を、閉じたスマホ下部バーと開いた右パネルの最下段で同じ形・同じ位置に置く (切り替えで部品を変えない、2026-11-13 user)。
-     左に ▲ (開く) / ▼ (閉じる)、右に 1 段目 = 状態の点と送り先、2 段目 = 文脈量と返事待ちの数 */
+  /* パネル展開トグルは送り先の左に置く。 */
   html.mob :is(#cbar, #dock) > #chead { order: 0; flex: 1 1 120px; display: grid; grid-template-columns: 44px 10px minmax(0, 1fr) auto; grid-template-areas: "t d n n" "t c c w"; align-items: center; gap: 0 8px; min-height: 44px; margin: 0; padding: 0 8px 0 0; overflow: hidden; cursor: pointer; }
   html.mob :is(#cbar, #dock) > #chead > * { display: block; margin: 0; min-width: 0; }
   html.mob :is(#cbar, #dock) > #chead > #ctoggle { grid-area: t; border-left: 0; border-right: 1px solid var(--line); }
@@ -34,15 +32,13 @@
   html.mob :is(#cbar, #dock) > #chead > #dwait::after { content: none; }
   html.mob :is(#cbar, #dock) > #chead > :is(#cctx, #dwait):empty { display: none; }
   html.mob #cbar > #csend { order: 1; margin-left: 0; }
-  /* 1 列: 送り先の部品はスマホ下部バーでも右パネルの最下段でも同じ幅・同じ位置 (開いて閉じる間に指を動かさない、2026-11-13 user)。
-     スマホ下部バーの並びは、今は mobile-actions.css の #dock の格子が決める。
-     モデルとエフォートの幅は字に合わせる (look-new.css の #cbar .cpick) */
+  /* 1 列では右パネルを開閉しても送り先の位置を変えない。並びは mobile-actions.css の #dock の格子で決まる。 */
   html.mob:not(.split) :is(#cbar, #dock) { --g: 6px; gap: var(--g); flex-wrap: nowrap; }
   @media (max-width: 400px) { html.mob:not(.split) :is(#cbar, #dock) { --g: 4px; } }
   html.mob:not(.split) :is(#cbar, #dock) > #chead { flex: 0 0 calc(100% - 200px - 4 * var(--g)); }
   html.mob:not(.split) body.dsend :is(#cbar, #dock) > #chead { flex-basis: calc(100% - 232px - 5 * var(--g)); } /* dsend は、行メモがあり、まとめ送信枠を畳んでいる間。スマホ下部バーに『送信』は無く、送り先の位置と幅は mobile-actions.css の #dock の格子が決めるので、この flex-basis は今は効いていない */
   html.mob:not(.split) :is(#cbar, #dock) > #chead { margin-left: auto; }
-  html.mob:not(.split) #dock > #chead { flex-shrink: 1; } /* サイドバーを開いて ＋ が出た間だけ縮む (サイドバーの幕の下) */
+  html.mob:not(.split) #dock > #chead { flex-shrink: 1; }
   html.mob:not(.split) #cbar > #cattach { flex: 0 0 44px; }
   /* 右パネルを開くと左からモデル・エフォート・📎 の順に並べる (◀ ▶ はヘッダートップにあり、開いても動かない)。📎 は 3 つ目: 左端に置くと、開閉のたびに位置が変わって見えた (2026-11-15 user) */
   html.mob:not(.split) #cbar > .cpick[data-cmd=model] { order: -3; }
@@ -76,9 +72,9 @@
   html.mob body { touch-action: pan-x pan-y; }
   html.mob.zoomed body { touch-action: auto; } /* もうページが拡大されている時 (止める前の版で拡大したまま等) は、ブラウザのピンチで縮めて戻せるようにする */
   html.mob #reply { zoom: var(--rf, 1); }
-  /* 操作は下の 1 本に集める: 右端のサイドバーは出さず、#chat を画面の下端の欄にする。高さは今までどおり body の --vvh (見えている範囲) の中なので、下に置いたアドレスバーにも隠れない。
-     ふだん (chat-closed) は 1 本のスマホ下部バー #dock = 画像 / 履歴 / 鉛筆と件数 / 送り先 / ハンバーガーメニュー (＋ はサイドバーの右下)。送り先を押すと送信先リストまで開く。赤ペン中 (body.pen) は同じ場所をまとめ送信枠 #tray に入れ替える (下の欄は 1 つ)。
-     『許可待ち』の行 (#tstat) と ＋・許可の失敗 (#cmsg) は、閉じていても赤ペン中でもスマホ下部バーのすぐ上に出す */
+  /* スマホ下部バーは画面の下端に置き、アドレスバーに隠れないよう、見えている高さ (--vvh) に収める。 */
+  /* 画像 / 履歴 / 鉛筆と件数 / 送り先 / ハンバーガーメニューの順。鉛筆でまとめ送信枠を、送り先でパネル入力欄を開閉する。 */
+  /* 許可待ちの行は右パネルを畳んでも残す。 */
   html.mob body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   html.mob main { grid-column: 1; grid-row: 1; }
   html.mob body.proj-closed #proj, html.mob #phead { display: none; } /* サイドバーはハンバーガーメニューで本文エリアの上に重ねて開く (重ね方は狭い幅と同じ)。外を押すか行を選ぶと閉じる */
@@ -89,16 +85,17 @@
   html.mob body.chat-closed #chat > #dock { display: flex; }
   html.mob body.chat-closed #chat > #tstat:not(:empty) { display: grid; }
   html.mob body.chat-closed #chat > #cmsg:not(:empty) { display: block; }
-  /* 1 列で右パネルを閉じている間と赤ペン中は、Bot通知欄の行を出さない。『許可待ち』の行は残す。右パネルを開けば出て、未読の数はスマホ下部バーの『待ち N』に入っている (畳んだBot通知欄でも本文エリアの下を取っていた、2026-12-05 user「この1行邪魔だわ。ひらけば見えるから隠す」)。知らせしか無い時は入れ物ごと消す (残すと #chat の間隔 6px が空く) */
+  /* 1 列で右パネルを閉じている間と赤ペン中は、Bot通知欄の行を出さない。『許可待ち』の行は残す。知らせしか無い時は #chat の間隔が空かないよう入れ物ごと隠す。 */
   html.mob:not(.split) body:is(.chat-closed, .pen) #tstat .note, html.mob:not(.split) body:is(.chat-closed, .pen) #chat > #tstat:not(:has(.trow:not(.note))) { display: none; }
   html.mob body.pen #chat > :not(#tray, #tstat, #cmsg) { display: none; }
   html.mob body.pen #chat > #tray { display: flex; }
-  /* まとめ送信枠を畳む (▼): 書いた分は残したまま元のスマホ下部バー・右パネルに戻し、スマホ下部バーの赤い『赤ペン N』で戻る (行メモを全部消さないと戻れなかった、2026-11-13 user) */
+  /* 行メモがある時はスマホ下部バーの鉛筆でまとめ送信枠を畳み、書きかけを残す。 */
   #pfold { display: none; } html.mob #pfold { display: block; }
-  html.mob:not(.split) #tray .row { position: relative; gap: 6px; } @media (max-width: 400px) { html.mob:not(.split) #tray .row { gap: 4px; } } /* 間隔はスマホ下部バーと同じ (スマホ下部バーから赤N で開くと ▶ が 4px 右にずれた) */ html.mob:not(.split) #pfold { position: absolute; left: 50%; transform: translateX(-50%); } /* 1 列は段の中央 (2 列の右パネルは狭く、コピーと重なるので並びのまま) */
+  html.mob:not(.split) #tray .row { position: relative; gap: 6px; } @media (max-width: 400px) { html.mob:not(.split) #tray .row { gap: 4px; } }
+  html.mob:not(.split) #pfold { position: absolute; left: 50%; transform: translateX(-50%); }
   html.mob body:not(.pen) #chat > #tray { display: none; }
   html.mob #dock > #dpen { display: flex; align-items: center; gap: 1px; width: auto; padding: 0 8px; white-space: nowrap; color: #fff; background: var(--red); border-color: var(--red); }
-  html.mob:not(.split) #dock > #dpen { justify-content: center; width: 44px; padding: 0; } /* 1 列は幅 44 に固定 (行メモが 2 桁になっても右の送信・送り先を押さない) */
+  html.mob:not(.split) #dock > #dpen { justify-content: center; width: 44px; padding: 0; } /* 件数が 2 桁になっても送り先を押し出さない。 */
   html.mob body.pen #chat { border-top: 3px solid var(--red); max-height: calc(var(--vvh, 100dvh) * .62); } /* 赤ペン中も本文エリアを 4 割は見せる。行メモが増えたら行メモの段だけスクロールする */
   html.mob #tstat { order: -3; }
   html.mob #cmsg { order: 2; } /* 開いている時は送信の近く (最下段のすぐ下) */
@@ -111,7 +108,7 @@
   html.mob #dock > button:disabled { opacity: .35; }
   html.mob #dock #ptoggle.unread { border-color: var(--red); color: var(--red); }
   html.mob #newbtn .nl, html.mob :is(#dock, #tray) .lbl { display: none; }
-  /* サイドバーを開いている間: ハンバーガーメニューはその場でサイドバーより手前に出す (サイドバーに隠れて閉じられなかった、2026-11-13 user)。＋ はその左に出す */
+  /* 1 列ではサイドバーを開いてもハンバーガーメニューを同じ位置に残し、＋ はサイドバーの右下に出す。 */
   html.mob body.proj-closed #dock > #newbtn { display: none; }
   html.mob body:not(.proj-closed) #dock > :is(#ptoggle, #newbtn) { position: relative; z-index: 21; }
   html.mob #dwait { flex: none; margin-left: auto; font-size: 12px; color: var(--muted); }
@@ -130,7 +127,6 @@
   html.mob #ddot.ok { border: 0; background: var(--st-ok); }
   html.mob #ddot.busy { border-top-color: var(--fg); }
   html.mob #ddot.bg { border-color: var(--st-wait); }
-  /* 開いた右パネルの 1 行目: 送り先 (押すと送信先リスト) と文脈量、右端のパネル展開トグルで畳む */
   html.mob #chead, html.mob #chead:hover { order: -1; flex: none; gap: 8px; min-height: 44px; padding-left: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   html.mob #cto { flex: 1 1 0; max-width: none; }
   html.mob #cto::after { content: " ▾"; color: var(--muted); }
@@ -167,7 +163,7 @@
   html.mob #tray :is(#free, #fimgs, .row) { flex: none; }
   html.mob #tray textarea { font-size: 16px; }
   html.mob #tray button { border-radius: 10px; }
-  /* 1 列: 段の番号を押すと、行メモ (まとめ送信枠の中の物と同じ部品) を段の本文の末尾に『ひとこと + 📎 + 送信』の 1 行で出す。下は普段のスマホ下部バーのまま、スマホ下部バーの『赤N』でまとめ送信枠を開く (右パネルと キーボードで刺した段が隠れた、2026-11-27 user「ピン刺した時画面占有が強くて」) */
+  /* 1 列ではまとめ送信枠を開かずに書き込めるよう、行メモを段の下に出す。 */
   /* スマホは選択肢ボタンを一覧の形にする: 1 行 1 選択肢・行の幅いっぱいが押せる所・左に丸印 (選んだら塗る)・行の間は細い線。選んだ行は左の赤線と薄い赤の地、入口はその行の右端に重ねる (JS が grid-row を選んだ行に合わせる。右の余白は全部の行で入口の幅だけ空け、選んでも折り返しが変わらない)。入口は選ぶまで場所を取らない (長い選択肢の下に空きを作らない) (2026-12-01 user が 3 案から一覧の形を選んだ) */
   html.mob .choices { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; margin: 4px 0 2px; }
   html.mob .choice { grid-column: 1 / -1; position: relative; display: flex; min-height: 40px; padding: 8px 7.5em 8px 36px; font-size: 15px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
