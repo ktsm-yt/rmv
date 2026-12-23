@@ -26,8 +26,16 @@ ok() {
 }
 cat >"$ROOT/bin/gh" <<'G'
 #!/usr/bin/env bash
-# 偽の gh: pr view / pr checks / release view だけ。$FAKE_ORIGIN の refs/pull/<n>/head を見る
+# 偽の gh: pr view / pr checks / release view / api。$FAKE_ORIGIN の refs/pull/<n>/head を見る
 o=$FAKE_ORIGIN
+# checks と API は同じ試行履歴から作る。従来の pr checks の終了値と先頭移動も残す。
+if [ "$1" = api ] || [ "$1 $2" = "pr checks" ]; then
+  if [ "$2" = checks ]; then
+    git -C "$o" rev-parse "refs/pull/$3/head" >"$TMPDIR/ci-head"
+  fi
+  CI_SHA=$(cat "$TMPDIR/ci-head") python3 "$FAKE_CI" "$@" || exit 1
+  [ "$1" != api ] || exit 0
+fi
 case "$1 $2" in
   "pr view") h=$(git -C "$o" rev-parse "refs/pull/$3/head"); case "$*" in
       *"-q .title"*) git -C "$o" config "pr.$3.title" ;;
@@ -41,6 +49,93 @@ esac
 G
 chmod +x "$ROOT/bin/gh"
 export PATH="$ROOT/bin:$PATH"
+
+export FAKE_CI="$ROOT/bin/ci.py"
+cat >"$FAKE_CI" <<'PY'
+import datetime
+import json
+import os
+import sys
+import urllib.parse
+
+mode = os.getenv("CI_CASE", "green")
+if os.path.exists(os.environ["TMPDIR"] + "/red-during-test"):
+    mode = "red"
+path, _, query = sys.argv[2].partition("?")
+params = urllib.parse.parse_qs(query)
+base = "repos/ktsm-yt/rmv/"
+url = "https://github.com/ktsm-yt/rmv/actions/runs/"
+last = 2 if mode.startswith("retry") else 1
+now = datetime.datetime.now(datetime.timezone.utc)
+created = now - datetime.timedelta(minutes=19 if mode == "early" else 21)
+sha = params.get("head_sha", [os.getenv("CI_SHA")])[0]
+
+def run(name, number, attempt):
+    return dict(name=name, id=number, event="pull_request", head_sha=sha, run_attempt=attempt,
+                path=f".github/workflows/{name}.yml", created_at=created.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                run_started_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+def job(i, attempt):
+    state = "success"
+    if i == 2:
+        if attempt < last:
+            state = "failure" if mode.startswith("retry-red") else "cancelled"
+        elif mode not in ("green", "retry-red-green"):
+            state = {"red": "failure", "timeout": "timed_out", "running": "in_progress",
+                     "unassigned": "cancelled", "wrong-note": "cancelled"}.get(mode, "queued")
+    active = state in ("queued", "in_progress")
+    return dict(name=f"test {i}/3", id=10*attempt+i, head_sha=sha, run_id=1, run_attempt=attempt,
+                status=state if active else "completed", conclusion=None if active else state,
+                steps=[] if state in ("queued", "cancelled") else [dict(conclusion="success")],
+                runner_name="" if state in ("queued", "cancelled") else "Mac")
+
+jobs = [job(i, a) for a in range(1, last+1) for i in range(1, 4)]
+if mode == "running-red":
+    jobs[1].update(status="in_progress", conclusion=None, steps=[dict(conclusion="failure"), dict(conclusion=None)])
+if mode in ("cut", "had-runner"):
+    jobs[1].update(status="completed", conclusion="cancelled", steps=[dict(conclusion="cancelled")] if mode == "cut" else [],
+                   runner_name="Mac" if mode == "had-runner" else "")
+if mode == "other-sha":
+    jobs[1]["head_sha"] = "0" * 40
+if path == "checks":
+    data = [dict(name=f"linux {i}/2", workflow="linux", link=url+f"2/job/{i}", state="SUCCESS") for i in (1, 2)]
+    if mode in ("linux-red", "linux-wait"):
+        data[0]["state"] = "FAILURE" if mode == "linux-red" else "QUEUED"
+    if mode == "linux-missing":
+        data.pop()
+    if mode == "other":
+        data.append(dict(name="lint", workflow="lint", state="FAILURE"))
+    if mode not in ("docs", "no-ci"):
+        for j in jobs[-3:]:
+            data.append(dict(name=j["name"], workflow="ci", link=url+f"1/job/{j['id']}",
+                             state=(j["conclusion"] or j["status"]).upper()))
+    if mode == "stale-link":
+        data[0]["link"] = url + "9/job/1"
+    if mode == "stale-result":
+        data[3]["state"] = "SUCCESS"
+elif path == base+"actions/runs" and params["event"] == ["pull_request"]:
+    runs = [run("linux", 2, 1)]
+    if mode not in ("docs", "no-ci"):
+        runs.append(run("ci", 1, last))
+    if mode == "ambiguous":
+        runs.append(run("ci", 3, 1))
+    if mode == "run-sha":
+        runs[1]["head_sha"] = "0" * 40
+    data = dict(total_count=len(runs) + (mode == "partial"), workflow_runs=runs)
+elif path == base+"actions/runs/1/jobs" and params["filter"] == ["all"]:
+    if mode == "api":
+        sys.exit(1)
+    if mode == "missing":
+        jobs.pop()
+    data = dict(total_count=len(jobs), jobs=jobs)
+elif path == base+"pulls/901/files":
+    data = [dict(filename="ui/chat.js" if mode == "no-ci" else "docs/a.md"), dict(filename="changes/fix-a.md")]
+elif path == base+"check-runs/12/annotations":
+    data = [dict(message="cancelled" if mode == "wrong-note" else "The job was not acquired by Runner")]
+else:
+    sys.exit(1)
+print(json.dumps(data))
+PY
 
 # 種: main に land.sh と、時間のかかる画面の試験の代わり (SCROLL_RED で赤にできる) を置く
 if [ -n "${FULL:-}${REAL_HOOK:-}" ]; then
@@ -64,6 +159,8 @@ else
   git commit -qm "見本"
   git tag "$(awk '/^## v/ {print $2; exit}' CHANGELOG.md)"
 fi
+# fresh が写す送信先で、push 後の自動整理と次の clone が一時 pack を巡って競合するのを避ける。
+git -C "$ROOT/seed.git" config receive.autogc false
 # 本体に試験用の抜け道を作らず、写しの送信先だけをローカルに差し替える。
 mkdir -p tools
 sed 's|^url=https://github.com/ktsm-yt/rmv.git$|url=$FAKE_ORIGIN|' "$A/tools/land.sh" >tools/land.sh
@@ -177,6 +274,58 @@ old() {
   if git -c merge.ff=true merge --squash b >conflict.log 2>&1; then exit 1; fi
   grep -F 'CONFLICT (content): Merge conflict in CHANGELOG.md' conflict.log
   ok "対照: 旧方式の 2 本目は競合" "$(git diff --name-only --diff-filter=U)" CHANGELOG.md
+}
+ci_checks() {
+  local mode before reason
+  export CI_CASE
+  for mode in docs unassigned queued running retry-wait retry-red-green; do
+    fresh "ci-$mode"
+    CI_CASE=$mode
+    land 901 patch >"$TMPDIR/result"
+    cat "$TMPDIR/result"
+    ok "$mode main とタグ" "$(git -C "$FAKE_ORIGIN" rev-parse main)" "$(git -C "$FAKE_ORIGIN" rev-parse "$v1")"
+    if [ "$mode" != docs ] && [ "$mode" != retry-red-green ]; then
+      ok "$mode 未確認組" "$(grep -Fc 'Mac 未確認 test 2/3' "$TMPDIR/result")" 2
+    fi
+  done
+  fresh ci-deny
+  before=$(snap)
+  echo 'touch "$TMPDIR/red-during-test"' >"$TMPDIR/turn-red.sh"
+  while read -r mode reason; do
+    CI_CASE=$mode
+    echo "CI: $mode"
+    if [ "$mode" = queued ]; then
+      reject "$reason" land 901 patch "$TMPDIR/turn-red.sh"
+      [ -f "$TMPDIR/red-during-test" ]
+    else
+      reject "$reason" land 901 patch
+    fi
+    ok "$mode main とタグは不変" "$(snap)" "$before"
+  done <<'CASES'
+red 試行 1 は failure
+retry-red-wait 試行 1 は failure
+timeout 試行 1 は timed_out
+linux-red linux 1/2 が未成功
+linux-wait linux 1/2 が未成功
+linux-missing linux の組が不足
+other lint が未成功
+early 20分未満
+api 取得失敗
+missing 試行履歴が不完全
+wrong-note 未割当を確認できない
+ambiguous ci の回を特定できない
+running-red 試行 1 は in_progress
+cut 試行 1 は cancelled
+no-ci docs 以外の変更があるのに
+had-runner 試行 1 は cancelled
+other-sha test 2/3 の対象が違う
+stale-link linux の check が別の回
+stale-result 最新結果が不一致
+run-sha ci の対象が違う
+partial 取得が不完全
+queued 試行 1 は failure
+CASES
+  unset CI_CASE
 }
 origin_checks() {
   fresh origin-checks
@@ -304,6 +453,7 @@ echo "合計 $n 件、落ちた $bad 件"
 [ "$n" -gt 0 ] && [ "$bad" = 0 ] || exit 1
 if [ "${REAL_HOOK:-}" != 1 ]; then
   n=0
+  ci_checks
   origin_checks
   echo "送信先の追加確認 $n 件、落ちた $bad 件"
   [ "$bad" = 0 ]
