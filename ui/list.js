@@ -466,6 +466,8 @@ zoom.addEventListener("pointercancel", endPtr);
 zoom.addEventListener("dblclick", (ev) => { if (!ev.target.closest("button")) fitZoom(); });
 addEventListener("resize", () => { if (!zoom.hidden) fitZoom(); }); // 縦横比が変わるので合わせ直す
 
+// 送り先 (= 会話) を移る ↑↓ か。下のキーの聞き手と、ui/redpen.js の『戻った後に操作した』の見分けで使う
+const moveKey = (ev) => (ev.key === "ArrowUp" || ev.key === "ArrowDown") && !(ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) && sug.hidden && (ev.target === ctext ? !ctext.value : !ev.target.closest?.("input, textarea, [contenteditable]"));
 // ← = 前 (古い) / → = 次 (新しい)。修飾キー無しだけ拾い、赤メモ・全体メモ欄にいる間は拾わない。全画面の図を開いている間は Esc で閉じるだけ。
 document.addEventListener("keydown", (ev) => {
   if (document.getElementById("settings")?.open) return; // 見本を描き直して焦点が外れた時も送らない
@@ -486,7 +488,7 @@ document.addEventListener("keydown", (ev) => {
   const qb = /^[0-9]$/.test(ev.key) && document.querySelector(`#cact .q[data-k="${ev.key}"]`);
   if (qb && !qb.disabled && !ev.target.closest?.("input, textarea, [contenteditable]") && sug.hidden) { ev.preventDefault(); return qb.click(); } // 数字 1〜0 = クイックボタン (欄の外だけ。空のパネル入力欄でも拾うと「3」を打とうとして A が送られた、2026-09-30)
   // ↑↓ = 送り先 chip (= 端末) を上下に移る。欄の外、または空のパネル入力欄で (skill 候補が出ている時は候補の移動が先)
-  if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && sug.hidden && (ev.target === ctext ? !ctext.value : !ev.target.closest?.("input, textarea, [contenteditable]"))) {
+  if (moveKey(ev)) {
     const cs = [...cchips.querySelectorAll(".chip")], i = cs.findIndex((c) => c.classList.contains("on")), n = cs[i + (ev.key === "ArrowDown" ? 1 : -1)];
     if (n) { ev.preventDefault(); n.click(); }
     return;
