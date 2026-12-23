@@ -1147,15 +1147,19 @@ addEventListener("pointerdown", (ev) => {
   if (!ev.isPrimary) return;
   const step = ev.target.closest("#prev") ? 1 : ev.target.closest("#next") ? -1 : 0;
   replyPress = {
-    key: replyPressKey(), name: curName(), to: chatTo(), choice: !!ev.target.closest("#reply .choice"),
+    key: replyPressKey(), name: curName(), to: chatTo(), body: !!ev.target.closest("#reply"),
     at: list[idx]?.name, destination: step ? list[idx + step]?.name : null,
   };
 }, true);
-// 本文エリアと行メモは別々に click を受け取るので、どちらでも押し始めの返事と照合する。
-const staleChoicePress = (ev) => ev.detail && replyPress &&
-  (replyPress.choice || ev.target.closest(".choice")) && replyPress.key !== replyPressKey();
+const replyChanged = (ev) => ev.detail && replyPress && replyPress.key !== replyPressKey();
+// 本文エリアの外で押した物が消えて、指の下に本文が来ることもある。⧉ セッション自身の click より先に止める。
 document.getElementById("reply").addEventListener("click", (ev) => {
-  if (staleChoicePress(ev)) return ev.preventDefault();
+  if (replyChanged(ev) || (ev.detail && replyPress && !replyPress.body)) {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  }
+}, true);
+document.getElementById("reply").addEventListener("click", (ev) => {
   const im = ev.target.closest(".media img");
   if (im) { zoomSet = [...document.querySelectorAll("#reply .media img")]; return zoomGallery(zoomSet.indexOf(im)); } // 画像は mermaid と同じ全画面 (ホイール拡大・ドラッグ・Esc・← →)
   const cb = ev.target.closest(".cpbtn");
@@ -1173,7 +1177,6 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   if (String(getSelection())) return; // 文字を選択している最中は行メモを付けない
   const t = ev.target.closest("[data-pin]");
   if (!t) return;
-  if (ev.detail && replyPress && replyPress.key !== replyPressKey()) return;
   const k = t.dataset.pin;
   if (d.pins.has(k)) d.pins.delete(k);
   else openPin(d, k, t, !t.matches("table.cards tr")); // スマホの案のカード: 選んだ印だけ付け、赤メモを開かず焦点も移さない (選択肢ボタンと同じ。赤メモは『＋ ひとこと』)
@@ -1197,7 +1200,7 @@ const pinKeydown = (ev) => {
   refresh();
 };
 const pinClick = (ev) => {
-  if (ev.detail && replyPress && replyPress.key !== replyPressKey()) return ev.preventDefault();
+  if (replyChanged(ev)) return ev.preventDefault();
   const ps = ev.target.closest("[data-ps]");
   if (ps) return askSide(ps.dataset.ps);
   const pa = ev.target.closest("[data-pa]");

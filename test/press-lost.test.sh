@@ -15,10 +15,10 @@ SV=$!
 trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
-uv run --with playwright python - "$BASE" "$TMP/state/history" <<'PY'
+uv run --with playwright python - "$BASE" "$TMP/state/history" "$RMV_DIR/test/cdn" <<'PY'
 import datetime, json, re, sys, time
 from playwright.sync_api import sync_playwright
-base, hist = sys.argv[1:3]
+base, hist, cdn = sys.argv[1:4]
 fail = 0
 def check(label, ok, got=None):
     global fail
@@ -142,12 +142,14 @@ def folders(*names): return [row(n, i) for i, n in enumerate(names)]
 def choice_body(key, mirror=False):
     cards = "1-A: 絵なし\n\n1-B: 絵なし\n\n" if mirror else ""
     return f"{cards}会話 {key} の返事。\n\n**決めること**\nⅰ 会話 {key} の問い: 1-A 案 {key}1 / 1-B 案 {key}2 (推奨)\n\n終了: NG (返事待ち: 決めること 1 つ)"
-def fixture(b, touch, w, rows, body, suffix="", media=False):
+def fixture(b, touch, w, rows, body, suffix="", media=False, marked=False):
     pg = page(b, touch, w)
     state = {"rows": rows, "delay": None, "waiting": []}
     def route(r):
         u = r.request.url
         if r.request.method not in ("GET", "HEAD"): return r.fulfill(json={"ok": True})
+        if marked and u.endswith("/marked@14.1.2/lib/marked.umd.js"):
+            return r.fulfill(path=cdn + "/marked@14.1.2/lib/marked.umd.js")
         if not u.startswith(base + "/"): return r.abort()
         if u.endswith("/history"): return r.fulfill(json=state["rows"], headers={"x-rmv-live": "ok"})
         if media and "/media?" in u: return r.fulfill(json=[{"p": "/tmp/" + u.split("-")[-1] + ".png", "t": 1}])
@@ -615,8 +617,82 @@ def previous_twice(b, touch):
     pg.context.close()
 
 for k in (4, 3, 2, 1): reply(f"t{k}"); time.sleep(0.01)
+# 返事を替えると同じ位置に別の返事の同じ部品が来る。開く・写す・読み上げる要求は画面内で受け止める。
+REPLY_ACTIONS = {
+    "link": ("#reply a[data-open]", "/tmp/b.md", "/open"),
+    "picture": ("#reply .media img", "/tmp/b.png", "picture"),
+    "diagram": ("#reply pre.mermaid .mmzoom", "```mermaid\nflowchart LR\nA --> B\n```", "diagram"),
+    "code": ("#reply .cpbtn", "```\nb\n```", "b"),
+    "session": (".reply-session button", "返事 b", "cd /x/b && claude --resume sid-b"),
+    "speak": ("#speak", "返事 b", "/speak"),
+}
+def reply_action(b, touch, key, change):
+    sel, md, expected = REPLY_ACTIONS[key]
+    pg, state = fixture(b, touch, 884, [B, A], lambda n: md.replace("b", n.split("-")[-1][0]), media=True, marked=True)
+    pg.evaluate("""() => {
+        window.actions = [];
+        navigator.clipboard.writeText = async t => { actions.push(t) };
+        const send = window.fetch;
+        window.fetch = (u, opts) => {
+            if (u === '/open' || u === '/speak') { actions.push(u); return new Promise(() => {}) }
+            return send(u, opts);
+        };
+    }""")
+    def target():
+        if key == "diagram":  # CDN に頼らず、描画済みの図に本物の ⤢ を付ける
+            pg.locator("#reply pre.mermaid").evaluate("""el => {
+                el.innerHTML = '<svg width="120" height="60" viewBox="0 0 120 60"><rect width="120" height="60"/></svg>';
+                decorateDiagrams(el.parentElement);
+            }""")
+        if key == "picture": pg.locator(sel).evaluate("im => im.decode()")
+        return pg.locator(sel)
+    btn = target()
+    btn.scroll_into_view_if_needed()
+    press = Press(pg, touch)
+    if change == "outside":
+        btn.evaluate("""el => {
+            const cover = document.createElement('button');
+            cover.id = 'cover';
+            cover.style.cssText = 'position:fixed;z-index:9999;inset:0';
+            document.body.append(cover);
+        }""")
+    press.down(btn)
+    if change == "outside":
+        pg.locator("#cover").evaluate("el => el.remove()")
+    elif change != "same":
+        rows = [A] if change == "gone" else [C, B, A]
+        assert swap_rows(pg, state, rows, f"cur?.name === '{rows[0]['name']}'")
+        btn = target()
+    press.up()
+    pg.wait_for_timeout(100)
+    got = pg.evaluate("""() => [...actions, ...(!document.getElementById('mmzoom').hidden ?
+        [document.querySelector('#mmzoom image') ? 'picture' : 'diagram'] : [])]""")
+    label = f"本文 {key} touch={touch} {change}"
+    check(f"{label} {got}", got == ([expected] if change == "same" else []), got)
+    if change == "gone" and not touch and key in ("code", "session", "speak"):
+        btn.focus()
+        pg.keyboard.press("Enter")
+        check(f"{label} の後に Enter", pg.evaluate("actions") == [expected.replace("b", "a")], pg.evaluate("actions"))
+    if key == "speak" and change == "same":
+        for mark in ("▶", "⏳"):
+            press.down(btn); press.up()
+            check(f"{label} {mark}", until(pg, "m => document.querySelector('#speak').textContent === m", mark))
+        press.down(btn)
+        stopped = until(pg, "document.querySelector('#speak').textContent === '🔊'")
+        press.up()
+        check(f"{label} 長押しで停止", stopped and pg.evaluate("actions") == [expected])
+    pg.context.close()
+
+def reply_actions(b):
+    for touch in (False, True):
+        for key in REPLY_ACTIONS:
+            for change in ("same", "add", "gone"):
+                reply_action(b, touch, key, change)
+    reply_action(b, True, "code", "outside")
+
 with sync_playwright() as p:
     b = p.chromium.launch(); print("browser", b.version, flush=True)
+    reply_actions(b)
     for touch in (False, True):
         for key, sel in (("fold", "#plist [data-fold=a]"), ("dest", "#cchips [data-s=pa]"),
                          ("tree", "#plist [data-session=pa]"), ("order", "#porder"),

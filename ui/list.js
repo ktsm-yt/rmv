@@ -255,7 +255,11 @@ let holdT = null, held = false;
 speakBtn.onpointerdown = () => { held = false; holdT = speaking ? setTimeout(() => { held = true; stopSpeak(); }, 600) : null; };
 speakBtn.onpointerup = speakBtn.onpointerleave = speakBtn.onpointercancel = () => clearTimeout(holdT);
 speakBtn.oncontextmenu = (ev) => ev.preventDefault(); // 長押しで出るメニューを抑える
-speakBtn.onclick = () => { if (held) held = false; else if (speaking) togglePause(); else toggleSpeak(); };
+speakBtn.onclick = (ev) => {
+  if (held) held = false;
+  else if (speaking) togglePause();
+  else if (!replyChanged(ev)) toggleSpeak();
+};
 if ("speechSynthesis" in window) { speechSynthesis.addEventListener("voiceschanged", pickVoice); pickVoice(); }
 // 押し始めに見ていた返事から数える。その返事か行き先が消えていれば動かさない
 const stepFrom = (n) => (ev) => {
