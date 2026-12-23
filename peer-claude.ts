@@ -34,7 +34,7 @@ export async function waitingSids(maxAge: number): Promise<Set<string>> {
   return out;
 }
 // 今走っている対話 Claude の pid と環境変数 (PS_ENV を付けた ps の 1 行)。ps が失敗したら null。間に終了した pid は落とす
-export async function claudeProcs(): Promise<{ pid: string; env: string }[] | null> {
+export async function claudeProcs(panelAsk = false): Promise<{ pid: string; env: string }[] | null> {
   const run = async (args: string[]) => {
     const p = Bun.spawn([PS, ...args], { stdout: "pipe", stderr: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
@@ -49,7 +49,7 @@ export async function claudeProcs(): Promise<{ pid: string; env: string }[] | nu
     const pick = (re: RegExp) => rows.filter((m) => re.test(m![2])).map((m) => m![1]);
     const read = (pids: string[]) => Promise.all(pids.map(async (pid) => ({ pid, env: await run([PS_ENV, "-o", "command=", "-p", pid]).catch(() => null) })));
     const [bare, abs] = await Promise.all([read(pick(/^claude/)), read(pick(/^\/\S*\/claude(\s|$)/))]);
-    return [...bare, ...abs.filter((p) => p.env && envOf(p.env, "ORCA_TERMINAL_HANDLE")?.startsWith("structworker_"))].flatMap((p) => (p.env ? [{ pid: p.pid, env: p.env }] : []));
+    return [...bare, ...abs.filter((p) => p.env && (panelAsk || isWorkerHandle(envOf(p.env, "ORCA_TERMINAL_HANDLE"))))].flatMap((p) => (p.env ? [{ pid: p.pid, env: p.env }] : []));
   } catch { return null; }
 }
 export const envOf = (env: string, key: string) => env.match(new RegExp(`(?:^|\\s)${key}=(\\S+)`))?.[1] ?? null;
@@ -124,10 +124,10 @@ async function extCheck(t: SendTarget, sid: string, perm: (session: string) => P
 
 export async function claudeSessionRecords(t: SendTarget, sid: string, exactSocket = false): Promise<Record<string, unknown>[] | Response> {
   const unverified = (why: string) => new Response(`unverified: ${why}。打ち込まない`, { status: 409 });
-  const procs = await claudeProcs();
+  const procs = await claudeProcs(exactSocket);
   if (!procs) return unverified("ps が失敗し、端末で動いている会話を確かめられない");
   const sock = t.sock ?? (exactSocket ? process.env.HERDR_SOCKET_PATH || null : null);
-  const here = procs.filter((p) => t.pane
+  const here = procs.filter((p) => !exactSocket || (!isWorkerHandle(envOf(p.env, "ORCA_TERMINAL_HANDLE")) && envOf(p.env, "ORCA_STRUCTURED_SESSION") !== "1")).filter((p) => t.pane
     ? envOf(p.env, "HERDR_PANE_ID") === t.pane && ((!exactSocket && !sock) || envOf(p.env, "HERDR_SOCKET_PATH") === sock)
     : !envOf(p.env, "HERDR_PANE_ID") && !!t.handle && envOf(p.env, "ORCA_TERMINAL_HANDLE") === t.handle);
   if (!here.length) return unverified(`${t.pane ? `herdr pane ${t.pane}` : `端末 ${t.handle}`} の Claude のプロセスが見つからない`);

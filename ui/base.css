@@ -82,6 +82,17 @@
   #cchips .chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #cchips .chip em.owed { flex: none; font-style: normal; font-weight: 400; } /* 窓口役の Bot が返事を求めている電球アイコン。紫の行の時刻の後ろにだけ出す (2026-12-08 user「Usher Botの赤枠のあたりにだけ💡がつけばいい」。v0.38.0 は右パネルの見出しに出していた) */
   #cchips:has(.live-codex-label) { max-height: 38vh; overflow-y: auto; }
+  #cgone { display: grid; gap: 4px; min-width: 0; }
+  #cgone .gone-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-row); }
+  #cgone button { background: transparent; color: var(--fg); border: 0; border-radius: inherit; cursor: pointer; }
+  #cgone button:hover { background: var(--surface-hover); }
+  #cgone :is(.gone-toggle, .gone-label) { display: block; padding: 4px 8px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  #cgone .gone-mark { margin-inline-start: .6em; color: var(--red); font-weight: 700; border: 1px solid currentColor; border-radius: 1em; padding: 0 .5em; }
+  #cgone .gone-mark.unconfirmed { color: var(--yellow, var(--st-wait)); }
+  #cgone .gone-reason { display: block; color: var(--muted); }
+  #cgone .gone-body { grid-column: 1 / -1; padding: 4px 8px; max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  #cgone .gone-body :is(img, video) { display: inline-block; width: 64px; height: 48px; margin-inline-start: 4px; object-fit: contain; vertical-align: middle; }
+  #cgone .gone-dismiss { align-self: start; }
   #cform { display: flex; flex-direction: column; gap: 6px; }
   #tstat { flex: none; display: grid; gap: 2px; font-size: 12px; color: var(--muted); } /* 端末ごとの待ち状態 (chip と同じ集合) */
   #tstat .trow { display: flex; gap: 8px; overflow: hidden; white-space: nowrap; cursor: pointer; border-left: 3px solid var(--rc, var(--line)); padding-left: 6px; }

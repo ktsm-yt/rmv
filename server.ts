@@ -607,6 +607,35 @@ async function saveKeys(req: Request) {
   }
 }
 
+type AskMeta = Record<string, unknown>;
+const isClaudeAskMeta = (meta: AskMeta) => !meta.peer && !meta.orca_bot && (!meta.agent_kind || meta.agent_kind === "claude");
+const sameAskPlace = (a: AskMeta, b: AskMeta) =>
+  (a.terminal ?? null) === (b.terminal ?? null) && (a.herdr_pane ?? null) === (b.herdr_pane ?? null) &&
+  (a.herdr_socket ?? null) === (b.herdr_socket ?? null) && (a.rex_block ?? null) === (b.rex_block ?? null) &&
+  (a.rex_server ?? null) === (b.rex_server ?? null);
+
+async function panelAskMeta(name: string): Promise<AskMeta | null> {
+  const key = name.slice(7, -3);
+  try {
+    const ask = await Bun.file(`${PROMPT}/${key}.json`).json();
+    return ask && typeof ask === "object" && sessionKey(ask) === key ? ask : null;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") return null;
+  }
+  // 最初の返事で依頼の記録が消える。場所の一番新しい本体の返事を、端末の照合とは別に確かめる。
+  try {
+    for (const file of (await readdir(HIST)).sort().reverse()) {
+      if (!/^\d{8}T[\w.-]+\.json$/.test(file)) continue;
+      const reply = await Bun.file(`${HIST}/${file}`).json();
+      if (!reply || typeof reply !== "object") return null;
+      if (reply.agent || sessionKey(reply) !== key) continue;
+      const body = await lstat(`${HIST}/${file.slice(0, -5)}.md`);
+      return body.isFile() && typeof reply.ts === "string" && Number.isFinite(Date.parse(reply.ts)) ? reply : null;
+    }
+  } catch { return null; }
+  return null;
+}
+
 async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
   const body = await req.json().catch(() => null);
@@ -627,12 +656,14 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   const sender = senderOfName(name); // 記録の無い行 (Codex の pane・窓口役の Bot の仮の行)
   if (sender && !expectedAskSid) return sender.deliver!(sending);
   // asking-<session>.md (返事ゼロの仮 entry、待機中の最初の依頼の送り先) は history に meta が無いので、state/prompt の記録 (terminal・herdr_pane・cwd 付き) を meta に使う
-  let meta = await metaOf(name);
-  const stopped = (why: string) => new Response(`元の会話への送信を止めました。 ${why}`, { status: 409 });
+  let meta = expectedAskSid ? await panelAskMeta(name) : await metaOf(name);
+  const stopped = (why: string, unconfirmed = false) => new Response(`元の会話への送信を止めました。 ${why}`, {
+    status: 409, headers: unconfirmed ? { "X-Rmv-Unconfirmed": "1" } : undefined,
+  });
   if (expectedAskSid) {
     if (!meta) return stopped("依頼の記録を確かめられません。");
     if (meta.session_id !== expectedAskSid) return stopped("依頼の行の会話が替わりました。");
-    if (sender || meta.peer || (meta.agent_kind && meta.agent_kind !== "claude")) return stopped("送り先が Claude Code の依頼の行か確かめられません。");
+    if (sender || !isClaudeAskMeta(meta)) return stopped("送り先が Claude Code の依頼の行か確かめられません。");
   }
   if (!meta) return new Response("not found", { status: 404 });
   // Orca の作業役には打たない。resolveTerminal は記録の端末が無いと同じフォルダの別の Orca の端末を選ぶので、その前に断る (item 263)
@@ -652,6 +683,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     return stopped("端末の会話を確かめられません。");
   }
   if (aim instanceof Response) return expectedAskSid ? stopped(await aim.text()) : aim;
+  if (expectedAskSid && !sameAskPlace(meta, aim.meta)) return stopped("依頼の行の端末が替わりました。");
   meta = aim.meta;
   const { pane, sock, handle, rex } = aim;
   // 誤送信の調べ用: どの行から、どの pane / 端末へ送ったかを 1 行残す (2026-11-14 user: 新しいセッションへの初回が別のセッションに届いた。記録が無く原因を追えなかった)
@@ -662,20 +694,23 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (opt.check) { const why = await opt.check({ meta, pane, sock, handle: handle || null, rex }); if (why) return why; }
   const target: SendTarget = { ...aim, handle: handle || null };
   let wroteDraft = false, issuedEnter = false;
+  const acceptanceUnknown = (why: string) =>
+    stopped(`受付を確かめられません。これ以上打ち込んでいません。送り直す前に元の会話を確かめてください。 ${why}`, true);
   if (expectedAskSid) target.verifyAsk = async (write) => {
     const unverified = "端末の会話を確かめられません。";
     let why = "";
     try {
-      const current = await metaOf(name);
+      const current = await panelAskMeta(name);
       if (!current) why = "依頼の記録を確かめられません。";
       else if (current.session_id !== expectedAskSid || target.meta.session_id !== expectedAskSid) why = "依頼の行の会話が替わりました。";
+      else if (!isClaudeAskMeta(current) || !sameAskPlace(target.meta, current)) why = "依頼の行の端末を確かめられません。";
       else {
         const live = target.rex ? await rexSession(target.rex, expectedAskSid, "2s") : await claudeSessionRecords(target, expectedAskSid, true);
         if (live instanceof Response) why = await live.text();
       }
     } catch { why = unverified; }
     if (why) {
-      if (issuedEnter) throw stopped(`受付を確かめられません。これ以上打ち込んでいません。送り直す前に元の会話を確かめてください。 ${why}`);
+      if (issuedEnter) throw acceptanceUnknown(why);
       throw stopped(wroteDraft ? `${why} 先に打ち込んだ字や写真が端末の入力欄に残っている場合があります。` : why);
     }
     if (write === "enter") issuedEnter = true;
@@ -704,6 +739,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     if ("status" in r && r.status) return new Response(r.err, { status: r.status });
     if (r.code !== 0) {
       if (target.verifyAsk) await target.verifyAsk();
+      if (issuedEnter) return acceptanceUnknown(failure(target, r));
       return new Response(failure(target, r), { status: 502 });
     }
     // herdr 内で特定 pane を選ぶ CLI は無い (pane focus は方向指定のみ): Orca のタブを前に出すところまで (place-orca.ts の focus)
@@ -715,6 +751,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     if (target.verifyAsk) {
       try { await target.verifyAsk(); } catch (why) { if (why instanceof Response) return why; }
     }
+    if (issuedEnter) return acceptanceUnknown("Enter の結果を確認できません。");
     return new Response(`orca spawn failed: ${e}`, { status: 502 });
   }
 }

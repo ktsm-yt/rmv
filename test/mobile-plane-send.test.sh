@@ -718,8 +718,48 @@ def panel_ask():
         pg.wait_for_function("!chatBusy")
         assert field.is_visible() and field.input_value() == "追伸" and photo.is_visible()
         assert cmsg.is_visible() and "元の会話" in cmsg.inner_text()
+        ask("sg2", "次の会話")
+        pg.wait_for_function("chatTo()?.askSid === 'sg2'")
+        assert not field.input_value() and not photo.is_visible()
+        press("#ptoggle")
+        row = pg.locator("#cgone .gone-toggle")
+        assert "送れず" in row.inner_text() and not pg.locator("#cgone .gone-body").is_visible()
+        row.tap()
+        assert "追伸" in pg.locator("#cgone .gone-body").inner_text()
+        assert pg.locator("#cgone img").is_visible()
+        assert pg.evaluate("chatTo()?.askSid") == "sg2" and len(sent) == 1
     finally:
         file.unlink()
+
+def first_reply():
+    global now
+    file = ask("sg1", "最初の依頼")
+    pg.goto(base)
+    shown("asking-term_gamma.md")
+    press("#prev")
+    shown(latest)
+    panel("別の返事の下書き")
+    attach(source="#ctext")
+    press("#next")
+    shown("asking-term_gamma.md")
+    assert not field.input_value() and not photo.count()
+    panel("書きかけ")
+    attach(source="#ctext")
+    file.unlink()
+    now += timedelta(seconds=30)
+    name = reply("gamma", "sg1", "最初の返事")
+    try:
+        shown(name)
+        assert field.input_value() == "書きかけ" and photo.is_visible()
+        press("#prev")
+        shown(latest)
+        assert field.input_value() == "別の返事の下書き" and photo.is_visible()
+        press("#prev")
+        shown(old)
+        assert field.input_value() == "別の返事の下書き" and photo.is_visible()
+    finally:
+        (history / name).unlink()
+        (history / name).with_suffix(".json").unlink()
 
 def clear(result):
     file, name = ask("sg1", "最初の依頼"), "asking-term_gamma.md"
@@ -842,13 +882,14 @@ with sync_playwright() as p:
         ("15-a", "送信中に/clearしても、成功で『送信中…』が消える", clear, 200),
         ("15-b", "送信中に/clearしても、500で『送信中…』が消える", clear, 500),
         ("15-c", "依頼の行から押した時の会話に送り、409で字と写真を残す", panel_ask),
+        ("15-d", "PCで依頼の行が最初の返事に替わっても字と写真が残る", first_reply),
         ("16-a", "別の会話を開いている画面には失敗の理由を出さない", elsewhere, False),
         ("16-b", "送り先を送った会話に固定していても、別の会話の画面には理由を出さない", elsewhere, True),
         ("16-c", "同じ端末でも、/clear前の別の会話の画面には理由を出さない", silent),
         ("17", "PCでは、同じ会話の前の返事へ移った画面に理由を出さない", silent),
         ("18", "PCで1通目が失敗しても2通目の送信中の表示は完了まで残る", two_replies),
     ]:
-        mobile = number not in ("6-e", "17", "18")
+        mobile = number not in ("6-e", "15-d", "17", "18")
         size = dict(width=1280 if not mobile else 820 if test == wide or number == "6-j" else 344, height=882)
         context = browser.new_context(viewport=size, user_agent=ua if mobile else None, has_touch=mobile,
             is_mobile=mobile, device_scale_factor=2, record_video_dir=video or None, record_video_size=size if video else None)
