@@ -1193,7 +1193,7 @@ const pinKeydown = (ev) => {
   refresh();
 };
 const pinClick = (ev) => {
-  if (staleChoicePress(ev)) return ev.preventDefault();
+  if (ev.detail && replyPress && replyPress.key !== replyPressKey()) return ev.preventDefault();
   const ps = ev.target.closest("[data-ps]");
   if (ps) return askSide(ps.dataset.ps);
   const pa = ev.target.closest("[data-pa]");

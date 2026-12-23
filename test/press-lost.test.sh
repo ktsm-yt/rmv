@@ -256,36 +256,51 @@ def choice_case(b, kind, touch=True, w=884):
     check(f"730 例 3 {kind} ({'指 ' + str(w) if touch else 'マウス'})",
           ok and picks == expected and clear and (not touch or got[3] <= 420), got)
 
-def choice_to_side(b):
+def press_to_side(b, origin):
     c = row("c", 3)
     memo = "c への書きかけ"
     body = "1\\. " + "次の返事の段落。" * 13 + "\n\n2\\. ほかの段落。\n\n終了: OK"
     choices = "1\\. 前の返事の段落。\n\n**決めること**\nⅰ 問い: 1-A はい / 1-B いいえ / 1-C あとで / 1-D しない / 1-E 別の案 / 1-F もう一つ\n\n終了: NG (返事待ち: 決めること 1 つ)"
-    pg, st = fixture(b, True, 412, [c, B], lambda n: body if n == c["name"] else choices, "?s=pc")
+    if origin == "普通の行":
+        before = "\n\n".join(f"会話 b の普通の行 {i}。" + "字を足して右の端まで届かせる長い行。" * 2 for i in range(14))
+    else:
+        before = body if origin == "サイドボタン" else choices
+    pg, st = fixture(b, True, 412, [c, B], lambda n: body if n == c["name"] else before, "?s=pc")
     pg.route("**/side?name=*", lambda r: r.fulfill(json=dict(parent="sid-c" if "-c.md" in r.request.url else "sid-b",
              herdr=True, rex=False, canOpen=True, limit=5, branches=[], all=[])))
-    pg.reload()
-    pg.locator("#reply [data-pin]").first.tap()
     note = pg.locator("#reply .pin textarea")
-    note.fill(memo)
-    note.blur()
     side = pg.locator("#reply .pin [data-ps]:enabled")
-    side.wait_for()
+    def write_memo(text):
+        pg.locator("#reply [data-pin]").first.tap()
+        note.fill(text)
+        note.blur()
+        side.wait_for()
+        pg.evaluate("drafts.save()")
+    pg.reload()
+    write_memo(memo)
     box = side.bounding_box()
-    pg.evaluate("drafts.save()")
     st["rows"] = [B, c]
     pg.goto(base + "/")
-    # 同じ座標で選択肢ボタンを押し、別の会話のサイドボタンの上で離す。
-    choice = pg.locator("#reply .choice").last
-    choice.wait_for()
-    btn = choice.bounding_box()
-    def middle(k, size):
-        return (max(box[k], btn[k]) + min(box[k] + box[size], btn[k] + btn[size])) / 2
-    xy = [middle("x", "width"), middle("y", "height")]
+    pg.wait_for_function("cur?.session === 'pb'")
+    # 会話 b で押し始め、同じ座標に来た会話 c のサイドボタンの上で離す。
+    if origin == "サイドボタン":
+        write_memo("b への書きかけ")
+    xy = [box["x"] + box["width"]/2, box["y"] + box["height"]/2]
+    hit = "(e, xy) => e.contains(document.elementFromPoint(...xy))"
+    if origin == "選択肢ボタン":
+        choice = pg.locator("#reply .choice").last
+        choice.wait_for()
+        btn = choice.bounding_box()
+        def middle(k, size):
+            return (max(box[k], btn[k]) + min(box[k] + box[size], btn[k] + btn[size])) / 2
+        xy = [middle("x", "width"), middle("y", "height")]
+        start = choice.evaluate(hit, xy)
+    elif origin == "普通の行":
+        start = pg.evaluate("xy => document.elementFromPoint(...xy)?.closest('#reply .ln')?.textContent.includes('会話 b の普通の行')", xy)
+    else:
+        start = side.evaluate(hit, xy)
     posts = []
     pg.on("request", lambda q: posts.append((q.url, q.post_data)) if q.method == "POST" else None)
-    hit = "(e, xy) => e.contains(document.elementFromPoint(...xy))"
-    start = choice.evaluate(hit, xy)
     press = Press(pg, True)
     press.t = time.time()
     press.send("touchStart", *xy)
@@ -294,9 +309,10 @@ def choice_to_side(b):
     press.up()
     pg.wait_for_timeout(500)
     kept = note.evaluate_all("els => els.map(e => e.value)")
-    check("730 例 3 指の下に別の会話のサイドボタンが来ても送らず行メモを残す",
+    label = "" if origin == "選択肢ボタン" else f"{origin}から押し始め、"
+    check(f"730 例 3 {label}指の下に別の会話のサイドボタンが来ても送らず行メモを残す",
           start and end and not posts and kept == [memo], (start, end, posts, kept))
-    if not posts and kept == [memo]:
+    if origin == "選択肢ボタン" and not posts and kept == [memo]:
         side.tap()
         pg.wait_for_timeout(500)
         check("730 例 3 同じ会話でサイドボタンを1回押すと1件だけ送る",
@@ -458,7 +474,8 @@ with sync_playwright() as p:
     for touch in (False, True):
         folder_case(b, "gone", touch, 884)
         folder_controls(b, touch)
-    choice_to_side(b)
+    for origin in ("選択肢ボタン", "普通の行", "サイドボタン"):
+        press_to_side(b, origin)
     folder_case(b, "gone-held", False, 1700)
     folder_case(b, "gone-late", False, 1700)
     folder_case(b, "gone-after", True, 884)
