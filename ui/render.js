@@ -271,10 +271,43 @@ function renderPrompt(e) {
   ask.lastChild.textContent = q;
 }
 
+function replySelection(el) {
+  const s = getSelection();
+  if (!s || s.isCollapsed || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return;
+  const range = s.getRangeAt(0), prefix = document.createRange();
+  prefix.selectNodeContents(el);
+  prefix.setEnd(range.startContainer, range.startOffset);
+  const backward = s.anchorNode === range.endContainer && s.anchorOffset === range.endOffset;
+  return { text: range.toString(), at: prefix.toString().length, backward };
+}
+
+function restoreReplySelection(el, saved) {
+  const { text, at, backward } = saved, body = el.textContent;
+  const left = body.lastIndexOf(text, at), right = body.indexOf(text, at);
+  const start = left < 0 || (right >= 0 && right - at < at - left) ? right : left;
+  if (start < 0) return;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let offset = 0, first;
+  for (let node; node = walker.nextNode();) {
+    const next = offset + node.length;
+    if (!first && next > start) first = [node, start - offset];
+    if (next >= start + text.length) {
+      const last = [node, start + text.length - offset];
+      getSelection().setBaseAndExtent(...(backward ? last : first), ...(backward ? first : last));
+      return;
+    }
+    offset = next;
+  }
+}
+
 async function show(md, entry) {
   const el = document.getElementById("reply");
   stopSpeak(); // 返事が替わったら読み上げは止める
   mediaV = Date.now();
+  // Codex の pane に保存済みの返事が出ている時は、状態だけの行として扱わない。
+  const samePane = (entry?.paneOnly && cur?.paneOnly || entry?.codexPane && cur?.codexPane && !entry.replyTurn)
+    && entry.name === cur.name && entry.session === cur.session && entry.sid === cur.sid && entry.replyTurn === cur.replyTurn;
+  const saved = samePane && replySelection(el);
   el.innerHTML = md ? renderLowLoad(md) : "";
   if (entry?.sid && entry.cwd && !entry.codex && !entry.agy) { // claude --resume は Claude の会話だけ
     const { sid, cwd } = entry;
@@ -305,6 +338,7 @@ async function show(md, entry) {
   document.getElementById("sent").textContent = "";
   document.getElementById("akmsg").textContent = sendingNotes.has(curName()) ? "送信中…" : "";
   if (!entry?.notice) decorate(el, !entry?.codexPane && !entry?.paneOnly); // Codex の状態表示 (待機中・作業中)・状態だけの行の画面の字は返事でないので段落の行バッジを付けない
+  if (saved?.text) restoreReplySelection(el, saved);
   fitPre();
   refresh();
   try { await window.mermaid?.run({ nodes: el.querySelectorAll("pre.mermaid") }); }
