@@ -10,6 +10,8 @@ import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST,
 import { readState, recOfFile } from "./events.ts";
 import { askPeers, heldOf } from "./here.ts";
 import { herdrPos } from "./place-herdr.ts";
+import { claudeSessionRecords } from "./peer-claude.ts";
+import { rexSession } from "./place-rex.ts";
 import { buildTable, permOpen } from "./table.ts";
 import { listSeen } from "./pane-read-log.ts";
 import { type ListRow, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
@@ -616,14 +618,22 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   const reset = body?.reset === true; // クイックボタンだけ true: 端末の入力欄を空にしてから送る
   const images: unknown[] = Array.isArray(body?.images) ? body.images : [];
   if (!NAME.test(name)) return new Response("bad name", { status: 400 });
+  const expectedAskSid: unknown = body?.expectedAskSid;
+  if (expectedAskSid !== undefined && (typeof expectedAskSid !== "string" || !/^[\w-]+$/.test(expectedAskSid) || !/^asking-.+\.md$/.test(name) || reset || body?.side)) return new Response("bad expectedAskSid", { status: 400 });
   if (images.length > 10 || !images.every((p) => typeof p === "string" && p.startsWith(`${STATE}/paste/`) && PASTED.test(p.slice(STATE.length + 7)))) return new Response("bad images", { status: 400 });
   if ((!text.trim() && !images.length) || text.length > 100000) return new Response("text must be 1..100000 chars", { status: 400 }); // 10 万字 = markdown の長文を貼っても足りる長さ。orca terminal send で 10 万字 (23 万バイト) が欠けずに届くのを確かめた (2026-10-08)
   // 端末を通らずに自分で送る相手 (Codex・Bot・汎用の相手) は、その相手の部品の deliver に渡す。振り分けの順はここ (断りの順と文はそれぞれの deliver)
   const sending = { req, name, meta: null, body, text, images, reset, opt };
   const sender = senderOfName(name); // 記録の無い行 (Codex の pane・窓口役の Bot の仮の行)
-  if (sender) return sender.deliver!(sending);
+  if (sender && !expectedAskSid) return sender.deliver!(sending);
   // asking-<session>.md (返事ゼロの仮 entry、待機中の最初の依頼の送り先) は history に meta が無いので、state/prompt の記録 (terminal・herdr_pane・cwd 付き) を meta に使う
   let meta = await metaOf(name);
+  const stopped = (why: string) => new Response(`元の会話への送信を止めました。 ${why}`, { status: 409 });
+  if (expectedAskSid) {
+    if (!meta) return stopped("依頼の記録を確かめられません。");
+    if (meta.session_id !== expectedAskSid) return stopped("依頼の行の会話が替わりました。");
+    if (sender || meta.peer || (meta.agent_kind && meta.agent_kind !== "claude")) return stopped("送り先が Claude Code の依頼の行か確かめられません。");
+  }
   if (!meta) return new Response("not found", { status: 404 });
   // Orca の作業役には打たない。resolveTerminal は記録の端末が無いと同じフォルダの別の Orca の端末を選ぶので、その前に断る (item 263)
   if (isWorkerHandle(meta.terminal)) return new Response("Orca の作業役へは rmv から送れない (Orca で送って)", { status: 409 });
@@ -633,21 +643,49 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   // agy は文字だけ: 画像・入力欄を空にするクイックボタン・外からの合図 (/switch・/ext/deliver の exact と check) は打たない
   if (meta.agent_kind === "agy" && (images.length || reset || opt.exact || opt.check)) return new Response("Antigravity へは文字だけ送れます (画像・クイックボタン・外からの合図は不可)", { status: 400 });
   // 打つ先は記録の場所の部品が決める (parts.ts の guard): herdr の pane (閉じていれば同じ会話の移った先)・Rex の block (前面の Claude の今の会話を確かめる)・Orca の端末 (閉じていれば同じフォルダの端末)。断る時は Response
-  const aim = await placeOf(meta).guard(meta, { exact: opt.exact === true, agent: peerOfBy(String(meta.agent_kind || "claude")).agent }); // by は events.ts と同じ (agent_kind か claude)
-  if (aim instanceof Response) return aim;
+  const exact = opt.exact === true || !!expectedAskSid;
+  let aim: SendTarget | Response;
+  try {
+    aim = await placeOf(meta).guard(meta, { exact, agent: peerOfBy(String(meta.agent_kind || "claude")).agent }); // by は events.ts と同じ (agent_kind か claude)
+  } catch (e) {
+    if (!expectedAskSid) throw e;
+    return stopped("端末の会話を確かめられません。");
+  }
+  if (aim instanceof Response) return expectedAskSid ? stopped(await aim.text()) : aim;
   meta = aim.meta;
   const { pane, sock, handle, rex } = aim;
   // 誤送信の調べ用: どの行から、どの pane / 端末へ送ったかを 1 行残す (2026-11-14 user: 新しいセッションへの初回が別のセッションに届いた。記録が無く原因を追えなかった)
   // ponytail: 切り詰めない。上限 = 1 送信 300 バイト程度で、1 日数百回でも年に数十 MB。重くなったら日付で分ける
   const asked = await metaOf(name);
-  await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, sid: asked?.session_id ?? null, recPane: typeof asked?.herdr_pane === "string" && asked.herdr_pane ? asked.herdr_pane : null, recTerm: asked?.terminal ?? null, sid2: meta.session_id ?? null, pane, handle, rex: rex?.block ?? null, exact: opt.exact === true }) + "\n").catch(() => {});
-  if (!pane && !handle && !rex) return new Response(`terminal closed: 元の端末は閉じられ、同じフォルダ (${meta.cwd ?? ""}) の端末も無い`, { status: 409 });
+  await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, sid: asked?.session_id ?? null, recPane: typeof asked?.herdr_pane === "string" && asked.herdr_pane ? asked.herdr_pane : null, recTerm: asked?.terminal ?? null, sid2: meta.session_id ?? null, pane, handle, rex: rex?.block ?? null, exact }) + "\n").catch(() => {});
+  if (!pane && !handle && !rex) return expectedAskSid ? stopped("元の端末が見つかりません。") : new Response(`terminal closed: 元の端末は閉じられ、同じフォルダ (${meta.cwd ?? ""}) の端末も無い`, { status: 409 });
   if (opt.check) { const why = await opt.check({ meta, pane, sock, handle: handle || null, rex }); if (why) return why; }
   const target: SendTarget = { ...aim, handle: handle || null };
+  let wroteDraft = false, issuedEnter = false;
+  if (expectedAskSid) target.verifyAsk = async (write) => {
+    const unverified = "端末の会話を確かめられません。";
+    let why = "";
+    try {
+      const current = await metaOf(name);
+      if (!current) why = "依頼の記録を確かめられません。";
+      else if (current.session_id !== expectedAskSid || target.meta.session_id !== expectedAskSid) why = "依頼の行の会話が替わりました。";
+      else {
+        const live = target.rex ? await rexSession(target.rex, expectedAskSid, "2s") : await claudeSessionRecords(target, expectedAskSid, true);
+        if (live instanceof Response) why = await live.text();
+      }
+    } catch { why = unverified; }
+    if (why) {
+      if (issuedEnter) throw stopped(`受付を確かめられません。これ以上打ち込んでいません。送り直す前に元の会話を確かめてください。 ${why}`);
+      throw stopped(wroteDraft ? `${why} 先に打ち込んだ字や写真が端末の入力欄に残っている場合があります。` : why);
+    }
+    if (write === "enter") issuedEnter = true;
+    if (write === "draft") wroteDraft = true;
+  };
   const clips = (images as string[]).filter((p) => !asText(p)), files = (images as string[]).filter(asText);
   if (files.length) text = [text, ...files].filter((t) => t.trim()).join("\n"); // 動画・大きい画像はパスを本文の末尾に 1 行ずつ
   let hand: HandKey | null = null; // Hand off Main (体に side がある時) の控え
   try {
+    if (target.verifyAsk) await target.verifyAsk();
     const why = await attachImages(target, clips);
     if (why) return new Response(why, { status: 502 });
     // /media 用: クリップボード経由の画像は transcript にパスが残らないので、セッションごとに控える
@@ -664,12 +702,19 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     if ("leftInBox" in r && r.leftInBox) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, leftInBox: r.leftInBox }) + "\n").catch(() => {});
     if ("retry" in r && r.retry) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, enterRetry: true, stuck: r.retry.stuck }) + "\n").catch(() => {});
     if ("status" in r && r.status) return new Response(r.err, { status: r.status });
-    if (r.code !== 0) return new Response(failure(target, r), { status: 502 });
+    if (r.code !== 0) {
+      if (target.verifyAsk) await target.verifyAsk();
+      return new Response(failure(target, r), { status: 502 });
+    }
     // herdr 内で特定 pane を選ぶ CLI は無い (pane focus は方向指定のみ): Orca のタブを前に出すところまで (place-orca.ts の focus)
     if (focus && handle) await placeFocus(handle);
     return new Response(r.out || "{}", { headers: { "content-type": "application/json; charset=utf-8" } });
   } catch (e) {
     if (hand) await handDone(hand, false);
+    if (e instanceof Response && target.verifyAsk) return e;
+    if (target.verifyAsk) {
+      try { await target.verifyAsk(); } catch (why) { if (why instanceof Response) return why; }
+    }
     return new Response(`orca spawn failed: ${e}`, { status: 502 });
   }
 }

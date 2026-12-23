@@ -56,18 +56,25 @@ export const rexDraft = (screen: string) => draftTextOnScreen(screen.split("\n")
 // fail closed: block が無い・前面が Claude でない・記録が読めない・会話が違う・許可か質問の答え待ち・行に会話 ID が無い・入力欄が読めない時は 409 (打たない)
 // 代償: /resume の直後は、端末で最初の依頼を打つまで前の会話の行から送れない (herdr はこの間も送れる)。/clear の直後は hooks/session-wait.py が新しい会話を待機中で置くので、その行から送れる (SessionStart の matcher が startup だけの人は今までどおり送れない)
 export async function rexCheck(r: RexRef, meta: Record<string, unknown>): Promise<Response | null> {
-  const no = (why: string) => new Response(why, { status: 409 });
   const sid = typeof meta.session_id === "string" ? meta.session_id : "";
-  if (!sid) return no("unverified: この行の会話 ID が無い");
-  const fg = await foreground(r, "");
-  if (fg === "gone") return no("Rex の端末が閉じている");
-  if (fg === "unknown") return no("unverified: Rex の端末の様子が読めない");
-  if (fg === null) return no("Rex の端末で Claude が動いていない");
-  if (fg.sessionId !== sid) return no("stale: Rex で別の会話が開かれている (端末で 1 回打つと送れる)");
+  const fg = await rexSession(r, sid);
+  if (fg instanceof Response) return fg;
+  const no = (why: string) => new Response(why, { status: 409 });
   // 許可・質問のダイアログに打つと、先頭の数字が選択肢として選ばれる (peer-claude.ts の extCheck と同じ材料: pid の記録の status "waiting")
   if (fg.waiting !== null) return no(`permission pending: Rex で${fg.waiting === "permission prompt" ? "許可" : "答え"}待ち。答えてから送り直して`);
   if ((await rexScreen(r)) === null) return no("unverified: Rex の入力欄が読めない");
   return null;
+}
+
+export async function rexSession(r: RexRef, sid: string, timeout = "") {
+  const no = (why: string) => new Response(why, { status: 409 });
+  if (!sid) return no("unverified: この行の会話 ID が無い");
+  const fg = await foreground(r, timeout);
+  if (fg === "gone") return no("Rex の端末が閉じている");
+  if (fg === "unknown") return no("unverified: Rex の端末の様子が読めない");
+  if (fg === null) return no("Rex の端末で Claude が動いていない");
+  if (fg.sessionId !== sid) return no("stale: Rex で別の会話が開かれている (端末で 1 回打つと送れる)");
+  return fg;
 }
 
 // 許可 (/approve) を押す直前の守り: 記録した許可待ちが、今その block の画面に出ている物と同じ時だけ通す。どれかが読めない・合わない時は 409 (何も打たない)。

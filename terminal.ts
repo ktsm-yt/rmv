@@ -16,12 +16,14 @@ export const CLIP_CLASS: Record<string, string> = { png: "PNGf", jpg: "JPEG", gi
 
 export type Run = { out: string; err: string; code: number; stale?: "unread" | "changed"; late?: true };
 // 打つ先: herdr の pane (sock はその session) か、Rex の block (rex) か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う。rex は pane も handle も無い時だけ
-export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null; agySession?: string; agyEnterDeadline?: number };
+type AskWrite = "draft" | "enter";
+export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null; agySession?: string; agyEnterDeadline?: number; verifyAsk?: (write?: AskWrite) => Promise<void> };
 export const failure = (t: Target, r: Run) => `${placeAt(t).via} exit ${r.code}: ${r.err.trim() || r.out.trim()}`;
 
 // 本文と Enter を分けて送る: `--enter` は Claude 端末だと「turn が始まったか」を最大 8 秒観察してから戻る
 // (2026-09-29 実測: --enter 8.2s / 本文 + "\r" 別送り 0.4s、--wait-submit では変わらない)。複数行は生送りでも 1 メッセージで届く
-export async function typeInto(t: Target, s: string): Promise<Run> {
+export async function typeInto(t: Target, s: string, write: AskWrite = "draft"): Promise<Run> {
+  if (t.verifyAsk) await t.verifyAsk(write);
   return placeAt(t).type(t, s);
 }
 
@@ -70,16 +72,27 @@ async function attach(t: Target, path: string): Promise<string | null> {
   return "画像が端末に入らなかった (10 秒待っても [Image #N] が増えない)";
 }
 // 画像を順に貼る。貼り終えたら (失敗しても) クリップボードの文字を戻す。失敗した理由か null を返す
+let clipQueue = Promise.resolve();
 export async function attachImages(t: Target, paths: string[]): Promise<string | null> {
   if (!paths.length) return null;
-  const clip = await saveClip();
+  // 別の送信が照合中のクリップボードを上書きしないよう、復元まで待つ。
+  const previous = clipQueue, { promise, resolve } = Promise.withResolvers<void>();
+  clipQueue = promise;
+  await previous;
+  let clip: string | null = null;
   try {
+    clip = await saveClip();
     for (const p of paths) {
       const why = await attach(t, p);
-      if (why) return why;
+      if (why) {
+        if (t.verifyAsk) await t.verifyAsk();
+        return why;
+      }
     }
     return null;
-  } finally { await restoreClip(clip); }
+  } finally {
+    try { await restoreClip(clip); } finally { resolve(); }
+  }
 }
 
 // 書きかけの読み方は場所ごと (parts.ts の screen の口)。読めない時は null
@@ -106,6 +119,8 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
   const until = async (want: boolean): Promise<boolean | null> => {
     for (const t0 = Date.now(); ; await Bun.sleep(ENTER_POLL_MS)) {
       const d = await inputDraft(t);
+      // Enter の後に読んだ欄が元の会話のものか確かめてから、受付済みとみなす。
+      if (!want && t.verifyAsk) await t.verifyAsk();
       if (d === null || d === want || Date.now() - t0 >= ENTER_WAIT_MS) return d;
     }
   };
@@ -114,9 +129,12 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
   const shown = r.code === 0 && text ? await until(true) : null;
   if (r.code === 0 && text) await Bun.sleep(shown ? ENTER_SETTLE_MS : ENTER_BLIND_MS);
   // orca は失敗理由を stdout の JSON に出し stderr が空のことがある (terminal_not_writable、2026-09-29 実測)
-  if (r.code === 0) r = await typeInto(t, "\r");
+  if (r.code === 0) {
+    r = await typeInto(t, "\r", "enter");
+    if (t.verifyAsk && r.code === 0 && !shown) await t.verifyAsk();
+  }
   if (r.code === 0 && shown && (await until(false))) {
-    r = await typeInto(t, "\r");
+    r = await typeInto(t, "\r", "enter");
     const stuck = r.code === 0 ? await until(false) : null;
     return { ...r, typed, retry: { stuck: stuck === true } };
   }
