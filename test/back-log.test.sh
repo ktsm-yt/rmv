@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
 # スマホの戻るで行メモが外れなかった時だけ、state/dbg.jsonl に 1 行残す記録 (ui/nav.js の backSend・backArrived、server.ts の dbg) の試験。原因が分かったら記録ごと外す一時の物。
 # 本物の state・herdr・Orca は見ない。server は自分で 2 つ起こす: 記録を入れた物 (RMV_BACK_LOG=1) と既定の物。行数は毎回、前との差をちょうどで見る。
 # 実行: bash test/back-log.test.sh   (bun / uv / playwright の chromium が要る。firefox は任意で、無ければ SKIP と数える)

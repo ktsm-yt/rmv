@@ -45,7 +45,7 @@ SV=$!
 trap 'kill "$SV" 2>/dev/null || true; wait "$SV" 2>/dev/null || true; rm -r "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
-uv run --with playwright python - "$BASE" "$TMP" <<'PY' || { cat "$TMP/server.log" >&2; exit 1; }
+uv run --with playwright python - "$BASE" "$TMP" "$A/test/cdn" <<'PY' || { cat "$TMP/server.log" >&2; exit 1; }
 import json, sys
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
@@ -76,6 +76,7 @@ with sync_playwright() as p:
         """サイドバーから一番古い会話 (S(1)) を 📌 にして外す。前後は、一覧を取り直して描き直した後に見る"""
         ctx = br.new_context(**(MOB if mob else {"viewport": {"width": 1440, "height": 800}}))
         ctx.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.projR', 'open')")
+        ctx.route("https://cdn.jsdelivr.net/**", lambda r: r.fulfill(path=f"{sys.argv[3]}/{r.request.url.split('/npm/')[1]}") if Path(sys.argv[3], r.request.url.split("/npm/")[1]).exists() else r.abort())
         pg, errs = ctx.new_page(), []; pg.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errs.append(m.text)); pg.goto(base)
         tab = lambda m: pg.locator(f"#phead [data-view={'bot' if m else 'main'}]").click()
         def rows(sel=""):  # 画面の 2 秒ごとの取り直しと同じ poll() を 1 周待つ。poll() は失敗しても黙って終わるので、一覧 (all) が入れ替わり、catch の console.error も無いのを見る

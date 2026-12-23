@@ -1715,6 +1715,9 @@ def mobile_review(br, base, tmp):
 
     def add_history(rows):
         for row in rows:
+            # 時刻が分をまたぐと同名を区別する末尾が消える。比較する送り先は両方とも固定の名前にする。
+            if row["session"] == "term_111":
+                row.update(label="Sample 一覧")
             if row["session"] == "term_113":
                 row.update(archived=True, live=False)
 
