@@ -98,7 +98,7 @@ PC と Float では、サイドバーのアイコン列の一番下にある設�
 
 送信ボタンの左には、送り先のモデルとエフォートのプルダウンが「opus」「high」のように 2 つ並びます。
 Claude Code の会話では、モデルを選ぶと `/model`、エフォートを選ぶと `/effort` を送り先の端末に打ち込んで切り替えます。Codex の会話については、[Codex の model・effort を切り替える](#codex-の-modeleffort-を切り替える)をご覧ください。
-端末で直接変えた分は、次の返事で反映されます。
+Claude Code の端末で直接変えた分は、次の返事で反映されます。
 モデルが transcript から分からない時は settings の `"model"` を読みます。順は Claude Code と同じで `<送り先の cwd>/.claude/settings.local.json` → `<cwd>/.claude/settings.json` → `~/.claude/settings.json` (最後の場所は環境変数 `RMV_CC_SETTINGS` で変えられます)。
 
 PC では送り先の名前の右に、context の使用量が「199k · 50%」の形で出ます。スマホ下部バーには表示しません。
