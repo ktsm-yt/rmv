@@ -1,7 +1,7 @@
 # PR と main への push で、毎回の束を Linux (WSL の Ubuntu と同じ道具) でも回す。
 # ci.yml (macOS) と分けてあるのは、docs だけの変更で Mac の実行機を起こさないため。こちらは docs だけの変更でも回る
 # (docs を読む試験がある: test/rules-linked.test.ts)。
-# 1 つの job では 20 分に収まらなくなったので、2 つの job (linux 1/2・linux 2/2) に分けて回す。
+# linux 1/3・2/3 は毎回の束。linux 3/3 は変えた夜だけの試験を開始から 14 分まで回す。
 name: linux
 
 on:
@@ -21,20 +21,49 @@ jobs:
   # 毎回の束から、Mac にしか無い物の試験 (test/mac-only.txt) を除いて回す。飛ばした物は本数と名前を job summary に出す
   # 重い 7 本の組を固定し、残りを glob 順に交互に配る。
   linux:
-    name: linux ${{ matrix.shard }}/2
+    name: linux ${{ matrix.shard }}/3
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: 開始の時刻
+        if: matrix.shard == 3
+        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: ${{ matrix.shard == 3 && '0' || '1' }}
+      - name: 変えた夜だけの試験を一覧順に選ぶ
+        id: night
+        if: matrix.shard == 3
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base=HEAD^1; else base=$BEFORE; fi
+          if ! changed=$(git diff --name-only --diff-filter=AMR "$base" HEAD -- test/); then
+            echo "::warning::変えた試験が取れない (base=$base)。夜だけの試験は 1 本も見ていない (夜の全量で回る)"
+            changed=
+          fi
+          night=$(sed 's/#.*//' test/nightly-only.txt | tr -d ' \t' | sed '/^$/d')
+          for t in $night; do
+            if grep -qxF "test/$t" <<<"$changed"; then echo "test/$t"; fi
+          done > "$RUNNER_TEMP/night"
+          if [ ! -s "$RUNNER_TEMP/night" ]; then
+            echo "変えた夜だけの試験 0 本"
+            echo "empty=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: oven-sh/setup-bun@v2
+        if: steps.night.outputs.empty != 'true'
       - uses: astral-sh/setup-uv@v7
+        if: steps.night.outputs.empty != 'true'
         with:
           cache-dependency-glob: uv.toml
       - name: playwright の Chromium
+        if: steps.night.outputs.empty != 'true'
         run: |
           uv run --with playwright python -m playwright --version
           uv run --with playwright python -m playwright install --with-deps chromium
@@ -42,6 +71,7 @@ jobs:
         if: matrix.shard == 1
         run: bun test test/
       - name: シェルの試験 (1 本ずつ、飛ばした物と落ちた物を最後にまとめて出す)
+        if: matrix.shard != 3
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
@@ -71,10 +101,35 @@ jobs:
             echo "::endgroup::"
           done
           {
-            echo "## Linux $SHARD/2 で回した試験 ${#tests[@]} 本 (赤 ${#failed[@]} 本: ${failed[*]})"
+            echo "## Linux $SHARD/3 で回した試験 ${#tests[@]} 本 (赤 ${#failed[@]} 本: ${failed[*]})"
             echo "- Mac にしか無い物の試験で飛ばした ${#skip_mac[@]} 本: ${skip_mac[*]}"
             echo "- 夜だけの試験で飛ばした ${#skip_night[@]} 本: ${skip_night[*]}"
             echo "- 試験の中で飛ばした所 $(grep -c '^skip' "$log" || true) 件:"
             grep '^skip' "$log" | sed 's/^/  - /' || true
           } | tee -a "$GITHUB_STEP_SUMMARY"
           [ ${#failed[@]} -eq 0 ]
+      - name: 変えた夜だけの試験 (開始から 14 分まで)
+        if: matrix.shard == 3 && steps.night.outputs.empty != 'true'
+        shell: bash
+        run: |
+          mapfile -t tests < "$RUNNER_TEMP/night"
+          failed=(); unseen=(); log="$RUNNER_TEMP/night.log"
+          for t in "${tests[@]}"; do
+            left=$((T0 + 14 * 60 - $(date +%s)))
+            if [ "$left" -le 0 ]; then unseen+=("$t"); continue; fi
+            echo "::group::夜だけ $t (残り ${left} 秒)"
+            # 試験自身の終了値 124 と timeout の打ち切りを区別する。
+            rc=0
+            PYTHONUNBUFFERED=1 timeout -k 5 "$left" bash -c 'bash "$1" || exit 1' _ "$t" > "$log" 2>&1 || rc=$?
+            cat "$log"
+            if [ "$rc" -eq 0 ]; then echo "ok: $t"
+            elif { [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; } && ! grep -q '^FAIL' "$log"; then unseen+=("$t")
+            else failed+=("$t"); fi
+            echo "::endgroup::"
+          done
+          echo "変えた夜だけの試験 ${#tests[@]} 本: 回った $((${#tests[@]} - ${#unseen[@]})) 本 / 見ていない ${#unseen[@]} 本" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ ${#unseen[@]} -gt 0 ]; then
+            echo "::warning::この回で見ていない夜だけの試験 ${#unseen[@]} 本: ${unseen[*]#test/} (夜の全量で回る)"
+            { echo "### この回で見ていない夜だけの試験 (夜の全量で回る)"; printf -- '- %s\n' "${unseen[@]}"; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ ${#failed[@]} -gt 0 ]; then echo "落ちた試験: ${failed[*]}"; exit 1; fi

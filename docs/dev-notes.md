@@ -66,7 +66,9 @@ macOS の PR・push は、1 組目に press-approve と mobile-plane-send、2 �
 
 夜と手動の全量は、毎回の束と軽い順の夜だけの一覧をそれぞれ先頭から 4 組に配る (各 45 分、落ちた試験を 1 回だけ流し直す)。
 
-Linux は毎回の束から Mac 専用の試験を除き、2 組で回す (各 20 分)。1 組目に look-frame・press-approve・mobile-plane-send、2 組目に press-quick・herdr-agy-rows・chip-cap・press-lost を固定し、残りを glob 順に交互に配る。
+Linux は 3 組とも上限 20 分。linux 1/3・2/3 は毎回の束から Mac 専用の試験を除いて回す。1 組目に look-frame・press-approve・mobile-plane-send、2 組目に press-quick・herdr-agy-rows・chip-cap・press-lost を固定し、残りを glob 順に交互に配る。
+
+linux 3/3 は変えた・足した夜だけの試験を一覧順に job 開始から 14 分まで回す。対象がなければ bun・uv・Chromium の準備を省く。時間で止めた試験と未実行の試験は注記と job summary に出す。打ち切り前に FAIL が出た試験は赤にする。
 
 1. 超えた回は job の最後の step が注記と job summary に『15 分超え』を出す (赤にはしない)。注記は最後の step の時点の秒なので、PR を出した人 (AI の作業役を含む) は merge の前に、注記が無くても次のコマンドで 3 組とも 900 秒以下かを見る。`gh run view <run> -R ktsm-yt/rmv --attempt <n> --json jobs -q '.jobs[] | "\(.name) \(.conclusion) \((.completedAt|fromdate)-(.startedAt|fromdate)) 秒"'`
 2. 取り消し (新しい push・実行機が割り当たらない) の回は『測れていない』として流し直す。20 分の上限で打ち切られた回は『超えた回』に数える
