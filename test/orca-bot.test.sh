@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix="rmv-orca-bot-") as tmp:
     transcript = str(tmp / "projects" / project / f"{sid}.jsonl")
     request = {"hook_event_name": "Stop", "session_id": sid, "transcript_path": transcript,
                "cwd": "/repo/after-cd", "last_assistant_message": "Bot の返事"}
-    env = {"PATH": os.environ["PATH"], "HOME": str(tmp), "RMV_STATE_DIR": str(state),
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp), "CODEX_HOME": str(tmp / "codex"), "RMV_STATE_DIR": str(state),
            "RMV_ORCA_BOTS_DIR": str(bot.parent), "RMV_SESSIONS_DIR": str(tmp / "sessions"),
            "RMV_HERDR_BIN": "/usr/bin/false", "RMV_PS_BIN": "/usr/bin/false"}
     structured = {"ORCA_STRUCTURED_SESSION": "1", "ORCA_AGENT_SESSION_ID": chat,
@@ -384,6 +384,52 @@ with sync_playwright() as p:
             look.unlink()
             look.with_suffix(".json").unlink()
             print("ok   /send: 題・一覧の有無・Home の有無・一覧が読めないのどれかが欠けたら今までどおり。宛先が UUID でなければ 409", flush=True)
+            # Codex の題は hook の記録でなく、隔離した session_index.jsonl から引く。
+            codex_home = Path(env["CODEX_HOME"])
+            codex_home.mkdir()
+            index = codex_home / "session_index.jsonl"
+            row_sid = "3d4e5f60-7182-493a-8bcd-2e3f4a5b6c7d"
+            codex_row = f"20261122T000000002-{row_sid}-{'1' * 32}-bot.md"
+            claude_row = f"20261122T000000003-{row_sid[:8]}-bot.md"
+            index_row = lambda title: json.dumps({"id": row_sid, "thread_name": title}) + "\n"
+            listed((home_chat, "Home", True))
+            failures = []
+            def check_codex(label, destination, *, row=codex_row, bot_name="Other", home=False):
+                path = hist / row
+                path.write_text("見回りの見本", encoding="utf-8")
+                value = {k: v for k, v in look_meta.items() if k != "session_title"}
+                value.update(name=row, session_id=row_sid, orca_bot={**look_meta["orca_bot"], "name": bot_name})
+                write_json(path.with_suffix(".json"), value)
+                n = len(records())
+                response = http("/send", {"name": row, "text": "見本"})
+                calls = records()[n:]
+                targets = [rec["argv"][rec["argv"].index("--chat") + 1] for rec in calls]
+                body = json.loads(response[1]) if response[0] == 200 else {}
+                ok = response[0] == 200 and targets == [destination]
+                ok = ok and (body.get("home") is True if home else "home" not in body)
+                ok = ok and all(("会話『Look around』" in rec["stdin"]) == home for rec in calls)
+                print(("ok   " if ok else "FAIL ") + f"{label}: chat={targets}, status={response[0]}, home={body.get('home')}", flush=True)
+                if not ok: failures.append(label)
+                path.unlink()
+                path.with_suffix(".json").unlink()
+
+            index.write_text(index_row("Look around"))
+            check_codex("5-a 窓口役", home_chat, bot_name="Manager", home=True)
+            check_codex("5-a 窓口役でない Bot", home_chat, home=True)
+            index.write_text("壊れた行\n" + index_row("Look around") + index_row("後から付いた題"))
+            check_codex("5-b 後から題が替わっても Look around", home_chat, home=True)
+            check_codex("5-f 題の無い Claude の記録", look_chat, row=claude_row)
+            listed((home_chat, "Home", True), (look_chat, "会話", False))
+            check_codex("5-c 行の会話が一覧にある", look_chat)
+            listed((chat, "作業の会話", False))
+            check_codex("5-c Home が無い", look_chat)
+            listed((home_chat, "Home", True))
+            for label, contents in (("題が違う", index_row("作業")), ("壊れた行だけ", "壊れた行\n"), ("ファイルが無い", None)):
+                if contents is None: index.unlink()
+                else: index.write_text(contents)
+                check_codex(f"5-c {label}", look_chat)
+            check_codex("5-e 窓口役で題を引けず、会話が一覧に無い", look_chat, bot_name="Manager")
+            assert not failures, failures
         except BaseException:
             log.seek(0)
             print(log.read(), file=sys.stderr)

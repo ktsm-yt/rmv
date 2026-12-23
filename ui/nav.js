@@ -62,7 +62,7 @@ let lastSeen = null;
 try { lastSeen = JSON.parse(localStorage.getItem("rmx.seen")); } catch {}
 const saveSeen = () => { try { localStorage.setItem("rmx.seen", JSON.stringify(lastSeen)); } catch {} };
 const renderFilter = () => { document.getElementById("filter").innerHTML = REPO ? `[<span class="lbl">repo: </span>${esc(REPO)}]` : ""; };
-const plistHeld = holdWhilePressed(document.getElementById("plist"), ".tree-session", () => renderProjects());
+const plistHeld = holdWhilePressed(document.getElementById("plist"), ".tree-session, .tree-folder .prow", () => renderProjects());
 let projHtml = null;
 // 終了した repo (live な entry が 1 つも無い = 端末が全部閉じた) は既定で隠す。liveState = /history の x-rmv-live (ok 以外 = 判定不能なので全部出す)
 let liveState = null, showDead = getPref("projDead") === "show";
@@ -87,7 +87,7 @@ async function refreshPaths() {
   if (syncProjectTabs) renderProjects();
 }
 
-function projectTree() {
+function projectTree(folderKeys) {
   const roots = new Map(), sessions = new Map(), dots = new Set();
   const sel = REPO.toLowerCase(), first = !lastSeen;
   lastSeen ??= {};
@@ -153,6 +153,7 @@ function projectTree() {
   }
   function branch(g) {
     const { key, name, paths, states } = g;
+    folderKeys?.add(key);
     const closed = collapsed.has(key), dot = dots.has(key);
     unread ||= dot;
     const [path] = paths;
@@ -198,11 +199,11 @@ function refreshFinished() {
   renderChips(); // chip と送り先も同じスイッチ
   return renderProjects();
 }
-function renderProjects() {
+function renderProjects(tree) {
   // 2 回目の押下まで同じ位置に同じ行を残す。解除時に最新の all から描く。
   if (pendingFolder) return;
   const sel = REPO.toLowerCase(), judged = liveState === "ok";
-  const { rows, unread, deadBtn } = projectTree();
+  const { rows, unread, deadBtn } = tree ?? projectTree();
   const tabs = `<div class="ptabs"><button class="prow${sel || MODE ? "" : " on"}" data-r="" data-m=""><span class="pn"><b>メイン</b></span></button><button class="prow${MODE === "bots" ? " on" : ""}" data-r="" data-m="bots" title="窓口役でない Bot の返事を見る"><span class="pn"><b>Bot</b></span></button><button class="prow${MODE === "agents" ? " on" : ""}" data-r="" data-m="agents" title="subagent と作業役の端末の返事を見る"><span class="pn"><b>Agent</b></span></button></div>`;
   // 並び順トグルはいつも出し、#pdead の前に置く (#pdead は出たり消えたりするので、後ろに置くと字が動く)。押すたびに字が入れ替わる (#pdead と同じ形)
   const orderBtn = `<button id="porder" title="送信先リストの並び (この端末だけ)">${paneOrder ? "送信先の並びを新しい順に" : "送信先の並びを固定"}</button>`;
@@ -302,7 +303,10 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
     return;
   }
   if (syncProjectTabs && r && ev.detail) {
-    if (pending?.name === r) return toggleFolder(r.toLowerCase());
+    if (pending?.name === r) {
+      if (freshFolder(r)) return toggleFolder(r.toLowerCase());
+      return;
+    }
     pendingFolder = { name: r, timer: setTimeout(() => {
       pendingFolder = null;
       selectFolder(r);
@@ -320,7 +324,16 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
   if (r !== undefined) await selectFolder(r, m);
 });
 
+function freshFolder(repo) {
+  // 300ms の間に別の行を押すと画面の一覧は古いまま。最新の一覧で表示する行を照合する。
+  const keys = new Set();
+  const tree = projectTree(keys);
+  renderProjects(tree);
+  return keys.has(repo.toLowerCase());
+}
+
 async function selectFolder(repo, mode) {
+  if (repo && !freshFolder(repo)) return;
   REPO = repo;
   SESS = "";
   if (mode !== undefined) { MODE = mode; setParam("mode", mode); }
