@@ -750,6 +750,22 @@ def silent():
     finish(500)
     assert not cmsg.text_content() and not akmsg.text_content(), (cmsg.text_content(), akmsg.text_content())
 
+def two_replies():
+    for name in (latest, old):
+        if name == old:
+            press("#prev")
+            shown(old)
+        note()
+        with pg.expect_request("**/send"):
+            send("#send", "hold")
+        posted(name)
+    held.pop(0).fulfill(status=500, body="試験の失敗")
+    pg.wait_for_function("sendingNotes.size === 1 && sendingNotes.has(curName())")
+    assert akmsg.is_visible() and akmsg.inner_text() == "送信中…", akmsg.text_content()
+    held.pop().fulfill(json={})
+    pg.wait_for_function("!sendingNotes.size")
+    assert not akmsg.text_content(), akmsg.text_content()
+
 n = fail = 0
 with sync_playwright() as p:
     browser = p.chromium.launch()
@@ -811,8 +827,9 @@ with sync_playwright() as p:
         ("16-b", "送り先を送った会話に固定していても、別の会話の画面には理由を出さない", elsewhere, True),
         ("16-c", "同じ端末でも、/clear前の別の会話の画面には理由を出さない", silent),
         ("17", "PCでは、同じ会話の前の返事へ移った画面に理由を出さない", silent),
+        ("18", "PCで1通目が失敗しても2通目の送信中の表示は完了まで残る", two_replies),
     ]:
-        mobile = number not in ("6-e", "17")
+        mobile = number not in ("6-e", "17", "18")
         size = dict(width=1280 if not mobile else 820 if test == wide or number == "6-j" else 344, height=882)
         context = browser.new_context(viewport=size, user_agent=ua if mobile else None, has_touch=mobile,
             is_mobile=mobile, device_scale_factor=2, record_video_dir=video or None, record_video_size=size if video else None)
