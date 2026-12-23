@@ -1,6 +1,6 @@
 # test/ の試験を 2 段で回す。
 # PR と main への push: bun の試験と、test/nightly-only.txt に無いシェルの試験 (毎回の束)。
-#   重い 3 本を 1 本ずつ固定し、残りを glob 順に test 1/3・test 2/3・test 3/3 に振り分ける。bun の試験はどの回も 1 組目だけ。
+#   重い 5 本の組を固定し、残りを glob 順に test 1/3・test 2/3・test 3/3 に振り分ける。bun の試験はどの回も 1 組目だけ。
 #   変えた・足した『夜だけ』の試験は一覧順に 3 組に分け直し、毎回の束の後、job の開始から 14 分まで回す。
 #   見ていない物は赤にせず、名前を注記と job summary に出す (夜の全量で回る)。
 # 夜 (03:17 JST) と手で起こした回 (workflow_dispatch): 毎回の束と夜だけの一覧をそれぞれ先頭から順に 4 組に振り分け、全部回す。
@@ -54,6 +54,8 @@ jobs:
         run: brew install bash && bash --version | head -1
       - uses: oven-sh/setup-bun@v2
       - uses: astral-sh/setup-uv@v7
+        with:
+          cache-dependency-glob: uv.toml
       - name: playwright の Chromium
         run: |
           uv run --with playwright python -m playwright --version
@@ -80,14 +82,14 @@ jobs:
             fi
           fi
           tests=(); added=()
-          # PR・push では重い 3 本を別の組に固定し、残りだけを glob 順に数える。
+          # PR・push では重い 5 本の組を固定し、残りだけを glob 順に数える。
           i=0
           for t in test/*.test.sh; do
             if grep -qxF "${t#test/}" <<<"$night"; then continue; fi
             case "$full:$t" in
-              false:test/look-frame.test.sh) slot=1 ;;
-              false:test/press-approve.test.sh) slot=2 ;;
-              false:test/herdr-agy-rows.test.sh) slot=3 ;;
+              false:test/look-frame.test.sh) slot=2 ;;
+              false:test/press-approve.test.sh|false:test/mobile-plane-send.test.sh) slot=1 ;;
+              false:test/press-quick.test.sh|false:test/herdr-agy-rows.test.sh) slot=3 ;;
               *) slot=$((i++ % SHARDS + 1)) ;;
             esac
             if [ "$slot" = "$SHARD" ]; then tests+=("$t"); fi

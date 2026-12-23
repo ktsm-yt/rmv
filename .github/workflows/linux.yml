@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   # 毎回の束から、Mac にしか無い物の試験 (test/mac-only.txt) を除いて回す。飛ばした物は本数と名前を job summary に出す
-  # 残りを偶奇で 2 組に分ける。macOS の PR・push で行う重い 3 本の固定はしない。
+  # 残りを偶奇で 2 組に分ける。macOS の PR・push で行う重い 5 本の固定はしない。
   linux:
     name: linux ${{ matrix.shard }}/2
     strategy:
@@ -32,6 +32,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
       - uses: astral-sh/setup-uv@v7
+        with:
+          cache-dependency-glob: uv.toml
       - name: playwright の Chromium
         run: |
           uv run --with playwright python -m playwright --version
