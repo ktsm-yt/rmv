@@ -256,6 +256,54 @@ def choice_case(b, kind, touch=True, w=884):
     check(f"730 例 3 {kind} ({'指 ' + str(w) if touch else 'マウス'})",
           ok and picks == expected and clear and (not touch or got[3] <= 420), got)
 
+def choice_to_side(b):
+    c = row("c", 3)
+    memo = "c への書きかけ"
+    body = "1\\. " + "次の返事の段落。" * 13 + "\n\n2\\. ほかの段落。\n\n終了: OK"
+    choices = "1\\. 前の返事の段落。\n\n**決めること**\nⅰ 問い: 1-A はい / 1-B いいえ / 1-C あとで / 1-D しない / 1-E 別の案 / 1-F もう一つ\n\n終了: NG (返事待ち: 決めること 1 つ)"
+    pg, st = fixture(b, True, 412, [c, B], lambda n: body if n == c["name"] else choices, "?s=pc")
+    pg.route("**/side?name=*", lambda r: r.fulfill(json=dict(parent="sid-c" if "-c.md" in r.request.url else "sid-b",
+             herdr=True, rex=False, canOpen=True, limit=5, branches=[], all=[])))
+    pg.reload()
+    pg.locator("#reply [data-pin]").first.tap()
+    note = pg.locator("#reply .pin textarea")
+    note.fill(memo)
+    note.blur()
+    side = pg.locator("#reply .pin [data-ps]:enabled")
+    side.wait_for()
+    box = side.bounding_box()
+    pg.evaluate("drafts.save()")
+    st["rows"] = [B, c]
+    pg.goto(base + "/")
+    # 同じ座標で選択肢ボタンを押し、別の会話のサイドボタンの上で離す。
+    choice = pg.locator("#reply .choice").last
+    choice.wait_for()
+    btn = choice.bounding_box()
+    def middle(k, size):
+        return (max(box[k], btn[k]) + min(box[k] + box[size], btn[k] + btn[size])) / 2
+    xy = [middle("x", "width"), middle("y", "height")]
+    posts = []
+    pg.on("request", lambda q: posts.append((q.url, q.post_data)) if q.method == "POST" else None)
+    hit = "(e, xy) => e.contains(document.elementFromPoint(...xy))"
+    start = choice.evaluate(hit, xy)
+    press = Press(pg, True)
+    press.t = time.time()
+    press.send("touchStart", *xy)
+    arrived = swap_rows(pg, st, [c], "cur?.session === 'pc' && !!document.querySelector('#reply .pin [data-ps]:enabled')")
+    end = arrived and side.evaluate(hit, xy)
+    press.up()
+    pg.wait_for_timeout(500)
+    kept = note.evaluate_all("els => els.map(e => e.value)")
+    check("730 例 3 指の下に別の会話のサイドボタンが来ても送らず行メモを残す",
+          start and end and not posts and kept == [memo], (start, end, posts, kept))
+    if not posts and kept == [memo]:
+        side.tap()
+        pg.wait_for_timeout(500)
+        check("730 例 3 同じ会話でサイドボタンを1回押すと1件だけ送る",
+              len(posts) == 1 and posts[0][0] == base + "/side/ask" and json.loads(posts[0][1])["name"] == c["name"]
+              and memo in json.loads(posts[0][1])["text"], posts)
+    pg.context.close()
+
 FOLDER = "#plist .tree-folder .prow"
 def folder_case(b, kind, touch, w):
     sel = f"{FOLDER}[data-r='{'r1' if kind == 'order' else 'r2'}']"
@@ -281,15 +329,24 @@ def folder_case(b, kind, touch, w):
         pg.evaluate(KEEP, FOLDER)
         press = Press(pg, touch)
         press.down(btn)
-        late = kind in ("gone-late", "gone-after")
+        late = kind in ("gone-late", "gone-after", "gone-held")
         if late:
             press.up()
             actual.append(state())
+        if kind == "gone-held":
+            other = Press(pg, False)
+            other.down(pg.locator(f"{FOLDER}[data-r=r3]"))
         arrived = swap_rows(pg, st, after, f"all.map(e => e.repo).join() === {json.dumps(','.join(r['repo'] for r in after))}")
         same = pg.evaluate(SAME, FOLDER)
+        if kind == "gone-held":
+            arrived = arrived and same and pg.evaluate("!!pendingFolder && plistHeld()")
         if not late: press.up()
         pg.wait_for_timeout(800)
         actual.append(state())
+        if kind == "gone-held":
+            arrived = arrived and pg.evaluate("!pendingFolder && plistHeld()")
+            pg.mouse.move(5, 5)
+            other.up()
         pg.evaluate("poll()")
         actual.append(state())
         rendered = pg.locator(FOLDER).evaluate_all("(rows) => rows.map(r => r.dataset.r)")
@@ -401,6 +458,8 @@ with sync_playwright() as p:
     for touch in (False, True):
         folder_case(b, "gone", touch, 884)
         folder_controls(b, touch)
+    choice_to_side(b)
+    folder_case(b, "gone-held", False, 1700)
     folder_case(b, "gone-late", False, 1700)
     folder_case(b, "gone-after", True, 884)
     b.close()
