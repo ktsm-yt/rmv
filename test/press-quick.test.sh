@@ -131,7 +131,50 @@ class Page:
     def to(self): return self.js("chatTo()?.name ?? null")
     def label(self): return self.js("document.getElementById('cto').dataset.chatName ?? ''")
     def change(self, rows):  # 一覧を差し替えて、2 秒ごとの見回りと同じ取り直しをすぐ起こす。届いたかを返す (届かずに緑、を防ぐ)
-        was = self.js("JSON.stringify(all)"); self.rows = rows; self.js("poll()"); self.wait(60); return self.js("JSON.stringify(all)") != was
+        was = self.js("JSON.stringify(all)"); self.mark("前一覧")
+        self.rows = rows; self.js("poll()"); self.mark("poll")
+        self.wait(60); self.mark("60ms 待ち")
+        now = self.js("JSON.stringify(all)"); self.mark("後一覧")
+        return now != was
+    def timing(self, label, kind, n=0, k=0):
+        # 離した後に保存済みの記録だけを読む。移動とフレームはページの時計で比べる。
+        start = time.perf_counter()
+        try:
+            data = self.js("""async touch => {
+              const e = T.rel;
+              const down = (touch ? e.touchstart : e.pointerdown)[0].now;
+              const end = (touch ? e.touchend : e.pointerup)[0].now;
+              const move = (touch ? e.touchmove : e.pointermove)?.find(m => m.now >= down && (touch || m.buttons === 1));
+              const history = performance.getEntriesByName(location.origin + "/history", "resource")
+                .filter(r => r.startTime <= end && r.responseEnd >= down)
+                .map(r => [r.startTime, r.responseStart, r.responseEnd]);
+              const result = {down, move: move?.now ?? null, end, history};
+              const type = "long-animation-frame";
+              if (!globalThis.PerformanceObserver?.supportedEntryTypes?.includes(type))
+                return {...result, status: "unsupported"};
+              const entries = [];
+              const observer = new PerformanceObserver(list => entries.push(...list.getEntries()));
+              observer.observe({type, buffered: true});
+              await new Promise(resolve => setTimeout(resolve, 100));
+              entries.push(...observer.takeRecords());
+              observer.disconnect();
+              const frames = entries.filter(f => f.duration > 50 && f.startTime < end && f.startTime + f.duration > down)
+                .map(f => ({
+                  start: f.startTime, duration: f.duration, render: f.renderStart, layout: f.styleAndLayoutStart,
+                  scripts: f.scripts.map(s => ({
+                    start: s.startTime, duration: s.duration, pos: s.sourceCharPosition,
+                    name: ["poll", "renderChips", "renderChat", "renderProjects", "show"].includes(s.sourceFunctionName)
+                      ? s.sourceFunctionName : "other"
+                  }))
+                }));
+              return {...result, status: frames.length ? "ok" : "empty", frames};
+            }""", self.touch)
+        except Exception:
+            data = dict(status="error")
+        data["read_ms"] = (time.perf_counter() - start) * 1000
+        # 対照の途中で CI の時間枠が切れても、取得済みの押下は残す。
+        print("押下時間 " + json.dumps(dict(case=label, kind=kind, n=n, k=k, held=self.held,
+              marks=self.marks, **data), ensure_ascii=False, separators=(",", ":")), flush=True)
     def at(self, sel, fy=.5):
         l = self.pg.locator(sel).first; l.wait_for(state="visible", timeout=3000); l.scroll_into_view_if_needed(); r = l.bounding_box(); return [r["x"] + r["width"] / 2, r["y"] + r["height"] * fy], r
     def fingers(self, kind, *pts): self.cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [dict(x=x, y=y, id=i, radiusX=1, radiusY=1) for x, y, i in pts]})
@@ -176,6 +219,7 @@ def case(ex, name, touch, w, run):  # run() → (Page, 期待する送り先の 
             t = time.time()
             g, want, more = run(); late = touch and g.held > HOLD
             seconds = time.time() - t
+            if ex == 4: g.timing(label, "body", n, k)
             events = g.js("T.rel ?? null")  # 離した後の 1 回で読む。捨てる試行も判定する
             reason = release_error(events, touch, g.rel) if ex == 4 else None
             if reason: missed.append(dict(n=n, k=k, reason=reason, events=events))
@@ -341,6 +385,7 @@ with sync_playwright() as p:
             existing = browser.contexts
             try:
                 g, _, more = press(touch, w, BA, during, [], to=to, rel=rel, control=control, bare=bare)
+                g.timing(label, "diagnostic" if bare else "control")
                 control.update(g.js("""() => ({events: T.rel, skipped: T.skipped, down: T.down, connected: T.control.isConnected,
                   scroll: [window.scrollY, mainEl.scrollTop], to: chatTo()?.name})"""))
                 control.update(t0_ms=g.t0 * 1000, marks=g.marks, held=g.held, planned=g.planned,
