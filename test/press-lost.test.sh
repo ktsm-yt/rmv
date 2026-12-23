@@ -321,6 +321,16 @@ def press_to_side(b, origin):
     pg.context.close()
 
 FOLDER = "#plist .tree-folder .prow"
+# gone-held の失敗時だけ出す。None は短絡で未評価。plistHeld() は描き直しの予約もするので、照合時の値を使う。
+def folder_hold_check(pg, expected, released):
+    result = pg.evaluate("""expected => {
+        const pending = !!pendingFolder;
+        const held = pending === expected ? plistHeld() : null;
+        return {pendingFolder: pending, held, ok: held === true};
+    }""", expected)
+    result["ms"] = round((time.monotonic() - released) * 1000, 1)
+    return result
+
 def folder_case(b, kind, touch, w):
     sel = f"{FOLDER}[data-r='{'r1' if kind == 'order' else 'r2'}']"
     before = folders("r1", "r2", "r3")
@@ -348,19 +358,24 @@ def folder_case(b, kind, touch, w):
         late = kind in ("gone-late", "gone-after", "gone-held")
         if late:
             press.up()
+            if kind == "gone-held": released = time.monotonic()
             actual.append(state())
         if kind == "gone-held":
             other = Press(pg, False)
             other.down(pg.locator(f"{FOLDER}[data-r=r3]"))
         arrived = swap_rows(pg, st, after, f"all.map(e => e.repo).join() === {json.dumps(','.join(r['repo'] for r in after))}")
+        if kind == "gone-held":
+            arrival = dict(ok=arrived, ms=round((time.monotonic() - released) * 1000, 1))
         same = pg.evaluate(SAME, FOLDER)
         if kind == "gone-held":
-            arrived = arrived and same and pg.evaluate("!!pendingFolder && plistHeld()")
+            during = folder_hold_check(pg, True, released) if arrived and same else None
+            arrived = during is not None and during["ok"]
         if not late: press.up()
         pg.wait_for_timeout(800)
         actual.append(state())
         if kind == "gone-held":
-            arrived = arrived and pg.evaluate("!pendingFolder && plistHeld()")
+            after_wait = folder_hold_check(pg, False, released) if arrived else None
+            arrived = after_wait is not None and after_wait["ok"]
             pg.mouse.move(5, 5)
             other.up()
         pg.evaluate("poll()")
@@ -376,8 +391,11 @@ def folder_case(b, kind, touch, w):
     else:
         ok = actual[0][:2] == ["r1", "pr1"] and actual[0][3]["visible"]
         ok = ok and all(s == actual[0] for s in actual) and "r2" not in rendered
+    passed = arrived and ok and (not touch or press.held <= 420)
+    if kind == "gone-held" and not passed:
+        print("gone-held 解放後ms (None=未評価)", dict(arrival=arrival, same=same, during=during, after_wait=after_wait), flush=True)
     check(f"730 例 4 {kind} ({'指 ' + str(w) if touch else 'マウス'})",
-          arrived and ok and (not touch or press.held <= 420), (actual, rendered, arrived, same, press.held))
+          passed, (actual, rendered, arrived, same, press.held))
 
 def folder_controls(b, touch):
     bot = row("worker", 3, name="20261220T102700000-worker-bot.md", bot="Worker",
