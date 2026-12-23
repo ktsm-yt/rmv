@@ -17,6 +17,7 @@ for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; slee
 
 uv run --with playwright python - "$BASE" "$TMP/state/history" "$RMV_DIR/test/cdn" <<'PY'
 import datetime, json, re, sys, time
+from urllib.parse import urljoin
 from playwright.sync_api import sync_playwright
 base, hist, cdn = sys.argv[1:4]
 fail = 0
@@ -492,6 +493,29 @@ def held_target(b, touch, key, sel, gone):
     check(f"押し始め {key} touch={touch} gone={gone}", ok and (not touch or press.held < 450), (result, posts, press.held))
     pg.context.close()
 
+def gallery_first_reply(b, touch):
+    asking = dict(B, name="asking-pb.md")
+    pg, st = fixture(b, touch, 884, [asking, A], lambda _: "返事", media=True)
+    pg.locator("#mobile-images" if touch else "[data-view=images]").evaluate("b => b.click()")
+    image = pg.locator("#cmedia button.mt img").first
+    image.wait_for()
+    shown = image.get_attribute("data-full")
+    # 同じ会話の最初の返事に替わった後、画像の取り直しが済む前に押す。
+    pending = []
+    url = base + "/media?name=" + B["name"]
+    pg.route(url, lambda r: pending.append(r))
+    with pg.expect_request(url):
+        st["rows"] = [B, A]
+        pg.evaluate("poll()")
+    assert pg.evaluate("cur.name") == B["name"] and pending
+    image.tap() if touch else image.click()
+    until(pg, "document.querySelector('#mmzoom:not([hidden]) image')", t=1500)
+    opened, href = pg.evaluate("[!document.getElementById('mmzoom').hidden, document.querySelector('#mmzoom image')?.getAttribute('href')]")
+    same = shown and href and urljoin(pg.url, shown) == urljoin(pg.url, href)
+    check(f"画像ギャラリー 最初の返事の画像を取得中も表示中の画像を開く touch={touch} 表示={opened} data-full={shown} href={href}", opened and same)
+    pending[0].fulfill(json=[{"p": "/tmp/new.png", "t": 1}])
+    pg.context.close()
+
 def held_panel(b, touch, key, sel, gone):
     peer = dict(A, agent={"type": "worker", "id": "pa"}, bot="Worker", terminal=False)
     a = peer if key == "peer" else A
@@ -705,6 +729,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); print("browser", b.version, flush=True)
     reply_actions(b)
     for touch in (False, True):
+        gallery_first_reply(b, touch)
         for key, sel in (("fold", "#plist [data-fold=a]"), ("dest", "#cchips [data-s=pa]"),
                          ("tree", "#plist [data-session=pa]"), ("order", "#porder"),
                          ("side", "#stabs .add"), ("summary", "#ask summary"),

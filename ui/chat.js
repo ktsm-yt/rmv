@@ -131,13 +131,13 @@ async function loadMedia(to) {
   const html = cards.sort((a, b) => b.t - a.t).map((c) => c.html).join("");
   const draw = () => {
     if (!alive() || heldPaint(cmedia, draw)) return;
-    mediaOf = name;
+    mediaOf = to?.session;
     if (html !== mediaHtml) cmedia.innerHTML = mediaHtml = html; // 同じ動画を入れ直すと再生が止まる
   };
   draw();
 }
 cmedia.addEventListener("click", (ev) => {
-  if (ev.detail && mediaOf && ![...all, ...botNotes].some((e) => e.name === mediaOf)) return ev.preventDefault();
+  if (pressGone(ev, mediaOf)) return ev.preventDefault();
   const t = ev.target.closest("button.mt")?.querySelector(":scope > img, :scope > svg");
   if (!t) return;
   zoomSet = [...cmedia.querySelectorAll("button.mt > :is(img, svg)")]; // 動画と PDF は送りに入れない
