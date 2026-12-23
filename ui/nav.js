@@ -62,7 +62,7 @@ let lastSeen = null;
 try { lastSeen = JSON.parse(localStorage.getItem("rmx.seen")); } catch {}
 const saveSeen = () => { try { localStorage.setItem("rmx.seen", JSON.stringify(lastSeen)); } catch {} };
 const renderFilter = () => { document.getElementById("filter").innerHTML = REPO ? `[<span class="lbl">repo: </span>${esc(REPO)}]` : ""; };
-const plistHeld = holdWhilePressed(document.getElementById("plist"), ".tree-session", () => renderProjects());
+const plistHeld = holdWhilePressed(document.getElementById("plist"), ".tree-session, .tree-folder .prow", () => renderProjects());
 let projHtml = null;
 // 終了した repo (live な entry が 1 つも無い = 端末が全部閉じた) は既定で隠す。liveState = /history の x-rmv-live (ok 以外 = 判定不能なので全部出す)
 let liveState = null, showDead = getPref("projDead") === "show";
@@ -302,7 +302,10 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
     return;
   }
   if (syncProjectTabs && r && ev.detail) {
-    if (pending?.name === r) return toggleFolder(r.toLowerCase());
+    if (pending?.name === r) {
+      if (freshFolder(r)) return toggleFolder(r.toLowerCase());
+      return;
+    }
     pendingFolder = { name: r, timer: setTimeout(() => {
       pendingFolder = null;
       selectFolder(r);
@@ -320,7 +323,14 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
   if (r !== undefined) await selectFolder(r, m);
 });
 
+function freshFolder(repo) {
+  renderProjects();
+  const key = repo.toLowerCase();
+  return [...document.querySelectorAll("#plist .tree-folder .prow[data-r]")].some(row => row.dataset.r.toLowerCase() === key);
+}
+
 async function selectFolder(repo, mode) {
+  if (repo && !freshFolder(repo)) return;
   REPO = repo;
   SESS = "";
   if (mode !== undefined) { MODE = mode; setParam("mode", mode); }

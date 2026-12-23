@@ -1139,7 +1139,17 @@ function toggleNote(btn) {
   p.open = true; refresh();
   focusPinNote(p, k, true);
 }
+// showIdx と同じ組を、今見えている本文の cur から取る。
+const replyPressKey = () => cur ? JSON.stringify([
+  cur.name, askOf(cur), cur.livePane,
+  (cur.codexPane || cur.paneOnly) && [cur.replyTurn, cur.replyTurn ? null : cur.status],
+]) : "";
+let replyPress;
+addEventListener("pointerdown", (ev) => {
+  if (ev.isPrimary) replyPress = { key: replyPressKey(), choice: !!ev.target.closest("#reply .choice") };
+}, true);
 document.getElementById("reply").addEventListener("click", (ev) => {
+  if (ev.detail && replyPress && (replyPress.choice || ev.target.closest(".choice")) && replyPress.key !== replyPressKey()) return ev.preventDefault();
   const im = ev.target.closest(".media img");
   if (im) { zoomSet = [...document.querySelectorAll("#reply .media img")]; return zoomGallery(zoomSet.indexOf(im)); } // 画像は mermaid と同じ全画面 (ホイール拡大・ドラッグ・Esc・← →)
   const cb = ev.target.closest(".cpbtn");

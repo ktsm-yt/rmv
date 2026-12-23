@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # 押している間に一覧が描き直されても、離した時に『押した時に見えていた物』に効く (rmv-0v9)。
-# 見る所は 5 つ: 送信先リスト・会話チップ・サイドバーの会話の行・上限の注意書きの ×・サイドチャットの待っている質問のボタン。マウスと指の両方で押す。
+# 送信先リスト・会話チップ・サイドバーの会話の行とフォルダの行・上限の注意書きの ×・サイドチャットの待っている質問のボタン・選択肢ボタンを、マウスと指で押す。
 # orca / herdr は使わない。/side の口は画面の手前で作り物を返す。本物の state・端末は触らない。
 # 実行: bash rmv/test/press-lost.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<旧版> で FAIL = negative control
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"
 TMP="$(mktemp -d)"
-mkdir -p "$TMP/state/history"
+mkdir -p "$TMP/state/history" "$TMP/home"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
-RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_ORCA_BIN=/usr/bin/false RMV_HERDR_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_CC_SETTINGS="$TMP/none.json" RMV_PROJECTS_DIR="$TMP/projects" bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
+HOME="$TMP/home" CODEX_HOME="$TMP/codex" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_ORCA_BIN=/usr/bin/false RMV_HERDR_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_CC_SETTINGS="$TMP/none.json" RMV_PROJECTS_DIR="$TMP/projects" bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
 SV=$!
 trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
@@ -128,6 +128,214 @@ def ask(b, touch, act, change):  # 待っている質問のボタン: 押して�
 def more(st, pg): st["q"][1].append(Q(3)); pg.evaluate("sideLoad()"); until(pg, "sideData.branches[0].queue.length === 3")
 def swap(st, pg): pg.evaluate("sideTab = 2; renderSide()")  # 押している間に、別のサイドチャットの欄に替わる (質問の番号は同じ q2)
 
+# 例 3・4: 合成した一覧と本文を返し、押下・離す操作は実際のイベントを通す。
+def row(k, rank=0, **attrs):
+    return dict(dict(name=f"20261220T10{30-rank:02d}00000-{k}.md", session=f"p{k}", sid=f"sid-{k}",
+                     repo=k, cwd=f"/x/{k}", ts=f"2026-12-20T10:{30-rank:02d}:00+09:00",
+                     title="", head=f"会話 {k}", live=True, terminal=f"t{k}"), **attrs)
+def folders(*names): return [row(n, i) for i, n in enumerate(names)]
+def choice_body(key, mirror=False):
+    cards = "1-A: 絵なし\n\n1-B: 絵なし\n\n" if mirror else ""
+    return f"{cards}会話 {key} の返事。\n\n**決めること**\nⅰ 会話 {key} の問い: 1-A 案 {key}1 / 1-B 案 {key}2 (推奨)\n\n終了: NG (返事待ち: 決めること 1 つ)"
+def fixture(b, touch, w, rows, body, suffix=""):
+    pg = page(b, touch, w)
+    state = {"rows": rows, "delay": None, "waiting": []}
+    def route(r):
+        u = r.request.url
+        if r.request.method not in ("GET", "HEAD"): return r.fulfill(json={"ok": True})
+        if not u.startswith(base + "/"): return r.abort()
+        if u.endswith("/history"): return r.fulfill(json=state["rows"], headers={"x-rmv-live": "ok"})
+        if u.endswith("/worktrees"): return r.fulfill(json=[f"/x/r{i}" for i in range(4)])
+        m = re.search(r"/history/(.*\.md)$", u)
+        if m:
+            if m[1] == state["delay"]: state["waiting"].append(r); return
+            return r.fulfill(body=body(m[1]), content_type="text/plain; charset=utf-8")
+        r.continue_()
+    pg.route("**/*", route)
+    pg.goto(base + "/" + suffix)
+    pg.wait_for_function("!!cur")
+    return pg, state
+def swap_rows(pg, state, rows, ready):
+    state["rows"] = rows
+    pg.evaluate("() => { void poll() }")
+    return until(pg, ready, t=500)
+PINS = "[...drafts].flatMap(([n, d]) => [...d.pins.values()].map(p => [n, p.pick ?? '']))"
+B = row("b", 1)
+A = row("a", 2)
+C = row("c")
+def choice_case(b, kind, touch=True, w=884):
+    mirror = kind.startswith("mirror")
+    pane = kind.startswith("pane")
+    stay = kind in ("same", "redraw", "mirror-same", "key", "cancel", "pane-same", "delayed-before")
+    first = row("b", 1, name="codex-pane-w1-b.md", session="codex-pane-w1-b",
+                codex=True, codexPane=True, replyTurn=None if kind == "pane-status" else "t1",
+                status="idle", terminal=False, ts=None, title="w1:p1") if pane else B
+    later = (dict(first, replyTurn="t2" if kind == "pane-turn" else first["replyTurn"],
+                  status="idle" if kind == "pane-turn" else "working") if pane else
+             row("d", session=B["session"], sid=B["sid"]) if kind == "next" else
+             row("e", session=B["session"], sid="sid-cleared") if kind == "clear" else C)
+    for _ in range(2):
+        def body(name):
+            if kind == "row" and name == C["name"]:
+                return "\n\n".join(f"会話 c の普通の行 {i}。" for i in range(12))
+            key = ("c" if state["rows"][0] is later and kind != "pane-same" else "b") if pane else name.split("-")[-1][:-3]
+            return choice_body(key, mirror)
+        state = {"rows": [first, A]}  # 最初の本文の route でも参照する
+        pg, state = fixture(b, touch, w, [first, A], body, f"?s={first['session']}" if pane else "")
+        sel = "#reply [data-mirror] .choice" if mirror else "#reply .choice"
+        btn = pg.locator(sel).first
+        btn.wait_for()
+        btn.scroll_into_view_if_needed()
+        expect = btn.get_attribute("data-c")
+        pg.evaluate("(btn) => window.choiceBefore = btn", btn.element_handle())
+        pg.evaluate("window.choiceCancels = 0; addEventListener('pointercancel', () => choiceCancels++, true)")
+        ok = pg.evaluate("cur.name") == first["name"]
+        pg.evaluate("window.choiceHits = []; addEventListener('pointerdown', e => choiceHits.push(e.target.closest('.choice') === choiceBefore), true)")
+        press = Press(pg, touch)
+        if kind == "key":
+            # Tab で隣から入り、click (detail 0) になる Enter を通す。
+            pg.locator("#reply").evaluate("(el) => { el.tabIndex = -1; el.focus() }")
+            pg.keyboard.press("Tab")
+            ok = ok and pg.evaluate("document.activeElement === choiceBefore")
+            pg.keyboard.press("Enter")
+        elif kind == "cancel":
+            press.down(btn)
+            x, y = press.xy
+            for d in (15, 30, 60):
+                press.send("touchMove", x - d, y)
+                pg.wait_for_timeout(20)
+            if not pg.evaluate("choiceCancels"):
+                press.send("touchCancel")
+            else:
+                press.send("touchEnd")
+            ok = ok and pg.evaluate("choiceHits[0] === true && choiceCancels === 1") and pg.evaluate(PINS) == []
+            btn.tap()
+        else:
+            press.down(btn)
+            expected_pick = [[first["name"], expect]]
+            if kind == "redraw":
+                pg.evaluate("(md) => show(md, cur)", choice_body("b"))
+                ok = ok and pg.evaluate("!choiceBefore.isConnected && document.querySelector('#reply .choice')?.dataset.c === choiceBefore.dataset.c")
+            elif kind.startswith("delayed"):
+                state["delay"] = later["name"]
+                requested = swap_rows(pg, state, [later, first, A], f"shownName === {json.dumps(later['name'])}")
+                pg.wait_for_timeout(25)
+                ok = ok and requested and bool(state["waiting"]) and pg.evaluate("choiceBefore.isConnected")
+                if kind == "delayed-before":
+                    press.up()
+                    ok = ok and pg.evaluate("choiceBefore.isConnected") and pg.evaluate(PINS) == expected_pick
+                state["delay"] = None
+                for pending in state["waiting"]: pending.fulfill(body=body(later["name"]), content_type="text/plain; charset=utf-8")
+                displayed = until(pg, "!choiceBefore.isConnected && cur.name === " + json.dumps(later["name"]) +
+                                  " && document.querySelector('#reply .choice')?.dataset.c === '1-A 案 c1'", t=500)
+                ok = ok and displayed
+            elif kind == "pane-same":
+                arrived = swap_rows(pg, state, [later, A], "all[0].status === 'working'")
+                ok = ok and arrived and pg.evaluate("choiceBefore.isConnected")
+            elif kind not in ("same", "mirror-same"):
+                key = "c" if pane else later["name"].split("-")[-1][:-3]
+                content = ("document.querySelector('#reply').innerText.includes('会話 c の普通の行')" if kind == "row"
+                           else "document.querySelector('#reply .choice')?.dataset.c === " + json.dumps(f"1-A 案 {key}1"))
+                arrived = swap_rows(pg, state, [later, first, A] if not pane else [later, A],
+                                    "!choiceBefore.isConnected && cur.name === " + json.dumps(later["name"]) + " && " + content)
+                ok = ok and arrived
+                if kind == "row":
+                    ok = ok and pg.evaluate("([x,y]) => !!document.elementFromPoint(x,y)?.closest('#reply [data-pin]:not(:has(.choice))')", list(press.xy))
+            if kind != "delayed-before": press.up()
+            ok = ok and pg.evaluate("choiceHits[0] === true")
+        pg.wait_for_timeout(45)
+        picks = pg.evaluate(PINS)
+        clear = True
+        if kind in ("same", "redraw") and picks:
+            btn.tap() if touch else btn.click()
+            clear = pg.evaluate(PINS) == []
+        got = (ok, picks, clear, getattr(press, "held", 0))
+        pg.context.close()
+        if not touch or not ok or got[3] <= 420: break
+    expected = [[first["name"], expect]] if stay else []
+    check(f"730 例 3 {kind} ({'指 ' + str(w) if touch else 'マウス'})",
+          ok and picks == expected and clear and (not touch or got[3] <= 420), got)
+
+FOLDER = "#plist .tree-folder .prow"
+def folder_case(b, kind, touch, w):
+    sel = f"{FOLDER}[data-r='{'r1' if kind == 'order' else 'r2'}']"
+    before = folders("r1", "r2", "r3")
+    after = folders("r0", "r1", "r2", "r3") if kind == "new" else folders("r3", "r1", "r2") if kind == "order" else folders("r1", "r3")
+    for _ in range(2):
+        pg, st = fixture(b, touch, w, before, lambda _: "見本の返事。", "?repo=r1&s=pr1" if "gone" in kind else "")
+        show(pg, "サイドバーの会話の行", touch)
+        if not touch: pg.locator("#plist [data-cwd='/x/r2']").wait_for(state="attached")
+        if w == 412:
+            tab = pg.get_by_role("button", name="フォルダ", exact=True).first
+            if tab.is_visible(): tab.tap()
+        btn = pg.locator(sel)
+        btn.wait_for()
+        btn.scroll_into_view_if_needed()
+        pg.wait_for_timeout(100)
+        state = lambda: pg.evaluate("""[REPO, SESS, location.href, {
+          closed: document.body.classList.contains('proj-closed'),
+          visible: !!document.querySelector('#plist .tree-folder')?.checkVisibility({visibilityProperty: true}),
+          collapsed: [...collapsed].sort()
+        }]""")
+        actual = [state()]
+        pg.evaluate(KEEP, FOLDER)
+        press = Press(pg, touch)
+        press.down(btn)
+        late = kind in ("gone-late", "gone-after")
+        if late:
+            press.up()
+            actual.append(state())
+        arrived = swap_rows(pg, st, after, f"all.map(e => e.repo).join() === {json.dumps(','.join(r['repo'] for r in after))}")
+        same = pg.evaluate(SAME, FOLDER)
+        if not late: press.up()
+        pg.wait_for_timeout(800)
+        actual.append(state())
+        pg.evaluate("poll()")
+        actual.append(state())
+        rendered = pg.locator(FOLDER).evaluate_all("(rows) => rows.map(r => r.dataset.r)")
+        pg.context.close()
+        if not touch or not arrived or press.held <= 420: break
+    expected = "r2" if kind == "new" else "r1"
+    if kind in ("new", "order"):
+        ok = same and actual[-1][0] == expected and rendered != ["r1", "r2", "r3"]
+    elif kind == "gone-after":
+        ok = actual[1][0] == "r2" and actual[-1][0] == "" and "r2" not in rendered
+    else:
+        ok = actual[0][:2] == ["r1", "pr1"] and actual[0][3]["visible"]
+        ok = ok and all(s == actual[0] for s in actual) and "r2" not in rendered
+    check(f"730 例 4 {kind} ({'指 ' + str(w) if touch else 'マウス'})",
+          arrived and ok and (not touch or press.held <= 420), (actual, rendered, arrived, same, press.held))
+
+def folder_controls(b, touch):
+    bot = row("worker", 3, name="20261220T102700000-worker-bot.md", bot="Worker",
+              agent={"type": "worker", "id": "pworker"}, terminal=False)
+    pg, _ = fixture(b, touch, 884, [*folders("r1", "r2", "r3"), bot], lambda _: "見本の返事。")
+    show(pg, "サイドバーの会話の行", touch)
+    if not touch: pg.locator("#plist [data-cwd='/x/r2']").wait_for(state="attached")
+    folder = pg.locator(f"{FOLDER}[data-r='r2']")
+    if touch: pg.locator("#plist [data-fold=r2]").tap()
+    else: folder.dblclick()
+    check("730 例 4-d フォルダの開閉", pg.evaluate("collapsed.has('r2') && REPO === ''"))
+    if touch: pg.locator("#plist [data-fold=r2]").tap()
+    else: folder.dblclick()
+    session = pg.locator("#plist [data-session=pr2]")
+    session.tap() if touch else session.click()
+    check("730 例 4-d 会話の行", until(pg, "SESS === 'pr2' && cur.session === 'pr2'"))
+    if touch:
+        show(pg, "サイドバーの会話の行", touch)
+        tab = pg.locator("#plist [data-m=bots]")
+        tab.tap()
+        member = pg.locator("#member-list [data-peer=pworker]")
+        check("730 例 4-d Bot の一覧が開く",
+              tab.get_attribute("aria-pressed") == "true" and member.is_visible() and member.locator("b").inner_text() == "Worker")
+        member.tap()
+        ok = until(pg, "MODE === 'bots' && chatPin() === 'pworker' && cur?.session === 'pworker'")
+    else:
+        pg.locator("[data-view=bot]").click()
+        ok = pg.evaluate("MODE === 'bots'")
+    check("730 例 4-d サイドバータブ", ok)
+    pg.context.close()
+
 for k in (4, 3, 2, 1): reply(f"t{k}"); time.sleep(0.01)
 with sync_playwright() as p:
     b = p.chromium.launch(); print("browser", b.version, flush=True)
@@ -183,6 +391,18 @@ with sync_playwright() as p:
     check("上限の注意書きの ×: 1 回の tap で効く", [j["n"] for k, j in posts if k == "close"] == [2], posts); pg.context.close()
     pg, posts = side_page(b, True, {"ns": [1], "q": {1: [Q(1)]}}); pg.locator("#stabs button[data-n='1']").tap(position={"x": 12, "y": 10}); pg.locator("#spanel [data-qa='retry']").tap(); pg.wait_for_timeout(500)
     check("待っている質問のボタン: 1 回の tap で効く", [j["id"] for k, j in posts if k == "queue"] == ["q1"], posts); pg.context.close()
+    for touch, w in ((True, 884), (True, 412), (False, 1700)):
+        choice_case(b, "other", touch, w)
+        for kind in ("new", "order"): folder_case(b, kind, touch, w)
+    for kind in ("next", "clear", "row", "same", "redraw", "mirror-other", "mirror-same", "key", "pane-turn",
+                 "pane-same", "pane-status", "delayed-before", "delayed-after", "cancel"):
+        choice_case(b, kind, touch=kind != "key")
+    choice_case(b, "same", False)
+    for touch in (False, True):
+        folder_case(b, "gone", touch, 884)
+        folder_controls(b, touch)
+    folder_case(b, "gone-late", False, 1700)
+    folder_case(b, "gone-after", True, 884)
     b.close()
 print(f"FAIL {fail} 件" if fail else "all ok")
 sys.exit(1 if fail else 0)
