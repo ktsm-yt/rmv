@@ -257,8 +257,19 @@ speakBtn.onpointerup = speakBtn.onpointerleave = speakBtn.onpointercancel = () =
 speakBtn.oncontextmenu = (ev) => ev.preventDefault(); // 長押しで出るメニューを抑える
 speakBtn.onclick = () => { if (held) held = false; else if (speaking) togglePause(); else toggleSpeak(); };
 if ("speechSynthesis" in window) { speechSynthesis.addEventListener("voiceschanged", pickVoice); pickVoice(); }
-document.getElementById("prev").onclick = older;
-document.getElementById("next").onclick = newer;
+// 押し始めに見ていた返事から数える。その返事か行き先が消えていれば動かさない
+const stepFrom = (n) => (ev) => {
+  if (!ev.detail || !replyPress) return n > 0 ? older() : newer();
+  const { at, destination } = replyPress;
+  if (!destination || !list.some((e) => e.name === at)) return;
+  const i = list.findIndex((e) => e.name === destination);
+  if (i < 0) return;
+  cancelFolderClick();
+  traceSwitch();
+  return showIdx(i);
+};
+document.getElementById("prev").onclick = stepFrom(1);
+document.getElementById("next").onclick = stepFrom(-1);
 // スマホ: 本文エリアの上で左右にスワイプ = ◀ / ▶ (指を左へ = ▶ 次、右へ = ◀ 前。全画面の画像送りと同じ向き)。縦スクロール・横スクロールする要素・入力欄・行メモ・まとめ送信枠・拡大中は触らない
 let swipe = null;
 const swipeSkip = (t) => {
@@ -310,26 +321,37 @@ if (isMobileUA) {
     setReplyFont(replyFont);
   }, { passive: true });
 }
-// 押している間は box の中を描き直さない (サイドチャットタブの sidePress (ui/redpen.js) と同じ考え方)。押し下げたボタンが innerHTML の入れ替えで消えると、マウスでは click が出ず、指ではその場所へ来た別の物に当たる。
-// 返した関数は、sel の上で押している間だけ true。描く側は true なら描かずに戻り、離した後に redraw を 1 回呼ぶ。
+// 押している物は画面で 1 つだけ覚える。box の中の物を押している間、heldPaint(box, redraw) は true を返すので、描く側は描かずに戻る。離した後に redraw を 1 回呼ぶ。
+// 押し下げたボタンが描き直しで消えると、マウスでは click が出ず、指ではその場所へ来た別の物に当たる。
 // マウスは離したらすぐ解く。指は click まで待つ (来なければ 400ms)。指で横に送ると pointercancel が来るが、指はまだ置いてあるので touchend / touchcancel まで解かない
-function holdWhilePressed(box, sel, redraw) {
-  let on = false, missed = false, touch = false, free = 0;
-  box.addEventListener("pointerdown", (ev) => {
-    if (!ev.target.closest(sel)) return;
-    clearTimeout(free); // 続けて押した時に、前の解除で外れない
-    on = true;
-    touch = ev.pointerType === "touch";
-  });
-  const release = (ev) => {
-    if (!on) return;
-    if (ev.type !== "click" && (touch ? !ev.touches || ev.touches.length : ev.type === "pointermove" && ev.buttons)) return; // マウスは、離した知らせが来ない所 (枠の中・右クリックのメニュー) で離しても、ボタンを押していない動きで解く
-    clearTimeout(free);
-    if (ev.type === "click") on = false; // click はもう出た。押した事の描き直しを遅らせない
-    free = setTimeout(() => { on = false; if (missed) { missed = false; redraw(); } }, touch && ev.type !== "click" ? 400 : 0);
-  };
-  for (const t of ["pointerup", "pointercancel", "click", "contextmenu", "pointermove", "touchend", "touchcancel"]) addEventListener(t, release, true);
-  return () => on && (missed = true);
+let pressed = null, pressTouch = false, pressUp = false, pressFree = 0;
+const pressMissed = new Set();
+addEventListener("pointerdown", (ev) => {
+  clearTimeout(pressFree); // 続けて押した時に、前の解除で外れない
+  pressed = ev.target; pressTouch = ev.pointerType === "touch"; pressUp = false;
+}, true);
+function releasePress(ev) {
+  if (!pressed) return;
+  if (ev.type === "pointerup") pressUp = true;
+  if (ev.type === "click") {
+    if (!pressUp) return; // 前の押下の遅れた click
+    pressed = null;
+  } else if (pressTouch) {
+    if (!ev.touches || ev.touches.length) return;
+  } else if (ev.type === "pointermove" && ev.buttons) return; // 枠の中で離した時は、外でボタンを押していない動きが来たら解く
+  clearTimeout(pressFree);
+  pressFree = setTimeout(() => {
+    pressed = null;
+    const pending = [...pressMissed];
+    pressMissed.clear();
+    for (const redraw of pending) redraw();
+  }, pressTouch && pressed ? 400 : 0);
+}
+for (const t of ["pointerup", "pointercancel", "click", "contextmenu", "pointermove", "touchend", "touchcancel"]) addEventListener(t, releasePress, true);
+function heldPaint(box, redraw) {
+  if (!pressed || pressed === box || !box.contains(pressed)) return false;
+  pressMissed.add(redraw);
+  return true;
 }
 // 図の全画面: 図の複製を画面いっぱいに置き、viewBox を動かして拡大・移動する (CSS transform より拡大しても線がぼやけない)。
 // 表示域と viewBox の縦横比を常に揃えるので preserveAspectRatio="none" で歪まない。
