@@ -239,7 +239,7 @@
   :is(html:not(.wide), html.sswap) #sbox { height: auto; pointer-events: auto; }
   :is(html:not(.wide), html.sswap) #spanel { flex: none; min-height: 55vh; }
   :is(html:not(.wide), html.sswap) body.side-open #reply { display: none; }
-  :is(html:not(.wide), html.sswap) body.side-open #tray { position: relative; } /* サイドチャットを見ている間はまとめ送信枠を下に貼り付けず、サイドチャットの後ろに並べる (貼り付くとサイドチャットの下半分と送信を隠した)。元の会話に戻ると今までどおり貼り付く */
+  :is(html:not(.wide), html.sswap) body.side-open #tray { position: static; } /* サイドチャットを見ている間はまとめ送信枠を下に貼り付けず、サイドチャットの後ろに並べる (貼り付くとサイドチャットの下半分と送信を隠した)。元の会話に戻ると今までどおり貼り付く */
   html.narrow body.side-open #ask { display: none; } /* #ask はサイドチャットタブの下なので、隠しても列は動かない。中の幅の #ask は貼り付くヘッダーエリアの中なので残す */
   html.mob #spanel textarea { font-size: 16px; } /* 青行メモの青メモも */ /* 16px 未満だと焦点で画面が拡大される */
   body.side-open #margin { visibility: hidden; } /* サイドチャットを見ている間、余白の行メモは隠すだけ (位置の計算は本文エリアを見ている時のまま。赤ペンを付けると元の会話に戻る) */
