@@ -255,7 +255,7 @@ with server() as (B, S, put), sync_playwright() as pw:
             pg = page(1700, 960, extra=few, url=url); pg.mouse.move(700, 900); r = pg.evaluate("""(w) => { for (const el of document.querySelectorAll('#cchips .chip > span')) { const t = el.firstChild, i = t?.data?.indexOf(w) ?? -1; if (i !== 0) continue; const q = document.createRange(); q.setStart(t, 0); q.setEnd(t, w.length); const r = q.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect(), f = document.querySelector('#cchips').getBoundingClientRect(); return { r: [r.left, r.top, r.width, r.height], c: [c.left, c.width, f.bottom], text: document.querySelector('#cchips').innerText }; } }""", word)
             assert r, (word, pg.inner_text("#cchips")); print(word, r); items.append(("agent", cap, pg.screenshot(), (r["c"][0], 0, r["c"][1], 190), r["r"], 2))
         cells("pc-9", 2, 1100, 1.6, items)
-    if go("cut-1"):  # 『札』と呼ばれる 13 種だけ。各絵の中の部品を切り出して並べる
+    if go("cut-1"):  # 『札』と呼ばれる 14 種だけ。各絵の中の部品を切り出して並べる
         import PIL.Image as I
         FROM = {"pc-1": "choice", "sp-1": "chip mbot", "pc-5": "pic rpic", "pc-6": "agent", "pc-2": "badge pinpk", "pc-17": "sidetab tabnum spin quote", "pc-4": "workerok answer"}; at = {k: n for n, v in FROM.items() for k in v.split()}
         if lack := [n for n in sorted(FROM) if not (RAW / f"{n}.json").exists()]: sys.exit(f"cut-1 は先に撮った絵から切り出す。足りない絵と続けて撮る: sh tools/glossary/all.sh {' '.join(lack)} cut-1")
