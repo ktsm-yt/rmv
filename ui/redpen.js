@@ -23,8 +23,8 @@ for (const [n, d] of [...drafts]) {
     cleanImgs(d.imgs);
   } catch { drafts.delete(n); }
 }
-const sendingNotes = new Set();
-let quickTo = null; // クイックボタンの文を送っている間の送り先。パネル入力欄の送信と model・effort の切り替えでは null のまま (chatBusy は全部で立つ)
+const sendingNotes = new Map(); // 送っている行メモの、返事の名前 → その返事
+let textTo = null, handTo = null; // クイックボタンかパネル入力欄の文 (panel = パネル入力欄)・Hand off Main の文を送っている間の送り先。model・effort の切り替えでは null のまま (chatBusy は立つ)
 let composing = false, picked = []; // picked = 最後に知らされた、欄とその選んでいる範囲。変換が自分で元の字を取り込んだ時は、変換が始まるまでに知らされない
 if (isMobileUA) for (const t of ["compositionstart", "compositionend"]) document.addEventListener(t, () => { composing = t === "compositionstart"; }, true);
 if (isMobileUA) document.addEventListener("selectionchange", () => { const f = document.activeElement; picked = [f, f?.selectionStart, f?.selectionEnd]; });
@@ -90,7 +90,7 @@ const canSendNotes = () => {
   if (cur.codexPane || cur.name !== shownName || cur.name !== list[idx]?.name || cur.livePane !== list[idx]?.livePane) return false;
   return !cur.livePane || all.some((e) => e.codexPane && e.name === cur.livePane && e.sid === cur.sid);
 };
-const draftOf = (n) => { if (!drafts.has(n)) drafts.set(n, { pins: new Map(), free: "", imgs: [], ...(isMobileUA && n.startsWith("asking-") && { at: rowAt(cur) }) }); return drafts.get(n); };
+const draftOf = (n) => { if (!drafts.has(n)) drafts.set(n, { pins: new Map(), free: "", imgs: [], ...(n.startsWith("asking-") && (isMobileUA ? { at: rowAt(cur) } : isAskTarget(cur) && { ask: cur })) }); return drafts.get(n); };
 // 空のひとことでも、選んだ選択肢ボタンか写真があれば外さない (Esc 1 回で選択や写真だけの一言を失わせない)
 const keepPin = (d, k) => !!d.pins.get(k)?.pick || !!d.pins.get(k)?.comment.trim() || d.imgs.some((i) => i.pin === k);
 // 新しい行メモから 1 つ外す (Esc とスマホの戻る)。ひとことか写真のある行メモに当たったら止める (打った文字は消さない)
@@ -545,7 +545,7 @@ const sideCanHand = (b) => !!b?.reply && (sideChips(b) || !!sideLast(b));
 function sideButtons() {
   const b = sideCur();
   sideSendBtn.disabled = sideSending;
-  handBtn.disabled = sideSending || !b?.reply || !(sta.value.trim() || sideCanHand(b)); // サイド入力欄が空でもサイドチャットに返事があれば押せる。返事がまだ無いサイドチャットはサイド入力欄の字か引用行・青行メモが要る
+  handBtn.disabled = sideSending || busyAt(cur) || !b?.reply || !(sta.value.trim() || sideCanHand(b)); // サイド入力欄が空でもサイドチャットに返事があれば押せる。返事がまだ無いサイドチャットはサイド入力欄の字か引用行・青行メモが要る
 }
 // 青行メモに出す返事の時刻: 同じサイドチャットに同じ分の返事がほかにもあれば秒まで
 const sideAt = (b, m) => { const d = new Date(m.ts), hm = hhmm(d); return b.msgs.some((x) => x !== m && (x.body ?? "").trim() && hhmm(new Date(x.ts)) === hm) ? d.toLocaleTimeString("ja-JP", { hour12: false }) : hm; };
@@ -804,13 +804,13 @@ async function sideHandoff(word = false) {
   const b = sideCur(), raw = sta.value, typed = word ? "" : raw, n = sideTab, parent = sideData?.parent;
   const why = spanel.querySelector(".sw");
   if (word && !sideSending && b && !sideCanHand(b)) { why.textContent = b.reply ? "サイドに返事がまだ無いので、Hand off Main で本筋へ送る物が無い" : "この枝は送り先の本筋の返事が分からないので、Hand off Main できない"; return; }
-  if (!b?.reply || !parent || sideSending) return;
+  if (!b?.reply || !parent || sideSending || busyAt(cur)) return;
   const key = sideKeyFor(b), sq = sideQuotes.get(key), pins = sidePins.get(key) ?? [], snap = pins.map((p) => [p, JSON.stringify(p)]);
   const said = [...pins.map(sidePinText), sq?.text, typed.trim() ? typed : ""].filter(Boolean).join("\n"); // 『送信』と同じ並び
   if (!said && !sideLast(b)) return; // 引用行・青行メモもサイド入力欄の字もサイドチャットの返事も無い (押せないサイドチャット)
   const mark = word ? null : { ...SIDE_TOUCHED };
   if (mark) sideJustSent = mark;
-  sideSending = true; renderSide();
+  sideSending = true; handTo = cur; renderSide(); renderSend(); renderChat();
   try {
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: b.to ?? b.reply, text: sideHandoffText(b, said), focus: false, side: { parent, n, made: b.made } }) }); // side: 読まれたら閉じるサイドチャット (server が控える)
     if (r.ok) {
@@ -824,8 +824,8 @@ async function sideHandoff(word = false) {
       if (sideCur() && sideKeyFor(sideCur()) === key) sideTab = 0; // 押したサイドチャットを見ている時だけ元の会話へ (サイドチャットは、元の会話に読まれてから server が閉じる)
     } else why.textContent = (await r.text()) || String(r.status); // 送れなかった引用行・青行メモと文は残す
   } catch (e) { why.textContent = `送れなかった: ${e.message ?? e}`; }
-  finally { sideSending = false; }
-  renderSide();
+  finally { sideSending = false; handTo = null; }
+  renderSide(); renderSend(); renderChat();
   sideLoad(); // 待ちの印を出す
 }
 handBtn.addEventListener("click", (ev) => { if (!sideMoved(ev)) sideHandoff(); });
@@ -1051,19 +1051,55 @@ function renderTray() {
   renderSend();
   document.getElementById("send").title = cur?.bot ? "Bot の会話へ手紙で送る" : cur?.codex ? "Codex の会話のキューに積む (文字だけ)" : cur?.terminal ? "返事を出した端末へ打ち込む" : "この返事は Orca / herdr の外で出たので送れません。";
 }
-// クイックボタンの文を、表示中の返事と同じ端末か同じ会話へ送っている途中か。端末へ 2 つ続けて打つと 1 通につながって届く
-const quickBusy = () => !!quickTo && !!cur && (cur.session === quickTo.session || (!!cur.sid && cur.sid === quickTo.sid));
+// 同じ端末か同じ会話へ、ほかの送信が終わっていないか。端末へ 2 つ続けて打つと 1 通につながって届く
+const sameEnd = (a, b) => !!a && !!b && (a.session === b.session || (!!a.sid && a.sid === b.sid));
+// PC・2 列のクイックボタン・パネル入力欄の送信・Hand off Main を止める (1 列は sendingOneColNotes と chatBusy で止める)
+const busyAt = (to) => !oneCol() && [textTo, handTo, ...sendingNotes.values()].some((e) => sameEnd(e, to));
+// まとめ送信を止める。スマホの幅のパネル入力欄の送信では止めない
+const textBusy = () => (sameEnd(textTo, cur) && !(isMobileUA && textTo.panel)) || (!oneCol() && sameEnd(handTo, cur));
 function renderSend() {
-  const busy = quickBusy();
-  document.getElementById("send").disabled = sendingOneColNotes || sendingNotes.has(curName()) || busy || !canSendNotes();
+  document.getElementById("send").disabled = sendingOneColNotes || sendingNotes.has(curName()) || textBusy() || !canSendNotes();
+  sideButtons();
 }
 const dropOldAsk = () => { const n = curName(), at = drafts.get(n)?.at; if (at && at !== rowAt(cur)) drafts.delete(n), draftOf(n); }; // 全体メモの字は会話の鍵で持つので、空の下書きを作り直せば出る
+// PC: 依頼の行の名前は /clear の後も同じ。行メモを書いた後に端末の会話が替わったら、次の会話へ送らないよう、送る文と同じ形の字にして元の会話の『書きかけ』へ移す
+const noteTyping = () => !!document.activeElement?.matches(".pin textarea, #free");
+const slotOf = (d) => [...drafts].find(([, x]) => x === d)?.[0]; // 切り離した下書きは鍵が替わるので、名前でなく中身で探す
+// press = 本文を押した時 (番号・選択肢ボタン)。ここから次の依頼の行メモになるので、移すのを待つ前の行メモは、行の名前でない鍵へ切り離す (同じ下書きに足すと、消えるか混ざる)
+function keepOldNotes(press = false) {
+  let moved = false;
+  for (const [n, d] of [...drafts]) {
+    if (!d.ask) continue;
+    const name = d.ask.name, key = chatDraftKey(d.ask), latest = latestAt(d.ask.session), apart = n !== name, here = n === curName();
+    if (!apart && (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask))) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える
+    if (here && !press && (noteTyping() || heldPaint(document.getElementById("tray"), renderChat) || heldPaint(margin, renderChat))) continue; // 打っている欄を消すと、続きの数字キーがクイックボタンとして次の会話へ届く。窓を離れている間も欄は残し、欄を離れてから移す (それまでに送っても server が止める)。『送信』や 📎 を押している間も待つ (消すと click が出ず、止めた理由も、写真を選ぶ窓も出ない)
+    const wait = sendingNotes.has(name) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d); // 送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ
+    if (wait && !(here && press)) continue;
+    if (wait) {
+      let slot = `${n}#`;
+      while (drafts.has(slot)) slot += "#";
+      drafts.set(slot, d);
+    } else if (hasDraft(n)) {
+      writeChatDraft(key, [readChatDraft(key), message(d, d.ask)].filter(Boolean).join("\n"));
+      const pictures = d.imgs.filter((i) => i.pin == null); // 行メモの写真は、送る時と同じく字の中のパスの行になる
+      if (pictures.length) panelImgs.set(key, [...panelImgs.get(key) ?? [], ...pictures]);
+      dropImgs(d, d.imgs.filter((i) => i.pin != null));
+      if (!sentKeep.has(key)) keepUnsent(key, d.ask);
+    }
+    drafts.delete(n);
+    moved = true;
+    if (here) refresh();
+  }
+  return moved;
+}
+const moveOldNotes = (press) => { if (keepOldNotes(press)) renderChat(); }; // 移した時だけ描き直す (押している途中のボタンを差し替えない)
+document.addEventListener("focusout", () => setTimeout(moveOldNotes));
 const refresh = () => { dropOldAsk(); applyMarks(); renderTray(); };
 
 // 赤ペンで送る 1 行『決めること-ⅰ「問い…」→ 選択肢ボタンの字 ひとこと』。サイドチャットの青行メモ (sidePinText) も同じ形で、頭に返事の時刻が付く
 const pinLine = (anchor, quote, say) => `${anchor}「${quote}」${say ? `→ ${say}` : ""}`;
-function message(d) {
-  const head = cur?.ts ? `【赤ペン】(${hhmm(new Date(cur.ts))} の返事へ)` : "【赤ペン】";
+function message(d, e = cur) {
+  const head = e?.ts ? `【赤ペン】(${hhmm(new Date(e.ts))} の返事へ)` : "【赤ペン】";
   // 行メモの写真はその行メモの行の直下に 1 行 1 枚のパスで置く (クリップボードの [Image #N] ではどの行メモの写真か届かない)
   // 選んだ選択肢ボタンの字は赤メモに入れず、送る時にひとことの前へ付ける (『→ 選択肢ボタンの字 ひとこと』)
   const pins = [...d.pins].flatMap(([k, p]) => { const say = [p.pick, p.comment.trim()].filter(Boolean).join(" "); return [pinLine(p.anchor, p.quote, say), ...d.imgs.filter((i) => i.pin === k).map((i) => `  📎 ${i.path}`)]; });
@@ -1180,6 +1216,7 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   const cb = ev.target.closest(".cpbtn");
   if (cb) return copyWithFeedback(cb, cb.previousElementSibling.textContent.replace(/\n$/, ""));
   if (openPathLink(ev)) return;
+  moveOldNotes(true);
   const add = ev.target.closest(".addc");
   if (add) return toggleNote(add); // 行の行メモ (下の押すたびに付け外し) より先に受ける
   const btn = ev.target.closest(".choice");
@@ -1280,7 +1317,7 @@ document.getElementById("send").onclick = (ev) => { if (!replyMoved(ev)) return 
 async function sendNotes(panelKey) {
   const say = panelKey ? document.getElementById("cmsg") : akmsg;
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
-  if (sendingOneColNotes || !canSendNotes() || !hasDraft(n) || sendingNotes.has(n) || quickBusy()) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
+  if (sendingOneColNotes || !canSendNotes() || !hasDraft(n) || sendingNotes.has(n) || textBusy()) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
   const single = oneCol(), sent = cur;
   // 1 列で別の返事へ移った後 (読み込み中も) の失敗は #cmsg に出す。開いているのが送った会話の返事か、開いている返事も送り先も無い時だけ (別の会話の画面には出さない)
   const sayFailure = (text) => {
@@ -1301,12 +1338,13 @@ async function sendNotes(panelKey) {
   const images = d.imgs.filter((p) => p.pin == null).concat(attachments).map((p) => p.path); // 行メモの写真は本文のパスの行で送る
   const held = isMobileUA && { pins: [...d.pins.keys()].map((k) => holdPin(d, k)), imgs: [...d.imgs], free: unsent(() => sharedKey ? readChatDraft(sharedKey) : d.free), panel: panelText ? unsent(() => readChatDraft(panelKey)) : null };
   let passed = false;
-  const body = JSON.stringify({ name: n, livePane: cur.livePane, text: message(outgoing), images });
-  sendingNotes.add(n);
+  const expectedAskSid = d.ask?.askSid || undefined; // PC の依頼の行: 書いた時の会話のままかを server が確かめる
+  const body = JSON.stringify({ name: n, expectedAskSid, livePane: cur.livePane, text: message(outgoing), images });
+  sendingNotes.set(n, cur);
   sendingOneColNotes = single;
   renderTray();
   say.textContent = panelKey ? "" : "送信中…";
-  if (single) renderChat();
+  renderChat();
   try {
     if (isMobileUA && n.startsWith("asking-")) { // スマホ: 依頼の行は次の依頼でも /clear の後でも同じ名前。送る直前に一覧を取り直し、書いた時の依頼のままの時だけ送る
       const rows = await fetch("/history", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null), e = rows?.find((e) => e.name === n);
@@ -1318,14 +1356,15 @@ async function sendNotes(panelKey) {
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (!r.ok) {
       const reason = await r.text();
-      sayFailure(`送れませんでした: ${r.status} ${reason}`);
+      if (expectedAskSid && r.status === 409 && curName() === n) { say.textContent = ""; document.getElementById("cmsg").textContent = reason; } // 行メモが『書きかけ』へ移ると、まとめ送信枠ごと隠れる
+      else sayFailure(`送れませんでした: ${r.status} ${reason}`);
       return;
     }
     const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る (読めない時は今までどおりの表示)
     clearSentImages(attachments);
     // /clear 後の同名の仮の行に写した全体メモは、送信中の編集に数えない。
     const sameText = d.free === sharedText || (sharedKey && d.freeKey !== sharedKey);
-    const live = drafts.get(n) === d; // 送っている間に次の依頼へ替わった行には、もう別の下書きがある
+    const slot = slotOf(d), live = slot != null; // 送っている間に次の依頼へ替わった行には、もう別の下書きがある
     let unchanged = live && (panelKey || sameText) && noteDraftState(d) === before;
     if (held) { // スマホ: 送った分だけを抜き、待つ間に足した分を残す
       endComposing(held.free, held.panel); passed = true;
@@ -1333,10 +1372,10 @@ async function sendNotes(panelKey) {
       d.free = held.free(); if (sharedKey) writeChatDraft(sharedKey, d.free);
       if (held.panel) writeChatDraft(panelKey, held.panel());
       unchanged = !(d.pins.size || d.free.trim() || d.imgs.length);
-      if (live && unchanged && ![...noteUploads].some((t) => t.d === d)) drafts.delete(n); else drafts.save();
+      if (live && unchanged && ![...noteUploads].some((t) => t.d === d)) drafts.delete(slot); else drafts.save();
     } else if (unchanged) {
       d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
-      drafts.delete(n);
+      drafts.delete(slot);
       clearSharedNoteDraft(sharedKey, sharedText);
       if (panelText) clearSharedNoteDraft(panelKey, panelText);
     }
@@ -1353,7 +1392,7 @@ async function sendNotes(panelKey) {
     if (single) sendingOneColNotes = false;
     if (curName() === n) refresh();
     else if (single) renderTray();
-    if (single || (curName() === n && oneCol())) renderChat();
+    renderChat();
   }
 }
 

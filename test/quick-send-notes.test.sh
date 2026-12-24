@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # クイックボタンの文を送っている間は、同じ送り先への行メモの送信 (まとめ送信枠の『送信』・1 列の送信ボタン・⌘+Enter) を止め、終わったら戻すこと  の試験。
+# PC と 2 列では、行メモ・パネル入力欄の文・Hand off Main を送っている間も、同じ送り先への次の送信を止める (例ⅰ・ⅱ・ⅵ)。待つ間に打ち始めた欄から焦点を奪わない (例ⅲ)。
 # PC・細い PC・1 列・2 列を別々に試し、1 つが外れても残りの結果を出す。POST /send と /switch は画面の手前で止めて答えるので、端末には何も打たない。
 # 実行: bash test/quick-send-notes.test.sh   (bun / uv / playwright の chromium が要る。RMV_DIR=<写し> で別の版、SHOTS=<dir> で png、WIDTHS='PC 1列' で幅を絞る)
 set -u
@@ -167,6 +168,53 @@ def same_target(s):
     s.answer(); got = s.state()
     check("① そのまま終わると戻る", free(got), got)
 
+CHAT = """() => ({ quick: document.querySelector('#cact .q[data-t="A"]').disabled, dim: +getComputedStyle(document.querySelector('#cact .q[data-t="A"]')).opacity,
+  send: csend.disabled, sendDim: +getComputedStyle(csend).opacity, text: ctext.value, typing: !ctext.disabled })"""
+
+def notes_stop_others(s):
+    """例ⅰ・ⅵ: 行メモを送っている間、クイックボタンとパネル入力欄の『送信』を止める"""
+    s.note(); s.tray(); s.press("#send"); s.asked(1); s.panel(); got = s.pg.evaluate(CHAT); s.shot("notes-sending")
+    check("ⅰ 行メモの送信中はクイックボタンが薄くて押せない", got["quick"] and got["dim"] < 1, got)
+    check("ⅵ 行メモの送信中はパネル入力欄の『送信』が薄くて押せない。欄には打てる", got["send"] and got["sendDim"] < 1 and got["typing"], got)
+    s.press(QUICK, force=True); s.pg.evaluate("() => { document.activeElement.blur(); }"); s.pg.keyboard.press("1")
+    s.pg.evaluate("() => { sendText('A', false); }"); s.pg.wait_for_timeout(150)
+    check("ⅰ 押す・数字キーでも 2 通目が出ない", len(s.sent) == 1, s.sent)
+    s.pg.locator("#ctext").fill("パネルの文"); s.press("#csend", force=True)
+    for key in ("Meta+Enter", "Control+Enter"): s.pg.locator("#ctext").press(key)
+    s.pg.evaluate("() => { sendText(ctext.value, true); }"); s.pg.wait_for_timeout(150); got = s.pg.evaluate(CHAT); s.shot("notes-sending-panel")
+    check("ⅵ 押す・⌘+Enter・Ctrl+Enter でも 2 通目が出ず、打った字は欄に残る", len(s.sent) == 1 and got["text"] == "パネルの文", (s.sent, got))
+    s.open(OTHER); s.panel(); got = s.pg.evaluate(CHAT)
+    check("ⅰ・ⅵ 別の会話への送信は止めない", not got["quick"] and not got["send"], got)
+    s.open(HERE); s.answer(); s.panel(); got = s.pg.evaluate(CHAT)
+    check("ⅰ・ⅵ 送り終わると戻り、打った字は残る", not got["quick"] and not got["send"] and got["dim"] == got["sendDim"] == 1 and got["text"] == "パネルの文", got)
+    s.press("#csend"); s.asked(2); s.answer(); s.panel(); s.press(QUICK); s.asked(3)
+    check("ⅰ・ⅵ 行メモ・パネルの文・クイックの文が 1 回ずつ別々に出る", [t.split("\n")[1:] or t for t in s.sent] == [["1「今の会話。」→ 行のメモ"], "パネルの文", "A"], s.sent)
+
+def back_after_notes_failure(s):
+    s.note()
+    for status, why in ((500, "断られた"), (0, "通信が切れた")):
+        s.tray(); s.press("#send"); s.asked(len(s.sent) + 1); s.panel(); mid = s.pg.evaluate(CHAT); s.answer(status=status, body="試験の失敗"); s.panel(); got = s.pg.evaluate(CHAT)
+        check(f"ⅰ・ⅵ 行メモの送信が{why}時も戻る", mid["quick"] and mid["send"] and not got["quick"] and not got["send"], (mid, got))
+
+def panel_stops_notes(s):
+    """例ⅱ: PC でパネル入力欄の文を送っている間、まとめ送信を止める"""
+    s.note(); s.pg.locator("#ctext").fill("ふつうの文"); s.press("#csend"); s.asked(1); got = s.state(); s.shot("panel-sending")
+    check("ⅱ パネル入力欄の文の送信中は『送信』が薄くて押せない", stopped(got), got)
+    s.press("#send", force=True); s.pg.locator("#free").press("Meta+Enter"); s.pg.evaluate("() => { sendNotes(); }"); s.pg.wait_for_timeout(150)
+    check("ⅱ 押す・⌘+Enter でも 2 通目が出ない", s.sent == ["ふつうの文"], s.sent)
+    s.answer(); got = s.state(); check("ⅱ 送り終わると戻り、行メモは残る", free(got) and got["notes"] == ["行のメモ"], got)
+    s.press("#send"); s.asked(2)
+    check("ⅱ 2 通が別々に出る", s.sent[0] == "ふつうの文" and [t.split("\n")[1:] for t in s.sent[1:]] == [["1「今の会話。」→ 行のメモ"]], s.sent)
+
+def typing_kept(s):
+    """例ⅲ: クイックボタンの文を送っている間に行メモの欄で打ち始めたら、送り終わっても続きを打てる"""
+    FOCUS = "() => document.activeElement.closest('.pin') ? '行メモ' : document.activeElement.id || document.activeElement.tagName"
+    s.note(""); s.quick(); s.tray(); s.press(".pin textarea:visible"); s.pg.keyboard.type("abc"); s.answer(); mid = s.pg.evaluate(FOCUS); s.pg.keyboard.type("def")
+    got = (mid, s.state()["notes"], s.pg.evaluate("() => ctext.value"))
+    check("ⅲ 焦点は行メモの欄のままで、字は全部行メモに入る", got == ("行メモ", ["abcdef"], ""), got)
+    s.quick(); s.pg.evaluate("() => { document.activeElement.blur(); }"); s.answer()
+    check("ⅲ 焦点がどの入力欄にも無ければ、今までどおりパネル入力欄へ移る", s.pg.evaluate(FOCUS) == "ctext", s.pg.evaluate(FOCUS))
+
 def not_stopped(s):
     s.note(); s.panel(); s.pg.locator("#ctext").fill("ふつうの文") if kind != "1列" else None
     s.pg.evaluate("() => { sendText('ふつうの文', true); }"); s.asked(1); s.tray(); got = s.state()
@@ -185,11 +233,30 @@ def not_stopped_by_switch(s):
         check(f"{cmd} の切り替え中も行メモを送れる", len(s.sent) == n + 1, s.sent)
         s.answer(1, 500, "試験の失敗"); s.answer(0)
 
-def side_open(s): # 細い PC はサイドチャットの下にまとめ送信枠が並ぶ
-    b = dict(n=1, made=now.isoformat(), replyTs=now.isoformat(), replyHead="返事", reply="r1", nth=1, state="live", queue=[], msgs=[], hand=False)
+def side_tab(s, msgs=()):
+    b = dict(n=1, made=now.isoformat(), replyTs=now.isoformat(), replyHead="返事", reply="r1", nth=1, state="live", queue=[], msgs=list(msgs), hand=False)
     s.pg.route("**/side?name=*", lambda r: r.fulfill(json=dict(parent="sa", herdr=True, rex=False, canOpen=True, limit=15, branches=[b], all=[])))
     s.pg.route("**/side/used", lambda r: r.fulfill(json={}))
     s.note(); s.pg.evaluate("() => { document.activeElement.blur(); sideLoad(); }"); s.pg.locator("#stabs button[data-n='1']").click(); s.pg.locator("body.side-open").wait_for()
+
+def hand_off(s):
+    """Hand off Main と、同じ元の会話へのほかの送信は、どちらが先でも重ならない"""
+    side_tab(s, [dict(role="assistant", ts=now.isoformat(), body="サイドの返事")]); hand = s.pg.get_by_text("Hand off Main", exact=True).first
+    check("Hand off Main は平時に押せる", hand.is_enabled())
+    for what, first in (("クイックボタンの文", "sendText('A', false)"), ("パネル入力欄の文", "sendText('ふつうの文', true)"), ("行メモ", "sendNotes()")):
+        n = len(s.sent); s.pg.evaluate("() => { " + first + "; }"); s.asked(n + 1); off = hand.is_disabled(); s.shot("hand-off-stopped")
+        s.pg.evaluate("() => { sideHandoff(); sideHandoff(true); }"); s.pg.wait_for_timeout(100)
+        check(f"{what}の送信中は Hand off Main が押せず、2 通目が出ない", off and len(s.sent) == n + 1, (off, s.sent))
+        s.answer(status=500, body="試験の失敗"); check(f"{what}を送り終わると Hand off Main が戻る", hand.is_enabled())
+    n = len(s.sent); hand.click(); s.asked(n + 1); got = (s.state(), s.pg.evaluate(CHAT))
+    check("Hand off Main の送信中は、まとめ送信・クイックボタン・パネル入力欄の『送信』が押せない", stopped(got[0]) and got[1]["quick"] and got[1]["send"], got)
+    s.pg.evaluate("() => { sendNotes(); sendText('A', false); sendText('ふつうの文', true); }"); s.pg.wait_for_timeout(100)
+    check("Hand off Main の送信中は 2 通目が出ない", len(s.sent) == n + 1 and s.sent[-1].startswith("【サイドから】"), s.sent)
+    s.answer(); got = (s.state(), s.pg.evaluate(CHAT))
+    check("Hand off Main を送り終わると戻る", free(got[0]) and not got[1]["quick"] and not got[1]["send"], got)
+
+def side_open(s): # 細い PC はサイドチャットの下にまとめ送信枠が並ぶ
+    side_tab(s)
     tray = s.pg.locator("#tray")
     was = tray.bounding_box(); s.pg.evaluate("() => { sendText('A', false); }"); s.asked(1); got = tray.bounding_box()
     check("サイドチャットを開いていてもまとめ送信枠は動かない", was is not None and was == got, (was, got))
@@ -210,7 +277,9 @@ def one_column_button(s):
 with sync_playwright() as p:
     browser = p.chromium.launch()
     for kind in widths.split():
-        for example in (stop_and_back, back_after_failure, message_kept, nothing_moves, same_target, not_stopped, not_stopped_by_switch) + {"1列": (one_column_button,), "細いPC": (side_open,)}.get(kind, ()):
+        for example in (stop_and_back, back_after_failure, message_kept, nothing_moves, same_target, not_stopped_by_switch) + {
+                "PC": (notes_stop_others, back_after_notes_failure, panel_stops_notes, typing_kept, hand_off), "細いPC": (notes_stop_others, back_after_notes_failure, panel_stops_notes, typing_kept, side_open),
+                "1列": (not_stopped, one_column_button), "2列": (not_stopped, notes_stop_others, back_after_notes_failure, typing_kept)}[kind]:
             s = None
             try:
                 s = Screen(); example(s)

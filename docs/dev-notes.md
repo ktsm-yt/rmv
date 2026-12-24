@@ -66,7 +66,7 @@ macOS の PR・push は、1 組目に press-approve と mobile-plane-send、2 �
 
 夜と手動の全量は、毎回の束を 2〜4 組目に、軽い順の夜だけの一覧を 1〜4 組目に順に配る (各 45 分、落ちた試験を 1 回だけ流し直す)。
 
-Linux は 3 組とも上限 20 分。linux 1/3・2/3 は毎回の束から Mac 専用の試験を除いて回す。1 組目に look-frame・press-approve・mobile-plane-send、2 組目に press-quick・herdr-agy-rows・chip-cap・press-lost を固定し、残りを glob 順に交互に配る。
+Linux は 3 組とも上限 20 分。linux 1/3・2/3 は毎回の束から Mac 専用の試験を除いて回す。1 組目に look-frame・mobile-plane-send・quick-send-notes、2 組目に press-approve・press-quick・herdr-agy-rows・chip-cap・press-lost を固定し、残りを glob 順に交互に配る。
 
 linux 3/3 は変えた・足した夜だけの試験を一覧順に job 開始から 14 分まで回す。対象がなければ bun・uv・Chromium の準備を省く。時間で止めた試験と未実行の試験は注記と job summary に出す。打ち切り前に FAIL が出た試験は赤にする。
 

@@ -763,6 +763,208 @@ def first_reply():
 
 gone = lambda: pg.locator("#cgone .gone-row").all_inner_texts()
 
+def old_notes(stage):
+    """PC: 依頼の行に行メモを付けた後、端末で /clear して別の依頼が入る。stage = here (打っている間に替わる) / window (打ちかけたまま窓を離れている間に替わる) / press (打っている間に替わり、『送信』をマウスで押す) / clip (打っている間に替わり、行メモの 📎 をマウスで押して写真を選ぶ) / photo・cancel (行メモに付ける写真を選ぶ窓を開いている間に替わり、選ぶ・やめる) / away (別の会話を見ている間に替わる) / late (送るのを押してから、画面が替わりに気づく)"""
+    global outcome
+    outcome = "hold"
+    file = ask("sg1", "前の依頼。\n\n1\\. 一つ目")
+    try:
+        if stage == "clip": # 広い PC では、行メモは余白に出る
+            pg.set_viewport_size(dict(width=1600, height=882))
+        pg.goto(base)
+        shown("asking-term_gamma.md")
+        pg.locator("#reply .pinable .num:visible").first.click()
+        red.last.fill("前の依頼へのメモ")
+        attach("#fattach", "#fimgs", "#send")
+        if stage == "away":
+            pg.evaluate("n => { showIdx(list.findIndex((e) => e.name === n)); }", latest)
+            shown(latest)
+        if stage == "late": # 一覧を取り直す前に送る: server が元の会話を確かめて止める
+            pg.evaluate("() => { window.realPoll = poll; poll = async () => {}; }")
+            with pg.expect_request("**/send"):
+                pg.locator("#send").click()
+            assert sent[0]["name"] == "asking-term_gamma.md" and sent[0].get("expectedAskSid") == "sg1", sent
+            ask("sg2", "次の依頼。\n\n1\\. 別の一つ目")
+            pg.evaluate("realPoll()")
+            pg.wait_for_function("cur.askSid === 'sg2'")
+            assert not gone(), gone() # 送った結果を待つ間は、届いているかもしれないので出さない
+            held.pop().fulfill(status=409, body="元の会話への送信を止めました。")
+            pg.wait_for_function("cmsg.textContent.includes('元の会話への送信を止めました')")
+        else:
+            if stage in ("here", "window", "press", "clip"):
+                red.last.focus()
+            if stage == "window": # 窓を離れると、焦点の欄はそのままで focusout だけが来る
+                pg.evaluate("() => { document.hasFocus = () => false; document.activeElement.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); }")
+            if stage in ("photo", "cancel"):
+                with pg.expect_file_chooser() as chooser:
+                    press(".pin .pa")
+            ask("sg2", "次の依頼。\n\n1\\. 別の一つ目")
+        if stage in ("photo", "cancel"): # 選ぶ窓を閉じるまで移さない
+            pg.wait_for_function("cur.askSid === 'sg2' && !marginFrame")
+            assert not gone() and red.count() == 1, (gone(), red.count())
+            if stage == "photo":
+                chooser.value.set_files(dict(name="sample.png", mimeType="image/png", buffer=pg.locator("#ctext").screenshot()))
+            else:
+                pg.evaluate("ffile.dispatchEvent(new Event('cancel'))")
+        if stage == "clip":
+            pg.wait_for_function("cur.askSid === 'sg2' && !marginFrame && document.querySelector('#margin .pin')")
+            with pg.expect_file_chooser() as chooser:
+                pg.locator("#margin .pin .pa").click(delay=90)
+            chooser.value.set_files(dict(name="sample.png", mimeType="image/png", buffer=pg.locator("#ctext").screenshot()))
+        if stage == "press": # ⌘+Enter と同じに、server が止めた理由を出す
+            pg.wait_for_function("cur.askSid === 'sg2' && !marginFrame")
+            box = pg.locator("#send").bounding_box()
+            pg.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            pg.mouse.down()
+            pg.wait_for_timeout(150)
+            pg.mouse.up()
+            pg.wait_for_function("sendingNotes.size === 1")
+            assert [(x["name"], x.get("expectedAskSid")) for x in sent] == [("asking-term_gamma.md", "sg1")], sent
+            held.pop().fulfill(status=409, body="元の会話への送信を止めました。 依頼の行の会話が替わりました。")
+            pg.wait_for_function("cmsg.checkVisibility() && cmsg.textContent.includes('依頼の行の会話が替わりました')")
+        if stage in ("here", "window"): # 打っている間は欄を消さない: 続きの数字がクイックボタンとして次の会話へ届かない。欄を離れると移る
+            pg.wait_for_function("cur.askSid === 'sg2' && !marginFrame")
+            pg.keyboard.type("1")
+            pg.wait_for_timeout(150)
+            assert not sent and not gone() and red.last.input_value() == "前の依頼へのメモ1", (sent, gone(), red.count())
+            pg.evaluate("delete document.hasFocus")
+            red.last.press("Backspace")
+            red.last.blur()
+        row = pg.locator("#cgone .gone-row")
+        row.wait_for()
+        assert len(gone()) == 1 and "書きかけ" in gone()[0], gone()
+        if stage == "away":
+            pg.evaluate("() => { showIdx(list.findIndex((e) => e.name === 'asking-term_gamma.md')); }")
+        pg.wait_for_function("cur.askSid === 'sg2' && !marginFrame")
+        assert not red.count() and pg.locator("#send").is_hidden(), red.count()
+        before = len(sent)
+        pg.evaluate("() => sendNotes()")
+        pg.keyboard.press("Meta+Enter")
+        pg.wait_for_timeout(150)
+        assert len(sent) == before, sent
+        shot(number + "-closed")
+        row.locator(".gone-toggle").click()
+        shot(number + "-open")
+        lines = row.locator(".gone-body").inner_text().split("\n")
+        assert lines[0].startswith("【赤ペン】(") and lines[1] == "1「一つ目」→ 前の依頼へのメモ", lines
+        assert row.locator("img").count() == 1 and [x.strip() for x in lines[2:]] == (["📎 " + photos[1]] if stage in ("photo", "clip") else []), lines
+        ask("sg1", "元の会話をまた開いた")
+        pg.wait_for_function("convId(chatTo()) === 'sg1'")
+        assert not gone() and field.input_value().split("\n")[1] == lines[1], (gone(), field.input_value())
+    finally:
+        file.unlink()
+
+def text_and_notes(stage):
+    """PC: 依頼の行に送っていない行メモがある時に、パネル入力欄の文を送っている間に会話が替わる。stage = 送る行 (ask = 依頼の行 / reply = 最初の返事)。届いた文は『書きかけ』に残らず、行メモだけが残る"""
+    global now
+    name, file = None, ask("sg1", "最初の依頼。\n\n1\\. 一つ目")
+    try:
+        pg.goto(base)
+        shown("asking-term_gamma.md")
+        pg.locator("#reply .pinable .num:visible").first.click()
+        red.last.fill("依頼へのメモ")
+        red.last.blur()
+        if stage == "reply":
+            file.unlink()
+            now += timedelta(seconds=30)
+            name = reply("gamma", "sg1", "最初の返事")
+            shown(name)
+        field.fill("パネルの文")
+        send(result="hold")
+        ask("sg2", "次の依頼。\n\n1\\. 別の一つ目")
+        pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
+        held.pop().fulfill(json={})
+        pg.wait_for_function("!chatBusy")
+        pg.locator("#cgone .gone-row").wait_for()
+        press("#cgone .gone-toggle")
+        lines = pg.locator("#cgone .gone-body").inner_text().split("\n")
+        assert [x["text"] for x in sent] == ["パネルの文"] and len(gone()) == 1, (sent, gone())
+        assert lines[0].startswith("【赤ペン】(") and lines[1:] == ["1「一つ目」→ 依頼へのメモ"], lines
+    finally:
+        file.unlink(missing_ok=True)
+        if name:
+            (history / name).unlink()
+            (history / name).with_suffix(".json").unlink()
+
+def next_notes(stage, at, delay=0):
+    """PC: 依頼の行に行メモがある時に会話が替わり、次の依頼の at 番目の番号を delay ms 押す。stage = typing (行メモの欄に焦点を残したまま) / panel (パネル入力欄の文を送っている間) / back (panel の後、元の会話に戻る) / stopped・sent (その行メモを送っている間。止まる・届く) / upload (その行メモの写真を預けている間)"""
+    file, pastes, waits = ask("sg1", "前の依頼。\n\n1\\. 一つ目"), [], stage != "typing"
+    try:
+        pg.goto(base)
+        shown("asking-term_gamma.md")
+        num = pg.locator("#reply .pinable .num:visible")
+        num.first.click()
+        red.last.fill("前の依頼へのメモ")
+        if waits:
+            red.last.blur()
+        if stage in ("panel", "back"):
+            field.fill("パネルの文")
+            send(result="hold")
+        if stage in ("stopped", "sent"):
+            send("#send", "hold")
+        if stage == "upload":
+            pg.route("**/paste", lambda route: pastes.append(route))
+            with pg.expect_file_chooser() as chooser:
+                press(".pin .pa")
+            chooser.value.set_files(dict(name="sample.png", mimeType="image/png", buffer=pg.locator("#ctext").screenshot()))
+            pg.wait_for_function("noteUploads.size === 1")
+        ask("sg2", "次の依頼。\n\n1\\. 別の一つ目\n\n2\\. 別の二つ目")
+        pg.wait_for_function("cur.askSid === 'sg2' && document.querySelectorAll('#reply .pinable .num').length === 2 && !marginFrame")
+        num.nth(at).click(delay=delay)
+        assert red.count() == 1 and red.input_value() == "", red.evaluate_all("(l) => l.map((x) => x.value)")
+        pg.keyboard.type("次の依頼へのメモ")
+        if stage == "back":
+            ask("sg1", "元の会話をまた開いた")
+            pg.wait_for_function("cur.askSid === 'sg1'")
+        if waits:
+            assert not any("前の依頼へのメモ" in x for x in gone()), gone()
+        if held:
+            held.pop().fulfill(**(dict(status=409, body="元の会話への送信を止めました。") if stage == "stopped" else dict(json={})))
+            pg.wait_for_function("!chatBusy && !sendingNotes.size")
+        if pastes:
+            paste(pastes.pop())
+            pg.wait_for_function("!noteUploads.size")
+        old = ["1「一つ目」→ 前の依頼へのメモ"]
+        if stage == "back":
+            red.last.blur()
+            pg.wait_for_function("ctext.value")
+            assert field.input_value().split("\n")[1:] == old, field.input_value()
+            return
+        if stage == "sent": # 届いた行メモは残らない
+            pg.wait_for_timeout(150)
+            assert not gone(), gone()
+        else:
+            press("#cgone .gone-toggle")
+            lines = pg.locator("#cgone .gone-body").inner_text().split("\n")
+            assert len(gone()) == 1 and lines[0].startswith("【赤ペン】(") and [x.strip() for x in lines[1:]] == old + ["📎 " + x for x in photos], (gone(), lines)
+        assert red.count() == 1 and red.input_value() == "次の依頼へのメモ", red.evaluate_all("(l) => l.map((x) => x.value)")
+        body, = send("#send")
+        assert body["expectedAskSid"] == "sg2" and body["text"].split("\n")[1:] == [f"{at + 1}「別の{'一二'[at]}つ目」→ 次の依頼へのメモ"], body
+    finally:
+        file.unlink()
+
+def notes_stay():
+    """PC: 同じ会話の次の依頼では、行メモは今までどおり残る"""
+    before = reply("gamma", "sg0", "/clear の前の会話")
+    file = ask("sg1", "前の依頼。\n\n1\\. 一つ目")
+    try:
+        pg.goto(base)
+        shown("asking-term_gamma.md")
+        pg.locator("#reply .pinable .num:visible").first.click()
+        red.last.fill("続きのメモ")
+        ask("sg1", "同じ会話の次の依頼。\n\n1\\. 一つ目")
+        pg.wait_for_function("all.some((e) => e.asking?.prompt.startsWith('同じ会話'))")
+        file.unlink() # 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しい
+        pg.wait_for_function("latestAt('term_gamma')?.sid === 'sg0'")
+        assert not gone(), gone()
+        ask("sg1", "同じ会話の 3 つ目の依頼。\n\n1\\. 一つ目")
+        shown("asking-term_gamma.md")
+        assert not gone() and red.count() == 1 and red.last.input_value() == "続きのメモ", (gone(), red.count())
+    finally:
+        file.unlink(missing_ok=True)
+        (history / before).unlink()
+        (history / before).with_suffix(".json").unlink()
+
 def left_behind(stage, text, picture):
     """PC: 送る前に端末の会話が替わる。stage = 書いた時の行 (ask = 依頼の行 / reply = 最初の返事 / startup = 依頼の行で、替わる先は起動し直し / shared = 開いた時から返事の行 / late = 替わった後に写真の預けが終わる / late-shared = 開いた時から返事の行で late)"""
     global now, outcome
@@ -1405,6 +1607,27 @@ with sync_playwright() as p:
         ("19-aa", "PC: 『書きかけ』の × を素早く 2 回押しても隣の行は消えない", twice_dismissed, "draft"),
         ("19-ab", "PC: 依頼の行に書いて前の返事から送る時も、会話が替わっていたら止まり、字と写真と理由が残る", back_and_send, True),
         ("19-ac", "PC: 依頼の行に書いて前の返事から送ると、依頼の行の会話へ 1 回だけ届く", back_and_send, False),
+        ("19-ae", "PC: 依頼の行の行メモは、会話が替わると次の会話へ送られず『書きかけ』の行から出て、元の会話に戻ると入力欄に戻る", old_notes, "here"),
+        ("19-af", "PC: 別の会話を見ている間に替わっても、行メモが『書きかけ』の行から出る", old_notes, "away"),
+        ("19-ag", "PC: 行メモを送っている間に替わると、元の会話を確かめて止まり、『書きかけ』の行から出る", old_notes, "late"),
+        ("19-ah", "PC: 同じ会話の次の依頼では、行メモは残る", notes_stay),
+        ("19-ai", "PC: 行メモを打ちかけたまま窓を離れている間に替わっても欄が残り、戻って打った字は欄に入って次の会話へ届かない", old_notes, "window"),
+        ("19-aj", "PC: 行メモを打っている間に替わり、『送信』をマウスで押しても、送らなかった理由が出る", old_notes, "press"),
+        ("19-ak", "PC: 行メモに付ける写真を選ぶ間に替わっても、選んだ写真が行メモと一緒に『書きかけ』の行から出る", old_notes, "photo"),
+        ("19-al", "PC: 写真を選ぶ間に替わり、選ばずに閉じると、行メモが『書きかけ』の行へ移る", old_notes, "cancel"),
+        ("19-am", "PC: 依頼の行からパネル入力欄の文を送る間に替わると、届いた文は残らず、行メモだけが『書きかけ』の行に残る", text_and_notes, "ask"),
+        ("19-an", "PC: 返事の行からパネル入力欄の文を送る間に替わっても、依頼の行の行メモだけが『書きかけ』の行に残る", text_and_notes, "reply"),
+        ("19-ao", "PC: 行メモを打っている間に替わり、行メモの 📎 をマウスで押すと、選んだ写真が行メモと一緒に『書きかけ』の行から出る", old_notes, "clip"),
+        ("19-ap", "PC: 行メモの欄に焦点を残したまま替わり、同じ番号をタップしても、前の行メモは『書きかけ』の行に残り、次の行メモと混ざらない", next_notes, "typing", 0),
+        ("19-aq", "PC: 同じ番号をふつうの長さで押しても同じ", next_notes, "typing", 0, 90),
+        ("19-ar", "PC: 別の番号をタップしても同じ", next_notes, "typing", 1),
+        ("19-as", "PC: 別の番号をふつうの長さで押しても同じ", next_notes, "typing", 1, 90),
+        ("19-at", "PC: パネル入力欄の文を送る間に替わり、同じ番号を押しても同じで、届いた文は残らない", next_notes, "panel", 0, 90),
+        ("19-au", "PC: パネル入力欄の文を送る間に替わり、別の番号を押しても同じで、届いた文は残らない", next_notes, "panel", 1, 90),
+        ("19-av", "PC: その後で元の会話に戻ると、前の行メモが入力欄に出る", next_notes, "back", 1, 90),
+        ("19-aw", "PC: 行メモを送る間に替わり、同じ番号を押した後で送信が止まっても、前の行メモが残る", next_notes, "stopped", 0, 90),
+        ("19-ax", "PC: 行メモを送る間に替わり、別の番号を押した後で届けば、前の行メモは残らない", next_notes, "sent", 1, 90),
+        ("19-ay", "PC: 行メモの写真を預ける間に替わり、番号を押しても、写真が前の行メモと一緒に『書きかけ』の行から出る", next_notes, "upload", 0, 90),
         ("16-a", "別の会話を開いている画面には失敗の理由を出さない", elsewhere, False),
         ("16-b", "送り先を送った会話に固定していても、別の会話の画面には理由を出さない", elsewhere, True),
         ("16-c", "同じ端末でも、/clear前の別の会話の画面には理由を出さない", silent),
