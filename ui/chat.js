@@ -31,7 +31,7 @@ const sentKeep = new Map(), openGone = new Set();
 const SHARED = "shared"; // PC の返事同士の共通欄 (鍵は null) の物。1 つだけ
 const keepUnsent = (id, to, key) => sentKeep.set(id, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", unsent: true });
 const clearNotice = (id) => { const entry = sentKeep.get(id); if (entry?.key === id) keepUnsent(id, entry.to, id); else sentKeep.delete(id); }; // 下書きを分ける印は残す
-let draftAsk = null, panelTo = null, askStatusView = null, askReplyChange = null, failureView = null, noticeNumber = 0, askSending = false;
+let draftAsk = null, panelTo = null, askStatusView = null, askReplyChange = null, failureView = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている行の id。届いているかもしれないので『書きかけ』を出さない
 const latestAt = (session) => all.find((e) => e.session === session && !e.agent);
 function currentAskDraft(to) {
   const latest = latestAt(to.session);
@@ -342,7 +342,7 @@ function renderChat() {
   document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
   // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot通知欄より大事なので先に置く (item 355)
   const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
-  const gone = [...sentKeep].filter(([, entry]) => !(currentAskDraft(entry.to) && latestAt(entry.to.session).live) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && entry.key === draftSession));
+  const gone = [...sentKeep].filter(([id, entry]) => !(currentAskDraft(entry.to) && latestAt(entry.to.session).live) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (entry.key === draftSession || id === sendingId)));
   for (const id of openGone) if (!gone.some(([key]) => key === id)) openGone.delete(id);
   renderGone(gone);
   if (cchipsHeld()) return; // 稼働リストは送信先リストの上にあり、行が増えると押している行が下がる。ここから下は離した後にまとめて描く
@@ -681,6 +681,7 @@ async function sendText(text, clear, to = chatTo()) {
   let left = null, sent = false, stopped = "", unconfirmed = false;
   chatBusy = "send";
   askSending = guarded;
+  sendingId = clear ? id : null;
   if (!clear) { quickTo = to; renderSend(); }
   askStatusView = null;
   say.textContent = "";
@@ -732,6 +733,7 @@ async function sendText(text, clear, to = chatTo()) {
     if (rest && left === null) rest();
     chatBusy = false;
     askSending = false;
+    sendingId = null;
     if (!clear) { quickTo = null; renderSend(); }
     renderChat();
     if (stopped) { fail(stopped, unconfirmed); renderChat(); }

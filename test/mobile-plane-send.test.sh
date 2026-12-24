@@ -838,6 +838,44 @@ def left_behind(stage, text, picture):
             (history / name).unlink()
             (history / name).with_suffix(".json").unlink()
 
+def in_flight(stage):
+    """PC: 送った結果を待つ間に会話が替わる。届いているかもしれないので『書きかけ』は出さず、前からある別の会話の行は残す"""
+    global now
+    name, file = None, ask("sg0", "前の依頼")
+    try:
+        pg.goto(base)
+        pg.wait_for_function("convId(chatTo()) === 'sg0' && !marginFrame")
+        panel("前の書きかけ")
+        if stage == "shared": # 依頼の行を通らずに返事の行へ替わった会話は、共通の欄を使う
+            file.unlink()
+            now += timedelta(seconds=30)
+            name = reply("gamma", "sg1", "返事")
+        else:
+            ask("sg1", "最初の依頼")
+        pg.wait_for_function("convId(chatTo()) === 'sg1' && !marginFrame")
+        rows = lambda: [x.replace("\n", "") for x in gone()]
+        assert rows() == ["gamma書きかけ"], rows()
+        field.fill("追伸")
+        attach(source="#ctext")
+        send(result="hold")
+        ask("sg2", "次の依頼")
+        pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
+        assert not field.input_value() and not photo.count() and rows() == ["gamma書きかけ"], rows()
+        shot(number + "-waiting")
+        press("#cgone .gone-toggle")
+        assert pg.locator("#cgone .gone-body").inner_text() == "前の書きかけ"
+        if stage == "shared":
+            held.pop().fulfill(json={})
+        else:
+            held.pop().fulfill(status=409, body="受付を確かめられません", headers={"X-Rmv-Unconfirmed": "1"})
+        pg.wait_for_function("!chatBusy")
+        assert rows() == ["gamma書きかけ前の書きかけ"] + ([] if stage == "shared" else ["gamma未確認受付を確かめられません×"]), rows()
+    finally:
+        file.unlink(missing_ok=True)
+        if name:
+            (history / name).unlink()
+            (history / name).with_suffix(".json").unlink()
+
 def dismissed():
     file = ask("sg1", "最初の依頼")
     try:
@@ -1012,6 +1050,8 @@ with sync_playwright() as p:
         ("19-g", "PC: 会話が替わった後に預け終わった写真も『書きかけ』の行から出る", left_behind, "late", "", True),
         ("19-h", "PC: 『×』で知らせを消した行に『書きかけ』は付かない", dismissed),
         ("19-i", "PC: 列で待つ間に会話が替わって止まった送信は、理由と写真が末尾の行から出る", moved_in_queue),
+        ("19-j", "PC: 依頼の行から送った結果を待つ間に会話が替わっても『書きかけ』は出ず、受付不明なら『未確認』が出る", in_flight, "ask"),
+        ("19-k", "PC: 返事の行から送った結果を待つ間に会話が替わっても『書きかけ』は出ず、届けば行は出ない", in_flight, "shared"),
         ("16-a", "別の会話を開いている画面には失敗の理由を出さない", elsewhere, False),
         ("16-b", "送り先を送った会話に固定していても、別の会話の画面には理由を出さない", elsewhere, True),
         ("16-c", "同じ端末でも、/clear前の別の会話の画面には理由を出さない", silent),
