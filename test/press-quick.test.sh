@@ -152,8 +152,8 @@ class Page:
     def close(self): self.ctx.close()
 
 log = {}  # 各試行の [n, k, held (ms), 捨てたか, 所要 (秒), 押し始めからの時刻 (ms), 位置と結果]
-controls, comparisons = {}, {}
-atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "対照": controls, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False, separators=(",", ":")), flush=True))
+controls, comparisons, repeats = {}, {}, {}  # repeats = 保留の場面だけ測り足した 2 回目からの対照
+atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "対照": controls, "対照の 2 回目から": repeats, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False, separators=(",", ":")), flush=True))
 fail, total = 0, dict(runs=0, sent=0, redo=0)
 mac_ci = os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_OS") == "macOS" and sys.platform == "darwin"
 ordinary = N == 1 and not only.pattern
@@ -291,21 +291,25 @@ def control_checks(d, touch, rel, bare):
     return checks
 
 def compare(label):
-    d = controls.get(label)
-    if not d: return "対照が無い"
-    if not d["valid"]: return f"対照不成立 {d.get('error') or d.get('close_error') or d.get('checks')}"
+    if not controls.get(label): return "対照が無い"
+    runs = [controls[label], *repeats.get(label, [])]
+    for d in runs:
+        if not d["valid"]: return f"対照不成立 {d.get('error') or d.get('close_error') or d.get('checks')}"
     trials = log[label]
     held = [row[2] for row in trials]
     times = [move_sum(row[5]) for row in trials]
-    body, reference = median(times), move_sum(d["marks"])
+    references, control_held = [move_sum(d["marks"]) for d in runs], [d["held"] for d in runs]
+    body, reference = median(times), median(references)
+    measured = (f"{len(runs)} | {reference:.3f} ({min(references):.3f}〜{max(references):.3f}) | {body / reference:.5f} | "
+                f"{median(control_held):.3f} ({min(control_held):.3f}〜{max(control_held):.3f})")
+    shown = f"[対照の回数 | S | 比 | held = {measured}]"
     if body <= 210.2: return "本体 S が 210.2ms 以下"
-    if reference <= 210.2 or d["held"] <= HOLD: return "対照 S が 210.2ms 以下または held が 420ms 以下"
+    if reference <= 210.2 or median(control_held) <= HOLD: return f"対照 S が 210.2ms 以下または held が 420ms 以下 {shown}"
     ratio = body / reference
-    if ratio > 1.66: return "対照が速い (比 > 1.66)"
-    if ratio < 1/1.66: return "対照が遅い (比 < 1/1.66)"
+    if ratio > 1.66: return f"対照が速い (比 > 1.66) {shown}"
+    if ratio < 1/1.66: return f"対照が遅い (比 < 1/1.66) {shown}"
     unchecked[label] = (f"{label} | {len(trials)} | {min(held):.3f}〜{max(held):.3f} | "
-                        f"{body:.3f} ({min(times):.3f}〜{max(times):.3f}) | "
-                        f"{reference:.3f} | {ratio:.5f} | {d['held']:.3f}")
+                        f"{body:.3f} ({min(times):.3f}〜{max(times):.3f}) | {measured}")
 
 with sync_playwright() as p:
     browser = p.chromium.launch(); print("browser", browser.version, flush=True); began = time.time()
@@ -331,12 +335,15 @@ with sync_playwright() as p:
         case(5, "◀ で前の会話を表示: 端末の今の会話 (押す前から s2) に新しい返事", touch, w, P(OLD, [b4, *OLD], [b["name"]], to="*", prev=True))
         if touch:
             for inside in (True, False): case(5, f"2 本目の指が #cact の{'中' if inside else '外'}", touch, w, lambda: two(w, inside))
-    # 本体の集計には入れず、同じブラウザで各 1 回だけ比べる。
+    # 本体の集計には入れず、同じブラウザで各 1 回だけ比べる。保留の場面だけは、1 回のぶれで決めないよう本体と同じ 8 回まで測り足して中央値で比べる。
+    again = {label: comparisons[label] for label in pending}
     diagnostics = {label: args for label, args in comparisons.items()
                    if args[:2] == (True, 884) and (args[2] == "edge" or args[3])}
-    for bare, cases in ((False, comparisons), (True, diagnostics)):
+    for bare, cases in ((False, comparisons), *[(False, again)] * 7, (True, diagnostics)):
         for label, (touch, w, rel, changed) in cases.items():
-            control = controls[("診断 受け手なし: " if bare else "") + label] = {}
+            key, control = ("診断 受け手なし: " if bare else "") + label, {}
+            if key in controls: repeats.setdefault(key, []).append(control)
+            else: controls[key] = control
             during, to = (CBA, c["name"]) if changed else (None, b["name"])
             existing = browser.contexts
             try:
@@ -371,7 +378,7 @@ if not total["runs"]: print("FAIL 調べた押下が 0 件"); fail += 1
 counts = f"場面 {len(log)}: 合格 {passed} / 未確認 {len(unchecked)} / 失敗 {fail}"
 if mac_ci and ordinary:
     print("未確認の扱い: 使う (macOS の GitHub Actions)")
-    heading = "場面 | 回数 | held 最小〜最大 (ms) | 本体 S 中央値 (最小〜最大、ms) | 対照 S (ms) | 比 | 対照 held (ms)"
+    heading = "場面 | 回数 | held 最小〜最大 (ms) | 本体 S 中央値 (最小〜最大、ms) | 対照の回数 | 対照 S 中央値 (最小〜最大、ms) | 比 | 対照 held 中央値 (最小〜最大、ms)"
     print(f"未確認 {len(unchecked)} 件")
     if unchecked:
         print(heading)
@@ -382,7 +389,7 @@ if mac_ci and ordinary:
         print("場面 | 合格 | 未確認 | 失敗\n---|---|---|---", file=summary)
         print(f"{len(log)} | {passed} | {len(unchecked)} | {fail}\n", file=summary)
         if unchecked:
-            print(heading, "---|---|---|---|---|---|---", *unchecked.values(), sep="\n", file=summary)
+            print(heading, "---|---|---|---|---|---|---|---", *unchecked.values(), sep="\n", file=summary)
         else: print("なし (0 件)", file=summary)
 else:
     print("未確認の扱い: 使わない (" + ("N か ONLY" if not ordinary else "macOS の GitHub Actions 以外") + ")")
