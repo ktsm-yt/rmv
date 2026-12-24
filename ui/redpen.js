@@ -968,12 +968,16 @@ function renderDockDestination() {
   const label = document.getElementById("cto");
   const noteTarget = isMobileUA &&
     document.body.matches(".pen, .dsend.chat-closed") ? document.getElementById("note-destination") : null;
-  label.textContent = noteTarget?.title || label.dataset.chatName || "";
+  const { name = "", time = "" } = (noteTarget?.title ? noteTarget : label).dataset;
+  if (isMobileUA) { // ui/dock.js の buildDock が作った 2 つの字だけを替える (押している間に部品を作り直さない)
+    label.children[0].textContent = name;
+    label.children[1].textContent = time && ` ${time}`;
+  } else label.textContent = name;
   // 送り先ハイライト: 送り先を選んでいる間だけ見出しを塗る。行メモの宛先を出している間は、選んだ会話の名前ではないので塗らない
   const pinned = !noteTarget?.title && !!label.dataset.destPin;
   label.parentElement.classList.toggle("dest-pin", pinned);
   // Bot の知らせを開いている間の名前は知らせの物で、選んだ会話ではない
-  label.title = (pinned && !label.dataset.notice ? "選んだ会話: " : "") + label.textContent;
+  label.title = (pinned && !label.dataset.notice ? "選んだ会話: " : "") + (noteTarget?.title || label.dataset.chatName || "");
 }
 function renderTray() {
   const d = drafts.get(curName());
@@ -998,6 +1002,9 @@ function renderTray() {
       }
       const entry = all.find(e => e.name === curName()) ?? cur;
       dest.title = entry?.bot ? entry.bot : chipLabels.get(entry?.session) || entry?.repo || entry?.session || "送り先なし";
+      const parts = entry?.bot ? null : destParts.get(entry?.session);
+      dest.dataset.name = parts?.name ?? dest.title;
+      dest.dataset.time = parts?.time ?? "";
       dest.setAttribute("aria-label","送信先 " + dest.title);
       dest.fit();
     }

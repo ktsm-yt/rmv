@@ -80,7 +80,7 @@ with sync_playwright() as p:
         pg.route("**/side/used", lambda r: r.fulfill(json={}))
         pg.route("**/send", lambda r: (pg.sent.append(r.request.post_data_json["text"]), r.fulfill(json={})))
         pg.goto(base)
-        pg.wait_for_function("cchips.querySelectorAll('[data-s]').length === 3 && sideFor === curName()")
+        pg.wait_for_function("cchips.querySelectorAll('.chip').length === 3 && sideFor === curName()")
         return pg
     def until(pg, js):
         try: pg.wait_for_function(js, timeout=5000); return True

@@ -2,7 +2,7 @@
 // セッション chip: 選択中プロジェクトの all (新しい順) で各セッションが最初に現れた entry = そのセッションの最新返事。並びも新しい順。
 // 同じ repo のセッションが 2 つ以上なら HH:MM を添えて見分ける。
 let chipsHtml = null;
-const chipBtn = (key, on, label, title, raw = false, repo = null, cls = "") => `<button class="chip${cls}${on ? " on" : ""}" data-s="${esc(key)}" aria-pressed="${on}" title="${esc(title)}"${repo === null ? "" : ` style="--rc:${repoColor(repo)}"`}>${raw ? label : esc(label)}</button>`;
+const chipBtn = (key, on, label, title, raw = false, repo = null, cls = "") => `<button class="chip${cls}${on ? " on" : ""}" data-s="${esc(key)}" aria-pressed="${!!on}" title="${esc(title)}"${repo === null ? "" : ` style="--rc:${repoColor(repo)}"`}>${raw ? label : esc(label)}</button>`;
 function renderChips() {
   const seen = new Map();
   for (const e of inRepo(all, true)) if (e.session && !seen.has(e.session)) seen.set(e.session, e);
@@ -11,7 +11,8 @@ function renderChips() {
   const own = (e) => (e.label ? `${e.label} · ` : "") + (e.repo || "?"); // herdr の pane 名があれば先に付ける (同じ repo の会話を名前で見分ける)
   for (const e of ss) perRepo.set(own(e), (perRepo.get(own(e)) ?? 0) + 1);
   const chip = (key, label, title) => chipBtn(key, key === SESS, label, title);
-  const base = (e) => e.codexPane ? `Codex · ${e.label}` : e.paneOnly ? `${e.peer} · ${e.label}` : own(e) + (perRepo.get(own(e)) > 1 && e.ts ? ` ${hhmm(new Date(e.ts))}` : "");
+  const clock = (e) => !e.codexPane && !e.paneOnly && perRepo.get(own(e)) > 1 && e.ts ? hhmm(new Date(e.ts)) : "";
+  const base = (e) => e.codexPane ? `Codex · ${e.label}` : e.paneOnly ? `${e.peer} · ${e.label}` : own(e) + (clock(e) && ` ${clock(e)}`);
   const dup = new Map();
   for (const e of ss) dup.set(base(e), (dup.get(base(e)) ?? 0) + 1);
   const label = (e, text = base(e)) => text + (dup.get(base(e)) > 1 ? ` ·${e.session.slice(-4)}` : ""); // 同じ分に返事した同 repo 同士は鍵の末尾で見分ける
@@ -19,6 +20,8 @@ function renderChips() {
   // 送り先の見出しでは、同名の会話を区別する末尾の印を残し、時刻だけ別に出す。
   if (!isMobileUA) {
     chatNames = new Map(ss.map(e => [e.session, label(e, own(e))]));
+  } else {
+    destParts = new Map(ss.filter(clock).map((e) => [e.session, { name: label(e, own(e)), time: clock(e) }])); // スマホ下部バーの送り先は、時刻を名前の右に分けて出す
   }
   chipEntries = seen;
   renderChat();

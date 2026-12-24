@@ -310,7 +310,7 @@ def wide_panel_destinations(br, base, tmp):
             pg.set_viewport_size({"width": 900, "height": height})
             before = position(pg, anchors)
             assert abs(before["#cchips"][3] - before["#cchips"][1] - list_height) <= 1, before
-            for count in (10, 12, 3):
+            for count in (9, 12, 3):
                 sessions.clear()
                 sessions.update(f"term_{n}" for n in range(113 - count, 113))
                 expect(chips.locator(".chip")).to_have_count(count)
@@ -320,14 +320,14 @@ def wide_panel_destinations(br, base, tmp):
                     const visible = rows.filter(row => row.top >= bounds.top && row.bottom <= bounds.bottom);
                     return [e.scrollHeight, e.clientHeight, visible.length];
                 }""")
-                assert full_rows == min(count, 10) and (total > visible) == (count > 10), (height, count, total, visible, full_rows)
+                assert full_rows == min(count + 1, 10) and (total > visible) == (count > 9), (height, count, total, visible, full_rows)  # 一番上の『最新』を足して 10 行
                 assert position(pg, anchors) == before, (height, count, before, position(pg, anchors))
-                if count == 10:
-                    ninth = box(pg, "#cchips .chip:nth-child(9)")
-                    tenth = box(pg, "#cchips .chip:nth-child(10)")
+                if count == 9:
+                    ninth = box(pg, "#cchips > :nth-child(9)")
+                    tenth = box(pg, "#cchips > :nth-child(10)")
                     gap = before[anchors[1]][1] - tenth[3]
                     assert abs(gap - 6) <= 1 and abs(tenth[1] - ninth[3] - 4) <= 1, (height, gap, ninth, tenth)
-                if count > 10:
+                if count > 9:
                     chips.hover()
                     pg.mouse.wheel(0, 300)
                     pg.wait_for_function("document.getElementById('cchips').scrollTop > 0")

@@ -110,7 +110,7 @@ def check(number, title, run):
     context.add_init_script("localStorage.setItem('rmx.chat.open','1'); localStorage.setItem('rmx.projR','open')")
     context.set_default_timeout(2500)
     page = context.new_page()
-    rows = page.locator("#cchips button")
+    rows = page.locator("#cchips .chip")
     row = page.locator(f'#cchips [data-s="{sid}"]')
     with (root/"server.log").open("w") as log:
         proc = subprocess.Popen(["bun", "server.ts"], env=dict(env, RMV_PORT=str(port), CHAT=bot["chat"]), stdout=log, stderr=log)

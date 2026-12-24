@@ -28,6 +28,7 @@ function buildDock() {
   dock.innerHTML = '<button id="dpen" title="まとめ送信枠を開く">赤<b></b></button>';
   const head = $("chead");
   head.insertAdjacentHTML("beforeend", '<i id="ddot"></i><small id="dwait"></small>');
+  $("cto").innerHTML = "<span></span><time></time>"; // 送り先の名前と時刻 (redpen.js の renderDockDestination が字を入れる)
   $("cto").tabIndex = 0;
   $("cto").setAttribute("role","button");
   $("cto").onkeydown = e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();$("cto").click();}};

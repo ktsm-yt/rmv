@@ -606,6 +606,13 @@ html:root:not(.mob) #tstat {
 }
 html:root:not(.mob) #tstat > :is(.lives, .notes) { min-height: 18px; }
 html:root:not(.mob) #cchips { flex: 1 0 42px; min-height: 42px; max-height: none; align-content: start; }
+/* 送信先リストの一番上の『最新』。会話の行 (.chip) と高さをそろえる。 */
+html:root:not(.mob) #clatest {
+  display: flex; align-items: center; padding: 1px 10px; color: var(--fg); background: var(--surface-raised);
+  border: 1px solid var(--line-raised); border-radius: var(--radius-row); font: 600 13px/19.2px system-ui; cursor: pointer;
+}
+html:root.xs:not(.mob) #clatest { padding-block: 0; }
+html:root:not(.mob) #clatest[aria-pressed="true"] { color: #d6e9ff; background: #193a62; border-color: #508ac7; box-shadow: inset 3px 0 #7bb6ff; }
 html:root:not(.mob) #cform { order: 3; flex: none; }
 html:root:not(.mob) #sug,
 html:root:not(.mob) #cimgs,

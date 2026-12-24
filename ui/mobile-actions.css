@@ -268,11 +268,16 @@ html:root.mob.split #chat #dock .dest-pin #ctoggle { border-right-color:#354d6a;
 html:root.mob.split #chat #dock #cto {
   font-size:11px; padding-left:5px;
 }
-/* 送り先の名前と時刻は、1 行に入らない幅 (360px・開いた Fold) では 2 行に折り返す。隣のボタンの幅は変えない */
+/* 送り先の時刻は名前の右に全部出し、名前は残りの幅で 2 行まで折り返して末尾を省略する。隣のボタンの幅は変えない */
 html:root.mob #chat:has(#dock) #dock > #chead > #cto {
-  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
-  white-space:normal; overflow-wrap:anywhere; line-height:1.3;
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; line-height:1.3;
 }
+html:root.mob #dock #cto > span {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
+  white-space:normal; overflow-wrap:anywhere;
+}
+html:root.mob #dock #cto > time { margin-left:4px; color:#d8eaff; font-variant-numeric:tabular-nums; white-space:nowrap; }
+html:root.mob #dock #cto > time:empty { display:none; }
 html:root.mob.split #chat #dock :is(#cctx,#dwait,#ddot),
 html:root.mob.split body.chat-closed #chat > #cform,
 html:root.mob.split body.pen #chat #tray :is(#pfold,#note-destination) {display:none}

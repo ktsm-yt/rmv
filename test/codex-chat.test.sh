@@ -213,7 +213,7 @@ with sync_playwright() as p:
     page.evaluate("localStorage.setItem('rmx.chat.pin', JSON.stringify({ '': 'gone-session' }))")
     page.goto(base + "/?s=gone-session")
     page.wait_for_function("!(localStorage.getItem('rmx.chat.pin') || '').includes('gone-session')", timeout=10000)
-    ghost = page.locator('#cchips [data-s=""]')
+    ghost = page.locator('#cchips .chip[data-s=""]')
     expect(ghost).to_have_count(0)
     page.wait_for_function("!new URL(location.href).searchParams.get('s')", timeout=5000)
     expect(reply).not_to_be_empty()

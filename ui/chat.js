@@ -3,7 +3,7 @@
 // focus:false = 端末タブへ切り替えず viewer に留まる。送信済みの履歴は持たない (2026-09-29 user: 再入力の用途が薄い)。
 const chat = document.getElementById("chat"), ctext = document.getElementById("ctext"), csend = document.getElementById("csend");
 if (!isMobileUA) csend.title = "送信";
-let chipLabels = new Map(), chatNames = new Map(), chatBusy = false;
+let chipLabels = new Map(), chatNames = new Map(), destParts = new Map(), chatBusy = false;
 const keyHasConv = (k) => /^mobile:.*:(@.*|[^:]+)$|[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/s.test(k); // 会話 ID か、その 1 件の印 (@) で終わる鍵か
 const chatDrafts = new SessionMap(isMobileUA && "rmx.chat.drafts", keyHasConv); // 会話ごと (鍵は panelDraftKey)
 for (const [k, v] of [...chatDrafts]) if (typeof v !== "string") chatDrafts.delete(k);
@@ -261,7 +261,8 @@ function renderChat() {
   if (!to?.notice) { loadMedia(pane || only ? null : to); loadNow(only ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
   const cto = document.getElementById("cto"), time = document.getElementById("ctime");
   const labels = time ? chatNames : chipLabels;
-  const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? (to.codex ? "Codex · " : to.agy ? "Antigravity · " : "") + (labels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
+  const kind = to?.codex ? "Codex · " : to?.agy ? "Antigravity · " : "";
+  const lbl = to?.notice ? `${to.bot} item ${to.notice.number}` : pane ? `Codex · ${pane.label}` : only ? `${only.peer} · ${only.label}` : to ? kind + (labels.get(to.session) ?? `${to.repo || "?"} · ${to.session}`) : pin;
   const name = lbl || "(送り先なし)";
   if (isMobileUA) highlightDestination(to);
   if (time) {
@@ -270,6 +271,9 @@ function renderChat() {
     time.hidden = !time.textContent;
   }
   cto.dataset.chatName = (isMobileUA || time ? "" : "→ ") + name;
+  const parts = to?.notice || pane || only ? null : destParts.get(to?.session);
+  cto.dataset.name = parts ? kind + parts.name : cto.dataset.chatName;
+  cto.dataset.time = parts?.time ?? "";
   cto.dataset.destPin = pin;
   cto.dataset.notice = to?.notice ? "1" : "";
   renderDockDestination();
@@ -357,12 +361,14 @@ function renderChat() {
     document.getElementById("ddot").className = to?.live ? stOf(to).st : "";
     document.getElementById("dwait").innerHTML = (wait ? `<b>待ち </b>${wait}` : "") + (run ? `<span>${wait ? " / " : ""}動作中 ${run}</span>` : "");
   }
-  // 『追従』の行は無くした (rmv-crd、user「追従状態にしてることがほぼない」)。固定は上の『最新』で外す (ui/nav.js)
+  // 『追従』の行は無くした (rmv-crd、user「追従状態にしてることがほぼない」)。固定は『最新』で外す (スマホは会話チップ、PC はこのリストの一番上)
   // 並び順トグル (ui/nav.js の paneOrder): 送信先リストの行だけ herdr の pane の位置の順にする。位置の無い行 (Rex・Orca の端末・終わった会話) は後ろに今の新しい順のまま (安定な並べ替え)。
   // 紫の Bot の行 (bots)・枠 (cap・room)・稼働リスト (上の live)・上の帯のチップは並べ替えない
   const listed = orderDestinations(shown);
   let html = bots.map((e) => chipBtn(e.session, e.session === pin, chipContent(e), `押すと送り先に選ぶ: 送り先を ${e.bot} の一番新しい会話にする`, true, null, " mbot")).join("") + listed.map((e) => chipBtn(e.session, pinOn(e), chipContent(e), `押すと送り先に選ぶ: 送り先をここにする: ${chipLabels.get(e.session)}`, true, e.repo)).join("");
   if (pin && !chipLabels.has(pin)) html += chipBtn("", true, "選んだ会話（返事なし）", `押すと選ぶのをやめる: ${pin}`); // 固定先が履歴に無い時は上の『最新』が出ないことがあるので、ここでも外せるようにする
+  // ↑↓ と見出しの色写しは .chip だけを見るので、『最新』には付けない。押すと会話チップの『最新』と同じ pickChip("") に入る
+  if (html && !isMobileUA) html = `<button id="clatest" data-s="" aria-pressed="${!pin && !SESS}" title="最後に返事したセッションを追う">最新</button>${html}`;
   if (html === cchipsHtml) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   cchipsHtml = html;
   const top = cchips.scrollTop;
@@ -373,7 +379,7 @@ function renderChat() {
   // PC: 書き直すと送信先リストの送り位置が先頭に戻るので戻す。📌 が替わった時 (行を押した・↑↓ で移った) だけ、その行が見える所まで送信先リストの中を送る (毎回送ると、下の行を見ている間に引き戻される)
   cchips.scrollTop = top;
   const on = cchips.querySelector(".chip.on"), key = on?.dataset.s ?? null;
-  if (on && key !== cchipsOn) { const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, r.bottom - c.bottom); }
+  if (on && key !== cchipsOn) { const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? (on.previousElementSibling?.id === "clatest" ? -cchips.scrollTop : r.top - c.top) : Math.max(0, r.bottom - c.bottom); } // 一番上の会話へ戻る時は、その上の『最新』まで見せる
   cchipsOn = key;
   // 見出しを選んだ行と同じ色にする (look-new.css の #chead.dest-pin)。青い行は見出しの元の色のまま、ほかの行は描いた行の色を写す。行が無ければ空にして青に戻す
   const look = on && getComputedStyle(on), own = look && !look.getPropertyValue("--pin-blue"), head = cto.parentElement.style;

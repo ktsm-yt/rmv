@@ -91,7 +91,7 @@ TONE = """() => { const q = (s) => document.querySelector(s), bg = (e, p) => get
   return { row: bg(q('#cchips .chip.on')), head: bg(head), line, ratio: r }; }"""
 with sync_playwright() as p:
     br = p.chromium.launch()
-    def view(w, h, mob=False, notice=False):
+    def view(w, h, mob=False, notice=False, change=None):  # change = /history の行を書き替える
         cx = br.new_context(viewport={"width": w, "height": h}, timezone_id="Asia/Tokyo", color_scheme="dark", **({"user_agent": ANDROID, "has_touch": True, "is_mobile": True, "device_scale_factor": 2} if mob else {}))
         cx.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
         pg = cx.new_page()
@@ -101,6 +101,11 @@ with sync_playwright() as p:
                 except Exception: return  # 画面を閉じた後に残った取得
                 q.fulfill(response=r, json=rows + [{**rows[0], "name": "botitem-1.md", "session": "botitem-1", "sid": None, "bot": "見本の係", "repo": "見本の係", "label": None, "head": "色はどちらにするか", "ts": "2026-11-22T17:50:00+09:00", "live": False, "terminal": False, "perm": None, "notice": {"kind": "ask", "number": 1, "seen": False}}])
             pg.route("**/history", add)
+        if change:
+            def rewrite(q):
+                try: r = q.fetch(); q.fulfill(response=r, json=[{**e, **change(e)} for e in r.json()])
+                except Exception: return  # 画面を閉じた後に残った取得
+            pg.route("**/history", rewrite)
         pg.goto(base); expect(pg.locator("#reply")).to_contain_text("設定画面の色"); expect(pg.locator("#cto")).to_contain_text("sample-app"); pg.wait_for_timeout(400)
         return pg
     def pin(pg, tap=False):
@@ -160,7 +165,7 @@ with sync_playwright() as p:
         for w, h, mob in ((1700, 960, False), (390, 844, True)):
             pg = view(w, h, mob); a = pg.evaluate(LOOK); pin(pg, mob); is_on(pg, f"幅 {w} 選んだ後")
             pg.reload(); expect(pg.locator("#cto")).to_contain_text("sample-app"); pg.wait_for_timeout(600); is_on(pg, f"幅 {w} 再読み込みの後"); shot(pg, f"ex4-{w}-reload")
-            pg.locator('#chips [data-s=""]').tap() if mob else press(pg, '#chips [data-s=""]')  # PC では『最新』の並びが隠れている (ui/look-new.css の #chips)
+            pg.locator('#chips [data-s=""]').tap() if mob else pg.locator("#clatest").click()  # 『最新』はスマホでは会話チップ、PC では送信先リストの一番上
             pg.wait_for_timeout(600); b = is_off(pg, f"幅 {w} 『最新』で外した後"); still(a, b, f"幅 {w}"); assert a["text"] == b["text"]; shot(pg, f"ex4-{w}-released")
             # 選んだ会話が一覧に無い時は、その行を押して外す
             pg.route("**/history", lambda q: (lambda r: q.fulfill(response=r, headers={**r.headers, "x-rmv-live": "unknown"}))(q.fetch()))
@@ -172,10 +177,51 @@ with sync_playwright() as p:
             pg = view(w, h, mob); a = pg.evaluate(LOOK); pin(pg, mob); b = pg.evaluate(LOOK)
             assert a["inHead"] == b["inHead"] == (["ctoggle", "cto"] if mob else ["ctoggle"]), f"幅 {w}: 見出しのボタンが増えた: {a['inHead']} → {b['inHead']}"; assert a["buttons"] == b["buttons"], f"幅 {w}: 選ぶとボタンが増えた: {sorted(set(b['buttons']) - set(a['buttons']))}"
             assert not set("×✕✖") & set(pg.locator("#chead").inner_text()), pg.locator("#chead").inner_text(); pg.context.close()
+    ROWS = "() => [...document.querySelectorAll('#cchips > *, #ctext, #csend, #cact .q')].filter(e => e.offsetWidth).map(e => { const r = e.getBoundingClientRect(); return [e.dataset.s ?? e.id, r.x, r.y + (e.closest('#cchips')?.scrollTop ?? 0), r.width, r.height]; })"  # 下の行を選ぶとリストの中が送られるので、その分を戻して比べる
+    def ex6():
+        for w, h in ((1700, 960), (864, 800), (420, 800)):
+            pg = view(w, h); top = pg.locator("#cchips > :first-child"); latest = pg.locator("#clatest"); why = f"幅 {w}"
+            def rows(pressed):
+                expect(latest).to_have_attribute("aria-pressed", pressed); pg.mouse.move(5, 500); pg.wait_for_timeout(300); m = pg.evaluate(ROWS)
+                assert m[0][0] == "" and abs(m[0][4] - m[2][4]) <= 1, f"{why}: 一番上が『最新』でないか、会話の行と高さが違う: {m[:3]}"; return m
+            expect(top).to_have_text("最新"); expect(top).to_have_id("clatest"); a = rows("true")
+            pg.locator("#ctext").fill("最新あての書きかけ"); press(pg, '#cchips [data-s="term_c"]'); expect(pg.locator("#reply")).to_contain_text("前の会話の返事"); b = rows("false")
+            expect(pg.locator("#ctext")).to_have_value(""); pg.locator("#ctext").fill("前の会話あての書きかけ"); latest.click()
+            expect(pg.locator("#reply")).to_contain_text("設定画面の色"); expect(pg.locator("#ctime")).to_have_text("17:51"); expect(pg.locator("#cchips .chip.on")).to_have_count(0); c = rows("true")
+            assert "term_c" not in (pg.evaluate("localStorage.getItem('rmx.chat.pin')") or ""), f"{why}: 固定が残っている"
+            expect(pg.locator("#ctext")).to_have_value("最新あての書きかけ"); press(pg, '#cchips [data-s="term_c"]'); expect(pg.locator("#ctext")).to_have_value("前の会話あての書きかけ")
+            for m in (b, c): moved = [(x, y) for x, y in zip(a, m, strict=True) if x[0] != y[0] or any(abs(s - t) > 1 for s, t in zip(x[1:], y[1:]))]; assert not moved, f"{why}: 『最新』を押す前後で部品が動いた: {moved}"
+            # ↑ は一番上の会話で止まり、『最新』へは移らない
+            pg.evaluate("document.activeElement.blur()"); first = pg.locator("#cchips .chip").first.get_attribute("data-s"); press(pg, f'#cchips .chip[data-s="{first}"]'); expect(pg.locator("#cchips .chip.on")).to_have_attribute("data-s", first)
+            pg.keyboard.press("ArrowUp"); pg.wait_for_timeout(300); expect(pg.locator("#cchips .chip.on")).to_have_attribute("data-s", first); expect(latest).to_have_attribute("aria-pressed", "false"); shot(pg, f"ex6-{w}"); pg.context.close()
+        for w, h in ((390, 844), (820, 920)):
+            pg = view(w, h, True); expect(pg.locator("#cchips .chip")).not_to_have_count(0); assert pg.locator("#cchips > :not(.chip, #cgone)").count() == 0, f"スマホの幅 {w} の送信先リストに行が増えた"; pg.context.close()
+    LONG = "とても長い会話の名前がここに入ります"
+    TIME = """() => { const box = (e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom]; }, q = (s) => document.querySelector(s), [n, t] = q('#cto').children, line = parseFloat(getComputedStyle(n).lineHeight);
+      return { head: box(q('#chead')), name: box(n), time: box(t), text: n.textContent, clock: t.textContent.trim(), lines: Math.round(n.clientHeight / line), more: n.scrollHeight > n.clientHeight + 1, cut: t.scrollWidth - t.clientWidth, title: q('#cto').title,
+        parts: [...document.querySelectorAll('#dock > *, #ctoggle')].filter((e) => e.offsetWidth).map((e) => [e.id, ...box(e)]) }; }"""
+    def ex7():
+        app = lambda e: e["repo"] == "sample-app"
+        for w, h in ((360, 800), (412, 915), (820, 920)):
+            pg = view(w, h, True); short = pg.evaluate(TIME); pg.context.close()
+            pg = view(w, h, True, change=lambda e: {"label": LONG} if app(e) else {}); m = pg.evaluate(TIME); shot(pg, f"ex7-{w}")
+            assert m["parts"] == short["parts"], f"幅 {w}: 名前の長さで隣のボタンが動いた: {short['parts']} → {m['parts']}"
+            assert m["text"] == f"{LONG} · sample-app" and m["clock"] == "17:51" and m["title"] == f"{LONG} · sample-app 17:51", m
+            assert m["lines"] == 2 and m["more"], f"幅 {w}: 長い名前が 2 行で省略されていない: {m}"
+            assert m["cut"] <= 0 and m["name"][2] <= m["time"][0] and m["time"][2] <= m["head"][2] and m["head"][1] <= m["time"][1] and m["time"][3] <= m["head"][3], f"幅 {w}: 時刻が全部見えていない: {m}"
+            if w < 820:  # 行メモの宛先を出している間も同じ形
+                pg.locator("#reply .num").first.tap(); pg.locator("#dpen").tap(); expect(pg.locator("body")).to_have_class(__import__("re").compile(r"\bpen\b")); pg.wait_for_timeout(300); n = pg.evaluate(TIME)
+                assert (n["text"], n["clock"]) == (m["text"], m["clock"]) and n["cut"] <= 0 and n["name"][2] <= n["time"][0] and n["time"][2] <= n["head"][2], f"幅 {w} 行メモの宛先: {n}"
+            pg.context.close()
+        # 同じ名前・同じ分の会話は末尾の印で見分ける。同じ名前の会話が無ければ時刻は出ない
+        pg = view(412, 915, True, change=lambda e: {"ts": "2026-11-22T17:51:00+09:00"} if app(e) else {}); m = pg.evaluate(TIME); assert (m["text"], m["clock"], m["title"]) == ("sample-app ·rm_a", "17:51", "sample-app 17:51 ·rm_a"), m; pg.context.close()
+        pg = view(412, 915, True, change=lambda e: {"label": e["session"]} if app(e) else {}); m = pg.evaluate(TIME); assert m["text"] == "term_a · sample-app" and m["clock"] == "" and m["time"][2] == m["time"][0], m; pg.context.close()
     bad = 0
     for name, ex in (("例 1: PC で選んでいない時は塗りと下線が無い", ex1), ("例 2: PC で行を押すと、見出しが行と同じ色の塗りと下線になり 📌 は出ない。部品は動かない", ex2), ("例 3: スマホは選んでいない時が枠だけ、選ぶと塗りと下線。幅 360・390・820 で名前と時刻が切れない", ex3),
-                     ("例 4: 再読み込みしても塗りが残り、外すと選んでいない時の形に戻る", ex4), ("例 5: 選んでも、× などの外すボタンは増えない", ex5)):
+                     ("例 4: 再読み込みしても塗りが残り、外すと選んでいない時の形に戻る", ex4), ("例 5: 選んでも、× などの外すボタンは増えない", ex5),
+                     ("例 6: PC の送信先リストの一番上の『最新』で固定が外れ、本文・送り先・書きかけが最新の会話に戻る。部品は動かず、↑↓ は通らない。スマホには出ない", ex6),
+                     ("例 7: スマホの送り先は時刻を名前の右に全部出し、長い名前は 2 行で省略する。隣のボタンは動かない", ex7)):
         try: ex(); print("ok  ", name, flush=True)
         except Exception as e: bad += 1; print("FAIL", name, "\n     理由:", str(e).strip()[:600], flush=True)
-    br.close(); print(f"見た例 5・落ちた例 {bad}"); sys.exit(1 if bad else 0)
+    br.close(); print(f"見た例 7・落ちた例 {bad}"); sys.exit(1 if bad else 0)
 PY
