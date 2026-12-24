@@ -119,6 +119,12 @@ def note(b, touch, after):  # 上限の注意書きの ×: 押している間に
         shut = [(j["n"], j["made"]) for k, j in posts if k == "close"]; now = pg.evaluate("snote.hidden ? 'なし' : [...snote.querySelectorAll('[data-p]')].map((e) => +e.dataset.n)"); pg.context.close()
         if not touch or p.held < 420: break
     return got, still, shut, now
+def said(b, touch):  # 『サイドを触った直後なので送っていません』がサイドチャットタブの下に出ている時も、タブ・×・＋ は 1 回で効く (離した時に知らせを消して描き直す)
+    for sel, pos, want in (("[data-n='2']", {"x": 12, "y": 10}, [2, "used"]), ("[data-n='1'] .x", None, [0, "close"]), (".add", None, [0, "open"])):
+        pg, posts = side_page(b, touch, {"ns": [1, 2], "q": {}}); pg.evaluate("sideSay(SIDE_TOUCHED)")
+        shown = pg.evaluate("sideHeld?.at === snote"); el = pg.locator("#stabs " + sel); (el.tap if touch else el.click)(position=pos); pg.wait_for_timeout(300)
+        got = [pg.evaluate("sideTab"), *(k for k, j in posts)]; pg.context.close()
+        check(f"知らせが出ている時のサイドチャットタブ {sel} touch={touch}", shown and got == want, (shown, got))
 Q = lambda k: dict(id=f"q{k}", text=f"質問 {k}", state="sending", why="届いたか分からない")
 def ask(b, touch, act, change):  # 待っている質問のボタン: 押している間に change(st, pg) が起きる
     for _ in range(5):
@@ -860,37 +866,40 @@ def cross_target(b, key):  # 会話 B の別の部品 (本文など) の上で�
     clip, tab = key == "パネルの写真の ×", key.startswith("サイドチャットタブ")
     sel = {"選択肢ボタン": "#spanel .choice", "⧉": "#spanel .cpbtn", "もう一度送る": "#spanel [data-qa=retry]", "捨てる": "#spanel [data-qa=drop]",
            "サイドチャットタブ": "#stabs [data-n='2']", "サイドチャットタブの ×": "#stabs [data-n='1'] .x", "パネルの写真の ×": "#cimgs button"}[key]
-    pg, st = fixture(b, True, 884, [B, A], lambda n: "\n\n".join(f"{i}\\. 本文の行。" for i in range(1, 25)), marked=key == "⧉")
-    posts = []
-    pg.on("request", lambda q: posts.append(q.url.rsplit("/", 1)[1]) if q.method == "POST" else None)
-    pg.evaluate("() => { window.copied = []; navigator.clipboard.writeText = async t => { copied.push(t) } }")
-    text = "```\ncode\n```" if key == "⧉" else choice_body("a")
-    def side(r):
-        bs = [dict(branch(n, [Q(1)] if key in ("もう一度送る", "捨てる") else ()), parent=A["sid"], reply=A["name"], msgs=[dict(name="side-a", ts=made(3), body=text, prompt="問い")]) for n in (1, 2)] if "-a.md" in r.request.url else []
-        r.fulfill(json=dict(parent=A["sid"] if bs else B["sid"], herdr=True, canOpen=True, limit=15, branches=bs, all=bs))
-    pg.route(re.compile(r"/side\?"), side)
-    pg.evaluate("showIdx(1)")
-    pg.wait_for_function("sideData?.parent === 'sid-a' && sideData.branches.length === 2")
-    if clip:
-        show(pg, "送信先リスト", True)
-        pg.evaluate("url => { panelImgs.set(imgKey(chatTo()), [{path: 'A の写真', url}]); renderImgs() }", PHOTO)
-    elif not tab: pg.evaluate("sideBack = false; sideTab = 1; renderSide()")
-    btn = pg.locator(sel).first
-    btn.wait_for(); pg.wait_for_timeout(200)
-    r = btn.bounding_box(); xy = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
-    pg.evaluate("showIdx(0)")
-    pg.wait_for_function("curName() === list[0].name && sideData?.parent === 'sid-b'"); pg.wait_for_timeout(200)
-    start = pg.evaluate(UNDER, [*xy, sel])
-    pg.evaluate("following = true"); posts.clear()
-    p = Press(pg, True); p.t = time.time(); p.send("touchStart", *xy)
-    assert swap_rows(pg, st, [A], "cur.session === 'pa' && sideData?.parent === 'sid-a' && sideData.branches.length === 2" + ("" if clip or tab else " && sideTab === 1"))
-    under, before = pg.evaluate(UNDER, [*xy, sel]), pg.evaluate("sideTab")
-    p.up(); pg.wait_for_timeout(300)
-    got = pg.evaluate("[sideTab, sidePins.size, copied.length, [...panelImgs.values()].flat().length]")
+    for _ in range(5):
+        pg, st = fixture(b, True, 884, [B, A], lambda n: "\n\n".join(f"{i}\\. 本文の行。" for i in range(1, 25)), marked=key == "⧉")
+        posts = []
+        pg.on("request", lambda q: posts.append(q.url.rsplit("/", 1)[1]) if q.method == "POST" else None)
+        pg.evaluate("() => { window.copied = []; navigator.clipboard.writeText = async t => { copied.push(t) } }")
+        text = "```\ncode\n```" if key == "⧉" else choice_body("a")
+        def side(r):
+            bs = [dict(branch(n, [Q(1)] if key in ("もう一度送る", "捨てる") else ()), parent=A["sid"], reply=A["name"], msgs=[dict(name="side-a", ts=made(3), body=text, prompt="問い")]) for n in (1, 2)] if "-a.md" in r.request.url else []
+            r.fulfill(json=dict(parent=A["sid"] if bs else B["sid"], herdr=True, canOpen=True, limit=15, branches=bs, all=bs))
+        pg.route(re.compile(r"/side\?"), side)
+        pg.evaluate("showIdx(1)")
+        pg.wait_for_function("sideData?.parent === 'sid-a' && sideData.branches.length === 2")
+        if clip:
+            show(pg, "送信先リスト", True)
+            pg.evaluate("url => { panelImgs.set(imgKey(chatTo()), [{path: 'A の写真', url}]); renderImgs() }", PHOTO)
+        elif not tab: pg.evaluate("sideBack = false; sideTab = 1; renderSide()")
+        btn = pg.locator(sel).first
+        btn.wait_for(); pg.wait_for_timeout(200)
+        r = btn.bounding_box(); xy = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+        pg.evaluate("showIdx(0)")
+        pg.wait_for_function("curName() === list[0].name && sideData?.parent === 'sid-b'"); pg.wait_for_timeout(200)
+        start = pg.evaluate(UNDER, [*xy, sel])
+        pg.evaluate("following = true"); posts.clear()
+        p = Press(pg, True); p.t = time.time(); p.send("touchStart", *xy)
+        assert swap_rows(pg, st, [A], "cur.session === 'pa' && sideData?.parent === 'sid-a' && sideData.branches.length === 2" + ("" if clip or tab else " && sideTab === 1"))
+        under, before = pg.evaluate(UNDER, [*xy, sel]), pg.evaluate("sideTab")
+        p.up(); pg.wait_for_timeout(300)
+        got = pg.evaluate("[sideTab, sidePins.size, copied.length, [...panelImgs.values()].flat().length]")
+        pg.context.close()
+        if p.held < 420: break
     check(f"{key}: 別の部品で押し始め、替わった先の物が指の下に来ても効かない", not start and under and p.held < 450 and not posts and got == [before, 0, 0, 1 if clip else 0], (start, under, p.held, posts, before, got))
-    pg.context.close()
 
 def press_changes(b):
+    for touch in (False, True): said(b, touch)
     asking = dict(B, name="asking-pb.md", sid=None, askSid="sid-b", asking={"prompt":"依頼","ts":B["ts"]})
     def pane(s):
         return row("b", 1, name="codex-pane-w1-b.md", session="codex-pane-w1-b", codex=True, codexPane=True,
