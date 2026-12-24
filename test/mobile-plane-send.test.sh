@@ -1167,6 +1167,7 @@ def erased():
         press("#cgone .gone-dismiss")
         assert not gone(), gone()
         pg.wait_for_function("!window.before")
+        pg.unroute_all(behavior="wait") # 答えている途中で閉じると、試験の記録にエラーが混ざる
     with_replies(run)
 
 def twice_dismissed(stage):
