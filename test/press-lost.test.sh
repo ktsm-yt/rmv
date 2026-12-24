@@ -658,6 +658,24 @@ def arrow_target(b, touch, direction, gone):
     check(f"{direction} の行き先 touch={touch} gone={gone}", got == (B if gone else target)["name"], got)
     pg.context.close()
 
+def swipe_target(b, dx, gone, text=False):  # 本文の下の空いた所か本文の字 (text) から左右にスワイプしている間に、新着が届くか行き先が消える
+    start, target, before = (B, A, [B, A, row("d", 3)]) if dx > 0 else (A, B, [C, B, A, row("d", 3)])
+    rows = [e for e in before if e != target] if gone else [row("e"), *before]
+    for _ in range(5):  # 0.6 秒を超えるとスワイプにならないので、間に合わなかった回はやり直す
+        pg, st = fixture(b, True, 412, before, lambda _: "返事の本文です。" * 6)
+        if dx < 0: pg.evaluate("() => { void showIdx(2) }")
+        pg.wait_for_function("n => curName() === n && list[idx].name === n", arg=start["name"])
+        x, y = 206, pg.locator("#reply .ln").first.bounding_box(timeout=3000)["y"] + 12 if text else 560
+        there = pg.evaluate("([x, y, s]) => document.elementFromPoint(x, y).matches(s)", [x, y, ".ln" if text else "main"])
+        p = Press(pg, True); p.t = time.time(); p.send("touchStart", x, y); p.send("touchMove", x + dx / 2, y)
+        arrived = swap_rows(pg, st, rows, f"all.length === {len(rows)} && shownName === curName()")
+        p.send("touchMove", x + dx, y); p.up()
+        pg.wait_for_timeout(300)
+        got = pg.evaluate("curName()")
+        pg.context.close()
+        if p.held < 450: break
+    check(f"本文の{'字' if text else '下'}から{'右' if dx > 0 else '左'}へスワイプ gone={gone}", there and arrived and p.held < 450 and got == (start if gone else target)["name"], (there, arrived, p.held, got))
+
 def previous_twice(b, touch):
     pg, st = fixture(b, touch, 884, [C, B, A], lambda _: "返事")
     st["delay"] = B["name"]
@@ -978,6 +996,10 @@ with sync_playwright() as p:
             held_side(b, touch, "closed", sel, True)
         for gone in (False, True):
             for direction in ("prev", "next"): arrow_target(b, touch, direction, gone)
+            if touch:
+                for dx in (120, -120):
+                    swipe_target(b, dx, gone)
+                    if gone: swipe_target(b, dx, gone, True)
             for key, sel in (("near", "#newpop [data-cwd='/x/a']"), ("photo", "#cimgs [data-i='1']"),
                              ("gallery", "#cmedia button.mt"), ("chip", "#chips [data-s=pa]"), ("peer", "#member-list [data-peer=pa]")):
                 if touch or key not in ("chip", "peer"): held_panel(b, touch, key, sel, gone)

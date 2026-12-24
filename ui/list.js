@@ -261,10 +261,8 @@ speakBtn.onclick = (ev) => {
   else if (!replyChanged(ev)) toggleSpeak();
 };
 if ("speechSynthesis" in window) { speechSynthesis.addEventListener("voiceschanged", pickVoice); pickVoice(); }
-// 押し始めに見ていた返事から数える。その返事か行き先が消えていれば動かさない
-const stepFrom = (n) => (ev) => {
-  if (!ev.detail || !replyPress) return n > 0 ? older() : newer();
-  const { at, destination } = replyPress;
+// 押し始めに見ていた返事 (at) から数えた行き先へ移る。その返事か行き先が消えていれば動かさない
+const stepTo = ({ at, destination }) => {
   const now = (row) => {
     const i = list.findIndex((e) => e.name === row.name);
     // 仮の行だけは最初の返事で名前が替わる。
@@ -277,6 +275,7 @@ const stepFrom = (n) => (ev) => {
   traceSwitch();
   return showIdx(i);
 };
+const stepFrom = (n) => (ev) => ev.detail && replyPress ? stepTo(replyPress) : n > 0 ? older() : newer();
 document.getElementById("prev").onclick = stepFrom(1);
 document.getElementById("next").onclick = stepFrom(-1);
 // スマホ: 本文エリアの上で左右にスワイプ = ◀ / ▶ (指を左へ = ▶ 次、右へ = ◀ 前。全画面の画像送りと同じ向き)。縦スクロール・横スクロールする要素・入力欄・行メモ・まとめ送信枠・拡大中は触らない
@@ -288,13 +287,16 @@ const swipeSkip = (t) => {
 };
 document.addEventListener("touchstart", (ev) => {
   const p = ev.touches[0];
-  swipe = ev.touches.length === 1 && p.clientX > 24 && p.clientX < innerWidth - 24 && !swipeSkip(ev.target) && !getSelection().toString() && !(visualViewport && visualViewport.scale > 1) ? { x: p.clientX, y: p.clientY, t: Date.now() } : null;
+  swipe = ev.touches.length === 1 && p.clientX > 24 && p.clientX < innerWidth - 24 && !swipeSkip(ev.target) && !getSelection().toString() && !(visualViewport && visualViewport.scale > 1) ? {
+    x: p.clientX, y: p.clientY, t: Date.now(),
+    at: list[idx], older: list[idx + 1], newer: list[idx - 1],
+  } : null;
 }, { passive: true });
 document.addEventListener("touchend", (ev) => {
   const s = swipe; swipe = null;
   if (!s || ev.touches.length || Date.now() - s.t > 600 || getSelection().toString()) return;
   const p = ev.changedTouches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
-  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx > 0 ? older : newer)();
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) stepTo({ at: s.at, destination: dx > 0 ? s.older : s.newer });
 }, { passive: true });
 // スマホ: 2 本指で広げる / 狭める = 返事の字の大きさ (0.8〜2.5 倍、localStorage "rmx.replyFont" に覚える)。読んでいた位置は全体に対する割合で保つ
 let replyFont = 1;
