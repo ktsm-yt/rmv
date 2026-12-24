@@ -152,6 +152,7 @@ async function sessionDiagrams(to, alive) {
   }
   return items;
 }
+let mediaOf = null;
 async function loadMedia(to) {
   const name = to?.name ?? null;
   if (name === mediaFor) return;
@@ -175,9 +176,15 @@ async function loadMedia(to) {
       : `<button class="mt" title="${esc(p)}"><img src="${u}&thumb=1" data-full="${u}" alt="${n}" loading="lazy"></button>` }; // 画像ギャラリーは縮小版、全画面は原寸 (item 299)
   })];
   const html = cards.sort((a, b) => b.t - a.t).map((c) => c.html).join("");
-  if (html !== mediaHtml) cmedia.innerHTML = mediaHtml = html; // 図も画像も増えない返事が来た時は、画像ギャラリーを作り直さない (画像を入れ直すと止まる)
+  const draw = () => {
+    if (!alive() || heldPaint(cmedia, draw)) return;
+    mediaOf = to?.session;
+    if (html !== mediaHtml) cmedia.innerHTML = mediaHtml = html; // 同じ動画を入れ直すと再生が止まる
+  };
+  draw();
 }
 cmedia.addEventListener("click", (ev) => {
+  if (pressGone(ev, mediaOf)) return ev.preventDefault();
   const t = ev.target.closest("button.mt")?.querySelector(":scope > img, :scope > svg");
   if (!t) return;
   zoomSet = [...cmedia.querySelectorAll("button.mt > :is(img, svg)")]; // 動画と PDF は送りに入れない
@@ -279,9 +286,10 @@ function renderChat() {
   document.querySelectorAll("#cact .q").forEach((b) => { b.disabled = csend.disabled || !quickOn(to, b.dataset.t, !!b.closest("#copt")); }); // #copt の 6〜0 も含む
   // Codex の pane の行のプルダウンは作業中も選べる (選ぶと server が『今は切り替えられません』で断る)。6〜0 は quickOn (上)
   document.querySelectorAll("#cact .cpick").forEach((b) => { b.disabled = sendingOneColNotes || (to?.codexPane ? chatBusy : terminalControlsDisabled) || (!!to && !canOf(to).model); });
-  cimgs.hidden = !to || !canOf(to).images || !panelImgsOf(to).length;
+  if (!heldPaint(cimgs, renderImgs)) cimgs.hidden = !to || !canOf(to).images || !panelImgsOf(to).length;
   const sending = chatBusy || sendingOneColNotes || (oneCol() && sendingNotes.has(curName()));
-  csend.textContent = !isMobileUA && sending ? "送信中…" : "送信";
+  const sendLabel = !isMobileUA && sending ? "送信中…" : "送信";
+  if (csend.textContent !== sendLabel) csend.textContent = sendLabel; // 同じ字でも入れ替えると、押している間の click が消える
   if (!isMobileUA) csend.setAttribute("aria-label", csend.textContent);
   if (isMobileUA) csend.ariaBusy = sending ? "true" : null;
   // 各行 = 時刻 + 最新返事の冒頭。同じ repo の chip は時刻だけでは見分けられない (2026-09-29 user)
@@ -332,10 +340,10 @@ function renderChat() {
   document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
   // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot通知欄より大事なので先に置く (item 355)
   const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
+  if (heldPaint(cchips, renderChat)) return; // 稼働リストは送信先リストの上にあり、行が増えると押している行が下がる。ここから下は離した後にまとめて描く
   const gone = [...sentKeep].filter(([key, entry]) => !draftReturns(entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
   for (const id of openGone) if (!gone.some(([key]) => key === id)) openGone.delete(id);
   renderGone(gone);
-  if (cchipsHeld()) return; // 稼働リストは送信先リストの上にあり、行が増えると押している行が下がる。ここから下は離した後にまとめて描く
   renderTstat([...perms, ...botPerms, ...live, ...noteRows(notes)]);
   if (isMobileUA) { // スマホ下部バー: 送り先の名前と状態の点、返事を待っているセッションの数 (閉じていても分かるように)
     const sts = [...new Map([...perms, ...chipEntries.values()].filter((e) => e.live).map((e) => [e.session, stOf(e).st])).values()];
@@ -500,7 +508,7 @@ function renderTstat(list) {
     rows.splice(ci, cn, `<div class="lives${livesOpen ? "" : " fold"}">${more}${rows.slice(ci, ci + cn).join("")}</div>`);
   }
   const html = rows.join("");
-  if (html === tstatHtml || tstatHeld()) return; // chip と同じ: 同じ内容なら書き直さない。押している間も書き直さず、離した後にまとめて描く
+  if (html === tstatHtml || heldPaint(tstat, renderChat)) return; // chip と同じ: 同じ内容なら書き直さない。押している間も書き直さず、離した後にまとめて描く
   tstatHtml = html;
   const lt = tstat.querySelector(".lives")?.scrollTop ?? 0; // 会話の行の箱の送り位置は書き直しをまたいで保つ (経過時間の字が変わるたびに先頭へ戻さない)
   tstat.innerHTML = html;
@@ -518,6 +526,7 @@ tstat.addEventListener("click", async (ev) => {
     const r = ev.target.closest("[data-s]");
     if (!r) return;
     const s = r.dataset.s;
+    if (pressGone(ev, s)) return renderChat();
     openAsk.has(s) ? openAsk.delete(s) : openAsk.add(s);
     tstatHtml = null; renderTstat(tstatList);
     pickChip(s);
@@ -592,11 +601,9 @@ addEventListener("click", (ev) => { // y キーの b.click() は detail が 0 �
   if (tstatDown?.up && tstatKey(ev.target) === tstatDown.key) tstatDown = null; // 1 回の押下で通すのは 1 回
   else ev.stopImmediatePropagation();
 }, true);
-const tstatHeld = holdWhilePressed(tstat, ".trow", () => renderChat()); // 上の click より後に置く (通さない click で保留を解かない)。描き直しは renderChat から (送信先リストを押している間は稼働リストを伸ばさない)
 // 送る直前に、止めていた描き直しを済ませて同じボタンを引き直す。もう無い・押せない形に替わっていれば undefined。
 // renderChat から描く: 送信先リストの保留 (指は離して 0.4 秒) の間は tstatList も古いままで、そこから描くと消えた許可に送る
 const fresh = (b) => { const k = tstatKey(b); renderChat(); return [...tstat.querySelectorAll("button:not(:disabled)")].find((x) => tstatKey(x) === k); };
-const cchipsHeld = holdWhilePressed(cchips, ".chip", () => renderChat());
 cchips.addEventListener("pointerdown", (ev) => {
   if (ev.target.closest("button[data-gone]")) ev.preventDefault();
 });
@@ -620,6 +627,7 @@ cchips.addEventListener("click", (ev) => {
   }
   const b = ev.target.closest("[data-s]");
   if (!b) return;
+  if (pressGone(ev, b.dataset.s)) return renderChat();
   const s = b.dataset.s, same = s === chatPin(); // pickChip の前に見る (後だと必ず同じになる)
   if (isMobileUA && s && same) openAsk.has(s) ? openAsk.delete(s) : openAsk.add(s); // スマホ: 今の固定先の行をもう一度押すと依頼文の全文を開閉する
   rmvScreen({ type: "pick", same }); // スマホ 1 列で別の会話を選んだら、右パネルを閉じて返事を見せる (rmv-nw4)。2 列は何もしない
@@ -736,7 +744,8 @@ async function sendText(text, clear, to = chatTo()) {
     }
   }
 }
-csend.onclick = () => {
+csend.onclick = (ev) => {
+  if (ev?.detail && replyPress && !sameRecipient(replyPress.to, chatTo())) return; // 押している間に送り先の会話が替わった・消えた
   if (!oneCol() || !drafts.get(curName())?.pins.size) return sendText(ctext.value, true);
   const to = chatTo(), say = document.getElementById("cmsg");
   if (!canSendNotes() || !to) {
@@ -762,15 +771,17 @@ function clearSentImages(attachments, render = true) {
   for (const [k, l] of [...panelImgs]) { const left = l.filter((p) => !attachments.includes(p)); if (left.length < l.length) { if (left.length) panelImgs.set(k, left); else panelImgs.delete(k); } }
   if (render) renderImgs();
 }
+let drawnImgs = [];
 function renderImgs() {
-  const to = chatTo(), list = to ? panelImgsOf(to) : [];
+  if (heldPaint(cimgs, renderImgs)) return;
+  const to = chatTo(), list = drawnImgs = to ? panelImgsOf(to) : [];
   cimgs.hidden = !to || !canOf(to).images || !list.length;
   cimgs.innerHTML = list.map((p, i) => `<span class="cimg">${thumb(p)}<button data-i="${i}" title="外す">×</button></span>`).join("");
 }
 cimgs.addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-i]");
-  if (!b) return;
-  clearSentImages([panelImgsOf(chatTo())[+b.dataset.i]]);
+  if (!b || (ev.detail && replyPress && replyPress.imgs !== drawnImgs)) return; // 別の部品の上で押し始め、替わった先の写真の × が指の下に来た (cimgs の中で押している間は描き直さない)
+  clearSentImages([drawnImgs[+b.dataset.i]]);
 });
 // 貼り付け (⌘V) も 📎 で選んだ写真も同じ経路: server に預けて、送り先の会話の一覧 (panelImgs) に積む
 // list = 積む先の配列、render = 描き直し、say = 失敗を出す要素 (パネル入力欄と赤ペンで共用)
@@ -835,7 +846,10 @@ function addChatImages(fs) {
     onError: (reason) => { if (visible() && shown === shownName && !chatBusy && askStatusView === null) say.textContent = reason; },
   }).finally(done);
 }
-cattach.onclick = () => { if (!cattach.disabled) cfile.click(); };
+cattach.onclick = (ev) => {
+  if (ev?.detail && replyPress && !keepsRecipient(replyPress.to, chatTo())) return; // 押している間に送り先の会話が替わった・消えた
+  if (!cattach.disabled) cfile.click();
+};
 cfile.onchange = () => { addChatImages([...cfile.files].filter(isMedia)); cfile.value = ""; }; // 同じ写真をもう一度選べるように空に戻す
 // Finder からのドラッグも同じ経路 (2026-10-10: 落とした写真が拾われず添付できなかった)。
 // ファイルを運んでいる時だけページ全体で既定動作を止める: 止めないと欄で drop が起きず、欄の外に落とすと画面がそのファイルに置き換わる
@@ -870,12 +884,20 @@ function attachNote(t, fs) {
   addImages(fs, t.d.imgs, refresh, say, { pin: t.k, alive, max: NOTE_IMGS_MAX, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" }).finally(() => noteUploads.delete(t));
 }
 let fileTo = null; // 📎 を押した時の積む先 (選んでいる間に返事を切り替えても、押した時の下書きに入る)
-document.getElementById("fattach").onclick = () => { fileTo = { n: curName(), d: draftOf(curName()) }; ffile.click(); };
+document.getElementById("fattach").onclick = (ev) => {
+  if (replyMoved(ev)) return;
+  fileTo = { n: curName(), d: draftOf(curName()) };
+  ffile.click();
+};
 ffile.onchange = () => { attachNote(fileTo ?? { n: curName(), d: draftOf(curName()) }, [...ffile.files].filter(isMedia)); fileTo = null; ffile.value = ""; };
 document.getElementById("free").addEventListener("drop", (ev) => attachNote({ n: curName(), d: draftOf(curName()) }, droppedImages(ev)));
 // 無効なボタンを押してもパネル入力欄の変換を切らない。
 // クイックボタンは押し始めた時の会話へ送る。押している間に新着で右パネルの上 (スマホはスマホ下部バー) の送り先の名前が替わっても、新着の会話へは送らない。その会話が一覧から消えた・同じ端末で別の会話に替わったら送らない (rmv-ejn0)
 let quickFrom = null; // { b: 押したボタン, to: 押し始めの送り先, session, conv: その会話, top: 押し始めにその端末で一番新しい会話 }
+const sameRecipient = (a, b) => a?.session === b?.session && convId(a) === convId(b);
+// 押し始めの送り先 from のままか。同じ端末で会話 ID が付くのは通す。既にあった ID が替わったり消えたりしたら止める
+const keepsRecipient = (from, to) => convId(from) ? sameRecipient(from, to) : from?.session === to?.session;
+const pressGone = (ev, s) => !!(ev.detail && s) && ![...all, ...sideRows, ...botNotes].some((e) => e.session === s); // 押している間に、その会話が一覧から消えた
 const quickRows = (s) => [...all, ...botNotes].filter((x) => x.session === s); // その端末の行 (all は新しい順)
 document.getElementById("cact").addEventListener("pointerdown", (ev) => {
   if (sendingOneColNotes && ev.target.closest(":disabled")) ev.preventDefault();
@@ -914,7 +936,11 @@ function fillPick(sel) {
   sel.value = v ?? ""; // 代入は change を出さないので打ち込みは走らない
 }
 async function switchTo(sel) {
-  const to = chatTo(), say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
+  const from = sel.from;
+  let to = chatTo();
+  if (from && from.session !== to?.session) to = quickRows(from.session).find((x) => sameRecipient(x, from));
+  if (from && !keepsRecipient(from, to)) to = null; // 古い行が残っていても止める
+  const say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
   if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy || sendingOneColNotes) return fillPick(sel);
   if (to.codexPane ? nowDone !== to.name || !nowPicks : nowPicks) return fillPick(sel); // 行を移った直後で /now がまだの間は、前の行の候補 (Codex → Claude・Claude → Codex・Codex → 別の Codex) を打たない
@@ -926,7 +952,7 @@ async function switchTo(sel) {
     const r = await fetch("/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: to.name, cmd: c, value: v, liveThread: to.codexPane && to.sid ? to.sid : undefined }) });
     if (!to.codexPane) {
       if (!r.ok) throw new Error((await r.text()) || String(r.status));
-      nowVal[c] = v;
+      if (chatTo()?.name === to.name) nowVal[c] = v;
     } else if (chatTo()?.name === to.name) { // 待つ間に送り先が変わったら答えは捨てる (表示は新しい送り先の /now のまま)
       if (r.ok) { const j = await r.json(); nowVal.model = j.model; nowVal.effort = j.effort; if (nowPicks && Array.isArray(j.efforts)) nowPicks = { ...nowPicks, effort: j.efforts }; } // model を替えると effort の候補も替わる
       else { say.textContent = (await r.text()) || String(r.status); if (r.status === 502) { nowFor = undefined; loadNow(to); } } // 断りは server の字のまま。502 = 切り替わったか分からないので取り直す
@@ -936,7 +962,13 @@ async function switchTo(sel) {
   renderChat();
   document.querySelectorAll("#cact .cpick").forEach(fillPick);
 }
-document.querySelectorAll("#cact .cpick").forEach((sel) => { fillPick(sel); sel.onchange = () => switchTo(sel); });
+document.querySelectorAll("#cact .cpick").forEach((sel) => {
+  fillPick(sel);
+  // 指の focus は離した後に来るので、開き始めた時点で送り先を控える。
+  sel.onpointerdown = () => { sel.from = chatTo(); };
+  sel.onkeydown = (ev) => { if (ev.key !== "Escape") sel.from = chatTo(); };
+  sel.onchange = () => switchTo(sel);
+});
 // context 使用量: 「199k · 50%」(% は Claude Code の下の行の『ctx N%』と同じ基準。server の now)。null なら出さない
 // 色は % でなく量で決める: 量が増えて読み取りが落ちてくる目安 (% の割る数は自動の圧縮の線で、人や会話で変わるため)
 const CTX_WARN_TOKENS = 300_000, CTX_CRIT_TOKENS = 500_000;

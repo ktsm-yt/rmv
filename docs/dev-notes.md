@@ -70,6 +70,8 @@ Linux は 3 組とも上限 20 分。linux 1/3・2/3 は毎回の束から Mac �
 
 linux 3/3 は変えた・足した夜だけの試験を一覧順に job 開始から 14 分まで回す。対象がなければ bun・uv・Chromium の準備を省く。時間で止めた試験と未実行の試験は注記と job summary に出す。打ち切り前に FAIL が出た試験は赤にする。
 
+[docs/merging.md](merging.md) の 20 分の読み方で Mac を待たずに入れる時は、次の 1 で見るのは試験を完了した組だけにし、残りの組 (まだ割り当たらない・動いている途中) は 2 の流し直しをせず、main の push の回で見る。
+
 1. 超えた回は job の最後の step が注記と job summary に『15 分超え』を出す (赤にはしない)。注記は最後の step の時点の秒なので、PR を出した人 (AI の作業役を含む) は merge の前に、注記が無くても次のコマンドで 3 組とも 900 秒以下かを見る。`gh run view <run> -R ktsm-yt/rmv --attempt <n> --json jobs -q '.jobs[] | "\(.name) \(.conclusion) \((.completedAt|fromdate)-(.startedAt|fromdate)) 秒"'`
 2. 取り消し (新しい push・実行機が割り当たらない) の回は『測れていない』として流し直す。20 分の上限で打ち切られた回は『超えた回』に数える
 3. 超えていたら bd に積んで直す。超えていなくても、縮められる待ちを見つけたら縮めてよい。直す順は『測る (1 本ごとの秒) → 固定の待ちを条件待ちに → 分け直す・夜だけへ (test/nightly-only.txt)』

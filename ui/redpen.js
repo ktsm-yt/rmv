@@ -322,7 +322,7 @@ const resize = new ResizeObserver(fitSideHeight);
 for (const el of document.querySelectorAll("main, #stabs, #snote, #chips, #dock")) resize.observe(el);
 window.addEventListener("resize", fitSideHeight);
 let sideData = null, sideTab = 0, sideFor = null, sideErr = "", sideFull = null, sideFit = {}, sideOnNow = false; // sideTab 0 = メイン。sideFor = 最後に読んだ時の表示中の行。sideFull = 上限で断られた時の注意書き { name: 断られた返事の行, say: サーバーの文 } (＋ かサイドボタンを押した時だけ。サイドチャットの一覧と『閉じる』を添える)
-let sidePress = false, sideMissed = false, sideFree = 0, sideDrawn = {}; // サイドチャットタブの列を押している間は sidePress (列を描き直さない)。sideMissed = その間に描き直しを飛ばした。sideFree = 離した後に解除する timer。sideDrawn = 今見えている列を描いた時の会話と一覧 { session, data }
+let sideDrawn = {}; // 今見えているサイドチャットタブの会話と一覧
 let sideJustSent = null, sideHeld = null; // サイドチャットを触った直後の ⌘+Enter を止める印と、出している知らせの 1 行 (sideHold)
 const sidePending = new Map(); // "<親>:<番号>@<made>" → この画面から送ったが、まだ返事の記録に出ていない文 [{ text, after: 積んだ時のそのサイドチャットの最後の記録の name }] (サイドチャットに自分の吹き出しとして出しておく。queue にある間は queue の方で出す)。made を付けるのは青行メモと同じ (番号は閉じると使い直す)
 // 引用行・青行メモとサイド入力欄の書きかけは sessionStorage にも持つ (同じタブで読み直すと戻る。閉じたタブ・別の端末には残らない)。書き込めない時は画面のメモリだけで動く
@@ -420,9 +420,11 @@ function sideUsed() {
   sidePost("/side/used", { parent: sideData.parent, n: b.n, made: b.made }).then((r) => { if (!r.ok) again(); }, again);
 }
 for (const type of ["pointerdown", "keydown"]) spanel.addEventListener(type, sideUsed, true);
-const snoteHeld = holdWhilePressed(snote, "button", () => renderSide()), queueHeld = holdWhilePressed(spanel, "[data-qa]", () => renderSide());
 function drawSide() {
   sideKeep();
+  // 消えたサイドチャットの下にある本文エリアへ、指を離した時の click を通さない。
+  const sm = spanel.querySelector(".sm");
+  if (heldPaint(sm, renderSide)) return;
   const z = parseFloat(document.documentElement.style.zoom) || 1, cs = getComputedStyle(mainEl);
   // 余白 = 重ねた時の #side の幅 (reply.css の html.wide #side: 本文の内側の幅 − (measure + 20) + 40)。#side でなく main から出す (入れ替えると #side の幅が変わる)。縦のスクロールバーの分は clientWidth / offsetWidth で除く
   const w = mainEl.getBoundingClientRect().width / z * mainEl.clientWidth / (mainEl.offsetWidth || 1) - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.getPropertyValue("--measure")) + 20;
@@ -456,16 +458,16 @@ function drawSide() {
     + bs.map((b) => { const ahead = sideAhead(b); return `<button data-n="${b.n}" class="${b.n === tab ? "cur" : ""}${b.hand ? " hand" : ""}" title="${esc(b.replyHead ? `${hhmm(new Date(sideTs(b)))} の返事「${headText(b.replyHead)}」` : "")}${b.why ? esc(" " + b.why) : ""}${ahead ? ` 元の会話はこの後 ${ahead} 返事進んでいる` : ""}${b.hand ? " 元の会話に読まれたら閉じる" : ""}">${tabLabel(b, short)}${ahead ? `<span class="ah">${SIDE_LABEL.ahead(ahead)}</span>` : ""}${b.state === "gone" ? '<span class="st">止まった</span>' : b.state === "failed" ? '<span class="st">失敗</span>' : b.hand ? `<span class="st">${SIDE_LABEL.wait}</span>` : ""}${sidePins.get(sideKeyFor(b))?.length ? `<small class="bn" title="青い札 (このサイドへ送る)">${sidePins.get(sideKeyFor(b)).length}</small>` : ""}<span class="x" data-x="${b.n}" title="この枝を止める">×</span></button>`; }).join("")
     + "</span>" + add;
   const set = (el, h) => { if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }; // 2 秒ごとの読み直しで、変わっていない所は描き直さない (押している途中のサイドチャットタブを消さない)
-  if (!sidePress) { // 押している間に描き直す・横に送ると、押し下げたボタンが指の下から無くなって click が出ない (離した後に sideRelease が描く)
-    sideMissed = false; sideDrawn = { session: cur?.session, data: sideData };
+  if (!heldPaint(stabs, renderSide)) { // 押している間に描き直す・横に送ると、押し下げたボタンが指の下から無くなって click が出ない
+    sideDrawn = { session: cur?.session, data: sideData };
     const whole = tabs(false), fitKey = whole + stabs.clientWidth;
     if (sideFit.key !== fitKey) { set(stabs, whole); const sl = stabs.querySelector(".sl"); sideFit = { key: fitKey, short: !!sl && sl.scrollWidth > sl.clientWidth }; }
     set(stabs, sideFit.short ? tabs(true) : whole);
     const sl = stabs.querySelector(".sl"), c = sl?.querySelector(".cur");
     if (c && (c.offsetLeft < sl.scrollLeft || c.offsetLeft + c.offsetWidth > sl.scrollLeft + sl.clientWidth)) sl.scrollLeft = c.offsetLeft - (sl.clientWidth - c.offsetWidth) / 2; // 選んだサイドチャットタブを見える所へ
-  } else sideMissed = true;
+  }
   const why = sideHeld?.at === snote ? sideHeld.say : sideErr || sideFull?.say;
-  const noteHeld = snoteHeld(); // 押している間は、閉じるのも中身を替えるのも離した後
+  const noteHeld = heldPaint(snote, renderSide); // 押している間は、閉じるのも中身を替えるのも離した後
   if (!noteHeld) snote.hidden = !why;
   if (!noteHeld) set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${sideFull ? '<button data-off title="この注意書きを閉じる">閉じる</button><div class="ls">' + (sideData?.all ?? []).map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.ts, x.nth))}<button data-p="${esc(x.parent)}" data-n="${x.n}" data-made="${esc(x.made ?? "")}" title="この枝を止める">×</button></span>`).join("<br>") + "</div>" : ""}`); // 一覧は最大 15 行。狭い幅で下の帯に隠れないよう、高さを抑えて中を送る (reply.css の #snote .ls)
   const b = bs.find((x) => x.n === tab);
@@ -490,9 +492,9 @@ function drawSide() {
     if (k >= 0) pend = pend.slice(k + 1).map((t) => (before(t) ? { ...t, after: m.name } : t)); });
   sidePending.set(pk, pend);
   const wait = pend.filter((t) => !q.some((x) => t.text.startsWith(x.text))).map((t) => t.text); // queue に残る文は queue の方 (理由つき) で出す
-  const sm = spanel.querySelector(".sm"), prev = sm.dataset.h;
+  const prev = sm.dataset.h;
   // .a に返事の name (青行メモの key) と青行メモに出す時刻を書く: 字が同じで name・時刻だけ替わった時も描き直す
-  if (!queueHeld()) set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a" data-name="${esc(m.name ?? "")}" data-at="${esc(sideAt(b, m))}">${renderLowLoad(m.body ?? "")}</div>`).join("")
+  set(sm, b.msgs.map((m) => (m.prompt ? `<div class="q">${esc(m.prompt)}</div>` : "") + `<div class="a" data-name="${esc(m.name ?? "")}" data-at="${esc(sideAt(b, m))}">${renderLowLoad(m.body ?? "")}</div>`).join("")
     + wait.map((t) => `<div class="q wait">${esc(t)}</div>`).join("")
     + q.map((x) => `<div class="q wait">${esc(x.text)}</div>` + (x.why ? `<p class="why">${esc(x.why)}${x.state === "sending" ? ` <button data-qa="retry" data-id="${esc(x.id)}" data-side="${esc(pk)}">もう一度送る</button><button data-qa="drop" data-id="${esc(x.id)}" data-side="${esc(pk)}">捨てる</button>` : ""}</p>` : "")).join("")
     + (b.state === "starting" ? `<p class="why">起動中…${q.length ? " 立ち上がったら送る" : ""}</p>` : b.state === "failed" ? `<p class="why">起動に失敗した: ${esc(b.why ?? "")}</p>` : b.state === "gone" ? `<p class="why">止まった: ${esc(b.why ?? "")}</p>` : ""));
@@ -571,7 +573,7 @@ function spNode(p, bk) {
     ev.preventDefault(); ev.stopPropagation(); // 外へ流さない (欄の外の Esc は元の会話の行メモを外す)
     if (p.pick || p.comment.trim()) sta.focus({ preventScroll: true }); else sideUnpin(bk, p);
   });
-  n.querySelector("button").addEventListener("click", () => { sideUnpin(bk, p); sta.focus({ preventScroll: true }); }); // 字があっても外す
+  n.querySelector("button").addEventListener("click", (ev) => { if (sideMoved(ev)) return; sideUnpin(bk, p); sta.focus({ preventScroll: true }); }); // 字があっても外す
   spNodes.set(p, n);
   return n;
 }
@@ -614,15 +616,6 @@ async function sideRefused(r, name) {
   sideErr = full ? "" : say;
 }
 const sideFullOff = () => { sideFull = null; sideErr = ""; renderSide(); }; // sideErr = 一覧の × が効かなかった理由
-stabs.addEventListener("pointerdown", () => { clearTimeout(sideFree); sidePress = true; }); // 続けて押した時に、前の解除で外れない
-// 離したら、押している間に飛ばした描き直しを 1 回する (飛ばしていなければ描かない: 指で列を横に送っただけで、選んだサイドチャットタブの所へ戻さない)。マウスの click は離したのと同時に出るが、指では後から来るので click まで待つ (動かした・長く押したなどで click が来なければ 400ms で描く)。右クリックはメニューが出て離した知らせが来ない事があるので contextmenu でも解く
-function sideRelease(ev) {
-  if (!sidePress || (ev.type === "pointermove" && ev.buttons)) return; // 返事の中の ```html の枠の上で離すと何も来ない: 枠の外へ出て、ボタンを押していない動きが来たら離したとみなす
-  clearTimeout(sideFree);
-  if (ev.type === "click") sidePress = false; // click はもう出た。押した事の描き直しを遅らせない (遅らせると、窓の幅が変わって resize が来るまでの間に、古い組み方の幅で測って描く事がある)
-  sideFree = setTimeout(() => { sidePress = false; if (sideMissed) renderSide(); }, ev.type === "pointerup" && ev.pointerType !== "mouse" ? 400 : 0);
-}
-for (const t of ["pointerup", "pointercancel", "click", "contextmenu", "pointermove"]) addEventListener(t, sideRelease, true);
 // 画面に出した枝だけを閉じる。別の端末で番号を使い直していたら、サーバーが 409 を返す。
 async function sideClose(parent, b) {
   const key = sideKeyFor(b, parent);
@@ -641,7 +634,8 @@ async function sideClose(parent, b) {
 stabs.addEventListener("click", async (ev) => {
   const pn = +(ev.target.closest("button[data-n]")?.dataset.n ?? 0), made = (d) => d?.branches.find((b) => b.n === pn)?.made;
   // 押している間に、表示中の会話が替わった・押したサイドチャットが消えた・同じ番号の別のサイドチャットに替わった: 見えていた物と違う物に効くので、何もしない (離した後に今の列を描く)
-  if (sideDrawn.session !== cur?.session || (pn && (sideDrawn.data?.parent !== sideData?.parent || made(sideDrawn.data) !== made(sideData)))) return;
+  // 別の部品の上で押し始め、替わった先のタブや × が指の下に来た時も同じ。一覧の行 (at) は新着の本文を取る間に先へ進むので、表示中だった物 (shown) と比べる
+  if ((ev.detail && replyPress && !keepsRecipient(replyPress.shown, cur)) || sideDrawn.session !== cur?.session || (pn && (sideDrawn.data?.parent !== sideData?.parent || made(sideDrawn.data) !== made(sideData)))) return;
   const x = ev.target.closest(".x");
   if (x) {
     const b = sideDrawn.data?.branches.find((b) => b.n === pn);
@@ -650,8 +644,9 @@ stabs.addEventListener("click", async (ev) => {
   }
   const add = ev.target.closest(".add");
   if (add) {
+    const name = ev.detail && replyPress ? replyPress.name : curName();
+    if (ev.detail && !all.some((e) => e.name === name)) return;
     sideJustSent = SIDE_TOUCHED;
-    const name = curName();
     if (sideOpening) return;
     if (sideFull?.name === name && !sideData?.rex) return sideFullOff(); // もう一度 ＋: 上限の注意書きを閉じる。Rex の会話は、今までどおり開くのを試す
     sideOpening = true; renderSide(); // 開いたサイドチャットが列に出るまで ＋ を灰色に (drawSide)。server は押すたびに新しく開く
@@ -669,20 +664,25 @@ snote.addEventListener("click", async (ev) => {
   if (ev.target.closest("button[data-off]")) return sideFullOff();
   const x = ev.target.closest("button[data-p]");
   if (!x) return;
+  if (ev.detail && !sideData?.all.some((b) => b.parent === x.dataset.p && b.n === +x.dataset.n && b.made === x.dataset.made)) return;
   return sideClose(x.dataset.p, { n: +x.dataset.n, made: x.dataset.made });
 });
 // 届いたか分からない文: 『もう一度送る』= 待ちに戻す / 『捨てる』= 送らない。パスのリンクは元の会話の返事と同じく既定アプリで開く
 spanel.addEventListener("click", async (ev) => {
+  if (sideMoved(ev)) return ev.preventDefault(); // 押している間に別のサイドチャットに替わった (別の部品の上で押し始めた時も)
   const qa = ev.target.closest("button[data-qa]");
   if (qa) {
     const parent = sideData?.parent, n = sideTab, b = sideData?.branches.find((x) => x.n === n), pk = b && sideKeyFor(b);
     if (qa.dataset.side !== pk) return; // 押している間に別のサイドチャットに替わった: 見えていた物と違う物に効くので、何もしない
     const t = b?.queue?.find((x) => x.id === qa.dataset.id)?.text;
+    if (t == null) return;
     if (qa.dataset.qa === "drop" && t) sidePending.set(pk, (sidePending.get(pk) ?? []).filter((x) => !x.text.startsWith(t))); // 捨てた文は待ちの吹き出しからも消す
     const r = await sidePost("/side/queue", { parent, n, id: qa.dataset.id, act: qa.dataset.qa });
     spanel.querySelector(".sw").textContent = r.ok ? "" : await r.text();
     return sideLoad();
   }
+  const message = ev.target.closest(".sm .a");
+  if (message && ev.detail && ev.target.closest("[data-pin], .choice") && !sideCur()?.msgs.some((m) => (m.name ?? "") === message.dataset.name)) return;
   const plus = ev.target.closest(".sm .a .choices .addc");
   if (plus) {
     const row = plus.closest("[data-pin]"), b = sideCur();
@@ -828,7 +828,7 @@ async function sideHandoff(word = false) {
   renderSide();
   sideLoad(); // 待ちの印を出す
 }
-handBtn.addEventListener("click", () => sideHandoff());
+handBtn.addEventListener("click", (ev) => { if (!sideMoved(ev)) sideHandoff(); });
 // サイドチャットで聞く文: 1 行目 = どの返事のどこか / 2 行目 = 指した行の全文 / 3 行目 = 選んだ選択肢ボタンとひとこと / 📎 = その行メモの写真のパス (1 行 1 枚)
 const sideMessage = (p, k, d) => [`【サイドで聞く】${cur?.ts ? `${hhmm(new Date(cur.ts))} の返事の ` : ""}${p.anchor}`, `「${p.full ?? p.quote}」`, [p.pick, p.comment.trim()].filter(Boolean).join(" "),
   ...d.imgs.filter((i) => i.pin === k && i.path).map((i) => `📎 ${i.path}`)].filter(Boolean).join("\n");
@@ -888,8 +888,8 @@ async function askSide(k) {
     if (!say && sideCur() && sideKeyFor(sideCur()) === key && !spanel.hidden) { sta.focus(); sta.setSelectionRange(sta.value.length, sta.value.length); }
   } finally { held?.(false); askingPins.delete(ak); renderSide(); } // 行メモを消すまで止める (sideLoad の間に ⇧⌘Enter でもう一度押せない)
 }
-sideSendBtn.addEventListener("click", () => sideSend(true));
-spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button")) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
+sideSendBtn.addEventListener("click", (ev) => { if (!sideMoved(ev)) sideSend(true); });
+spanel.querySelector(".sq").addEventListener("click", (ev) => { if (ev.target.closest("button") && !sideMoved(ev)) { sideQuotes.delete(sideShown); renderSide(); sta.focus(); } });
 sta.addEventListener("input", () => { if (sideShown) sideDrafts.set(sideShown, sta.value); sideButtons(); });
 // 変換中 (サイド入力欄と青行メモの青メモ) は #side を動かさない (動かすと変換が切れる)
 spanel.addEventListener("compositionstart", (ev) => { if (ev.target.matches?.("textarea")) sideComposing = true; });
@@ -1155,14 +1155,26 @@ const replyPressKey = () => cur ? JSON.stringify([
   (cur.codexPane || cur.paneOnly) && [cur.replyTurn, cur.replyTurn ? null : cur.status],
 ]) : "";
 let replyPress;
+const sidePressKey = () => { const b = sideCur(); return b ? sideKeyFor(b) : ""; };
+const sideMoved = (ev) => ev.detail && replyPress && replyPress.side !== sidePressKey();
+const replyMoved = (ev) => ev?.detail && replyPress && replyPress.name !== curName();
 addEventListener("pointerdown", (ev) => {
-  if (ev.isPrimary) replyPress = { key: replyPressKey(), choice: !!ev.target.closest("#reply .choice") };
+  if (!ev.isPrimary) return;
+  const step = ev.target.closest("#prev") ? 1 : ev.target.closest("#next") ? -1 : 0;
+  replyPress = {
+    key: replyPressKey(), name: curName(), to: chatTo(), body: !!ev.target.closest("#reply"),
+    side: sidePressKey(), imgs: drawnImgs, at: list[idx], shown: cur, destination: step ? list[idx + step] : null,
+  };
 }, true);
-// 本文エリアと行メモは別々に click を受け取るので、どちらでも押し始めの返事と照合する。
-const staleChoicePress = (ev) => ev.detail && replyPress &&
-  (replyPress.choice || ev.target.closest(".choice")) && replyPress.key !== replyPressKey();
+const replyChanged = (ev) => ev.detail && replyPress && replyPress.key !== replyPressKey();
+// 本文エリアの外で押した物が消えて、指の下に本文が来ることもある。⧉ セッション自身の click より先に止める。
 document.getElementById("reply").addEventListener("click", (ev) => {
-  if (staleChoicePress(ev)) return ev.preventDefault();
+  if (replyChanged(ev) || (ev.detail && replyPress && !replyPress.body)) {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  }
+}, true);
+document.getElementById("reply").addEventListener("click", (ev) => {
   const im = ev.target.closest(".media img");
   if (im) { zoomSet = [...document.querySelectorAll("#reply .media img")]; return zoomGallery(zoomSet.indexOf(im)); } // 画像は mermaid と同じ全画面 (ホイール拡大・ドラッグ・Esc・← →)
   const cb = ev.target.closest(".cpbtn");
@@ -1203,7 +1215,7 @@ const pinKeydown = (ev) => {
   refresh();
 };
 const pinClick = (ev) => {
-  if (ev.detail && replyPress && replyPress.key !== replyPressKey()) return ev.preventDefault();
+  if (replyChanged(ev)) return ev.preventDefault();
   const ps = ev.target.closest("[data-ps]");
   if (ps) return askSide(ps.dataset.ps);
   const pa = ev.target.closest("[data-pa]");
@@ -1246,7 +1258,7 @@ document.getElementById("free").addEventListener("input", (ev) => {
 });
 document.getElementById("fimgs").addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-i]");
-  if (!b) return;
+  if (!b || replyMoved(ev)) return;
   const imgs = draftOf(curName()).imgs;
   URL.revokeObjectURL(imgs[+b.dataset.i].url);
   imgs.splice(+b.dataset.i, 1);
@@ -1264,7 +1276,7 @@ document.getElementById("copy").onclick = async () => {
   catch (e) { say.textContent = `コピーできませんでした: ${e.message ?? e}`; }
 };
 const noteDraftState = (d) => JSON.stringify([[...d.pins], d.imgs]);
-document.getElementById("send").onclick = () => sendNotes();
+document.getElementById("send").onclick = (ev) => { if (!replyMoved(ev)) return sendNotes(); };
 async function sendNotes(panelKey) {
   const say = panelKey ? document.getElementById("cmsg") : akmsg;
   const n = curName(), codex = cur?.codex, d = drafts.get(n);

@@ -2,7 +2,6 @@
 // セッション chip: 選択中プロジェクトの all (新しい順) で各セッションが最初に現れた entry = そのセッションの最新返事。並びも新しい順。
 // 同じ repo のセッションが 2 つ以上なら HH:MM を添えて見分ける。
 let chipsHtml = null;
-const chipsHeld = holdWhilePressed(document.getElementById("chips"), ".chip", () => renderChips());
 const chipBtn = (key, on, label, title, raw = false, repo = null, cls = "") => `<button class="chip${cls}${on ? " on" : ""}" data-s="${esc(key)}" aria-pressed="${on}" title="${esc(title)}"${repo === null ? "" : ` style="--rc:${repoColor(repo)}"`}>${raw ? label : esc(label)}</button>`;
 function renderChips() {
   const seen = new Map();
@@ -30,7 +29,7 @@ function renderChips() {
   const bots = mainBots(ss).map((e) => chipBtn(e.session, e.session === SESS, `🤖 ${esc(e.bot)} Bot${e.ts ? ` <time>${esc(hhmm(new Date(e.ts)))}</time>` : ""}`, `${e.bot} の一番新しい返事を開く`, true, null, " mbot")).join("");
   let html = ss.length || SESS ? chip("", "最新", "最後に返事したセッションを追う") + bots + shown.map((e) => chipBtn(e.session, e.session === SESS, rcDot + esc(label(e)), `${e.repo} / ${e.session}`, true, e.repo)).join("") : "";
   if (SESS && !seen.has(SESS)) html += chip(SESS, note ? `${note.bot} item ${note.notice.number}` : "選択中 (返事なし)", SESS); // 履歴から消えたセッションを URL で指している
-  if (html === chipsHtml || chipsHeld()) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
+  if (html === chipsHtml || heldPaint(document.getElementById("chips"), renderChips)) return; // 毎 poll 描き直すと横スクロール位置が飛ぶ
   chipsHtml = html;
   const box = document.getElementById("chips");
   box.innerHTML = html;
@@ -41,6 +40,7 @@ function renderChips() {
 document.getElementById("chips").addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-s]");
   if (!b) return;
+  if (pressGone(ev, b.dataset.s)) return renderChips();
   if (!b.dataset.s) return pickChip(""); // 『最新』は送り先の固定も外す (『追従』の行を無くした代わり、rmv-crd)。会話チップは固定を変えない
   SESS = b.dataset.s;
   setParam("s", SESS);
@@ -62,7 +62,7 @@ let lastSeen = null;
 try { lastSeen = JSON.parse(localStorage.getItem("rmx.seen")); } catch {}
 const saveSeen = () => { try { localStorage.setItem("rmx.seen", JSON.stringify(lastSeen)); } catch {} };
 const renderFilter = () => { document.getElementById("filter").innerHTML = REPO ? `[<span class="lbl">repo: </span>${esc(REPO)}]` : ""; };
-const plistHeld = holdWhilePressed(document.getElementById("plist"), ".tree-session, .tree-folder .prow", () => renderProjects());
+const plistHeld = () => heldPaint(document.getElementById("plist"), renderProjects);
 let projHtml = null;
 // 終了した repo (live な entry が 1 つも無い = 端末が全部閉じた) は既定で隠す。liveState = /history の x-rmv-live (ok 以外 = 判定不能なので全部出す)
 let liveState = null, showDead = getPref("projDead") === "show";
@@ -257,7 +257,7 @@ function renderProjects(tree) {
   syncProjectTabs?.();
 }
 const startingFolders = new Set();
-let folderAim;
+let folderAim, lastFold;
 function syncFolderAim(box) {
   if (!folderAim || folderAim.top === box.scrollTop) return;
   const { x, y } = folderAim;
@@ -292,11 +292,17 @@ document.getElementById("plist").addEventListener("click", async (ev) => {
     rmvScreen({ type: "plist-row", session: true });
     return pickChip(session);
   }
-  if (fold) return toggleFolder(fold);
+  if (fold) {
+    const same = ev.detail < 2 || lastFold === fold; // 続けて押した 2 回目に、1 回目で動いた隣のフォルダへ当たった時は何もしない
+    lastFold = fold;
+    if (same && freshFolder(fold)) toggleFolder(fold);
+    return;
+  }
   if (cwd) {
     if (ev.detail) syncFolderAim(ev.currentTarget);
     button.blur();
     if (ev.detail > 1 || (ev.detail && folderAim && folderAim.cwd !== cwd) || startingFolders.has(cwd)) return;
+    if (ev.detail && !freshFolder(button.closest(".tree-folder").querySelector("[data-fold]").dataset.fold)) return;
     startingFolders.add(cwd);
     try { await startConversation(cwd, folderName(cwd)); }
     finally { startingFolders.delete(cwd); }
@@ -462,11 +468,13 @@ newpop.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-cwd]");
   if (!b) return;
   closeNew();
-  await startConversation(b.dataset.cwd, b.textContent.replace(/^└ |選択中$/g, ""));
+  const to = ev.detail && replyPress ? replyPress.to : chatTo();
+  if (to?.terminal && pressGone(ev, to.session)) return;
+  await startConversation(b.dataset.cwd, b.textContent.replace(/^└ |選択中$/g, ""), to);
 });
-async function startConversation(cwd, label) {
+async function startConversation(cwd, label, to = chatTo()) {
   const say = document.getElementById("cmsg");
-  const body = JSON.stringify({ cwd, near: chatTo()?.terminal ? chatTo().session : undefined });
+  const body = JSON.stringify({ cwd, near: to?.terminal ? to.session : undefined });
   say.textContent = `起動中: ${label}`;
   try {
     const r = await fetch("/new", { method: "POST", headers: { "content-type": "application/json" }, body });
