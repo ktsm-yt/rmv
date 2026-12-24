@@ -1068,7 +1068,7 @@ function keepOldNotes() {
   let moved = false;
   for (const [n, d] of [...drafts]) {
     const key = d.ask && chatDraftKey(d.ask), latest = d.ask && latestAt(d.ask.session);
-    if (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask) || sendingNotes.has(n) || sendingId === key || fileTo?.d === d || [...noteUploads].some((t) => t.d === d)) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える。送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ
+    if (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask) || sendingNotes.has(n) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d)) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える。送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ
     if (n === curName() && (noteTyping() || heldPaint(document.getElementById("tray"), renderChat))) continue; // 打っている欄を消すと、続きの数字キーがクイックボタンとして次の会話へ届く。窓を離れている間も欄は残し、欄を離れてから移す (それまでに送っても server が止める)。『送信』を押している間も待つ (消すと click が出ず、止めた理由も出ない)
     if (hasDraft(n)) {
       writeChatDraft(key, [readChatDraft(key), message(d, d.ask)].filter(Boolean).join("\n"));
