@@ -9,6 +9,7 @@ import { squash } from "./screen.ts";
 const ENTER_WAIT_MS = Number(process.env.RMV_ENTER_WAIT_MS ?? 2000);
 const AGY_INPUT_MAX_MS = 30_000;
 const ENTER_POLL_MS = 50, ENTER_SETTLE_MS = 80, ENTER_BLIND_MS = 150;
+const CLIP_TIMEOUT_MS = Number(process.env.RMV_CLIP_TIMEOUT_MS ?? 10_000); // クリップボードの命令 1 回の上限。画像が入るのを待つ 10 秒にそろえた (本物の貼り付けの時間は測っていない)。env はテストの時間短縮用
 const OSASCRIPT = process.env.RMV_OSASCRIPT_BIN || "osascript"; // env はテストの stub 差し替え用
 const PBPASTE = process.env.RMV_PBPASTE_BIN || "pbpaste"; // 同上 (クリップボードの文字の退避と復元)
 const PBCOPY = process.env.RMV_PBCOPY_BIN || "pbcopy";
@@ -16,12 +17,14 @@ export const CLIP_CLASS: Record<string, string> = { png: "PNGf", jpg: "JPEG", gi
 
 export type Run = { out: string; err: string; code: number; stale?: "unread" | "changed"; late?: true };
 // 打つ先: herdr の pane (sock はその session) か、Rex の block (rex) か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う。rex は pane も handle も無い時だけ
-export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null; agySession?: string; agyEnterDeadline?: number };
+type AskWrite = "draft" | "enter";
+export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null; agySession?: string; agyEnterDeadline?: number; verifyAsk?: (write?: AskWrite) => Promise<void>; beforeWait?: () => Promise<() => Promise<void>> };
 export const failure = (t: Target, r: Run) => `${placeAt(t).via} exit ${r.code}: ${r.err.trim() || r.out.trim()}`;
 
 // 本文と Enter を分けて送る: `--enter` は Claude 端末だと「turn が始まったか」を最大 8 秒観察してから戻る
 // (2026-09-29 実測: --enter 8.2s / 本文 + "\r" 別送り 0.4s、--wait-submit では変わらない)。複数行は生送りでも 1 メッセージで届く
-export async function typeInto(t: Target, s: string): Promise<Run> {
+export async function typeInto(t: Target, s: string, write: AskWrite = "draft"): Promise<Run> {
+  if (t.verifyAsk) await t.verifyAsk(write);
   return placeAt(t).type(t, s);
 }
 
@@ -37,21 +40,25 @@ async function imagesInDraft(t: Target): Promise<number> {
 // 3 秒だと 663 KB のスクショで、実際は入っているのに「入らなかった」と返していた (2026-09-30)。大きい画像ほど取り込みが遅い
 // 送る前のクリップボードの文字を控えて、貼り終えたら戻す (Mac 側で user が持っていたコピーを潰さない)。
 // ponytail: 戻せるのは文字 (と空) だけ。画像・ファイルなど文字以外が入っていた時は戻せず、最後の画像のまま残る。文字と画像が両方入っていた時は文字だけ戻る。上限 = pbpaste / pbcopy で往復できる型
+// 返らない命令は自分が起動した子だけを止める。出力の口は孫が開けたままにできるので、終わるのを先に待ち、失敗なら出力を待たない
+const clipLimit = { timeout: CLIP_TIMEOUT_MS, killSignal: "SIGKILL" } as const;
+async function clipOut(cmd: string[], env = process.env): Promise<string | null> {
+  const p = Bun.spawn(cmd, { stdout: "pipe", stderr: "ignore", env, ...clipLimit });
+  const out = new Response(p.stdout).text();
+  return (await p.exited) === 0 ? out : null;
+}
 async function saveClip(): Promise<string | null> {
   try {
-    const i = Bun.spawn([OSASCRIPT, "-e", "clipboard info"], { stdout: "pipe", stderr: "ignore" });
-    const [info, icode] = await Promise.all([new Response(i.stdout).text(), i.exited]);
-    if (icode !== 0) return null;
+    const info = await clipOut([OSASCRIPT, "-e", "clipboard info"]);
+    if (info === null) return null;
     if (!/utf8|«class ut16»|string|\bTEXT\b/.test(info)) return info.trim() === "" || info.trim() === "{}" ? "" : null; // 空 = 空に戻す / 文字以外 = 戻せない
-    const p = Bun.spawn([PBPASTE], { stdout: "pipe", stderr: "ignore", env: { ...process.env, LANG: "en_US.UTF-8" } });
-    const [txt, pcode] = await Promise.all([new Response(p.stdout).text(), p.exited]);
-    return pcode === 0 ? txt : null;
+    return await clipOut([PBPASTE], { ...process.env, LANG: "en_US.UTF-8" });
   } catch { return null; }
 }
 async function restoreClip(txt: string | null) {
   if (txt === null) return;
   try {
-    const p = Bun.spawn([PBCOPY], { stdin: "pipe", stdout: "ignore", stderr: "ignore", env: { ...process.env, LANG: "en_US.UTF-8" } });
+    const p = Bun.spawn([PBCOPY], { stdin: "pipe", stdout: "ignore", stderr: "ignore", env: { ...process.env, LANG: "en_US.UTF-8" }, ...clipLimit });
     p.stdin.write(txt); p.stdin.end();
     await p.exited;
   } catch {}
@@ -59,9 +66,10 @@ async function restoreClip(txt: string | null) {
 async function attach(t: Target, path: string): Promise<string | null> {
   if (!(await Bun.file(path).exists())) return `image not found: ${path}`;
   const before = await imagesInDraft(t);
-  const o = Bun.spawn([OSASCRIPT, "-e", `set the clipboard to (read (POSIX file "${path}") as «class ${CLIP_CLASS[path.split(".").pop()!]}»)`], { stdout: "ignore", stderr: "pipe" });
-  const [oerr, ocode] = await Promise.all([new Response(o.stderr).text(), o.exited]);
-  if (ocode !== 0) return `osascript exit ${ocode}: ${oerr.trim()}`;
+  const o = Bun.spawn([OSASCRIPT, "-e", `set the clipboard to (read (POSIX file "${path}") as «class ${CLIP_CLASS[path.split(".").pop()!]}»)`], { stdout: "ignore", stderr: "pipe", ...clipLimit });
+  const oerr = new Response(o.stderr).text(), ocode = await o.exited;
+  if (o.signalCode) return `写真をクリップボードに載せる命令を止めました (osascript が ${CLIP_TIMEOUT_MS / 1000} 秒返らない)`;
+  if (ocode !== 0) return `osascript exit ${ocode}: ${(await oerr).trim()}`;
   const v = await typeInto(t, "\x16");
   if (v.code !== 0) return failure(t, v);
   for (const t0 = Date.now(); Date.now() - t0 < 10_000; await Bun.sleep(150)) { // 回数でなく時間で区切る (orca terminal read 自体に時間がかかる)
@@ -70,16 +78,30 @@ async function attach(t: Target, path: string): Promise<string | null> {
   return "画像が端末に入らなかった (10 秒待っても [Image #N] が増えない)";
 }
 // 画像を順に貼る。貼り終えたら (失敗しても) クリップボードの文字を戻す。失敗した理由か null を返す
+let clipQueue = Promise.resolve(), clipJobs = 0;
 export async function attachImages(t: Target, paths: string[]): Promise<string | null> {
   if (!paths.length) return null;
-  const clip = await saveClip();
+  // 別の送信が照合中のクリップボードを上書きしないよう、復元まで待つ。
+  const previous = clipQueue, { promise, resolve } = Promise.withResolvers<void>();
+  clipQueue = promise;
+  const queued = clipJobs++ > 0;
+  let clip: string | null = null;
   try {
+    // 列で待つ送信だけ、並んだ時の会話を控え、順番が来たら替わっていないかを確かめる (替わっていれば beforeWait の返す関数が投げる)
+    const [unmoved] = await Promise.all([queued ? t.beforeWait?.() : undefined, previous]);
+    await unmoved?.();
+    clip = await saveClip();
     for (const p of paths) {
       const why = await attach(t, p);
-      if (why) return why;
+      if (why) {
+        if (t.verifyAsk) await t.verifyAsk();
+        return why;
+      }
     }
     return null;
-  } finally { await restoreClip(clip); }
+  } finally {
+    try { await restoreClip(clip); } finally { clipJobs--; resolve(); }
+  }
 }
 
 // 書きかけの読み方は場所ごと (parts.ts の screen の口)。読めない時は null
@@ -106,6 +128,8 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
   const until = async (want: boolean): Promise<boolean | null> => {
     for (const t0 = Date.now(); ; await Bun.sleep(ENTER_POLL_MS)) {
       const d = await inputDraft(t);
+      // Enter の後に読んだ欄が元の会話のものか確かめてから、受付済みとみなす。
+      if (!want && t.verifyAsk) await t.verifyAsk();
       if (d === null || d === want || Date.now() - t0 >= ENTER_WAIT_MS) return d;
     }
   };
@@ -114,9 +138,12 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
   const shown = r.code === 0 && text ? await until(true) : null;
   if (r.code === 0 && text) await Bun.sleep(shown ? ENTER_SETTLE_MS : ENTER_BLIND_MS);
   // orca は失敗理由を stdout の JSON に出し stderr が空のことがある (terminal_not_writable、2026-09-29 実測)
-  if (r.code === 0) r = await typeInto(t, "\r");
+  if (r.code === 0) {
+    r = await typeInto(t, "\r", "enter");
+    if (t.verifyAsk && r.code === 0 && !shown) await t.verifyAsk();
+  }
   if (r.code === 0 && shown && (await until(false))) {
-    r = await typeInto(t, "\r");
+    r = await typeInto(t, "\r", "enter");
     const stuck = r.code === 0 ? await until(false) : null;
     return { ...r, typed, retry: { stuck: stuck === true } };
   }

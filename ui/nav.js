@@ -620,7 +620,7 @@ async function poll() {
     const page = hr.headers.get("x-rmv-page");
     if (page) {
       const savedChat = [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim() && (!isMobileUA || all.some((e) => chatDraftKey(e) === key)));
-      const held = [...drafts.keys()].some((n) => hasDraft(n) && (!isMobileUA || all.some((e) => e.name === n && (!drafts.get(n).at || drafts.get(n).at === rowAt(e))))) || savedChat;
+      const held = [...drafts.keys()].some((n) => hasDraft(n) && (!isMobileUA || all.some((e) => e.name === n && (!drafts.get(n).at || drafts.get(n).at === rowAt(e))))) || savedChat || holdPanelReload();
       if (pageVer && page !== pageVer && !held && !busy()) return location.reload();
       if (!held) pageVer = page;
     }
@@ -660,6 +660,9 @@ async function poll() {
       const j = list.findIndex((e) => e.name === keep);
       // 追従のフラグは変えない: 読んでいる途中で新着を見送っただけなので、一番上に戻れば次の新着に追従する (showIdx(j) は j > 0 だと追従を切る)
       if (j >= 0) { const f = following, shown = showIdx(j); following = f; await shown; return; }
+    }
+    if (shownName === cur?.name && isAskTarget(cur) && next[0]?.sid && next[0].peer === "Claude Code" && askPanelKey(cur) === askPanelKey(next[0])) {
+      askReplyChange = { before: showRequest, after: showRequest + 1, name: next[0].name };
     }
     await showIdx(0);
   } catch (e) { console.error(e); }

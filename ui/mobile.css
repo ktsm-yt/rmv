@@ -142,6 +142,7 @@
   html.mob #cchips .chip em.owed { font-size: 12px; } /* 電球アイコンは 2 行目の頭 (🤖 の下) に入る。字の大きさを出だしに合わせ、点いても行の高さを変えない */
   html.mob #cchips .chip:is(.on, .mbot) span { color: inherit; opacity: .7; }
   html.mob #cchips .chip .task { grid-column: 1 / -1; max-height: 30vh; overflow: auto; padding-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  html.mob #cgone :is(.gone-toggle, .gone-dismiss) { min-height: 44px; min-width: 44px; }
   /* 『許可待ち』の行 */
   html.mob #tstat { gap: 6px; font-size: 13px; color: var(--fg); }
   html.mob #tstat .trow { align-items: center; padding: 3px 4px 3px 10px; border: 1px solid var(--st-perm); border-radius: 10px; }

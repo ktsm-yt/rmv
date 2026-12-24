@@ -436,8 +436,8 @@ def panel(B): # ① パネル入力欄の写真
     check("2", "①パネルの写真: 形の崩れた保存が混ざっても、正しい写真は戻る", post["pimg"] == [True] and t.p.evaluate("panelImgs.size") == 1, post); t.c.close(); fresh()
     a, z = reply("A"), reply("Z", "term_z", "sz"); t = T(B, 1400, 900, PC); t.p.goto(base); t.ready(a)
     with t.p.expect_file_chooser() as fc: t.p.locator("#cattach").click()
-    fc.value.set_files(dict(name="p.jpg", mimeType="image/jpeg", buffer=JPG)); t.p.wait_for_function("document.querySelectorAll('#cimgs .cimg').length === 1"); blob = t.p.evaluate("document.querySelector('#cimgs img').src.startsWith('blob:')"); t.to(z); moved = t.st(); ks = t.p.evaluate("Object.keys(sessionStorage)"); t.p.reload(); t.ready(a); post = t.st()
-    check("5", "①パネルの写真: PC は今までどおり (会話を移っても付いたまま・保存せず・再読み込みで消える)", blob and moved["pimg"] == [True] and "rmx.chat.imgs" not in ks and not post["pimg"], (blob, moved, ks, post)); t.c.close(); fresh()
+    fc.value.set_files(dict(name="p.jpg", mimeType="image/jpeg", buffer=JPG)); t.p.wait_for_function("document.querySelectorAll('#cimgs .cimg').length === 1"); blob = t.p.evaluate("document.querySelector('#cimgs img').src.startsWith('blob:')"); t.to(z); moved = t.st(); t.to(a); back = t.st(); ks = t.p.evaluate("Object.keys(sessionStorage)"); t.p.reload(); t.ready(a); post = t.st()
+    check("5", "①パネルの写真: PC は会話を移ると付いて来ず、戻ると出る (保存せず・再読み込みで消える)", blob and not moved["pimg"] and back["pimg"] == [True] and "rmx.chat.imgs" not in ks and not post["pimg"], (blob, moved, back, ks, post)); t.c.close(); fresh()
 def oldrec(B): # ③ 会話 ID の無い古い記録
     for term, w, h, tag in (("term_a", 360, 860, "1列"), ("term_a", 821, 900, "2列"), (None, 821, 900, "端末の記録も無い")):
         for how in ("reload", "reopen"):

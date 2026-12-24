@@ -554,7 +554,7 @@ def held_panel(b, touch, key, sel, gone):
         show(pg, "送信先リスト", touch)
         pg.evaluate("""() => {
           window.pics = ['a','b','c'].map(path => ({path, url:URL.createObjectURL(new Blob([path]))}));
-          panelImgs.set(imgKey(chatTo()), pics.slice(0,2)); renderImgs();
+          panelImgs.set(panelDraftKey(chatTo()), pics.slice(0,2)); renderImgs();
         }""")
     btn = pg.locator(sel).first
     btn.wait_for(state="visible", timeout=3000)
@@ -562,7 +562,7 @@ def held_panel(b, touch, key, sel, gone):
     p = Press(pg, touch)
     p.down(btn)
     if key == "photo":
-        pg.evaluate("gone => {panelImgs.set(imgKey(chatTo()), gone ? [pics[0], pics[2]] : pics.slice(1)); renderImgs()}", gone)
+        pg.evaluate("gone => {panelImgs.set(panelDraftKey(chatTo()), gone ? [pics[0], pics[2]] : pics.slice(1)); renderImgs()}", gone)
     else:
         st["rows"] = [C, B] if gone and key in ("chip", "peer") else [C, a] if gone else [C, B, a]
         if gallery:
@@ -868,7 +868,7 @@ def first_reply(b, touch, key, before, after, allowed):
         show(pg, "送信先リスト", touch); pg.wait_for_timeout(300)
         btn = pg.locator("#cattach" if clip else f"#cact [data-cmd={key}]")
     if clip:  # 送り先が替わっても 📎 の位置が動かないよう、どの会話にも写真を 1 枚置く
-        pg.evaluate("([rows, url]) => { for (const x of rows) panelImgs.set(imgKey(x), [{path: x.name, url}]); renderImgs() }", [[before, after], PHOTO])
+        pg.evaluate("([rows, url]) => { for (const x of rows) panelImgs.set(panelDraftKey(x), [{path: x.name, url}]); renderImgs() }", [[before, after], PHOTO])
         pg.wait_for_timeout(200)
     p = Press(pg, touch); p.down(btn)
     # 別の会話に替わっても、同じ端末の古い返事は履歴に残る。
@@ -910,7 +910,7 @@ def cross_target(b, key, fetching=False):  # fetching = 押す前から A の本
         pg.wait_for_function("sideData?.parent === 'sid-a' && sideData.branches.length === 2")
         if clip:
             show(pg, "送信先リスト", True)
-            pg.evaluate("url => { panelImgs.set(imgKey(chatTo()), [{path: 'A の写真', url}]); renderImgs() }", PHOTO)
+            pg.evaluate("url => { panelImgs.set(panelDraftKey(chatTo()), [{path: 'A の写真', url}]); renderImgs() }", PHOTO)
         elif not tab: pg.evaluate("sideBack = false; sideTab = 1; renderSide()")
         btn = pg.locator(sel).first
         btn.wait_for(); pg.wait_for_timeout(200)

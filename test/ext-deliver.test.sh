@@ -4,6 +4,7 @@
 # 実行: bash test/ext-deliver.test.sh   (bun と python3 が要る)。RMV_SERVER=<path> で server を差し替えられる (旧実装に当てる negative control 用)
 # 規則 (docs/rebuild/rules.md): R-032 /sessions の deliverable
 set -u
+unset HERDR_SOCKET_PATH # 偽の pane と ps は既定 socket の組でそろえる
 A="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="${RMV_SERVER:-$A/server.ts}"
 TMP="$(mktemp -d)"
@@ -39,9 +40,20 @@ case "\$1 \$2" in
   "tab list") echo '{"result":{"tabs":[{"workspace_id":"wS","tab_id":"wS:t1","number":1},{"workspace_id":"wS","tab_id":"wS:t2","number":2}]}}'; exit 0 ;;
   "pane list") echo '{"result":{"panes":[]}}'; exit 0 ;;
   "pane get") echo '{"result":{"pane":{"pane_id":"x","agent":"claude"}}}'; exit 0 ;;
-  "pane read") cat "$TMP/hscreen"; exit 0 ;;
+  "pane read")
+    if [ -f "$TMP/first-reply" ] && grep -q '^pane|send-text|' "$TMP/hcalls"; then
+      IFS= read -r name < "$TMP/first-reply"
+      rm "$TMP/first-reply" "$STATE/prompt/term_h__wS-p1.json"
+      printf '最初の返事\n' > "$STATE/history/\$name.md"
+      mv "$TMP/first-reply.json" "$STATE/history/\$name.json"
+    fi
+    if [ -f "$TMP/next-session" ] && grep -q '^pane|send-text|' "$TMP/hcalls"; then
+      mv "$TMP/next-session" "$TMP/sessions/102.json"
+    fi
+    cat "$TMP/hscreen"; exit 0 ;;
 esac
 printf '%s|' "\$@" >> "$TMP/hcalls"; echo >> "$TMP/hcalls"
+if [ "\$1 \$2" = "pane send-keys" ] && [ -f "$TMP/enter-error" ]; then exit 1; fi
 echo '{"result":{"type":"ok"}}'
 STUB
 # ps: 対話 Claude は term_a で直に 1 つ、herdr の pane wS:p1 / wS:p2 に 1 つずつ (pane の Claude は端末の生死に数えない)。
@@ -56,7 +68,7 @@ if [ "\$1" = -axo ]; then cat "$TMP/pids"; exit 0; fi
 if [ -f "$TMP/psslow" ]; then sleep 1; fi
 case "\$5" in
   101) echo "claude ORCA_TERMINAL_HANDLE=term_a" ;;
-  102) echo "claude HERDR_PANE_ID=wS:p1 ORCA_TERMINAL_HANDLE=term_h" ;;
+  102) echo "claude HERDR_PANE_ID=wS:p1 ORCA_TERMINAL_HANDLE=term_h\$(cat "$TMP/p102-extra" 2>/dev/null || true)" ;;
   103) echo "claude ORCA_TERMINAL_HANDLE=term_dead" ;;
   104) echo "claude HERDR_PANE_ID=wS:p2 ORCA_TERMINAL_HANDLE=term_h" ;;
   105) echo "claude HERDR_PANE_ID=wS:p3 ORCA_TERMINAL_HANDLE=term_h" ;;
@@ -119,6 +131,60 @@ ok1() { dl "$P1" "$1" -H "Origin: $EXT"; }
 sb() { printf '{"sid":"%s","ticket":"%s"}' "$1" "$2"; }
 typed() { cat "$TMP/calls" "$TMP/hcalls" 2>/dev/null | wc -l | tr -d ' '; }
 reset() { : > "$TMP/calls"; : > "$TMP/hcalls"; }
+
+# 依頼の行のパネル入力欄も同じ端末と pid の記録を使う。依頼が更新されない /clear も含む。
+panel() {
+  curl -s -D "$TMP/panel-headers" -o "$TMP/body" -w '%{http_code}' -H "Origin: http://127.0.0.1:$P0" -H 'content-type: application/json' \
+    --data "{\"name\":\"asking-term_h__wS-p1.md\",\"expectedAskSid\":\"$1\",\"text\":\"追伸\",\"focus\":false}" "http://127.0.0.1:$P0/send"
+}
+reset
+check "画面の会話と依頼が違えば打たない" "$(panel "$SB") $(typed)" "409 0"
+reset; pidf 102 "$SN"
+check "依頼は同じでも端末の会話が替われば打たない" "$(panel "$SB2") $(typed)" "409 0"
+reset; pidsok
+check "同じ会話に本文と Enter を各1回" "$(panel "$SB2") $(cat "$TMP/hcalls")|$(typed)" "200 pane|send-text|wS:p1|追伸|
+pane|send-keys|wS:p1|enter||2"
+reset
+printf '{"pid":102,"sessionId":"%s"}' "$SN" > "$TMP/next-session"
+check "本文を打った後に替われば Enter を打たない" "$(panel "$SB2") $(cat "$TMP/hcalls")|$(typed)" "409 pane|send-text|wS:p1|追伸||1"
+pidsok
+
+ASK="$STATE/prompt/term_h__wS-p1.json"
+cp "$ASK" "$TMP/panel-ask.json"
+reset
+printf '%s\n' '101 claude' '102 /fake/local/claude' '104 claude' '105 claude' > "$TMP/pids"
+check "絶対パスで起動しても同じ pane の Claude にだけ打つ" "$(panel "$SB2") $(typed)" "200 2"
+reset
+printf ' HERDR_SOCKET_PATH=%s/other.sock\n' "$TMP" > "$TMP/p102-extra"
+check "同じ pane 名でも socket が違えば打たない" "$(panel "$SB2") $(typed)" "409 0"
+reset
+printf ' ORCA_STRUCTURED_SESSION=1\n' > "$TMP/p102-extra"
+check "同じ pane 名でも Bot の Claude だけなら打たない" "$(panel "$SB2") $(typed)" "409 0"
+rm "$TMP/p102-extra"
+printf "$LIVE" > "$TMP/pids"
+
+reset
+FIRST="$(date -u +%Y%m%dT%H%M%S)999-bbbbbbbb"
+printf '%s\n' "$FIRST" > "$TMP/first-reply"
+cp "$ASK" "$TMP/first-reply.json"
+check "本文の後に最初の返事が出ても同じ会話へ Enter を1回" "$(panel "$SB2") $(cat "$TMP/hcalls")|$(typed)" "200 pane|send-text|wS:p1|追伸|
+pane|send-keys|wS:p1|enter||2"
+reset
+check "要求を受けた時に最初の返事へ替わっていても同じ会話に送る" "$(panel "$SB2") $(typed)" "200 2"
+reset; pidf 102 "$SN"
+check "最初の返事があっても端末が別の会話なら打たない" "$(panel "$SB2") $(typed)" "409 0"
+pidsok; reset
+printf '{' > "$ASK"
+check "依頼の記録が破損している場合は最初の返事で代用しない" "$(panel "$SB2") $(typed)" "409 0"
+rm "$STATE/history/$FIRST.md" "$STATE/history/$FIRST.json" "$ASK"
+reset
+check "依頼も同じ会話の返事も無い場合は打たない" "$(panel "$SB2") $(typed)" "409 0"
+cp "$TMP/panel-ask.json" "$ASK"
+reset
+touch "$TMP/enter-error"
+accepted="$(panel "$SB2")"
+check "Enter のコマンドが失敗したら結果は未確認、追加の打鍵なし" "$accepted $(grep -ic '^x-rmv-unconfirmed: 1' "$TMP/panel-headers") $(typed)" "409 1 2"
+rm "$TMP/enter-error"
 
 # --- opt-in: RMV_EXT_ORIGINS が空なら閉じたまま ---
 reset

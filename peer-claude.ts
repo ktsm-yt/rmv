@@ -34,7 +34,7 @@ export async function waitingSids(maxAge: number): Promise<Set<string>> {
   return out;
 }
 // 今走っている対話 Claude の pid と環境変数 (PS_ENV を付けた ps の 1 行)。ps が失敗したら null。間に終了した pid は落とす
-export async function claudeProcs(): Promise<{ pid: string; env: string }[] | null> {
+export async function claudeProcs(panelAsk = false): Promise<{ pid: string; env: string }[] | null> {
   const run = async (args: string[]) => {
     const p = Bun.spawn([PS, ...args], { stdout: "pipe", stderr: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
@@ -49,7 +49,7 @@ export async function claudeProcs(): Promise<{ pid: string; env: string }[] | nu
     const pick = (re: RegExp) => rows.filter((m) => re.test(m![2])).map((m) => m![1]);
     const read = (pids: string[]) => Promise.all(pids.map(async (pid) => ({ pid, env: await run([PS_ENV, "-o", "command=", "-p", pid]).catch(() => null) })));
     const [bare, abs] = await Promise.all([read(pick(/^claude/)), read(pick(/^\/\S*\/claude(\s|$)/))]);
-    return [...bare, ...abs.filter((p) => p.env && envOf(p.env, "ORCA_TERMINAL_HANDLE")?.startsWith("structworker_"))].flatMap((p) => (p.env ? [{ pid: p.pid, env: p.env }] : []));
+    return [...bare, ...abs.filter((p) => p.env && (panelAsk || isWorkerHandle(envOf(p.env, "ORCA_TERMINAL_HANDLE"))))].flatMap((p) => (p.env ? [{ pid: p.pid, env: p.env }] : []));
   } catch { return null; }
 }
 export const envOf = (env: string, key: string) => env.match(new RegExp(`(?:^|\\s)${key}=(\\S+)`))?.[1] ?? null;
@@ -112,10 +112,31 @@ async function extCheck(t: SendTarget, sid: string, perm: (session: string) => P
   };
   // Rex: (1) と (2) は直前の rexCheck が行の会話で確かめた。ここでは行の会話が sid と同じかと、書きかけだけを見る
   if (t.rex) return t.meta.session_id !== sid ? new Response("stale: この端末では別の会話が開かれている", { status: 409 }) : drafted();
-  const procs = await claudeProcs();
+  const recs = await claudeSessionRecords(t, sid);
+  if (recs instanceof Response) return recs;
+  const pending = (what: string) => new Response(`permission pending: 宛先の Claude が${what}を待っているので打ち込まない (打つと数字がダイアログの選択肢になる)`, { status: 409 });
+  if (await perm(sessionKey(t.meta))) return pending("許可");
+  if (t.pane && (await herdrAgents(t.sock, 0, new Set([claude.agent])))?.get(t.pane)?.status === "blocked") return pending("入力");
+  const waiting = recs.find((r) => r.status === "waiting");
+  if (waiting) return pending(waiting.waitingFor === "permission prompt" ? "許可" : "入力");
+  return drafted();
+}
+
+// その場所で今開いている会話の ID。読めない・1 つに決まらない時は null
+export async function claudeSidNow(t: SendTarget): Promise<string | null> {
+  const found = await claudeRecords(t, true);
+  const sids = found instanceof Response ? [] : [...new Set(found.recs.map((r) => String(r.sessionId)))];
+  return sids.length === 1 ? sids[0] : null;
+}
+
+// その場所で動く Claude の pid ごとの記録と、その置き場。1 つでも読めなければ Response
+async function claudeRecords(t: SendTarget, exactSocket: boolean): Promise<{ recs: Record<string, unknown>[]; dirs: Set<string> } | Response> {
+  const unverified = (why: string) => new Response(`unverified: ${why}。打ち込まない`, { status: 409 });
+  const procs = await claudeProcs(exactSocket);
   if (!procs) return unverified("ps が失敗し、端末で動いている会話を確かめられない");
-  const here = procs.filter((p) => t.pane
-    ? envOf(p.env, "HERDR_PANE_ID") === t.pane && (!t.sock || envOf(p.env, "HERDR_SOCKET_PATH") === t.sock)
+  const sock = t.sock ?? (exactSocket ? process.env.HERDR_SOCKET_PATH || null : null);
+  const here = procs.filter((p) => !exactSocket || (!isWorkerHandle(envOf(p.env, "ORCA_TERMINAL_HANDLE")) && envOf(p.env, "ORCA_STRUCTURED_SESSION") !== "1")).filter((p) => t.pane
+    ? envOf(p.env, "HERDR_PANE_ID") === t.pane && ((!exactSocket && !sock) || envOf(p.env, "HERDR_SOCKET_PATH") === sock)
     : !envOf(p.env, "HERDR_PANE_ID") && !!t.handle && envOf(p.env, "ORCA_TERMINAL_HANDLE") === t.handle);
   if (!here.length) return unverified(`${t.pane ? `herdr pane ${t.pane}` : `端末 ${t.handle}`} の Claude のプロセスが見つからない`);
   const recs: Record<string, unknown>[] = [];
@@ -124,11 +145,18 @@ async function extCheck(t: SendTarget, sid: string, perm: (session: string) => P
     if (!r || typeof r !== "object" || typeof r.sessionId !== "string" || String(r.pid ?? p.pid) !== p.pid) return unverified(`Claude (pid ${p.pid}) の記録が読めない`);
     recs.push(r);
   }
+  return { recs, dirs: new Set(here.map((p) => ccSessionsDir(p.env))) };
+}
+
+export async function claudeSessionRecords(t: SendTarget, sid: string, exactSocket = false): Promise<Record<string, unknown>[] | Response> {
+  const found = await claudeRecords(t, exactSocket);
+  if (found instanceof Response) return found;
+  const { recs, dirs } = found;
   let bgJob: string | null | undefined; // sid が background セッションならその jobId (要る時だけ探す)
   const bgJobOf = async () => {
     if (bgJob !== undefined) return bgJob;
     bgJob = null;
-    for (const dir of new Set(here.map((p) => ccSessionsDir(p.env)))) {
+    for (const dir of dirs) {
       for (const n of (await readdir(dir).catch(() => [] as string[])).filter((n) => /^\d+\.json$/.test(n))) {
         const r = await Bun.file(`${dir}/${n}`).json().catch(() => null);
         if (r?.sessionId === sid && r.kind === "bg" && typeof r.jobId === "string" && r.jobId) return (bgJob = r.jobId);
@@ -141,12 +169,7 @@ async function extCheck(t: SendTarget, sid: string, perm: (session: string) => P
     const job = typeof r.parkedJobId === "string" && r.parkedJobId ? await bgJobOf() : null;
     if (!job || r.parkedJobId !== job) return new Response("stale: この端末では別の会話が開かれている (/clear・/resume の後、まだ依頼が無い)", { status: 409 });
   }
-  const pending = (what: string) => new Response(`permission pending: 宛先の Claude が${what}を待っているので打ち込まない (打つと数字がダイアログの選択肢になる)`, { status: 409 });
-  if (await perm(sessionKey(t.meta))) return pending("許可");
-  if (t.pane && (await herdrAgents(t.sock, 0, new Set([claude.agent])))?.get(t.pane)?.status === "blocked") return pending("入力");
-  const waiting = recs.find((r) => r.status === "waiting");
-  if (waiting) return pending(waiting.waitingFor === "permission prompt" ? "許可" : "入力");
-  return drafted();
+  return recs;
 }
 
 // /history の行の can・peer・delivery (docs/dev-notes.md)。Claude Code の会話 (herdr / Orca の端末) は全部の操作が効く。端末の無い会話 (Orca / herdr の外) は送れない
