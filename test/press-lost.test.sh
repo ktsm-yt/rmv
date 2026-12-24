@@ -658,12 +658,13 @@ def arrow_target(b, touch, direction, gone):
     check(f"{direction} の行き先 touch={touch} gone={gone}", got == (B if gone else target)["name"], got)
     pg.context.close()
 
-def swipe_target(b, dx, gone, text=False):  # 本文の下の空いた所か本文の字 (text) から左右にスワイプしている間に、新着が届くか行き先が消える
-    start, target, before = (B, A, [B, A, row("d", 3)]) if dx > 0 else (A, B, [C, B, A, row("d", 3)])
-    rows = [e for e in before if e != target] if gone else [row("e"), *before]
+def swipe_target(b, dx, gone, text=False):  # 本文の下の空いた所か本文の字 (text) から左右にスワイプしている間に、新着が届くか、行き先 (gone=True) か見ていた返事 (gone="start") が消える
+    start, target = (B, A) if dx > 0 else (A, B)
+    before = [B, A, row("d", 3)] if dx > 0 and gone != "start" else [C, B, A, row("d", 3)]
+    rows = [e for e in before if e != (start if gone == "start" else target)] if gone else [row("e"), *before]
     for _ in range(5):  # 0.6 秒を超えるとスワイプにならないので、間に合わなかった回はやり直す
         pg, st = fixture(b, True, 412, before, lambda _: "返事の本文です。" * 6)
-        if dx < 0: pg.evaluate("() => { void showIdx(2) }")
+        if before[0] != start: pg.evaluate("i => { void showIdx(i) }", before.index(start))
         pg.wait_for_function("n => curName() === n && list[idx].name === n", arg=start["name"])
         x, y = 206, pg.locator("#reply .ln").first.bounding_box(timeout=3000)["y"] + 12 if text else 560
         there = pg.evaluate("([x, y, s]) => document.elementFromPoint(x, y).matches(s)", [x, y, ".ln" if text else "main"])
@@ -674,7 +675,7 @@ def swipe_target(b, dx, gone, text=False):  # 本文の下の空いた所か本�
         got = pg.evaluate("curName()")
         pg.context.close()
         if p.held < 450: break
-    check(f"本文の{'字' if text else '下'}から{'右' if dx > 0 else '左'}へスワイプ gone={gone}", there and arrived and p.held < 450 and got == (start if gone else target)["name"], (there, arrived, p.held, got))
+    check(f"本文の{'字' if text else '下'}から{'右' if dx > 0 else '左'}へスワイプ gone={gone}", there and arrived and p.held < 450 and got == (start if gone is True else target)["name"], (there, arrived, p.held, got))
 
 def previous_twice(b, touch):
     pg, st = fixture(b, touch, 884, [C, B, A], lambda _: "返事")
@@ -1000,6 +1001,7 @@ with sync_playwright() as p:
                 for dx in (120, -120):
                     swipe_target(b, dx, gone)
                     if gone: swipe_target(b, dx, gone, True)
+                if gone: swipe_target(b, 120, "start")
             for key, sel in (("near", "#newpop [data-cwd='/x/a']"), ("photo", "#cimgs [data-i='1']"),
                              ("gallery", "#cmedia button.mt"), ("chip", "#chips [data-s=pa]"), ("peer", "#member-list [data-peer=pa]")):
                 if touch or key not in ("chip", "peer"): held_panel(b, touch, key, sel, gone)
