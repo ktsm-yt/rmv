@@ -1064,13 +1064,22 @@ function renderSend() {
 const dropOldAsk = () => { const n = curName(), at = drafts.get(n)?.at; if (at && at !== rowAt(cur)) drafts.delete(n), draftOf(n); }; // 全体メモの字は会話の鍵で持つので、空の下書きを作り直せば出る
 // PC: 依頼の行の名前は /clear の後も同じ。行メモを書いた後に端末の会話が替わったら、次の会話へ送らないよう、送る文と同じ形の字にして元の会話の『書きかけ』へ移す
 const noteTyping = () => !!document.activeElement?.matches(".pin textarea, #free");
-function keepOldNotes() {
+const slotOf = (d) => [...drafts].find(([, x]) => x === d)?.[0]; // 切り離した下書きは鍵が替わるので、名前でなく中身で探す
+// press = 本文を押した時 (番号・選択肢ボタン)。ここから次の依頼の行メモになるので、移すのを待つ前の行メモは、行の名前でない鍵へ切り離す (同じ下書きに足すと、消えるか混ざる)
+function keepOldNotes(press = false) {
   let moved = false;
   for (const [n, d] of [...drafts]) {
-    const key = d.ask && chatDraftKey(d.ask), latest = d.ask && latestAt(d.ask.session);
-    if (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask) || sendingNotes.has(n) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d)) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える。送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ
-    if (n === curName() && (noteTyping() || heldPaint(document.getElementById("tray"), renderChat))) continue; // 打っている欄を消すと、続きの数字キーがクイックボタンとして次の会話へ届く。窓を離れている間も欄は残し、欄を離れてから移す (それまでに送っても server が止める)。『送信』を押している間も待つ (消すと click が出ず、止めた理由も出ない)
-    if (hasDraft(n)) {
+    if (!d.ask) continue;
+    const name = d.ask.name, key = chatDraftKey(d.ask), latest = latestAt(d.ask.session), apart = n !== name, here = n === curName();
+    if (!apart && (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask))) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える
+    if (here && !press && (noteTyping() || heldPaint(document.getElementById("tray"), renderChat) || heldPaint(margin, renderChat))) continue; // 打っている欄を消すと、続きの数字キーがクイックボタンとして次の会話へ届く。窓を離れている間も欄は残し、欄を離れてから移す (それまでに送っても server が止める)。『送信』や 📎 を押している間も待つ (消すと click が出ず、止めた理由も、写真を選ぶ窓も出ない)
+    const wait = sendingNotes.has(name) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d); // 送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ
+    if (wait && !(here && press)) continue;
+    if (wait) {
+      let slot = `${n}#`;
+      while (drafts.has(slot)) slot += "#";
+      drafts.set(slot, d);
+    } else if (hasDraft(n)) {
       writeChatDraft(key, [readChatDraft(key), message(d, d.ask)].filter(Boolean).join("\n"));
       const pictures = d.imgs.filter((i) => i.pin == null); // 行メモの写真は、送る時と同じく字の中のパスの行になる
       if (pictures.length) panelImgs.set(key, [...panelImgs.get(key) ?? [], ...pictures]);
@@ -1079,11 +1088,11 @@ function keepOldNotes() {
     }
     drafts.delete(n);
     moved = true;
-    if (n === curName()) refresh();
+    if (here) refresh();
   }
   return moved;
 }
-const moveOldNotes = () => { if (keepOldNotes()) renderChat(); }; // 移した時だけ描き直す (押している途中のボタンを差し替えない)
+const moveOldNotes = (press) => { if (keepOldNotes(press)) renderChat(); }; // 移した時だけ描き直す (押している途中のボタンを差し替えない)
 document.addEventListener("focusout", () => setTimeout(moveOldNotes));
 const refresh = () => { dropOldAsk(); applyMarks(); renderTray(); };
 
@@ -1207,6 +1216,7 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   const cb = ev.target.closest(".cpbtn");
   if (cb) return copyWithFeedback(cb, cb.previousElementSibling.textContent.replace(/\n$/, ""));
   if (openPathLink(ev)) return;
+  moveOldNotes(true);
   const add = ev.target.closest(".addc");
   if (add) return toggleNote(add); // 行の行メモ (下の押すたびに付け外し) より先に受ける
   const btn = ev.target.closest(".choice");
@@ -1354,7 +1364,7 @@ async function sendNotes(panelKey) {
     clearSentImages(attachments);
     // /clear 後の同名の仮の行に写した全体メモは、送信中の編集に数えない。
     const sameText = d.free === sharedText || (sharedKey && d.freeKey !== sharedKey);
-    const live = drafts.get(n) === d; // 送っている間に次の依頼へ替わった行には、もう別の下書きがある
+    const slot = slotOf(d), live = slot != null; // 送っている間に次の依頼へ替わった行には、もう別の下書きがある
     let unchanged = live && (panelKey || sameText) && noteDraftState(d) === before;
     if (held) { // スマホ: 送った分だけを抜き、待つ間に足した分を残す
       endComposing(held.free, held.panel); passed = true;
@@ -1362,10 +1372,10 @@ async function sendNotes(panelKey) {
       d.free = held.free(); if (sharedKey) writeChatDraft(sharedKey, d.free);
       if (held.panel) writeChatDraft(panelKey, held.panel());
       unchanged = !(d.pins.size || d.free.trim() || d.imgs.length);
-      if (live && unchanged && ![...noteUploads].some((t) => t.d === d)) drafts.delete(n); else drafts.save();
+      if (live && unchanged && ![...noteUploads].some((t) => t.d === d)) drafts.delete(slot); else drafts.save();
     } else if (unchanged) {
       d.imgs.forEach((p) => URL.revokeObjectURL(p.url));
-      drafts.delete(n);
+      drafts.delete(slot);
       clearSharedNoteDraft(sharedKey, sharedText);
       if (panelText) clearSharedNoteDraft(panelKey, panelText);
     }

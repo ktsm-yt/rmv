@@ -901,7 +901,7 @@ function attachNote(t, fs) {
   const say = document.getElementById("akmsg");
   if (!fs.length) return;
   if (t.d.imgs.length + fs.length > NOTE_IMGS_MAX) { say.textContent = `写真は ${NOTE_IMGS_MAX} 枚までです`; return; }
-  const alive = () => drafts.get(t.n) === t.d && (t.k == null || t.d.pins.get(t.k) === t.p);
+  const alive = () => slotOf(t.d) != null && (t.k == null || t.d.pins.get(t.k) === t.p);
   noteUploads.add(t);
   addImages(fs, t.d.imgs, refresh, say, { pin: t.k, alive, max: NOTE_IMGS_MAX, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" }).finally(() => { noteUploads.delete(t); moveOldNotes(); });
 }
