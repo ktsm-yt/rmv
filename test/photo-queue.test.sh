@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 写真つき送信の列 (クリップボードは 1 つなので 1 件ずつ貼る): 待つ間に端末の会話が替わったら打たない / 返らない命令 1 件が後の送信を止め続けない。
-# 端末・osascript・pbcopy・pbpaste・ps は偽物。本物の端末とクリップボードには触らない。
+# 端末・osascript・pbcopy・pbpaste・ps は偽物。本物の端末とクリップボードには触らない。写真をクリップボードに載せるのは Mac だけなので、どの OS で流しても Mac の道にする。
 # 実行: bash test/photo-queue.test.sh   (bun と python3 が要る)。RMV_DIR=<path> で試す版を差し替えられる
 set -eu
 RMV_DIR="${RMV_DIR:-$(cd "$(dirname "$0")/.." && pwd)}" exec python3 - <<'PY'
@@ -74,7 +74,7 @@ def run(hang=None, change=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("RMV_", "HERDR_", "ORCA_"))}
     env.update(HOME=str(d), CODEX_HOME=str(d / "none"), RMV_STATE_DIR=str(state), RMV_PORT=str(port), RMV_LIVE_TTL_MS="0", RMV_ENTER_WAIT_MS="300",
                RMV_CLIP_TIMEOUT_MS="700" if hang else "10000", RMV_SESSIONS_DIR=str(d / "sessions"), RMV_PROJECTS_DIR=str(d / "none"), RMV_ORCA_BOTS_DIR=str(d / "none"), RMV_CC_SETTINGS=str(d / "none.json"),
-               RMV_HERDR_BIN="/usr/bin/false", RMV_CODEX_BIN="/usr/bin/false", RMV_REX_BIN="/usr/bin/false",
+               RMV_PLATFORM="darwin", RMV_HERDR_BIN="/usr/bin/false", RMV_CODEX_BIN="/usr/bin/false", RMV_REX_BIN="/usr/bin/false",
                **{f"RMV_{k}_BIN": str(d / "bin" / k.lower()) for k in ("ORCA", "OSASCRIPT", "PBCOPY", "PBPASTE", "PS")})
     server = subprocess.Popen(["bun", os.environ["RMV_DIR"] + "/server.ts"], env=env, stdout=(d / "log").open("w"), stderr=subprocess.STDOUT)
     def send(name, text, photo):
