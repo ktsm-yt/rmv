@@ -476,7 +476,7 @@ with sync_playwright() as p:
     print("T2 ok")
 
     # 3 回目の照合へ届くまでに 0.37〜0.40 秒 (Mac Studio で 20 回)、Mac の CI では推定 0.5〜0.9 秒 (15 job の T14f の遅れの比から) かかる。
-    # 負荷で 0.7 秒ほど止まる回もあり (Studio で 6 本同時、75 回の最大)、1200 では足りない。ここだけ合計 1.6 秒の約 6 倍の 10 秒にする (通る時は待ち切らない)。
+    # 負荷で 0.7 秒ほど止まる回もあり (Studio で偽の herdr に 1 回 0.14 秒の遅れを足して 6 本同時、75 回の最大)、1200 では足りない。ここだけ合計 1.6 秒の約 6 倍の 10 秒にする (通る時は待ち切らない)。
     start(enter_wait=10000)
     setup("twice")
     count = len(calls.read_text().splitlines())
@@ -485,6 +485,8 @@ with sync_playwright() as p:
     elapsed = time.monotonic() - t0
     assert len(calls.read_text().splitlines()) - count == 5, ("T3 照合し直す", calls.read_text())
     print("T3 ok", round(elapsed, 2))
+    box.write_text(msg)
+    refuse("T3 届いた後に人が同じ文")
     start()
 
     unread = "入力欄を読めないので"
