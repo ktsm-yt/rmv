@@ -164,7 +164,7 @@ def stop():
 
 atexit.register(stop)
 
-def start(ttl=0, presence=tmp / "presence"):
+def start(ttl=0, presence=tmp / "presence", enter_wait=1200):
     global server, base
     stop()
     with socket.socket() as s:
@@ -172,7 +172,7 @@ def start(ttl=0, presence=tmp / "presence"):
         port = s.getsockname()[1]
     base = f"http://127.0.0.1:{port}"
     env = dict(os.environ, HOME=str(tmp), TEST_TMP=str(tmp), RMV_PORT=str(port), RMV_LIVE_TTL_MS=str(ttl),
-               RMV_ENTER_WAIT_MS="1200", RMV_STATE_DIR=str(tmp / "state"), RMV_AGY_PRESENCE_DIR=str(presence),
+               RMV_ENTER_WAIT_MS=str(enter_wait), RMV_STATE_DIR=str(tmp / "state"), RMV_AGY_PRESENCE_DIR=str(presence),
                RMV_LSOF_BIN=str(tmp / "lsof"), RMV_HERDR_BIN=str(tmp / "herdr"), RMV_TTS_PROVIDER="off",
                RMV_PROJECTS_DIR=str(tmp / "projects"), RMV_SESSIONS_DIR=str(tmp / "sessions"),
                RMV_CC_SETTINGS=str(tmp / "claude-settings.json"), RMV_ORCA_BOTS_DIR=str(tmp / "bots"),
@@ -475,11 +475,19 @@ with sync_playwright() as p:
     send_once("T2 A に戻る", presses="E")
     print("T2 ok")
 
+    # 3 回目の照合へ届くまでに 0.37〜0.40 秒 (Mac Studio で 20 回)、Mac の CI では推定 0.5〜0.9 秒 (15 job の T14f の遅れの比から) かかる。
+    # 負荷で 0.7 秒ほど止まる回もあり (Studio で偽の herdr に 1 回 0.14 秒の遅れを足して 6 本同時、75 回の最大)、1200 では足りない。ここだけ合計 1.6 秒の約 6 倍の 10 秒にする (通る時は待ち切らない)。
+    start(enter_wait=10000)
     setup("twice")
     count = len(calls.read_text().splitlines())
+    t0 = time.monotonic()
     send_once("T3 照合が 2 回だけ失敗")
+    elapsed = time.monotonic() - t0
     assert len(calls.read_text().splitlines()) - count == 5, ("T3 照合し直す", calls.read_text())
-    print("T3 ok")
+    print("T3 ok", round(elapsed, 2))
+    box.write_text(msg)
+    refuse("T3 届いた後に人が同じ文")
+    start()
 
     unread = "入力欄を読めないので"
     for draft in (msg, "人の書きかけ"):
