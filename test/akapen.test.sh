@@ -1188,7 +1188,7 @@ check "page: 終了した端末への送り先固定は外れ、稼働中と Cod
 cat > "$TMP/picks.ts" <<'TS'
 import { readFileSync } from "node:fs";
 const html = readFileSync(process.argv[2], "utf8");
-const src = html.match(/^function message\(d\) \{[\s\S]*?^\}$/m)![0];
+const src = html.match(/^function message\([^)]*\) \{[\s\S]*?^\}$/m)![0];
 const pinLine = html.match(/^const pinLine = .*$/m)![0]; // message が使う 1 行の形 (サイドの青い札と共用、rmv-pka)
 const message = new Function("let cur = null;\n" + pinLine + "\n" + src + "\nreturn message;")();
 const old = { pins: new Map([["3", { anchor: "表 B", quote: "B | 入れ方を書き直す", comment: "これで" }]]), choices: new Map([[0, { label: "1", letter: "A" }]]), free: "", imgs: [] };
