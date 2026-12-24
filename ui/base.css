@@ -89,6 +89,7 @@
   #cgone :is(.gone-toggle, .gone-label) { display: block; padding: 4px 8px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   #cgone .gone-mark { margin-inline-start: .6em; color: var(--red); font-weight: 700; border: 1px solid currentColor; border-radius: 1em; padding: 0 .5em; }
   #cgone .gone-mark.unconfirmed { color: var(--yellow, var(--st-wait)); }
+  #cgone .gone-mark.unsent { color: var(--muted); }
   #cgone .gone-reason { display: block; color: var(--muted); }
   #cgone .gone-body { grid-column: 1 / -1; padding: 4px 8px; max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   #cgone .gone-body :is(img, video) { display: inline-block; width: 64px; height: 48px; margin-inline-start: 4px; object-fit: contain; vertical-align: middle; }

@@ -122,7 +122,15 @@ async function extCheck(t: SendTarget, sid: string, perm: (session: string) => P
   return drafted();
 }
 
-export async function claudeSessionRecords(t: SendTarget, sid: string, exactSocket = false): Promise<Record<string, unknown>[] | Response> {
+// その場所で今開いている会話の ID。読めない・1 つに決まらない時は null
+export async function claudeSidNow(t: SendTarget): Promise<string | null> {
+  const found = await claudeRecords(t, true);
+  const sids = found instanceof Response ? [] : [...new Set(found.recs.map((r) => String(r.sessionId)))];
+  return sids.length === 1 ? sids[0] : null;
+}
+
+// その場所で動く Claude の pid ごとの記録と、その置き場。1 つでも読めなければ Response
+async function claudeRecords(t: SendTarget, exactSocket: boolean): Promise<{ recs: Record<string, unknown>[]; dirs: Set<string> } | Response> {
   const unverified = (why: string) => new Response(`unverified: ${why}。打ち込まない`, { status: 409 });
   const procs = await claudeProcs(exactSocket);
   if (!procs) return unverified("ps が失敗し、端末で動いている会話を確かめられない");
@@ -137,11 +145,18 @@ export async function claudeSessionRecords(t: SendTarget, sid: string, exactSock
     if (!r || typeof r !== "object" || typeof r.sessionId !== "string" || String(r.pid ?? p.pid) !== p.pid) return unverified(`Claude (pid ${p.pid}) の記録が読めない`);
     recs.push(r);
   }
+  return { recs, dirs: new Set(here.map((p) => ccSessionsDir(p.env))) };
+}
+
+export async function claudeSessionRecords(t: SendTarget, sid: string, exactSocket = false): Promise<Record<string, unknown>[] | Response> {
+  const found = await claudeRecords(t, exactSocket);
+  if (found instanceof Response) return found;
+  const { recs, dirs } = found;
   let bgJob: string | null | undefined; // sid が background セッションならその jobId (要る時だけ探す)
   const bgJobOf = async () => {
     if (bgJob !== undefined) return bgJob;
     bgJob = null;
-    for (const dir of new Set(here.map((p) => ccSessionsDir(p.env)))) {
+    for (const dir of dirs) {
       for (const n of (await readdir(dir).catch(() => [] as string[])).filter((n) => /^\d+\.json$/.test(n))) {
         const r = await Bun.file(`${dir}/${n}`).json().catch(() => null);
         if (r?.sessionId === sid && r.kind === "bg" && typeof r.jobId === "string" && r.jobId) return (bgJob = r.jobId);

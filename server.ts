@@ -10,8 +10,8 @@ import { CODEX_QUEUE_TIMEOUT, CONFIG, DIR, EXT_ORIGINS, EXT_SID, FRAGMENT, HIST,
 import { readState, recOfFile } from "./events.ts";
 import { askPeers, heldOf } from "./here.ts";
 import { herdrPos } from "./place-herdr.ts";
-import { claudeSessionRecords } from "./peer-claude.ts";
-import { rexSession } from "./place-rex.ts";
+import { claudeSessionRecords, claudeSidNow } from "./peer-claude.ts";
+import { rexNow, rexSession } from "./place-rex.ts";
 import { buildTable, permOpen } from "./table.ts";
 import { listSeen } from "./pane-read-log.ts";
 import { type ListRow, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
@@ -657,8 +657,8 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (sender && !expectedAskSid) return sender.deliver!(sending);
   // asking-<session>.md (返事ゼロの仮 entry、待機中の最初の依頼の送り先) は history に meta が無いので、state/prompt の記録 (terminal・herdr_pane・cwd 付き) を meta に使う
   let meta = expectedAskSid ? await panelAskMeta(name) : await metaOf(name);
-  const stopped = (why: string, unconfirmed = false) => new Response(`元の会話への送信を止めました。 ${why}`, {
-    status: 409, headers: unconfirmed ? { "X-Rmv-Unconfirmed": "1" } : undefined,
+  const stopped = (why: string, headers?: Record<string, string>) => new Response(`元の会話への送信を止めました。 ${why}`, {
+    status: 409, headers,
   });
   if (expectedAskSid) {
     if (!meta) return stopped("依頼の記録を確かめられません。");
@@ -695,7 +695,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   const target: SendTarget = { ...aim, handle: handle || null };
   let wroteDraft = false, issuedEnter = false;
   const acceptanceUnknown = (why: string) =>
-    stopped(`受付を確かめられません。これ以上打ち込んでいません。送り直す前に元の会話を確かめてください。 ${why}`, true);
+    stopped(`受付を確かめられません。これ以上打ち込んでいません。送り直す前に元の会話を確かめてください。 ${why}`, { "X-Rmv-Unconfirmed": "1" });
   if (expectedAskSid) target.verifyAsk = async (write) => {
     const unverified = "端末の会話を確かめられません。";
     let why = "";
@@ -715,6 +715,18 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     }
     if (write === "enter") issuedEnter = true;
     if (write === "draft") wroteDraft = true;
+  };
+  // 依頼の行でない写真つきの送信: 列で待つ間に端末の会話が替わったら打たない。行の記録とでなく並んだ時の会話と比べ、どちらかが読めない時は今までどおり送る
+  else target.beforeWait = async () => {
+    const liveSid = async () => {
+      const fg = target.rex ? await rexNow(target.rex, 0) : null;
+      return target.rex ? (typeof fg === "object" ? fg?.sessionId ?? null : null) : claudeSidNow(target);
+    };
+    const was = await liveSid().catch(() => null);
+    return async () => {
+      const now = was && await liveSid().catch(() => null);
+      if (now && now !== was) throw stopped("端末の会話が替わりました。", { "X-Rmv-Moved": "1" });
+    };
   };
   const clips = (images as string[]).filter((p) => !asText(p)), files = (images as string[]).filter(asText);
   if (files.length) text = [text, ...files].filter((t) => t.trim()).join("\n"); // 動画・大きい画像はパスを本文の末尾に 1 行ずつ
@@ -747,7 +759,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     return new Response(r.out || "{}", { headers: { "content-type": "application/json; charset=utf-8" } });
   } catch (e) {
     if (hand) await handDone(hand, false);
-    if (e instanceof Response && target.verifyAsk) return e;
+    if (e instanceof Response) return e;
     if (target.verifyAsk) {
       try { await target.verifyAsk(); } catch (why) { if (why instanceof Response) return why; }
     }

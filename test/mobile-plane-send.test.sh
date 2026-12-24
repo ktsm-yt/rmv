@@ -694,12 +694,12 @@ def around(result):
         reason(500)
         kept()
 
-def ask(sid, text):
+def ask(sid, text, **more):
     file = Path(state, "prompt", "term_gamma.json")
     file.parent.mkdir(exist_ok=True)
     tmp = file.with_suffix(".tmp")
     tmp.write_text(json.dumps(dict(terminal="term_gamma", session_id=sid, prompt=text, cwd="/tmp/rmv-fixture/gamma",
-                                   ts=(now + timedelta(seconds=30)).isoformat(timespec="seconds"))))
+                                   ts=(now + timedelta(seconds=30)).isoformat(timespec="seconds"), **more)))
     tmp.replace(file)
     return file
 
@@ -758,6 +758,126 @@ def first_reply():
         shown(old)
         assert field.input_value() == "別の返事の下書き" and photo.is_visible()
     finally:
+        (history / name).unlink()
+        (history / name).with_suffix(".json").unlink()
+
+gone = lambda: pg.locator("#cgone .gone-row").all_inner_texts()
+
+def left_behind(stage, text, picture):
+    """PC: 送る前に端末の会話が替わる。stage = 書いた時の行 (ask = 依頼の行 / reply = 最初の返事 / startup = 依頼の行で、替わる先は起動し直し / shared = 開いた時から返事の行 / late = 替わった後に写真の預けが終わる)"""
+    global now, outcome
+    names, outcome = [], "ok"
+    def answer(sid):
+        global now
+        file.unlink(missing_ok=True)
+        now += timedelta(seconds=30)
+        names.append(reply("gamma", sid, "返事 " + sid))
+        shown(names[-1])
+    file = ask("sg1", "最初の依頼")
+    try:
+        if stage == "shared":
+            answer("sg1")
+        pg.goto(base)
+        pg.wait_for_function("chatTo()?.session === 'term_gamma' && !marginFrame")
+        if stage == "reply":
+            answer("sg1")
+        panel(text)
+        if stage == "late":
+            waiting = []
+            pg.unroute("**/paste")
+            pg.route("**/paste", lambda route: waiting.append(route))
+            with pg.expect_file_chooser() as chooser:
+                press("#cattach")
+            with pg.expect_request("**/paste"):
+                chooser.value.set_files(dict(name="sample.png", mimeType="image/png", buffer=pg.locator("#ctext").screenshot()))
+        elif picture:
+            attach(source="#ctext")
+        assert not gone(), gone()
+        ask("sg2", "" if stage == "startup" else "次の依頼", waiting=stage == "startup")
+        pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
+        if stage == "late":
+            assert not gone(), gone()
+            pg.wait_for_function("panelUploads.size === 1")
+            paste(waiting.pop())
+        pg.wait_for_function("document.querySelectorAll('#cgone .gone-row').length === 1")
+        assert not field.input_value() and not photo.count()
+        assert [x.replace("\n", "") for x in gone()] == ["gamma書きかけ"] and not pg.locator("#cgone .gone-dismiss").count(), gone()
+        assert not pg.locator("#cgone :is(img, .gone-body)").count() and (not text or text not in pg.content())
+        shot(number + "-closed")
+        press("#cgone .gone-toggle")
+        body = pg.locator("#cgone .gone-body")
+        assert body.inner_text() == text and body.locator("img").count() == bool(picture), body.inner_html()
+        if picture:
+            pg.wait_for_function("document.querySelector('#cgone img').naturalWidth > 0")
+        shot(number + "-open")
+        assert pg.evaluate("[convId(chatTo()), chatPin()]") == ["sg2", ""]
+        pg.evaluate("document.activeElement.blur()")
+        for key in ("ArrowUp", "1", "Enter", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "Enter"): # 行は送り先にならない
+            pg.keyboard.press(key)
+            pg.wait_for_function("!chatBusy")
+            assert pg.evaluate("convId(chatTo())") != "sg1", key
+        assert [(x["name"], x["text"], x["images"]) for x in sent] == [("asking-term_gamma.md", "A", [])], sent # 1 = 今の会話へのクイックボタン
+        press('#cchips [data-s="term_gamma"]')
+        pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
+        if stage == "shared": # 途中で別の返事を開くと共通欄が出て、行は消える
+            ask("sg3", "その次の依頼")
+            pg.wait_for_function("convId(chatTo()) === 'sg3' && !marginFrame")
+        else:
+            field.fill("新しい会話へ")
+            send()
+            assert [(x["expectedAskSid"], x["text"], x["images"]) for x in sent] == [("sg2", "新しい会話へ", [])], sent
+            assert len(gone()) == 1
+        answer("sg1")
+        assert field.input_value() == text and photo.count() == bool(picture) and not gone(), gone()
+        send()
+        assert [(x["name"], x["text"], x["images"]) for x in sent] == [(names[-1], text, photos)], sent
+        assert not field.input_value() and not photo.count() and not gone(), gone()
+    finally:
+        file.unlink(missing_ok=True)
+        for name in names:
+            (history / name).unlink()
+            (history / name).with_suffix(".json").unlink()
+
+def dismissed():
+    file = ask("sg1", "最初の依頼")
+    try:
+        pg.goto(base)
+        shown("asking-term_gamma.md")
+        panel("追伸")
+        send(result="hold")
+        held.pop().fulfill(status=409, body="元の会話が替わりました", headers={"X-Rmv-Unconfirmed": "1"})
+        pg.wait_for_function("!chatBusy")
+        ask("sg2", "次の依頼")
+        pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
+        assert "未確認" in gone()[0], gone()
+        press("#cgone .gone-dismiss")
+        assert [x.strip() for x in gone()] == ["gamma"], gone() # 届いているかもしれないので『書きかけ』は付けない
+    finally:
+        file.unlink()
+
+def moved_in_queue():
+    """依頼の行でない写真つきの送信が、列で待つ間に会話が替わって止まった"""
+    global now
+    now += timedelta(seconds=30)
+    name = reply("gamma", "sg1", "返事")
+    file = None
+    try:
+        pg.goto(base)
+        shown(name)
+        panel("追伸")
+        attach(source="#ctext")
+        send(result="hold")
+        file = ask("sg2", "次の依頼")
+        pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
+        held.pop().fulfill(status=409, body="端末の会話が替わりました", headers={"X-Rmv-Moved": "1"})
+        pg.wait_for_function("!chatBusy")
+        assert not field.input_value() and not photo.count() and len(gone()) == 1, gone()
+        assert "送れず" in gone()[0] and "端末の会話が替わりました" in gone()[0], gone()
+        press("#cgone .gone-toggle")
+        assert "追伸" in gone()[0] and pg.locator("#cgone img").count() == 1, gone()
+    finally:
+        if file:
+            file.unlink()
         (history / name).unlink()
         (history / name).with_suffix(".json").unlink()
 
@@ -883,13 +1003,22 @@ with sync_playwright() as p:
         ("15-b", "送信中に/clearしても、500で『送信中…』が消える", clear, 500),
         ("15-c", "依頼の行から押した時の会話に送り、409で字と写真を残す", panel_ask),
         ("15-d", "PCで依頼の行が最初の返事に替わっても字と写真が残る", first_reply),
+        ("19-a", "PC: 送る前に会話が替わると、字が元の会話の『書きかけ』の行から出て、戻ると送れる", left_behind, "ask", "書きかけた字", False),
+        ("19-b", "PC: 送る前に会話が替わると、写真が『書きかけ』の行から出る", left_behind, "ask", "", True),
+        ("19-c", "PC: 送る前に会話が替わると、字と写真が『書きかけ』の行から出る", left_behind, "ask", "書きかけた字", True),
+        ("19-d", "PC: 最初の返事の後に書いて会話が替わっても『書きかけ』の行から出る", left_behind, "reply", "書きかけた字", True),
+        ("19-e", "PC: claude を起動し直しても『書きかけ』の行から出る", left_behind, "startup", "書きかけた字", True),
+        ("19-f", "PC: 開いた時から返事の行だった会話でも『書きかけ』の行から出る", left_behind, "shared", "書きかけた字", True),
+        ("19-g", "PC: 会話が替わった後に預け終わった写真も『書きかけ』の行から出る", left_behind, "late", "", True),
+        ("19-h", "PC: 『×』で知らせを消した行に『書きかけ』は付かない", dismissed),
+        ("19-i", "PC: 列で待つ間に会話が替わって止まった送信は、理由と写真が末尾の行から出る", moved_in_queue),
         ("16-a", "別の会話を開いている画面には失敗の理由を出さない", elsewhere, False),
         ("16-b", "送り先を送った会話に固定していても、別の会話の画面には理由を出さない", elsewhere, True),
         ("16-c", "同じ端末でも、/clear前の別の会話の画面には理由を出さない", silent),
         ("17", "PCでは、同じ会話の前の返事へ移った画面に理由を出さない", silent),
         ("18", "PCで1通目が失敗しても2通目の送信中の表示は完了まで残る", two_replies),
     ]:
-        mobile = number not in ("6-e", "15-d", "17", "18")
+        mobile = number not in ("6-e", "15-d", "17", "18") and not number.startswith("19-")
         size = dict(width=1280 if not mobile else 820 if test == wide or number == "6-j" else 344, height=882)
         context = browser.new_context(viewport=size, user_agent=ua if mobile else None, has_touch=mobile,
             is_mobile=mobile, device_scale_factor=2, record_video_dir=video or None, record_video_size=size if video else None)
