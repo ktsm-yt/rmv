@@ -24,12 +24,13 @@ const chatDraftKey = (entry) => {
 const isAskTarget = (to) => to?.name.startsWith("asking-") && to.peer === "Claude Code";
 const askPanelKey = (to) => to ? JSON.stringify([to.session, convId(to) || (isAskTarget(to) ? rowAt(to) : to.name), !!convId(to)]) : null;
 const panelUploads = new Set();
-// 送信先リストの末尾の行の元 (下書きの鍵 → 元の会話・知らせ)。PC では送り先になった会話を全部持つので、書いた字と写真は、入力欄に出せなければ必ず末尾の行から出せる
+// 送信先リストの末尾の行の元 (下書きの鍵 → 元の会話・知らせ)。PC では送り先になった会話を全部持つので、書いた字と写真は、送信先リストの行を選んで入力欄に出せなければ、末尾の行から出せる。消えるのは送るか、末尾の行の × を押した時だけ
 const sentKeep = new Map(), openGone = new Set();
+let goneDismissedAt = -Infinity;
 const keepUnsent = (key, to) => sentKeep.set(key, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", unsent: true });
 const clearNotice = (key) => { const entry = sentKeep.get(key); if (entry && !isMobileUA) keepUnsent(key, entry.to); else sentKeep.delete(key); };
 let draftAsk = null, askStatusView = null, askReplyChange = null, failureView = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている下書きの鍵。届いているかもしれないので『書きかけ』を出さない
-const latestAt = (session) => all.find((e) => e.session === session && !e.agent);
+const latestAt = (session) => all.find((e) => e.session === session && (!e.agent || e.bot));
 function currentAskDraft(to) {
   const latest = latestAt(to.session);
   return !!latest && archiveVisible(latest) && latest.peer === "Claude Code" && askPanelKey(latest) === askPanelKey(to);
@@ -37,10 +38,10 @@ function currentAskDraft(to) {
 // PC で同じ端末の前の会話の返事を開いている時は、送ると届くのは端末の今の会話なので、その会話の下書きを使う
 const draftOwner = (to) => isMobileUA || isAskTarget(to) ? to : latestAt(to.session) ?? to;
 const panelDraftKey = (to) => to ? chatDraftKey(draftOwner(to)) : null;
-// 送信先リストでその会話を選べば、下書きが入力欄に戻るか
+// その会話を選べば、下書きが入力欄に戻るか (アーカイブした会話は選んでも送り先にならない)
 function draftReturns({ to, key }) {
   const latest = latestAt(to.session);
-  return !!latest && archiveVisible(latest) && (latest.live || !canOf(latest).alive) && panelDraftKey(latest) === key;
+  return !!latest && (isMobileUA ? archiveVisible(latest) : !latest.archived) && (latest.live || !canOf(latest).alive) && panelDraftKey(latest) === key;
 }
 const keptPictures = (entry) => panelImgs.get(entry.key) ?? [];
 const hasKeptDraft = (entry) => !!(readChatDraft(entry.key).trim() || keptPictures(entry).length);
@@ -51,7 +52,7 @@ function renderGone(gone) {
     const open = openGone.has(id), hasDraft = hasKeptDraft(entry);
     const name = `<b>${esc(entry.label)}</b>${say(entry)}`;
     const toggle = hasDraft ? `<button type="button" class="gone-toggle" data-gone="${esc(id)}" aria-expanded="${open}">${name}</button>` : `<span class="gone-label">${name}</span>`;
-    const dismiss = entry.reason ? `<button type="button" class="gone-dismiss" data-gone="${esc(id)}" data-notice="${entry.number}" aria-label="知らせを消す">×</button>` : "";
+    const dismiss = entry.reason ? `<button type="button" class="gone-dismiss" data-gone="${esc(id)}" data-notice="${entry.number}" aria-label="知らせを消す">×</button>` : entry.unsent ? `<button type="button" class="gone-dismiss" data-gone="${esc(id)}" aria-label="書きかけを消す">×</button>` : "";
     const body = open && hasDraft ? `<div class="gone-body">${esc(readChatDraft(entry.key))}${keptPictures(entry).map(thumb).join("")}</div>` : "";
     return `<div class="gone-row">${toggle}${dismiss}${body}</div>`;
   }).join("");
@@ -341,7 +342,10 @@ function renderChat() {
   // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot通知欄より大事なので先に置く (item 355)
   const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
   if (heldPaint(cchips, renderChat)) return; // 稼働リストは送信先リストの上にあり、行が増えると押している行が下がる。ここから下は離した後にまとめて描く
-  const gone = [...sentKeep].filter(([key, entry]) => !draftReturns(entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
+  // PC: 窓口役の Bot の前の会話・5 件の枠から出た会話などは行が無く、選んで戻れない。いまの送り先の下書きは入力欄に出ている
+  const onList = new Set([...bots, ...shown].map((e) => e.session));
+  const reachable = (key, entry) => draftReturns(entry) && (isMobileUA || key === draftSession || onList.has(entry.to.session));
+  const gone = [...sentKeep].filter(([key, entry]) => !reachable(key, entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
   for (const id of openGone) if (!gone.some(([key]) => key === id)) openGone.delete(id);
   renderGone(gone);
   renderTstat([...perms, ...botPerms, ...live, ...noteRows(notes)]);
@@ -614,8 +618,21 @@ cchips.addEventListener("click", (ev) => {
     if (!entry) return;
     if (gone.matches(".gone-dismiss")) {
       const current = document.getElementById("cgone");
-      if (!current.contains(gone) || String(entry.number) !== gone.dataset.notice || !entry.reason) return;
+      if (!current.contains(gone)) return;
+      // 1 回目の × で行が描き替わり、同じ場所に別の × が来る。続けて押した 2 回目で書きかけを消さない
+      const again = ev.detail > 1 || performance.now() - goneDismissedAt < 700;
+      if (!gone.dataset.notice) {
+        if (!entry.unsent || again || id === draftSession) return;
+        goneDismissedAt = performance.now();
+        clearSentImages(keptPictures(entry), false);
+        writeChatDraft(id, "");
+        renderChat();
+        return;
+      }
+      if (String(entry.number) !== gone.dataset.notice || !entry.reason) return;
+      goneDismissedAt = performance.now();
       entry.reason = "";
+      if (!isMobileUA) entry.unsent = true;
       if (askStatusView?.id === id) {
         askStatusView = null;
         document.getElementById("cmsg").textContent = "";
@@ -649,14 +666,15 @@ async function sendText(text, clear, to = chatTo()) {
   if (to.codexPane && !codexPaneReady(to)) return;
   const attachments = clear && canOf(to).images ? [...panelImgsOf(to)] : [];
   if (!text.trim() && !attachments.length) return;
-  const guarded = clear && isAskTarget(to), expectedAskSid = guarded ? to.askSid : undefined;
+  const owner = clear ? draftOwner(to) : to; // 依頼の行に書いた下書きは、◀ で前の返事を見ていても依頼の行として送り、元の会話を確かめる
+  const guarded = clear && isAskTarget(owner), expectedAskSid = guarded ? owner.askSid : undefined;
   const key = panelDraftKey(to);
   const request = showRequest, origin = curName(), shown = shownName;
   const sameView = () => (curName() === origin && shownName === shown && showRequest === request)
     || (askReplyChange?.before === request && askReplyChange.after === showRequest && askReplyChange.name === shownName);
   const label = document.getElementById("cto").dataset.chatName?.trim() || to.session;
   const fail = (reason, unconfirmed = false) => {
-    sentKeep.set(key, { to, key, label, reason, unconfirmed, number: ++noticeNumber });
+    sentKeep.set(key, { to: owner, key, label, reason, unconfirmed, number: ++noticeNumber });
     if (sameView() && (draftSession === key || !chatTo() && shownName === shown)) {
       askStatusView = { id: key, visible: () => sameView() && (draftSession === key || !chatTo() && shownName === shown) };
       say.textContent = reason;
@@ -685,7 +703,7 @@ async function sendText(text, clear, to = chatTo()) {
   say.textContent = "";
   renderChat();
   try {
-    const body = { name: to.name, expectedAskSid, liveThread: to.codexPane && to.sid ? to.sid : undefined, text, images: attachments.map((p) => p.path), focus: false, reset: !clear && !to.codex }; // Codex はキューか 1 行打つだけで、端末の入力欄を空にする操作が無い
+    const body = { name: (guarded ? owner : to).name, expectedAskSid, liveThread: to.codexPane && to.sid ? to.sid : undefined, text, images: attachments.map((p) => p.path), focus: false, reset: !clear && !to.codex }; // Codex はキューか 1 行打つだけで、端末の入力欄を空にする操作が無い
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) {
       const reason = (await r.text()) || String(r.status);

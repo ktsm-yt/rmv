@@ -10,7 +10,7 @@ PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); p
 BASE="http://127.0.0.1:$PORT"
 HOME="$TMP" CODEX_HOME="$TMP/codex" RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" \
   RMV_ORCA_BIN=/usr/bin/true RMV_HERDR_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false \
-  RMV_LIVE_TTL_MS=0 RMV_CC_SETTINGS="$TMP/none.json" RMV_PROJECTS_DIR="$TMP/projects" \
+  RMV_LIVE_TTL_MS=0 RMV_CC_SETTINGS="$TMP/none.json" RMV_PROJECTS_DIR="$TMP/projects" RMV_MAIN_BOTS=Usher \
   bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
 SV=$!
 trap 'kill "$SV" 2>/dev/null || true' EXIT
@@ -28,12 +28,12 @@ ua = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like G
 history = Path(state, "history")
 history.mkdir(exist_ok=True)
 now = datetime.now().astimezone() - timedelta(minutes=3)
-def reply(repo, sid, text):
+def reply(repo, sid, text, **more):
     global now
     now += timedelta(seconds=1)
     md = history / (now.strftime("%Y%m%dT%H%M%S000-") + sid + ".md")
-    meta = dict(name=md.name, terminal="term_" + repo, session_id=sid, prompt="依頼",
-                cwd="/tmp/rmv-fixture/" + repo, ts=now.isoformat(timespec="seconds"))
+    meta = dict(name=md.name, session_id=sid, prompt="依頼",
+                cwd="/tmp/rmv-fixture/" + repo, ts=now.isoformat(timespec="seconds"), **{"terminal": "term_" + repo, **more})
     md.with_suffix(".json").write_text(json.dumps(meta))
     md.write_text(f"1\\. {text}。\n")
     return md.name
@@ -801,7 +801,7 @@ def left_behind(stage, text, picture):
             paste(waiting.pop())
         pg.wait_for_function("document.querySelectorAll('#cgone .gone-row').length === 1")
         assert not field.input_value() and not photo.count()
-        assert [x.replace("\n", "") for x in gone()] == ["gamma書きかけ"] and not pg.locator("#cgone .gone-dismiss").count(), gone()
+        assert [x.replace("\n", "") for x in gone()] == ["gamma書きかけ×"], gone()
         assert not pg.locator("#cgone :is(img, .gone-body)").count() and (not text or text not in pg.content())
         shot(number + "-closed")
         press("#cgone .gone-toggle")
@@ -850,13 +850,13 @@ def in_flight(stage):
             ask("sg1", "最初の依頼")
         pg.wait_for_function("convId(chatTo()) === 'sg1' && !marginFrame")
         rows = lambda: [x.replace("\n", "") for x in gone()]
-        assert rows() == ["gamma書きかけ"], rows()
+        assert rows() == ["gamma書きかけ×"], rows()
         field.fill("追伸")
         attach(source="#ctext")
         send(result="hold")
         ask("sg2", "次の依頼")
         pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
-        assert not field.input_value() and not photo.count() and rows() == ["gamma書きかけ"], rows()
+        assert not field.input_value() and not photo.count() and rows() == ["gamma書きかけ×"], rows()
         shot(number + "-waiting")
         press("#cgone .gone-toggle")
         assert pg.locator("#cgone .gone-body").inner_text() == "前の書きかけ"
@@ -865,25 +865,28 @@ def in_flight(stage):
         else:
             held.pop().fulfill(status=409, body="受付を確かめられません", headers={"X-Rmv-Unconfirmed": "1"})
         pg.wait_for_function("!chatBusy")
-        assert rows() == ["gamma書きかけ前の書きかけ"] + ([] if stage == "shared" else ["gamma未確認受付を確かめられません×"]), rows()
+        assert rows() == ["gamma書きかけ×前の書きかけ"] + ([] if stage == "shared" else ["gamma未確認受付を確かめられません×"]), rows()
     finally:
         file.unlink(missing_ok=True)
         if name:
             (history / name).unlink()
             (history / name).with_suffix(".json").unlink()
 
+def chosen(session):
+    press(f'#cchips [data-s="{session}"]')
+    pg.wait_for_function("s => chatTo()?.session === s && cur.session === s && shownName === curName() && !marginFrame", arg=session)
+
 def chip(repo):
-    press(f'#cchips [data-s="term_{repo}"]')
-    pg.wait_for_function("s => chatTo()?.session === s && cur.session === s && shownName === curName() && !marginFrame", arg="term_" + repo)
+    chosen("term_" + repo)
 
 def with_replies(run):
     """gamma の最初の会話 sg1 の返事を開いて run(answer) を回し、足した依頼と返事を消す。answer(端末, 会話) = その端末に返事が届く"""
     names = []
-    def answer(repo, sid):
+    def answer(repo, sid, **more):
         global now
         Path(state, "prompt", f"term_{repo}.json").unlink(missing_ok=True)
         now += timedelta(seconds=30)
-        names.append(reply(repo, sid, "返事 " + sid))
+        names.append(reply(repo, sid, "返事 " + sid, **more))
     def go():
         answer("gamma", "sg1")
         pg.goto(base)
@@ -900,12 +903,12 @@ def with_replies(run):
             (history / name).with_suffix(".json").unlink()
 
 written = lambda: (field.input_value(), photo.count())
-def rowed(text="Aの字"):
-    """末尾の行を開くと、字と写真 1 枚がある"""
+def rowed(text="Aの字", pictures=1):
+    """末尾の行を開くと、字と写真がある"""
     if not pg.locator("#cgone .gone-body").count():
         press("#cgone .gone-toggle")
     body = pg.locator("#cgone .gone-body")
-    assert body.inner_text() == text and body.locator("img").count() == 1, body.inner_html()
+    assert body.inner_text() == text and body.locator("img").count() == pictures, body.inner_html()
 
 def apart():
     """PC: 送り先を変えると書きかけは付いて来ず、元の会話に戻ると出る。alpha = 返事が届いた会話、beta = 返事待ち"""
@@ -1030,9 +1033,198 @@ def dismissed():
         pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
         assert "未確認" in gone()[0], gone()
         press("#cgone .gone-dismiss")
-        assert [x.strip() for x in gone()] == ["gamma"], gone() # 届いているかもしれないので『書きかけ』は付けない
+        assert [x.replace("\n", "") for x in gone()] == ["gamma書きかけ×"], gone()
+        press("#cgone .gone-toggle")
+        assert pg.locator("#cgone .gone-body").inner_text() == "追伸"
     finally:
         file.unlink()
+
+def bot(answer, sid, name="Usher"):
+    answer("gamma", sid, terminal=None, orca_bot=dict(id="bot-" + name, name=name, chat="chat-" + sid, home=False))
+    pg.wait_for_selector(f'#cchips [data-s="{sid}"]')
+
+def only_row(name, pictures=1):
+    """入力欄は空で、末尾の行から字と写真が出る"""
+    assert written() == ("", 0) and len(gone()) == 1 and gone()[0].startswith(name) and "書きかけ" in gone()[0], (written(), gone())
+    rowed(pictures=pictures)
+
+def bot_moves():
+    """PC: 送信先リストに 1 行だけ出る窓口役の Bot の返事が、別の会話で届く"""
+    def run(answer):
+        bot(answer, "u1")
+        chosen("u1")
+        panel("Aの字")
+        attach(source="#ctext")
+        chip("alpha")
+        assert written() == ("", 0) and not gone(), (written(), gone())
+        chosen("u1")
+        assert written() == ("Aの字", 1) and not gone(), (written(), gone())
+        chip("alpha")
+        bot(answer, "u2")
+        shot(number + "-closed")
+        only_row("Usher")
+        chosen("u2")
+        shot(number + "-open")
+        only_row("Usher")
+        bot(answer, "u1")
+        chosen("u1")
+        assert written() == ("Aの字", 1) and not gone(), (written(), gone())
+    with_replies(run)
+
+def bot_tab():
+    """PC: 窓口役でない Bot は会話ごとに行がある。行がある間は選べば戻り、5 件の枠から出たら末尾の行に出る"""
+    def run(answer):
+        for sid in ("w1", "w2"):
+            answer("gamma", sid, terminal=None, orca_bot=dict(id="bot-Worker", name="Worker", chat="chat-" + sid, home=False))
+        pg.goto(base + "/?mode=bots")
+        chosen("w1")
+        panel("Aの字")
+        attach(source="#ctext")
+        chosen("w2")
+        assert written() == ("", 0) and not gone(), (written(), gone())
+        chosen("w1")
+        assert written() == ("Aの字", 1) and not gone(), (written(), gone())
+        chosen("w2")
+        for sid in ("w3", "w4", "w5", "w6"):
+            bot(answer, sid, "Worker")
+        assert not pg.locator('#cchips [data-s="w1"]').count()
+        only_row("Worker")
+    with_replies(run)
+
+def codex_moves(stage):
+    """PC: Codex の会話の行が送信先リストから無くなる。many = 5 件の枠から出る / fold = 端末の行にまとまる"""
+    def run(answer):
+        answer("gamma", "c1", terminal=None, agent_kind="codex")
+        pg.wait_for_selector('#cchips [data-s="c1"]')
+        chosen("c1")
+        panel("Aの字")
+        chip("alpha")
+        assert written() == ("", 0) and not gone(), (written(), gone())
+        if stage == "many":
+            for i in range(2, 8):
+                answer("gamma", f"c{i}", terminal=None, agent_kind="codex")
+        else:
+            rows = pg.request.get(base + "/history").json()
+            row = next(x for x in rows if x["session"] == "c1")
+            rows.insert(0, dict(row, name=pane + ".md", session=pane, codexPane=True, titleSid=True, live=True, status="done", label="試験", ts=None))
+            pg.route("**/history", lambda r: r.fulfill(json=rows))
+        pg.wait_for_selector('#cchips [data-s="c1"]', state="detached")
+        only_row("gamma", 0)
+        last = "c7" if stage == "many" else pane
+        press(f'#cchips [data-s="{last}"]')
+        pg.wait_for_function("s => chatTo()?.session === s", arg=last)
+        only_row("gamma", 0)
+    with_replies(run)
+
+def archived():
+    """PC: 書いた会話がアーカイブされる。『終了したものも表示』で行が出ても、選んで送り先にはならない"""
+    def run(answer):
+        panel("Aの字")
+        attach(source="#ctext")
+        chip("alpha")
+        rows = [dict(x, archived=x["session"] == "term_gamma") for x in pg.request.get(base + "/history").json()]
+        pg.route("**/history", lambda r: r.fulfill(json=rows))
+        pg.wait_for_selector('#cchips [data-s="term_gamma"]', state="detached")
+        only_row("gamma")
+        pg.evaluate("showDead = true; renderChat()")
+        pg.evaluate("poll()")
+        pg.wait_for_selector('#cchips [data-s="term_gamma"]')
+        only_row("gamma")
+    with_replies(run)
+
+def two_rows():
+    """『書きかけ』の行を 2 つ (Aの字・Bの字) 作り、入力欄に Cの字 を書く。どれも写真 1 枚つき"""
+    panel("Aの字")
+    attach(source="#ctext")
+    for sid, text in (("sg2", "Bの字"), ("sg3", "Cの字")):
+        ask(sid, "次の依頼")
+        pg.wait_for_function("s => convId(chatTo()) === s && !marginFrame", arg=sid)
+        field.fill(text)
+        attach(source="#ctext")
+    pg.wait_for_function("document.querySelectorAll('#cgone .gone-row').length === 2")
+
+def erased():
+    """PC: 『書きかけ』の × で、その行の字と写真だけが消える。最後の書きかけが消えたら、止まっていた自動の再読み込みが戻る"""
+    def run(answer):
+        two_rows()
+        shot(number + "-two")
+        press("#cgone .gone-row:first-child .gone-dismiss")
+        assert len(gone()) == 1 and written() == ("Cの字", 1), (written(), gone())
+        rowed("Bの字")
+        assert pg.evaluate("[...panelImgs.values()].flat().length") == 2 and "Aの字" not in pg.evaluate("JSON.stringify([...chatDrafts])")
+        shot(number + "-one")
+        def newer(route):
+            answer = route.fetch()
+            route.fulfill(response=answer, headers={**answer.headers, "x-rmv-page": "new"})
+        pg.route("**/history", newer)
+        pg.evaluate("window.before = true")
+        polls = lambda: pg.evaluate("poll().then(poll)")
+        press("#cimgs .cimg button")
+        field.fill("")
+        polls()
+        assert pg.evaluate("window.before") and len(gone()) == 1, gone()
+        pg.wait_for_timeout(800)
+        press("#cgone .gone-dismiss")
+        assert not gone(), gone()
+        pg.wait_for_function("!window.before")
+    with_replies(run)
+
+def twice_dismissed(stage):
+    """PC: × を素早く 2 回押す。notice = 『送れず』の行 / draft = 『書きかけ』が 2 行ある時の上の行"""
+    def run(answer):
+        x = pg.locator("#cgone .gone-row:first-child .gone-dismiss")
+        again = "() => { for (let i = 0; i < 2; i++) document.querySelector('#cgone .gone-dismiss').click(); }"
+        if stage == "draft":
+            two_rows()
+            x.dblclick()
+            assert len(gone()) == 1 and written() == ("Cの字", 1), (written(), gone())
+            rowed("Bの字")
+            return
+        for press_twice in (x.dblclick, lambda: pg.evaluate(again)):
+            if not written()[0]:
+                panel("Aの字")
+                attach(source="#ctext")
+            send(result="hold")
+            ask("sg2", "次の依頼")
+            pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
+            held.pop().fulfill(status=409, body="端末の会話が替わりました", headers={"X-Rmv-Moved": "1"})
+            pg.wait_for_function("!chatBusy")
+            assert len(gone()) == 1 and "送れず" in gone()[0], gone()
+            press_twice()
+            only_row("gamma")
+            answer("gamma", "sg1")
+            pg.wait_for_function("convId(chatTo()) === 'sg1' && !marginFrame")
+            assert written() == ("Aの字", 1) and not gone(), (written(), gone())
+    with_replies(run)
+
+def back_and_send(moved):
+    """PC: 依頼の行に書き、◀ で同じ端末の前の会話の返事へ移ってから送る。moved = 端末の会話が替わっていて、server が止める"""
+    def run(answer):
+        before = pg.evaluate("curName()")
+        pg.evaluate("localStorage.removeItem('rmx.chat.pin')") # 固定していると、前の返事を見ていても送り先は依頼の行のまま
+        pg.goto(base)
+        shown(before)
+        ask("sg2", "次の依頼")
+        shown("asking-term_gamma.md")
+        panel("Aの字")
+        attach(source="#ctext")
+        press("#prev")
+        shown(before)
+        assert written() == ("Aの字", 1), written()
+        send(result="hold")
+        stops = moved and sent[0].get("expectedAskSid") == "sg2" # 元の会話を渡さない送信は、server が止められない
+        held.pop().fulfill(**dict(status=409, body="依頼の行の会話が替わりました") if stops else dict(json={}))
+        pg.wait_for_function("!chatBusy")
+        assert written() == (("Aの字", 1) if moved else ("", 0)) and not gone(), (written(), gone())
+        assert ("依頼の行の会話が替わりました" in cmsg.inner_text()) == moved, cmsg.inner_text()
+        assert [(x["name"], x["expectedAskSid"], x["text"], x["images"]) for x in sent] == [("asking-term_gamma.md", "sg2", "Aの字", photos)], sent
+        if moved:
+            ask("sg3", "その次の依頼")
+            pg.wait_for_function("latestAt('term_gamma').askSid === 'sg3'")
+            pg.wait_for_function("document.querySelectorAll('#cgone .gone-row').length === 1")
+            assert "送れず" in gone()[0] and "依頼の行の会話が替わりました" in gone()[0], gone()
+            rowed()
+    with_replies(run)
 
 def moved_in_queue():
     """依頼の行でない写真つきの送信が、列で待つ間に会話が替わって止まった"""
@@ -1189,7 +1381,7 @@ with sync_playwright() as p:
         ("19-e", "PC: claude を起動し直しても『書きかけ』の行から出る", left_behind, "startup", "書きかけた字", True),
         ("19-f", "PC: 開いた時から返事の行だった会話でも『書きかけ』の行から出る", left_behind, "shared", "書きかけた字", True),
         ("19-g", "PC: 会話が替わった後に預け終わった写真も『書きかけ』の行から出る", left_behind, "late", "", True),
-        ("19-h", "PC: 『×』で知らせを消した行に『書きかけ』は付かない", dismissed),
+        ("19-h", "PC: 『×』で知らせを消すと『書きかけ』の行になり、字は残る", dismissed),
         ("19-i", "PC: 列で待つ間に会話が替わって止まった送信は、理由と写真が末尾の行から出る", moved_in_queue),
         ("19-j", "PC: 依頼の行から送った結果を待つ間に会話が替わっても『書きかけ』は出ず、受付不明なら『未確認』が出る", in_flight, "ask"),
         ("19-k", "PC: 返事の行から送った結果を待つ間に会話が替わっても『書きかけ』は出ず、届けば行は出ない", in_flight, "shared"),
@@ -1202,6 +1394,16 @@ with sync_playwright() as p:
         ("19-r", "PC: 『会話が替わった』で止まった後に画面が替わっても『送れず』と理由が残る", stopped, "later"),
         ("19-s", "PC: 『送れず』の行の字は、別の会話の欄に出ず、別の会話から送っても残る", stopped, "other"),
         ("19-t", "PC: 変換中に同じ会話の返事が届いても、変換が続く", composing_reply),
+        ("19-u", "PC: 窓口役の Bot の返事が別の会話で届くと『書きかけ』の行から出る", bot_moves),
+        ("19-v", "PC: 窓口役でない Bot は、行がある間は末尾の行に出ず、枠から出ると『書きかけ』の行から出る", bot_tab),
+        ("19-w", "PC: Codex の会話が 5 件の枠から出ると『書きかけ』の行から出る", codex_moves, "many"),
+        ("19-ad", "PC: アーカイブした会話の行が出ていても『書きかけ』の行から出る", archived),
+        ("19-x", "PC: Codex の返事の行が端末の行にまとまると『書きかけ』の行から出る", codex_moves, "fold"),
+        ("19-y", "PC: 『書きかけ』の × はその行の字と写真だけを消し、最後の 1 つが消えると自動の再読み込みが戻る", erased),
+        ("19-z", "PC: 『送れず』の × を素早く 2 回押しても字と写真は消えない", twice_dismissed, "notice"),
+        ("19-aa", "PC: 『書きかけ』の × を素早く 2 回押しても隣の行は消えない", twice_dismissed, "draft"),
+        ("19-ab", "PC: 依頼の行に書いて前の返事から送る時も、会話が替わっていたら止まり、字と写真と理由が残る", back_and_send, True),
+        ("19-ac", "PC: 依頼の行に書いて前の返事から送ると、依頼の行の会話へ 1 回だけ届く", back_and_send, False),
         ("16-a", "別の会話を開いている画面には失敗の理由を出さない", elsewhere, False),
         ("16-b", "送り先を送った会話に固定していても、別の会話の画面には理由を出さない", elsewhere, True),
         ("16-c", "同じ端末でも、/clear前の別の会話の画面には理由を出さない", silent),
