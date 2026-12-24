@@ -17,7 +17,11 @@ NOW="$(date +%s)"
 # 話題は、スマホの幅ではどの時刻でもヘッダートップに入らず折り返す長さにする (短いと時刻の字の幅で入ったり折り返したりして、依頼の行と別の理由で高さが変わる)
 # 長い返事 4 件 (新しい順): none = 依頼の行なし / prev = 同じ会話の 1 つ前の依頼 / own = 依頼あり / topic = ヘッダートップに入らない話題 (#topic の行が出る)
 put() { # key 分前 session 話題 [依頼]
-  local ts name; ts="$(date -r $((NOW - $2 * 60)) +%Y-%m-%dT%H:%M:%S%z)"; name="$(date -r $((NOW - $2 * 60)) +%Y%m%dT%H%M%S000)-$3.md"
+  local ts name
+  read -r ts name < <(python3 -c 'import datetime, sys
+t = datetime.datetime.fromtimestamp(int(sys.argv[1])).astimezone()
+print(t.strftime("%Y-%m-%dT%H:%M:%S%z %Y%m%dT%H%M%S000"))' "$((NOW - $2 * 60))") || exit 1
+  name="$name-$3.md"
   { for i in $(seq 1 60); do printf '%s\\. %s の段 %s の本文。長い返事を下まで読む見本です。\n\n' "$i" "$1" "$i"; done; printf '話題: %s\n終了: OK\n' "$4"; } > "$STATE/history/$name"
   python3 -c 'import json,sys; m={"session_id":sys.argv[1],"ts":sys.argv[2],"name":sys.argv[3],"cwd":"/work/sample-app","terminal":"term_"+sys.argv[1][:1]}; sys.argv[4] and m.update(prompt=sys.argv[4]); print(json.dumps(m))' "$3" "${ts:0:22}:${ts:22}" "$name" "${5:-}" > "$STATE/history/${name%.md}.json"
 }
