@@ -789,7 +789,16 @@ def old_notes(stage):
             held.pop().fulfill(status=409, body="元の会話への送信を止めました。")
             pg.wait_for_function("cmsg.textContent.includes('元の会話への送信を止めました')")
         else:
+            if stage == "here":
+                red.last.focus()
             ask("sg2", "次の依頼。\n\n1\\. 別の一つ目")
+        if stage == "here": # 打っている間は欄を消さない: 続きの数字がクイックボタンとして次の会話へ届かない。欄を離れると移る
+            pg.wait_for_function("cur.askSid === 'sg2' && !marginFrame")
+            pg.keyboard.type("1")
+            pg.wait_for_timeout(150)
+            assert not sent and not gone() and red.last.input_value() == "前の依頼へのメモ1", (sent, gone(), red.count())
+            red.last.press("Backspace")
+            red.last.blur()
         row = pg.locator("#cgone .gone-row")
         row.wait_for()
         assert len(gone()) == 1 and "書きかけ" in gone()[0], gone()

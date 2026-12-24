@@ -1063,10 +1063,13 @@ function renderSend() {
 }
 const dropOldAsk = () => { const n = curName(), at = drafts.get(n)?.at; if (at && at !== rowAt(cur)) drafts.delete(n), draftOf(n); }; // 全体メモの字は会話の鍵で持つので、空の下書きを作り直せば出る
 // PC: 依頼の行の名前は /clear の後も同じ。行メモを書いた後に端末の会話が替わったら、次の会話へ送らないよう、送る文と同じ形の字にして元の会話の『書きかけ』へ移す
+const noteTyping = () => document.hasFocus() && !!document.activeElement?.matches(".pin textarea, #free");
 function keepOldNotes() {
+  let moved = false;
   for (const [n, d] of [...drafts]) {
     const key = d.ask && chatDraftKey(d.ask), latest = d.ask && latestAt(d.ask.session);
     if (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask) || sendingNotes.has(n) || [...noteUploads].some((t) => t.d === d)) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える。送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る
+    if (n === curName() && noteTyping()) continue; // 打っている欄を消すと、続きの数字キーがクイックボタンとして次の会話へ届く。欄を離れてから移す (それまでに送っても server が止める)
     if (hasDraft(n)) {
       writeChatDraft(key, [readChatDraft(key), message(d, d.ask)].filter(Boolean).join("\n"));
       const pictures = d.imgs.filter((i) => i.pin == null); // 行メモの写真は、送る時と同じく字の中のパスの行になる
@@ -1075,9 +1078,12 @@ function keepOldNotes() {
       if (!sentKeep.has(key)) keepUnsent(key, d.ask);
     }
     drafts.delete(n);
+    moved = true;
     if (n === curName()) refresh();
   }
+  return moved;
 }
+document.addEventListener("focusout", () => setTimeout(() => { if (keepOldNotes()) renderChat(); })); // 移した時だけ描き直す (押している途中のボタンを差し替えない)
 const refresh = () => { dropOldAsk(); applyMarks(); renderTray(); };
 
 // 赤ペンで送る 1 行『決めること-ⅰ「問い…」→ 選択肢ボタンの字 ひとこと』。サイドチャットの青行メモ (sidePinText) も同じ形で、頭に返事の時刻が付く
