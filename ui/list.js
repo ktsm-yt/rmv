@@ -261,21 +261,25 @@ speakBtn.onclick = (ev) => {
   else if (!replyChanged(ev)) toggleSpeak();
 };
 if ("speechSynthesis" in window) { speechSynthesis.addEventListener("voiceschanged", pickVoice); pickVoice(); }
-// 押し始めに見ていた返事から数える。その返事か行き先が消えていれば動かさない
-const stepFrom = (n) => (ev) => {
-  if (!ev.detail || !replyPress) return n > 0 ? older() : newer();
-  const { at, destination } = replyPress;
-  const now = (row) => {
-    const i = list.findIndex((e) => e.name === row.name);
-    // 仮の行だけは最初の返事で名前が替わる。
-    return i < 0 && row.name.startsWith("asking-") ? list.findIndex((e) => sameRecipient(e, row)) : i;
-  };
-  if (!at || !destination || now(at) < 0) return;
-  const i = now(destination);
+// 控えておいた行が今の並びの何番目か
+const placeOf = (row) => {
+  const i = list.findIndex((e) => e.name === row.name);
+  // 仮の行だけは最初の返事で名前が替わる。
+  return i < 0 && row.name.startsWith("asking-") ? list.findIndex((e) => sameRecipient(e, row)) : i;
+};
+// 控えておいた行き先へ移る。消えていれば動かさない
+const stepTo = (destination) => {
+  const i = placeOf(destination);
   if (i < 0) return;
   cancelFolderClick();
   traceSwitch();
   return showIdx(i);
+};
+// 押し始めに見ていた返事から数える。その返事か行き先が消えていれば動かさない
+const stepFrom = (n) => (ev) => {
+  if (!ev.detail || !replyPress) return n > 0 ? older() : newer();
+  const { at, destination } = replyPress;
+  if (at && destination && placeOf(at) >= 0) return stepTo(destination);
 };
 document.getElementById("prev").onclick = stepFrom(1);
 document.getElementById("next").onclick = stepFrom(-1);
@@ -288,13 +292,19 @@ const swipeSkip = (t) => {
 };
 document.addEventListener("touchstart", (ev) => {
   const p = ev.touches[0];
-  swipe = ev.touches.length === 1 && p.clientX > 24 && p.clientX < innerWidth - 24 && !swipeSkip(ev.target) && !getSelection().toString() && !(visualViewport && visualViewport.scale > 1) ? { x: p.clientX, y: p.clientY, t: Date.now() } : null;
+  swipe = ev.touches.length === 1 && p.clientX > 24 && p.clientX < innerWidth - 24 && !swipeSkip(ev.target) && !getSelection().toString() && !(visualViewport && visualViewport.scale > 1) ? {
+    x: p.clientX, y: p.clientY, t: Date.now(),
+    older: list[idx + 1], newer: list[idx - 1],
+  } : null;
 }, { passive: true });
 document.addEventListener("touchend", (ev) => {
   const s = swipe; swipe = null;
   if (!s || ev.touches.length || Date.now() - s.t > 600 || getSelection().toString()) return;
   const p = ev.changedTouches[0], dx = p.clientX - s.x, dy = p.clientY - s.y;
-  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) (dx > 0 ? older : newer)();
+  if (Math.abs(dx) <= 60 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+  const destination = dx > 0 ? s.older : s.newer;
+  if (destination) stepTo(destination);
+  else (dx > 0 ? older : newer)(); // 触れた時に隣が無かった向き: 離した時の並びで隣へ移る
 }, { passive: true });
 // スマホ: 2 本指で広げる / 狭める = 返事の字の大きさ (0.8〜2.5 倍、localStorage "rmx.replyFont" に覚える)。読んでいた位置は全体に対する割合で保つ
 let replyFont = 1;
