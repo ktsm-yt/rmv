@@ -158,10 +158,10 @@ def fixture(b, touch, w, rows, body, suffix=""):
     pg.goto(base + "/" + suffix)
     pg.wait_for_function("!!cur")
     return pg, state
-def swap_rows(pg, state, rows, ready):
+def swap_rows(pg, state, rows, ready, t=500):
     state["rows"] = rows
     pg.evaluate("() => { void poll() }")
-    return until(pg, ready, t=500)
+    return until(pg, ready, t=t)
 PINS = "[...drafts].flatMap(([n, d]) => [...d.pins.values()].map(p => [n, p.pick ?? '']))"
 B = row("b", 1)
 A = row("a", 2)
@@ -357,6 +357,11 @@ def folder_case(b, kind, touch, w):
         actual = [state()]
         pg.evaluate(KEEP, FOLDER)
         press = Press(pg, touch)
+        # 画面が選ぶのを待つ 300ms と一覧の到着を競わせない。ページの時計を止め、60ms (遅れの無い時の到着) 進めて一覧を替え、替わったのを見てから 800ms 進める。
+        frozen = kind in ("gone-late", "gone-held")
+        if frozen:
+            pg.clock.install()
+            pg.clock.pause_at(pg.evaluate("Date.now()") + 10_000)
         press.down(btn)
         late = kind in ("gone-late", "gone-after", "gone-held")
         if late:
@@ -366,7 +371,8 @@ def folder_case(b, kind, touch, w):
         if kind == "gone-held":
             other = Press(pg, False)
             other.down(pg.locator(f"{FOLDER}[data-r=r3]"))
-        arrived = swap_rows(pg, st, after, f"all.map(e => e.repo).join() === {json.dumps(','.join(r['repo'] for r in after))}")
+        if frozen: pg.clock.run_for(60)
+        arrived = swap_rows(pg, st, after, f"all.map(e => e.repo).join() === {json.dumps(','.join(r['repo'] for r in after))}", 5000 if frozen else 500)
         if kind == "gone-held":
             arrival = dict(ok=arrived, ms=round((time.monotonic() - released) * 1000, 1))
         same = pg.evaluate(SAME, FOLDER)
@@ -374,13 +380,15 @@ def folder_case(b, kind, touch, w):
             during = folder_hold_check(pg, True, released) if arrived and same else None
             arrived = during is not None and during["ok"]
         if not late: press.up()
-        pg.wait_for_timeout(800)
+        if frozen: pg.clock.run_for(800)
+        else: pg.wait_for_timeout(800)
         actual.append(state())
         if kind == "gone-held":
             after_wait = folder_hold_check(pg, False, released) if arrived else None
             arrived = after_wait is not None and after_wait["ok"]
             pg.mouse.move(5, 5)
             other.up()
+        if frozen: pg.clock.resume()
         pg.evaluate("poll()")
         actual.append(state())
         rendered = pg.locator(FOLDER).evaluate_all("(rows) => rows.map(r => r.dataset.r)")
