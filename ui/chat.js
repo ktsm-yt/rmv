@@ -647,7 +647,7 @@ function renderImgs() {
 }
 cimgs.addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-i]");
-  if (!b) return;
+  if (!b || (ev.detail && replyPress && replyPress.imgs !== drawnImgs)) return; // 別の部品の上で押し始め、替わった先の写真の × が指の下に来た (cimgs の中で押している間は描き直さない)
   clearSentImages([drawnImgs[+b.dataset.i]]);
 });
 // 貼り付け (⌘V) も 📎 で選んだ写真も同じ経路: server に預けて、送り先の会話の一覧 (panelImgs) に積む
@@ -699,7 +699,10 @@ function addChatImages(fs) {
   const k = imgKey(to), list = { get length() { return panelImgs.get(k)?.length ?? 0; }, push(p) { panelImgs.set(k, [...panelImgs.get(k) ?? [], p]); } }; // 預け終わるまでに送り先が替わっても、選んだ時の会話に積む
   addImages(fs, list, renderImgs, document.getElementById("cmsg"));
 }
-cattach.onclick = () => { if (!cattach.disabled) cfile.click(); };
+cattach.onclick = (ev) => {
+  if (ev?.detail && replyPress && !keepsRecipient(replyPress.to, chatTo())) return; // 押している間に送り先の会話が替わった・消えた
+  if (!cattach.disabled) cfile.click();
+};
 cfile.onchange = () => { addChatImages([...cfile.files].filter(isMedia)); cfile.value = ""; }; // 同じ写真をもう一度選べるように空に戻す
 // Finder からのドラッグも同じ経路 (2026-10-10: 落とした写真が拾われず添付できなかった)。
 // ファイルを運んでいる時だけページ全体で既定動作を止める: 止めないと欄で drop が起きず、欄の外に落とすと画面がそのファイルに置き換わる
@@ -745,6 +748,8 @@ document.getElementById("free").addEventListener("drop", (ev) => attachNote({ n:
 // クイックボタンは押し始めた時の会話へ送る。押している間に新着で右パネルの上 (スマホはスマホ下部バー) の送り先の名前が替わっても、新着の会話へは送らない。その会話が一覧から消えた・同じ端末で別の会話に替わったら送らない (rmv-ejn0)
 let quickFrom = null; // { b: 押したボタン, to: 押し始めの送り先, session, conv: その会話, top: 押し始めにその端末で一番新しい会話 }
 const sameRecipient = (a, b) => a?.session === b?.session && convId(a) === convId(b);
+// 押し始めの送り先 from のままか。同じ端末で会話 ID が付くのは通す。既にあった ID が替わったり消えたりしたら止める
+const keepsRecipient = (from, to) => convId(from) ? sameRecipient(from, to) : from?.session === to?.session;
 const pressGone = (ev, s) => !!(ev.detail && s) && ![...all, ...sideRows, ...botNotes].some((e) => e.session === s); // 押している間に、その会話が一覧から消えた
 const quickRows = (s) => [...all, ...botNotes].filter((x) => x.session === s); // その端末の行 (all は新しい順)
 document.getElementById("cact").addEventListener("pointerdown", (ev) => {
@@ -787,8 +792,7 @@ async function switchTo(sel) {
   const from = sel.from;
   let to = chatTo();
   if (from && from.session !== to?.session) to = quickRows(from.session).find((x) => sameRecipient(x, from));
-  // 同じ端末で会話 ID が付くのは通す。既にあった ID が替わったり消えたりしたら、古い行が残っていても止める。
-  if (convId(from) && !sameRecipient(from, to)) to = null;
+  if (from && !keepsRecipient(from, to)) to = null; // 古い行が残っていても止める
   const say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
   if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy || sendingOneColNotes) return fillPick(sel);

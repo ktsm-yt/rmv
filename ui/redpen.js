@@ -570,7 +570,7 @@ function spNode(p, bk) {
     ev.preventDefault(); ev.stopPropagation(); // 外へ流さない (欄の外の Esc は元の会話の行メモを外す)
     if (p.pick || p.comment.trim()) sta.focus({ preventScroll: true }); else sideUnpin(bk, p);
   });
-  n.querySelector("button").addEventListener("click", () => { sideUnpin(bk, p); sta.focus({ preventScroll: true }); }); // 字があっても外す
+  n.querySelector("button").addEventListener("click", (ev) => { if (sideMoved(ev)) return; sideUnpin(bk, p); sta.focus({ preventScroll: true }); }); // 字があっても外す
   spNodes.set(p, n);
   return n;
 }
@@ -631,7 +631,8 @@ async function sideClose(parent, b) {
 stabs.addEventListener("click", async (ev) => {
   const pn = +(ev.target.closest("button[data-n]")?.dataset.n ?? 0), made = (d) => d?.branches.find((b) => b.n === pn)?.made;
   // 押している間に、表示中の会話が替わった・押したサイドチャットが消えた・同じ番号の別のサイドチャットに替わった: 見えていた物と違う物に効くので、何もしない (離した後に今の列を描く)
-  if (sideDrawn.session !== cur?.session || (pn && (sideDrawn.data?.parent !== sideData?.parent || made(sideDrawn.data) !== made(sideData)))) return;
+  // 別の部品の上で押し始め、替わった先のタブや × が指の下に来た時も同じ (stabs の中で押している間は描き直さないので、sideDrawn は押した時の物のまま)
+  if ((ev.detail && replyPress && replyPress.tabs !== sideDrawn) || sideDrawn.session !== cur?.session || (pn && (sideDrawn.data?.parent !== sideData?.parent || made(sideDrawn.data) !== made(sideData)))) return;
   const x = ev.target.closest(".x");
   if (x) {
     const b = sideDrawn.data?.branches.find((b) => b.n === pn);
@@ -665,6 +666,7 @@ snote.addEventListener("click", async (ev) => {
 });
 // 届いたか分からない文: 『もう一度送る』= 待ちに戻す / 『捨てる』= 送らない。パスのリンクは元の会話の返事と同じく既定アプリで開く
 spanel.addEventListener("click", async (ev) => {
+  if (sideMoved(ev)) return ev.preventDefault(); // 押している間に別のサイドチャットに替わった (別の部品の上で押し始めた時も)
   const qa = ev.target.closest("button[data-qa]");
   if (qa) {
     const parent = sideData?.parent, n = sideTab, b = sideData?.branches.find((x) => x.n === n), pk = b && sideKeyFor(b);
@@ -1151,7 +1153,7 @@ addEventListener("pointerdown", (ev) => {
   const step = ev.target.closest("#prev") ? 1 : ev.target.closest("#next") ? -1 : 0;
   replyPress = {
     key: replyPressKey(), name: curName(), to: chatTo(), body: !!ev.target.closest("#reply"),
-    side: sidePressKey(), at: list[idx], destination: step ? list[idx + step] : null,
+    side: sidePressKey(), tabs: sideDrawn, imgs: drawnImgs, at: list[idx], destination: step ? list[idx + step] : null,
   };
 }, true);
 const replyChanged = (ev) => ev.detail && replyPress && replyPress.key !== replyPressKey();
@@ -1246,7 +1248,7 @@ document.getElementById("free").addEventListener("input", (ev) => {
 });
 document.getElementById("fimgs").addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-i]");
-  if (!b) return;
+  if (!b || replyMoved(ev)) return;
   const imgs = draftOf(curName()).imgs;
   URL.revokeObjectURL(imgs[+b.dataset.i].url);
   imgs.splice(+b.dataset.i, 1);
