@@ -903,7 +903,7 @@ function attachNote(t, fs) {
   if (t.d.imgs.length + fs.length > NOTE_IMGS_MAX) { say.textContent = `写真は ${NOTE_IMGS_MAX} 枚までです`; return; }
   const alive = () => drafts.get(t.n) === t.d && (t.k == null || t.d.pins.get(t.k) === t.p);
   noteUploads.add(t);
-  addImages(fs, t.d.imgs, refresh, say, { pin: t.k, alive, max: NOTE_IMGS_MAX, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" }).finally(() => noteUploads.delete(t));
+  addImages(fs, t.d.imgs, refresh, say, { pin: t.k, alive, max: NOTE_IMGS_MAX, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" }).finally(() => { noteUploads.delete(t); moveOldNotes(); });
 }
 let fileTo = null; // 📎 を押した時の積む先 (選んでいる間に返事を切り替えても、押した時の下書きに入る)
 document.getElementById("fattach").onclick = (ev) => {
@@ -912,6 +912,7 @@ document.getElementById("fattach").onclick = (ev) => {
   ffile.click();
 };
 ffile.onchange = () => { attachNote(fileTo ?? { n: curName(), d: draftOf(curName()) }, [...ffile.files].filter(isMedia)); fileTo = null; ffile.value = ""; };
+ffile.oncancel = () => { fileTo = null; moveOldNotes(); }; // 選ばずに閉じた
 document.getElementById("free").addEventListener("drop", (ev) => attachNote({ n: curName(), d: draftOf(curName()) }, droppedImages(ev)));
 // 無効なボタンを押してもパネル入力欄の変換を切らない。
 // クイックボタンは押し始めた時の会話へ送る。押している間に新着で右パネルの上 (スマホはスマホ下部バー) の送り先の名前が替わっても、新着の会話へは送らない。その会話が一覧から消えた・同じ端末で別の会話に替わったら送らない (rmv-ejn0)
