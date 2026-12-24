@@ -5,12 +5,10 @@ const chat = document.getElementById("chat"), ctext = document.getElementById("c
 if (!isMobileUA) csend.title = "送信";
 let chipLabels = new Map(), chatNames = new Map(), chatBusy = false;
 const keyHasConv = (k) => /^mobile:.*:(@.*|[^:]+)$|[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/s.test(k); // 会話 ID か、その 1 件の印 (@) で終わる鍵か
-const chatDrafts = new SessionMap(isMobileUA && "rmx.chat.drafts", keyHasConv); // Codex の会話ごと。null は従来どおり共通の Claude 下書き。
+const chatDrafts = new SessionMap(isMobileUA && "rmx.chat.drafts", keyHasConv); // 会話ごと (鍵は panelDraftKey)
 for (const [k, v] of [...chatDrafts]) if (typeof v !== "string") chatDrafts.delete(k);
-// PC の写真は依頼の行から続く会話だけ字と同じ鍵。通常の返事同士は従来どおり共通。
 const panelImgs = new SessionMap(isMobileUA && "rmx.chat.imgs", keyHasConv);
-const imgKey = (to) => (isMobileUA ? panelDraftKey(to) : scopedAskKey(to)) ?? "";
-const panelImgsOf = (to) => panelImgs.get(imgKey(to)) ?? [];
+const panelImgsOf = (to) => panelImgs.get(panelDraftKey(to)) ?? []; // 字と同じ鍵
 for (const [k, l] of [...panelImgs]) try { cleanImgs(l); } catch { panelImgs.delete(k); }
 const keepChatDraft = () => { if (isMobileUA && draftSession) { if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession); } };
 let draftSession = null, chatStatusSession = null, suggestionSession = null;
@@ -19,34 +17,32 @@ const convId = (e) => e?.sid ?? e?.askSid ?? "";
 const chatDraftKey = (entry) => {
   if (entry.codexPane && entry.sid) return `${entry.session}:${entry.sid}`;
   if (entry.codex) return entry.session;
-  // 新しいスマホ表示では通常入力の下書きも送り先ごとに分ける。
+  // 通常入力の下書きも送り先の会話ごとに分ける (頭の mobile: は、スマホが保存した鍵を読めるように残す)。
   // 会話 ID の無い返事・依頼は、その 1 件だけの下書きにする (どの会話の物か分からないため)。汎用の相手 (peer.) は session が会話そのもの
-  return isMobileUA && entry.session ? `mobile:${entry.session}:${convId(entry) || (entry.session.startsWith("peer.") ? "chat" : /^\d{8}T/.test(entry.name) ? "@" + entry.name : entry.name.startsWith("asking-") ? "@" + rowAt(entry) : "")}` : null;
+  return entry.session ? `mobile:${entry.session}:${convId(entry) || (entry.session.startsWith("peer.") ? "chat" : /^\d{8}T/.test(entry.name) ? "@" + entry.name : entry.name.startsWith("asking-") ? "@" + rowAt(entry) : "")}` : null;
 };
 const isAskTarget = (to) => to?.name.startsWith("asking-") && to.peer === "Claude Code";
 const askPanelKey = (to) => to ? JSON.stringify([to.session, convId(to) || (isAskTarget(to) ? rowAt(to) : to.name), !!convId(to)]) : null;
 const panelUploads = new Set();
-// 送信先リストの末尾の行の元 (id → 元の会話・下書きの鍵・知らせ)。PC の依頼の行は送り先になった時から持ち、id と下書きの鍵が同じ物がある会話は、最初の返事の後も下書きを分ける
+// 送信先リストの末尾の行の元 (下書きの鍵 → 元の会話・知らせ)。PC では送り先になった会話を全部持つので、書いた字と写真は、入力欄に出せなければ必ず末尾の行から出せる
 const sentKeep = new Map(), openGone = new Set();
-const SHARED = "shared"; // PC の返事同士の共通欄 (鍵は null) の物。1 つだけ
-const keepUnsent = (id, to, key) => sentKeep.set(id, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", unsent: true });
-const clearNotice = (id) => { const entry = sentKeep.get(id); if (entry?.key === id) keepUnsent(id, entry.to, id); else sentKeep.delete(id); }; // 下書きを分ける印は残す
-let draftAsk = null, panelTo = null, askStatusView = null, askReplyChange = null, failureView = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている行の id。届いているかもしれないので『書きかけ』を出さない
+const keepUnsent = (key, to) => sentKeep.set(key, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", unsent: true });
+const clearNotice = (key) => { const entry = sentKeep.get(key); if (entry && !isMobileUA) keepUnsent(key, entry.to); else sentKeep.delete(key); };
+let draftAsk = null, askStatusView = null, askReplyChange = null, failureView = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている下書きの鍵。届いているかもしれないので『書きかけ』を出さない
 const latestAt = (session) => all.find((e) => e.session === session && !e.agent);
 function currentAskDraft(to) {
   const latest = latestAt(to.session);
   return !!latest && archiveVisible(latest) && latest.peer === "Claude Code" && askPanelKey(latest) === askPanelKey(to);
 }
-function scopedAskKey(to) {
-  if (isMobileUA || !to) return null;
-  const key = askPanelKey(to);
-  if (isAskTarget(to)) return key;
-  return sentKeep.has(key) && currentAskDraft(to) ? key : null;
+// PC で同じ端末の前の会話の返事を開いている時は、送ると届くのは端末の今の会話なので、その会話の下書きを使う
+const draftOwner = (to) => isMobileUA || isAskTarget(to) ? to : latestAt(to.session) ?? to;
+const panelDraftKey = (to) => to ? chatDraftKey(draftOwner(to)) : null;
+// 送信先リストでその会話を選べば、下書きが入力欄に戻るか
+function draftReturns({ to, key }) {
+  const latest = latestAt(to.session);
+  return !!latest && archiveVisible(latest) && (latest.live || !canOf(latest).alive) && panelDraftKey(latest) === key;
 }
-function panelDraftKey(to) {
-  return to ? scopedAskKey(to) ?? chatDraftKey(to) : null;
-}
-const keptPictures = (entry) => panelImgs.get(entry.key ?? "") ?? []; // 共通欄の写真の鍵は ""
+const keptPictures = (entry) => panelImgs.get(entry.key) ?? [];
 const hasKeptDraft = (entry) => !!(readChatDraft(entry.key).trim() || keptPictures(entry).length);
 const holdPanelReload = () => askSending || panelUploads.size > 0 || [...sentKeep.values()].some(hasKeptDraft);
 function renderGone(gone) {
@@ -219,22 +215,16 @@ function orderDestinations(shown) {
 function renderChat() {
   const to = chatTo(), pane = to?.codexPane ? to : null, only = to?.paneOnly ? to : null; // only = 返事の記録の無い agent の pane (状態だけの行。送れない)
   const pin = chatPin();
-  // 最初の添付まで待つと、別の返事で用意した共通欄の写真まで依頼の行へ移ってしまう。
-  const askKey = !isMobileUA && isAskTarget(to) ? askPanelKey(to) : null;
-  if (askKey && !sentKeep.has(askKey)) keepUnsent(askKey, to, askKey);
-  // 送り先なしと PC の共通欄 (null) を区別し、送り先が決まってから写真も描き直す。
+  // 送り先なしは undefined (会話の鍵とも、開いた直後の null とも違う)。送り先が決まってから写真も描き直す。
   const draftKey = to ? panelDraftKey(to) : undefined;
-  if (draftKey !== draftSession && (to || draftAsk || [...sentKeep.values()].some((e) => e.key === draftSession))) {
+  if (!isMobileUA && to && !sentKeep.has(draftKey)) keepUnsent(draftKey, draftOwner(to));
+  if (draftKey !== draftSession && (to || draftAsk || sentKeep.has(draftSession))) {
     if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession);
-    // 共通欄に書いていた会話が、同じ場所で別の会話に替わった。共通欄の中身は動かさない
-    if (draftSession === null && panelTo && panelTo.session === to?.session && !currentAskDraft(panelTo)) keepUnsent(SHARED, panelTo, null);
     draftSession = draftKey;
     ctext.value = chatDrafts.get(draftKey) ?? "";
     renderImgs();
   }
-  if (draftSession === null && !sentKeep.get(SHARED)?.reason) sentKeep.delete(SHARED); // 共通欄がまた入力欄に出た
   draftAsk = isAskTarget(to) ? to : null;
-  if (to && askPanelKey(to) !== askPanelKey(panelTo)) panelTo = !isMobileUA && currentAskDraft(to) ? to : null; // 一覧だけ先に新しい会話になっても、欄が替わるまで前の物を持つ
   if (askStatusView && !askStatusView.visible()) {
     document.getElementById("cmsg").textContent = "";
     askStatusView = null;
@@ -250,12 +240,12 @@ function renderChat() {
     suggestionSession = to?.session ?? null;
     renderSug();
   }
-  const view = cur?.name === shownName && to?.session === cur?.session && convId(to) === convId(cur) ? askPanelKey(to) : null;
+  const view = cur?.name === shownName && to?.session === cur?.session && convId(to) === convId(cur) ? panelDraftKey(to) : null;
   if (view !== failureView) {
     failureView = view;
     const notice = sentKeep.get(view);
     if (notice?.reason && currentAskDraft(to)) {
-      askStatusView = { id: view, visible: () => failureView === view && shownName === cur?.name && askPanelKey(chatTo()) === view };
+      askStatusView = { id: view, visible: () => failureView === view && shownName === cur?.name && panelDraftKey(chatTo()) === view };
       document.getElementById("cmsg").textContent = notice.reason;
     }
   }
@@ -342,7 +332,7 @@ function renderChat() {
   document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
   // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot通知欄より大事なので先に置く (item 355)
   const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
-  const gone = [...sentKeep].filter(([id, entry]) => !(currentAskDraft(entry.to) && latestAt(entry.to.session).live) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (entry.key === draftSession || id === sendingId)));
+  const gone = [...sentKeep].filter(([key, entry]) => !draftReturns(entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
   for (const id of openGone) if (!gone.some(([key]) => key === id)) openGone.delete(id);
   renderGone(gone);
   if (cchipsHeld()) return; // 稼働リストは送信先リストの上にあり、行が増えると押している行が下がる。ここから下は離した後にまとめて描く
@@ -652,15 +642,15 @@ async function sendText(text, clear, to = chatTo()) {
   const attachments = clear && canOf(to).images ? [...panelImgsOf(to)] : [];
   if (!text.trim() && !attachments.length) return;
   const guarded = clear && isAskTarget(to), expectedAskSid = guarded ? to.askSid : undefined;
-  const key = panelDraftKey(to), id = key === null ? SHARED : askPanelKey(to);
+  const key = panelDraftKey(to);
   const request = showRequest, origin = curName(), shown = shownName;
   const sameView = () => (curName() === origin && shownName === shown && showRequest === request)
     || (askReplyChange?.before === request && askReplyChange.after === showRequest && askReplyChange.name === shownName);
   const label = document.getElementById("cto").dataset.chatName?.trim() || to.session;
   const fail = (reason, unconfirmed = false) => {
-    sentKeep.set(id, { to, key, label, reason, unconfirmed, number: ++noticeNumber });
+    sentKeep.set(key, { to, key, label, reason, unconfirmed, number: ++noticeNumber });
     if (sameView() && (draftSession === key || !chatTo() && shownName === shown)) {
-      askStatusView = { id, visible: () => sameView() && (draftSession === key || !chatTo() && shownName === shown) };
+      askStatusView = { id: key, visible: () => sameView() && (draftSession === key || !chatTo() && shownName === shown) };
       say.textContent = reason;
     }
   };
@@ -681,7 +671,7 @@ async function sendText(text, clear, to = chatTo()) {
   let left = null, sent = false, stopped = "", unconfirmed = false;
   chatBusy = "send";
   askSending = guarded;
-  sendingId = clear ? id : null;
+  sendingId = clear ? key : null;
   if (!clear) { quickTo = to; renderSend(); }
   askStatusView = null;
   say.textContent = "";
@@ -721,7 +711,7 @@ async function sendText(text, clear, to = chatTo()) {
       accepted.textContent = home ? "Home に送りました" : res?.via === "closed" ? "行を閉じました" : to.codexPane && !to.sid ? "端末へ送信" : "キューに登録";
       say.replaceChildren(accepted);
     }
-    if (clear) clearNotice(id);
+    if (clear) clearNotice(key);
     sent = true;
   } catch (e) {
     if (guarded) {
@@ -832,16 +822,18 @@ const cfile = document.getElementById("cfile"), cattach = document.getElementByI
 function addChatImages(fs) {
   const to = chatTo();
   if (!to?.terminal || !canOf(to).images || chatBusy || !fs.length) return;
-  const key = imgKey(to);
+  const key = panelDraftKey(to);
   const list = { get length() { return panelImgs.get(key)?.length ?? 0; }, push(p) { panelImgs.set(key, [...panelImgs.get(key) ?? [], p]); } };
   const say = document.getElementById("cmsg");
-  if (!isAskTarget(to)) return addImages(fs, list, renderImgs, say);
+  if (isMobileUA && !isAskTarget(to)) return addImages(fs, list, renderImgs, say);
   const upload = { key }, shown = shownName;
   panelUploads.add(upload);
+  const done = () => { panelUploads.delete(upload); renderChat(); }; // 預ける間に会話が替わっていれば、末尾の行に出す
+  if (!isAskTarget(to)) return addImages(fs, list, renderImgs, say).finally(done);
   const visible = () => draftSession === key && !!chatTo();
   addImages(fs, list, () => { if (visible()) renderImgs(); }, say, {
     onError: (reason) => { if (visible() && shown === shownName && !chatBusy && askStatusView === null) say.textContent = reason; },
-  }).finally(() => { panelUploads.delete(upload); renderChat(); });
+  }).finally(done);
 }
 cattach.onclick = () => { if (!cattach.disabled) cfile.click(); };
 cfile.onchange = () => { addChatImages([...cfile.files].filter(isMedia)); cfile.value = ""; }; // 同じ写真をもう一度選べるように空に戻す
