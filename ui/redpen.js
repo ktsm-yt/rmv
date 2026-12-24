@@ -631,8 +631,8 @@ async function sideClose(parent, b) {
 stabs.addEventListener("click", async (ev) => {
   const pn = +(ev.target.closest("button[data-n]")?.dataset.n ?? 0), made = (d) => d?.branches.find((b) => b.n === pn)?.made;
   // 押している間に、表示中の会話が替わった・押したサイドチャットが消えた・同じ番号の別のサイドチャットに替わった: 見えていた物と違う物に効くので、何もしない (離した後に今の列を描く)
-  // 別の部品の上で押し始め、替わった先のタブや × が指の下に来た時も同じ
-  if ((ev.detail && replyPress && !keepsRecipient(replyPress.at, cur)) || sideDrawn.session !== cur?.session || (pn && (sideDrawn.data?.parent !== sideData?.parent || made(sideDrawn.data) !== made(sideData)))) return;
+  // 別の部品の上で押し始め、替わった先のタブや × が指の下に来た時も同じ。一覧の行 (at) は新着の本文を取る間に先へ進むので、表示中だった物 (shown) と比べる
+  if ((ev.detail && replyPress && !keepsRecipient(replyPress.shown, cur)) || sideDrawn.session !== cur?.session || (pn && (sideDrawn.data?.parent !== sideData?.parent || made(sideDrawn.data) !== made(sideData)))) return;
   const x = ev.target.closest(".x");
   if (x) {
     const b = sideDrawn.data?.branches.find((b) => b.n === pn);
@@ -1153,7 +1153,7 @@ addEventListener("pointerdown", (ev) => {
   const step = ev.target.closest("#prev") ? 1 : ev.target.closest("#next") ? -1 : 0;
   replyPress = {
     key: replyPressKey(), name: curName(), to: chatTo(), body: !!ev.target.closest("#reply"),
-    side: sidePressKey(), imgs: drawnImgs, at: list[idx], destination: step ? list[idx + step] : null,
+    side: sidePressKey(), imgs: drawnImgs, at: list[idx], shown: cur, destination: step ? list[idx + step] : null,
   };
 }, true);
 const replyChanged = (ev) => ev.detail && replyPress && replyPress.key !== replyPressKey();

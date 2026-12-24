@@ -862,7 +862,7 @@ def first_reply(b, touch, key, before, after, allowed):
     check(f'{key} touch={touch} {before["name"]} {before["sid"]} → {after["sid"]} allowed={allowed}', ok, (mid, got, posts, opened))
     pg.context.close()
 
-def cross_target(b, key):  # 会話 B の別の部品 (本文など) の上で押し始め、替わった先 A の部品が指の下に来た時。マウスは押し始めと違う部品の上で離すと click が出ないので、指だけ
+def cross_target(b, key, fetching=False):  # fetching = 押す前から A の本文を取っている途中 (一覧の行はもう A、表示中はまだ B)。 会話 B の別の部品 (本文など) の上で押し始め、替わった先 A の部品が指の下に来た時。マウスは押し始めと違う部品の上で離すと click が出ないので、指だけ
     clip, tab = key == "パネルの写真の ×", key.startswith("サイドチャットタブ")
     sel = {"選択肢ボタン": "#spanel .choice", "⧉": "#spanel .cpbtn", "もう一度送る": "#spanel [data-qa=retry]", "捨てる": "#spanel [data-qa=drop]",
            "サイドチャットタブ": "#stabs [data-n='2']", "サイドチャットタブの ×": "#stabs [data-n='1'] .x", "パネルの写真の ×": "#cimgs button"}[key]
@@ -888,15 +888,38 @@ def cross_target(b, key):  # 会話 B の別の部品 (本文など) の上で�
         pg.evaluate("showIdx(0)")
         pg.wait_for_function("curName() === list[0].name && sideData?.parent === 'sid-b'"); pg.wait_for_timeout(200)
         start = pg.evaluate(UNDER, [*xy, sel])
-        pg.evaluate("following = true"); posts.clear()
+        pg.evaluate("following = true")
+        if fetching:
+            st["delay"] = A["name"]
+            assert swap_rows(pg, st, [A], "list[idx].session === 'pa' && cur.session === 'pb'") and until(pg, "1") and st["waiting"]
+        posts.clear()
         p = Press(pg, True); p.t = time.time(); p.send("touchStart", *xy)
+        for r in st["waiting"]: r.fulfill(body=choice_body("a"), content_type="text/plain; charset=utf-8")
+        st["delay"] = None
         assert swap_rows(pg, st, [A], "cur.session === 'pa' && sideData?.parent === 'sid-a' && sideData.branches.length === 2" + ("" if clip or tab else " && sideTab === 1"))
         under, before = pg.evaluate(UNDER, [*xy, sel]), pg.evaluate("sideTab")
         p.up(); pg.wait_for_timeout(300)
         got = pg.evaluate("[sideTab, sidePins.size, copied.length, [...panelImgs.values()].flat().length]")
         pg.context.close()
         if p.held < 420: break
-    check(f"{key}: 別の部品で押し始め、替わった先の物が指の下に来ても効かない", not start and under and p.held < 450 and not posts and got == [before, 0, 0, 1 if clip else 0], (start, under, p.held, posts, before, got))
+    check(f"{key}: {'本文を取っている途中に' if fetching else ''}別の部品で押し始め、替わった先の物が指の下に来ても効かない", not start and under and p.held < 450 and not posts and got == [before, 0, 0, 1 if clip else 0], (start, under, p.held, posts, before, got))
+
+def stale_tab(b, touch, scene):  # 一覧の行と表示中の会話が食い違う画面でも、押している間に何も替わらなければ、サイドチャットタブは効く
+    pg, st = fixture(b, touch, 884, [row("d", session="pb", sid="sid-b"), B, A], lambda n: "返事")
+    bs = [dict(branch(n), parent="sid-b", reply=B["name"]) for n in (1, 2)]
+    pg.route(re.compile(r"/side\?"), lambda r: r.fulfill(json=dict(parent="sid-b", herdr=True, canOpen=True, limit=15, branches=bs, all=bs)))
+    pg.evaluate("showIdx(1)"); pg.wait_for_function("n => curName() === n && sideData?.branches.length === 2", arg=B["name"])
+    if scene.startswith("再開"):  # 別の端末で再開して返事が届くと、server は前の返事の端末も新しい方に書き替える
+        st["rows"] = [row("c", session="pb2", sid="sid-b"), row("d", session="pb2", sid="sid-b"), dict(B, session="pb2"), A]
+    else:
+        st["rows"] = [C, B, A]; pg.evaluate("following = true")
+        if scene.endswith("途中"): st["delay"] = C["name"]
+        else: pg.route(re.compile(r"/history/.*-c\.md$"), lambda r: r.abort())
+    pg.evaluate("() => { void poll() }")
+    apart = until(pg, "list[idx].session !== cur.session && cur.session === 'pb'"); pg.wait_for_timeout(100)
+    el = pg.locator("#stabs [data-n='2']"); (el.tap if touch else el.click)(position={"x": 12, "y": 10}); pg.wait_for_timeout(300)
+    got = pg.evaluate("[curName(), sideTab]"); pg.context.close()
+    check(f"{scene}でもサイドチャットタブが効く touch={touch}", apart and got == [B["name"], 2], (apart, got))
 
 def press_changes(b):
     for touch in (False, True): said(b, touch)
@@ -920,6 +943,9 @@ def press_changes(b):
                        (B, C, False), (B, row("e", session="pb", sid="other"), False), (B, A, False)):
             first_reply(b, touch, "cattach", x, y, ok)
     for key in ("選択肢ボタン", "⧉", "もう一度送る", "捨てる", "サイドチャットタブ", "サイドチャットタブの ×", "パネルの写真の ×"): cross_target(b, key)
+    for key in ("サイドチャットタブ", "サイドチャットタブの ×"): cross_target(b, key, True)
+    for touch in (False, True):
+        for scene in ("再開した会話の前の返事", "別の会話の本文を取っている途中", "別の会話の本文が取れなかった後"): stale_tab(b, touch, scene)
 
 with sync_playwright() as p:
     b = p.chromium.launch(); print("browser", b.version, flush=True)
