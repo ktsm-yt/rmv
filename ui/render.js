@@ -247,7 +247,9 @@ function renderLowLoad(md) {
 const shellArg = (arg) => /^[\w./-]+$/.test(arg) ? arg : "'" + arg.replaceAll("'", "'\\''") + "'";
 
 // 話題はヘッダートップの時刻の後ろに出し、1px でも省略される時はヘッダートップのすぐ下の行に全文を出す。幅の数字で切らない (話題と repo 名の長さ・送信済の表示でも変わる)
+const bandHeld = (redraw) => ["band", "stabs"].some((id) => heldPaint(document.getElementById(id), redraw)); // 行が増えると、押しているタブと依頼の行が指の下から外れる
 function fitTopic() {
+  if (bandHeld(fitTopic)) return;
   const stamp = document.getElementById("stamp"), row = document.getElementById("topic"), topic = cur?.topic ?? "";
   stamp.querySelector("span")?.remove();
   const span = Object.assign(document.createElement("span"), { textContent: ` · ${topic}` });
@@ -261,7 +263,13 @@ function fitTopic() {
 }
 
 // 依頼の行。依頼文の無い返事には、同じ会話の 1 つ前の依頼を薄く出す (次に打つまで)。打った後は、返事を待つ間もその依頼に替える
+const redrawPrompt = () => {
+  const ask = document.getElementById("ask"), was = ask.lastChild.textContent;
+  renderPrompt(cur);
+  if (ask.lastChild.textContent !== was) ask.open = false;
+};
 function renderPrompt(e) {
+  if (bandHeld(redrawPrompt)) return;
   const ask = document.getElementById("ask"), own = e?.prompt || e?.next, q = own || (e?.askFrom && all.find((x) => x.name === e.askFrom)?.prompt) || "";
   const line = q && (own ? "依頼: " : "1 つ前の依頼: ") + q.replace(/\s+/g, " ");
   if (ask.firstChild.textContent === line && ask.lastChild.textContent === q) return; // 2 秒ごとに呼ばれる。選択中の文字を消さない

@@ -100,8 +100,10 @@ function setupMobileSidebar($) {
   peers.id="member-list";
   group.after(peers);
   const box=$("plist");
+  const redrawSheet=()=>filterSheet(proj.dataset.filter ?? MODE);
   function splitMode(){return document.documentElement.classList.contains("split");}
   function filterSheet(mode){
+    if(heldPaint(peers,redrawSheet)){proj.dataset.filter=mode;return;}
     const other=mode!==MODE;
     proj.classList.toggle("peer-list",other);
     proj.dataset.filter=mode;
@@ -121,7 +123,8 @@ function setupMobileSidebar($) {
       title.textContent=item.bot || item.repo || item.agent?.type || item.session;
       detail.textContent=item.head || item.topic || item.title || item.session;
       btn.append(title,detail);
-      btn.onclick=async()=>{
+      btn.onclick=async(ev)=>{
+        if(pressGone(ev,item.session))return filterSheet(mode);
         MODE=mode;setParam("mode",mode);REPO="";setParam("repo","");renderFilter();
         rmvScreen({type:"back-proj"});await pickChip(item.session);
       };

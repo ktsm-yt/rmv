@@ -15,10 +15,11 @@ SV=$!
 trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
-uv run --with playwright python - "$BASE" "$TMP/state/history" <<'PY'
+uv run --with playwright python - "$BASE" "$TMP/state/history" "$RMV_DIR/test/cdn" <<'PY'
 import datetime, json, re, sys, time
+from urllib.parse import urljoin
 from playwright.sync_api import sync_playwright
-base, hist = sys.argv[1:3]
+base, hist, cdn = sys.argv[1:4]
 fail = 0
 def check(label, ok, got=None):
     global fail
@@ -104,7 +105,9 @@ made = lambda n: f"2026-12-15T10:{n:02d}:30+09:00"
 branch = lambda n, q=(): {"n": n, "parent": P, "parentName": "x", "made": made(n), "ts": made(n), "replyTs": made(n), "nth": 1, "reply": "x", "state": "live", "msgs": [], "queue": list(q)}
 def side_page(b, touch, state):  # /side の口だけ作り物 (server にも端末にも届かない)。state["ns"] = 開いている番号、state["q"] = 番号ごとの質問
     pg = page(b, touch); posts = []
-    def data(r): bs = [branch(n, state["q"].get(n, ())) for n in state["ns"]]; r.fulfill(json={"parent": P, "herdr": True, "rex": False, "canOpen": True, "limit": 15, "branches": bs, "all": bs})
+    def data(r):
+        bs = [dict(branch(n, state["q"].get(n, ())), msgs=state.get("msgs", [])) for n in state["ns"]]
+        r.fulfill(json={"parent": P, "herdr": True, "rex": False, "canOpen": True, "limit": 15, "branches": bs, "all": bs})
     def post(r):
         path = r.request.url.rsplit("/", 1)[1]; posts.append((path, r.request.post_data_json))
         r.fulfill(status=409, headers={"x-rmv-side-limit": "15"}, body="上限") if path == "open" else r.fulfill(json={"ok": True})
@@ -119,6 +122,12 @@ def note(b, touch, after):  # 上限の注意書きの ×: 押している間に
         shut = [(j["n"], j["made"]) for k, j in posts if k == "close"]; now = pg.evaluate("snote.hidden ? 'なし' : [...snote.querySelectorAll('[data-p]')].map((e) => +e.dataset.n)"); pg.context.close()
         if not touch or p.held < 420: break
     return got, still, shut, now
+def said(b, touch):  # 『サイドを触った直後なので送っていません』がサイドチャットタブの下に出ている時も、タブ・×・＋ は 1 回で効く (離した時に知らせを消して描き直す)
+    for sel, pos, want in (("[data-n='2']", {"x": 12, "y": 10}, [2, "used"]), ("[data-n='1'] .x", None, [0, "close"]), (".add", None, [0, "open"])):
+        pg, posts = side_page(b, touch, {"ns": [1, 2], "q": {}}); pg.evaluate("sideSay(SIDE_TOUCHED)")
+        shown = pg.evaluate("sideHeld?.at === snote"); el = pg.locator("#stabs " + sel); (el.tap if touch else el.click)(position=pos); pg.wait_for_timeout(300)
+        got = [pg.evaluate("sideTab"), *(k for k, j in posts)]; pg.context.close()
+        check(f"知らせが出ている時のサイドチャットタブ {sel} touch={touch}", shown and got == want, (shown, got))
 Q = lambda k: dict(id=f"q{k}", text=f"質問 {k}", state="sending", why="届いたか分からない")
 def ask(b, touch, act, change):  # 待っている質問のボタン: 押している間に change(st, pg) が起きる
     for _ in range(5):
@@ -129,6 +138,9 @@ def ask(b, touch, act, change):  # 待っている質問のボタン: 押して�
         if not touch or p.held < 420: break
     return sent, shown
 def more(st, pg): st["q"][1].append(Q(3)); pg.evaluate("sideLoad()"); until(pg, "sideData.branches[0].queue.length === 3")
+def remove_question(st, pg):
+    st["q"][1].pop()
+    pg.evaluate("sideLoad()")
 def swap(st, pg): pg.evaluate("sideTab = 2; renderSide()")  # 押している間に、別のサイドチャットの欄に替わる (質問の番号は同じ q2)
 
 # 例 3・4: 合成した一覧と本文を返し、押下・離す操作は実際のイベントを通す。
@@ -140,15 +152,20 @@ def folders(*names): return [row(n, i) for i, n in enumerate(names)]
 def choice_body(key, mirror=False):
     cards = "1-A: 絵なし\n\n1-B: 絵なし\n\n" if mirror else ""
     return f"{cards}会話 {key} の返事。\n\n**決めること**\nⅰ 会話 {key} の問い: 1-A 案 {key}1 / 1-B 案 {key}2 (推奨)\n\n終了: NG (返事待ち: 決めること 1 つ)"
-def fixture(b, touch, w, rows, body, suffix=""):
+def fixture(b, touch, w, rows, body, suffix="", media=False, marked=False, clock=False):
     pg = page(b, touch, w)
+    if clock: pg.clock.install()
     state = {"rows": rows, "delay": None, "waiting": []}
     def route(r):
         u = r.request.url
         if r.request.method not in ("GET", "HEAD"): return r.fulfill(json={"ok": True})
+        if marked and u.endswith("/marked@14.1.2/lib/marked.umd.js"):
+            return r.fulfill(path=cdn + "/marked@14.1.2/lib/marked.umd.js")
         if not u.startswith(base + "/"): return r.abort()
         if u.endswith("/history"): return r.fulfill(json=state["rows"], headers={"x-rmv-live": "ok"})
-        if u.endswith("/worktrees"): return r.fulfill(json=[f"/x/r{i}" for i in range(4)])
+        if media and "/media?" in u: return r.fulfill(json=[{"p": "/tmp/" + u.split("-")[-1] + ".png", "t": 1}])
+        if media and "/file?" in u: return r.fulfill(body='<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', content_type="image/svg+xml")
+        if u.endswith("/worktrees"): return r.fulfill(json=["/x/a", *[f"/x/r{i}" for i in range(4)]])
         m = re.search(r"/history/(.*\.md)$", u)
         if m:
             if m[1] == state["delay"]: state["waiting"].append(r); return
@@ -438,9 +455,535 @@ def folder_controls(b, touch):
     check("730 例 4-d サイドバータブ", ok)
     pg.context.close()
 
+def held_target(b, touch, key, sel, gone):
+    a = dict(A, live=False) if key == "dead" else A
+    if touch and key == "live":
+        a = dict(A, perm=dict(id="id1", tool="Bash", detail="echo 見本"))
+        sel += " > span"  # スマホは許可待ちの行の本文を押す
+    first = dict(B, prompt="最初の依頼") if key == "summary" else B
+    pg, st = fixture(b, touch, 884, [first, a], lambda n: "普通の行です。")
+    posts = []
+    def record(r):
+        posts.append((r.request.url.split("/")[-1], r.request.post_data_json))
+        r.fulfill(json={"ok": True})
+    pg.route(re.compile(r"/(new|switch|send|approve|side/open)$"), record)
+    if key == "side":
+        pg.route("**/side?name=*", lambda r: r.fulfill(json=dict(parent=B["sid"], herdr=True, canOpen=True, limit=15, branches=[], all=[])))
+        pg.evaluate("sideLoad()")
+    if key in ("fold", "new", "order", "dead", "tree"):
+        show(pg, "サイドバーの会話の行", touch)
+    elif key in ("model", "effort", "send", "dest", "live"):
+        show(pg, "送信先リスト", touch)
+        if key == "live": pg.evaluate("if (!livesOpen) toggleLives()")
+        if key == "send": pg.evaluate("ctext.value='test';ctext.dispatchEvent(new Event('input'))")
+    btn = pg.locator(sel).first
+    btn.wait_for(state="visible", timeout=3000)
+    pg.wait_for_timeout(300)
+    press = Press(pg, touch)
+    press.down(btn)
+    st["rows"] = [C, B] if gone and key in ("dest", "live", "fold", "new", "dead", "tree") else [C, a] if gone else [C, B, a]
+    if key in ("side", "summary"):
+        st["rows"][0] = dict(C, session=B["session"], sid=B["sid"], topic="長い話題" * 30,
+                            prompt="別の依頼" if gone else "最初の依頼")
+    pg.evaluate("async () => { await poll() }")
+    # 入力中は元の返事が残るので、一覧が更新されたことと送り先を別々に見る。
+    assert pg.evaluate("all[0].name") == C["name"]
+    if key == "send" and not gone: assert pg.evaluate("chatTo()?.session") == "pb"
+    else: assert pg.evaluate("curName()") == C["name"]
+    press.up()
+    if key in ("model", "effort"):
+        pg.keyboard.press("Escape")
+        btn.select_option(index=1)
+    pg.wait_for_timeout(350)
+    result = pg.evaluate("[cur?.session, chatPin(), [...collapsed], " + PINS + "]")
+    cur, pin, closed, pins = result
+    if key == "fold": ok = closed == ([] if gone else ["a"])
+    elif key == "side": ok = [j["name"] for u, j in posts if u == "open"] == ([] if gone else [B["name"]])
+    elif key == "summary": ok = pg.evaluate("document.querySelector('#ask').open") != gone
+    elif key == "dead": ok = pg.evaluate("showDead")
+    elif key == "order": ok = pg.evaluate("paneOrder")
+    elif key == "new": ok = [j["cwd"] for u,j in posts if u == "new"] == ([] if gone else ["/x/a"])
+    elif key in ("dest", "live", "tree"): ok = not posts and ((cur == "pc" and pin != "pa") if gone else pin == "pa")
+    elif key == "row": ok = pins == []
+    elif key == "prev": ok = cur == ("pc" if gone else "pa")
+    elif key == "send": ok = [(u, j["name"]) for u, j in posts] == ([] if gone else [("send", B["name"])])
+    else: ok = [(u,j["name"],j["cmd"]) for u,j in posts] == ([] if gone else [("switch", B["name"], key)])
+    check(f"押し始め {key} touch={touch} gone={gone}", ok and (not touch or press.held < 450), (result, posts, press.held))
+    pg.context.close()
+
+def gallery_first_reply(b, touch):
+    asking = dict(B, name="asking-pb.md")
+    pg, st = fixture(b, touch, 884, [asking, A], lambda _: "返事", media=True)
+    pg.locator("#mobile-images" if touch else "[data-view=images]").evaluate("b => b.click()")
+    image = pg.locator("#cmedia button.mt img").first
+    image.wait_for()
+    shown = image.get_attribute("data-full")
+    # 同じ会話の最初の返事に替わった後、画像の取り直しが済む前に押す。
+    pending = []
+    url = base + "/media?name=" + B["name"]
+    pg.route(url, lambda r: pending.append(r))
+    with pg.expect_request(url):
+        st["rows"] = [B, A]
+        pg.evaluate("poll()")
+    assert pg.evaluate("cur.name") == B["name"] and pending
+    image.tap() if touch else image.click()
+    until(pg, "document.querySelector('#mmzoom:not([hidden]) image')", t=1500)
+    opened, href = pg.evaluate("[!document.getElementById('mmzoom').hidden, document.querySelector('#mmzoom image')?.getAttribute('href')]")
+    same = shown and href and urljoin(pg.url, shown) == urljoin(pg.url, href)
+    check(f"画像ギャラリー 最初の返事の画像を取得中も表示中の画像を開く touch={touch} 表示={opened} data-full={shown} href={href}", opened and same)
+    pending[0].fulfill(json=[{"p": "/tmp/new.png", "t": 1}])
+    pg.context.close()
+
+def held_panel(b, touch, key, sel, gone):
+    peer = dict(A, agent={"type": "worker", "id": "pa"}, bot="Worker", terminal=False)
+    a = peer if key == "peer" else A
+    gallery = key == "gallery"
+    pg, st = fixture(b, touch, 412 if key == "chip" else 884, [B, a], lambda _: "返事", media=gallery, clock=gallery)
+    posts = []
+    def start(r):
+        posts.append(r.request.post_data_json)
+        r.fulfill(json={"ok": True})
+    pg.route("**/new", start)
+    if key == "near": pg.evaluate("openNew()")
+    if gallery: pg.evaluate("""document.querySelector('#mobile-images').click()""" if touch else """document.querySelector('[data-view=images]').click()""")
+    if key == "chip" and not pg.evaluate("document.body.classList.contains('chat-closed')"): pg.locator("#ctoggle").tap()
+    if key == "peer":
+        show(pg, "サイドバーの会話の行", touch)
+        pg.locator("#plist [data-m=bots]").tap()
+    if key == "photo":
+        show(pg, "送信先リスト", touch)
+        pg.evaluate("""() => {
+          window.pics = ['a','b','c'].map(path => ({path, url:URL.createObjectURL(new Blob([path]))}));
+          panelImgs.set(imgKey(chatTo()), pics.slice(0,2)); renderImgs();
+        }""")
+    btn = pg.locator(sel).first
+    btn.wait_for(state="visible", timeout=3000)
+    pg.wait_for_timeout(300)
+    p = Press(pg, touch)
+    p.down(btn)
+    if key == "photo":
+        pg.evaluate("gone => {panelImgs.set(imgKey(chatTo()), gone ? [pics[0], pics[2]] : pics.slice(1)); renderImgs()}", gone)
+    else:
+        st["rows"] = [C, B] if gone and key in ("chip", "peer") else [C, a] if gone else [C, B, a]
+        if gallery:
+            # 画像ギャラリーの 250ms 待ちだけ画面の時計で進める。指を置いた実時間は Press で測る。
+            with pg.expect_response(base + "/media?name=" + C["name"]) as media:
+                pg.evaluate("poll()")
+                pg.clock.fast_forward(250)
+            media.value.finished()
+            held_image = btn.locator("img").get_attribute("alt")
+        else:
+            pg.evaluate("async () => { await poll() }")
+    p.up()
+    pg.wait_for_timeout(350)
+    if key == "near":
+        got = [(x["cwd"], x.get("near")) for x in posts]
+        want = [] if gone else [("/x/a", "pb")]
+    elif key == "photo":
+        got = pg.evaluate("panelImgsOf(chatTo()).map(i=>i.path)")
+        want = ["a", "c"] if gone else ["c"]
+    elif gallery:
+        images = (held_image, btn.locator("img").get_attribute("alt"))
+        check(f"画像ギャラリー touch={touch} gone={gone} 押下 {p.held:.1f}ms", images == ("b.md.png", "c.md.png"), images)
+        got = pg.locator("#mmzoom image").evaluate_all("els => els.map(i => decodeURIComponent(i.getAttribute('href')).split('/').pop())")
+        want = [] if gone else ["b.md.png"]
+    else:
+        got = pg.evaluate("cur?.session")
+        want = "pc" if gone else "pa"
+    check(f"押し始め {key} touch={touch} gone={gone}", got == want and (not touch or p.held < 450), (got, want, p.held))
+    pg.context.close()
+
+def held_side(b, touch, key, sel, gone, control=False):
+    if key == "plus" and gone and not control:
+        expected = held_side(b, touch, key, sel, gone, control=True)
+    msg = dict(name="first", body=choice_body("b"), ts=made(1))
+    st = {"ns":[1], "q":{}, "msgs":[msg]}
+    pg, posts = side_page(b, touch, st)
+    if key != "tab": pg.locator("#stabs [data-n='1']").click(position={"x":12,"y":10})
+    if key == "plus": pg.locator("#spanel .sm .choice").first.click()
+    btn = pg.locator(sel).first
+    btn.wait_for(state="visible", timeout=3000)
+    pg.wait_for_timeout(300)
+    p = Press(pg, touch)
+    if key == "plus":
+        snapshot = """() => ({
+          target: [curName(), chatTo()?.name, sideTab, sideShown], pins: [...sidePins],
+          fields: [...document.querySelectorAll('#spanel .sp textarea')].filter(e => e.offsetWidth)
+            .map(e => [e.parentElement.innerText, e.value]),
+          focus: document.activeElement.tagName, messages: sideCur().msgs.map(m => m.name)
+        })"""
+        before = pg.evaluate(snapshot)
+        posts.clear()
+    if not control: p.down(btn, .25 if key == "tab" else .5)
+    if key == "tab": st["ns"] = [2] if gone else [1,2]
+    elif key == "closed": st["ns"] = []
+    else: st["msgs"] = ([] if gone else [msg]) + [dict(msg, name="second")]
+    pg.evaluate("sideLoad()")
+    if key == "closed": assert btn.is_visible() and pg.evaluate("sideTab === 0")
+    if not control: p.up()
+    pg.wait_for_timeout(300)
+    if key == "tab": ok = pg.evaluate("sideTab") == (0 if gone else 1)
+    elif key == "closed": ok = not btn.is_visible() and not pg.evaluate(PINS) and not pg.evaluate("sidePins.size")
+    elif key == "plus":
+        after = pg.evaluate(snapshot)
+        # 元の行が消えると押さなくても選択の取り消し用に欄が出る。
+        ok = (not before["fields"] and len(after["fields"]) == 1 and before["pins"] == after["pins"]
+              and before["target"] == after["target"] and not posts)
+        if control:
+            pg.context.close()
+            assert ok and after["focus"] == "BODY" and after["messages"] == ["second"], (before, after, posts)
+            return after
+        ok = ok and (after == expected if gone else pg.locator("#spanel .sp textarea:focus").is_visible())
+        print("＋ ひとこと", touch, gone, before, after, posts, flush=True)
+    else:
+        keys = pg.evaluate("[...sidePins.values()].flat().map(p=>p.key.split('#')[0])")
+        ok = keys == ([] if gone else ["first"])
+    check(f"サイドチャット {key} touch={touch} gone={gone}", ok and (not touch or p.held < 450), (posts, p.held))
+    pg.context.close()
+
+def arrow_target(b, touch, direction, gone):
+    d = row("d", 3)
+    pg, st = fixture(b, touch, 884, [C, B, A, d], lambda _: "返事")
+    pg.evaluate("showIdx(1)")
+    p = Press(pg, touch)
+    p.down(pg.locator("#" + direction))
+    target = A if direction == "prev" else C
+    st["rows"] = [row("e"), C, B, A, d]
+    if gone: st["rows"].remove(target)
+    pg.evaluate("poll()")
+    assert pg.evaluate("curName()") == B["name"]
+    p.up()
+    pg.wait_for_timeout(300)
+    got = pg.evaluate("curName()")
+    check(f"{direction} の行き先 touch={touch} gone={gone}", got == (B if gone else target)["name"], got)
+    pg.context.close()
+
+def previous_twice(b, touch):
+    pg, st = fixture(b, touch, 884, [C, B, A], lambda _: "返事")
+    st["delay"] = B["name"]
+    btn = pg.locator("#prev")
+    btn.tap() if touch else btn.click()
+    pg.wait_for_function("list[idx]?.session === 'pb'")
+    btn.tap() if touch else btn.click()
+    check(f"読み込み中に前をもう一度 touch={touch}", until(pg, "cur?.session === 'pa'"))
+    for r in st["waiting"]: r.fulfill(body="遅れて届いた返事")
+    pg.context.close()
+
 for k in (4, 3, 2, 1): reply(f"t{k}"); time.sleep(0.01)
+# 返事を替えると同じ位置に別の返事の同じ部品が来る。開く・写す・読み上げる要求は画面内で受け止める。
+REPLY_ACTIONS = {
+    "link": ("#reply a[data-open]", "/tmp/b.md", "/open"),
+    "picture": ("#reply .media img", "/tmp/b.png", "picture"),
+    "diagram": ("#reply pre.mermaid .mmzoom", "```mermaid\nflowchart LR\nA --> B\n```", "diagram"),
+    "code": ("#reply .cpbtn", "```\nb\n```", "b"),
+    "session": (".reply-session button", "返事 b", "cd /x/b && claude --resume sid-b"),
+    "speak": ("#speak", "返事 b", "/speak"),
+}
+def reply_action(b, touch, key, change):
+    sel, md, expected = REPLY_ACTIONS[key]
+    pg, state = fixture(b, touch, 884, [B, A], lambda n: md.replace("b", n.split("-")[-1][0]), media=True, marked=True)
+    pg.evaluate("""() => {
+        window.actions = [];
+        navigator.clipboard.writeText = async t => { actions.push(t) };
+        const send = window.fetch;
+        window.fetch = (u, opts) => {
+            if (u === '/open' || u === '/speak') { actions.push(u); return new Promise(() => {}) }
+            return send(u, opts);
+        };
+    }""")
+    def target():
+        if key == "diagram":  # CDN に頼らず、描画済みの図に本物の ⤢ を付ける
+            pg.locator("#reply pre.mermaid").evaluate("""el => {
+                el.innerHTML = '<svg width="120" height="60" viewBox="0 0 120 60"><rect width="120" height="60"/></svg>';
+                decorateDiagrams(el.parentElement);
+            }""")
+        if key == "picture": pg.locator(sel).evaluate("im => im.decode()")
+        return pg.locator(sel)
+    btn = target()
+    btn.scroll_into_view_if_needed()
+    press = Press(pg, touch)
+    if change == "outside":
+        btn.evaluate("""el => {
+            const cover = document.createElement('button');
+            cover.id = 'cover';
+            cover.style.cssText = 'position:fixed;z-index:9999;inset:0';
+            document.body.append(cover);
+        }""")
+    press.down(btn)
+    if change == "outside":
+        pg.locator("#cover").evaluate("el => el.remove()")
+    elif change != "same":
+        rows = [A] if change == "gone" else [C, B, A]
+        assert swap_rows(pg, state, rows, f"cur?.name === '{rows[0]['name']}'")
+        btn = target()
+    press.up()
+    pg.wait_for_timeout(100)
+    got = pg.evaluate("""() => [...actions, ...(!document.getElementById('mmzoom').hidden ?
+        [document.querySelector('#mmzoom image') ? 'picture' : 'diagram'] : [])]""")
+    label = f"本文 {key} touch={touch} {change}"
+    check(f"{label} {got}", got == ([expected] if change == "same" else []), got)
+    if change == "gone" and not touch and key in ("code", "session", "speak"):
+        btn.focus()
+        pg.keyboard.press("Enter")
+        check(f"{label} の後に Enter", pg.evaluate("actions") == [expected.replace("b", "a")], pg.evaluate("actions"))
+    if key == "speak" and change == "same":
+        for mark in ("▶", "⏳"):
+            press.down(btn); press.up()
+            check(f"{label} {mark}", until(pg, "m => document.querySelector('#speak').textContent === m", mark))
+        press.down(btn)
+        stopped = until(pg, "document.querySelector('#speak').textContent === '🔊'")
+        press.up()
+        check(f"{label} 長押しで停止", stopped and pg.evaluate("actions") == [expected])
+    pg.context.close()
+
+def reply_actions(b):
+    for touch in (False, True):
+        for key in REPLY_ACTIONS:
+            for change in ("same", "add", "gone"):
+                reply_action(b, touch, key, change)
+    reply_action(b, True, "code", "outside")
+
+def requests_from(pg):
+    posts = []
+    def record(r):
+        posts.append((r.request.url.split("/", 3)[-1], r.request.post_data_json))
+        r.fulfill(json={"ok": True})
+    pg.route(re.compile(r"/(send|side/send|switch)$"), record)
+    return posts
+
+PHOTO = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><rect width='60' height='60'/></svg>"  # 大きさの無い画像だと × が枠の外へ出て、押せない
+UNDER = "([x, y, s]) => !!document.elementFromPoint(x, y)?.closest(s)"
+
+def side_target(b, touch, key, change):
+    old = row("c", 3)
+    pg, st = fixture(b, touch, 884, [B, old], lambda n: "返事 " + n)
+    posts = requests_from(pg)
+    def side(r):
+        x = old if "-c.md" in r.request.url else B
+        bs = [dict(branch(1), parent=x["sid"], reply=x["name"], msgs=[dict(name="side-" + x["sid"], ts=made(3), body="1\\. 元の返事。", prompt="問い")])]
+        r.fulfill(json=dict(parent=x["sid"], herdr=True, canOpen=True, limit=15, branches=bs, all=bs))
+    pg.route(re.compile(r"/side\?"), side)
+    for i, x in ((1, old), (0, B)):
+        pg.evaluate("i => showIdx(i)", i)
+        pg.wait_for_function("s => sideData?.parent === s && document.querySelectorAll('#stabs .x').length === 1", arg=x["sid"])
+        pg.evaluate("sideBack = false")
+        tab = pg.locator("#stabs button[data-n='1']")
+        (tab.tap if touch else tab.click)(position={"x": 12, "y": 10})
+        ta = pg.locator("#spanel .si textarea")
+        ta.fill(x["sid"] + " の字"); ta.blur()
+        if key == "青行メモの ×":
+            line = pg.locator("#spanel .sm .a [data-pin]").first
+            line.tap() if touch else line.click()
+            note = pg.locator("#spanel .sp textarea")
+            note.fill(x["sid"] + " の青メモ"); note.blur()
+        pg.evaluate("sideQuotes.set(sideShown, {text: sideShown + ' の引用', label: '引用'}); renderSide()")
+    pg.evaluate("following = true")
+    sel = {"送信": ".si > button", "Hand off Main": ".sho button", "引用の ×": ".sq button", "青行メモの ×": ".spin button"}[key]
+    btn = pg.locator("#spanel " + sel).first
+    btn.scroll_into_view_if_needed()
+    p = Press(pg, touch); p.down(btn)
+    if change:
+        assert swap_rows(pg, st, [C, B, old], "sideData?.parent === 'sid-c' && sideTab === 1 && sta.value === 'sid-c の字'")
+    elif key == "Hand off Main":
+        pg.evaluate("sideCur().msgs.push({name:'last',ts:new Date().toISOString(),body:'後から届いた返事',prompt:'問い'}); renderSide()")
+    mid = pg.evaluate("[curName(), sideShown, sta.value]")
+    under, focused = pg.evaluate(UNDER, [*p.xy, "#spanel .spin button"]), pg.evaluate("document.activeElement === sta")
+    p.up(); pg.wait_for_timeout(350)
+    left = pg.evaluate("[...sideQuotes.keys()].map(k => k.split(':')[0]).sort()")
+    if key == "青行メモの ×":  # 替わった先の青行メモの × が指の下に来ていても、どちらの字も消さず、焦点も動かさない
+        notes, after = pg.evaluate("[[...sidePins.values()].flat().map(p => p.comment).sort(), document.activeElement === sta]")
+        ok = under and not posts and (notes, after) == ((["sid-b の青メモ", "sid-c の青メモ"], focused) if change else (["sid-c の青メモ"], True))
+        left = (under, notes, focused, after)
+    elif change or key == "引用の ×":
+        ok = not posts and left == (["sid-b", "sid-c"] if change else ["sid-c"])
+    else:
+        target = ("side/send", B["sid"]) if key == "送信" else ("send", B["name"])
+        ok = [(u, j.get("parent") or j.get("name")) for u,j in posts] == [target] and "sid-b の字" in posts[0][1]["text"]
+        if key == "Hand off Main": ok = ok and "後から届いた返事" in posts[0][1]["text"]
+    check(f"サイド {key} touch={touch} change={change}", ok and mid[0] == (C if change else B)["name"], (mid, posts, left))
+    pg.context.close()
+
+def tray_target(b, touch, key, change):
+    pg, st = fixture(b, touch, 884, [B, A], lambda n: "返事 " + n)
+    photo = key == "写真の ×"
+    posts, opened = requests_from(pg), []
+    pg.on("filechooser", lambda f: opened.append(True))
+    for i, k in ((1, "A"), (0, "B")):
+        pg.evaluate("i => showIdx(i)", i)
+        pg.wait_for_function("i => curName() === list[i].name && shownName === curName()", arg=i)
+        line = pg.locator("#reply [data-pin]").first
+        line.tap() if touch else line.click()
+        pg.evaluate("t => { [...drafts.get(curName()).pins.values()][0].comment=t; drafts.save(); refresh(); document.activeElement.blur() }", k + " のメモ")
+        if photo: pg.evaluate("([path, url]) => { draftOf(curName()).imgs.push({path, url}); refresh() }", [k + " の写真", PHOTO])
+    btn = pg.locator("#fimgs button" if photo else "#" + key)
+    btn.scroll_into_view_if_needed()
+    p = Press(pg, touch); p.down(btn)
+    if change: assert swap_rows(pg, st, [A], "curName() === list[0].name && cur.session === 'pa' && hasDraft(curName())")
+    under = pg.evaluate(UNDER, [*p.xy, "#fimgs button"])
+    p.up(); pg.wait_for_timeout(300)
+    to, imgs = pg.evaluate("[fileTo?.n, [...drafts.values()].flatMap(d => d.imgs)]")
+    left = sorted(i["path"] for i in imgs)
+    ok = not posts and not opened and not to and left == (["A の写真", "B の写真"] if photo else [])
+    if photo:
+        ok = under and (ok if change else not posts and left == ["A の写真"])
+    elif not change:
+        if key == "send": ok = [(u,j["name"]) for u,j in posts] == [("send", B["name"])] and "B のメモ" in posts[0][1]["text"]
+        else: ok = opened == [True] and to == B["name"] and not posts
+    check(f"まとめ送信枠 {key} touch={touch} change={change}", ok, (posts, opened, to, left, under))
+    pg.context.close()
+
+def first_reply(b, touch, key, before, after, allowed):
+    arrow, clip = key in ("prev", "next"), key == "cattach"
+    pg, st = fixture(b, touch, 884, [before, A], lambda n: "(返事待ち)\n\n依頼" if n.startswith("asking-") else "返事 " + n,
+                     "" if arrow or clip else "?s=" + before["session"])
+    posts, opened = requests_from(pg), []
+    pg.on("filechooser", lambda f: opened.append(True))
+    pg.evaluate("n => { draftOf(n).free = 'A のメモ' }", A["name"])
+    if arrow:
+        if key == "next": pg.evaluate("showIdx(1)")
+        btn = pg.locator("#" + key)
+    else:
+        picks = dict(models=["opus", "gpt-a"], efforts=["low", "high"]) if before.get("codexPane") else {}
+        pg.route("**/now?*", lambda r: r.fulfill(json=dict(model="opus", effort="high", **picks)))
+        pg.evaluate("nowFor = undefined; renderChat()")
+        show(pg, "送信先リスト", touch); pg.wait_for_timeout(300)
+        btn = pg.locator("#cattach" if clip else f"#cact [data-cmd={key}]")
+    if clip:  # 送り先が替わっても 📎 の位置が動かないよう、どの会話にも写真を 1 枚置く
+        pg.evaluate("([rows, url]) => { for (const x of rows) panelImgs.set(imgKey(x), [{path: x.name, url}]); renderImgs() }", [[before, after], PHOTO])
+        pg.wait_for_timeout(200)
+    p = Press(pg, touch); p.down(btn)
+    # 別の会話に替わっても、同じ端末の古い返事は履歴に残る。
+    st["rows"] = [A] if after == A else [after, before, A] if before == B and not allowed else [after, A]
+    pg.evaluate("poll()")
+    mid = pg.evaluate("[list[0].name, convId(list[0]), curName()]" if arrow else "[chatTo()?.name, convId(chatTo()), curName()]")
+    assert mid[:2] == [after["name"], after["sid"] or ""], mid
+    if clip: assert pg.evaluate(UNDER, [*p.xy, "#cattach"])
+    p.up()
+    if not arrow and not clip:
+        pg.keyboard.press("Escape")
+        btn.select_option(index=1 if key == "effort" else 2, timeout=2000)
+    pg.wait_for_timeout(300)
+    got = pg.evaluate("curName()")
+    if arrow:
+        ok = got == ((A if key == "prev" else after)["name"] if allowed else mid[2])
+    elif clip:
+        ok = opened == ([True] if allowed else []) and not posts
+    else:
+        ok = [(u,j["name"],j["cmd"],j.get("liveThread")) for u,j in posts] == ([("switch",after["name"],key,after["sid"] if after.get("codexPane") else None)] if allowed else [])
+    check(f'{key} touch={touch} {before["name"]} {before["sid"]} → {after["sid"]} allowed={allowed}', ok, (mid, got, posts, opened))
+    pg.context.close()
+
+def cross_target(b, key, fetching=False):  # fetching = 押す前から A の本文を取っている途中 (一覧の行はもう A、表示中はまだ B)。 会話 B の別の部品 (本文など) の上で押し始め、替わった先 A の部品が指の下に来た時。マウスは押し始めと違う部品の上で離すと click が出ないので、指だけ
+    clip, tab = key == "パネルの写真の ×", key.startswith("サイドチャットタブ")
+    sel = {"選択肢ボタン": "#spanel .choice", "⧉": "#spanel .cpbtn", "もう一度送る": "#spanel [data-qa=retry]", "捨てる": "#spanel [data-qa=drop]",
+           "サイドチャットタブ": "#stabs [data-n='2']", "サイドチャットタブの ×": "#stabs [data-n='1'] .x", "パネルの写真の ×": "#cimgs button"}[key]
+    for _ in range(5):
+        pg, st = fixture(b, True, 884, [B, A], lambda n: "\n\n".join(f"{i}\\. 本文の行。" for i in range(1, 25)), marked=key == "⧉")
+        posts = []
+        pg.on("request", lambda q: posts.append(q.url.rsplit("/", 1)[1]) if q.method == "POST" else None)
+        pg.evaluate("() => { window.copied = []; navigator.clipboard.writeText = async t => { copied.push(t) } }")
+        text = "```\ncode\n```" if key == "⧉" else choice_body("a")
+        def side(r):
+            bs = [dict(branch(n, [Q(1)] if key in ("もう一度送る", "捨てる") else ()), parent=A["sid"], reply=A["name"], msgs=[dict(name="side-a", ts=made(3), body=text, prompt="問い")]) for n in (1, 2)] if "-a.md" in r.request.url else []
+            r.fulfill(json=dict(parent=A["sid"] if bs else B["sid"], herdr=True, canOpen=True, limit=15, branches=bs, all=bs))
+        pg.route(re.compile(r"/side\?"), side)
+        pg.evaluate("showIdx(1)")
+        pg.wait_for_function("sideData?.parent === 'sid-a' && sideData.branches.length === 2")
+        if clip:
+            show(pg, "送信先リスト", True)
+            pg.evaluate("url => { panelImgs.set(imgKey(chatTo()), [{path: 'A の写真', url}]); renderImgs() }", PHOTO)
+        elif not tab: pg.evaluate("sideBack = false; sideTab = 1; renderSide()")
+        btn = pg.locator(sel).first
+        btn.wait_for(); pg.wait_for_timeout(200)
+        r = btn.bounding_box(); xy = r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+        pg.evaluate("showIdx(0)")
+        pg.wait_for_function("curName() === list[0].name && sideData?.parent === 'sid-b'"); pg.wait_for_timeout(200)
+        start = pg.evaluate(UNDER, [*xy, sel])
+        pg.evaluate("following = true")
+        if fetching:
+            st["delay"] = A["name"]
+            assert swap_rows(pg, st, [A], "list[idx].session === 'pa' && cur.session === 'pb'") and until(pg, "1") and st["waiting"]
+        posts.clear()
+        p = Press(pg, True); p.t = time.time(); p.send("touchStart", *xy)
+        for r in st["waiting"]: r.fulfill(body=choice_body("a"), content_type="text/plain; charset=utf-8")
+        st["delay"] = None
+        assert swap_rows(pg, st, [A], "cur.session === 'pa' && sideData?.parent === 'sid-a' && sideData.branches.length === 2" + ("" if clip or tab else " && sideTab === 1"))
+        under, before = pg.evaluate(UNDER, [*xy, sel]), pg.evaluate("sideTab")
+        p.up(); pg.wait_for_timeout(300)
+        got = pg.evaluate("[sideTab, sidePins.size, copied.length, [...panelImgs.values()].flat().length]")
+        pg.context.close()
+        if p.held < 420: break
+    check(f"{key}: {'本文を取っている途中に' if fetching else ''}別の部品で押し始め、替わった先の物が指の下に来ても効かない", not start and under and p.held < 450 and not posts and got == [before, 0, 0, 1 if clip else 0], (start, under, p.held, posts, before, got))
+
+def stale_tab(b, touch, scene):  # 一覧の行と表示中の会話が食い違う画面でも、押している間に何も替わらなければ、サイドチャットタブは効く
+    pg, st = fixture(b, touch, 884, [row("d", session="pb", sid="sid-b"), B, A], lambda n: "返事")
+    bs = [dict(branch(n), parent="sid-b", reply=B["name"]) for n in (1, 2)]
+    pg.route(re.compile(r"/side\?"), lambda r: r.fulfill(json=dict(parent="sid-b", herdr=True, canOpen=True, limit=15, branches=bs, all=bs)))
+    pg.evaluate("showIdx(1)"); pg.wait_for_function("n => curName() === n && sideData?.branches.length === 2", arg=B["name"])
+    if scene.startswith("再開"):  # 別の端末で再開して返事が届くと、server は前の返事の端末も新しい方に書き替える
+        st["rows"] = [row("c", session="pb2", sid="sid-b"), row("d", session="pb2", sid="sid-b"), dict(B, session="pb2"), A]
+    else:
+        st["rows"] = [C, B, A]; pg.evaluate("following = true")
+        if scene.endswith("途中"): st["delay"] = C["name"]
+        else: pg.route(re.compile(r"/history/.*-c\.md$"), lambda r: r.abort())
+    pg.evaluate("() => { void poll() }")
+    apart = until(pg, "list[idx].session !== cur.session && cur.session === 'pb'"); pg.wait_for_timeout(100)
+    el = pg.locator("#stabs [data-n='2']"); (el.tap if touch else el.click)(position={"x": 12, "y": 10}); pg.wait_for_timeout(300)
+    got = pg.evaluate("[curName(), sideTab]"); pg.context.close()
+    check(f"{scene}でもサイドチャットタブが効く touch={touch}", apart and got == [B["name"], 2], (apart, got))
+
+def press_changes(b):
+    for touch in (False, True): said(b, touch)
+    asking = dict(B, name="asking-pb.md", sid=None, askSid="sid-b", asking={"prompt":"依頼","ts":B["ts"]})
+    def pane(s):
+        return row("b", 1, name="codex-pane-w1-b.md", session="codex-pane-w1-b", codex=True, codexPane=True,
+                   replyTurn="t1", status="idle", sid=s, terminal=False, ts=None, title="w1:p1", label="b",
+                   can=dict(send=True, keys=False, images=False, media=False, model=True, commands=False))
+    for touch in (False, True):
+        for change in (False, True):
+            for key in ("送信", "Hand off Main", "引用の ×", "青行メモの ×"): side_target(b, touch, key, change)
+            for key in ("send", "fattach", "写真の ×"): tray_target(b, touch, key, change)
+        for key in ("prev", "next"):
+            for same in (True, False): first_reply(b, touch, key, asking, B if same else dict(B, sid="other"), same)
+        for key in ("model", "effort"):
+            for x,y,ok in ((dict(asking, askSid=None), B, True), (pane(None), pane("sid-b"), True),
+                           (pane("sid-b"), pane(None), False), (B, row("e", session="pb", sid="other"), False)):
+                first_reply(b, touch, key, x, y, ok)
+        noid = dict(asking, askSid=None)
+        for x,y,ok in ((B, B, True), (noid, B, True), (asking, B, True), (B, row("d", session="pb", sid="sid-b"), True),
+                       (B, C, False), (B, row("e", session="pb", sid="other"), False), (B, A, False)):
+            first_reply(b, touch, "cattach", x, y, ok)
+    for key in ("選択肢ボタン", "⧉", "もう一度送る", "捨てる", "サイドチャットタブ", "サイドチャットタブの ×", "パネルの写真の ×"): cross_target(b, key)
+    for key in ("サイドチャットタブ", "サイドチャットタブの ×"): cross_target(b, key, True)
+    for touch in (False, True):
+        for scene in ("再開した会話の前の返事", "別の会話の本文を取っている途中", "別の会話の本文が取れなかった後"): stale_tab(b, touch, scene)
+
 with sync_playwright() as p:
     b = p.chromium.launch(); print("browser", b.version, flush=True)
+    press_changes(b)
+    reply_actions(b)
+    for touch in (False, True):
+        gallery_first_reply(b, touch)
+        for key, sel in (("fold", "#plist [data-fold=a]"), ("dest", "#cchips [data-s=pa]"),
+                         ("tree", "#plist [data-session=pa]"), ("order", "#porder"), ("dead", "#pdead"),
+                         ("side", "#stabs .add"), ("summary", "#ask summary"),
+                         ("live", "#tstat [data-s=pa]"), ("row", "#reply [data-pin]"),
+                         ("prev", "#prev"), ("model", "#cact [data-cmd=model]"),
+                         ("effort", "#cact [data-cmd=effort]"), ("send", "#csend"),
+                         ("new", "#plist [data-cwd='/x/a']")):
+            if touch and key in ("new", "dead"): continue  # PC だけ
+            for gone in (False, True): held_target(b, touch, key, sel, gone)
+        previous_twice(b, touch)
+        for sel in ("#spanel .sm .choice", "#spanel .a [data-pin]:not(:has(.choice))"):
+            held_side(b, touch, "closed", sel, True)
+        for gone in (False, True):
+            for direction in ("prev", "next"): arrow_target(b, touch, direction, gone)
+            for key, sel in (("near", "#newpop [data-cwd='/x/a']"), ("photo", "#cimgs [data-i='1']"),
+                             ("gallery", "#cmedia button.mt"), ("chip", "#chips [data-s=pa]"), ("peer", "#member-list [data-peer=pa]")):
+                if touch or key not in ("chip", "peer"): held_panel(b, touch, key, sel, gone)
+            for key, sel in (("tab", "#stabs [data-n='1']"), ("choice", "#spanel .sm .choice"),
+                             ("line", "#spanel .a [data-pin]:not(:has(.choice))"), ("plus", "#spanel .sm .addc.show")):
+                held_side(b, touch, key, sel, gone)
     for name in LIST:
         for touch in (False, True):
             if name == "会話チップ" and not touch: continue  # 会話チップは閉じたスマホにだけ出る
@@ -486,6 +1029,10 @@ with sync_playwright() as p:
         check(f"上限の注意書き ({how}): 押している間は描き直さず、離した後に新しくなる", got and still and now != "なし" and 1 not in now and 16 in now, (got, still, now))
         got, still, shut, now = note(b, touch, list(range(2, 16)))
         check(f"上限の注意書きの × ({how}): 押している間に 14 本に減っても、押した 2 番だけを閉じ、離した後に注意書きが消える", got and still and shut == [(2, made(2))] and now == "なし", (got, still, shut, now))
+        got, still, shut, now = note(b, touch, list(range(3, 18)))
+        check(f"上限の注意書きの × ({how}): 2 番が消えたら閉じない", got and still and not shut and 2 not in now, (got, shut, now))
+        sent, shown = ask(b, touch, "drop", remove_question)
+        check(f"待っている質問のボタン ({how}): 質問が消えたら送らない", not sent and shown == ["q1"], (sent, shown))
         for act in ("retry", "drop"):
             sent, shown = ask(b, touch, act, more); check(f"待っている質問のボタン {act} ({how}): 押している間に質問が増えても、押した質問に 1 回だけ効き、離した後に増えた質問が出る", sent == [(1, "q2", act)] and "q3" in shown, (sent, shown))
         sent, shown = ask(b, touch, "drop", swap); check(f"待っている質問のボタン ({how}): 押している間に別のサイドチャットに替わったら、離しても何も送らない", sent == [] and shown == ["q2"], (sent, shown))
