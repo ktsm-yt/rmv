@@ -221,6 +221,7 @@ function orderDestinations(shown) {
   return paneOrder ? shown.toSorted((x, y) => (at(x) === at(y) ? 0 : at(x) < at(y) ? -1 : 1)) : shown;
 }
 function renderChat() {
+  keepOldNotes();
   const to = chatTo(), pane = to?.codexPane ? to : null, only = to?.paneOnly ? to : null; // only = 返事の記録の無い agent の pane (状態だけの行。送れない)
   const pin = chatPin();
   // 送り先なしは undefined (会話の鍵とも、開いた直後の null とも違う)。送り先が決まってから写真も描き直す。
@@ -280,9 +281,10 @@ function renderChat() {
   ctext.placeholder = (pane && !pane.sid ? "メッセージを入力（1行）" : "メッセージを入力") + (isMobileUA ? "" : ` (${SEND_KEY})`);
   const canContinue = oneCol() && chatBusy === "send";
   ctext.disabled = (!pane && !!why) || (chatBusy && !canContinue);
-  csend.disabled = !!why || chatBusy;
+  const closed = !!why || !!chatBusy;
+  csend.disabled = closed || busyAt(to);
   if (to?.notice) { document.getElementById("cwhy").textContent = noteBack.why; ctext.placeholder = "知らせを表示中 (ここからは返せません)"; } // 案内の行を足しも消しもしない (下の知らせの行が動くため)
-  const terminalControlsDisabled = csend.disabled || (!!to && !canOf(to).keys);
+  const terminalControlsDisabled = closed || (!!to && !canOf(to).keys);
   document.getElementById("cattach").disabled = terminalControlsDisabled;
   document.querySelectorAll("#cact .q").forEach((b) => { b.disabled = csend.disabled || !quickOn(to, b.dataset.t, !!b.closest("#copt")); }); // #copt の 6〜0 も含む
   // Codex の pane の行のプルダウンは作業中も選べる (選ぶと server が『今は切り替えられません』で断る)。6〜0 は quickOn (上)
@@ -661,7 +663,7 @@ async function pickChip(s) {
 }
 async function sendText(text, clear, to = chatTo()) {
   const say = document.getElementById("cmsg");
-  if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy || sendingOneColNotes) return;
+  if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy || sendingOneColNotes || busyAt(to)) return;
   if (to.codex && text.trim() === "/exit" && !quickOn(to, text)) { say.textContent = "herdr の pane で動く Codex は rmv から閉じません"; return; } // 送信欄で打った /exit もボタンと同じ (pane で動く会話は閉じない)
   if (to.codexPane && !codexPaneReady(to)) return;
   const attachments = clear && canOf(to).images ? [...panelImgsOf(to)] : [];
@@ -698,7 +700,8 @@ async function sendText(text, clear, to = chatTo()) {
   chatBusy = "send";
   askSending = guarded;
   sendingId = clear ? key : null;
-  if (!clear) { quickTo = to; renderSend(); }
+  textTo = { session: to.session, sid: to.sid, panel: clear };
+  renderSend();
   askStatusView = null;
   say.textContent = "";
   renderChat();
@@ -750,7 +753,8 @@ async function sendText(text, clear, to = chatTo()) {
     chatBusy = false;
     askSending = false;
     sendingId = null;
-    if (!clear) { quickTo = null; renderSend(); }
+    textTo = null;
+    renderSend();
     renderChat();
     if (stopped) { fail(stopped, unconfirmed); renderChat(); }
     if (sameTarget() && (!guarded || sameView() && panelMode() === mode)) {
@@ -758,7 +762,7 @@ async function sendText(text, clear, to = chatTo()) {
       if (sent && fromPanel && oneCol() && draftSession === key && ctext.value === expectedDraft && !photosLeft && !composing) {
         ctext.blur();
         rmvScreen({ type: "back-chat" });
-      } else ctext.focus();
+      } else if (oneCol() || !document.activeElement?.matches("textarea, input")) ctext.focus(); // 待つ間に行メモの欄などで打ち始めていたら、焦点を奪わない
     }
   }
 }
