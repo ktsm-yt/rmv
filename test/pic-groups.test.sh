@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 選択肢の比較カードの試験 (rmv-k7u、2026-12-01 user「画像は縦に並べると比較しづらいから、横に並べたい」「表と答えをセットにしたい」)。
+# 選択肢の比較カードの試験。
 # 『N-X: 説明』+ 次の行のパス (か『N-X: 絵なし』) を比較カードにし、同じ N の比較カードを横に並べる。PC と Fold の 2 列 (820) は 3 列 (4 つ以上は折り返す)、Fold の 1 列 (360) は 2 列。
 # 推奨の印は『決めること』の選択肢の頭の記号から取り、食い違い・比較カードなし・記号なしでは出さない。
 # 問いと『決めること』の行が対になる問いだけ、組の頭に『問い N: …』と選択肢ボタンの写しを出す。写しを押しても元の選択肢ボタンを押しても、同じ行メモ・同じ行バッジ・同じ送る文。
@@ -222,7 +222,6 @@ with sync_playwright() as p:
     pg.locator('#reply .pic[data-k="1-A"] .cap').click(); pg.wait_for_timeout(200)
     check("札の頭を押すとその札にピン (錨 1-1-A)", pg.evaluate("[...document.querySelectorAll('#reply .pinned')].map((x) => x.dataset.anchor)") == ["1-1-A"], pg.evaluate("[...document.querySelectorAll('#reply .pinned')].map((x) => x.dataset.anchor)"))
     pg.locator('#reply .pic[data-k="1-A"] .cap').click(); pg.wait_for_timeout(200)
-    # 写しの札と元の札
     pg.locator(f'{MIR} .choice[data-c="1-B 開いたまま"]').click(); pg.wait_for_timeout(200)
     check("頭の札 (写し) を押す → 元の『決めること-ⅰ』の行がピンになり、両方の 1-B に印", pg.evaluate(ON) == [["1-B 開いたまま"], ["1-B 開いたまま"]] and pg.evaluate("[...document.querySelectorAll('#reply .pinned')].map((x) => x.dataset.anchor)") == ["決めること-ⅰ"], [pg.evaluate(ON), pg.evaluate("[...document.querySelectorAll('#reply .pinned')].map((x) => x.dataset.anchor)")])
     pg.keyboard.press("ArrowLeft"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('割れた組')")
@@ -243,7 +242,7 @@ with sync_playwright() as p:
           pg.evaluate(CARDS) == ["5:1-5-A*,1-5-B", "5:1-5-C", "6:1-6-A,1-6-B", "7:1-7-A,1-7-B"] and pg.evaluate(HEADS) == [], [pg.evaluate(CARDS), pg.evaluate(HEADS)])
     check("組の外の錨の名前と順が前と同じ (食い違いの返事)", pg.evaluate(OUTSIDE) == BEFORE_EDGE, pg.evaluate(OUTSIDE))
     c.close()
-    # 確認 1 回目 (Reviewer probe c06・c01・c02、2026-12-02): show() で 1 通ずつ描いて main 69f1fe7 と同じかを見る
+    # show() で 1 通ずつ描いて main 69f1fe7 と同じかを見る
     c, pg, _ = ctx(b, 1400, 900)
     SHOW = "async (md) => { await show(md, null); return [...document.querySelectorAll('#reply [data-anchor]')].filter((x) => !x.matches('.pic')).map((x) => x.dataset.anchor); }"
     c06 = f"1\\. 段\n\n1-A: 案\n{img}/a.png {img}/page.html\n"
@@ -253,7 +252,7 @@ with sync_playwright() as p:
     c02 = "9-A: 絵なし\nあとの文\n\n次の段落。\n\nさらに次。\n\n1\\. 段\n"
     got = [pg.evaluate(SHOW, c01), pg.evaluate(SHOW, c02)]
     check("錨の無い段で『N-X: 絵なし』の次に空行なしで行が続いても、組の外の『段落N』は前と同じ (c01・c02)", got == [["段落 1", "段落 3", "段落 4", "1"], ["段落 1", "段落 2", "段落 3", "1"]], got)
-    # rmv-hjc 形 (3): 札が段落を数えない絵なしの札 (前の札に空行なしで続く 9-B) の次の行にも、前の形と同じ『段落N』の錨を付けてピンを付けられる (c21)
+    # 札が段落を数えない絵なしの札 (前の札に空行なしで続く 9-B) の次の行にも、前の形と同じ『段落N』の錨を付けてピンを付けられる (c21)
     c21 = "冒頭。\n\n9-A: 絵なし\n9-B: 絵なし\nあとの文\n\n次の段落。\n\n1\\. 段\n"
     got = pg.evaluate(SHOW, c21)
     ln = pg.locator("#reply .ln", has_text="あとの文").first.bounding_box()
@@ -261,7 +260,7 @@ with sync_playwright() as p:
     pin = pg.evaluate("[...document.querySelectorAll('#reply .pinned')].map((x) => [x.dataset.anchor, textOf(x).trim()])")
     check("絵なしの札が段落を数えない時も、次の行に錨『段落 2』が付き、その行だけにピンを付けられる (c21)", got == ["段落 1", "段落 2", "段落 3", "1"] and pin == [["段落 2", "あとの文"]], [got, pin])
     pg.evaluate("drafts.clear()")
-    # rmv-292: 今の 2 つの返事に足すと上の期待値が全部ずれるので、show() で 1 通ずつ描いて見る
+    # 今の 2 つの返事に足すと上の期待値が全部ずれるので、show() で 1 通ずつ描いて見る
     ind = f"1\\. 段\n\n  1-A: 字下げ\n  {img}/a.png\n\n1-B: 字下げなし\n{img}/b.png\n"
     pg.evaluate(SHOW, ind)
     got = pg.evaluate("[[...document.querySelectorAll('#reply .pic')].map((c) => c.dataset.k), [...document.querySelectorAll('#reply .ln')].filter((l) => l.textContent.startsWith('1-A: 字下げ') && !l.closest('.pics')).length]")

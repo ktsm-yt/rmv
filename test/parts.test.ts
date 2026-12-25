@@ -12,7 +12,7 @@ writeFileSync(fail, "#!/bin/sh\nexit 1\n");
 chmodSync(fail, 0o700);
 writeFileSync(`${STATE}/config.json`, JSON.stringify({ workerLabels: ["rv"] })); // herdr の作業役の pane 名 (place-herdr.ts subType)
 // 部品は読み込んだ時の env (ps・state の置き場…) を持ち続け、bun test は 1 つのプロセスで全部のファイルを流す。ここで読むと、後に流れる
-// table.test.ts が自分の偽の ps を使えなくなる (CI の linux で順が当たって落ちた) ので、子の bun test で流す。読み込みで本物の state・orca・herdr・ps に触らない
+// table.test.ts が自分の偽の ps を使えなくなるので、子の bun test で流す。読み込みで本物の state・orca・herdr・ps に触らない
 const CHILD = !!process.env.RMV_PARTS_CHILD;
 test.if(!CHILD)("部品の試験を子の bun test で流す", () => {
   const r = Bun.spawnSync([process.execPath, "test", import.meta.path], { stdout: "pipe", stderr: "pipe",
@@ -82,7 +82,6 @@ test.if(CHILD)("名前で引く相手は 1 つまで。知らせの名前は本�
   const slot = "mainbot-0d6c3b0e-0000-4000-8000-000000000000.home.md", pane = "codex-pane-w1-p2-term_ab.md", other = "agent-pane-w1-p3-term_cd.md";
   for (const n of [slot, pane, other, "botitem-u1.k1.md", "a.md", "asking-x.md", "codex-pane-bad.md", "agent-pane-bad.md"]) expect(PEER_PARTS.filter((p) => p.ownsName?.(n)).length).toBeLessThanOrEqual(1);
   expect([peerOfName(pane)?.by, peerOfName(slot)?.by, peerOfName(other)?.by, peerOfName("agent-pane-bad.md")?.by, peerOfName("a.md")?.by]).toEqual(["codex", "orca-bot", "agy", undefined, undefined]);
-  // 状態だけの行は送る先にしない (記録が無いので今どおり 404)
   expect([senderOfName(pane)?.by, senderOfName(slot)?.by, senderOfName(other)?.by, senderOfName("botitem-u1.k1.md")?.by, senderOfName("a.md")?.by]).toEqual(["codex", "orca-bot", undefined, undefined, undefined]);
 });
 

@@ -19,7 +19,6 @@ def check(label, ok, got=""):
     global fail
     print(("ok   " if ok else "FAIL ") + label + ("" if ok else f" ({got})"))
     fail += 0 if ok else 1
-# ⅲ 書き出しそのもの
 n = json.load(open(f"{tmp}/screens.json"))
 rows = n
 scene = next(r for r in rows if (r["rec"], r["key"]) == ("pc", "E"))
@@ -33,12 +32,11 @@ for row in n:
     if row["rec"] == "sp" and row["key"] in mobile_modes:
         check(f"スマホ {row['key']} の開閉", set(row["class"][1].split()) == mobile_modes[row["key"]], row["class"])
 check("ⅲ 外れた操作とエラーが無い", all(not r["missed"] and not r["errors"] for r in n), [(r["rec"], r["key"], r["missed"], r["errors"][:1]) for r in n if r["missed"] or r["errors"]][:3])
-# ⅰ 並び
 small_pc = {f"etc/{key}-rects.json" for key in "CDEF"}
 right = lambda rect: rect[0] + rect[2]
 bottom = lambda rect: rect[1] + rect[3]
 def small_pc_layout(k, y0):
-    # 5b: ヘッダートップの下は右パネル・本文エリアを上下に並べ、サイドバーは端に置く。
+    # ヘッダートップの下は右パネル・本文エリアを上下に並べ、サイドバーは端に置く。
     boxes = {r[1] or r[0]: r[2:6] for r in y0 if r[1] or r[0] in ("MAIN", "BODY")}
     w, h = boxes["BODY"][2:4]
     chat, main, proj = (boxes[s] for s in ("chat", "MAIN", "proj"))
@@ -99,7 +97,7 @@ for f in sorted(glob.glob(f"{tmp}/*/*-rects.json")):
     k = os.path.relpath(f, tmp)
     y0 = json.load(open(f))
     if k.startswith("pc/") or k in ("full/A-rects.json", "set/A-rects.json", "set/B-rects.json", "side/A-rects.json"):
-        # 5a: 広い PC は全列の幅と開始位置が変わる。ヘッダートップと各列が窓をすき間なく埋めるかを見る。
+        # 広い PC は、ヘッダートップと各列が窓をすき間なく埋めるかを見る。
         boxes = {r[1]: r[2:6] for r in y0 if r[1]}
         w, h = next(r[4:6] for r in y0 if r[0] == "BODY")
         columns = sorted(r[2:6] for r in y0 if r[0] == "MAIN" or r[1] in ("proj", "chat"))
@@ -113,15 +111,15 @@ for f in sorted(glob.glob(f"{tmp}/*/*-rects.json")):
         small_pc_layout(k, y0)
         continue
     mobile_layout(k, y0)
-# ⅱ セレクタの当たり。見本データに出ない部品は名指しで外し、代わりに同じセレクタが今の CSS にまだあるかを字で見る
-ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の CSS に残っているかを見る字
+# 見本データに出ない部品は名指しで外し、代わりに同じセレクタが今の CSS にまだあるかを字で見る
+ABSENT = {  # 何か / 今の CSS に残っているかを見る字
     '#tstat .trow.orca button': ("作業役の『Bot許可』ボタン", '#tstat .trow.orca button'),
     '#tstat .trow.ask button': ("回答ボタン", '#tstat .trow.ask button'),
     '.cpdf': ("パネル入力欄に添付した PDF", '.cpdf'),
     '.cimg img': ("パネル入力欄に添付した画像", '.cimg img'), '.cimg video': ("パネル入力欄に添付した動画", '.cimg video'),
     '#reply .pic .nopic': ("本文エリアの絵が無い時の枠", ':is(#reply, #spanel .a) .pic .nopic'), '#spanel .a .pic .nopic': ("サイドチャットの絵が無い時の枠", ':is(#reply, #spanel .a) .pic .nopic'),
     '#margin input': ("余白の行メモの入力 (今は textarea だけ)", '#margin input'),
-    # UI 刷新 2: 見本の画面に出ない状態アイコン・Bot の行の名前・選んだ行・開いた稼働リスト。どれも test/look.test.sh (例 1・2・4) か test/bot-bulb.test.sh で実際に描いて見る
+    # 見本の画面に出ない状態アイコンなど。どれも test/look.test.sh (例 1・2・4) か test/bot-bulb.test.sh で実際に描いて見る
     '#cchips .chip > i.wait': ("送信先リストの入力待ちの状態アイコン", 'i.wait'),
     '#cchips .chip > i.wait::before': ("送信先リストの入力待ちの状態アイコンの形", 'i.wait'),
     '#tstat .trow > i.wait': ("稼働リストの入力待ちの状態アイコン", 'i.wait'),

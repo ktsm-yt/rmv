@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# スマホの幅の案表 (1 列目が A〜E の表) のカードを 1 案 2 行に詰めた試験 (2026-12-01 user「スマホの表 S評価とかのやつも場所取りすぎ」、3 案から T-B を選んだ)。
+# スマホの幅の案表 (1 列目が A〜E の表) のカードを 1 案 2 行に詰めた試験。
 # 1 行目 = 記号・題・理由・右端に Tier の印 / 2 行目 = 見出しつきの値 (畳まず全部見える)、理由が長い時は折り返して横にはみ出さない、
 # 行を押して送る文は前と同じ、PC の幅の表は前と同じことを見る。
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。/send は page.route で捕まえて server へは送らない。
@@ -54,7 +54,7 @@ def check(label, cond, got=""):
     fail += 0 if cond else 1
 ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
 T0, T1 = ("#reply table[data-ptbl='%d']" % i for i in range(2))
-SENT = ["表 B「B | 小さい札 | ■■■■■ | ■■■□□ | ○ |…」"]  # 行を押して送る文 (origin/main の v0.33.0 で取った字)
+SENT = ["表 B「B | 小さい札 | ■■■■■ | ■■■□□ | ○ |…」"]  # 行を押して送る文
 # 行ごとに、1 行目 (記号・題・理由・Tier) が横に並ぶか、値が全部その下に見えるか、横にはみ出さないか
 ROWS = """(t) => [...document.querySelector(t).tBodies[0].rows].map((r) => {
   const [k, ti, ...rest] = [...r.cells], tier = rest.at(-2), why = rest.at(-1), vals = rest.slice(0, -2), b = (e) => e.getBoundingClientRect();
@@ -76,7 +76,7 @@ def page(b, w, h, mobile):
     pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(400)
     return pg, sends
 def to_top(pg, q): pg.evaluate("(q) => { const m = document.querySelector('main'), e = document.querySelector(q); m.scrollTop += e.getBoundingClientRect().top - m.getBoundingClientRect().top - 8; }", q); pg.wait_for_timeout(150)
-def frame(pg, path, sels):  # 画面を撮り、sels の要素ごとに赤枠を描く
+def frame(pg, path, sels):
     if not shots: return
     im = Image.open(io.BytesIO(pg.screenshot())).convert("RGB"); s = im.width / pg.viewport_size["width"]; d = ImageDraw.Draw(im)
     for sel in sels:
@@ -86,7 +86,7 @@ def frame(pg, path, sels):  # 画面を撮り、sels の要素ごとに赤枠を
 heights = {}
 with sync_playwright() as p:
     b = p.chromium.launch()
-    # ---- スマホ (360×780、閉じた Fold の幅) ----
+    # 閉じた Fold の幅
     pg, sends = page(b, 360, 780, True)
     to_top(pg, T0)
     heights["width"] = 360; heights["table"] = pg.evaluate(HEIGHT, T0)
@@ -110,7 +110,6 @@ with sync_playwright() as p:
     sent = sends[-1]["text"].split("\n")[1:] if sends else []
     check("スマホ: 行を押して送る文は前と同じ", sent == SENT, sent)
     pg.context.close()
-    # ---- PC (1400×900): 今までの表のまま ----
     pg, _ = page(b, 1400, 900, False)
     g = pg.evaluate("(t) => ({ cards: !!document.querySelector('#reply table.cards'), tr: getComputedStyle(document.querySelector(t + ' tbody tr')).display, td: [...document.querySelectorAll(t + ' tbody td')].every((c) => c.checkVisibility() && !c.className) })", T0)
     check("PC: 表は今までの表のまま (カードの印が付かず、全部の列が表の形で見える)", g == {"cards": False, "tr": "table-row", "td": True}, g)

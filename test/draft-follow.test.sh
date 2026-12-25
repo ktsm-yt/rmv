@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PC: 打ちかけの字と写真は、同じ端末の会話が替わっても今の会話の入力欄に残る (item 792 の例 1〜9 のうち、mobile-plane-send の 19-* に無い組み合わせ)。
+# PC: 打ちかけの字と写真は、同じ端末の会話が替わっても今の会話の入力欄に残る (mobile-plane-send の 19-* に無い組み合わせ)。
 # 送れなかった文との分け方・端末ごと閉じた時・自動の再読み込み・変換中を見る。端末 (orca)・ps は偽物で、送信は途中で止めて端末へ届けない。
 # 実行: bash test/draft-follow.test.sh   (bun と uv が要る)。RMV_DIR で試す版、SHOTS で絵の保存先、ONLY で流す番号 (正規表現) を指定する
 set -eu
@@ -131,7 +131,6 @@ def back_text():
     ask("a2"); now_in("a2")
     assert written() == ("", 0), written()
 
-# ---- 送っていない字と送れなかった文
 def put_in(start, end, text):
     """欄の start〜end を選んで (同じならカーソルを置いて) text を打つ。None = 消す"""
     pg.evaluate("([a, b]) => { ctext.focus(); ctext.setSelectionRange(a, b); }", [start, end])
@@ -258,7 +257,6 @@ def emptied():
     ask("a2"); now_in("a2")
     assert field.input_value() == "送れなかった文の件は別にします" and len(gone()) == 1 and not pg.locator("#cgone .gone-toggle").count(), (written(), gone())
 
-# ---- 例 8
 def after_text(kind):
     if kind == "bot": # 2 + 8
         usher("u1"); chosen("u1"); name = pg.evaluate("curName()")
@@ -295,7 +293,6 @@ def after_text(kind):
     assert written() == want and not gone() and not sent, (written(), gone(), sent)
     shot("8-" + kind)
 
-# ---- 例 1 の打っている途中
 def typing(at):
     field.click()
     pg.keyboard.type("前後")
@@ -381,7 +378,6 @@ def following():
     ask("a2"); now_in("a2")
     assert written() == ("打ちかけ", 0) and not gone() and not sent, (written(), gone(), sent)
 
-# ---- 例 3
 def closed(stage):
     """端末ごと閉じる。here = その会話を見ている / away = 別の会話を見ている / lost = 送れなかった文もある"""
     if stage == "lost":
@@ -527,7 +523,6 @@ def elsewhere():
     for _ in range(3): polled()
     assert written() == ("打ちかけ", 1) and not gone(), (written(), gone())
 
-# ---- 自動の再読み込み
 def newer(route):
     """閉じたと言う一覧は、5 秒あけた物だけが別の回と数えられる。待たずに済むよう、聞くたびに 5 秒進める (real = 進めない)"""
     answer = route.fetch(); asked[0] += 1

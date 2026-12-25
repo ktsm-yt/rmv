@@ -17,7 +17,7 @@ stdout には何も出さない (hook 出力は user 画面に出る)。exit 0 �
 """
 import json
 import os
-for _k, _v in list(os.environ.items()):  # 旧名 RMX_* も読む (v0.19.0 で RMV_ に改名)
+for _k, _v in list(os.environ.items()):  # 旧名 RMX_* も読む
     if _k.startswith("RMX_"): os.environ.setdefault("RMV_" + _k[4:], _v)
 
 import re
@@ -38,7 +38,7 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 AGENT_MAX = 4000  # subagent の報告は長いので切る
 EVENT_DAYS = 7  # 出来事の記録を残す日数。events.ts と同じ (片方だけ直さない)
 PLACE_REF = ("terminal", "herdr_pane", "herdr_socket", "herdr_label", "herdr_tab", "rex_block", "rex_server")
-TITLE_TAIL = 256 * 1024  # 会話記録の末尾だけ読む (題名の行は末尾の近くに繰り返し書かれる。全部読むと 95MB で 0.2 秒)
+TITLE_TAIL = 256 * 1024  # 会話記録の末尾だけ読む (題名の行は末尾の近くに繰り返し書かれる)
 
 
 def last_assistant_text(path):
@@ -211,7 +211,7 @@ def parent_claude_args():
 
 def is_interactive():
     # 第 1 信号は親 claude の argv。-p / --print / --sdk-url 付きなら雑音、無ければ対話 (env より優先)。
-    # env だけだと 2 型を取りこぼす (harness-rmx.9、2.1.285 で再現):
+    # env だけだと 2 型を取りこぼす:
     #   bg daemon を -p 配下から起こすと以後の bg 対話 session が sdk-cli を継承して消える /
     #   claude-vscode・claude-desktop 配下の -p は親の値のまま残り記録される
     # ponytail: argv は空白 split なので、prompt 本文に単独の "-p" があると雑音側に倒れる。困ったら sysctl KERN_PROCARGS2 で正確に読む
@@ -220,12 +220,9 @@ def is_interactive():
         return not any(a in ("-p", "--print", "--sdk-url") or a.startswith("--sdk-url=") for a in args[1:])
     # 親が claude でない (テスト・手動実行・将来 hook がシェル経由になった時) は env で判定する。
     # 判定は CLAUDE_CODE_ENTRYPOINT。claude -p は親から "cli" を継承しても "sdk-cli" で上書きする
-    # (2.1.283 で実測。transcript の entrypoint も既存 history 31 session で cli 6 / sdk-cli 25 と完全分離)。
     # ORCA_TERMINAL_HANDLE は -p 子にも継承され、SESSION_ATTENDED は bg 対話 session で 0 になるので使わない。
     # 除外は "sdk" 始まりだけ: 欠落・未知の値 (IDE / desktop 等) は記録側へ倒す (fail open)。
     # 天井: 対話 TUI は継承値を上書きしないので、-p / SDK 配下から起動した対話 claude は落ちる。CC の版で値が変わると素通しに戻る
-    # 上書きは継承値が cli か未設定の時だけ: claude-desktop / claude-vscode 配下の -p は親の値のまま残り素通しになる (反証実測)
-    # 判定は env 読み 1 回で例外の余地が無い。失敗様式は「値が無い / 読めない」だけで、それは記録側に倒れる
     return not os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk")
 
 
@@ -425,7 +422,7 @@ def main():
         return  # 他の hook / script が起動した claude -p の返事は viewer に載せない
     try:
         data = json.load(sys.stdin)
-        # Stop の stdin は last_assistant_message / cwd / session_id を直接持つ (2026-09-28 実測)。
+        # Stop の stdin は last_assistant_message / cwd / session_id を直接持つ。
         # transcript は Stop 時点で最終行が未 flush のことがあるので、stdin を正、transcript を予備にする
         sub = data.get("hook_event_name") == "SubagentStop"
         if sub:
@@ -436,7 +433,7 @@ def main():
             except Exception:
                 pass
         if sub and not data.get("agent_type"):
-            return  # agent_type 空の SubagentStop は Claude Code 内部の裏作業 (要約・候補文)。transcript に無い文を subagent の返事として積んでいた (2026-10-13 実測 121 件 / 日)
+            return  # agent_type 空の SubagentStop は Claude Code 内部の裏作業 (要約・候補文)。transcript に無い文なので、subagent の返事として積まない
         text = data.get("last_assistant_message")
         if not (isinstance(text, str) and text.strip()):
             tp = data.get("agent_transcript_path" if sub else "transcript_path")  # subagent の transcript_path は親の会話
@@ -476,7 +473,7 @@ def main():
         key = session_key(terminal, herdr_pane, sid, herdr_socket, rex_block)
         if sub:
             meta["agent"] = {"type": data.get("agent_type"), "id": data.get("agent_id")}
-        else:  # 本体の返事には prompt-state.py が置いた依頼文を載せて、ファイルは消す
+        else:
             title = session_title(data.get("transcript_path"))
             if title:
                 meta["session_title"] = title

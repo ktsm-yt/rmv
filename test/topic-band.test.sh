@@ -46,7 +46,6 @@ with tempfile.TemporaryDirectory(prefix="rmv-band-") as tmp:
     put_prompt("term_wait", "77777777", 2, "返事待ちの依頼"); put_prompt("term_perm", "88888888", 2, "許可待ちの依頼")  # 返事がまだ無い会話 2 つ
     (S / "perm/term_perm.json").write_text(json.dumps({"id": "p1", "tool": "Bash", "detail": "ls", "ts": at(1), "session_id": "88888888", "cwd": "/work/sample-app", "terminal": "term_perm"}))
 
-    # --- hook 経由の題名 (保存まで。帯は下で見る) ---
     hid = lambda k: f"{k}0000000-0000-4000-8000-000000000000"
     base_env = {"PATH": os.environ["PATH"], "HOME": tmp, "RMV_STATE_DIR": str(S), "RMV_SESSIONS_DIR": f"{tmp}/none", "RMV_HERDR_BIN": "/usr/bin/false", "RMV_PS_BIN": "/usr/bin/false", "RMV_ORCA_BOTS_DIR": f"{tmp}/bots", "CLAUDE_CODE_ENTRYPOINT": "cli"}
     home = T / "bots/manager"; home.mkdir(parents=True); (home / "bot.json").write_text(json.dumps(BOT))
@@ -80,7 +79,6 @@ with tempfile.TemporaryDirectory(prefix="rmv-band-") as tmp:
     got = run_hook("9", transcript("e.jsonl", {"type": "session_meta", "payload": {"id": hid("9"), "source": "cli"}}, ai("Codex には出さない題名")), script=str(root / "hooks/codex-stop.py"))
     check("hook: Codex の記録に題名は付かない", got is not None and got["agent_kind"] == "codex" and "session_title" not in got, got)
 
-    # --- server ---
     handles = ["term_a", "term_empty", "term_old", "term_late", "term_wait", "term_perm", *(f"term_h{k}" for k in "134567")]
     ms = lambda m: int((NOW.timestamp() - m * 60) * 1000)
     item = {"uid": "30000001-3333-4333-8333-333333333333", "number": 1, "title": "見本の知らせ", "status": "done", "chat": {"id": CHAT}, "question": None, "closeNote": None, "lastEventId": "e2", "snoozedUntil": None, "updatedAt": ms(301), "closedAt": ms(301)}
@@ -175,14 +173,12 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             go("other"); check("同じ pane の次の会話: 依頼は出ず、帯は repo と時刻だけ", ask() is None and where() == [False, False] and stamp().count("·") == 1, (ask(), stamp()))
             spoken = []; pg.route("**/speak", lambda q: (spoken.append(q.request.post_data_json["text"]), q.abort()))
             go("note2"); pg.keyboard.press("r"); pg.wait_for_timeout(600); said = "".join(spoken); check("読み上げ: 下の行に出ている話題を送らない", any(where()) and "続きの作業も終わりました" in said and "話題" not in said and "二案から決めて" not in said, said); pg.keyboard.press("r")
-            # 会話の切り替え: 話題のある返事から移り、戻る
             pg.set_viewport_size({"width": 1280, "height": 800})
             for label, sel, text in (("返事待ち", '#chips [data-s="term_wait"]', "返事待ちの依頼"), ("許可待ち", '#chips [data-s="term_perm"]', "許可待ちの依頼"), ("知らせ", "#tstat .trow.note[data-note]", "見本の知らせ"), ("Codex の pane", '#chips [data-s="codex-pane-wF-pC-term_c"]', "待機中")):
                 go("note2"); a = where()
-                if label == "知らせ" and not pg.locator(sel).count(): pg.click("#tstat [data-more]") # 知らせは普段 1 行に畳んである (item 283)
+                if label == "知らせ" and not pg.locator(sel).count(): pg.click("#tstat [data-more]") # 知らせは普段 1 行に畳んである
                 pg.locator(sel).evaluate("e => e.click()"); ok = until("(t) => document.getElementById('reply').innerText.includes(t)", text); pg.wait_for_timeout(200)
                 check(f"切り替え: {label}では前の話題が残らない", any(a) and ok and where() == [False, False] and "二案" not in stamp(), (a, ok, where(), stamp()))
-            # 同じ返事を見たまま: 幅・拡大・送信済・件数の桁
             go("own"); a = [where()]
             for w in (640, 1280): pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(250); a.append(where())
             check("窓の幅 1280 → 640 → 1280 で帯 → 下の行 → 帯", a == [[True, False], [False, True], [True, False]], a)
@@ -208,7 +204,7 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             (d0, y0), w0 = pin(), where(); pg.evaluate("() => { document.getElementById('sent').textContent = '送信済 12:34 '.repeat(14) }"); pg.wait_for_timeout(600); (d1, y1), w1 = pin(), where()
             check("行が出て本文が下がっても、余白の赤ペンの札は本文に付いて動く", [w0, w1] == [[True, False], [False, True]] and y1 - y0 > 10 and d0 == d1, (w0, w1, d0, d1, y0, y1)); pg.context.close()
 
-            # 打った後。term_a の今の会話は bbbbbbbb
+            # term_a の今の会話は bbbbbbbb
             pg = page(1280, 800)
             go("late2", "term_late"); late = {e["name"]: e for e in history()}[R["late2"]]
             check("30 分より前に打った依頼でも替わったまま", late["asking"] is None and (ask() or [""])[0] == "依頼: 三十分より前に打った依頼", (late["asking"], ask())); pg.wait_for_timeout(2600)

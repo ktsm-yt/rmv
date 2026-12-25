@@ -158,7 +158,6 @@ else: print("{}")
     def hook(name, data, extra=None):
         subprocess.run([sys.executable, str(hooks / name)], input=json.dumps(data), text=True, env={**base, **(extra or {})}, check=True)
 
-    # ---- hook の試験 ----
     tp = str(tmp / "projects" / "-x-repo" / f"{SID_A}.jsonl")
     hook("session-wait.py", {"source": "startup", "session_id": SID_A, "cwd": "/x/repo", "transcript_path": tp}, REX_ENV)
     w = state / "prompt" / f"rex_{UUID_A}.json"
@@ -179,7 +178,6 @@ else: print("{}")
     check("hook: Rex の中で動く herdr の pane は今と同じ herdr の鍵 (rex の欄なし)", hp.exists() and "rex_block" not in rj(hp), sorted(p.name for p in (state / "prompt").iterdir()))
     hp.unlink()
 
-    # /clear (source=clear): Rex の block の時だけ、新しい会話を待機中で置く。herdr・Orca と resume・compact は置かない
     hook("session-wait.py", {"source": "clear", "session_id": SID_NEW, "cwd": "/x/repo", "transcript_path": tp}, REX_ENV)
     check("hook: Rex の /clear (session-wait の source=clear) は新しい会話を rex_<uuid> の鍵で待機中に置く",
           w.exists() and rj(w).get("waiting") is True and rj(w).get("session_id") == SID_NEW and rj(w).get("rex_block") == BLOCK_A, w.exists() and rj(w))
@@ -236,7 +234,6 @@ else: print("{}")
     for p in (state / "perm").iterdir():
         p.unlink()
 
-    # ---- server の試験 ----
     claude_in(BLOCK_A, 4242, SID_A)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
@@ -457,7 +454,7 @@ else: print("{}")
             dialog(title, ["a.txt"], [" 1 -a", " 1 +b"])
             st, body = approve()
             check(f"照らし: {name} は、中身が記録と合っても 409 で打たない", st == 409 and not typed(), [st, body, typed()])
-        # 幅 45 の端末: 題の右に余りが無く、重なっていても数が出ない (実物で確認)
+        # 幅 45 の端末: 題の右に余りが無く、重なっていても数が出ない
         dialog("Edit file · from the general-purpose agent", ["a.txt"], [" 1 -a", " 1 +b"], width=45)
         st, body = approve()
         check("照らし: 題の右に `N of M` が出る余りが無い狭い端末は、中身が記録と合っても 409 で打たない", st == 409 and "画面と違う" in body and not typed(), [st, body, typed()])
@@ -575,7 +572,6 @@ else: print("{}")
         for b in (SHELL, OTHER, SIDE): (blocks / f"{b}.json").unlink()
         claude_in(BLOCK_A, 4242, SID_A)
 
-        # 例 1・2: Rex で /clear した直後。新しい会話は一覧に待機中で出て送れる。前の会話の返事の行は今どおり stale で断る
         rec(sessionId=SID_NEW)
         hook("session-wait.py", {"source": "clear", "session_id": SID_NEW, "cwd": "/x/repo", "transcript_path": tp}, REX_ENV)
         wait_row = row(f"asking-rex_{UUID_A}.md")

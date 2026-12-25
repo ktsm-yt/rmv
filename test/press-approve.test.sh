@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 稼働リストの許可ボタン・Bot許可ボタン・回答ボタンを押している間に一覧が替わっても、別の許可・回答を送らない (rmv-m5zr)。
+# 稼働リストの許可ボタン・Bot許可ボタン・回答ボタンを押している間に一覧が替わっても、別の許可・回答を送らない。
 # 押し始めた物・離した所・click の的・最新の一覧の 4 つがそろった時だけ、1 回の押下で 1 回送る。指とマウスの両方で押す。キーは打たない。
 # 画面から出る GET 以外は全部ページの手前で受けて記録する (試験用の rmv にも届かない)。orca / herdr / rex などの道具は全部 /usr/bin/false。本物の state・端末は触らない。
 # 2 本指や押し直しの後に click が来る順は Chromium では自然に出ないので、その場面だけ detail 1 の click を作って投げる。自然な押下とは別に数える。
@@ -32,7 +32,6 @@ UA = "Mozilla/5.0 (Linux; Android 14; SM-F956Q) AppleWebKit/537.36 (KHTML, like 
 YN, NY, PLAN = ["許可する", "許可しない"], ["許可しない", "許可する"], ["Yes, and use auto mode", "Yes, manually approve edits"]
 HOLD = 420  # 指は約 0.5 秒で長押しになる。超えた回は数えず、やり直す
 
-# ---- 作り物の一覧
 def conv(k, ts=0, **x):
     return dict(name=f"20261220T10{30 - ts:02d}00{k}-{k}.md", session=f"p{k}", repo=f"repo-{k}", cwd=f"/x/{k}", ts=f"2026-12-20T10:{30 - ts:02d}:00+09:00", title="", head=f"会話 {k}", live=True, terminal=f"t{k}") | x
 def P(k, kind="approve", pid=None, choices=None, **approval):  # 許可待ち・回答待ちの行
@@ -52,7 +51,6 @@ def post(r, n=2):  # その行のボタンを押した時に出るはずの POST
 KINDS = ("approve", "bot", "plan")
 def kinds(n): return [KINDS[n // 4 % 3]] * 3 if n % 4 == 3 else [KINDS[(i + n) % 4 % 3] for i in range(3)]  # A・B・C のボタンの種類。混ぜる回と、3 つとも同じ回
 
-# ---- 画面
 INIT = """window.T = { swallow: false, eaten: 0, real: 0, landed: 0, down: null };
 T.tag = (e) => { const r = e?.closest?.("[data-s]"); return r ? `${r.closest("#tstat") ? "稼働" : r.closest("#cchips") ? "送信先" : "他"} ${r.dataset.s}` : "外"; }; // 記録に出す的は data-s だけ
 addEventListener("touchend", () => { T.lift = performance.now(); }, { capture: true, passive: true }); // 指を離した時刻 (hop の記録)
@@ -125,7 +123,6 @@ class Page:
         for k in ks: self.js("(s) => document.querySelector(s)?.dispatchEvent(new PointerEvent('click', { detail: 1, bubbles: true, cancelable: true, pointerType: 'touch' }))", btn(k))
         return self.js("T.landed") - was
 
-# ---- 数える
 fail, total, seen = 0, dict(natural=0, made=0, thrown=0, sent=0, wrong=0, gone=0, missing=0, redo=0), {}
 log, cnt = {}, {}  # 時間の記録: 場面ごとに全試行の [n, k, held, redo, 秒] (丸めない)。k が 1 以上 = やり直しが出た。cnt = 場面ごとの [送った件数, 期待した件数] (数だけ)
 atexit.register(lambda: print("時間の記録 " + json.dumps({"場面": log, "件数": cnt, "やり直し": total["redo"], "N": N, "ONLY": only.pattern}, ensure_ascii=False), flush=True))
@@ -162,7 +159,7 @@ def press(touch, w, before, after, sel, want, fy=.5, msg=False, after_press=None
     more = {"一覧が届いた": ok, "離した後は最新の一覧": g.latest()}
     more |= check(g, was) if check else {"送り先・表示は前のまま": g.where() == was}
     return g, want, more
-def both(ex, name, sizes, *a, **k):  # 指とマウスで同じ場面
+def both(ex, name, sizes, *a, **k):
     for touch, w in zip((True, False), sizes):
         if w: case(ex, name, touch, w, lambda n: press(touch, w, *a, **k), key=f"{name} {sizes}")
 S, L = (412, 800), (884, 1700)  # 幅 (指, マウス)。412 = 閉じたスマホ、884 = 開いた Fold
@@ -171,7 +168,6 @@ JA = dict(approve="許可ボタン", bot="Bot許可ボタン", plan="回答ボ�
 with sync_playwright() as p:
     browser = p.chromium.launch(); print("browser", browser.version, flush=True); began = time.time()
 
-    # 例 1・2・3: 3 種類のボタン。b を押している
     for k in KINDS:
         a, b, c = P("a", k), P("b", k), P("c", k); abc = [a, b, c]
         both(1, f"{JA[k]}: 割り込みなし", L, abc, abc, btn("b"), [post(b)]); both(1, f"{JA[k]}: 割り込みなし", S, abc, abc, btn("b"), [post(b)])
@@ -191,14 +187,13 @@ with sync_playwright() as p:
     picked = lambda s: lambda g, was: {"押した行の会話だけが選ばれる": g.where() == [s, s, *was[2:]]}
     both(3, "許可待ちの行の字: その許可だけが片付く", L, [P("a"), P("b")], [P("a"), conv("b")], "#tstat .trow[data-s='pb'] > span", [], check=picked("pb"))
 
-    # 例 4: 拒否に当たる選択肢。b の『許可しない』(2 番) を押す。すぐ上の a は 2 番が『許可する』
+    # 拒否に当たる選択肢: b の『許可しない』(2 番) を押す。すぐ上の a は 2 番が『許可する』
     a, b, c = P("a", "ask", choices=NY), P("b", "ask", choices=YN), P("c", "ask", choices=YN)
     both(4, "拒否の選択肢: 割り込みなし", L, [a, b], [a, b], btn("b"), [post(b)])
     both(4, "拒否の選択肢: 上に 1 行増える", L, [a, b], [c, a, b], btn("b"), [post(b)])
     both(4, "拒否の選択肢: 押した行が消える", L, [P("a", "ask"), b, P("c", "ask", choices=NY)], [P("a", "ask"), P("c", "ask", choices=NY)], btn("b"), [])
     both(4, "拒否の選択肢: 選択肢の並びが替わる", L, [P("b", "plan", choices=YN)], [P("b", "plan", choices=NY)], btn("b"), [])
 
-    # 例 5: ボタンでない行と、押していない時
     span = lambda s: f"#tstat {s} > span"; opened = lambda g: g.pg.locator("#tstat .lmore").click()
     both(5, "許可待ちの行の字: 上に 1 行増える", L, [P("a"), P("b")], [P("c"), P("a"), P("b")], span(".trow[data-s='pb']"), [], check=picked("pb"))
     both(5, "会話の行: 上に 1 行増える", (None, 1700), [conv("a", 1), conv("b", 2)], [conv("c"), conv("a", 1), conv("b", 2)], span(".lives .trow[data-s='pb']"), [], ready=opened, check=picked("pb"))
@@ -212,13 +207,12 @@ with sync_playwright() as p:
         g = Page(touch, w, [P("a"), P("b")]); g.pressed = g.released = "なし"; was = g.where(); ok = g.change([P("c"), P("b")]); return g, [], {"一覧が届いた": ok, "すぐ新しくなる": g.latest() and g.js("!!document.querySelector(\"#tstat [data-s='pc']\")"), "送り先・表示は前のまま": g.where() == was}
     for touch, w in ((True, 884), (False, 1700)): case(5, "何も押していない時の更新", touch, w, lambda n: idle(touch, w))
 
-    # 例 5: ボタンの縁の普通のタップと、外へずらして離した時
     for k in KINDS:
         rows = [P("a", k), P("b", k)]; left = lambda d: lambda g: (lambda t: [t[0] + d, t[1]])(g.at(btn("b", 1 if k == "plan" else 2), fx=0)); want = [post(rows[1], 1 if k == "plan" else 2)]
         for d in (2, 5): case(5, f"{JA[k]}: 縁の外 {d}px を押す", True, 412, lambda n: press(True, 412, rows, rows, left(-d), want, r=12))
         case(5, f"{JA[k]}: 縁の内側から同じ行の中へ 8px ずらす", True, 412, lambda n: press(True, 412, rows, rows, left(4), want, moved=(-8, 0)))
     def away(touch, w):  # 外へずらして離す。保留した一覧は 0.9 秒以内に出る
-        g = Page(touch, w, [P("a"), P("b")]); was = g.where(); xy = g.at(btn("b")); g.pressed = g.under(*xy); g.down(xy); g.marks = dict(押した=[g.ms()]); g.rows = [P("c"), P("a"), P("b")]  # 押している間の往復を 1 回に: 差し替え・届いたか・描き直していないか (CI の macOS で 420ms を超えた)
+        g = Page(touch, w, [P("a"), P("b")]); was = g.where(); xy = g.at(btn("b")); g.pressed = g.under(*xy); g.down(xy); g.marks = dict(押した=[g.ms()]); g.rows = [P("c"), P("a"), P("b")]  # 往復を 1 回にまとめる: 差し替え・届いたか・描き直していないか (分けると CI の macOS で 420ms を超える)
         get = "const now = () => JSON.stringify([all, botPerms, botNotes]); const was = now(), t = Date.now(), seen = () => [now() !== was, !document.querySelector(\"#tstat [data-s='pc']\"), t, Date.now()]"
         if touch: g.js(f"() => {{ {get}; T.p = poll().then(seen); }}")  # 指: 取り直しを待たずにずらし始める。取り直しが終わった時点の 2 つの値はページで控える
         else: ok, still, *tp = g.js(f"async () => {{ {get}; await poll(); return seen(); }}")
@@ -227,14 +221,13 @@ with sync_playwright() as p:
         g.marks["ずらし"].append(g.ms())
         if touch: ok, still, *tp, still2 = g.js("async () => [...await T.p, !document.querySelector(\"#tstat [data-s='pc']\")]"); g.marks["描き直さない"] = [still, still2]; still = still and still2  # 取り直しの時点と離す直前の両方
         g.marks["取り直し"] = [g.ms(x / 1000) for x in tp]  # ページの Date.now()
-        if touch: g.marks["離す直前"] = [g.ms()]; g.up(); g.released = g.under(*g.xy)  # 指は離した後 400ms 描き直さない (ui/list.js:329)。記録だけの値なので離した後に取る
+        if touch: g.marks["離す直前"] = [g.ms()]; g.up(); g.released = g.under(*g.xy)  # 指は離した後 400ms 描き直さない (ui/list.js)。記録だけの値なので離した後に取る
         else: g.released = g.under(*g.xy); g.marks["離す直前"] = [g.ms()]; g.up()
         try: g.pg.wait_for_function("document.querySelector(\"#tstat [data-s='pc']\")", timeout=900); fresh = True
         except Exception: fresh = False
         return g, [], {"一覧が届いた": ok, "押している間は描き直さない": still, "0.9 秒以内に最新の一覧": fresh and g.latest(), "送り先・表示は前のまま": g.where() == was}
     for touch, w in ((True, 884), (False, 1700)): case(5, "許可ボタン: 外へずらして離す", touch, w, lambda n: away(touch, w))
 
-    # 例 5: click を作って投げる場面。どれも最後に、次の 1 本指 (マウス) の押下が押した物に 1 回だけ届くのを見る
     def end(g, rows, n, want, more, hit, next="c"):  # 重なった分の送信を控えてから、次の普通の押下を 1 回
         g.wait(60); got = g.sent(); g.wait(100 if n % 2 else 600); r = {x["session"][1:]: x for x in rows}[next]; k = len(g.posts); g.tap(btn(next)); g.wait(150); g.phases = [(got, want), (g.posts[k:], [post(r)])]
         return g, [*want, post(r)], {**more, "作った click が着いた": hit > 0, "次の押下までの送信が期待どおり": got == want, "次の押下は押した物に 1 回": g.posts[k:] == [post(r)]}
@@ -286,8 +279,7 @@ with sync_playwright() as p:
         for how, ja in (("409", "409"), ("drop", "通信が切れる") if k == "approve" else ("hang", "時間切れ")):  # 許可ボタンの送信には時間切れが無い
             for touch, w in ((True, 884), (False, 1700)): case(5, f"{JA[k]}: 送信が失敗 ({ja}) した後に前の押下の click が来る", touch, w, lambda n: failed(n, touch, w, k, how), made=True)
 
-    # 境目: 稼働リストと送信先リスト
-    def two(n, order):  # 2 つのリストを 2 本の指で押し、その間に許可が 1 件増える
+    def two(n, order):
         rows = [P("a"), P("b"), conv("x", 1), conv("y", 2)]; g = Page(True, 884, rows, chips=True); was = g.where(); A, B = (*g.at(btn("b")), 1), (*g.at("#cchips .chip[data-s='py']"), 2); g.pressed = f"{g.under(*A[:2])} + {g.under(*B[:2])}"; g.released = order
         g.t0 = time.time(); g.fingers("touchStart", A); g.fingers("touchStart", A, B); ok = g.change([P("c"), *rows]); still = not g.js("!!document.querySelector(\"#tstat [data-s='pc']\")")
         g.fingers("touchEnd", B if order.startswith("稼働") else A); g.wait(30); g.held = (time.time() - g.t0) * 1000; g.fingers("touchEnd"); g.wait(900)
@@ -296,10 +288,10 @@ with sync_playwright() as p:
     def hop(n):  # 許可ボタンから外へずらして離し、保留が解ける前 (0.4 秒) に送信先リストの行を押す
         rows = [P("a"), P("b"), conv("x", 1), conv("y", 2)]; g = Page(True, 884, rows, chips=True); xy = g.at(btn("b")); g.down(xy); ok = g.change([P("c"), *rows])
         for d in (20, 80, 200): g.move(xy[0] - d, xy[1] + d); g.wait(10)
-        to = g.at("#cchips .chip[data-s='py']"); g.pressed = g.under(*to)  # 押す所は 1 回目を離す前に測る。離した後の往復を 0.4 秒の保留の中に入れない (CI の macOS で 428ms かかり、解除の後に押した)
+        to = g.at("#cchips .chip[data-s='py']"); g.pressed = g.under(*to)  # 押す所は 1 回目を離す前に測る。離した後の往復を 0.4 秒の保留の中に入れない (CI の macOS では解除の後に押してしまう)
         g.up(); t = time.time(); g.wait(200); first_held = g.held; g.held = 0; g.down(to); g.wait(max(0, 550 - (time.time() - t) * 1000)); span = (time.time() - t) * 1000; g.released = g.under(*to); g.up(); g.wait(700)
         more = {"一覧が届いた": ok, "0.4 秒の予約が押している間に来た": span > 450, "押した会話が選ばれる": (s := g.js("[chatPin(), SESS]")) == ["py", "py"], "最新の一覧": g.latest() and g.js("!!document.querySelector(\"#tstat [data-s='pc']\")")}
-        h = g.js("T.hop"); g.marks = {"1 回目の held (ms)": [first_held], "離して押すまで": [None if h["gap"] is None else round(h["gap"], 1)], "押した時に pc": [h["pc"]]}  # 1 回目の held は Python の time.time() で測る。離して押すまではページの時計で 1 回目の touchend から 2 回目の pointerdown までを測る (ともに ms)。T.hop は評価の後に読む。
+        h = g.js("T.hop"); g.marks = {"1 回目の held (ms)": [first_held], "離して押すまで": [None if h["gap"] is None else round(h["gap"], 1)], "押した時に pc": [h["pc"]]}  # 1 回目の held は Python の time.time()、離して押すまではページの時計で 1 回目の touchend から 2 回目の pointerdown まで (ともに ms)。T.hop は評価の後に読む。
         if g.sent() or g.errors or not all(more.values()): g.marks |= {"押した先": [h["at"]], "click": h["clicks"], "選択": s}  # 落ちた回だけ: 2 回目の的・その後の click の的・最終の [chatPin(), SESS]
         return g, [], more
     case("境目", "許可ボタンを離した直後に送信先リストの行を押す", True, 884, hop)

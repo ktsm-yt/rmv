@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
-# Orca の Bot の完了・判断待ちの知らせの試験 (server の行と、PC・スマホ幅の画面)。Orca は stub、state は一時領域。値は全部作り物。
+# Orca の Bot の完了・判断待ちの知らせの試験 (server の行と、PC・スマホ幅の画面)。Orca は stub、state は一時領域。
 # 実行: bash test/orca-notice.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> でスマホ 1 列の閉じた時・開いた時の画面を png に残す)
 # 許可まわりと /notice/seen の Origin 403 は orca-notice-perm.test.sh
 # 対照: RMV_SERVER=<旧 server.ts> で server の項目、RMV_DIR=<旧 index.html を置いた dir> で画面の項目が落ちる
@@ -64,9 +64,9 @@ elif a[:2] == ["orchestration", "inbox"]: # 頼んだ会話を引く。inbox_fai
     m = f.get("inbox", {}).get(chat, []); ok({"messages": m, "count": len(m)})
 elif a[:2] == ["orchestration", "worker-list"]: ok({"workers": []})
 elif a[:2] == ["agent", "list"]: ok({"agents": []})
-elif a[:2] == ["terminal", "send"]: # 端末に打った字を残す (許可の y がどの端末に届いたかを見る、item 276)
+elif a[:2] == ["terminal", "send"]: # 端末に打った字を残す (許可の y がどの端末に届いたかを見る)
     with (d / "sends").open("a") as c: c.write(json.dumps(a) + "\\n")
-    ok({"terminals": f["terminals"]}) # 応答は今までの else と同じ
+    ok({"terminals": f["terminals"]})
 else: ok({"terminals": f["terminals"]})
 '''); stub.chmod(0o700)
     put()
@@ -95,11 +95,9 @@ else: ok({"terminals": f["terminals"]})
         except urllib.error.HTTPError as x: return x.code
     calls = lambda: [json.loads(l) for l in (tmp / "calls").read_text().splitlines()] if (tmp / "calls").exists() else []
     try:
-        # 1 Manager の返事が無い環境では呼ばない
         item(1, "needs_you", 600, CHAT(1), question="問い 1 の全文")
         reply(5000, CHAT(9), "別の Bot の返事", bot="Other"); start()
         check("Manager の返事が 1 件も無ければ Orca に聞かない", notes() == {} and calls() == [], calls())
-        # 2 判断待ち・完了・途中経過・取り下げ・人が閉じた・入れる前に閉じた
         (state / "notice-seen.json").write_text(json.dumps({"since": ms(9000), "seen": {}}))
         reply(3000, CHAT(3), "途中経過の返事"); r1 = reply(590, CHAT(1), "返事 1"); reply(100, CHAT(1), "同じ会話の後の返事"); r2 = reply(390, CHAT(5), "返事 2")
         item(2, "done", 400, CHAT(2), comment="閉じた時の一言 2", closed_by_chat=CHAT(5)); item(3, "in_progress", 3000, CHAT(3))
@@ -114,7 +112,6 @@ else: ok({"terminals": f["terminals"]})
         check("ORCA_* を渡さず / で呼ぶ", calls() and all(c[1] == [] and c[2] == "/" for c in calls()), calls()[:1])
         check("印の header の無い /history (古い画面・他の道具) には混ざらない", "botitem" not in urllib.request.urlopen(url + "/history").read().decode())
         check("/sessions に出ない", "botitem" not in urllib.request.urlopen(url + "/sessions").read().decode())
-        # 3 読めない時
         for mode in ("error", "bad", "slow"):
             fix["mode"] = mode; put(); t = time.time(); urllib.request.urlopen(urllib.request.Request(url + "/history", headers={"x-rmv-notices": "1"}), timeout=9).read(); d1 = time.time() - t
             t = time.time(); urllib.request.urlopen(urllib.request.Request(url + "/history", headers={"x-rmv-notices": "1"}), timeout=9).read(); d2 = time.time() - t
@@ -130,7 +127,6 @@ else: ok({"terminals": f["terminals"]})
         fix["events"].update({k: [{"id": "e1", "kind": "status", "actor": {"kind": "bot", "chatId": CHAT(8)}, "data": {"to": st}, "at": at}] for k, st, at in (("81", "done", ms(300)), ("82", "done", ms(300)), ("83", "needs_you", "soon"), ("84", "needs_you", -1e300))}); put()
         check("時刻が数でない item は 1 件ずつ捨て、他は出る", sorted(notes()) == [1, 2, 4, 7], sorted(notes())); fix["items"] = n0
         fix["mode"] = "ok"; put()
-        # 4 済み
         N = notes()
         os.chmod(state, 0o500); c = seen(N[2]) if N else 0; os.chmod(state, 0o700)
         check("書けない時は 500 で、未読のまま残る", c == 500 and 2 in notes(), c)
@@ -140,31 +136,30 @@ else: ok({"terminals": f["terminals"]})
         item(1, "needs_you", 150, CHAT(1), question="問い直し"); N = notes()
         check("問い直すと未読に戻る", 1 in N and not N[1]["notice"]["seen"] and "問い直し" in body(N[1]), N.get(1)); check("古い問いの印では新しい問いが済みにならない", bool(old) and seen(old) == 404 and not notes()[1]["notice"]["seen"])
         item(1, "in_progress", 140, CHAT(1)); check("item が動いたら判断待ちは消える", sorted(notes()) == [4, 7])
-        # 5 返事が書かれるまで待つ / 長い item
         NOW = time.time(); item(8, "done", 1, CHAT(8), comment="直後"); check("閉じた直後 (返事がまだ) は出さない", 8 not in notes())
         reply(-1, CHAT(8), "返事 8"); N = notes(); check("返事が載ったら出る", 8 in N and "返事 8" in body(N[8]), sorted(N))
         item(9, "done", 500, CHAT(9), comment="長い item の最後の一言")
         fix["events"]["9"] = [{"id": f"x{i}", "kind": "commented", "actor": {"kind": "bot"}, "data": {"text": "途中"}, "at": ms(900)} for i in range(60)] + fix["events"]["9"]; put()
         N = notes(); check("出来事が 50 件を超えても最後の 1 件を読む", 9 in N and "長い item の最後の一言" in body(N[9]), sorted(N))
-        # 6 返事が 100 件の枠から押し出された後に、同じ会話の後の返事を取り違えない
+        # 返事が 100 件の枠から押し出された後に、同じ会話の後の返事を取り違えない
         for f in hist.glob("*"): f.unlink()
         item(9, "done", 900, CHAT(9), comment="長い item の最後の一言"); reply(10, CHAT(9), "ずっと後の返事"); N = notes()
         check("その turn の返事が無い (古くて消えた・NO_REPLY) 時は item の一言だけ", 9 in N and "ずっと後" not in body(N[9]) and "最後の一言" in body(N[9]), sorted(N))
-        # 7 NO_REPLY で終わった turn (返事の記録が無い) の後に、同じ会話の別の turn の返事がある
+        # NO_REPLY で終わった turn (返事の記録が無い) の後に、同じ会話の別の turn の返事がある
         item(11, "needs_you", 600, CHAT(11), question="問い 11"); reply(420, CHAT(11), "別件の返事 11"); item(12, "done", 600, CHAT(12), comment="一言 12"); reply(420, CHAT(12), "別件の返事 12")
         item(13, "done", 600, CHAT(13), comment="同じ文です"); reply(590, CHAT(13), "前置き\n\n同じ文です\n\n続き"); item(14, "canceled", 600, CHAT(14), comment="前の一言 14"); fix["items"][-1]["closeNote"] = "やめた理由 14"; put(); reply(590, CHAT(14), "返事 14"); N = notes()
         check("判断待ち: 別の turn の返事 (3 分後) を『この問いを置いた時の返事』にしない", 11 in N and "問い 11" in body(N[11]) and "別件" not in body(N[11]), body(N.get(11)))
         check("完了: 別の turn の返事を出さず、閉じた時の一言を出す", 12 in N and "一言 12" in body(N[12]) and "別件" not in body(N[12]), body(N.get(12)))
         check("完了: 返事に同じ文があれば 2 回出さない", 13 in N and body(N[13]).count("同じ文です") == 1 and "続き" in body(N[13]), body(N.get(13)))
         check("取り下げ: 返事があっても closeNote と一言を出す", 14 in N and all(t in body(N[14]) for t in ("やめた理由 14", "前の一言 14", "返事 14")), body(N.get(14)))
-        # 8 Manager の返事が記録から 1 件も無くなった後 (Bot の 100 件の枠は全 Bot で共用)
+        # Manager の返事が記録から 1 件も無くなった後 (Bot の 100 件の枠は全 Bot で共用)
         ask = sorted(k for k, e in N.items() if e["notice"]["kind"] == "ask"); [f.unlink() for f in hist.glob("*")]; reply(50, CHAT(40), "他の Bot の返事", bot="Other"); c = len(calls()); N = notes()
         check("Manager の返事が記録から無くなっても、判断待ちの行が残り Orca に聞き続ける", ask and set(ask) <= set(N) and N[11]["bot"] == "Manager" and len(calls()) > c, (ask, sorted(N), len(calls()) - c))
         start(); check("起動し直しても同じ", set(ask) <= set(notes()), ask); [f.unlink() for f in hist.glob("*")]; check("Bot の返事が 0 件でも同じ", set(ask) <= set(notes()), ask)
         (state / "notice-seen.json").unlink(); start(); c = len(calls()); check("Manager の返事もファイルも無ければ聞かない", notes() == {} and len(calls()) == c, len(calls()) - c)
         (state / "notice-seen.json").write_text(json.dumps({"since": ms(9000), "seen": {}})); reply(10, CHAT(9), "Manager の返事")
         start({"RMV_NOTICE_BOT": ""}); c = len(calls()); check("RMV_NOTICE_BOT が空なら出さず、呼ばない", notes() == {} and len(calls()) == c)
-        # 10 頼んだ会話 (item 141): 最初の依頼の連絡の『頼んだ会話: <sid>』の行 → その会話が今いる pane の鍵を notice.session に付ける。分からない件は null (どの会話でも出す)
+        # 最初の依頼の連絡の『頼んだ会話: <sid>』の行 → その会話が今いる pane の鍵を notice.session に付ける。分からない件は null (どの会話でも出す)
         SID = lambda k: f"{40000000 + k}-4444-4444-8444-444444444444"
         iso = lambda ago: dt.datetime.fromtimestamp(time.time() - ago, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         mark = lambda sid: f"頼んだ会話: {sid}"
@@ -211,7 +206,6 @@ else: ok({"terminals": f["terminals"]})
         fix["terminals"] = [t for t in fix["terminals"] if t["handle"] != "term_z"]; put(); S = {k: e["notice"]["session"] for k, e in notes().items()}
         check("頼んだ会話を閉じた (端末ごと閉じた) 件は null", S.get(53) is None and S.get(52) == KEY[Y], S)
         requester_scene()
-        # 9 画面 (PC 1280・閉じた Fold 360・開いた Fold 820)
         def say(ago, sid, repo, body, terminal=None, prompt="見本の依頼"): # 端末の会話の返事
             t = dt.datetime.fromtimestamp(time.time() - ago).astimezone(); name = f"{t.strftime('%Y%m%dT%H%M%S000')}-{sid}.md"
             (hist / name).write_text(body); (hist / (name[:-3] + ".json")).write_text(json.dumps({"session_id": sid, "ts": t.isoformat(timespec="seconds"), "name": name, "cwd": f"/work/{repo}", "terminal": terminal, "prompt": prompt}))
@@ -261,7 +255,7 @@ else: ok({"terminals": f["terminals"]})
                 row = lambda k: f"""document.querySelector('[data-note="botitem-{UID(k)}"]')"""
                 off = lambda: g.evaluate("[csend.disabled, ctext.disabled, document.querySelector('#cattach').disabled, [...document.querySelectorAll('#cact .q, #cact .cpick')].every((e) => e.disabled), document.querySelectorAll('#reply [data-pin]').length === 0]")
                 g.goto(url + "/?s=term_b"); until(has("表示中の返事")); g.evaluate("chatPins[''] = 'term_a'; renderChat()")  # 選んだ会話は ?s= がある間だけ残る。本文は term_b、送り先は term_a
-                one = mob and w < 720 # どの幅も知らせを 1 行に畳む (item 283)。列は判断待ち 3 件までを畳まずに上へ出す (item 292)。スマホ 1 列は下の欄を閉じている間は出さない。欄を開いてから下の項目を見る
+                one = mob and w < 720 # どの幅も知らせを 1 行に畳む。列は判断待ち 3 件までを畳まずに上へ出す。スマホ 1 列は下の欄を閉じている間は出さない。欄を開いてから下の項目を見る
                 fold = "Bot の知らせ 2 件" if one else "Bot の知らせ 1 件"
                 ok = until(f"document.querySelector('#tstat [data-more]')?.textContent.includes('{fold}') && document.querySelectorAll('[data-note]').length === {0 if one else 1} && {'true' if one else '!!' + row(21)}", 12)
                 check(at + (f"知らせを『{fold}』の 1 行に畳む" if one else f"判断待ちは畳まずに出し、完了だけ『{fold}』の 1 行に畳む"), ok, g.evaluate("document.querySelector('#tstat').textContent"))
@@ -314,11 +308,10 @@ else: ok({"terminals": f["terminals"]})
                 g.wait_for_timeout(5000); check(at + "開いている間は完了の行も本文も残る", g.evaluate(f"!!{row(22)}") and "完了の返事の本文" in text(), text()[:80])
                 tap(22); ok = until(f"!{row(22)} && document.querySelector('#reply').innerText === {json.dumps(old)}")
                 check(at + "閉じると完了の行が消え、見ていた前の返事に戻る", ok and text() == old, text()[:80])
-                # 3 件を超えた時
                 for k in range(31, 45): reply(690 + k, CHAT(k), f"返事 {k}"); item(k, "needs_you" if k % 2 else "done", 700 + k, CHAT(k), question=f"問い {k}", title=f"sample: 知らせの {k} 番目の題はこのくらいの長さで 2 行に折り返す")
                 openp()
                 if until("document.querySelector('[data-more]')?.textContent.includes('畳む')", 12): g.locator("[data-more]").click(timeout=2000); g.wait_for_timeout(400) # 開いたままなので畳んだ形に戻す
-                shown, more = (0, "Bot の知らせ 14 件") if one else (3, "Bot の知らせ 11 件") # 判断待ち 7・完了 7。列は判断待ち 3 件を外に出す (item 292)
+                shown, more = (0, "Bot の知らせ 14 件") if one else (3, "Bot の知らせ 11 件") # 判断待ち 7・完了 7。列は判断待ち 3 件を外に出す
                 ok = until(f"document.querySelectorAll('[data-note]').length === {shown} && document.querySelector('[data-more]')?.textContent.includes('{more}')", 12)
                 check(at + f"畳んだ分は『{more}』の行になる" + ("" if one else "。外に出すのは判断待ち 3 件まで"), ok and (one or g.evaluate("[...document.querySelectorAll('[data-note]')].every((e) => e.textContent.includes('判断待ち'))")), g.evaluate("document.querySelector('#tstat').innerText"))
                 em = g.evaluate("document.querySelector('#tstat [data-more] em')?.textContent ?? null")
@@ -367,7 +360,7 @@ else: ok({"terminals": f["terminals"]})
                         g.evaluate("document.querySelector('#send').click()"); check(at + f"書きかけを送り終えれば、{who}の新着へ進む", until(has("開いている間の新着"), 6), text()[:30])
                     except Exception as e: check(at + f"書きかけの赤ペンと{who}の新着", False, repr(e))
                     c.close()
-            # 下の一覧の並び (item 355): 生きている会話 3・判断待ち 1・ほか 27 件。PC は 許可待ち → 会話の行 → 判断待ち → 畳んだ行。スマホは会話の行を出さず、許可待ち → 知らせ のまま
+            # 下の一覧の並び: 生きている会話 3・判断待ち 1・ほか 27 件。PC は 許可待ち → 会話の行 → 判断待ち → 畳んだ行。スマホは会話の行を出さず、許可待ち → 知らせ
             scene(); fix["terminals"].append({"handle": "term_c", "connected": True, "writable": True, "title": "✳ claude"}); say(400, "eeeeeeee", "sample-docs", "1\\. 3 つ目の会話の返事です。", "term_c")
             for k in range(31, 57): reply(690 + k, CHAT(k), f"返事 {k}"); item(k, "done", 700 + k, CHAT(k), title=f"sample: 並びの {k} 番目の件")
             ROWS = """[...document.querySelectorAll('#tstat .trow:not(.lmore)')].map((e) => [e.matches('.bot-perm') ? 'Bot の許可' : e.matches('.perm') ? '許可' : e.dataset.s ? '会話' : e.dataset.more ? e.textContent : e.textContent.includes('判断待ち') ? '判断待ち' : '完了', Math.round(e.getBoundingClientRect().top)])"""
@@ -422,7 +415,7 @@ else: ok({"terminals": f["terminals"]})
                 g.locator("[data-more]").click(timeout=12000); g.wait_for_selector("[data-note]", timeout=12000); g.wait_for_function("cwhy.textContent.includes('送れない')", timeout=5000); g.wait_for_timeout(500); a = g.evaluate(J); g.locator("[data-note]").first.click(); g.wait_for_timeout(3000)
                 check("送れない返事を見ていても、開いて 1px より動かない", not (m := moved(a, g.evaluate(J))) and g.evaluate("csend.disabled"), m[:3])
             except Exception as e: check("送れない返事を見ていても、開いて 1px より動かない", False, repr(e))
-            # 頼んだ会話を開いている時だけ出す (item 141)。行・右の列の未読の印 (PC)・待ちの数 (スマホ) を同じ期待値で見る
+            # 頼んだ会話を開いている時だけ出す。行・右の列の未読の印 (PC)・待ちの数 (スマホ) を同じ期待値で見る
             def scene141():
                 requester_scene(); talk(300, Y, "1\\. Y の会話の返事です。", "term_a", "w1:p2"); talk(200, X, "1\\. X の会話の返事です。", "term_a", "w1:p1"); asking(W, "term_a", "w1:p4")
                 for k, sid in ((51, X), (57, X), (52, Y), (61, W)): item(k, "needs_you", 600, CHAT(k), question=f"問い {k}", title=f"sample: {k} 番の件"); asked(CHAT(k), mark(sid))
@@ -435,7 +428,7 @@ else: ok({"terminals": f["terminals"]})
                     g.goto(url + (f"/?s={s}" if s else ""))
                     if pin is not None: g.evaluate(f"localStorage.setItem('rmx.chat.pin', JSON.stringify({json.dumps({'': pin} if pin else {})}))"); g.reload() # 送り先の固定 ("" = 外す)
                     js = "[...document.querySelectorAll('#tstat [data-note]')].map((e) => e.dataset.note)"
-                    try: # 畳んだ 1 行を開く (スマホ 1 列は先に下の欄を開く)。列で判断待ちだけの時は畳んだ行が無い (item 292)
+                    try: # 畳んだ 1 行を開く (スマホ 1 列は先に下の欄を開く)。列で判断待ちだけの時は畳んだ行が無い
                         g.wait_for_selector("#tstat [data-more], #tstat [data-note]", state="attached", timeout=15000)
                         if mob: g.locator("#chead").click(timeout=2000)
                         g.locator("#tstat [data-more]").click(timeout=2000)

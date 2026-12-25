@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # 読んでいる途中 (本文を下へスクロール中) に新着が来ても、表示中の返事とスクロール位置が動かないことの再現テスト。
-# 10-15 / 10-16 / 10-18 に同じ訴えを 3 回受け、fa1d783 → 5ea9b0d → e84e97b と経路ごとに直したが再現を毎回捨てていた
-# (escaped-defects L202、harness bd harness-hk5)。本物の state は触らない (RMV_STATE_DIR を一時領域へ)。
+# 同じ訴えを 3 回受け、経路ごとに直している。本物の state は触らない (RMV_STATE_DIR を一時領域へ)。
 # 実行: bash rmv/test/viewer-scroll.test.sh   (bun / uv / playwright の chromium が要る)
 #   RMV_DIR=<dir> で server.ts + index.html の置き場を差し替えられる (旧 index.html に当てる negative control 用:
 #   mkdir -p /tmp/old && cp *.ts /tmp/old && git show 5ea9b0d~1:index.html > /tmp/old/index.html && RMV_DIR=/tmp/old bash test/viewer-scroll.test.sh → FAIL になる)
@@ -14,7 +13,7 @@ mkdir -p "$STATE/history"
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 BASE="http://127.0.0.1:$PORT"
 
-# 返事を 1 件置く。本文は画面より十分長く (スクロールできるように)
+# 本文は画面より十分長く (スクロールできるように)
 entry() { # entry <name-stem> <marker> [端末] (rmv のセッション = 端末。省くと返事ごとに別の端末)
   local md="$STATE/history/$1.md" js="$STATE/history/$1.json" term="${3:-term_${1##*-}}"
   { echo "# $2"; for i in $(seq 1 120); do echo "$2 行 $i"; echo; done; } > "$md"

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 
-// docs/rebuild/rules.md で試験が無かった規則のうち、ファイルを読むだけで見られる物 (rmv-e0g)。RMV_DIR で別の写しを読める (壊した写しで赤を見る用)
+// docs/rebuild/rules.md の規則のうち、ファイルを読むだけで見られる物。RMV_DIR で別の写しを読める (壊した写しで赤を見る用)
 const dir = process.env.RMV_DIR ?? `${import.meta.dir}/..`;
 const read = (p: string) => Bun.file(`${dir}/${p}`).text();
 const html = (await read("index.html")).replace(/<!--[\s\S]*?-->/g, ""); // 注釈の『外した』の説明は数えない

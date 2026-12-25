@@ -5,7 +5,7 @@
 # 実行: bash rmv/test/mobile-dock.test.sh   (bun / uv / playwright の chromium が要る。firefox は任意: あれば戻る操作の試験を firefox でも回し、無ければ SKIP)
 #   RMV_DIR=<dir> で server.ts + index.html の置き場を差し替えられる (旧 index.html に当てると FAIL = negative control)
 #   SHOTS=<dir> で各状態の画面を 1 画面 1 ファイルで保存する
-# 幅と高さは仮の値: 360×860 = 閉じた Fold / 820×900 = 開いた Fold (実機は短い辺 821、2026-11-14 実測) / 高さ 480・505・420 = キーボードが出た近似。
+# 幅と高さは仮の値: 360×860 = 閉じた Fold / 820×900 = 開いた Fold (実機は短い辺 821) / 高さ 480・505・420 = キーボードが出た近似。
 # 『返事の見えている高さ』は、返事の本文までスクロールした位置で測る (一番上では件数の行と chip の行が約 110px を取る)。
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -220,7 +220,6 @@ with sync_playwright() as p:
             check(f"{w} {sel} 紙飛行機と送信の名前、中央を押せる", all(g.values()) and '送信' in btn.aria_snapshot(), g)
         pg.context.close()
 
-    # 画面を開いた Fold、横向きのスマホでも、画像は明示して開いた時だけ表示する。
     for w, h in ((320, 800), (360, 860), (554, 690), (624, 820), (719, 860),
                  (720, 860), (820, 900), (900, 800), (1000, 700), (1090, 670)):
         pg = page(b, w, h, more=True, media=8)
@@ -270,10 +269,9 @@ with sync_playwright() as p:
     check("mermaid の描画中もスマホ下部バーの下端は動かない", abs(after - bottom) <= 1, (bottom, after))
     pg.context.close()
     pg = page(b, 360, 844)
-    # Esc (item 144 の戻る操作が乗る): 空の欄で Esc → そのピンを外す
+    # スマホの戻る操作は Esc に乗る
     pin(pg, 5); pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     check("空の行メモで Esc を押すと外れる", not pg.locator("#reply .pin").count() and pg.locator("#dpen b").text_content() == "0")
-    # 返事を行き来して描き直しても書きかけは残る (同じ下書き)
     pin(pg, 5)
     if pg.locator("#reply .pin textarea").count(): pg.locator("#reply .pin textarea").fill("行き来しても残る")
     tap(pg, "#prev"); tap(pg, "#next")
@@ -285,7 +283,6 @@ with sync_playwright() as p:
     g = pg.evaluate("({ back: document.querySelector('.blk.pinned .pin textarea')?.value, rows: document.querySelectorAll('#reply .blk.pinned .pin').length })")
     check("変換の途中で返事を払って替えても、戻ると段の下の欄が書きかけのまま出て、次に刺した段にも欄が出る", g["back"] == "行き来しても残る" and g["rows"] == 2, g)
     pin(pg, 7)
-    # まとめ送信枠から下書きと写真を一緒に送り、失敗時に再送できる。
     sent = []; held = []
     pg.route("**/send", lambda r: (sent.append(r.request.post_data), r.fulfill(status=200, body="試験")))
     pg.route("**/send", lambda r: held.append(r), times=1)
@@ -318,7 +315,7 @@ with sync_playwright() as p:
     check("再送するとメモと添付が1通で届き、下書きが消える", len(sent) == 1 and a.get("name") and "📎 /tmp/rmv-fixture/pin.png" in a["text"] and "行き来しても残る" in a["text"] and pg.locator("#dpen b").text_content() == "0", (len(sent), a))
     pg.context.close()
 
-    # ---- 段 4: スマホの戻る操作 = Esc (開いた物を上から 1 つ閉じる。何も開いていなければ前のページ、2026-11-27 user)。前のページは /history
+    # スマホの戻る操作 = Esc (開いた物を上から 1 つ閉じる。何も開いていなければ前のページ)。前のページは /history
     PREV = base + "/history"
     ST = "({ url: location.pathname, proj: !document.body.classList.contains('proj-closed'), pop: document.querySelector('#newpop')?.hidden === false, zoom: document.querySelector('#mmzoom')?.hidden === false, send: !document.body.classList.contains('chat-closed'), pen: document.body.classList.contains('pen'), pins: document.querySelectorAll('#pins .pin').length, rows: document.querySelectorAll('#reply .pin').length })"
     MM = "document.querySelector('#reply').insertAdjacentHTML('afterbegin', '<pre class=\"mermaid\" id=\"mmt\"><svg viewBox=\"0 0 200 100\" width=\"200\" height=\"100\"><rect width=\"200\" height=\"100\" fill=\"#ddd\"/></svg></pre>')"
@@ -340,7 +337,6 @@ with sync_playwright() as p:
         try: return [pg.evaluate("location.pathname")] + pg.evaluate("[document.body.classList.contains('pen'), [...(drafts.get(curName())?.pins.keys() ?? [])]]")
         except Exception: return [pg.url.removeprefix(base)]
     def back_tests(bb, name):
-        # 1. 開いた物を 1 つずつ閉じる
         pg = page(bb, 360, 860, start=PREV)
         o = tap(pg, "#ptoggle"); back(pg); g = st(pg)
         check(f"{name}: ☰ を開いて戻る → ☰ だけ閉じ、ページはそのまま", o and g["url"] == "/" and not g["proj"], g)
@@ -354,11 +350,9 @@ with sync_playwright() as p:
         check(f"{name}: 送信欄 → 図の拡大と開いて戻る → 図だけ閉じ、送信欄は開いたまま", z and g["url"] == "/" and not g["zoom"] and g["send"], g)
         back(pg); g = st(pg)
         check(f"{name}: もう 1 回戻る → 送信欄が閉じる (ページはそのまま)", g["url"] == "/" and not g["send"], g)
-        # 3. 進む: 開き直さず、ページも変わらない
         open_sheet(pg); zoom_open(pg); back(pg); back(pg, fwd=True); g = st(pg)
         check(f"{name}: 図を閉じた後に進む → 送信欄は開いたまま、図は閉じたまま、ページも同じ", g["url"] == "/" and g["send"] and not g["zoom"], g)
         pg.context.close()
-        # 2. 何も開いていない時と、余りの印がある時は 1 回で前のページ
         pg = page(bb, 360, 860, start=PREV)
         back(pg); g = st(pg)
         check(f"{name}: 何も開かずに戻る → 前のページ", g["url"] == "/history", g)
@@ -367,7 +361,7 @@ with sync_playwright() as p:
         open_sheet(pg); tap(pg, "#ctoggle"); back(pg); g = st(pg)
         check(f"{name}: 送信欄を開いて ▼ で閉じてから戻る → 1 回で前のページ", g["url"] == "/history", g)
         pg.context.close()
-        # 4. 赤ペン (1 列 = 段の下の欄、案 A): 新しいピンから 1 つずつ外し、ひとことか写真のあるピンで止まる
+        # 赤ペン (1 列 = 段の下の欄): 新しいピンから 1 つずつ外し、ひとことか写真のあるピンで止まる
         pg = page(bb, 360, 860, start=PREV)
         for k in (2, 3, 4): pin(pg, k)
         try: pg.locator("#reply .pin textarea >> nth=1").fill("メモ", timeout=1500)
@@ -390,7 +384,6 @@ with sync_playwright() as p:
         back(pg); g = st(pg)
         check(f"{name}: 写真だけの欄でも止まる", g["url"] == "/" and g["rows"] == 2, g)
         pg.context.close()
-        # 『赤N』で開いた赤ペン欄は 1 回目の戻るで畳んで段の下に戻し、その後は段の下の欄を 1 つずつ
         pg = page(bb, 360, 860, start=PREV)
         for k in (2, 3, 4): pin(pg, k)
         tap(pg, "#dpen")
@@ -400,7 +393,6 @@ with sync_playwright() as p:
         back(pg); g = st(pg)
         check(f"{name}: 5 回目の戻る → 前のページ", g["url"] == "/history", g)
         pg.context.close()
-        # 段の下の欄があるまま送信欄を開いた時は、送信欄を先に閉じる
         pg = page(bb, 360, 860, start=PREV)
         pin(pg, 2); pg.evaluate("document.activeElement?.blur()"); open_sheet(pg)
         g0 = st(pg); back(pg); g = st(pg)
@@ -408,14 +400,13 @@ with sync_playwright() as p:
         back(pg); g = st(pg)
         check(f"{name}: もう 1 回戻る → 欄が外れる (ページはそのまま)", g["url"] == "/" and g["rows"] == 0, g)
         pg.context.close()
-        # 2 列 (開いた Fold) は今までどおり: 開いた赤ペン欄のピンを 1 つずつ外す
         pg = page(bb, 820, 900, start=PREV)
         for k in (2, 3): pin(pg, k)
         pg.evaluate("document.activeElement?.blur()")
         back(pg); g = st(pg)
         check(f"{name}: 820×900 (2 列) でピン 2 つ → 戻ると赤ペン欄のピンが 1 つ外れる (今までどおり)", g["url"] == "/" and g["pen"] and g["pins"] == 1, g)
         pg.context.close()
-        # 2 列でまとめ送信枠を畳んでも同じ: 新しい行メモから 1 つずつ外し、ひとことか写真のある行メモで止まる (v0.56.4 までは前のページへ出ていた)
+        # 2 列でまとめ送信枠を畳んでも同じ: 新しい行メモから 1 つずつ外し、ひとことか写真のある行メモで止まる
         for way, sel in (("鉛筆", "#dpen"), ("パネル展開トグル", "#ctoggle")):
             at = f"{name}: 821×900 (2 列) で行メモ 2 つ → {way}で畳んで"
             pg = page(bb, 821, 900, start=PREV)
@@ -477,7 +468,6 @@ with sync_playwright() as p:
     try: fb = p.firefox.launch()
     except Exception as e: fb = None; print(f"SKIP firefox ({str(e).splitlines()[0][:80]})")
     if fb: back_tests(fb, "firefox"); fb.close()
-    # 5. 定型キー: 1 列では 1 行に並べて小さく (32px)
     pg = page(b, 360, 860)
     open_sheet(pg)
     KEYS = "(() => { const q = [...document.querySelectorAll('#cact .q')].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect()); return { n: q.length, rows: new Set(q.map((r) => Math.round(r.top))).size, minH: Math.min(...q.map((r) => r.height)), minW: Math.min(...q.map((r) => r.width)), band: Math.max(...q.map((r) => r.bottom)) - Math.min(...q.map((r) => r.top)) }; })()"
@@ -490,7 +480,6 @@ with sync_playwright() as p:
     g = pg.evaluate(KEYS)
     check("定型キーが 10 個になっても 2 行以内で、どれも 32px 以上 × 24px 以上", g["n"] == 10 and g["rows"] <= 2 and g["minH"] >= 32 and g["minW"] >= 24, g)
     pg.context.close()
-    # 6. PC の UA では履歴に積まない
     pg = page(b, 1280, 800, ua=None, mobile=False)
     h0 = pg.evaluate("history.length")
     for sel in ("#phead [data-view=main]", "#phead [data-view=main]", "#ctoggle", "#ctoggle"): pg.click(sel); pg.wait_for_timeout(150)

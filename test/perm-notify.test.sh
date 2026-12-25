@@ -30,7 +30,6 @@ check "foyer の画面は送る" 'grep -q "許可待ち: sot-flow · Bash · git
 run ""
 check "foyer 以外の画面は送らない" '[ ! -e "$T/out" ]'
 
-# ---- Rex の block の会話 ----
 # Orca・herdr の env を外す (この試験を Orca や herdr の中で流しても rex_ids が None にならないように)
 BLOCK=block:11111111-2222-3333-4444-555555555555
 mkdir -p "$T/sessions"
