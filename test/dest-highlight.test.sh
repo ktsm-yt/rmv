@@ -89,6 +89,7 @@ TONE = """() => { const q = (s) => document.querySelector(s), bg = (e, p) => get
   if (line !== 'none') { const cs = line.match(/rgb[^)]*\\)/g), edge = cs[0] !== bg(head); let up = head.parentElement; while (bg(up) === 'rgba(0, 0, 0, 0)') up = up.parentElement; r.下線 = ratio(cs[edge ? 0 : 1]); if (edge) r.下線と下の地 = ratio(cs[0], bg(up)); }
   for (const [k, s] of [['名前', '#cto'], ['時刻', '#ctime'], ['返事待ち', '#cwait'], ['使った量', '#cctx']]) { const e = q(s); if (e?.textContent && e.checkVisibility()) r[k] = ratio(getComputedStyle(e).color); }
   return { row: bg(q('#cchips .chip.on')), head: bg(head), line, ratio: r }; }"""
+PICK = "e => { const c = getComputedStyle(e), i = getComputedStyle(e.querySelector('i')); return [c.backgroundColor, c.color, c.borderLeftColor, c.borderLeftWidth, i.borderTopColor]; }"
 with sync_playwright() as p:
     br = p.chromium.launch()
     def view(w, h, mob=False, notice=False):
@@ -149,8 +150,9 @@ with sync_playwright() as p:
         note.click(); expect(cto).to_have_text("sample-app"); is_on(pg, "Bot の知らせを閉じた後"); expect(cto).to_have_attribute("title", "選んだ会話: sample-app"); pg.context.close()
     def ex3():
         for w, h in ((360, 800), (390, 844), (820, 920)):
-            pg = view(w, h, True); a = is_off(pg, f"幅 {w}"); assert a["border"] == "1px", a; shot(pg, f"ex3-{w}-off")
+            pg = view(w, h, True); a = is_off(pg, f"幅 {w}"); assert a["border"] == "1px", a; shot(pg, f"ex3-{w}-off"); r0 = pg.locator(ROW).evaluate(PICK)
             pin(pg, tap=w < 820); b = is_on(pg, f"幅 {w}"); assert b["border"] == "1px", b; shot(pg, f"ex3-{w}-on"); still(a, b, f"幅 {w}")
+            r1 = pg.locator(ROW).evaluate(PICK); assert r1[:2] == [FILL, "rgb(214, 229, 255)"], f"幅 {w}: 選んだ行が PC と同じ青い地・明るい字でない: {r1[:2]}"; assert r1[2:] == r0[2:], f"幅 {w}: 選んだ行の左の色の線か状態アイコンの色が変わった: {r0[2:]} → {r1[2:]}"
             for m in (a, b): assert m["text"] == "sample-app 17:51" and m["cut"] <= 0, f"幅 {w} で名前と時刻が切れる: {m['text']} / {m['cut']}px"
             if w == 390:
                 pg.locator("#reply .num").first.tap(); pg.locator("#dpen").tap(); expect(pg.locator("body")).to_have_class(__import__("re").compile(r"\bpen\b")); pg.wait_for_timeout(300)

@@ -139,7 +139,10 @@ ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の C
     '#cchips .chip > i.idle': ("送信先リストの静かの状態アイコン", 'i.idle'),
     '#tstat .trow > i.idle': ("稼働リストの静かの状態アイコン", 'i.idle'),
     '#cchips .chip > b': ("PC の送信先リストの Bot の行の名前", '#cchips .chip b'),
-    '#cchips .chip.on:not(.mbot):not(:has(.live-codex-label))': ("PC の送信先リストの選んだ行", '.chip.on'),
+    '#cchips .chip.on:not(.mbot):not(:has(.live-codex-label))': ("送信先リストの選んだ行", '.chip.on'),
+    '#speak[data-state="playing"]': ("読み上げボタンの読み上げ中の印 (test/look.test.sh)", '#speak'),
+    '#speak[data-state="paused"]': ("読み上げボタンの一時停止の印 (test/look.test.sh)", '#speak'),
+    '#speak[data-state="loading"]': ("読み上げボタンの準備中の印 (test/look.test.sh)", '#speak'),
     '#tstat .lives:not(.fold) .lmore span::after': ("開いた稼働リストの上向きの山形", '#tstat .lmore'),
     '#cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]))': ("クイックボタンの任意の文 (test/look.test.sh)", '#cact .q'),
 }
