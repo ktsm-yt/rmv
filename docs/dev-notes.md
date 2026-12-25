@@ -59,23 +59,13 @@
 1. 上げたい版の公開日時を `https://pypi.org/pypi/playwright/json` の `upload_time_iso_8601` (UTC) で見て、`uv.toml` の日時を、その版のファイルのうち一番遅い公開日時より後・次の版の公開より前に替える (同じ版でもファイルごとに数十秒ずれる。次の版がまだ無ければ、今より先の日時にしない)
 2. repo の中で `uv run --with playwright python -m playwright --version` を流し、上げたい版が出るのを見る
 3. repo の中で `uv run --with playwright python -m playwright install chromium` を流し、その版のブラウザを入れる。その後に `uv.toml` のコメントの版を替える。Chromium の版と v 番号は `uv run --with playwright python -m playwright install --dry-run chromium` の 1 行目で見る (install は、もう入っている機械では何も出さない)
-4. PR を出し、その枝で `gh workflow run ci.yml --ref <枝>` を流して全量の試験を回す (PR の CI だけでは夜だけの試験が回らない)
-5. 全量も PR の CI も緑なら merge する。赤なら上げない
+4. PR を出し、その枝で `gh workflow run ci.yml --ref <枝>` を流して全量の試験を回す (PR では CI が起きない)
+5. 全量が緑なら merge する。赤なら上げない
 
 ## CI の時間
 
-PR・push の macOS の 3 組 (`test 1/3`・`test 2/3`・`test 3/3`、.github/workflows/ci.yml) が 1 つでも 15 分 (900 秒) を超えたら、明らかにおかしいので直す。15 分は目標ではなく、短いほどよい。
+macOS は夜と手動の全量だけで、毎回の束を 2〜4 組目に、軽い順の夜だけの一覧を 1〜4 組目に順に配る (各 45 分、落ちた試験を 1 回だけ流し直す)。
 
-macOS の PR・push は、1 組目に press-approve と mobile-plane-send、2 組目に look-frame、3 組目に press-quick と herdr-agy-rows を固定し、毎回の束の残りを glob 順に配る。変えた・足した夜だけの試験は、一覧の上から 3 組に配り直し、毎回の束の後に job 開始から 14 分まで回す。見送った試験の名前は注記と job summary に出る。
+Linux は main への push で起き、3 組とも上限 20 分。毎回の束から Mac 専用の試験を除いて回す。1 組目に mobile-plane-send・herdr-agy-rows・chip-cap、2 組目に press-lost・look-frame、3 組目に quick-send-notes・press-approve・press-quick を固定し、残りを glob 順に 3 組へ配る。
 
-夜と手動の全量は、毎回の束を 2〜4 組目に、軽い順の夜だけの一覧を 1〜4 組目に順に配る (各 45 分、落ちた試験を 1 回だけ流し直す)。
-
-Linux は 3 組とも上限 20 分。linux 1/3・2/3 は毎回の束から Mac 専用の試験を除いて回す。1 組目に look-frame・mobile-plane-send・quick-send-notes、2 組目に press-approve・press-quick・herdr-agy-rows・chip-cap・press-lost を固定し、残りを glob 順に交互に配る。
-
-linux 3/3 は変えた・足した夜だけの試験を一覧順に job 開始から 14 分まで回す。対象がなければ bun・uv・Chromium の準備を省く。時間で止めた試験と未実行の試験は注記と job summary に出す。打ち切り前に FAIL が出た試験は赤にする。
-
-[docs/merging.md](merging.md) の 20 分の読み方で Mac を待たずに入れる時は、次の 1 で見るのは試験を完了した組だけにし、残りの組 (まだ割り当たらない・動いている途中) は 2 の流し直しをせず、main の push の回で見る。
-
-1. 超えた回は job の最後の step が注記と job summary に『15 分超え』を出す (赤にはしない)。注記は最後の step の時点の秒なので、PR を出した人 (AI の作業役を含む) は merge の前に、注記が無くても次のコマンドで 3 組とも 900 秒以下かを見る。`gh run view <run> -R ktsm-yt/rmv --attempt <n> --json jobs -q '.jobs[] | "\(.name) \(.conclusion) \((.completedAt|fromdate)-(.startedAt|fromdate)) 秒"'`
-2. 取り消し (新しい push・実行機が割り当たらない) の回は『測れていない』として流し直す。20 分の上限で打ち切られた回は『超えた回』に数える
-3. 超えていたら bd に積んで直す。超えていなくても、縮められる待ちを見つけたら縮めてよい。直す順は『測る (1 本ごとの秒) → 固定の待ちを条件待ちに → 分け直す・夜だけへ (test/nightly-only.txt)』
+上限で打ち切られた組は、[docs/merging.md](merging.md) の読み方で赤に数える。組ごとの秒は `gh run view <run> -R ktsm-yt/rmv --attempt <n> --json jobs -q '.jobs[] | "\(.name) \(.conclusion) \((.completedAt|fromdate)-(.startedAt|fromdate)) 秒"'` で見る。上限に近づいていなくても、縮められる待ちを見つけたら縮めてよい。直す順は『測る (1 本ごとの秒) → 固定の待ちを条件待ちに → 分け直す・夜だけへ (test/nightly-only.txt)』

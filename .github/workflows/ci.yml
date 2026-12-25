@@ -1,23 +1,13 @@
-# test/ の試験を 2 段で回す。
-# PR と main への push: bun の試験と、test/nightly-only.txt に無いシェルの試験 (毎回の束)。
-#   重い 5 本の組を固定し、残りを glob 順に test 1/3・test 2/3・test 3/3 に振り分ける。bun の試験はどの回も 1 組目だけ。
-#   変えた・足した『夜だけ』の試験は一覧順に 3 組に分け直し、毎回の束の後、job の開始から 14 分まで回す。
-#   見ていない物は赤にせず、名前を注記と job summary に出す (夜の全量で回る)。
-# 夜 (03:17 JST) と手で起こした回 (workflow_dispatch): 毎回の束は 2〜4 組目、夜だけの一覧は 1〜4 組目に順に振り分け、全部回す。
+# test/ の試験の全量を macOS で回す。PR と main への push では起きない (main への push は linux.yml が毎回の束を回す)。
+# 夜 (03:17 JST) と手で起こした回 (workflow_dispatch): bun の試験は 1 組目、毎回の束 (test/nightly-only.txt に無いシェルの試験) は 2〜4 組目、
+#   夜だけの一覧 (test/nightly-only.txt) は 1〜4 組目に順に振り分け、全部回す。
 #   job ごとに、落ちた試験だけを同じ job の中で 1 回流し直し、
 #   最初に落ちた / 流し直しで緑 / 流し直しても赤 を job summary に書く。流し直しても赤が残った時だけ赤。
 # macOS で回す: akapen.test.sh の画像の貼り付け・縮小は sips など macOS の道具を使い、launchd も macOS のもの。
-# docs/ の下と *.md だけの PR・push では、この workflow は起きない (paths-ignore)。md を読む試験は linux が見る。
-# Linux (WSL の Ubuntu と同じ道具) でも、PR と push の時だけ回す (linux.yml。docs だけの変更でも回る)。
 # 画面の試験は playwright の Chromium で、marked / mermaid は CDN (jsdelivr) から読む。
 name: ci
 
 on:
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
   schedule:
     # GitHub の文書に『毎時 0 分は混み、遅れ・落とされる事がある』とあるので 17 分にずらす (12-09 夜に 0 本だった原因は未確認)
     - cron: '17 18 * * *'
@@ -26,29 +16,18 @@ on:
 permissions:
   contents: read
 
-# 古い回を取り消すのは PR の 1 試行目 (新しい push) だけ。流し直し (rerun-unacquired.yml と手) は、新しい回を取り消さず後ろに並ぶ。
-# push と夜は回ごとに別の group にして、取り消しも待ちの置き換えも起こさない
-concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
-
 jobs:
   test:
     name: test ${{ matrix.shard }}/${{ strategy.job-total }}
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1,2,3,4]' || '[1,2,3]') }}
+        shard: [1, 2, 3, 4]
     runs-on: macos-latest
-    # 夜と手の回は流し直しを含めて 45 分。PR・push は 20 分で、夜だけの試験を足すのは開始から 14 分まで。
-    timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 45 || 20 }}
+    # 流し直しを含めて 45 分
+    timeout-minutes: 45
     steps:
-      - name: 開始の時刻 (夜だけの試験を足すのは、ここから 14 分まで)
-        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
-        with:
-          # PR・push が変えた試験を git diff で見るため
-          fetch-depth: 0
       # 試験は bash 4 以降の書き方 (set -u の下の空の配列の展開など) を使う。macOS 標準の /bin/bash は 3.2 なので Homebrew の bash を入れる
       - name: bash 5
         run: brew install bash && bash --version | head -1
@@ -65,45 +44,22 @@ jobs:
         run: bun test test/
       - name: シェルの試験 (1 本ずつ、落ちた分を最後にまとめて出す)
         env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
           SHARD: ${{ matrix.shard }}
           SHARDS: ${{ strategy.job-total }}
         run: |
-          full=false
-          case "$EVENT" in schedule|workflow_dispatch) full=true ;; esac
           night=$(sed 's/#.*//' test/nightly-only.txt | tr -d ' \t' | sed '/^$/d')
-          if ! $full; then
-            # PR は merge の commit の 1 つ目の親 (base の先頭) と、push は push の前の main と比べる
-            if [ "$EVENT" = pull_request ]; then base=HEAD^1; else base=$BEFORE; fi
-            if ! changed=$(git diff --name-only --diff-filter=AMR "$base" HEAD -- test/); then
-              echo "::warning::変えた試験が取れない (base=$base)。夜だけの試験は 1 本も見ていない (夜の全量で回る)"
-              changed=
-            fi
-          fi
-          tests=(); added=()
-          # PR・push では重い 5 本の組を固定し、残りだけを glob 順に数える。
+          tests=()
           i=0
           for t in test/*.test.sh; do
             if grep -qxF "${t#test/}" <<<"$night"; then continue; fi
-            case "$full:$t" in
-              false:test/look-frame.test.sh) slot=2 ;;
-              false:test/press-approve.test.sh|false:test/mobile-plane-send.test.sh) slot=1 ;;
-              false:test/press-quick.test.sh|false:test/herdr-agy-rows.test.sh) slot=3 ;;
-              true:*) slot=$((i++ % (SHARDS - 1) + 2)) ;;
-              *) slot=$((i++ % SHARDS + 1)) ;;
-            esac
-            if [ "$slot" = "$SHARD" ]; then tests+=("$t"); fi
+            if (( i++ % (SHARDS - 1) + 2 == SHARD )); then tests+=("$t"); fi
           done
-          # 夜だけの一覧は軽い順。対象を絞ってから 1 組目から数え直す。
+          # 夜だけの一覧は軽い順。1 組目から数え直す。
           i=0
           for t in $night; do
-            if $full; then [ -e "test/$t" ] || continue
-            elif ! grep -qxF "test/$t" <<<"$changed"; then continue; fi
-            if (( i++ % SHARDS + 1 == SHARD )); then added+=("test/$t"); fi
+            [ -e "test/$t" ] || continue
+            if (( i++ % SHARDS + 1 == SHARD )); then tests+=("test/$t"); fi
           done
-          if $full; then tests+=("${added[@]}"); added=(); fi
-          echo "全量: $full / 回す試験 $((${#tests[@]} + ${#added[@]})) 本 (夜だけの一覧から足した ${#added[@]} 本: ${added[*]})"
           echo "shard $SHARD/$SHARDS: 回す試験 ${#tests[@]} 本: ${tests[*]#test/}"
           if [ ${#tests[@]} -eq 0 ]; then echo "::error::回す試験が 0 本"; exit 1; fi
 
@@ -122,30 +78,6 @@ jobs:
             echo
           }
           run_tests "" "${tests[@]}"
-          if ! $full; then
-            # 秒数で、子も含めて止める (macOS に timeout が無い)。止めた時だけ CUT のファイルができる
-            export CUT="$RUNNER_TEMP/cut"
-            limited() { perl -e '$s = shift; $p = fork; if (!$p) { setpgrp; exec @ARGV; exit 127 } $SIG{ALRM} = sub { open F, ">", $ENV{CUT}; kill "KILL", -$p }; alarm $s; 1 while waitpid($p, 0) < 0 && $!{EINTR}; exit($? ? ($? >> 8 || 1) : 0)' "$@"; }
-            unseen=()
-            for t in "${added[@]}"; do
-              left=$((T0 + 14 * 60 - $(date +%s)))
-              if [ -e "$CUT" ] || [ $left -le 0 ]; then unseen+=("$t"); continue; fi
-              echo "::group::夜だけ $t (残り ${left} 秒)"
-              # 出力はファイルに受ける。打ち切るまでに FAIL の行が出ていれば、見ていない物でなく落ちた試験に数える
-              rc=0; limited "$left" env PYTHONUNBUFFERED=1 bash "$t" > "$CUT.log" 2>&1 || rc=$?; cat "$CUT.log"
-              if [ $rc -eq 0 ]; then echo "ok: $t"
-              elif [ -e "$CUT" ] && ! grep -q '^FAIL' "$CUT.log"; then unseen+=("$t"); else failed+=("$t"); fi
-              echo "::endgroup::"
-            done
-            [ ${#added[@]} -eq 0 ] || echo "変えた夜だけの試験 ${#added[@]} 本: 回った $((${#added[@]} - ${#unseen[@]})) 本 / 見ていない ${#unseen[@]} 本"
-            if [ ${#unseen[@]} -gt 0 ]; then
-              echo "::warning::この回で見ていない夜だけの試験 ${#unseen[@]} 本: ${unseen[*]#test/} (夜の全量で回る)"
-              summary "この回で見ていない夜だけの試験 (夜の全量で回る)" "${unseen[@]}" >> "$GITHUB_STEP_SUMMARY"
-            fi
-            if [ ${#failed[@]} -gt 0 ]; then echo "落ちた試験: ${failed[*]}"; exit 1; fi
-            exit 0
-          fi
-
           first=("${failed[@]}")
           # 流し直しの間に上限で切れても残るよう、最初に落ちた試験は先に書く
           { echo "## 全量 test $SHARD/$SHARDS (${#tests[@]} 本)"; echo; summary "最初に落ちた試験" "${first[@]}"; } >> "$GITHUB_STEP_SUMMARY"
@@ -159,18 +91,3 @@ jobs:
           done
           { summary "流し直しで緑になった試験" "${green[@]}"; summary "流し直しても赤の試験" "${still[@]}"; } >> "$GITHUB_STEP_SUMMARY"
           if [ ${#still[@]} -gt 0 ]; then echo "流し直しても赤: ${still[*]}"; exit 1; fi
-      # 15 分は目標でなく、超えたら明らかにおかしいので直す線 (短いほどよい)。この時点までの秒で早めに知らせ、赤にはしない。
-      # 正式な合否は job の startedAt〜completedAt (docs/dev-notes.md の『CI の時間』)
-      - name: 15 分の見張り
-        if: always() && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          if [ -z "${T0:-}" ]; then echo "::warning::test $SHARD/3 の job の時間が測れない (T0 が無い)"; exit 0; fi
-          s=$(($(date +%s) - T0))
-          echo "test $SHARD/3: 開始から ${s} 秒"
-          if [ $s -gt 900 ]; then
-            msg="test $SHARD/3 の job が $((s / 60)) 分 $((s % 60)) 秒かかった (15 分超え)。ここまで掛かるのは明らかにおかしいので、docs/dev-notes.md の『CI の時間』に従って直す"
-            echo "::warning::$msg"
-            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
-          fi

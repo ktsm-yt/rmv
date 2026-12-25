@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
+# 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
 # スマホ下部バー、画像ギャラリー、行メモ、キーボード、戻る操作の回帰試験。
 # 本物の state・herdr・Orca・走っている Claude は見ない (RMV_STATE_DIR を一時領域へ、orca / herdr / ps は差し替え)。送信は画面の試験内で受ける。
 # 実行: bash rmv/test/mobile-dock.test.sh   (bun / uv / playwright の chromium が要る。firefox は任意: あれば戻る操作の試験を firefox でも回し、無ければ SKIP)
