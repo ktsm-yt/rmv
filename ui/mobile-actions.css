@@ -5,15 +5,15 @@ html:root.mob:not(.split) body #chat > #dock {
 }
 html:root.mob:not(.split) body #chat #dock > #ptoggle,
 html:root.mob:not(.split) body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {
-  display:grid; flex:0 0 46px; width:46px; height:46px; margin-left:auto;
+  display:grid; flex:0 0 46px; width:46px; height:var(--button-46); margin-left:auto;
 }
 html:root.mob:not(.split) body #chat #dock > #dpen { display:flex; }
 html:root.mob:not(.split) body:not(.dsend) #chat:has(#ctext:placeholder-shown):has(#cimgs[hidden]) #csend:not([aria-busy="true"]) { opacity:.35; }
 html:root.mob:not(.split) body.pen #chat #dock > #dpen {
-  background:#54232a; border-color:#ff7e7b;
+  background:var(--pen-on-bg); border-color:var(--pen-on-line);
 }
 html:root.mob:not(.split) body:is(.pen,.dsend).proj-closed #chat #dock > #chead {
-  height:46px; margin-inline:auto 2px;
+  height:var(--button-46); margin-inline:auto 2px;
 }
 html:root.mob:not(.split) body.pen #chat #dock > #chead > #ctoggle::before { rotate:180deg; }
 html:root.mob:not(.split) body.pen #chat #tray > .row #pfold,
@@ -38,12 +38,12 @@ html:root.mob body.pen #chat #tray > .row::before {
   border-radius:0 0 var(--radius-input) var(--radius-input); pointer-events:none;
 }
 html:root.mob body.pen #chat #tray > .row > #fattach {
-  display:grid; place-items:center; width:44px; height:44px;
+  display:grid; place-items:center; width:44px; height:var(--button-44);
   border:0; background:transparent; color:var(--text-secondary);
 }
 html:root.mob body.pen #chat #tray > .row > #send {
-  margin-left:auto; width:56px; height:44px; border:4px solid transparent; border-radius:14px;
-  background:linear-gradient(var(--send-start),var(--send-end)) padding-box; box-shadow:none;
+  margin-left:auto; width:56px; height:var(--button-44); border:4px solid transparent; border-radius:var(--radius-14);
+  background:linear-gradient(var(--send-start),var(--red)) padding-box; box-shadow:none;
 }
 html:root.mob body.pen #chat #tray > #fimgs {
   order:-1;
@@ -56,7 +56,7 @@ html:root.mob:not(.split) body.dsend.proj-closed #chat > #dock { padding-bottom:
 html:root.mob:not(.split) body.pen #chat #dock #chead > :is(#cctx,#dwait,#ddot){display:none}
 html:root.mob:not(.split) body.pen #chat #dock #chead > #cto{
   grid-area:n;justify-self:stretch;min-width:0;margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
-  font-size:11px;line-height:1.3;text-align:left;padding-left:8px;
+  font-size:var(--font-11);line-height:1.3;text-align:left;padding-left:8px;
 }
 html:root.mob:not(.split) body.pen.proj-closed #chat #dock > #chead:has(#cto){display:grid;grid-template:"t n" 1fr / 44px minmax(0,1fr);align-items:center;gap:0;padding:0 6px 0 0}
 
@@ -107,7 +107,7 @@ html:root.mob:not(.split) body #chat #dock > #ptoggle { grid-column:5; }
 html:root.mob:not(.split) body #chat #dock > #chead:has(#cto):has(#ctoggle) {
   grid-column:4;
   width:100%;
-  height:46px;
+  height:var(--button-46);
   min-width:0;
   margin:0;
   grid-template:"t n" 1fr / 44px minmax(0, 1fr);
@@ -119,7 +119,7 @@ html:root.mob:not(.split) body #chat #dock > #chead:has(#cto):has(#ctoggle) {
 /* 送り先ハイライト: 送り先を選んでいる間だけ塗りと下線。選んでいない間は枠だけ */
 html:root.mob:not(.split) body #chat #dock > #chead.dest-pin:has(#cto):has(#ctoggle),
 html:root.mob.split #chat #dock > #chead.dest-pin {
-  border-color:#3a5271; background:var(--surface-selected); box-shadow:inset 0 -3px var(--accent);
+  border-color:var(--dest-line); background:var(--surface-selected); box-shadow:inset 0 -3px var(--accent);
 }
 
 html:root.mob:not(.split) #chat #dock > #chead > :is(#ddot, #cctx, #dwait) {
@@ -128,7 +128,7 @@ html:root.mob:not(.split) #chat #dock > #chead > :is(#ddot, #cctx, #dwait) {
 html:root.mob:not(.split) body #chat #dock > #chead > #cto {
   margin:0;
   grid-area:n; justify-self:stretch; min-width:0; line-height:1.3; padding-left:8px;
-  font-size:11px;
+  font-size:var(--font-11);
   text-align:left;
   text-overflow:ellipsis;
   white-space:nowrap;
@@ -141,15 +141,15 @@ html:root.mob:not(.split) #chat #dock > :is(#mobile-images, #mobile-history) svg
 }
 html:root.mob:not(.split) #chat #dock > :is(#mobile-images, #mobile-history).on {
   background:var(--surface-selected);
-  border-color:#426491;
-  color:#c2daff;
+  border-color:var(--phone-on-line);
+  color:var(--phone-on-text);
 }
 
 html:root.mob:not(.split) #bar > :is(#prev, #next) {
   display:grid;
   place-items:center;
   flex:0 0 32px;
-  height:32px;
+  height:var(--button-32);
   padding:0;
 }
 html:root.mob:not(.split) #bar > :is(#prev, #next) .lbl { display:none; }
@@ -169,7 +169,7 @@ html:root.mob:not(.split) body:not(.proj-closed) {
     position:fixed;
     inset:auto 8px 58px auto;
     width:46px;
-    height:44px;
+    height:var(--button-44);
   }
 }
 
@@ -206,7 +206,7 @@ html:root.mob :is(main, #chips, #stabs .sl, #ask div, #reply pre, #reply .tbl,
     textarea, #chat, #cchips, #cchips .task, #tstat, #pins, #cmedia,
     #proj, #plist, .mobile-list, #member-list, #newpop, #spanel .sm, #spanel .sp, #snote .ls)::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--muted) 40%, transparent);
-    border-radius: 4px;
+    border-radius: var(--radius-4);
   }
 }
 
@@ -227,8 +227,8 @@ html:root.mob.split {
     & #plist .ptabs .extras {display:none}
     & > #newbtn {
       display:grid; place-items:center; position:absolute; right:8px; bottom:0;
-      width:40px; min-width:0; height:44px; margin:0; padding:0;
-      background:var(--surface); color:var(--fg); border:1px solid #ffffff1c; border-radius:var(--radius-row);
+      width:40px; min-width:0; height:var(--button-44); margin:0; padding:0;
+      background:var(--surface); color:var(--fg); border:1px solid var(--white-1c); border-radius:var(--radius-row);
     }
   }
 }
@@ -244,29 +244,29 @@ html:root.mob.split #chat #dock > #mobile-history {grid-column:2}
 html:root.mob.split #chat #dock > #dpen {grid-column:3}
 html:root.mob.split #chat #dock > #ptoggle {grid-column:5}
 html:root.mob.split #chat #dock > :is(#mobile-images,#mobile-history,#dpen,#ptoggle) {
-  grid-row:1; width:40px; min-width:0; height:44px; margin:0; justify-content:center;
+  grid-row:1; width:40px; min-width:0; height:var(--button-44); margin:0; justify-content:center;
 }
 html:root.mob.split #chat #dock #dpen {
   display:flex; gap:3px; font-size:0; padding:0;
 }
-html:root.mob.split #chat #dock #dpen b {font-size:12px}
+html:root.mob.split #chat #dock #dpen b {font-size:var(--font-12)}
 html:root.mob.split #chat #dock #dpen::before {
   content:""; flex:none; width:14px; height:14px;
   background:currentColor; mask:var(--ic-pencil) center/contain no-repeat;
 }
 html:root.mob.split #chat #dock > #chead {
   display:grid; grid-area:1 / 4; grid-template:"t n" 1fr / 30px minmax(0,1fr);
-  align-items:center; gap:0; width:100%; height:44px; min-height:0; min-width:0;
-  margin:0; padding:0 4px 0 0; border:1px solid var(--line-raised); border-radius:10px;
-  background:transparent; color:#dcecff;
+  align-items:center; gap:0; width:100%; height:var(--button-44); min-height:0; min-width:0;
+  margin:0; padding:0 4px 0 0; border:1px solid var(--line-raised); border-radius:var(--radius-10);
+  background:transparent; color:var(--dest-text);
 }
 html:root.mob.split #chat #dock #ctoggle {
-  display:block; width:30px; min-width:0; height:42px; min-height:0; padding:0; border:0;
-  border-right:1px solid var(--line-raised); background:transparent; color:#a4c7ff; --size:18px;
+  display:block; width:30px; min-width:0; height:var(--button-42); min-height:0; padding:0; border:0;
+  border-right:1px solid var(--line-raised); background:transparent; color:var(--dest-toggle); --size:18px;
 }
-html:root.mob.split #chat #dock .dest-pin #ctoggle { border-right-color:#354d6a; }
+html:root.mob.split #chat #dock .dest-pin #ctoggle { border-right-color:var(--dest-divider); }
 html:root.mob.split #chat #dock #cto {
-  font-size:11px; padding-left:5px;
+  font-size:var(--font-11); padding-left:5px;
 }
 /* 送り先の名前と時刻は、1 行に入らない幅 (360px・開いた Fold) では 2 行に折り返す。隣のボタンの幅は変えない */
 html:root.mob #chat:has(#dock) #dock > #chead > #cto {
@@ -278,13 +278,13 @@ html:root.mob.split body.chat-closed #chat > #cform,
 html:root.mob.split body.pen #chat #tray :is(#pfold,#note-destination) {display:none}
 
 html:root.mob #dock > :is(#mobile-images,#mobile-history).on {
-  background:var(--surface-selected); border-color:#426491; color:#c2daff;
+  background:var(--surface-selected); border-color:var(--phone-on-line); color:var(--phone-on-text);
 }
 html:root.mob body.pen #chat #dock #ctoggle::before {rotate:180deg}
 html:root.mob #chat:has(#dpen[aria-expanded="true"]) #cform {display:none}
 html:root.mob.split body.proj-closed #chat:has(#dpen[aria-expanded="true"]) > #note-help {
-  display:grid; gap:3px; border:1px solid #67333a; border-radius:12px;
-  padding:12px 14px; background:#201519; color:#e0c7cb; font-size:13px;
+  display:grid; gap:3px; border:1px solid var(--pen-help-line); border-radius:var(--radius-12);
+  padding:12px 14px; background:var(--pen-help-bg); color:var(--pen-help-text); font-size:var(--font-13);
 }
 /* 高さが足りない時は行メモの列だけを縮める。まとめ送信枠は mobile.css の flex のまま。 */
 html:root.mob.split body:not(.pen) #chat #cform {flex:none}
