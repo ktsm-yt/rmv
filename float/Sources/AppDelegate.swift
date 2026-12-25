@@ -4,12 +4,31 @@ import WebKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
-    private let statusLabel = NSTextField(labelWithString: "")
+    private let unreachableCard = UnreachableCard()
     private weak var alwaysOnTopButton: NSButton?
     private weak var opacitySlider: NSSlider?
     private var settingsWindowController: SettingsWindowController?
     private var shortcutMenuItems: [ShortcutAction: [NSMenuItem]] = [:]
     private let hotKey = GlobalHotKey()
+
+    /// Where the main page stands. The card and the next try follow this alone.
+    private enum PageState { case loading, unreachable(reason: String), shown }
+    private static let loadTimeout: TimeInterval = 5 // timeout + delay + the load itself must fit in 10 seconds.
+    private static let retryDelay: TimeInterval = 1
+    private var pageURL = HomepageStore.homepage()
+    private var pageTimer: Timer? // Deadline of the load in progress, or the wait before the next try.
+    private var pageState = PageState.loading {
+        didSet {
+            pageTimer?.invalidate()
+            guard case .unreachable(let reason) = pageState else {
+                unreachableCard.isHidden = true
+                return
+            }
+            unreachableCard.reason = reason
+            unreachableCard.isHidden = false
+            startPageTimer(Self.retryDelay) { $0.load($0.pageURL) }
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
@@ -55,19 +74,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
         let container = NSView()
         container.addSubview(webView)
-        container.addSubview(statusLabel)
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusLabel.textColor = .secondaryLabelColor
-        statusLabel.lineBreakMode = .byTruncatingTail
+        container.addSubview(unreachableCard)
+        unreachableCard.isHidden = true
+        unreachableCard.translatesAutoresizingMaskIntoConstraints = false
+        unreachableCard.button.target = self
+        unreachableCard.button.action = #selector(reload(_:))
         NSLayoutConstraint.activate([
             webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             webView.topAnchor.constraint(equalTo: container.topAnchor),
-            webView.bottomAnchor.constraint(equalTo: statusLabel.topAnchor),
-            statusLabel.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
-            statusLabel.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
-            statusLabel.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -4),
-            statusLabel.heightAnchor.constraint(equalToConstant: 20)
+            webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            unreachableCard.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            unreachableCard.centerYAnchor.constraint(equalTo: container.centerYAnchor)
         ])
         window.contentView = container
         installTitlebarControls()
@@ -168,7 +186,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return button
     }
 
-    @objc private func reload(_ sender: Any?) { webView.reload() }
+    @objc private func reload(_ sender: Any?) {
+        if case .shown = pageState { webView.reload() } else { load(pageURL) } // reload() does nothing before a first page.
+    }
     @objc private func goHome(_ sender: Any?) { load(HomepageStore.homepage()) }
     @objc private func setOpacity(_ sender: NSSlider) {
         let opacity = FloatSettings.clampedOpacity(sender.doubleValue)
@@ -180,11 +200,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         FloatSettings.save(alwaysOnTop: window.level == .floating, opacity: window.alphaValue)
         updateAlwaysOnTopButton()
     }
-    @objc private func zoomIn(_ sender: Any?) { setPageZoom(webView.pageZoom * webView.magnification * Zoom.step, action: "Zoom") }
-    @objc private func zoomOut(_ sender: Any?) { setPageZoom(webView.pageZoom * webView.magnification / Zoom.step, action: "Zoom") }
+    @objc private func zoomIn(_ sender: Any?) { setPageZoom(webView.pageZoom * webView.magnification * Zoom.step) }
+    @objc private func zoomOut(_ sender: Any?) { setPageZoom(webView.pageZoom * webView.magnification / Zoom.step) }
     @objc private func resetZoom(_ sender: Any?) {
         webView.magnification = 1
-        setPageZoom(1, action: "Actual Size")
+        setPageZoom(1)
     }
     @objc private func showSettings(_ sender: Any?) {
         if let settingsWindowController, settingsWindowController.window?.isVisible == true {
@@ -229,20 +249,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     private func load(_ url: URL) {
-        statusLabel.stringValue = "Loading…"
-        webView.load(URLRequest(url: url))
+        pageURL = url
+        startLoadDeadline()
+        webView.load(URLRequest(url: url, timeoutInterval: Self.loadTimeout)) // Also ends a page that stalls halfway.
     }
 
-    private func setPageZoom(_ pageZoom: CGFloat, action: String) {
+    /// The request's own timeout starts over whenever the network path changes, so it cannot bound a load by itself.
+    private func startLoadDeadline() {
+        startPageTimer(Self.loadTimeout) {
+            guard $0.webView.isLoading else { return }
+            $0.pageState = .unreachable(reason: UnreachableCard.reason(for: URLError(.timedOut)))
+            $0.webView.stopLoading()
+        }
+    }
+
+    private func startPageTimer(_ seconds: TimeInterval, _ fire: @escaping (AppDelegate) -> Void) {
+        pageTimer?.invalidate()
+        pageTimer = .scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in self.map(fire) }
+    }
+
+    private func loadFailed(_ error: Error) {
+        let code = (error as NSError).code
+        if code == NSURLErrorCancelled { return } // Stopped by the deadline or replaced by a newer load.
+        if case .shown = pageState, (error as NSError).domain == "WebKitErrorDomain", code == 102 { return } // A download; the page stays.
+        pageState = .unreachable(reason: UnreachableCard.reason(for: error))
+    }
+
+    private func setPageZoom(_ pageZoom: CGFloat) {
         webView.magnification = 1
         webView.pageZoom = Zoom.clamped(pageZoom)
         Zoom.save(pageZoom: webView.pageZoom, magnification: webView.magnification)
-        let percent = Int((webView.pageZoom * 100).rounded())
-        statusLabel.stringValue = "\(action) \(percent)%"
     }
 
-    private func showError(_ message: String) {
-        statusLabel.stringValue = message
+    private func showAlert(_ message: String, completion: @escaping () -> Void = {}) {
+        let alert = NSAlert()
+        alert.messageText = window.title
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.beginSheetModal(for: window) { _ in completion() }
     }
 
     private func updateAlwaysOnTopButton() {
@@ -325,19 +369,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         Zoom.save(pageZoom: webView.pageZoom, magnification: webView.magnification)
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { statusLabel.stringValue = "" }
-
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        showError("Could not load page: \(error.localizedDescription)")
+    // Reloads, including the ones the page makes itself, reach here without going through load(_:).
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        pageURL = webView.url ?? pageURL
+        startLoadDeadline()
     }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        showError("Could not load page: \(error.localizedDescription)")
-    }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { pageState = .shown }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { loadFailed(error) }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { loadFailed(error) }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let isEmbeddedFrame = navigationAction.targetFrame?.isMainFrame == false // Not something the user opened.
         guard let url = navigationAction.request.url else {
-            showError("Only http:// and https:// addresses are supported.")
+            if !isEmbeddedFrame { showAlert("Only http:// and https:// addresses are supported.") }
             decisionHandler(.cancel)
             return
         }
@@ -348,18 +395,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             currentURL: webView.url
         ) {
             guard NavigationRouting.isAllowedExternalURL(url) else {
-                showError("This link cannot be opened.")
+                showAlert("This link cannot be opened.")
                 decisionHandler(.cancel)
                 return
             }
             if !NSWorkspace.shared.open(url) {
-                showError("Could not open link in the default app.")
+                showAlert("Could not open link in the default app.")
             }
             decisionHandler(.cancel)
             return
         }
         guard HomepageStore.validatedURL(url.absoluteString) != nil else {
-            showError("Only http:// and https:// addresses are supported.")
+            if !isEmbeddedFrame { showAlert("Only http:// and https:// addresses are supported.") }
             decisionHandler(.cancel)
             return
         }
@@ -371,11 +418,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
-        let alert = NSAlert()
-        alert.messageText = window.title
-        alert.informativeText = message
-        alert.addButton(withTitle: "OK")
-        alert.beginSheetModal(for: window) { _ in completionHandler() }
+        showAlert(message, completion: completionHandler)
     }
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
@@ -386,16 +429,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         panel.beginSheetModal(for: window) { response in
             completionHandler(response == .OK ? panel.urls : nil)
         }
-    }
-}
-
-@main
-struct RMVFloatMain {
-    static func main() {
-        let app = NSApplication.shared
-        let delegate = AppDelegate()
-        app.setActivationPolicy(.regular)
-        app.delegate = delegate
-        withExtendedLifetime(delegate) { app.run() }
     }
 }
