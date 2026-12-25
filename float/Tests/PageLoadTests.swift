@@ -132,6 +132,10 @@ struct PageLoadTests {
         let parts = card.descendants.filter { $0 is NSTextField || $0 is NSButton }.map { $0.convert($0.bounds, to: card) }
         check("example 3: the card has room for its text and button: \(card.bounds.size)", parts.count == 3 && parts.allSatisfy(card.bounds.contains))
         check("example 3: the card is in the middle", abs(card.frame.midX - content.bounds.midX) < 1 && abs(card.frame.midY - content.bounds.midY) < 1)
+        let picture = content.bitmapImageRepForCachingDisplay(in: content.bounds)!
+        content.cacheDisplay(in: content.bounds, to: picture)
+        let corner = picture.colorAt(x: 20, y: 20)!.usingColorSpace(.sRGB)!
+        check("the window is dark until rmv is shown: \(corner)", corner.alphaComponent == 1 && corner.brightnessComponent < 0.1)
         check("example 3: the card gives the reason: \(visibleTexts)", visibleTexts.contains { $0.hasPrefix("理由: ") && $0.hasSuffix("・読み直し中") })
 
         if mode == .hang {

@@ -73,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         webView.translatesAutoresizingMaskIntoConstraints = false
 
         let container = NSView()
+        container.wantsLayer = true
+        container.layer!.backgroundColor = NSColor(srgbRed: 9 / 255, green: 10 / 255, blue: 14 / 255, alpha: 1).cgColor // --bg in ui/look-new.css
+        setWebViewDrawsBackground(false)
         container.addSubview(webView)
         container.addSubview(unreachableCard)
         unreachableCard.isHidden = true
@@ -275,6 +278,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         pageState = .unreachable(reason: UnreachableCard.reason(for: error))
     }
 
+    /// Off until the first page has loaded, so the dark window shows instead of WebKit's white. WKWebView has no public switch for this.
+    private func setWebViewDrawsBackground(_ draws: Bool) {
+        guard webView.responds(to: Selector(("_setDrawsBackground:"))) else { return }
+        webView.setValue(draws, forKey: "drawsBackground")
+    }
+
     private func setPageZoom(_ pageZoom: CGFloat) {
         webView.magnification = 1
         webView.pageZoom = Zoom.clamped(pageZoom)
@@ -376,6 +385,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { pageState = .shown }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { setWebViewDrawsBackground(true) }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { loadFailed(error) }
 
