@@ -1081,6 +1081,7 @@ function keepOldNotes(press = false) {
     if (x.d.pins.size) notesToPanel(f.key, { ...x.d, free: "" }, x.e);
     else panelImgs.set(f.key, [...panelImgs.get(f.key) ?? [], ...x.d.imgs]);
     f.notes = f.notes.filter((y) => y !== x);
+    renderImgs(); // 移した写真を、見えないまま次の送信に付けない
   }
   for (const [n, d] of [...drafts]) {
     if (!d.ask) continue;
