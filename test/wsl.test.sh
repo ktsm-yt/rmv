@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
 # Mac の外 (WSL と、ただの Linux) の道の確認。Mac の道の確認は akapen.test.sh。
 # どの OS で流しても同じ道を見る: RMV_PLATFORM で wsl / linux / darwin の rmv を 1 つずつ起こす。explorer.exe・メモ帳・wslpath・orca・osascript は stub で、本物の端末・Windows・クリップボードには触れない。
-#   (1) WSL の /open: Windows が実行しうる型が explorer.exe (既定アプリ) に渡らない。メモ帳が閉じられるのを待たない
-#   (2) ただの Linux の /open は理由を付けて 501
-#   (3) 貼った画像: 縮めず、クリップボードに載せず、パスを本文の末尾に足して送る。画像ギャラリー (/media) に出る。縮小版は原寸で代える
-#   (4) /mnt/c/Users/ を開けるのは WSL だけ
 # 実行: bash test/wsl.test.sh   (bun / curl / python3 が要る)。RMV_SERVER=<path> で server.ts を差し替えられる (直す前の版に当てる対照用)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -61,7 +57,6 @@ win() { printf '%s%s' '\\wsl.localhost\U' "${1//\//\\}"; } # stub の wslpath �
 logs() { cat "$TMP/explorer.log" 2>/dev/null; echo "--"; cat "$TMP/notepad.log" 2>/dev/null; }
 clear_logs() { : > "$TMP/explorer.log"; : > "$TMP/notepad.log"; }
 
-# ---- (1) WSL の /open
 serve wsl
 clear_logs
 DANGER="bat cmd ps1 psm1 psd1 ps1xml vbs vbe js jse wsf wsh hta msi msp mst reg scr com pif exe lnk url cpl jar inf gadget application appref-ms msc scf chm py pyw rb pl ahk sh settingcontent-ms library-ms search-ms diagcab website rdp xll docm xlsm iqy slk html svg ts"
@@ -92,7 +87,6 @@ check "(1) 別 Origin は 403・無いファイルは 404 で何も呼ばない"
 check "(4) WSL: /mnt/c/Users/ は置き場の中 (無いので 404)、/mnt/c/Windows/ は外 (403)" "$(get /file /mnt/c/Users/u/a.png) $(opn /mnt/c/Users/u/none.md) $(get /file /mnt/c/Windows/a.png) $(opn /mnt/c/Windows/win.ini)" "404 404 403 403"
 check "(1) 画面に、/home と /mnt もリンクにする印を付ける" "$(curl -s "$BASE/" | grep -c '<html data-linux ')" 1
 
-# ---- (2)(3) ただの Linux
 serve linux
 before="$(logs)"
 check "(2) /open: 501 と理由で何も呼ばない" "$(opn "$F/n.md") $(grep -c 'Mac と WSL だけ' "$TMP/body") $(opn "$F/n.md" reveal) $([ "$(logs)" = "$before" ] && echo untouched)" "501 1 501 untouched"
@@ -116,7 +110,6 @@ check "(3) 右下の一覧に、送った画像が 1 つだけ出る" "$(curl -s
 for _ in 1 2 3; do curl -s -o "$TMP/thumb" -G --data-urlencode "p=$PIC" "$BASE/file?thumb=1"; sleep 0.2; done
 check "(3) 縮小版を頼む (sips が無い): 何度でも原寸を返し、ログに何も足さない" "$(cmp -s "$TMP/thumb" "$TMP/big.png" && echo same || echo diff) $(grep -ci 'thumb\|sips' "$TMP/server-linux.log")" "same 0"
 
-# ---- Mac では今までどおり
 serve darwin
 check "(4) Mac: /mnt/c/Users/ は 403、画面に印を付けない" "$(get /file /mnt/c/Users/u/a.png) $(curl -s "$BASE/" | cmp -s - "$A/index.html" && echo same)" "403 same"
 

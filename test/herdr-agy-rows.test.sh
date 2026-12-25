@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# herdr の pane の Antigravity (agy) とほかの agent を送信先リストに出す (item 544 の例 2・例 3)。
-# 例 2: hooks/agy-stop.py の記録 (agent_kind agy・herdr_pane) は『Antigravity · <pane> · <状態>』と返事の頭の 1 行。押すと返事が左に出て、文字と赤ペンは端末に打つ (画像・クイックボタンは 400)
-# 例 3: 返事の記録の無い agent の pane (opencode、返事の前の agy) は『<名前> · <pane> · <状態>』の行。押すと『返事は保存されていません』と画面の字。送れない
-# 例 6・13: 偽の herdr と lsof で送信と照合を試す。打鍵・入力欄・届いた文を一時領域で別々に見る。
+# herdr の pane の Antigravity (agy) とほかの agent を送信先リストに出す。
+# hooks/agy-stop.py の記録 (agent_kind agy・herdr_pane) の行は、文字と赤ペンを端末に打つ (画像・クイックボタンは 400)
+# 返事の記録の無い agent の pane (opencode、返事の前の agy) は状態だけの行で、送れない
+# 偽の herdr と lsof で送信と照合を試す。打鍵・入力欄・届いた文を一時領域で別々に見る。
 # 実行: bash test/herdr-agy-rows.test.sh   (bun・python3・uv が要る)。RMV_DIR=<path> で rmv を差し替えられる (壊した写しに当てる negative control 用)
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -244,13 +244,12 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={"width": 1440, "height": 900}, timezone_id="Asia/Tokyo")
     page.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
 
-    # /history の行と can
     r = rows()
     a = r[AGY]
     assert (a["agy"], a["peer"], a["delivery"], a["live"], a["pane"], a["can"]["send"], a["can"]["images"], a["can"]["keys"]) == (True, "Antigravity", "terminal", True, "w1:p1", True, False, False), a
     o = r[OC + ".md"]
     assert (o["paneOnly"], o["peer"], o["delivery"], o["can"]["send"], o["status"], o["repo"], o["label"]) == (True, "Opencode", None, False, "idle", "Lab", "w1:p2"), o
-    # 2-3b: 返事の前の agy の pane は状態だけの行 (古い Claude の記録がある pane でも)。Claude の pane は状態だけの行にしない
+    # 返事の前の agy の pane は状態だけの行 (古い Claude の記録がある pane でも)。Claude の pane は状態だけの行にしない
     assert r[P3 + ".md"]["peer"] == "Antigravity", r[P3 + ".md"]
     assert not any(n.startswith("agent-pane-w1-p5-") or n.startswith("agent-pane-w1-p6-") or n.startswith("agent-pane-w1-p1-") for n in r), list(r)
     # 記録の相手と今 pane に居る agent の種類が違う行は終了扱い (Claude の pane で agy・agy の pane で Claude)
@@ -269,15 +268,15 @@ with sync_playwright() as p:
     perm.unlink(missing_ok=True)
     panes(p1, p2, p3, p5, p6)
 
-    # 例 3 の本文: 『返事は保存されていません』と画面の字 (中の ``` より長い囲み)。terminal が違う・Claude の pane の名前は 409
+    # 『返事は保存されていません』と画面の字 (中の ``` より長い囲み)。terminal が違う・Claude の pane の名前は 409
     body = page.request.get(f"{base}/history/{OC}.md")
     assert body.status == 200 and body.text().startswith("返事は保存されていません\n\n````text\nopencode の画面 w1:p2\n```\n中の囲み\n```\n````"), body.text()
     assert page.request.get(f"{base}/history/agent-pane-w1-p2-term_zz.md").status == 409
     assert page.request.get(f"{base}/history/agent-pane-w1-p5-term_e.md").status == 409
-    # 2-5: 状態だけの行へは送れない (記録が無いので 404)。何も打たない
+    # 状態だけの行へは送れない (記録が無いので 404)。何も打たない
     assert post(name=OC + ".md", text="x").status == 404
 
-    # 2-3c: agy の行へ画像つき・クイックボタン (reset) は 400 で何も打たない。/switch も打たない。文字だけは打つ
+    # agy の行へ画像つき・クイックボタン (reset) は 400 で何も打たない。/switch も打たない。文字だけは打つ
     img = tmp / "state" / "paste" / "1-0123abcd.png"
     img.write_bytes(b"\x89PNG")
     assert post(name=AGY, text="画像つき", images=[str(img)]).status == 400
@@ -288,18 +287,15 @@ with sync_playwright() as p:
     assert typed() == ["send-text w1:p1 文字だけ", "send-keys w1:p1 enter"], typed()
 
     page.goto(base)
-    # 2-3: 送信先リストに『Antigravity · w1:p1 · 完了』と返事の頭の 1 行
     agy_row = page.locator(f'#cchips button[data-s="herdr__w1-p1"]')
     expect(agy_row).to_have_count(1)
     expect(agy_row).to_contain_text("Antigravity · w1:p1 · 完了")
     expect(agy_row).to_contain_text("agy の返事です")
-    # 2-5: 『Opencode · w1:p2 · 待機中』の行
     oc_row = page.locator(f'#cchips button[data-s="{OC}"]')
     expect(oc_row).to_contain_text("Opencode · w1:p2 · 待機中")
     expect(page.locator(f'#cchips button[data-s="{P3}"]')).to_contain_text("Antigravity · w1:p3 · 待機中")
     page.screenshot(path=str(tmp / "chips.png"))
 
-    # 2-3: 押すと返事が左に出て、段落の赤ペンは端末に打つ
     agy_row.click()
     reply = page.locator("#reply")
     expect(reply).to_contain_text("agy の返事です")
@@ -314,7 +310,6 @@ with sync_playwright() as p:
     t = typed()
     assert t[-1] == "send-keys w1:p1 enter" and "赤ペンです" in "\n".join(t[2:]), t
 
-    # 例 3: 押すと『返事は保存されていません』と画面の字。送れない
     oc_row.click()
     expect(reply).to_contain_text("返事は保存されていません")
     expect(reply).to_contain_text("opencode の画面 w1:p2")
@@ -324,7 +319,7 @@ with sync_playwright() as p:
     expect(page.locator("#stamp")).to_contain_text("Opencode: ")
     page.screenshot(path=str(tmp / "pane-only.png"))
 
-    # 例 4: 同じ字が 2 か所。前に字が増えても選んだ後ろの方を保つ。
+    # 同じ字が 2 か所。前に字が増えても選んだ後ろの方を保つ。
     def screen(status, text):
         (tmp / "screen").write_text(text)
         panes(p1, dict(p2, agent_status=status), p3, p5, p6)
@@ -376,7 +371,7 @@ with sync_playwright() as p:
     panes(p1, p2, p3, p5, p6)
     print("PASS: pane selection moved with the text, cleared on removal and row change", flush=True)
 
-    # 2-3b: 同じ pane 番号でも名前つき socket の agy の記録では替わらない。既定の socket の記録ができたら返事の行 1 行に替わる
+    # 同じ pane 番号でも名前つき socket の agy の記録では替わらない。既定の socket の記録ができたら返事の行 1 行に替わる
     named = "20261214T110000000000-" + G3 + "-s"
     record(named, G3, "別の socket の返事", "2026-12-14T11:00:00+09:00", "w1:p3", herdr_socket=str(tmp / "sessions" / "lab" / "herdr.sock"), step_index=2)
     assert P3 + ".md" in rows()
@@ -476,8 +471,8 @@ with sync_playwright() as p:
     send_once("T2 A に戻る", presses="E")
     print("T2 ok")
 
-    # 3 回目の照合へ届くまでに 0.37〜0.40 秒 (Mac Studio で 20 回)、Mac の CI では推定 0.5〜0.9 秒 (15 job の T14f の遅れの比から) かかる。
-    # 負荷で 0.7 秒ほど止まる回もあり (Studio で偽の herdr に 1 回 0.14 秒の遅れを足して 6 本同時、75 回の最大)、1200 では足りない。ここだけ合計 1.6 秒の約 6 倍の 10 秒にする (通る時は待ち切らない)。
+    # 3 回目の照合へ届くまでに、CI では 0.5〜0.9 秒かかる見込みで、負荷でさらに 0.7 秒ほど止まる回もあり、1200 では足りない。
+    # ここだけ 10 秒にする (通る時は待ち切らない)。
     start(enter_wait=10000)
     setup("twice")
     count = len(calls.read_text().splitlines())

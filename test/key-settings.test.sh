@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ステップ 3b。用語集の見本 server を使う (毎回別の一時 state と空きポート、端末は偽物)。
+# 用語集の見本 server を使う (毎回別の一時 state と空きポート、端末は偽物)。
 set -eu
 cd "$(dirname "$0")/.."
 PYTHONDONTWRITEBYTECODE=1 uv run --with playwright --with pillow python -u - <<'PY'

@@ -2,11 +2,6 @@
 # 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
 # 常駐 server が、読み込んだコードが main で新しくなったら自分で終了し、新しい中身で起動し直すこと。
 # 一時の git repo に server 一式を写し、bash のループを launchd (KeepAlive) の代わりにする。herdr / orca / launchctl は stub で、本物の端末・常駐 server には触れない。
-#   (a) README だけの更新では起動し直さない  (b) hook を切った早送り (Orca と同じ形)  (c) git pull
-#   (d) 処理中の送信を待ち、終了を決めた後の送信は 503  (e) commit 前の書きかけ・別の枝では起動し直さない
-#   (f) 更新時刻が未来のファイルがあっても、起動し直しを繰り返さない
-#   (g) フォルダの下の .ts (lib/x.ts) の更新でも起動し直す
-#   (h) 読めないフォルダがあっても見張りが止まらない: ログに 1 行出し、server.ts の更新で起動し直す (rmv-b4u)
 # 実行: bash test/self-restart.test.sh   (bun と python3 が要る、約 2〜3 分)。RMV_SERVER=<path> で server.ts を差し替えられる (旧実装に当てる negative control 用)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"

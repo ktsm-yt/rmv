@@ -99,7 +99,7 @@ def tests(b, name, grows=True):
             try:
                 with pg.expect_file_chooser(timeout=5000) as fc: pg.locator("#reply .pin .pa").tap()
                 fc.value.set_files(PNG)
-            except PWTimeout:  # playwright の firefox は、rmv が選択欄を開いても知らせを約 250 回に 1 回落とす (変更前の版でも同じ)。押した行メモは rmv が覚えているので、欄へ直接渡す (押せていなければ下の件数で落ちる)
+            except PWTimeout:  # playwright の firefox は、rmv が選択欄を開いても知らせを約 250 回に 1 回落とす。押した行メモは rmv が覚えているので、欄へ直接渡す (押せていなければ下の件数で落ちる)
                 print(f"     {at} 添付 {k}: 選択欄の知らせが来ないので直接渡す"); pg.locator("#ffile").set_input_files(PNG)
             pg.wait_for_function("k => document.querySelector('#reply .pin .pa').textContent.includes(String(k))", arg=k)
             if k in (1, 10):

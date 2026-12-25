@@ -193,7 +193,7 @@ with sync_playwright() as p:
     assert (tmp / "prompt.jsonl").read_text().splitlines() == [
         json.dumps(["agent", "prompt", "wF:pD", "test"]),
         json.dumps(["agent", "prompt", "wF:pD", "-literal"])]
-    # item 555: 会話 ID の分からない pane の行でも字のボタンは押せて端末へ打つ。/compact・/exit は薄い
+    # 会話 ID の分からない pane の行でも字のボタンは押せて端末へ打つ。/compact・/exit は薄い
     expect(page.locator('#copt .q[data-t="/compact"]')).to_be_disabled(); expect(page.locator('#copt .q[data-t="/exit"]')).to_be_disabled()
     with page.expect_response(lambda r: r.url.endswith("/send")) as response:
         page.locator('#cact [data-k="1"]').click()
@@ -213,7 +213,7 @@ with sync_playwright() as p:
     expect(page.locator("#cwhy")).to_contain_text("選んだ端末が見つかりません", timeout=8000)
     assert "codex-pane-wF-pD-term_b" in page.url
     expect(send_button).to_be_disabled()
-    page.locator('#chips [data-s=""]').evaluate("e => e.click()")  # 上の『最新』 (『追従』の行は無くした、rmv-crd)
+    page.locator('#chips [data-s=""]').evaluate("e => e.click()")  # 上の『最新』
     expect(reply).to_contain_text("保存した返事")
     expect(reply).to_contain_text("本文")
     expect(page.locator("#cto")).not_to_contain_text("codex-pane-")
@@ -243,7 +243,7 @@ with sync_playwright() as p:
     def loaded(*ids):
         (tmp / "loaded.json").write_text(json.dumps(ids))
     # 段落を押すと、次の描画でその赤ペンの『ひとこと』欄に focus が移る (requestAnimationFrame)。
-    # 移る前に #free や #ctext へ fill すると、文字がひとこと欄に入って下書きが消えたように見え、時々落ちていた
+    # 移る前に #free や #ctext へ fill すると、文字がひとこと欄に入る
     def pin_paragraph():
         reply.locator("[data-pin]").click()
         page.wait_for_function("document.activeElement?.matches('#tray textarea, #margin textarea') && document.activeElement.id !== 'free'")

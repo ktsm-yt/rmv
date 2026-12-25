@@ -1,15 +1,14 @@
 #!/bin/sh
 # main に feat/fix を入れる push は、それを含む v* タグも一緒に (または先に) push されていることを求める。
-# CHANGELOG.md 冒頭の決まり 9 を手で守る前提だったため、f02eac9 (2026-10-06) が版なしで main に入った。
 # 有効化: git config core.hooksPath .githooks (clone ごとに 1 回)
 refs=$(cat)
-# 真ん中を上げる版 (v0.x.0) は決まり 11 を読んだ上でだけ通す。操作 1 つの追加を v0.15.0 と付けかけた (2026-10-07、正しくは v0.14.1)
+# 真ん中を上げる版 (v0.x.0) は決まり 11 を読んだ上でだけ通す
 if echo "$refs" | grep -Eq ' refs/tags/v[0-9]+\.[0-9]+\.0 ' && [ -z "$RMV_MINOR_OK" ]; then
   printf 'pre-push: 真ん中を上げる版 (v0.x.0) です。CHANGELOG.md の決まり 11 を確かめ、合っていれば RMV_MINOR_OK=1 を付けて push し直してください:\n' >&2
   grep -E '^11\. ' CHANGELOG.md >&2
   exit 1
 fi
-# パイプで回すと while がサブシェルで走り、中の exit 1 が hook を止めない (2026-10-20 d9e2e28 が警告を出したまま main に入った)。here-doc で本体のシェルに回す
+# パイプで回すと while がサブシェルで走り、中の exit 1 が hook を止めない。here-doc で本体のシェルに回す
 while read -r _ lsha rref _; do
   [ "$rref" = refs/heads/main ] || continue
   tag=$(git describe --tags --abbrev=0 --match 'v*' "$lsha" 2>/dev/null) || continue
@@ -25,7 +24,7 @@ while read -r _ lsha rref _; do
 done <<EOF
 $refs
 EOF
-# 読んでいる途中に新着で返事が差し替わる回帰 (10-15 / 10-16 / 10-18 に 3 回) は push 前に headless で再現テストを通す (約 15 秒、bun + uv + chromium が要る)
+# 読んでいる途中に新着で返事が差し替わる回帰は push 前に headless で再現テストを通す (約 15 秒、bun + uv + chromium が要る)
 test_script="$(dirname "$0")/../test/viewer-scroll.test.sh"
 umask 077
 raw=

@@ -1,12 +1,11 @@
-  /* ここから下はスマホ (mobile UA = html.mob) だけ。PC は細い幅でも変えない (2026-11-13 user: スマホでも使いやすく) */
-  /* 指で押しやすいよう、ボタンなどの基本の大きさを 44px 角にする。 */
+  /* スマホ (mobile UA = html.mob) だけ。PC は細い幅でも変えない */
   html.mob :is(button, select, .chip) { min-width: 44px; min-height: var(--button-44); }
   html.mob #newpop .it, html.mob #cact :is(.q, .cpick) { min-width: 44px; min-height: var(--button-44); }
   html.mob .chip { padding-inline: 12px; }
   html.mob :is(.cpbtn, .mmzoom) { display: grid; place-items: start end; background: none; border-color: transparent; } /* 図の右上の ⧉ ⤢: 押せる範囲だけ広げ、下の字は隠さない */
   html.mob .cimg button { top: -10px; right: -10px; width: 44px; height: var(--button-44); border: 0; border-radius: 0; padding: 0 0 22px 22px; background: radial-gradient(circle at 33px 11px, var(--panel) 9px, transparent 10px); }
-  html.mob #cact .q sup, html.mob #tstat sup { display: none; } /* 数字キーの案内はキーボードが無いので出さない */
-  /* 右パネルの中: クイックボタンを 3 列、パネル入力欄、最下段に 📎・モデル・エフォート・送信。モデルとエフォートは名前が切れない幅で出す (184px の列では『fa』『h』に切れた) */
+  html.mob #cact .q sup, html.mob #tstat sup { display: none; }
+  /* モデルとエフォートは名前が切れない幅で出す */
   html.mob #cform { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   html.mob #cact, html.mob #copt { display: contents; }
   html.mob #cact .q { grid-column: auto; order: 1; font-size: var(--font-14); padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -15,12 +14,11 @@
   html.mob #cattach { margin-right: 0; padding: 0; }
   html.mob #cact .cpick { flex: 0 1 auto; font-size: var(--font-14); padding: 0 4px; }
   html.mob #csend { margin-left: auto; padding: 0 18px; font-weight: 700; }
-  /* 1 列のクイックボタンは 1 行に並べて小さく (高さ 32px、幅は字に合わせる)。入らない数に増えたら 2 行目へ折り返す。あまり押さないので 3 段 144px は占めすぎた (2026-11-27 user)。2 列は上の格子のまま */
+  /* 1 列のクイックボタンは場所を取らないよう 1 行に小さく並べ、入らない数は折り返す */
   html.mob:not(.split) #cform { display: flex; flex-wrap: wrap; }
   html.mob:not(.split) #cact .q { flex: 1 1 auto; min-width: 32px; min-height: var(--button-32); height: var(--button-32); font-size: var(--font-13); padding: 0 6px; }
   html.mob:not(.split) :is(#ctext, #cbar) { flex-basis: 100%; }
   html.mob #cbar { flex-wrap: wrap; }
-  /* パネル展開トグルは送り先の左に置く。 */
   html.mob :is(#cbar, #dock) > #chead { order: 0; flex: 1 1 120px; display: grid; grid-template-columns: 44px 10px minmax(0, 1fr) auto; grid-template-areas: "t d n n" "t c c w"; align-items: center; gap: 0 8px; min-height: var(--button-44); margin: 0; padding: 0 8px 0 0; overflow: hidden; cursor: pointer; }
   html.mob :is(#cbar, #dock) > #chead > * { display: block; margin: 0; min-width: 0; }
   html.mob :is(#cbar, #dock) > #chead > #ctoggle { grid-area: t; border-left: 0; border-right: 1px solid var(--line); }
@@ -39,65 +37,60 @@
   html.mob:not(.split) :is(#cbar, #dock) > #chead { margin-left: auto; }
   html.mob:not(.split) #dock > #chead { flex-shrink: 1; }
   html.mob:not(.split) #cbar > #cattach { flex: 0 0 44px; }
-  /* 右パネルを開くと左からモデル・エフォート・📎 の順に並べる (◀ ▶ はヘッダートップにあり、開いても動かない)。📎 は 3 つ目: 左端に置くと、開閉のたびに位置が変わって見えた (2026-11-15 user) */
+  /* 📎 は 3 つ目: 左端に置くと、開閉のたびに位置が変わって見える */
   html.mob:not(.split) #cbar > .cpick[data-cmd=model] { order: -3; }
   html.mob:not(.split) #cbar > .cpick[data-cmd=effort] { order: -2; }
   html.mob:not(.split) :is(#cbar > #csend, #dock > #ptoggle) { flex: none; width: 56px; padding: 0; }
-  /* 案表 (1 列目が A〜E の表) は行ごとのカード。8 列の表は幅 659px で、推奨 (Tier) と理由が横スクロールの先にあった。
-     1 案 = 2 行に詰める: 1 行目 記号・題・理由 (小さめの薄い字。題の横に入らなければ次の行で折り返す)・右上に Tier の印 / 2 行目 見出しつきの値 (畳まず全部、入らなければ折り返す)。
-     カードの中の余白とカードの間の空きも詰めた (1 案 3 行で、3 案の表が画面の 4 割ほどを使っていた。2026-12-01 user「スマホの表 S評価とかのやつも場所取りすぎ」、3 案から T-B を選んだ)。
+  /* 案表 (1 列目が A〜E の表) は行ごとのカード (横スクロールの先に推奨と理由が隠れないように)。1 行目 記号・題・理由・右上に Tier の印 / 2 行目 見出しつきの値。
      DOM は表のまま (行メモの処理を変えない)。役割の class と data-th は decorate の cardify が付ける。他の表は横スクロールのまま */
   html.mob #reply table.cards, html.mob #reply table.cards tbody { display: block; }
   html.mob #reply table.cards thead { display: none; }
   html.mob #reply table.cards tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 4px 0; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-8); }
-  html.mob #reply table.cards tr { padding-right: 46px; } /* 右の列: 上に Tier の印、下に選んだカードの『＋』(Tier の無い表も『＋』の場所を空けておき、選んでも字を動かさない) */
-  html.mob #reply table.cards tr::before { content: ""; flex-basis: 100%; order: 3; } /* 行の切れ目: 1 行目 (記号・題・理由・印) | 2 行目 (見出しつきの値) */
+  html.mob #reply table.cards tr { padding-right: 46px; } /* 右の列は『＋』の場所をいつも空けておき、選んでも字を動かさない */
+  html.mob #reply table.cards tr::before { content: ""; flex-basis: 100%; order: 3; } /* 1 行目と 2 行目の切れ目 */
   html.mob #reply table.cards td { display: block; min-width: 0; border: 0; padding: 0; white-space: normal; box-shadow: none; }
   html.mob #reply table.cards td.ck { order: 0; flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: var(--font-12); font-weight: 700; }
   html.mob #reply table.cards td.ck::before { content: none; } /* 行バッジは枠の色で見せる (丸の中に『表 A』は入らない) */
   html.mob #reply table.cards td.ct { order: 1; flex: 0 1 auto; font-size: var(--font-14); font-weight: 700; }
-  html.mob #reply table.cards td.cr { order: 1; flex: 1 1 auto; font-size: var(--font-12); color: var(--muted); } /* 題の横に入らない時は、理由ごと次の行に回して折り返す (細い列に何行も押し込まない) */
-  html.mob #reply table.cards td.cb { position: absolute; top: 8px; right: 10px; min-width: 28px; text-align: center; font-size: var(--font-12); line-height: 16px; font-weight: 700; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; } /* Tier の印は右上 (理由が次の行に回っても 1 行目の右端) */
+  html.mob #reply table.cards td.cr { order: 1; flex: 1 1 auto; font-size: var(--font-12); color: var(--muted); } /* 題の横に入らない時は、理由ごと次の行に回す (細い列に押し込まない) */
+  html.mob #reply table.cards td.cb { position: absolute; top: 8px; right: 10px; min-width: 28px; text-align: center; font-size: var(--font-12); line-height: 16px; font-weight: 700; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; }
   html.mob #reply table.cards td.cm { order: 4; font-size: var(--font-11); color: var(--muted); white-space: nowrap; }
   html.mob #reply table.cards td.cm::before { content: attr(data-th) " "; }
-  html.mob #reply table.cards tr.pinned { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); background: color-mix(in srgb, var(--red) 18%, var(--panel)); } /* 選んだカード: 選択肢ボタンの一覧と同じ赤い線と薄い赤の地 */
-  html.mob #reply table.cards .addc { position: absolute; right: 4px; bottom: 2px; width: 40px; height: var(--button-32); min-width: 0; min-height: 0; padding: 0; font-size: var(--font-16); line-height: 1; } /* 選んだカードの右下 (Tier の印の下の空き)。押すと赤メモが開く */
+  html.mob #reply table.cards tr.pinned { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); background: color-mix(in srgb, var(--red) 18%, var(--panel)); }
+  html.mob #reply table.cards .addc { position: absolute; right: 4px; bottom: 2px; width: 40px; height: var(--button-32); min-width: 0; min-height: 0; padding: 0; font-size: var(--font-16); line-height: 1; }
   html.mob #reply table.cards .addc::before { content: "＋"; }
   html.mob #reply table.cards .addc:not(.show) { display: none; }
   html.mob #reply table.cards tr.pinned > td.ck { background: var(--red); color: var(--text-inverse); }
   /* 罫線図・コード: 幅を超えたら fitPre が --pf で字を小さくする */
   html.mob #reply pre, html.mob #reply pre code { font-size: var(--pf, var(--font-14)); }
-  /* ピンチ = 返事の字の大きさ (--rf)。ページの拡大は止める (拡大するとスマホ下部バーが画面の途中に浮き、横に動かして読む手間も出た、2026-11-15 user)。全画面の図・画像 (#mmzoom) は touch-action: none で自前のピンチのまま */
+  /* ピンチは返事の字の大きさ (--rf) に使い、ページの拡大は止める (拡大するとスマホ下部バーが画面の途中に浮く)。全画面の図・画像 (#mmzoom) は touch-action: none で自前のピンチ */
   html.mob body { touch-action: pan-x pan-y; }
-  html.mob.zoomed body { touch-action: auto; } /* もうページが拡大されている時 (止める前の版で拡大したまま等) は、ブラウザのピンチで縮めて戻せるようにする */
+  html.mob.zoomed body { touch-action: auto; } /* もうページが拡大されている時は、ブラウザのピンチで縮めて戻せるようにする */
   html.mob #reply { zoom: var(--rf, 1); }
   /* スマホ下部バーは画面の下端に置き、アドレスバーに隠れないよう、見えている高さ (--vvh) に収める。 */
-  /* 画像 / 履歴 / 鉛筆と件数 / 送り先 / ハンバーガーメニューの順。鉛筆でまとめ送信枠を、送り先でパネル入力欄を開閉する。 */
-  /* 許可待ちの行は右パネルを畳んでも残す。 */
   html.mob body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   html.mob main { grid-column: 1; grid-row: 1; }
-  html.mob body.proj-closed #proj, html.mob #phead { display: none; } /* サイドバーはハンバーガーメニューで本文エリアの上に重ねて開く (重ね方は狭い幅と同じ)。外を押すか行を選ぶと閉じる */
+  html.mob body.proj-closed #proj, html.mob #phead { display: none; }
   html.mob #proj { bottom: auto; height: var(--vvh, 100dvh); }
-  html.mob body:is(:not(.proj-closed), .new-open)::before { content: ""; position: fixed; inset: 0; z-index: 19; background: var(--black-40); } /* サイドバーと ＋ の一覧を外を押して閉じる時に、下の段へ行メモが付かないよう幕で受ける */
+  html.mob body:is(:not(.proj-closed), .new-open)::before { content: ""; position: fixed; inset: 0; z-index: 19; background: var(--black-40); } /* 外を押して閉じる時に、下の段へ行メモが付かないよう幕で受ける */
   html.mob #chat { grid-column: 1; grid-row: 2; gap: 6px; padding: 6px 8px; border: 0; border-top: 1px solid var(--line); font-size: var(--font-14); max-height: calc(var(--vvh, 100dvh) - 96px); overflow-y: auto; }
   html.mob body.chat-closed #chat > #chead, html.mob body:not(.chat-closed) #dock, html.mob body #cchips { display: none; }
   html.mob body.chat-closed #chat > #dock { display: flex; }
   html.mob body.chat-closed #chat > #tstat:not(:empty) { display: grid; }
   html.mob body.chat-closed #chat > #cmsg:has(> :not(:empty)) { display: block; }
-  /* 1 列で右パネルを閉じている間と赤ペン中は、Bot通知欄の行を出さない。『許可待ち』の行は残す。知らせしか無い時は #chat の間隔が空かないよう入れ物ごと隠す。 */
+  /* 『許可待ち』の行は残す。知らせしか無い時は #chat の間隔が空かないよう入れ物ごと隠す。 */
   html.mob:not(.split) body:is(.chat-closed, .pen) #tstat .note, html.mob:not(.split) body:is(.chat-closed, .pen) #chat > #tstat:not(:has(.trow:not(.note))) { display: none; }
   html.mob body.pen #chat > :not(#tray, #tstat, #cmsg) { display: none; }
   html.mob body.pen #chat > #tray { display: flex; }
-  /* 行メモがある時はスマホ下部バーの鉛筆でまとめ送信枠を畳み、書きかけを残す。 */
   #pfold { display: none; } html.mob #pfold { display: block; }
   html.mob:not(.split) #tray .row { position: relative; gap: 6px; } @media (max-width: 400px) { html.mob:not(.split) #tray .row { gap: 4px; } }
   html.mob:not(.split) #pfold { position: absolute; left: 50%; transform: translateX(-50%); }
   html.mob body:not(.pen) #chat > #tray { display: none; }
   html.mob #dock > #dpen { display: flex; align-items: center; gap: 1px; width: auto; padding: 0 8px; white-space: nowrap; color: var(--text-inverse); background: var(--red); border-color: var(--red); }
   html.mob:not(.split) #dock > #dpen { justify-content: center; width: 44px; padding: 0; } /* 件数が 2 桁になっても送り先を押し出さない。 */
-  html.mob body.pen #chat { border-top: 3px solid var(--red); max-height: calc(var(--vvh, 100dvh) * .62); } /* 赤ペン中も本文エリアを 4 割は見せる。行メモが増えたら行メモの段だけスクロールする */
+  html.mob body.pen #chat { border-top: 3px solid var(--red); max-height: calc(var(--vvh, 100dvh) * .62); } /* 赤ペン中も本文エリアを 4 割は見せる */
   html.mob #tstat { order: -3; }
-  html.mob #cmsg { order: 2; } /* 開いている時は送信の近く (最下段のすぐ下) */
+  html.mob #cmsg { order: 2; }
   html.mob body:is(.chat-closed, .pen) #cmsg { order: -2; }
   html.mob #cwhy { order: 1; }
   html.mob #cform { order: 0; }
@@ -113,7 +106,7 @@
   html.mob #dwait { flex: none; margin-left: auto; font-size: var(--font-12); color: var(--muted); }
   html.mob #dwait b { font-weight: inherit; }
   @media (min-width: 360px) { html.mob #dwait::after { content: " ▲"; } }
-  @media (max-width: 359px) { /* 狭い端末では送り先の名前に幅を回す: 返事待ちは数だけを黄の丸に入れ、間隔を詰める */
+  @media (max-width: 359px) { /* 狭い端末では送り先の名前に幅を回す */
     html.mob #dock { gap: 4px; }
     html.mob #dwait b { display: none; }
     html.mob #dwait:not(:empty) { padding: 0 7px; border-radius: 999px; background: var(--status-waiting-glow); color: var(--fg); font-weight: 700; }
@@ -133,13 +126,13 @@
   html.mob #ctoggle::before { content: "▼"; }
   /* 送信先リスト (下の状態行と 2 回並べない): 1 行目 = 名前と時刻、2 行目 = 今の状態か最新の返事の冒頭 */
   html.mob #cchips { gap: 6px; max-height: 38vh; overflow-y: auto; padding: 0; }
-  /* 1 列は 3 件と 4 件目の頭だけ見せ、残りは送信先リストの中でスクロールする (行 44px + 間 6px。4 件目が切れて続きがあると分かる、rmv-6pe)。バーは細く薄く (2026-12-01 user「スライダーはなるべく細くして目立たないように」)。行の高さは中身どおり (auto のままだと溢れた時に 44px へ縮み、依頼文の全文が上の行に重なる。#tstat と同じ) */
+  /* 1 列は 4 件目の頭が切れる高さにして、続きがあると分かるようにする。行の高さは中身どおり (auto のままだと溢れた時に 44px へ縮み、依頼文の全文が上の行に重なる。#tstat と同じ) */
   html.mob:not(.split) #cchips { max-height: min(38vh, 170px); grid-auto-rows: max-content; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 35%, transparent) transparent; }
   html.mob #cchips .chip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 8px; padding: 4px 10px; border-radius: var(--radius-12); border-left: 4px solid var(--rc, var(--line)); font-size: var(--font-13); line-height: 1.4; }
   html.mob #cchips .chip i { margin: 0; }
   html.mob #cchips .chip b { overflow: hidden; text-overflow: ellipsis; }
   html.mob #cchips .chip span { grid-column: 2 / -1; font-size: var(--font-12); color: var(--muted); }
-  html.mob #cchips .chip em.owed { font-size: var(--font-12); } /* 電球アイコンは 2 行目の頭 (🤖 の下) に入る。字の大きさを出だしに合わせ、点いても行の高さを変えない */
+  html.mob #cchips .chip em.owed { font-size: var(--font-12); } /* 字の大きさを出だしに合わせ、電球アイコンが点いても行の高さを変えない */
   html.mob #cchips .chip:is(.on, .mbot) span { color: inherit; opacity: .7; }
   html.mob #cchips .chip .task { grid-column: 1 / -1; max-height: 30vh; overflow: auto; padding-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
   html.mob #cgone :is(.gone-toggle, .gone-dismiss) { min-height: var(--button-44); min-width: 44px; }
@@ -149,14 +142,14 @@
   html.mob #tstat .trow.note { border-color: var(--rc); min-height: var(--button-44); }
   html.mob #tstat .trow.note.more { border: 0; }
   html.mob:not(.split) #tstat .more { position: sticky; bottom: 0; background: var(--bg); }
-  html.mob #tstat:has(.more) { grid-auto-rows: max-content; max-height: calc(var(--vvh, 100dvh) * .45); overflow-y: auto; } /* 知らせを開いて長くなっても、本文エリアとスマホ下部バーを残す */
-  html.mob:not(.split) body:not(.chat-closed, .pen) #tstat:has(.more) { max-height: calc(var(--vvh, 100dvh) * .3); } /* 1 列は右パネルを開いている間だけ知らせが出て、送信先リストとパネル入力欄も下に並ぶので、低めで止める (.45 のままだと本文エリアが 200px を割る) */
+  html.mob #tstat:has(.more) { grid-auto-rows: max-content; max-height: calc(var(--vvh, 100dvh) * .45); overflow-y: auto; }
+  html.mob:not(.split) body:not(.chat-closed, .pen) #tstat:has(.more) { max-height: calc(var(--vvh, 100dvh) * .3); } /* 1 列は送信先リストとパネル入力欄も下に並ぶので低めで止める (.45 のままだと本文エリアが 200px を割る) */
   html.mob #tstat i { margin: 0; }
   html.mob #tstat button { padding: 0 12px; font: inherit; font-size: var(--font-14); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-8); }
-  /* 入力中 (キーボードが出ている間) はクイックボタンと送信先リストを隠し、パネル入力欄を高くする。本文エリアを画面の上半分に残す */
+  /* 入力中は本文エリアを画面の上半分に残す */
   html.mob.kbd:not(.split) #cact .q, html.mob.kbd #cchips { display: none; }
   html.mob.kbd:not(.split) #ctext { min-height: 112px; }
-  /* まとめ送信枠: 右パネルの中に置く (本文エリアの末尾に貼り付けない)。行メモの段だけがスクロールし、全体メモ欄・コピー・送信は常に見える */
+  /* 行メモの段だけがスクロールし、全体メモ欄・コピー・送信は常に見える */
   html.mob #tray { position: static; flex: 0 1 auto; flex-direction: column; gap: 6px; min-height: 0; max-width: none; margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
   html.mob #pins { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: grid; gap: 4px; }
   html.mob #pins:empty { display: none; }
@@ -164,7 +157,7 @@
   html.mob #tray textarea { font-size: var(--font-16); }
   html.mob #tray button { border-radius: var(--radius-12); }
   /* 1 列ではまとめ送信枠を開かずに書き込めるよう、行メモを段の下に出す。 */
-  /* スマホは選択肢ボタンを一覧の形にする: 1 行 1 選択肢・行の幅いっぱいが押せる所・左に丸印 (選んだら塗る)・行の間は細い線。選んだ行は左の赤線と薄い赤の地、入口はその行の右端に重ねる (JS が grid-row を選んだ行に合わせる。右の余白は全部の行で入口の幅だけ空け、選んでも折り返しが変わらない)。入口は選ぶまで場所を取らない (長い選択肢の下に空きを作らない) (2026-12-01 user が 3 案から一覧の形を選んだ) */
+  /* スマホの選択肢ボタンは 1 行 1 選択肢。ひとことの入口は選んだ行の右端に重ね (JS が grid-row を合わせる)、選んでも折り返しが変わらないよう右の余白は全部の行で空ける */
   html.mob .choices { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0; margin: 4px 0 2px; }
   html.mob .choice { grid-column: 1 / -1; position: relative; display: flex; min-height: var(--button-44); padding: 8px 7.5em 8px 36px; font-size: var(--font-16); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
   html.mob .choice:has(+ .addc) { border-bottom: 0; }
@@ -172,7 +165,7 @@
   html.mob .choice::before { content: ""; position: absolute; left: 12px; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; box-sizing: border-box; border: 1.8px solid var(--muted); border-radius: 50%; }
   html.mob .choice.on { background: color-mix(in srgb, var(--red) 18%, transparent); box-shadow: inset 3px 0 var(--red); }
   html.mob .choice.on::before { border-color: var(--red); background: radial-gradient(circle, var(--red) 0 3.2px, transparent 3.8px); }
-  html.mob #spanel .choice.on { box-shadow: inset 3px 0 var(--accent); } /* サイドチャットの選択肢ボタンはサイドチャットへ送る青 (ui/reply.css の #spanel .choice.on) */
+  html.mob #spanel .choice.on { box-shadow: inset 3px 0 var(--accent); } /* サイドチャットへ送る物は青 */
   html.mob #spanel .choice.on::before { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 3.2px, transparent 3.8px); }
   html.mob .choices .addc { grid-column: 2; align-self: stretch; min-height: var(--button-44); margin: 0; padding: 0 12px; font-size: var(--font-13); border: 0; border-radius: 0; z-index: 1; }
   html.mob .choices .addc:not(.show) { display: none; }
@@ -198,10 +191,9 @@
   /* 送信先リストの高さの目安は3行分。依頼文を開いた行は中身に合わせる。 */
   html.mob.split body #cchips { display: grid; flex: 1 1 147px; min-height: 0; max-height: none; order: -1; align-content: start; grid-auto-rows: max-content; }
   html.mob.split #chead { order: 0; padding-right: 12px; }
-  /* 行を決め打ちする: クイックボタンは最大 10 個 = 4 行、その下にパネル入力欄、最下段。ふだんのパネル入力欄は 2 行ぶん (字 24px × 2 + 余白と枠 14px) で止め、3 行目からは中で送る。伸びるのは入力中だけ。
-     クイックボタンは 32px、最下段は 1 行に詰めて、空いた高さを送信先リストに回す (2026-12-11 user) */
+  /* 行を決め打ちする: クイックボタンは最大 10 個 = 4 行、パネル入力欄 (2 行ぶん = 字 24px × 2 + 余白と枠 14px)、最下段。欄が伸びるのは入力中だけ */
   html.mob.split #cform { flex: none; grid-template-rows: repeat(4, auto) 62px auto; }
-  html.mob.split.kbd #cform { flex: 1 1 auto; grid-template-rows: repeat(4, auto) minmax(60px, 1fr) auto; } /* 縮めるのはパネル入力欄の伸びた分まで (min-height は既定の中身の高さ)。それより低い時は知らせの方が縮む (item 283: 知らせを開いたまま入力すると送信ボタンが下へはみ出した) */
+  html.mob.split.kbd #cform { flex: 1 1 auto; grid-template-rows: repeat(4, auto) minmax(60px, 1fr) auto; } /* 縮めるのはパネル入力欄の伸びた分まで。それより低い時は知らせの方が縮む (送信ボタンを下へはみ出させない) */
   html.mob.split #cact .q { font-size: var(--font-13); padding: 0 2px; }
   html.mob.split #ctext { grid-row: 5; min-height: 0; max-height: none; }
   html.mob.split #cbar { grid-row: 6; flex-wrap: wrap; }
@@ -210,6 +202,6 @@
   html.mob.split #cact .cpick { order: -2; flex: 1 1 45%; min-width: 0; } /* 入力中はモデルとエフォートで 1 行、その下に 📎 と送信 */
   html.mob.split:not(.kbd) #cact .cpick { flex-basis: 0; }
   html.mob.split #tray { margin-top: auto; }
-  html.mob.split #tstat:has([data-note]), html.mob.split.kbd #tstat:has(.more) { flex: 0 1 auto; min-height: 0; } /* 縮むのは知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292) と入力中だけ。『▼ Bot の知らせ N 件』の行だけの時は削らない */
+  html.mob.split #tstat:has([data-note]), html.mob.split.kbd #tstat:has(.more) { flex: 0 1 auto; min-height: 0; } /* 縮むのは知らせの行がある時と入力中だけ。『▼ Bot の知らせ N 件』の行だけの時は削らない */
   html.mob.split #newpop { top: 60px; transform: none; max-height: calc(var(--vvh, 100dvh) - 76px); }
   .foot { margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--line); font-size: var(--font-12); line-height: 1.6; color: var(--muted); }

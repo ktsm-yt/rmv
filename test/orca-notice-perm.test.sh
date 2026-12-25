@@ -62,9 +62,9 @@ elif a[:2] == ["orchestration", "inbox"]: # 頼んだ会話を引く。inbox_fai
     m = f.get("inbox", {}).get(chat, []); ok({"messages": m, "count": len(m)})
 elif a[:2] == ["orchestration", "worker-list"]: ok({"workers": []})
 elif a[:2] == ["agent", "list"]: ok({"agents": []})
-elif a[:2] == ["terminal", "send"]: # 端末に打った字を残す (許可の y がどの端末に届いたかを見る、item 276)
+elif a[:2] == ["terminal", "send"]: # 端末に打った字を残す (許可の y がどの端末に届いたかを見る)
     with (d / "sends").open("a") as c: c.write(json.dumps(a) + "\\n")
-    ok({"terminals": f["terminals"]}) # 応答は今までの else と同じ
+    ok({"terminals": f["terminals"]})
 else: ok({"terminals": f["terminals"]})
 '''); stub.chmod(0o700)
     put()
@@ -93,12 +93,12 @@ else: ok({"terminals": f["terminals"]})
         except urllib.error.HTTPError as x: return x.code
     calls = lambda: [json.loads(l) for l in (tmp / "calls").read_text().splitlines()] if (tmp / "calls").exists() else []
     try:
-        # 4 済み: Origin 違い・無しは 403。完了の知らせ 1 件 (orca-notice.test.sh の 2 の item 2 と同じ形) に当てる
+        # 完了の知らせ 1 件 (orca-notice.test.sh の 2 の item 2 と同じ形) に当てる
         (state / "notice-seen.json").write_text(json.dumps({"since": ms(9000), "seen": {}}))
         reply(390, CHAT(5), "返事 2"); item(2, "done", 400, CHAT(2), comment="閉じた時の一言 2", closed_by_chat=CHAT(5))
         start(); N = notes()
-        check("Origin 違い・無しは 403", bool(N) and seen(N[2], "http://evil.example") == 403 and seen(N[2], None) == 403 and 2 in notes()) # 403 の後も未読のまま (元は orca-notice の次の『書けない時は 500 で、未読のまま残る』が拾っていた)
-        # 9 画面の場面 (orca-notice.test.sh の 9 と同じ)
+        check("Origin 違い・無しは 403", bool(N) and seen(N[2], "http://evil.example") == 403 and seen(N[2], None) == 403 and 2 in notes()) # 403 の後も未読のまま
+        # 画面の場面 (orca-notice.test.sh の 9 と同じ)
         def say(ago, sid, repo, body, terminal=None, prompt="見本の依頼"): # 端末の会話の返事
             t = dt.datetime.fromtimestamp(time.time() - ago).astimezone(); name = f"{t.strftime('%Y%m%dT%H%M%S000')}-{sid}.md"
             (hist / name).write_text(body); (hist / (name[:-3] + ".json")).write_text(json.dumps({"session_id": sid, "ts": t.isoformat(timespec="seconds"), "name": name, "cwd": f"/work/{repo}", "terminal": terminal, "prompt": prompt}))
@@ -122,7 +122,6 @@ else: ok({"terminals": f["terminals"]})
             start()
         with sync_playwright() as pw:
             b = pw.chromium.launch()
-            # 画面の部品 (orca-notice.test.sh では 3 幅の for の中)
             def until(js, sec=8): # 画面は 2 秒ごとに読む
                 try: g.wait_for_function(js, timeout=sec * 1000); return True
                 except Exception: return False
@@ -143,12 +142,12 @@ else: ok({"terminals": f["terminals"]})
                     g.wait_for_selector("[data-approve]", timeout=12000); g.wait_for_selector("[data-more]", timeout=12000)
                     tap(21); until(has("色はどちらにしますか")); g.wait_for_timeout(2500); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400); n1 = len(ap)
                     g.locator("[data-approve]").click(); g.wait_for_timeout(400); n2 = len(ap)
-                    perm_file("perm2") # 次の許可待ちが来た形: 押した id は 2 回目を送らない (rmv-b5d) ので、y が効くかは別の id で見る
+                    perm_file("perm2") # 次の許可待ちが来た形: 押した id は 2 回目を送らないので、y が効くかは別の id で見る
                     tap(21); g.wait_for_timeout(2500); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400)
                     check(at + "知らせを開いている間は y で許可せず、行のボタンと、閉じた後の y は効く", (n1, n2, len(ap)) == (0, 1, 2), (n1, n2, len(ap)))
                 except Exception as e: check(at + "y", False, repr(e))
                 c.close(); (state / "perm/term_b.json").unlink()
-            # 許可を押した後の出し方 (rmv-b5d、問い 4-B): すぐ行ごと薄くし、応答の前に描き直しても同じ許可を送り直さない。409 は理由を出して元に戻す
+            # 許可を押した後の出し方: すぐ行ごと薄くし、応答の前に描き直しても同じ許可を送り直さない。409 は理由を出して元に戻す
             scene(); perm_file("perm3"); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); ap, held = [], []
             g.route("**/approve", lambda r: (ap.append(1), held.append(r))); g.goto(url)
             ROW = "(() => { const b = document.querySelector('[data-approve]'), r = b?.closest('.trow'); return b && [b.textContent, b.disabled, r.classList.contains('sent'), +getComputedStyle(r).opacity < 1]; })()"
@@ -164,7 +163,7 @@ else: ok({"terminals": f["terminals"]})
                 check("許可を断られた時 (409) は理由が出て、行は元の濃さの『許可』に戻り、押し直せる", s4 == ["許可y", False, False, False] and msg == "端末で先に答えてあります" and len(ng) == 2, (s4, msg, len(ng)))
             except Exception as e: check("許可を押した後の出し方", False, repr(e))
             c.close(); (state / "perm/term_b.json").unlink()
-            # Orca の作業役の許可待ち (perm.orca、item 263): 『許可』ボタンを出さず『Bot許可』の札と作業フォルダの名前を出す。y を押しても /approve は飛ばない。印は /history の応答に足して作る
+            # Orca の作業役の許可待ち (perm.orca): 『許可』ボタンを出さず『Bot許可』の札と作業フォルダの名前を出す。y を押しても /approve は飛ばない。印は /history の応答に足して作る
             def orca_hist(r):
                 try: res = r.fetch(); rows = res.json()
                 except Exception as e: print("捨てた /history:", f"{type(e).__name__}: {e}".splitlines()[0], flush=True); return  # 閉じた画面の 2 秒ごとの読み直しが途中だった時。次の操作に例外を持ち越さない
@@ -178,12 +177,12 @@ else: ok({"terminals": f["terminals"]})
                 g.wait_for_selector("#tstat .trow.orca", timeout=12000); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400)
                 d = g.evaluate("(() => { const r = document.querySelector('#tstat .trow.orca'); return [document.querySelectorAll('[data-approve]').length, r.querySelector('em')?.textContent, r.querySelector('span').textContent]; })()")
                 check("作業役の許可待ちは『許可』ボタンを出さず『Bot許可』の札と作業フォルダの名前を出し、y を押しても /approve を送らない", d == [0, "Bot許可", "作業役 lookdown · Bash 許可待ち · 見本"] and ap == [], (d, ap))
-                g.locator("#tstat .trow.orca span").click(); g.wait_for_timeout(400) # 行を押して送り先にする
+                g.locator("#tstat .trow.orca span").click(); g.wait_for_timeout(400)
                 o = g.evaluate("[csend.disabled, ctext.disabled, document.querySelector('#cattach').disabled, [...document.querySelectorAll('#cact .q, #cact .cpick')].every((e) => e.disabled)]")
                 check("作業役の行を送り先にしても送信欄・送信・貼り付け・A/B/C などのボタンは押せない", o == [True, True, True, True], o)
             except Exception as e: check("作業役の許可待ち", False, repr(e))
             c.close(); (state / "perm/term_b.json").unlink()
-            # 作業役 (term_b を作業役に見せる) と term_a の許可待ちが 1 つずつある時、作業役の行を選んで y を押しても term_a を許可しない (item 276)。/approve は作り物にせず server まで通す
+            # 作業役 (term_b を作業役に見せる) と term_a の許可待ちが 1 つずつある時、作業役の行を選んで y を押しても term_a を許可しない。/approve は作り物にせず server まで通す
             scene(); perm_file("perm7"); (state / "perm/term_a.json").write_text(json.dumps({"id": "perm8", "tool": "Bash", "detail": "別の端末", "ts": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "terminal": "term_a"}))
             (tmp / "sends").unlink(missing_ok=True); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); ap = []
             g.route("**/history", orca_hist); g.on("request", lambda r: r.url.endswith("/approve") and ap.append(r.post_data)); g.goto(url)
@@ -195,7 +194,7 @@ else: ok({"terminals": f["terminals"]})
                 check("作業役と別の端末の許可待ちがある時、作業役の行を選んで y を押しても /approve を送らず、端末にも打たない", to == "term_b" and ap == [] and sends == [], (to, ap, sends))
             except Exception as e: check("作業役の行を選んだ y", False, repr(e))
             g.unroute_all(behavior="ignoreErrors"); c.close(); (state / "perm/term_b.json").unlink(); (state / "perm/term_a.json").unlink() # 送りかけの /history (orca_hist の r.fetch) が閉じた後に例外を出して試験全体を止めないように
-            # 行を押さない順番: 作業役の返事を開いてから許可待ちが来る。開いた時の行は perm を持たないので、今の一覧を引き直して見る (item 276 直し 1)
+            # 行を押さない順番: 作業役の返事を開いてから許可待ちが来る。開いた時の行は perm を持たないので、今の一覧を引き直して見る
             # ?s=term_b で開く形 (その会話が選んだ会話になる) と、追従したまま (一番新しい返事が作業役) の形の 2 つ
             for path, how in (("/?s=term_b", "?s= で開いた"), ("/", "追従したまま")):
                 scene(); (tmp / "sends").unlink(missing_ok=True); c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); ap = []
@@ -208,7 +207,6 @@ else: ok({"terminals": f["terminals"]})
                     check(f"{how}作業役の返事に許可待ちが来た時 (行は押さない)、y を押しても別の端末の許可待ちを送らない", to == ["term_b" if "?s=" in path else "", "term_b"] and ap == [] and sends == [], (to, ap, sends))
                 except Exception as e: check(f"{how}作業役の返事での y", False, repr(e))
                 g.unroute_all(behavior="ignoreErrors"); c.close(); (state / "perm/term_b.json").unlink(missing_ok=True); (state / "perm/term_a.json").unlink(missing_ok=True)
-            # スマホ 1 列で下の欄を閉じている時: 許可待ちの行は残し、知らせの行だけ出さない
             scene(); perm_file("perm5"); c = b.new_context(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True); g = c.new_page(); g.goto(url)
             try:
                 g.wait_for_selector("[data-approve]", timeout=12000); g.wait_for_selector("[data-more]", state="attached", timeout=12000); g.wait_for_timeout(300); d = g.evaluate(CLOSED)

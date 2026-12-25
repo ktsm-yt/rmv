@@ -44,13 +44,12 @@
   --phone-on-text: #c2daff; --phone-on-line: #426491; --phone-chip-line: #406294; --phone-view-on: #c3dcff; --attach-count-bg: #365479;
   --dest-text: #dcecff; --dest-line: #3a5271; --dest-divider: #354d6a; --dest-toggle: #a4c7ff;
 
-  /* 字の大きさ */
   --font-10: 10px; --font-11: 11px; --font-12: 12px; --font-13: 13px; --font-14: 14px; --font-16: 16px; --font-18: 18px;
 
   /* ボタンの高さ (押せる部品の height と min-height) */
   --button-24: 24px; --button-32: 32px; --button-44: 44px; --button-56: 56px;
 
-  /* 角丸。下の行は役の名前 */
+  /* 下の行は役の名前 */
   --radius-4: 4px; --radius-8: 8px; --radius-12: 12px; --radius-20: 20px;
   --radius-button: var(--radius-8); --radius-row: var(--radius-8); --radius-card: var(--radius-12); --radius-input: var(--radius-12);
 }

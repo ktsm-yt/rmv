@@ -1,14 +1,12 @@
 "use strict";
-// 履歴: list[0] が最新。following = 最新を見ている間は新着で自動的に差し替える。
-// all = /history の全件 (サイドバーのため常に絞らずに取る)、list = そのうち選択中プロジェクト (?repo=) かつセッション (?s=) の分。
-// ← → と追従は list の中だけで動く。
+// all = /history の全件 (サイドバーのため常に絞らずに取る)、list = 選択中プロジェクト (?repo=) とセッション (?s=) の分で、list[0] が最新。← → と追従は list の中だけで動く。
+// following = 最新を見ている間は新着で自動的に差し替える。
 let sideRows = [], all = [], list = [], idx = 0, following = true, shownName = null, shownAsk, showRequest = 0;
 let botPerms = [];
-// Bot の完了・判断待ちの知らせ (name が botitem-)。all に混ぜず、行を押した時だけ本文に出す。開いている分は稼働リストから消えても持っておく (読んでいる途中で本文が消えない)
+// Bot の完了・判断待ちの知らせ (name が botitem-)。all に混ぜない。開いている分は稼働リストから消えても持っておく (読んでいる途中で本文が消えない)
 let botNotes = [], noteMore = false, noteBack = { sess: "", name: null, follow: true, why: "", at: "" }; // noteBack = もう一度押した時に戻る表示 (name は前の返事を見ていた時と、書きかけの赤ペンがある時だけ)。at = 開いた時に本文に出ていた返事の session
 const noteSession = (s) => s.startsWith("botitem-");
-// 出す知らせ: 頼んだ会話 (notice.session) が開いている会話のもの + 頼んだ会話の分からないもの (閉じた・印なし・未確定 = null) + 今開いている知らせ。
-// 開いている会話 = 本文に出している返事の session (送り先の固定とは別。固定先の行を見ている会話に出さない)。知らせを開いている間は開いた時の控え (noteBack.at)
+// 出すのは、本文に出している返事の会話 (送り先の固定とは別) が頼んだ知らせ + 頼んだ会話の分からない知らせ (null) + 今開いている知らせ。
 // 行・右パネルの未読の印・スマホの待ちの数は全部これで数える。scope・chatTo・openNote は元の botNotes のまま (開いた本文を消さない)
 const shownNotes = () => {
   const at = noteSession(SESS) ? noteBack.at : list[idx]?.session ?? "";
@@ -17,22 +15,22 @@ const shownNotes = () => {
 const params = new URLSearchParams(location.search);
 let SESS = params.get("s") || ""; // "" = 最新 (最後に返事したセッションを追う)
 let REPO = params.get("repo") || ""; // "" = すべて
-// モード: "" = 本体の返事だけ / "bots" = 窓口役でない Bot の返事だけ / "agents" = subagent と作業役の端末の返事だけ。混ぜない (2026-09-29 user)。
-// inRepo で落とす = 稼働リスト・← →・追従・chip・送信先リスト・サイドバーがモードの entry だけを見る。?mode=bots / ?mode=agents に残す (localStorage には持たない = 開けば main)
-let MODE = ["bots", "agents"].includes(params.get("mode")) ? params.get("mode") : ""; // 知らない値はメイン
+// モード: "" = 本体の返事 / "bots" = 窓口役でない Bot / "agents" = subagent と作業役の端末。混ぜない。
+// inRepo で落とすので、一覧・← →・追従・送り先はモードの行だけを見る。URL にだけ残す (localStorage には持たない = 開けば main)
+let MODE = ["bots", "agents"].includes(params.get("mode")) ? params.get("mode") : "";
 const inMode = (e) => (!e.agent ? "" : e.bot ? "bots" : "agents") === MODE; // 窓口役でない Bot には server が bot と agent の両方を付ける
-const isMainBot = (e) => !!e?.bot && !e.agent; // 窓口役の Bot (RMV_MAIN_BOTS)。窓口役でない Bot には server が agent を付けて「Bot」サイドバータブに出す
-// 行の能力 (server が /history の各行に付ける can、docs/dev-notes.md)。can の無い行は今までの種類の判定から作る: merge の直後は新しい index.html を古い server が配る間がある
+const isMainBot = (e) => !!e?.bot && !e.agent; // 窓口役の Bot (RMV_MAIN_BOTS)
+// 行の能力 (server が /history の各行に付ける can、docs/dev-notes.md)。can の無い行は種類から作る: 更新の直後は新しい画面を古い server が配る間がある
 const canOf = (e) => e.can ?? { send: !!(e.terminal || e.codex), keys: !e.codex, images: !e.codex, media: !e.codex, model: !e.codex && !e.bot, commands: !e.codex && !e.bot, alive: !e.codex && !e.bot };
-// 窓口役の Bot は会話がいくつあっても Bot ごとに 1 個 (一番新しい会話) だけ出す。es は新しい順
+// 窓口役の Bot は会話がいくつあっても Bot ごとに 1 個だけ出す。es は新しい順なので、残るのは一番新しい会話
 const mainBots = (es) => es.filter((e, i) => isMainBot(e) && es.findIndex((x) => isMainBot(x) && x.bot === e.bot) === i);
-// 一覧に字のまま出す返事の頭。返事は段落の番号を『1\. 』と書く決まりなので、番号の逆スラッシュだけを外す (ほかの逆スラッシュは残す。2026-12-12 user「1-A 直す」)
+// 返事は段落の番号を『1\. 』と書く決まりなので、番号の逆スラッシュだけを外す (ほかの逆スラッシュは残す)
 function listExcerpt(text) {
   return headText(text).replace(/(?:^\s*|\s+)(?:\x60{3,}|~{3,})\s*mermaid\b.*/i, "").trimEnd();
 }
 const headText = (head) => (head ?? "").replace(/(^|\s)(\d+)\\\.(?=\s|$)/g, "$1$2.");
-const agentTag = (e) => (e?.bot ? `${e.agent ? "🤖 " : ""}${e.bot}: ` : e?.agent ? ((t) => t === "worker" ? "Agent: " : `🤖 ${t || "agent"}: `)(String(e.agent.type ?? "").split(":").pop()) : e?.codex ? "Codex: " : e?.agy || e?.paneOnly ? `${e.peer}: ` : ""); // "claude-code-harness:worker" / Orca の作業役 → "Agent: "、他の種類は "🤖 Explore: " のまま
-// 開始時のパスが不明なら、今までの repo と cwd。片付けた worktree も元の親で探せる。
+const agentTag = (e) => (e?.bot ? `${e.agent ? "🤖 " : ""}${e.bot}: ` : e?.agent ? ((t) => t === "worker" ? "Agent: " : `🤖 ${t || "agent"}: `)(String(e.agent.type ?? "").split(":").pop()) : e?.codex ? "Codex: " : e?.agy || e?.paneOnly ? `${e.peer}: ` : ""); // "claude-code-harness:worker" / Orca の作業役 → "Agent: "、他の種類は "🤖 Explore: "
+// 開始時のパスが不明なら repo と cwd。片付けた worktree も元の親で探せる。
 const folderName = path => path?.split("/").filter(Boolean).pop();
 function folderOf(e) {
   const path = e.startCwd || e.cwd;
@@ -44,9 +42,9 @@ function matchesRepo(e) {
   const f = folderOf(e);
   return f.name.toLowerCase() === key || f.parent?.toLowerCase() === key;
 }
-// bots = 窓口役の Bot は repo で絞っても通す (Botチップ・送信先リストと、Bot の会話を選んでいる時の表示。『許可待ち』の行と同じく絞り込みに関係なく出す。『最新』の追従には混ぜない)
+// bots = 窓口役の Bot は repo で絞っても通す (Botチップ・送信先リストと、Bot の会話を選んでいる時)。『最新』の追従には混ぜない
 const inRepo = (es, bots = false) => es.filter((e) => inMode(e) && (!REPO || (bots && isMainBot(e)) || matchesRepo(e)));
-// repo 名 → 決定的な色 (文字列 hash → hue)。照合と同じく大文字小文字は無視
+// 照合 (matchesRepo) と同じく大文字小文字は無視
 const repoColor = (r) => { let h = 0; for (const c of String(r ?? "").toLowerCase()) h = (h * 31 + c.codePointAt(0)) >>> 0; return `hsl(${h % 360} 55% 55%)`; };
 const rcDot = '<i class="rc">●</i>';
 const inSess = (es) => (SESS ? es.filter((e) => e.session === SESS) : es);
@@ -97,7 +95,7 @@ async function showIdx(i) {
   }
   if (request === showRequest && shownName === e.name) await show(md, e);
 }
-// #dbg 付きの時だけ: ← → の後 24 コマの高さの値を state/dbg.jsonl へ送る (スマホのちらつきを実機で捕まえる。直し方 2 回が当て推量で外れた、2026-11-15)
+// #dbg 付きの時だけ: ← → の後 24 コマの高さの値を state/dbg.jsonl へ送る (スマホのちらつきを実機で捕まえる)
 function traceSwitch() {
   if (!location.hash.includes("dbg")) return;
   const rows = [], t0 = performance.now(), vv = window.visualViewport, r = Math.round, chat = document.getElementById("chat"), reply = document.getElementById("reply");
@@ -111,10 +109,8 @@ function traceSwitch() {
 }
 const older = () => { cancelFolderClick(); traceSwitch(); return showIdx(idx + 1); };
 const newer = () => { cancelFolderClick(); traceSwitch(); return showIdx(idx - 1); };
-// 読み上げ: 描画済み本文から、コード・表・図・画像・ボタン等の UI 部品を除いた文字だけを読む。もう一度押すと止まる。
 // 声は server の /speak (Gemini TTS)。1 つ目のチャンクで失敗したら (キー無し等) ブラウザ内蔵の speechSynthesis で全文を読む
 const speakBtn = document.getElementById("speak");
-// 再生速度 (声の高さは変えない) は 🔊 の隣の select。選んだ値を localStorage "rmx.ttsRate" に覚える
 const rateSel = document.getElementById("rate");
 rateSel.value = getPref("ttsRate") ?? "2";
 if (!rateSel.value) rateSel.value = "2"; // 覚えた値が選択肢に無い時
@@ -122,7 +118,7 @@ const ttsRate = () => +rateSel.value;
 rateSel.onchange = () => {
   setPref("ttsRate", rateSel.value);
   rateSel.blur();
-  if (speaking?.audio) speaking.audio.playbackRate = ttsRate(); // 鳴っている Gemini の声にもすぐ効かせる (内蔵の声は次の読み上げから)
+  if (speaking?.audio) speaking.audio.playbackRate = ttsRate(); // 内蔵の声は次の読み上げから効く
 };
 let speaking = null; // 読み上げ中の 1 回分: Gemini = { ctl: AbortController, audio } / 予備 = SpeechSynthesisUtterance
 let paused = false, onResume = null; // 一時停止中か / 一時停止中に Gemini の次チャンクが再開を待つ resolve
@@ -143,7 +139,7 @@ function stopSpeak() {
   paused = false; onResume?.(); onResume = null; // 再開待ちの loop を起こして抜けさせる
   showSpeak();
 }
-// Shift+R = 一時停止 / 再開 (読み上げ中だけ)。Gemini は鳴っている Audio を止め、次のチャンクは再開まで鳴らさない
+// Gemini は鳴っている Audio を止め、次のチャンクは再開まで鳴らさない
 function togglePause() {
   if (!speaking) return;
   paused = !paused;
@@ -154,7 +150,7 @@ function togglePause() {
   if (!paused) { onResume?.(); onResume = null; }
   showSpeak(paused ? "paused" : speaking.ctl && !a ? "loading" : "playing");
 }
-// 声の選び方: Kyoko (拡張版があればそれ) → Otoya → lang が ja の最初。先頭を取るとおもしろ声 (Eddy / Grandma 等) になる。voices は非同期に揃うので voiceschanged で選び直す
+// 先頭の声を取るとおもしろ声 (Eddy / Grandma 等) になる。voices は非同期に揃うので voiceschanged で選び直す
 let jaVoice = null;
 function pickVoice() {
   const vs = speechSynthesis.getVoices();
@@ -167,7 +163,7 @@ function readableText() {
   c.querySelectorAll(".blk, .ln, .foot, p, li, h1, h2, h3, h4, h5, h6").forEach((n) => n.after("\n")); // textContent は段落を区切らないので、切れ目に改行を入れる
   return c.textContent.replace(/\n\s*/g, "\n").trim();
 }
-// 最初の短い声をすぐ出し、その間に後ろの声を作れる大きさで句読点・改行ごとに切る。
+// 最初の短い声をすぐ出し、その間に後ろの声を作れる大きさにする。
 function speakChunks(text) {
   const caps = [40, 60, 80], units = text.match(/[^\n。！？]*[\n。！？]|[^\n。！？]+/gu) ?? [], out = [];
   let current = "";
@@ -191,7 +187,7 @@ async function fetchWav(text, signal) {
   if (!r.ok) throw new Error(`/speak ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return r.blob();
 }
-// 1 チャンクを最後まで鳴らす。止めた (abort) 時も resolve して読み上げの loop を抜けさせる
+// 止めた (abort) 時も resolve して読み上げの loop を抜けさせる
 function playWav(blob, s) {
   const url = URL.createObjectURL(blob);
   const a = new Audio(url);
@@ -219,7 +215,7 @@ async function speakGemini(text) {
     if (!paused) showSpeak("loading");
     try {
       const blob = await pending[i];
-      await resumed(); // 一時停止中は次のチャンクを鳴らさない
+      await resumed();
       if (speaking !== s) return;
       showSpeak("playing");
       await playWav(blob, s);
@@ -255,7 +251,7 @@ function toggleSpeak() {
   if (!text) return;
   speakGemini(text);
 }
-// ボタン: 読み上げ中は押すと一時停止 ⏸ / 再開 ▶ (Shift+R と同じ)、長押し (0.6 秒) で止める。止める r キーはそのまま
+// 読み上げ中は押すと一時停止 / 再開、長押し (0.6 秒) で止める
 let holdT = null, held = false;
 speakBtn.onpointerdown = () => { held = false; holdT = speaking ? setTimeout(() => { held = true; stopSpeak(); }, 600) : null; };
 speakBtn.onpointerup = speakBtn.onpointerleave = speakBtn.onpointercancel = () => clearTimeout(holdT);
@@ -266,13 +262,11 @@ speakBtn.onclick = (ev) => {
   else if (!replyChanged(ev)) toggleSpeak();
 };
 if ("speechSynthesis" in window) { speechSynthesis.addEventListener("voiceschanged", pickVoice); pickVoice(); }
-// 控えておいた行が今の並びの何番目か
 const placeOf = (row) => {
   const i = list.findIndex((e) => e.name === row.name);
   // 仮の行だけは最初の返事で名前が替わる。
   return i < 0 && row.name.startsWith("asking-") ? list.findIndex((e) => sameRecipient(e, row)) : i;
 };
-// 控えておいた行き先へ移る。消えていれば動かさない
 const stepTo = (destination) => {
   const i = placeOf(destination);
   if (i < 0) return;
@@ -288,7 +282,7 @@ const stepFrom = (n) => (ev) => {
 };
 document.getElementById("prev").onclick = stepFrom(1);
 document.getElementById("next").onclick = stepFrom(-1);
-// スマホ: 本文エリアの上で左右にスワイプ = ◀ / ▶ (指を左へ = ▶ 次、右へ = ◀ 前。全画面の画像送りと同じ向き)。縦スクロール・横スクロールする要素・入力欄・行メモ・まとめ送信枠・拡大中は触らない
+// 指を左へ = ▶ 次、右へ = ◀ 前 (全画面の画像送りと同じ向き)
 let swipe = null;
 const swipeSkip = (t) => {
   if (t.closest("input, textarea, button, select, #tray, #margin, #settings, #mmzoom, #chat, #chips, .pin")) return true;
@@ -311,7 +305,7 @@ document.addEventListener("touchend", (ev) => {
   if (destination) stepTo(destination);
   else (dx > 0 ? older : newer)(); // 触れた時に隣が無かった向き: 離した時の並びで隣へ移る
 }, { passive: true });
-// スマホ: 2 本指で広げる / 狭める = 返事の字の大きさ (0.8〜2.5 倍、localStorage "rmx.replyFont" に覚える)。読んでいた位置は全体に対する割合で保つ
+// 2 本指で広げる / 狭める = 返事の字の大きさ。読んでいた位置は全体に対する割合で保つ
 let replyFont = 1;
 function showReplyFont(value) {
   replyFont = Math.min(2.5, Math.max(0.8, Math.round(value * 100) / 100));
@@ -335,17 +329,17 @@ if (isMobileUA) {
   }, { passive: true });
   document.addEventListener("touchmove", (ev) => {
     if (!pinch || ev.touches.length !== 2) return;
-    if (ev.cancelable) ev.preventDefault(); // touch-action が効かないブラウザでもページごと拡大させない (Soul で実際に効かなかった、2026-11-15)
+    if (ev.cancelable) ev.preventDefault(); // touch-action が効かないブラウザ (Soul) でもページごと拡大させない
     pinch.v = pinch.rf * dist(ev) / pinch.d;
     if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (pinch) showReplyFont(pinch.v); mainEl.scrollTop = pinch ? pinch.at * mainEl.scrollHeight : mainEl.scrollTop; });
-  }, { passive: false }); // 拡大を止めるため preventDefault できる形で受ける
+  }, { passive: false });
   document.addEventListener("touchend", (ev) => {
     if (!pinch || ev.touches.length >= 2) return;
     pinch = null;
     setReplyFont(replyFont);
   }, { passive: true });
 }
-// 押している物は画面で 1 つだけ覚える。box の中の物を押している間、heldPaint(box, redraw) は true を返すので、描く側は描かずに戻る。離した後に redraw を 1 回呼ぶ。
+// 押している物を画面で 1 つだけ覚える。heldPaint が true の間は描かずに戻る (離した後に redraw を 1 回呼ぶ)。
 // 押し下げたボタンが描き直しで消えると、マウスでは click が出ず、指ではその場所へ来た別の物に当たる。
 // マウスは離したらすぐ解く。指は click まで待つ (来なければ 400ms)。指で横に送ると pointercancel が来るが、指はまだ置いてあるので touchend / touchcancel まで解かない
 let pressed = null, pressTouch = false, pressUp = false, pressFree = 0;
@@ -377,7 +371,7 @@ function heldPaint(box, redraw) {
   pressMissed.add(redraw);
   return true;
 }
-// 図の全画面: 図の複製を画面いっぱいに置き、viewBox を動かして拡大・移動する (CSS transform より拡大しても線がぼやけない)。
+// viewBox を動かして拡大・移動する (CSS transform より拡大しても線がぼやけない)。
 // 表示域と viewBox の縦横比を常に揃えるので preserveAspectRatio="none" で歪まない。
 const zoom = document.getElementById("mmzoom");
 let vb = null, box = null, drag = null, fitW = 0; // fitW = 全体表示の時の vb.w (これより小さければ拡大中)
@@ -405,7 +399,7 @@ function openZoom(svg) {
   fitZoom();
   zbarUpdate();
 }
-// 画像 (png 等) は <svg><image> に包んで同じ全画面に載せる (viewBox の拡大・移動をそのまま使う)
+// 画像は <svg><image> に包んで同じ全画面に載せる (viewBox の拡大・移動をそのまま使う)
 function zoomImage(im) {
   const w = im.naturalWidth, h = im.naturalHeight;
   if (!w || !h) return;
@@ -417,11 +411,10 @@ function zoomImage(im) {
   s.append(i);
   openZoom(s);
 }
-// 画像ギャラリー (右下) と返事の本文の画像は ← → で前後の画像へ送る (端で止まる、回らない。2026-09-30 user)。画像ギャラリーの img は loading=lazy で
-// 未読込のことがあるので、src から読み直してから開く
+// 画像ギャラリーの img は loading=lazy で未読込のことがあるので、src から読み直してから開く
 let zoomSet = null, zoomAt = 0;
 function zoomGallery(i) {
-  if (i < 0 || i >= zoomSet.length) return; // 端では何もしない
+  if (i < 0 || i >= zoomSet.length) return;
   zoomAt = i;
   zbarUpdate();
   if (zoomSet[zoomAt].tagName !== "IMG") return openZoom(zoomSet[zoomAt]); // mermaid 図
@@ -430,7 +423,6 @@ function zoomGallery(i) {
   im.src = zoomSet[zoomAt].dataset.full || zoomSet[zoomAt].src; // 画像ギャラリーの img は縮小版なので原寸 (data-full) を開く
 }
 const closeZoom = () => { zoom.hidden = true; zoom.querySelector("svg")?.remove(); zoomSet = null; };
-// スマホ用の ◀ ✕ ▶: ◀ ▶ は画像ギャラリー (zoomSet) の時だけ、端では薄くして押せなくする
 const zbar = document.getElementById("zbar");
 const zbarUpdate = () => {
   zbar.classList.toggle("solo", !zoomSet);
@@ -440,7 +432,7 @@ const zbarUpdate = () => {
 zoom.querySelector(".zx").onclick = zbar.querySelector(".zc").onclick = closeZoom;
 zbar.querySelector(".zp").onclick = () => zoomGallery(zoomAt - 1);
 zbar.querySelector(".zn").onclick = () => zoomGallery(zoomAt + 1);
-// 点 (px) を動かさずに k 倍する (k > 1 で拡大)。ホイールとピンチで共用
+// 点 (px) を動かさずに k 倍する (k > 1 で拡大)
 function zoomBy(k, clientX, clientY) {
   const r = zoom.getBoundingClientRect();
   const px = (clientX - r.left) / r.width, py = (clientY - r.top) / r.height; // 点の位置 (0..1)
@@ -452,13 +444,12 @@ function zoomBy(k, clientX, clientY) {
 zoom.addEventListener("wheel", (ev) => {
   ev.preventDefault(); // trackpad のピンチは ctrl+wheel として届く
   if (ev.ctrlKey) return zoomBy(Math.exp(-ev.deltaY * 0.01), ev.clientX, ev.clientY);
-  // 2 本指スクロール (上下左右) = 移動 (2026-10-18 user)。マウスのホイールも上下の移動になる
+  // 2 本指スクロール (上下左右) = 移動。マウスのホイールも上下の移動になる
   const s = vb.w / zoom.clientWidth;
   vb.x += ev.deltaX * s; vb.y += ev.deltaY * s;
   setVB();
 }, { passive: false });
-// 指・マウスは pointer で扱う: 1 本 = ドラッグ移動、2 本 = ピンチ (間隔の比で拡大縮小、中点の移動で移動)。
-// タッチで全体表示のまま 1 本ドラッグ = 左右スワイプで前後の画像 (拡大中は移動のまま)。ダブルタップ = 全体表示
+// 1 本 = ドラッグ移動 (タッチで全体表示のままなら、左右スワイプで前後の画像)、2 本 = ピンチ、ダブルタップ = 全体表示
 const ptrs = new Map(); // pointerId → {x, y}
 let pinch = null, tap = null, lastTap = null; // pinch = 直前の {d, x, y} / tap = スワイプ・タップ判定の始点 / lastTap = 直前のタップ
 const zoomed = () => vb.w < fitW * 0.98;
@@ -510,11 +501,10 @@ function endPtr(ev) {
 zoom.addEventListener("pointerup", endPtr);
 zoom.addEventListener("pointercancel", endPtr);
 zoom.addEventListener("dblclick", (ev) => { if (!ev.target.closest("button")) fitZoom(); });
-addEventListener("resize", () => { if (!zoom.hidden) fitZoom(); }); // 縦横比が変わるので合わせ直す
+addEventListener("resize", () => { if (!zoom.hidden) fitZoom(); });
 
-// 送り先 (= 会話) を移る ↑↓ か。下のキーの聞き手と、ui/redpen.js の『戻った後に操作した』の見分けで使う
+// 送り先 (= 会話) を移る ↑↓ か。ui/redpen.js の『戻った後に操作した』の見分けでも使う
 const moveKey = (ev) => (ev.key === "ArrowUp" || ev.key === "ArrowDown") && !(ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) && sug.hidden && (ev.target === ctext ? !ctext.value : !ev.target.closest?.("input, textarea, [contenteditable]"));
-// ← = 前 (古い) / → = 次 (新しい)。修飾キー無しだけ拾い、赤メモ・全体メモ欄にいる間は拾わない。全画面の図を開いている間は Esc で閉じるだけ。
 document.addEventListener("keydown", (ev) => {
   if (document.getElementById("settings")?.open) return; // 見本を描き直して焦点が外れた時も送らない
   if (!zoom.hidden) {
@@ -524,16 +514,16 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (ev.target.closest?.("select")) return;
-  if (ev.ctrlKey && !ev.metaKey && !ev.altKey && /^[-=+;^0]$/.test(ev.key)) { ev.preventDefault(); return setPageZoom(ev.key === "0" ? 1 : (+document.documentElement.style.zoom || 1) + (ev.key === "-" ? -0.1 : 0.1)); } // Ctrl + / - / 0 = 拡大 / 縮小 / 戻す (JIS の ; ^ も +。Cmd +/- はブラウザの拡大のまま)
-  if (ev.code === "KeyN" && ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) { ev.preventDefault(); return newpop.hidden ? openNew().then(() => newpop.querySelector(".it")?.focus({ focusVisible: true })) : closeNew(); } // Ctrl+N = 新規セッションの一覧を開く / 閉じる (入力欄の中でも。Cmd+N はブラウザ・Orca の新規ウィンドウ、Option+N は ˜ の入力なので空いている Ctrl に置いた)。focusVisible = 直前にマウスで押していても、最初の行にブラウザ既定の枠を出す
-  if (!newpop.hidden && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) { ev.preventDefault(); const its = [...newpop.querySelectorAll(".it")], i = its.indexOf(document.activeElement); return its.at(i < 0 && ev.key === "ArrowUp" ? -1 : (i + (ev.key === "ArrowDown" ? 1 : -1)) % its.length)?.focus(); } // 一覧が開いている間の ↑↓ = 行の移動 (Enter で起動、Esc で閉じる)
-  if (ev.key === "Enter" && ev.shiftKey && (ev.metaKey || ev.ctrlKey)) { if (ev.isComposing) return; ev.preventDefault(); if (!ev.repeat) sideKey(ev.target); return; } // ⇧⌘Enter = 行メモのサイドボタンを押す (ui/redpen.js の sideKey)。何も送らない欄の中でも ⌘Enter の送信へは流さない (送信は ⌘Enter だけ)。押しっぱなしで次の行メモを送らない
-  if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); if (ev.target !== ctext && (ev.repeat || sideHold())) return; return document.getElementById(ev.target === ctext ? "csend" : "send").click(); } // Cmd+Enter = 送信 (入力欄の中でも。パネル入力欄にいる時はパネル入力欄の送信)。サイドチャットの『送信』のボタンの直後・『Hand off Main』が送れなかった後・『＋』でサイドチャットを開いた後・赤メモを書いてサイドボタン (💬) を押した後は 1 回止める (sideHold)。押しっぱなしは『もう一度』に数えない
-  if (ev.code === "KeyR" && ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.target.closest?.("input, textarea, [contenteditable]")) return togglePause(); // Shift+R = 読み上げの一時停止 / 再開 (下の修飾キー除けより前で拾う。ev.key だと Caps Lock ON で "r" になるので物理キーで見る)
+  if (ev.ctrlKey && !ev.metaKey && !ev.altKey && /^[-=+;^0]$/.test(ev.key)) { ev.preventDefault(); return setPageZoom(ev.key === "0" ? 1 : (+document.documentElement.style.zoom || 1) + (ev.key === "-" ? -0.1 : 0.1)); } // JIS の ; ^ も +。Cmd +/- はブラウザの拡大のまま
+  if (ev.code === "KeyN" && ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) { ev.preventDefault(); return newpop.hidden ? openNew().then(() => newpop.querySelector(".it")?.focus({ focusVisible: true })) : closeNew(); } // Cmd+N はブラウザ・Orca の新規ウィンドウ、Option+N は ˜ の入力なので Ctrl に置く。focusVisible = 直前にマウスで押していても、最初の行に枠を出す
+  if (!newpop.hidden && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) { ev.preventDefault(); const its = [...newpop.querySelectorAll(".it")], i = its.indexOf(document.activeElement); return its.at(i < 0 && ev.key === "ArrowUp" ? -1 : (i + (ev.key === "ArrowDown" ? 1 : -1)) % its.length)?.focus(); }
+  if (ev.key === "Enter" && ev.shiftKey && (ev.metaKey || ev.ctrlKey)) { if (ev.isComposing) return; ev.preventDefault(); if (!ev.repeat) sideKey(ev.target); return; } // 行メモのサイドボタンを押す。何も送らない欄の中でも ⌘Enter の送信へは流さない。押しっぱなしで次の行メモを送らない
+  if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey) && !ev.isComposing) { ev.preventDefault(); if (ev.target !== ctext && (ev.repeat || sideHold())) return; return document.getElementById(ev.target === ctext ? "csend" : "send").click(); } // 送信。サイドチャットへ送った・開いた直後などは 1 回止める (ui/redpen.js の sideHold)。押しっぱなしは『もう一度』に数えない
+  if (ev.code === "KeyR" && ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.target.closest?.("input, textarea, [contenteditable]")) return togglePause(); // 下の修飾キー除けより前で拾う。ev.key だと Caps Lock ON で "r" になるので物理キーで見る
   if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
   const qb = /^[0-9]$/.test(ev.key) && document.querySelector(`#cact .q[data-k="${ev.key}"]`);
-  if (qb && !qb.disabled && !ev.target.closest?.("input, textarea, [contenteditable]") && sug.hidden) { ev.preventDefault(); return qb.click(); } // 数字 1〜0 = クイックボタン (欄の外だけ。空のパネル入力欄でも拾うと「3」を打とうとして A が送られた、2026-09-30)
-  // ↑↓ = 送り先 chip (= 端末) を上下に移る。欄の外、または空のパネル入力欄で (skill 候補が出ている時は候補の移動が先)
+  if (qb && !qb.disabled && !ev.target.closest?.("input, textarea, [contenteditable]") && sug.hidden) { ev.preventDefault(); return qb.click(); } // 欄の外だけ。空のパネル入力欄でも拾うと、数字を打とうとして割り当ての文が送られる
+  // 空のパネル入力欄でも効く。skill 候補が出ている時は候補の移動が先
   if (moveKey(ev)) {
     const cs = [...cchips.querySelectorAll(".chip")];
     let i = cs.findIndex((c) => c.classList.contains("on"));
@@ -546,13 +536,13 @@ document.addEventListener("keydown", (ev) => {
     return;
   }
   if (ev.target.closest?.("input, textarea, [contenteditable]")) return;
-  // g = 画像ギャラリーの一番新しい絵か図を全画面で開く (カードを押したのと同じ。画像ギャラリーは新しい順で、PDF は a.mt なので入らない)。y と同じく物理キーで見る
+  // 画像ギャラリーの一番新しい絵か図を全画面で開く (PDF は a.mt なので入らない)。y と同じく物理キーで見る
   if (ev.code === "KeyG") { const t = cmedia.querySelector("button.mt"); if (t) { ev.preventDefault(); t.click(); } return; }
   // y =状態行の「許可」を押す。送り先の端末の分を優先し、無ければ許可待ちが 1 つだけの時に限る (どの端末か決まらない時は押さない)。
   // ev.code で見る: 日本語入力が on だと ev.key が "Process" になる
   if (ev.code === "KeyY") {
     if (chatTo()?.codexPane || chatTo()?.paneOnly || codexPaneSession(SESS) || noteSession(SESS)) return; // 知らせへの答えのつもりの y で、別の会話を許可しない
-    // 作業役の許可待ちを選んだ y で、許可待ちが 1 つだけの別の端末を許可しない (作業役は Orca で押す。item 276)。
+    // 作業役の許可待ちを選んだ y で、許可待ちが 1 つだけの別の端末を許可しない。
     // 送り先を固定していない時の chatTo() は開いた時の行 (perm が古い) なので、今の一覧をその session で引き直して見る
     const toS = chatTo()?.session;
     if (toS && [...all, ...sideRows].some((e) => e.session === toS && (e.perm?.orca || e.perm?.ask))) return; // Rex の質問の行も同じ (回答ボタンは y で押さない)
@@ -561,8 +551,8 @@ document.addEventListener("keydown", (ev) => {
     if (b) { ev.preventDefault(); b.click(); }
     return;
   }
-  if (ev.key === "r" && !speakBtn.hidden) return toggleSpeak(); // r = 読み上げ (他のキーと重ならない)
-  // Esc (欄の外) = 1 回ごとに新しい行メモから外す。ひとことが書いてある行メモに当たったら止める (打った文字は消さない)
+  if (ev.key === "r" && !speakBtn.hidden) return toggleSpeak();
+  // 欄の外の Esc は、1 回ごとに新しい行メモから外す。ひとことが書いてある行メモに当たったら止める (打った文字は消さない)
   if (ev.key === "Escape") return dropPin();
   if (ev.key === "ArrowLeft") { ev.preventDefault(); older(); }
   else if (ev.key === "ArrowRight") { ev.preventDefault(); newer(); }

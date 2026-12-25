@@ -1471,7 +1471,6 @@ def overlay_sidebar(br, base, tmp):
             expect(main).to_have_attribute("aria-pressed", "true")
             target.dblclick()
             expect(fold(pg, "sample-app")).to_have_attribute("aria-expanded", "true")
-            # 1 行スクロールした直後に同じフォルダから作る。
             scroll = pg.locator("#plist")
             assert scroll.evaluate("e => e.scrollHeight > e.clientHeight")
             target.hover()

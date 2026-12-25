@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
-# 窓口役の Bot (RMV_MAIN_BOTS) の一番新しい返事が『終了: NG (返事待ち…)』で、rmv から返していない時だけ、送信先リストのその Bot の紫の行に電球アイコンを出す (item 296)。
-# 出すのは紫の行の時刻の後ろだけ (スマホの行は 2 行目の頭)。右パネルの見出し・スマホ下部バー・ほかの行には出さない (2026-12-08 user「Usher Botの赤枠のあたりにだけ💡がつけばいい」。v0.38.0〜0.38.3 は見出しに出していた)。
-# server の判定 (/history の owed・state/bot-replied.json) と、PC・narrow・スマホ・Fold の各配置で見える / 見えない・周りが動かない事を見る。
+# 窓口役の Bot (RMV_MAIN_BOTS) の一番新しい返事が『終了: NG (返事待ち…)』で、rmv から返していない時だけ、送信先リストのその Bot の紫の行に電球アイコンを出す。
+# 出すのは紫の行の時刻の後ろだけ (スマホの行は 2 行目の頭)。右パネルの見出し・スマホ下部バー・ほかの行には出さない。
 # 本物の state・~/.orca/bots・Orca は見ない (RMV_STATE_DIR と RMV_ORCA_BOTS_DIR を一時領域へ、orca / ps は stub)。
-#   RMV_DIR=<dir> で server.ts + ui の置き場を差し替えられる (v0.38.3 に当てると『紫の行に点く』『見出しに無い』が FAIL = negative control)
+#   RMV_DIR=<dir> で server.ts + ui の置き場を差し替えられる
 #   SHOTS=<dir> で、点いた時の絵を配置ごとに <dir> へ残す
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -78,7 +77,7 @@ def stop():  # まだ回収していない自分の子だけを止めて、終�
 signal.signal(signal.SIGCHLD, signal.SIG_DFL)  # 無視を継いでいると、子の番号が回収の前に使い回されうる
 for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):  # 控えるだけ。次の check で抜ける (起動や回収の途中で割り込まない)
     if signal.getsignal(s) != signal.SIG_IGN: signal.signal(s, lambda n, _: sig.append(n))
-atexit.register(stop)  # 検査の失敗・例外・起動失敗・中断の時の回収
+atexit.register(stop)
 start()
 NG, OK, WORK = "\n\n話題: 見回り\n終了: NG (返事待ち: 決めること 1 つ)\n", "\n\n話題: 見回り\n終了: OK\n", "\n\n話題: 見回り\n終了: NG (結果待ち: Manager の作業 稼働中)\n"
 CHAT1, CHAT2 = "c1000000-0000-4000-8000-000000000001", "c2000000-0000-4000-8000-000000000002"
@@ -102,8 +101,6 @@ def send(name, text="A"):
     except HTTPError as e: return e.code
 def mode(m): (tmp / "mode").write_text(m)
 
-# ---- 段 1: server の判定 ----
-# 窓口役でない Bot (Manager) の NG / 汎用の口の相手 (名前は Usher と同じ) の NG / 端末の会話の NG / Orca の作業役の NG は点かない
 bot("Manager", manager, "e0000000-0000-4000-8000-00000000000e", "1\\. Manager の判断待ちです。" + NG, 19, 50)
 put("20261207T195100000-peer-bot", {"ts": "2026-12-07T19:51:00+09:00", "peer": {"name": "Usher", "chat": "p1"}}, "汎用の口の返事" + NG)
 put("20261207T195200000-aaaaaaaa", {"cwd": "/x/demo", "session_id": "aaaaaaaa-0000-4000-8000-000000000000", "ts": "2026-12-07T19:52:00+09:00", "terminal": "term_a"}, "1\\. 端末の返事です。" + NG)
@@ -136,11 +133,10 @@ check("点いたまま: 送っている間に新しい NG の返事が届いた�
 saved = json.loads((tmp / "state" / "bot-replied.json").read_text()) if (tmp / "state" / "bot-replied.json").exists() else {}
 check("bot-replied.json に、送信を受けた時点の一番新しい返事の name が入る", saved == {usher: ng2}, saved)
 mode("ok"); (tmp / "go").unlink(); (tmp / "holding").unlink()
-st = send(old)  # 古い行へ返しても、その Bot の一番新しい返事まで返した扱い
+st = send(old)
 check("消える: その Bot の返事の行へ rmv から送って ok (古い行へ返しても)", st == 200 and owed() == [], (st, owed()))
 before = owed(); time.sleep(0.3)
 check("NO_REPLY の回 (返事の記録が増えない): 消えたまま", owed() == before == [], owed())
-# 起動し直しても消えたまま (state/bot-replied.json に残る)
 stop(); start()
 check("起動し直しても消えたまま (返した記録はファイルに残る)", owed() == [], owed())
 ng4 = bot("Usher", usher, CHAT1, "1\\. 見回りの提案を 3 つまとめました。どれを進めるか選んでください。\n\n2\\. 二つ目の段です。" + NG, 20, 12)
@@ -148,7 +144,6 @@ check("点く: 返した後の新しい NG の返事でまた点く", owed() == 
 time.sleep(0.3)
 check("NO_REPLY の回 (返事の記録が増えない): 点いたまま", owed() == [ng4], owed())
 
-# ---- 段 2: 画面 ----
 from playwright.sync_api import sync_playwright
 ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
 SHOTS = os.environ.get("SHOTS")
@@ -186,7 +181,7 @@ with sync_playwright() as pw:
     def flip(pg, on):  # 次の 2 秒ごとの読み直しで点く / 消える (畳んで見えない間も行は描かれるので、有る・無しで待つ)
         strip["on"] = not on
         try: pg.wait_for_function("(on) => !!document.querySelector('#cchips em.owed') === on", arg=on, timeout=5000)
-        except Exception: pass  # 旧版 (紫の行に 💡 が無い) は下の check で落とす
+        except Exception: pass  # 出なければ下の check で落とす
         pg.wait_for_timeout(200)
         return pg.evaluate(GEO)
     def shot(pg, name):
@@ -201,7 +196,7 @@ with sync_playwright() as pw:
     for name, w, h, mobile, state, tag in opened:
         one = mobile and w < 700
         pg = page(w, h, not one, mobile, pin="term_a")  # 送り先は端末の会話 (Bot を送り先にしていない時も点く)
-        if one: pg.locator("#ptoggle").first.tap(); pg.wait_for_timeout(400)  # 下の帯を押して送り先の一覧まで開く
+        if one: pg.locator("#ptoggle").first.tap(); pg.wait_for_timeout(400)
         g0 = flip(pg, False)
         check(f"{name}: 目当ての状態になり、紫の行が見えている", state(g0) and g0["row"] is not None, {k: g0[k] for k in ("wide", "narrow", "mob", "split", "closed", "listOpen", "row")})
         check(f"{name}: 点いていない時は 💡 がどこにも無い", g0["nbulb"] == 0 and g0["stray"] == 0, (g0["nbulb"], g0["stray"]))
@@ -210,7 +205,7 @@ with sync_playwright() as pw:
         check(f"{name}: 点くと紫の行に 💡 が見える (字の中心で引くと 💡)", g1["seen"], g1["bulb"])
         b, t, sp, ic, rw = g1["bulb"], g1["time"], g1["span"], g1["icon"], g1["row"]
         inrow = bool(b and rw and b["l"] >= rw["l"] - 0.5 and b["r"] <= rw["r"] + 0.5 and b["t"] >= rw["t"] - 0.5 and b["b"] <= rw["b"] + 0.5)
-        if mobile:  # スマホの行: 1 行目 = 🤖 名前 時刻、2 行目 = 💡 出だし (💡 は 🤖 の下、出だしの左)
+        if mobile:
             place = bool(inrow and ic and sp and b["t"] >= ic["b"] - 1 and b["r"] <= sp["l"] + 0.5 and abs((b["t"] + b["b"]) - (sp["t"] + sp["b"])) <= 6)
             check(f"{name}: 💡 は 2 行目の頭 (🤖 の下・出だしの左)", place, (ic, b, sp))
         else:  # PC の行: 🤖 時刻 💡 出だし
@@ -225,7 +220,7 @@ with sync_playwright() as pw:
         if (w, mobile) == (1440, False):
             # 💡 を押すと紫の行を押したのと同じ: 送り先がその Bot の一番新しい会話になり、選んだ行でも 💡 は見える
             try: pg.locator("#cchips .chip.mbot em.owed").click(timeout=3000); pg.wait_for_timeout(800)
-            except Exception: pass  # 旧版 (紫の行に 💡 が無い) は下の check で落とす
+            except Exception: pass  # 押せなければ下の check で落とす
             r = pg.evaluate("({ pin: JSON.parse(localStorage.getItem('rmx.chat.pin') || '{}')[''], cto: document.querySelector('#cto').textContent, on: !!document.querySelector('#cchips .chip.mbot.on') })")
             g2 = pg.evaluate(GEO)
             check("PC 広い幅: 💡 を押すと送り先が Usher の一番新しい会話になり、選んだ行でも 💡 が見えて見出しには出ない", bool(r["pin"]) and r["pin"] != "term_a" and "Usher" in r["cto"] and r["on"] and g2["seen"] and g2["stray"] == 0 and "💡" not in r["cto"], (r, g2["seen"], g2["stray"]))

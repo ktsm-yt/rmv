@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # 好みの保存値 (ui/mode.js の PREFS、端末ごとの localStorage) を、前の版で保存した値のまま新しい版が同じ意味で読み、同じ字で書くことの試験。
-# 鍵 10 個それぞれに: 値が無い時 = 今の初期値 / 前の版が書く値 / 形の違う値 を入れて開き、画面の側の結果 (html の zoom・#reply の --rf・#rate の値・
-# サイドバーの左右と開閉・右パネルの開閉・稼働リストの会話の行の開閉・終了したものの表示・見た目・送信先リストの並び) を見る。続けて操作し、保存される字が前の版と同じかを見る。
+# 鍵ごとに、値が無い時・前の版が書く値・形の違う値を入れて開き、画面の側の結果を見る。続けて操作し、保存される字が前の版と同じかを見る。
 # 実行: bash rmv/test/prefs.test.sh   (bun / uv / playwright の chromium が要る)
 #   前の版で同じ結果になるのを見る: mkdir -p /tmp/old && git archive <前の commit> | tar -x -C /tmp/old && RMV_DIR=/tmp/old bash test/prefs.test.sh
 set -u
@@ -46,7 +45,7 @@ READ = {
     "rmx.proj.dead": "showDead",
     "rmx.chat.order": "paneOrder",
 }
-# (鍵, 保存した値 (None = 無い), 期待する画面の側の値, 開く端末)。期待は前の版 (2ef5d0b) の読み方そのもの
+# (鍵, 保存した値 (None = 無い), 期待する画面の側の値, 開く端末)。期待は前の版の読み方そのもの
 CASES = [
     ("rmx.zoom", None, "", PC), ("rmx.zoom", "1.5", "1.5", PC), ("rmx.zoom", "0.8", "0.8", PC), ("rmx.zoom", "abc", "", PC),
     ("rmx.replyFont", None, "1", SP), ("rmx.replyFont", "1.6", "1.6", SP), ("rmx.replyFont", "9", "2.5", SP), ("rmx.replyFont", "abc", "1", SP),
@@ -67,7 +66,6 @@ def open_page(b, dev, init=""):
     return ctx, pg
 with sync_playwright() as p:
     b = p.chromium.launch()
-    # 読む: 古い版が保存した値を入れて開く
     for key, val, want, dev in CASES:
         ctx, pg = open_page(b, dev, "" if val is None else f"localStorage.setItem({json.dumps(key)}, {json.dumps(val)})")
         check(f"読む {key} = {val if val is not None else '(無い)'} ({'スマホ' if dev is SP else 'PC'})", pg.evaluate(READ[key]), want)
@@ -114,7 +112,6 @@ with sync_playwright() as p:
     pg.select_option("#settings-rate", "2")
     expect(pg.locator(alert)).to_be_hidden()
     ctx.close()
-    # 書く: 操作した後に保存される字
     ctx, pg = open_page(b, PC, "")
     st = lambda k: pg.evaluate(f"localStorage.getItem({json.dumps(k)})")
     pg.click("#pside"); check("書く rmx.side: ⇆ で左", st("rmx.side"), "left")

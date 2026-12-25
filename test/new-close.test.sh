@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# ＋ 新規の一覧でフォルダを押したら、/new (Claude の起動完了まで返らない) を待たずに一覧と列が閉じること (2026-11-11 user「すぐに閉じない」)。
-# Ctrl+N で開いた時は、直前にマウスで何を押していても最初の行に枠が出ること (2026-12-11 user「必ず出るようにしたい」)。
+# ＋ 新規の一覧でフォルダを押したら、/new (Claude の起動完了まで返らない) を待たずに一覧と列が閉じること。
+# Ctrl+N で開いた時は、直前にマウスで何を押していても最初の行に枠が出ること。
 # /worktrees と /new は playwright で差し替え、/new は応答を保留する。本物の herdr・state は触らない。
 # 実行: bash rmv/test/new-close.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<旧版> で FAIL = negative control
 set -u

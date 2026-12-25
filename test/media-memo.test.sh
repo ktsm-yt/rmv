@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 右下の画像ギャラリー: 送り先を替えるたびに返事を取り直して図を描き直すと Float が止まった (item 298)。
+# 右下の画像ギャラリー: 送り先を替えるたびに返事を取り直して図を描き直すと Float が止まる。
 # 2 回目に開いた会話は図を描かず返事も取り直さない / 新しい返事が来たらその 1 本だけ取る / 続けて押して通り過ぎた会話の図は描かない
-# 画像ギャラリーの画像は縮小版 (thumb=1) を頼み、押して開く全画面は原寸 (item 299)
+# 画像ギャラリーの画像は縮小版 (thumb=1) を頼み、押して開く全画面は原寸
 # 実行: bash rmv/test/media-memo.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<旧版> で FAIL = negative control
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -70,7 +70,6 @@ with sync_playwright() as p:
     pg.evaluate("async ([d, a]) => { pickChip(d); await new Promise((r) => setTimeout(r, 30)); await pickChip(a); }", [S["d"], S["a"]]); settle("a", 3)
     a4 = n()
     check("d を通り過ぎて a に戻る: d の図は描かない", a4[0] == 4, a4)
-    # CDN の mermaid が届かない: 図は無し、画像の一覧は出る
     pg2 = b.new_page(viewport={"width": 1200, "height": 700})
     pg2.route("**/mermaid*", lambda r: r.abort())
     pg2.goto(base)
@@ -79,7 +78,6 @@ with sync_playwright() as p:
     try: pg2.wait_for_function("cmedia.querySelectorAll('img').length === 1", timeout=8000); ok = True
     except Exception: ok = False
     check("mermaid が届かない時も、図のある会話の画像の一覧は出る", ok, pg2.evaluate("cmedia.innerHTML")[:200])
-    # 一覧の画像は縮小版 (thumb=1)、押して開く全画面は原寸 (item 299)
     src = pg2.evaluate("cmedia.querySelector('img')?.getAttribute('src') ?? ''")
     pg2.click("#phead [data-view=images]")
     pg2.click("#cmedia button.mt")
