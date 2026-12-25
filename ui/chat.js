@@ -83,6 +83,7 @@ function keepSent(key, to, number, via, texts) {
     rest.forEach((x, i) => { x.older = rest[i + 1]; });
     const [top] = rest;
     if (top === f) continue;
+    if (!top && !texts && isMobileUA && hasKeptDraft(f)) { f.reason = ""; f.older = undefined; continue; } // スマホ: 残した字へ戻る行を消さない
     clearNotice(f.key);
     if (top) sentKeep.set(top.key, Object.assign(top, { failed: sentKeep.get(top.key)?.failed }));
   }
@@ -1134,16 +1135,17 @@ ffile.oncancel = () => { if (fileTo) fileTo.closed = true; moveOldNotes(); }; //
 document.getElementById("free").addEventListener("drop", (ev) => attachNote({ n: curName(), d: draftOf(curName()) }, droppedImages(ev)));
 // 無効なボタンを押してもパネル入力欄の変換を切らない
 // クイックボタンは押し始めた時の会話へ送る。押している間に新着で送り先が替わっても、新着の会話へは送らない。その会話が一覧から消えた・同じ端末で別の会話に替わったら送らない
-let quickFrom = null; // { b: 押したボタン, on: 押し始めに押せたか, to: 押し始めの送り先, session, conv: その会話, top: 押し始めにその端末で一番新しい会話, key・label: 押し始めの下書きの鍵と名前, box: 押し始めのボタンの位置 }
+let quickFrom = null; // { b: 押したボタン, on: 左ボタンか指で、押せる時に押し始めたか, to: 押し始めの送り先, session, conv: その会話, top: 押し始めにその端末で一番新しい会話, key・label: 押し始めの下書きの鍵と名前, box: 押し始めのボタンの位置 }
 const sameRecipient = (a, b) => a?.session === b?.session && convId(a) === convId(b);
 // 同じ端末で会話 ID が付くのは通す。既にあった ID が替わったり消えたりしたら止める
 const keepsRecipient = (from, to) => convId(from) ? sameRecipient(from, to) : from?.session === to?.session;
 const pressGone = (ev, s) => !!(ev.detail && s) && ![...all, ...sideRows, ...botNotes].some((e) => e.session === s); // 押している間に、その会話が一覧から消えた
 const quickRows = (s) => [...all, ...botNotes].filter((x) => x.session === s); // all は新しい順
+addEventListener("pointerdown", () => { if (quickFrom) quickFrom.on = false; }, true); // やめた押下の控えで理由を出さない
 document.getElementById("cact").addEventListener("pointerdown", (ev) => {
   if (sendingOneColNotes && ev.target.closest(":disabled")) ev.preventDefault();
   const b = ev.target.closest(".q"), to = b && chatTo();
-  quickFrom = to ? { b, on: !b.disabled, to, session: to.session, conv: convId(to), top: convId(quickRows(to.session)[0]), key: panelDraftKey(to), label: document.getElementById("cto").dataset.chatName?.trim() || to.session, box: b.getBoundingClientRect() } : null; // ◀ で前の会話を表示中なら conv と top が違う
+  quickFrom = to ? { b, on: !b.disabled && !ev.button && !ev.ctrlKey, to, session: to.session, conv: convId(to), top: convId(quickRows(to.session)[0]), key: panelDraftKey(to), label: document.getElementById("cto").dataset.chatName?.trim() || to.session, box: b.getBoundingClientRect() } : null; // ◀ で前の会話を表示中なら conv と top が違う
 });
 addEventListener("touchstart", (ev) => { if (ev.touches.length > 1) quickFrom = null; }, { capture: true, passive: true }); // 指が 2 本以上 (2 本目が #cact の外でも): その押下では送らない
 // 押し始めの会話の今の一番新しい行。端末の会話が替わった・押し始めの会話の行が消えた時は、古い行が残っていても無い
@@ -1152,10 +1154,10 @@ function quickLost({ to, key, label }) {
   keepFail({ to, key, label, reason: "押している間に会話が替わったか終わったので、送りませんでした", number: ++noticeNumber, via: "quick", texts: [] });
   renderChat();
 }
-// 選んでいた送り先が消えると、ボタンが無効になり click が来ない。案内の行が増えてボタンが動くので、押し始めの位置と比べる
-document.getElementById("cact").addEventListener("pointerup", (ev) => {
-  const d = quickFrom;
-  if (!d?.on || !d.b.disabled || quickRow(d)) return;
+// 選んでいた送り先が消える・アーカイブされると、ボタンが無効になり click が来ない。案内の行が増えてボタンが動くので、#cact の外で離しても受け、押し始めの位置と比べる
+addEventListener("pointerup", (ev) => {
+  const d = quickFrom, row = d && quickRow(d);
+  if (!d?.on || !d.b.disabled || (row && !row.archived)) return;
   const { left, right, top, bottom } = d.box, { clientX: x, clientY: y } = ev;
   if (x < left || x > right || y < top || y > bottom) return;
   quickFrom = null;

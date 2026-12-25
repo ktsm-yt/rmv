@@ -833,6 +833,7 @@ function sideKey(t) {
   if (inPin) t.blur?.(); // 焦点を赤メモに残さない (↑↓ ですぐ会話を移れる)
   askSide(k);
 }
+const SIDE_FULL_HINT = "下の×で1つ止めると開ける。"; // server.ts の SIDE_FULL の後半。指している一覧は、移った後の『送れず』の理由には付かないので落とす。server の文のまま出すなら "" にする
 // 送る中身があれば、押すたびに新しいサイドチャットを開いて送る。無ければ送らず、引用行を出してサイド入力欄に焦点を置く
 // 消すのは、送れた・引用行に移った行メモ 1 つだけ。送れなければ残す
 async function askSide(k) {
@@ -870,7 +871,7 @@ async function askSide(k) {
     if (curName() !== name) { // 遅れて返った: 切り替えない。引用行は出していないので、送らなかった行メモは残す
       if (ok && say) drop();
       if (!j && say) { // 本文の上には出せないので、元の会話の『送れず』にする
-        keepFail({ ...notice, reason: `サイドチャットへ送れませんでした: ${noReply ? "通信が切れました" : (await r.text().catch(() => "")) || r.status}`, unconfirmed: noReply || sendUnsure(r) });
+        keepFail({ ...notice, reason: `サイドチャットへ送れませんでした: ${noReply ? "通信が切れました" : (await r.text().catch(() => "")).replace(SIDE_FULL_HINT, "") || r.status}`, unconfirmed: noReply || sendUnsure(r) });
         renderChat();
       }
       return;
