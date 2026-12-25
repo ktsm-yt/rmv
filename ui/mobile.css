@@ -83,7 +83,7 @@
   html.mob body.chat-closed #chat > #chead, html.mob body:not(.chat-closed) #dock, html.mob body #cchips { display: none; }
   html.mob body.chat-closed #chat > #dock { display: flex; }
   html.mob body.chat-closed #chat > #tstat:not(:empty) { display: grid; }
-  html.mob body.chat-closed #chat > #cmsg:not(:empty) { display: block; }
+  html.mob body.chat-closed #chat > #cmsg:has(> :not(:empty)) { display: block; }
   /* 1 列で右パネルを閉じている間と赤ペン中は、Bot通知欄の行を出さない。『許可待ち』の行は残す。知らせしか無い時は #chat の間隔が空かないよう入れ物ごと隠す。 */
   html.mob:not(.split) body:is(.chat-closed, .pen) #tstat .note, html.mob:not(.split) body:is(.chat-closed, .pen) #chat > #tstat:not(:has(.trow:not(.note))) { display: none; }
   html.mob body.pen #chat > :not(#tray, #tstat, #cmsg) { display: none; }

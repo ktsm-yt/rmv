@@ -87,8 +87,11 @@
   #cgone button { background: transparent; color: var(--fg); border: 0; border-radius: inherit; cursor: pointer; }
   #cgone button:hover { background: var(--surface-hover); }
   #cgone :is(.gone-toggle, .gone-label) { display: block; padding: 4px 8px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
-  #cgone .gone-mark { margin-inline-start: .6em; color: var(--red); font-weight: 700; border: 1px solid currentColor; border-radius: 1em; padding: 0 .5em; }
-  #cgone .gone-mark.unconfirmed { color: var(--yellow, var(--st-wait)); }
+  #cgone .gone-mark { margin-inline-start: .6em; }
+  #cchips .chip .gone-mark { margin-block: -1px; } /* 時刻の場所に出す印。枠の分で行を高くしない */
+  :is(#cgone, #cchips .chip) .gone-mark { flex: none; font-style: normal; color: var(--red); font-weight: 700; border: 1px solid currentColor; border-radius: 1em; padding: 0 .5em; }
+  #cchips .chip:is(.on, .mbot) .gone-mark { background: var(--bg); } /* 塗った行の上でも赤と黄が読めるように */
+  :is(#cgone, #cchips .chip) .gone-mark.unconfirmed { color: var(--yellow, var(--st-wait)); }
   #cgone .gone-mark.unsent { color: var(--muted); }
   #cgone .gone-reason { display: block; color: var(--muted); }
   #cgone .gone-body { grid-column: 1 / -1; padding: 4px 8px; max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
@@ -189,7 +192,14 @@
   #cwhy { color: var(--muted); }
   #cmsg { color: var(--red); overflow-wrap: anywhere; }
   #cmsg .queue-accepted { color: var(--green); }
-  #cwhy:empty, #cmsg:empty { display: none; }
+  #cwhy:empty, #cmsg:not(:has(> :not(:empty))) { display: none; }
+  /* 送信の失敗の理由と × (chat.js の renderFail)。ふだんの知らせ (#cnote・#aknote) とは別の要素なので、知らせが出ても消えない */
+  :is(#cfail, #akfail):not(:empty) { display: flex; gap: 8px; align-items: start; color: var(--red); }
+  :is(#cfail, #akfail).unconfirmed { color: var(--yellow, var(--st-wait)); }
+  :is(#cfail, #akfail) > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  html :is(#cfail, #akfail) > button { flex: none; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  :is(#cfail, #akfail) > button::before { content: "×"; }
+  html.mob :is(#cfail, #akfail) > button { min-width: 44px; min-height: 32px; }
   body.chat-closed #chat { padding: 12px 4px; }
   body.chat-closed #chat > :not(#chead), body.chat-closed #chead > :not(#ctoggle) { display: none; }
   /* スマホ: 畳んでも送り先を出し、バー全体 (細い 1 行) を押して開閉する。小さいパネル展開トグルだけだと指で外す */

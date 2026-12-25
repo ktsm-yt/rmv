@@ -254,7 +254,7 @@
   html.wide body.rp-margin #pins:empty { display: none; }
   html.wide body.rp-margin #free { min-height: calc(1lh + 8px); }
   html.wide body.rp-margin #tray .row { grid-column: 2; grid-row: 1; }
-  html.wide body.rp-margin #tray #akmsg:empty { display: none; }
+  html.wide body.rp-margin #tray #akmsg:not(:has(> :not(:empty))) { display: none; }
   html.wide body.rp-margin #fimgs { grid-column: 1 / -1; }
   :where(html.xs) {
     main { padding: 10px 10px 0; }

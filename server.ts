@@ -636,6 +636,9 @@ async function panelAskMeta(name: string): Promise<AskMeta | null> {
   return null;
 }
 
+// POST /send の断りに付ける、画面の印の色: "0" = 届いていないと言い切れる (赤い『送れず』) / "1" = 届いたか分からない (黄の『未確認』)。
+// 無ければ画面が番号で決める: 4xx は打つ前の断りなので赤、5xx と通信切れは黄 (ui/chat.js の sendUnsure)。番号どおりでない断りにだけ付ける
+const notSent = (why: string) => new Response(why, { status: 502, headers: { "X-Rmv-Unconfirmed": "0" } });
 async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
   const body = await req.json().catch(() => null);
@@ -682,7 +685,11 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     if (!expectedAskSid) throw e;
     return stopped("端末の会話を確かめられません。");
   }
-  if (aim instanceof Response) return expectedAskSid ? stopped(await aim.text()) : aim;
+  if (aim instanceof Response) {
+    if (expectedAskSid) return stopped(await aim.text());
+    aim.headers.set("X-Rmv-Unconfirmed", "0"); // 打つ先が決まらず、まだ何も打っていない
+    return aim;
+  }
   if (expectedAskSid && !sameAskPlace(meta, aim.meta)) return stopped("依頼の行の端末が替わりました。");
   meta = aim.meta;
   const { pane, sock, handle, rex } = aim;
@@ -734,24 +741,25 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   try {
     if (target.verifyAsk) await target.verifyAsk();
     const why = await attachImages(target, clips);
-    if (why) return new Response(why, { status: 502 });
+    if (why) return notSent(why);
     // /media 用: クリップボード経由の画像は transcript にパスが残らないので、セッションごとに控える
     if (clips.length && /^[\w-]+$/.test(String(meta.session_id ?? ""))) await appendFile(`${STATE}/paste/${meta.session_id}.txt`, clips.join("\n") + "\n");
     // クイックボタン (reset) は先に端末の入力欄を空にする: 失敗したコマンドなどが残っていると後ろにつながって効かない (2026-10-04)。
     // Ctrl+U で文字を消し、Backspace で `!` (シェル入力の状態) を外す。空の欄に送っても何も起きない (実測)。複数行の書きかけは今の行しか消えない
     if (reset) {
       const r = await typeInto(target, "\x15\x7f");
-      if (r.code !== 0) return new Response(failure(target, r), { status: 502 });
+      if (r.code !== 0) return notSent(failure(target, r));
     }
     if (body?.side) hand = await handMark(body.side, meta.session_id, text);
     const r = target.agySession ? await submitAgy(target, text) : await submit(target, text);
     if (hand) await handDone(hand, r.code === 0);
     if ("leftInBox" in r && r.leftInBox) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, leftInBox: r.leftInBox }) + "\n").catch(() => {});
     if ("retry" in r && r.retry) await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, pane, handle, enterRetry: true, stuck: r.retry.stuck }) + "\n").catch(() => {});
-    if ("status" in r && r.status) return new Response(r.err, { status: r.status });
+    if ("status" in r && r.status) return new Response(r.err, { status: r.status, headers: "unsure" in r && r.unsure ? { "X-Rmv-Unconfirmed": "1" } : undefined });
     if (r.code !== 0) {
       if (target.verifyAsk) await target.verifyAsk();
       if (issuedEnter) return acceptanceUnknown(failure(target, r));
+      if (text && "typed" in r && !r.typed) return notSent(failure(target, r)); // 本文が打てず、Enter を押していない
       return new Response(failure(target, r), { status: 502 });
     }
     // herdr 内で特定 pane を選ぶ CLI は無い (pane focus は方向指定のみ): Orca のタブを前に出すところまで (place-orca.ts の focus)
