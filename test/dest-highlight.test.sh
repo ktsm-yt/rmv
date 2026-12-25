@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# 送り先ハイライト: 送り先を選んでいる間だけ、右パネルの見出し (スマホはスマホ下部バーの送り先) を選んだ行と同じ色で塗り、下線を付ける。📌 は出さない (2026-12-20 user「B 見出しを塗る」)。
-# 例は 1 つずつ新しい画面で見て、落ちた例の名前と理由を全部出してから終了コード 1 で終わる。
+# 送り先ハイライト: 送り先を選んでいる間だけ、右パネルの見出し (スマホはスマホ下部バーの送り先) を選んだ行と同じ色で塗り、下線を付ける。📌 は出さない
 # 本物の state・Orca・herdr には繋がない (state は一時領域、orca・ps・herdr・lsof は stub、ほかの道具は false)。
 # 規則 (docs/rebuild/rules.md): R-056 送り先の chip / R-057 送り先の固定
 # 実行: bash test/dest-highlight.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> で画面の絵を残す)
@@ -133,7 +132,7 @@ with sync_playwright() as p:
             pg = view(w, h); a = pg.evaluate(LOOK); pin(pg); b = is_on(pg, f"幅 {w}"); shot(pg, f"ex2-{w}")
             row = pg.locator(ROW).evaluate("e => getComputedStyle(e).backgroundColor"); assert row == b["fill"], f"行 {row} と見出し {b['fill']} の色が違う"
             still(a, b, f"幅 {w}"); pg.context.close()
-        # 行の地の色は種類で違う。どれを選んでも見出しは行と同じ色になり、字と下線は読める濃さを保つ。1 枚の画面で続けて選ぶので、前の行の色が残れば落ちる
+        # 1 枚の画面で続けて選ぶので、前の行の色が残れば落ちる
         for w, h in ((1700, 960), (864, 800)):
             pg = view(w, h); fills = {}
             for kind, text in (("紫の Bot", "今日の予定"), ("Codex の pane", "Codex · "), ("agy の返事つき", "agy の返事"), ("opencode の pane", "Opencode · "), ("ふつうの会話", "別の会話の返事")):
@@ -144,7 +143,7 @@ with sync_playwright() as p:
             assert len(set(fills.values())) == 3, f"行の色が 3 通り (紫・明るい・青) にならず、比べられていない: {fills}"
             pg.reload(); expect(pg.locator("#cchips .chip.on")).to_have_count(1); press(pg, '#cchips .chip.mbot'); pg.wait_for_timeout(400); pg.reload(); expect(pg.locator("#cchips .chip.mbot.on")).to_have_count(1); pg.wait_for_timeout(600); m = pg.evaluate(TONE); assert m["head"] == m["row"] == fills["紫の Bot"], f"幅 {w} 紫の Bot を選んで再読み込み: {m}"
             press(pg, '#chips [data-s=""]'); pg.wait_for_timeout(600); is_off(pg, f"幅 {w} 紫の Bot を外した後"); assert pg.evaluate("document.querySelector('#chead').style.cssText") == "", "外した後に前の色が残っている"; pg.context.close()
-        # Bot の知らせを開いている間: 塗りと下線は残し、知らせの名前を『選んだ会話』と呼ばない。閉じると戻る
+        # 知らせを開いている間も、知らせの名前を『選んだ会話』と呼ばない
         pg = view(1700, 960, notice=True); pin(pg); cto = pg.locator("#cto"); note = pg.locator("#tstat [data-note]").first; expect(cto).to_have_attribute("title", "選んだ会話: sample-app")
         note.click(); expect(cto).to_have_text("見本の係 item 1"); is_on(pg, "Bot の知らせを開いている間"); expect(cto).to_have_attribute("title", "見本の係 item 1"); assert "term_a" in pg.evaluate("localStorage.getItem('rmx.chat.pin')")
         note.click(); expect(cto).to_have_text("sample-app"); is_on(pg, "Bot の知らせを閉じた後"); expect(cto).to_have_attribute("title", "選んだ会話: sample-app"); pg.context.close()
