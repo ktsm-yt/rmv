@@ -137,7 +137,7 @@ html:root #cchips .chip > i.ok,
 html:root #tstat .trow > i.ok { --m: var(--ic-check); color: var(--st-ok); background: none; }
 
 /* 送信先リストの行 (PC): 時刻を右端へ送り、答えの頭が間を埋める。Codex・Antigravity・pane だけの行 (.live-codex-label) は今の形のまま */
-html:root:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > time { order: 1; }
+html:root:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > :is(time, .gone-mark) { order: 1; }
 html:root:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > span { flex: 1; }
 html:root:not(.mob) #cchips .chip > b { flex: none; } /* Bot の行の名前 (chat.js の row が新の端末だけ出す) */
 /* 選んだ行は青い地 (紫の Bot の行は今の紫と外の輪のまま)。左の色の帯は残す。--pin-blue は青い行の印 (chat.js が読み、無い行だけ色を見出しへ写す) */
@@ -378,7 +378,7 @@ html:root:not(.mob) #tray #pins {
   grid-column: 1 / -1; border-bottom: 1px solid var(--line-raised); padding-bottom: 5px;
 }
 html:root:not(.mob) #tray #pins:empty,
-html:root #tray #akmsg:empty { display: none; }
+html:root #tray #akmsg:not(:has(> :not(:empty))) { display: none; }
 html:root:not(.mob) #tray .pin {
   grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(5em, 1.3fr) auto auto auto; gap: 4px;
 }

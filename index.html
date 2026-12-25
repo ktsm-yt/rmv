@@ -42,7 +42,7 @@
     <div id="pins"></div>
     <textarea id="free" rows="2" placeholder="全体へのひとこと (任意)"></textarea>
     <div id="fimgs" hidden></div>
-    <div class="row"><button id="fattach" title="写真・動画・PDF を選んで添付">📎</button><input id="ffile" type="file" accept="image/*,video/*,application/pdf" multiple hidden><button id="pfold" title="赤ペン欄を畳んで元の帯に戻る (書いた分は残る)">▼</button><span id="akmsg"></span><button id="copy">コピー</button><button id="send">送信</button></div>
+    <div class="row"><button id="fattach" title="写真・動画・PDF を選んで添付">📎</button><input id="ffile" type="file" accept="image/*,video/*,application/pdf" multiple hidden><button id="pfold" title="赤ペン欄を畳んで元の帯に戻る (書いた分は残る)">▼</button><span id="akmsg"><span id="akfail"></span><span id="aknote"></span></span><button id="copy">コピー</button><button id="send">送信</button></div>
   </div>
 </main>
 <aside id="chat">
@@ -52,7 +52,7 @@
   <div id="sug" hidden></div>
   <div id="cimgs" hidden></div>
   <div id="cform"><textarea id="ctext" rows="3" placeholder="メッセージを入力"></textarea><div id="cact"><button class="q" data-k="1" data-t="A" title="A を送る (1)">A<sup>1</sup></button><button class="q" data-k="2" data-t="B" title="B を送る (2)">B<sup>2</sup></button><button class="q" data-k="3" data-t="C" title="C を送る (3)">C<sup>3</sup></button><button class="q" data-k="4" data-t="全て推奨" title="全て推奨 を送る (4)">全推奨<sup>4</sup></button><button class="q" data-k="5" data-t="続き" title="続き を送る (5)">続き<sup>5</sup></button><div id="copt"></div><div id="cbar"><select class="cpick" data-cmd="model" title="モデルを切り替える"><option value="">model</option></select><select class="cpick" data-cmd="effort" title="エフォートを切り替える"><option value="">effort</option></select><button id="csend">送信</button><button id="cattach" title="写真・動画・PDF を選んで添付">📎</button><input id="cfile" type="file" accept="image/*,video/*,application/pdf" multiple hidden></div></div></div>
-  <div id="cmsg"></div>
+  <div id="cmsg"><div id="cfail"></div><span id="cnote"></span></div>
   <div id="tstat"></div>
 </aside>
 <script>buildDock()</script>

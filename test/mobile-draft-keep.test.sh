@@ -201,7 +201,7 @@ def edited(B): # 応答を待つ間に書き足した物は、応答の後も・
         ask("term_n", "s2", "1\\. 依頼2の段落\n\n2\\. 二つ目"); t.blur(); t.wait_ask("依頼2"); t.p.evaluate("showIdx(list.findIndex(e => e.name === 'asking-term_n.md'))"); t.p.wait_for_timeout(1500); live = t.st()
         check("4", f"依頼の行: 送っている間に /clear した行に、応答の前から前の行メモ・写真・字が出ない ({'成功' if okay else '失敗'}の前)", empty(live), live)
         t.note(0, "新しいメモ"); t.held.fulfill(json={}) if okay else t.held.fulfill(status=500, body="x"); t.p.wait_for_function("!sendingNotes.size"); t.p.wait_for_timeout(300); now_ = t.st(); left = t.p.evaluate("[...chatDrafts]"); t.leave("reload"); t.to(N); post = t.st()
-        check("4", f"依頼の行: その応答が{'成功' if okay else '失敗'}しても、新しい行に書いたメモだけが残る (再読み込みで消える)", now_["memo"] == ["新しいメモ"] and now_["pins"] == 1 and not post["pins"] and not now_["nimg"] and not post["nimg"] and not now_["free"] and not post["free"] and left == ([] if okay else [["mobile:term_n:s1", "送る全体"]]), (now_, post, left)); t.c.close(); fresh()
+        check("4", f"依頼の行: その応答が{'成功' if okay else '失敗'}しても、新しい行に書いたメモだけが残る (再読み込みで消える)", now_["memo"] == ["新しいメモ"] and now_["pins"] == 1 and not post["pins"] and not now_["nimg"] and not post["nimg"] and not now_["free"] and not post["free"] and (left == [] if okay else [k for k, _ in left] == ["mobile:term_n:s1"] and left[0][1].startswith("送る全体\n【赤ペン】") and left[0][1].endswith("→ 送る")), (now_, post, left)); t.c.close(); fresh()
 def late(B): # 別の返事へ移った後に終わる物
     a, z = reply("A"), reply("Z", "term_z", "sz"); t = T(B, 821, 900); t.open(a); t.note(0, "写真を足す"); t.pen(); box = []
     t.c.route("**/paste", lambda r: box.append(r))
@@ -607,11 +607,14 @@ def asksend(B): # 依頼の行: 画面が次の依頼に気づく前 (最大 2 �
         with t.p.expect_response(lambda r: r.url == base + "/history" and not CHK(r.request)): pass
         t.p.wait_for_timeout(150)
     say = lambda t: t.p.locator("#cmsg").inner_text() if t.p.locator("#cmsg").is_visible() else ""
+    gone = lambda t: t.p.evaluate("document.querySelector('#cgone .gone-reason')?.textContent ?? ''") # /clear の後は次の会話に理由を出さず、送信先リストの一番下の行に出す
+    def kept(pre, live): # 送れなかった行メモと写真は、同じ会話のパネル入力欄へ移る
+        return live["ctext"].startswith(pre["ctext"] + "\n【赤ペン】") and live["ctext"].endswith("→ 仮の行のメモ") and live["pimg"] == [True, True]
     for w, h, btn, size in ((821, 900, "#send", "2列"), (360, 860, "#csend", "1列")):
         for tag, sid, text in (("同じ文の次の依頼", "s1", R1), ("別の文の次の依頼", "s1", R2), ("/clear の後の同じ文の依頼", "s2", R1), ("/clear の後の別の文の依頼", "s2", R2)):
-            z, t = ready(B, w, h); aware(t); was = t.p.evaluate("shownAsk"); ask("term_n", sid, text); still = t.p.evaluate("shownAsk") == was; t.tap(btn); t.p.wait_for_function("!sendingNotes.size"); t.p.wait_for_timeout(100); first, ok1 = say(t), t.p.locator("#sent").inner_text(); t.shot(f"asksend-{size}-{sid}-{'same' if text == R1 else 'other'}"); t.p.wait_for_timeout(4500); live, later = t.st(), say(t)
+            z, t = ready(B, w, h); aware(t); was = t.p.evaluate("shownAsk"); ask("term_n", sid, text); still = t.p.evaluate("shownAsk") == was; t.tap(btn); t.p.wait_for_function("!sendingNotes.size"); t.p.wait_for_timeout(100); first, ok1 = say(t), t.p.locator("#sent").inner_text(); t.shot(f"asksend-{size}-{sid}-{'same' if text == R1 else 'other'}"); t.p.wait_for_timeout(4500); live, later = t.st(), say(t) if sid == "s1" else "" if say(t) else gone(t)
             check("4", f"依頼の行 {size} 気づく前に{tag}へ: 1 通も送らず、成功と出さず、理由が描き直しの後も読める", still and t.pre["pins"] == 1 and not t.sent and not ok1 and "替わった" in first and first == later, (still, t.sent, ok1, first, later))
-            check("4", f"依頼の行 {size} 気づく前に{tag}へ: 行メモと写真は次の依頼に出ず、会話の字とパネルの写真は{'残る' if sid == 's1' else '出ない'}", gone_(live) and (same(t.pre, live, ("ctext", "pimg")) if sid == "s1" else empty(live)), (t.pre, live)); t.c.close(); fresh()
+            check("4", f"依頼の行 {size} 気づく前に{tag}へ: 行メモと写真は次の依頼に出ず、会話の字とパネルの写真は{'残り、送れなかった行メモと写真もそこへ移る' if sid == 's1' else '出ない'}", gone_(live) and (kept(t.pre, live) if sid == "s1" else empty(live)), (t.pre, live)); t.c.close(); fresh()
     z, t = ready(B); aware(t); r = reply("返事", "term_n", "s1"); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); check("4", "依頼の行: 気づく前に返事が来て行が消えた時も送らない", not t.sent and "終わった" in say(t), (t.sent, say(t))); t.c.close(); fresh()
     for tag, fail in (("断られた", lambda r: r.fulfill(status=500, body="x")), ("通信が切れた", lambda r: r.abort()), ("読めない", lambda r: r.fulfill(body="<html>"))): # 確かめられない
         z, t = ready(B); look = lambda r: fail(r) if CHK(r.request) and r.request.resource_type == "fetch" else r.continue_(); t.c.route(base + "/history", look); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); t.p.wait_for_timeout(2500); live, why, n0 = t.st(), say(t), len(t.sent); t.c.unroute(base + "/history", look); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); t.p.wait_for_timeout(200)

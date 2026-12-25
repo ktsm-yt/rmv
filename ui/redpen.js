@@ -707,7 +707,7 @@ spanel.addEventListener("click", async (ev) => {
 // サイドチャットの『送信』『Hand off Main』『＋』と行メモのサイドボタン (送る中身あり) をボタンで押した後は、焦点がどの欄にも無く (↑↓ ですぐ会話を移れるように、欄へは移さない)、続けて押した ⌘+Enter が元の会話の下書きを送る。
 // そこで、ほかのキーかクリックが来るまでの間の ⌘+Enter を 1 回だけ止めて、1 行で知らせる。印は押した時に付ける (返事を待つ間と、送れなかった時も止まる)
 // at = 1 行を出す所の順。字が画面の中に見える最初の所に出す: サイドチャットの知らせの行 → サイドチャットタブの下 (元の会話を見ている間) → まとめ送信枠の『送信』の横 (ページを送ってある時)
-const sideWhy = spanel.querySelector(".sw"), akmsg = document.getElementById("akmsg");
+const sideWhy = spanel.querySelector(".sw"), akmsg = document.getElementById("akmsg"), aknote = document.getElementById("aknote");
 // 短い返事ではまとめ送信枠が下端に届かない。知らせを除いて収まる時だけ下に足す。
 if (!isMobileUA) {
   const tray = document.getElementById("tray");
@@ -721,7 +721,7 @@ if (!isMobileUA) {
   });
   for (const el of [mainEl, document.getElementById("reply"), tray, akmsg]) positionMessage.observe(el);
 }
-const SIDE_HELD = { say: "サイドの送信の直後なので送っていません。もう一度押すと送ります", at: [sideWhy] }, SIDE_TOUCHED = { say: "サイドを触った直後なので送っていません。もう一度押すと送ります", at: [sideWhy, snote, akmsg] };
+const SIDE_HELD = { say: "サイドの送信の直後なので送っていません。もう一度押すと送ります", at: [sideWhy] }, SIDE_TOUCHED = { say: "サイドを触った直後なので送っていません。もう一度押すと送ります", at: [sideWhy, snote, aknote] };
 for (const t of ["keydown", "pointerdown", "click"]) document.addEventListener(t, (ev) => { // capture: 途中で止められるキーも拾う
   if (ev.repeat || ["Meta", "Control", "Shift", "Alt"].includes(ev.key)) return; // 修飾キーだけの打鍵と押しっぱなしは操作に数えない
   // 会話へ戻った後に操作した人を、遅れて返った一覧でサイドチャットへ移さない。会話を移る ↑↓ と会話の行を押すのは操作に数えない。覚えた物 (sideBackTo) は残す
@@ -1049,6 +1049,7 @@ function renderTray() {
   fimgs.hidden = !(d?.imgs.length);
   fimgs.innerHTML = d?.imgs.map((p, i) => `<span class="cimg">${thumb(p)}${p.pin != null ? `<i class="pk">${esc(d.pins.get(p.pin)?.anchor ?? "")}</i>` : ""}<button data-i="${i}" title="外す">×</button></span>`).join("") ?? "";
   renderSend();
+  renderFail();
   document.getElementById("send").title = cur?.bot ? "Bot の会話へ手紙で送る" : cur?.codex ? "Codex の会話のキューに積む (文字だけ)" : cur?.terminal ? "返事を出した端末へ打ち込む" : "この返事は Orca / herdr の外で出たので送れません。";
 }
 // 同じ端末か同じ会話へ、ほかの送信が終わっていないか。端末へ 2 つ続けて打つと 1 通につながって届く
@@ -1066,8 +1067,24 @@ const dropOldAsk = () => { const n = curName(), at = drafts.get(n)?.at; if (at &
 const noteTyping = () => !!document.activeElement?.matches(".pin textarea, #free");
 const slotOf = (d) => [...drafts].find(([, x]) => x === d)?.[0]; // 切り離した下書きは鍵が替わるので、名前でなく中身で探す
 // press = 本文を押した時 (番号・選択肢ボタン)。ここから次の依頼の行メモになるので、移すのを待つ前の行メモは、行の名前でない鍵へ切り離す (同じ下書きに足すと、消えるか混ざる)
+function notesToPanel(key, d, e) {
+  writeChatDraft(key, [readChatDraft(key), message(d, e)].filter(Boolean).join("\n"));
+  const pictures = d.imgs.filter((i) => i.pin == null); // 行メモの写真は、送る時と同じく字の中のパスの行になる
+  if (pictures.length) panelImgs.set(key, [...panelImgs.get(key) ?? [], ...pictures]);
+  dropImgs(d, d.imgs.filter((i) => i.pin != null));
+  noteMoved(key, d);
+}
 function keepOldNotes(press = false) {
   let moved = false;
+  // スマホの依頼の行は次の依頼で行メモを捨てる (dropOldAsk)。送れなかった物だけは、元の会話のパネルの下書きへ移して残す (全体メモの字はもうそこにある)
+  if (isMobileUA) for (const f of sentKeep.values()) for (const x of f.notes ?? []) {
+    if (slotOf(x.d) != null || !(x.d.pins.size || x.d.imgs.length)) continue;
+    if (x.d.pins.size) notesToPanel(f.key, { ...x.d, free: "" }, x.e);
+    else panelImgs.set(f.key, [...panelImgs.get(f.key) ?? [], ...x.d.imgs]);
+    f.notes = f.notes.filter((y) => y !== x);
+    noteMoved(f.key, x.d);
+    renderImgs(); // 移した写真を、見えないまま次の送信に付けない
+  }
   for (const [n, d] of [...drafts]) {
     if (!d.ask) continue;
     const name = d.ask.name, key = chatDraftKey(d.ask), latest = latestAt(d.ask.session), apart = n !== name, here = n === curName();
@@ -1080,10 +1097,7 @@ function keepOldNotes(press = false) {
       while (drafts.has(slot)) slot += "#";
       drafts.set(slot, d);
     } else if (hasDraft(n)) {
-      writeChatDraft(key, [readChatDraft(key), message(d, d.ask)].filter(Boolean).join("\n"));
-      const pictures = d.imgs.filter((i) => i.pin == null); // 行メモの写真は、送る時と同じく字の中のパスの行になる
-      if (pictures.length) panelImgs.set(key, [...panelImgs.get(key) ?? [], ...pictures]);
-      dropImgs(d, d.imgs.filter((i) => i.pin != null));
+      notesToPanel(key, d, d.ask);
       if (!sentKeep.has(key)) keepUnsent(key, d.ask);
     }
     drafts.delete(n);
@@ -1308,24 +1322,18 @@ document.getElementById("free").addEventListener("paste", (ev) => {
   attachNote({ n: curName(), d: draftOf(curName()) }, fs); // 積む先は貼った時点の下書き (返事を切り替えても混ざらない)
 });
 document.getElementById("copy").onclick = async () => {
-  const say = document.getElementById("akmsg");
+  const say = aknote;
   try { await navigator.clipboard.writeText(message(draftOf(curName()))); say.textContent = "コピーしました"; }
   catch (e) { say.textContent = `コピーできませんでした: ${e.message ?? e}`; }
 };
 const noteDraftState = (d) => JSON.stringify([[...d.pins], d.imgs]);
 document.getElementById("send").onclick = (ev) => { if (!replyMoved(ev)) return sendNotes(); };
 async function sendNotes(panelKey) {
-  const say = panelKey ? document.getElementById("cmsg") : akmsg;
+  const say = panelKey ? document.getElementById("cnote") : aknote;
   const n = curName(), codex = cur?.codex, d = drafts.get(n);
   if (sendingOneColNotes || !canSendNotes() || !hasDraft(n) || sendingNotes.has(n) || textBusy()) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
   const single = oneCol(), sent = cur;
-  // 1 列で別の返事へ移った後 (読み込み中も) の失敗は #cmsg に出す。開いているのが送った会話の返事か、開いている返事も送り先も無い時だけ (別の会話の画面には出さない)
-  const sayFailure = (text) => {
-    const open = list[idx] ?? chatTo(), moved = curName() !== n || shownName !== n;
-    if (single && moved && (!open || (open.session === sent.session && convId(open) === convId(sent)))) document.getElementById("cmsg").textContent = text;
-    else if (curName() === n) say.textContent = text;
-  };
-  if (single || isMobileUA) (panelKey ? akmsg : document.getElementById("cmsg")).textContent = "";
+  if (single || isMobileUA) (panelKey ? aknote : document.getElementById("cnote")).textContent = "";
   if (!canOf(cur).images && d.imgs.length) { say.textContent = `${cur.peer ?? "Codex"} には画像を送れません。画像を外してから送ってください`; return; }
   const sharedKey = sharedNoteDraftKey();
   if (sharedKey) d.free = readChatDraft(sharedKey);
@@ -1338,6 +1346,11 @@ async function sendNotes(panelKey) {
   const images = d.imgs.filter((p) => p.pin == null).concat(attachments).map((p) => p.path); // 行メモの写真は本文のパスの行で送る
   const held = isMobileUA && { pins: [...d.pins.keys()].map((k) => holdPin(d, k)), imgs: [...d.imgs], free: unsent(() => sharedKey ? readChatDraft(sharedKey) : d.free), panel: panelText ? unsent(() => readChatDraft(panelKey)) : null };
   let passed = false;
+  const owner = d.ask ?? draftOwner(sent), key = chatDraftKey(owner), number = ++noticeNumber;
+  const label = chatNames.get(sent.session) ?? chipLabels.get(sent.session) ?? sent.session;
+  // tray = 理由をまとめ送信枠に出す下書き。行メモが『書きかけ』へ移る断りでは枠ごと隠れるので、パネルの側に出す
+  const texts = [d, ...[sharedKey, panelKey].filter(Boolean), ...attachments]; // スマホの全体メモ欄の字は、パネル入力欄と同じ下書き
+  const fail = (reason, unconfirmed = false, tray = panelKey ? undefined : d) => keepFail({ to: owner, key, label, reason, unconfirmed, number, via: d, texts, tray, note: { d, e: sent, panelKey } });
   const expectedAskSid = d.ask?.askSid || undefined; // PC の依頼の行: 書いた時の会話のままかを server が確かめる
   const body = JSON.stringify({ name: n, expectedAskSid, livePane: cur.livePane, text: message(outgoing), images });
   sendingNotes.set(n, cur);
@@ -1348,16 +1361,16 @@ async function sendNotes(panelKey) {
   try {
     if (isMobileUA && n.startsWith("asking-")) { // スマホ: 依頼の行は次の依頼でも /clear の後でも同じ名前。送る直前に一覧を取り直し、書いた時の依頼のままの時だけ送る
       const rows = await fetch("/history", { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null), e = rows?.find((e) => e.name === n);
-      if (!e || rowAt(e) !== d.at || drafts.get(n) !== d) { // 行メモが消えるとまとめ送信枠ごと隠れるので、理由はパネルの側に出す
-        say.textContent = ""; document.getElementById("cmsg").textContent = rows ? "依頼が替わったか終わったので、送りませんでした" : "今の依頼を確かめられないので、送りませんでした";
+      if (!e || rowAt(e) !== d.at || drafts.get(n) !== d) {
+        fail(rows ? "依頼が替わったか終わったので、送りませんでした" : "今の依頼を確かめられないので、送りませんでした", false, null);
         return;
       }
     }
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (!r.ok) {
       const reason = await r.text();
-      if (expectedAskSid && r.status === 409 && curName() === n) { say.textContent = ""; document.getElementById("cmsg").textContent = reason; } // 行メモが『書きかけ』へ移ると、まとめ送信枠ごと隠れる
-      else sayFailure(`送れませんでした: ${r.status} ${reason}`);
+      if (expectedAskSid && r.status === 409) fail(reason, sendUnsure(r), null);
+      else fail(`送れませんでした: ${r.status} ${reason}`, sendUnsure(r));
       return;
     }
     const home = (await r.json().catch(() => null))?.home === true; // Look around の返事の行は Bot の Home の会話へ回る (読めない時は今までどおりの表示)
@@ -1379,16 +1392,17 @@ async function sendNotes(panelKey) {
       clearSharedNoteDraft(sharedKey, sharedText);
       if (panelText) clearSharedNoteDraft(panelKey, panelText);
     }
+    keepSent(key, owner, number, d, texts);
     if (curName() === n) {
       say.textContent = unchanged ? "" : held ? "送信中に足した分を残しました" : "送信中に編集した下書きを残しました";
       document.getElementById("sent").textContent = `${codex ? "キューに登録" : home ? "Home に送信済" : "送信済"} ${hhmm(new Date())}`;
     }
-  } catch (e) {
-    sayFailure(codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : `送れませんでした: ${e.message ?? e}`);
+  } catch {
+    fail(codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : "通信が切れました", true);
   } finally {
     if (held && !passed) { held.pins.forEach((f) => f(false)); held.free(); held.panel?.(); }
     sendingNotes.delete(n);
-    if (akmsg.textContent === "送信中…" && !sendingNotes.has(curName())) akmsg.textContent = ""; // 送信中に返事を描き直すと show() が書く
+    if (aknote.textContent === "送信中…" && !sendingNotes.has(curName())) aknote.textContent = ""; // 送信中に返事を描き直すと show() が書く
     if (single) sendingOneColNotes = false;
     if (curName() === n) refresh();
     else if (single) renderTray();

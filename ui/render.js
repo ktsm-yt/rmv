@@ -344,7 +344,7 @@ async function show(md, entry) {
   fitTopic();
   renderChat();
   document.getElementById("sent").textContent = "";
-  document.getElementById("akmsg").textContent = sendingNotes.has(curName()) ? "送信中…" : "";
+  document.getElementById("aknote").textContent = sendingNotes.has(curName()) ? "送信中…" : "";
   if (!entry?.notice) decorate(el, !entry?.codexPane && !entry?.paneOnly); // Codex の状態表示 (待機中・作業中)・状態だけの行の画面の字は返事でないので段落の行バッジを付けない
   if (saved?.text) restoreReplySelection(el, saved);
   fitPre();
