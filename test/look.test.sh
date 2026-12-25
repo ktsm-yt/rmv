@@ -236,6 +236,8 @@ with sync_playwright() as p:
         go(pg); pg.wait_for_selector("#tstat .trow.perm button[data-approve]", timeout=8000)
         r = pg.evaluate(PERM); m = pg.evaluate(MID)
         check(f"幅でそろえる 例 4 {name}: 許可待ちの行の字は白で、アイコンと字の中央がボタンと 1px 以内 {m['off']}", [m["color"], max(map(abs, m["off"])) <= 1], ["rgb(232, 234, 241)", True])
+        if name == "PC": check("幅でそろえる 例 4 PC: 字が折り返す Bot の許可待ちの行は、アイコンが 1 行目に残る", pg.evaluate("""() => { const t = document.getElementById('tstat'); t.insertAdjacentHTML('beforeend', `<div class="trow perm bot-perm x2"><i class="perm"></i><span>${'長い字 '.repeat(60)}</span></div>`);
+          const e = t.querySelector('.x2'), y = (q) => q.getBoundingClientRect().top, r = [e.offsetHeight > 40, y(e.querySelector('i')) - y(e)]; e.remove(); return r }"""), [True, 3])
         check(f"例 3 {name}: 許可ボタンとBot許可ボタンは同じグレー・角丸・高さ", [r["btn"], r["bot"]], [["rgb(27, 29, 35)", "rgb(232, 234, 241)", "7px", r["btn"][3]]] * 2)
         check(f"例 3・7 {name}: ボタンの字は『許可』だけ (y の字は見えない)", [r["text"], r["sup"]], ["許可", False])
         check(f"例 3 {name}: 許可待ちの行は地も枠も無し", [r["rowBg"], r["rowLine"]], ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"] if "スマホ" in name else ["rgba(0, 0, 0, 0)", r["rowLine"]])

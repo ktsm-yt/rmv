@@ -85,9 +85,12 @@ html:root #tstat .trow > i.busy,
 html:root #tstat .trow > i.idle { position: relative; width: 14px; height: 14px; }
 html:root:not(.mob) #cchips .chip > i:not(.mbot):not(.dead) { margin-top: 3px; }
 html:root:not(.mob) #tstat .trow > i:not(.dead) { margin-top: 2px; }
-/* 許可待ちの行: スマホ (mobile.css) と同じ白い字で、上下の中央にそろえる。ボタンか札で 20px 以上あるので、光の輪 (3px) は行の上下で切れない */
-html:root:not(.mob) #tstat .trow.perm { align-items: center; color: var(--fg); }
-html:root:not(.mob) #tstat .trow.perm > i { margin-top: 0; }
+/* 許可待ちの行: 字はスマホ (mobile.css) と同じ白。上下の中央にそろえる。ボタンか札で 20px 以上あるので、光の輪 (3px) は行の上下で切れない。
+   Bot の許可待ち (.bot-perm) はボタンが無く字が折り返すので、アイコンを 1 行目に置いたままにする */
+html:root:not(.mob) #tstat .trow.perm { color: var(--fg); }
+html:root:not(.mob) #tstat .trow.perm > i { margin-top: 3px; }
+html:root:not(.mob) #tstat .trow.perm:not(.bot-perm) { align-items: center; }
+html:root:not(.mob) #tstat .trow.perm:not(.bot-perm) > i { margin-top: 0; }
 /* 字だけの行 (18px) では 14px + 輪で 20px になり、上下 1px ずつはみ出す。行は横だけ切り (縦は切らない)、会話の行の箱は上下 1px の余白を負の margin で打ち消して、端の行の輪も箱の中に収める。
    overflow-clip-margin は WebKit (Float の WKWebView) が読まないので使わない。clip はスクロールする箱にならず min-width: auto が字の幅になるので 0 に戻す。
    box-sizing: content-box は max-height (24vh) を余白の外で数えるため (border-box のままだと上限の時に箱が 2px 縮む)。行の外枠と箱の位置は前と同じ (test/look.test.sh・compare.sh が見る) */
