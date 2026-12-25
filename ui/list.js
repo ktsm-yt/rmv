@@ -127,6 +127,13 @@ rateSel.onchange = () => {
 let speaking = null; // 読み上げ中の 1 回分: Gemini = { ctl: AbortController, audio } / 予備 = SpeechSynthesisUtterance
 let paused = false, onResume = null; // 一時停止中か / 一時停止中に Gemini の次チャンクが再開を待つ resolve
 const resumed = () => paused && new Promise((r) => (onResume = r));
+// 見える印は look-new.css が data-state で描く。字は画面では隠れ、声で読む道具には残る
+const SPEAK_TEXT = { loading: "⏳", playing: "⏸", paused: "▶" };
+function showSpeak(state) {
+  speakBtn.textContent = SPEAK_TEXT[state] ?? "🔊";
+  if (state) speakBtn.dataset.state = state;
+  else delete speakBtn.dataset.state;
+}
 function stopSpeak() {
   if (!speaking) return;
   const s = speaking;
@@ -134,8 +141,7 @@ function stopSpeak() {
   if (s.ctl) { s.ctl.abort(); s.audio?.pause(); }
   else { speechSynthesis.cancel(); if (paused) speechSynthesis.resume(); } // pause のまま cancel すると次の speak も止まったままになるので解く
   paused = false; onResume?.(); onResume = null; // 再開待ちの loop を起こして抜けさせる
-  speakBtn.textContent = "🔊";
-  speakBtn.classList.remove("speaking");
+  showSpeak();
 }
 // Shift+R = 一時停止 / 再開 (読み上げ中だけ)。Gemini は鳴っている Audio を止め、次のチャンクは再開まで鳴らさない
 function togglePause() {
@@ -146,7 +152,7 @@ function togglePause() {
   else if (paused) a?.pause();
   else a?.play().catch(() => {});
   if (!paused) { onResume?.(); onResume = null; }
-  speakBtn.textContent = paused ? "▶" : speaking.ctl && !a ? "⏳" : "⏸";
+  showSpeak(paused ? "paused" : speaking.ctl && !a ? "loading" : "playing");
 }
 // 声の選び方: Kyoko (拡張版があればそれ) → Otoya → lang が ja の最初。先頭を取るとおもしろ声 (Eddy / Grandma 等) になる。voices は非同期に揃うので voiceschanged で選び直す
 let jaVoice = null;
@@ -210,12 +216,12 @@ async function speakGemini(text) {
   };
   for (let i = 0; i < parts.length; i++) {
     get(i); get(i + 1); get(i + 2);
-    if (!paused) speakBtn.textContent = "⏳";
+    if (!paused) showSpeak("loading");
     try {
       const blob = await pending[i];
       await resumed(); // 一時停止中は次のチャンクを鳴らさない
       if (speaking !== s) return;
-      speakBtn.textContent = "⏸";
+      showSpeak("playing");
       await playWav(blob, s);
     } catch (e) {
       if (speaking !== s) return;
@@ -240,14 +246,13 @@ function speakLocal(text) {
   const done = () => { if (speaking === u) stopSpeak(); };
   u.onend = done; u.onerror = done;
   speaking = u;
-  speakBtn.textContent = "⏸";
+  showSpeak("playing");
   speechSynthesis.speak(u);
 }
 function toggleSpeak() {
   if (speaking) return stopSpeak();
   const text = readableText();
   if (!text) return;
-  speakBtn.classList.add("speaking");
   speakGemini(text);
 }
 // ボタン: 読み上げ中は押すと一時停止 ⏸ / 再開 ▶ (Shift+R と同じ)、長押し (0.6 秒) で止める。止める r キーはそのまま

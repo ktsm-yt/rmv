@@ -201,7 +201,7 @@ with sync_playwright() as p:
         + '<a class="chip x2 r2"><i class="busy"></i><time class="busy">12:00</time><span class="live-codex-label">Codex · pane · 作業中</span></a>'
         + '<a class="chip x2 r3"><i class="idle"></i><time class="idle">12:00</time><span class="live-codex-label">Antigravity · pane · 状態不明<br>返事の頭</span></a>');
       const R = (s) => c.querySelector(s).getBoundingClientRect(), cs = getComputedStyle(c.querySelector('.r1')), row = R('.r1'), tm = R('.r1 > time'), sp = R('.r1 > span');
-      const out = { gap: Math.round(row.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) - tm.right), spanLeftOfTime: sp.right <= tm.left, bg: cs.backgroundColor, color: cs.color, band: cs.borderLeftColor + ' ' + cs.borderLeftWidth,
+      const out = { gap: Math.round(row.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight) - tm.right), spanLeftOfTime: sp.right <= tm.left, bg: cs.backgroundColor, color: cs.color, band: cs.borderLeftColor + ' ' + cs.borderLeftWidth, icon: getComputedStyle(c.querySelector('.r1 > i')).color,
         order: getComputedStyle(c.querySelector('.r1 > time')).order, codexTimeLeft: R('.r2 > time').left < R('.r2 > span').left, codexOrder: getComputedStyle(c.querySelector('.r2 > time')).order, agyTimeLeft: R('.r3 > time').left < R('.r3 > span').left, agyOrder: getComputedStyle(c.querySelector('.r3 > time')).order };
       document.querySelectorAll('.x2').forEach(e => e.remove()); return out }"""
     cx = b.new_context(**PC); pg = cx.new_page(); go(pg); r = pg.evaluate(ROW2); cx.close()
@@ -210,6 +210,7 @@ with sync_playwright() as p:
     check("例 5 PC: Codex・Antigravity の行は時刻が左のまま (今の並び)", [r["codexTimeLeft"], r["codexOrder"], r["agyTimeLeft"], r["agyOrder"]], [True, "0", True, "0"])
     cx = b.new_context(**SP); pg = cx.new_page(); go(pg); r = pg.evaluate(ROW2); cx.close()
     check("例 5 新スマホ: 送信先リストの行は今の並び (時刻を右端へ送らない)", r["order"], "0")
+    check("幅でそろえる 例 1 スマホ: 選んだ行は PC と同じ青い地・明るい字で、左の色の線と状態アイコンの色は残る", [r["bg"], r["color"], r["band"], r["icon"]], ["rgb(27, 41, 65)", "rgb(214, 229, 255)", "rgb(200, 50, 50) 4px", ROLE["ok"]])
     # 例 3・7: 許可待ちの行。端末の許可待ち 1 つと、作業役の許可待ち (Bot許可ボタン) 1 つを /history に足す
     def perm_hist(route):
         try: res = route.fetch(); rows = res.json()
@@ -217,17 +218,26 @@ with sync_playwright() as p:
         t = rows[0]
         rows += [{**t, "session": "term_p", "name": "perm-p", "repo": "sample-app", "live": True, "perm": {"id": "p9", "tool": "Bash", "detail": "bun test --filter report", "ts": t["ts"]}},
                  {**t, "session": "term_w", "name": "perm-w", "repo": "sample-app", "live": True, "perm": {"id": "w9", "tool": "Bash", "detail": "git push", "ts": t["ts"], "orca": True, "worker": "lookdown",
-                  "approval": {"approvalId": "a9", "dispatchId": "d9", "tool": "Bash", "detail": "git push"}}}]
+                  "approval": {"approvalId": "a9", "dispatchId": "d9", "tool": "Bash", "detail": "git push"}}},
+                 {**t, "session": "term_n", "name": "wait-n", "repo": "sample-app", "live": True, "end": "ng"}]
         route.fulfill(response=res, json=rows)
     PERM = """() => { const t = document.getElementById('tstat'), b = t.querySelector('.trow.perm button[data-approve]'), w = t.querySelector('.trow.orca button'), row = b.closest('.trow'), sup = b.querySelector('sup');
       const s = (e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.color, c.borderRadius, e.getBoundingClientRect().height] };
       return { btn: s(b), bot: s(w), text: b.innerText, sup: sup.checkVisibility({ visibilityProperty: true }), rowBg: getComputedStyle(row).backgroundColor, rowLine: getComputedStyle(row).borderTopColor, rowH: Math.round(row.getBoundingClientRect().height * 2) / 2 } }"""
+    # 幅でそろえた 4 部品 (rmv-tzu7.2) の例 3・4: サイドバーの返事待ち・許可待ちのアイコンと、許可待ちの行の字の色・上下の中央
+    TREE = """() => Object.fromEntries(['ng', 'perm'].map(k => { const i = document.querySelector(`#plist .tree-session > i.${k}`), r = document.createRange(); r.selectNodeContents(i.parentElement.querySelector('span'));
+      const c = getComputedStyle(i), m = getComputedStyle(i, '::before'), q = i.getBoundingClientRect(); return [k, { mask: m.maskImage, color: c.color, glow: c.boxShadow, size: c.width + ' ' + c.height, gap: Math.round(r.getBoundingClientRect().left - q.right) }] }))"""
+    MID = """() => { const row = document.querySelector('#tstat .trow.perm:has(button[data-approve])'), r = document.createRange(), y = (e) => { const q = e.getBoundingClientRect(); return q.top + q.height / 2 }; r.selectNodeContents(row.querySelector('span'));
+      const mid = y(row.querySelector('button')); return { color: getComputedStyle(row.querySelector('span')).color, off: [y(row.querySelector('i')) - mid, y(r) - mid] } }"""
     for name, ctx in (("PC", PC), ("スマホ", SP)):
         cx = b.new_context(**ctx); pg = cx.new_page(); sent = {"approve": [], "approve-worker": []}
         pg.route("**/history", perm_hist)
         pg.route(re.compile(r"/approve(-worker)?$"), lambda r: (sent[r.request.url.rsplit("/", 1)[1]].append(r.request.post_data), r.fulfill(status=200, json={})))
         go(pg); pg.wait_for_selector("#tstat .trow.perm button[data-approve]", timeout=8000)
-        r = pg.evaluate(PERM)
+        r = pg.evaluate(PERM); m = pg.evaluate(MID)
+        check(f"幅でそろえる 例 4 {name}: 許可待ちの行の字は白で、アイコンと字の中央がボタンと 1px 以内 {m['off']}", [m["color"], max(map(abs, m["off"])) <= 1], ["rgb(232, 234, 241)", True])
+        if name == "PC": check("幅でそろえる 例 4 PC: 字が折り返す Bot の許可待ちの行は、アイコンが 1 行目に残る", pg.evaluate("""() => { const t = document.getElementById('tstat'); t.insertAdjacentHTML('beforeend', `<div class="trow perm bot-perm x2"><i class="perm"></i><span>${'長い字 '.repeat(60)}</span></div>`);
+          const e = t.querySelector('.x2'), y = (q) => q.getBoundingClientRect().top, r = [e.offsetHeight > 40, y(e.querySelector('i')) - y(e)]; e.remove(); return r }"""), [True, 3])
         check(f"例 3 {name}: 許可ボタンとBot許可ボタンは同じグレー・角丸・高さ", [r["btn"], r["bot"]], [["rgb(27, 29, 35)", "rgb(232, 234, 241)", "7px", r["btn"][3]]] * 2)
         check(f"例 3・7 {name}: ボタンの字は『許可』だけ (y の字は見えない)", [r["text"], r["sup"]], ["許可", False])
         check(f"例 3 {name}: 許可待ちの行は地も枠も無し", [r["rowBg"], r["rowLine"]], ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"] if "スマホ" in name else ["rgba(0, 0, 0, 0)", r["rowLine"]])
@@ -236,11 +246,28 @@ with sync_playwright() as p:
         pg.locator("#tstat .trow.orca button").click(); pg.wait_for_timeout(500)
         check(f"例 3 {name}: Bot許可ボタンを押すと作業役の許可が送られる (今のまま)", [json.loads(x)["approvalId"] for x in sent["approve-worker"]], ["a9"])
         check(f"例 3 {name}: 押した後は『許可済み』に替わり、行ごと薄くなる (今のまま)", pg.evaluate("[...document.querySelectorAll('#tstat .trow.perm.sent')].map(e => [e.querySelector('button').innerText, getComputedStyle(e).opacity])"), [["許可済み", "0.45"], ["許可済み", "0.45"]])
+        if name == "スマホ": pg.locator("#ptoggle").tap(); pg.locator("#switch-view button:last-child").tap()
+        else: pg.locator("#ptoggle:visible, #phead [data-view=main]").first.click()
+        pg.wait_for_selector("#plist .tree-session > i.perm"); r = pg.evaluate(TREE)
+        check(f"幅でそろえる 例 3 {name}: サイドバーの返事待ち・許可待ちに中のマーク・色・3px の輪が出て、会話名と重ならない", {k: [shape(v["mask"]), v["color"], v["glow"], v["size"], v["gap"]] for k, v in r.items()}, {k: [SHAPE[k], ROLE[k], GLOW[k], "14px 14px", 6] for k in ("ng", "perm")})
     if "スマホ" in name:
         ask = pg.evaluate("""() => { const t = document.getElementById('tstat'); t.insertAdjacentHTML('beforeend', '<div class="trow perm ask x2 q1"><i class="perm"></i><span>質問</span><button data-answer="s" data-n="1">はい</button></div><div class="trow perm ask x2 q2"><i class="perm"></i><span>Rex の画面で答える</span></div>');
           const r = ['q1', 'q2'].map(k => getComputedStyle(t.querySelector('.' + k)).borderTopColor); t.querySelectorAll('.x2').forEach(e => e.remove()); return r }""")
         check(f"例 5 {name}: Rex の回答待ちの行 (回答ボタンあり・なし) は赤い枠のまま (見本に無い物は今の形。新の赤は ① の新と同じ値)", ask, ["rgb(238, 117, 101)"] * 2)
         cx.close()
+    # 幅でそろえた 4 部品の例 2: 読み上げボタンの 4 つの印は、どの幅でも同じ線のマークで、絵文字は見えず、印が替わっても帯の部品は動かない
+    SPEAK = """() => { const e = document.querySelector('#speak'), r = {}; for (const k of [undefined, 'loading', 'playing', 'paused']) { showSpeak(k); const c = getComputedStyle(e), m = getComputedStyle(e, '::before');
+      r[k ?? 'idle'] = { mask: m.maskImage, size: m.width, hidden: c.fontSize === '0px' || c.webkitTextFillColor === 'rgba(0, 0, 0, 0)', boxes: ['#prev', '#next', '#speak', '#rate'].map(s => { const q = document.querySelector(s).getBoundingClientRect(); return [q.x, q.y, q.width, q.height].map(Math.round).join(' ') }).join(' / ') } }
+      showSpeak(); return r }"""
+    marks = {}
+    for name, ctx, widths in (("PC", PC, (1280, 820, 640, 400)), ("スマホ", SP, (390, 820))):
+        cx = b.new_context(**ctx); pg = cx.new_page(); go(pg)
+        for w in widths:
+            pg.set_viewport_size({"width": w, "height": 844}); pg.wait_for_timeout(300); r = pg.evaluate(SPEAK); marks[f"{name} {w}"] = {k: v["mask"] for k, v in r.items()}
+            check(f"幅でそろえる 例 2 {name} {w}: 4 つの印は線の太さ 1.8 のマークで、絵文字は見えない", {k: ["stroke-width='1.8'" in v["mask"], v["size"], v["hidden"]] for k, v in r.items()}, {k: [True, "16px" if name == "PC" else "20px", True] for k in r})
+            check(f"幅でそろえる 例 2 {name} {w}: 印が替わっても ◀・▶・読み上げボタン・速さの場所と大きさは同じ", len({v["boxes"] for v in r.values()}), 1)
+        cx.close()
+    check("幅でそろえる 例 2: 4 つの印は互いに違い、どの幅でも同じ", [len(set(marks["PC 1280"].values())), [k for k, v in marks.items() if v != marks["PC 1280"]]], [4, []])
     # 例 4: 稼働リストの畳んだ行。返事待ち (返事が要る) の会話を 1 つ足す
     def wait_hist(route):
         try: res = route.fetch(); rows = res.json()
@@ -324,9 +351,9 @@ with sync_playwright() as p:
       document.querySelectorAll('.x2').forEach(e => e.remove()); return out }"""
     cx = b.new_context(**PC); pg = cx.new_page(); go(pg); got = pg.evaluate(KEEP); cx.close()
     if os.environ.get("KEEP_PRINT"): print(json.dumps(got, ensure_ascii=False, indent=1))  # 期待値を取り直す時
-    WANT5 = {  # 2d079e7 で KEEP_PRINT=1 で出した値
+    WANT5 = {  # 2d079e7 で KEEP_PRINT=1 で出した値 (札の字の色だけは、許可待ちの行の字を白にした後の値)
         "回答ボタン": "rgb(107, 107, 107) | rgb(238, 117, 101) | 1px | rgb(238, 117, 101) | rgb(255, 255, 255) | 400 | 11px | 7px | none",
-        "『Bot許可』の札": "rgba(0, 0, 0, 0) | rgb(238, 117, 101) | 1px | rgb(238, 117, 101) | rgb(163, 169, 182) | 700 | 11px | 4px | none",
+        "『Bot許可』の札": "rgba(0, 0, 0, 0) | rgb(238, 117, 101) | 1px | rgb(238, 117, 101) | rgb(232, 234, 241) | 700 | 11px | 4px | none",
         "Bot通知欄の 1 件の行": "rgba(0, 0, 0, 0) | rgb(163, 169, 182) | 0px | rgb(1, 2, 3) | rgb(163, 169, 182) | 400 | 12px | 0px | none",
         "Bot通知欄の 1 件の行の字": "rgba(0, 0, 0, 0) | rgb(163, 169, 182) | 0px | rgb(163, 169, 182) | rgb(163, 169, 182) | 400 | 12px | 0px | none",
         "Bot通知欄の数の点": "rgb(239, 190, 87) | rgb(232, 234, 241) | 0px | rgb(232, 234, 241) | rgb(232, 234, 241) | 700 | 12px | 50% | rgba(239, 190, 87, 0.25) 0px 0px 0px 3px | 10px",
