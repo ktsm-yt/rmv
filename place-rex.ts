@@ -201,8 +201,9 @@ async function readForeground(run: Run | null): Promise<RexFg> {
 // 今の前面 (foreground)。ttl の間は覚えた物を返す (0 = 必ず読み直す。読んだ物は覚える)。2 秒で打ち切り、答えない時は "unknown"。
 // server|block を鍵に覚える。結果でなく Promise を覚える: /history は全部の行を並べて回すので、同じ block の行が N 件あっても rex は 1 回
 const now = new Map<string, { at: number; p: Promise<RexFg> }>();
+const rexNowKey = (r: RexRef) => `${r.server ?? "-"}|${r.block}`;
 export function rexNow(r: RexRef, ttl: number): Promise<RexFg> {
-  const k = `${r.server ?? "-"}|${r.block}`, hit = now.get(k);
+  const k = rexNowKey(r), hit = now.get(k);
   if (hit && Date.now() - hit.at < ttl) return hit.p;
   const p = foreground(r, "2s").catch(() => "unknown" as const);
   now.set(k, { at: Date.now(), p });
@@ -210,10 +211,7 @@ export function rexNow(r: RexRef, ttl: number): Promise<RexFg> {
 }
 // 生きているか: 前面に Claude の記録がある時 true。block が無い・前面が Claude でない時 false。
 // rex が答えない (server 停止・2 秒で打ち切り) 時は true (Orca・herdr と同じ fail open。送る時は rexCheck が止める)
-export async function rexAlive(r: RexRef): Promise<boolean> {
-  const fg = await rexNow(r, LIVE_TTL);
-  return fg === "unknown" || (fg !== null && fg !== "gone");
-}
+const rexAlive = (fg: RexFg) => fg === "unknown" || (fg !== null && fg !== "gone");
 
 const rexKey = (r: RexRef) => `${r.server ?? ""}|${r.block}`;
 // 記録の Rex の block (core.ts rexOf: Orca の端末も herdr の pane も無い時だけ)。打つ前に前面の Claude の今の会話を確かめ (rexCheck)、焦点は動かさない
@@ -236,11 +234,13 @@ export const rex: Place = {
   async ask(a, input) {
     if (!input) return;
     const rexes = new Map(input.rows.flatMap((row) => { const x = rexOf(row.place.ref); return x ? [[rexKey(x), x] as const] : []; }));
-    for (const [k, alive] of await Promise.all([...rexes].map(async ([k, x]) => [k, await rexAlive(x)] as const))) a.rex.set(k, alive);
+    const fgs = await Promise.all([...rexes].map(async ([k, x]) => [k, await rexNow(x, LIVE_TTL), now.get(rexNowKey(x))!.at] as const));
+    for (const [k, fg] of fgs) a.rex.set(k, rexAlive(fg));
+    a.rexGone = new Map(fgs.filter(([, fg]) => fg === "gone").map(([k, , at]) => [k, at]));
     // 開いている質問・計画の承認の回答ボタンの中身 (行に出す物は here.ts hereOf の permExtra が足す)
     await Promise.all(input.perms.map(async ([key, p]) => { const x = rexOf(p.place.ref); if (x && REX_ANSWERS.has(p.tool)) a.asks.set(key, await askRow(p, x)); }));
   },
-  alive({ ref }, a) { const r = rexOf(ref); return r ? { alive: a.rex.get(rexKey(r)) ?? true, placed: true } : null; },
+  alive({ ref }, a) { const r = rexOf(ref); return r ? { alive: a.rex.get(rexKey(r)) ?? true, placed: true, shut: a.rexGone?.get(rexKey(r)) ?? 0 } : null; },
   // 30 分以内でも聞く: Esc で断ると hook が走らず記録が残る
   async held(p: PermRec, now) {
     const r = rexOf(p.place.ref);

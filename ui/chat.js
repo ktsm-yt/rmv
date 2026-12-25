@@ -24,12 +24,12 @@ const chatDraftKey = (entry) => {
 const isAskTarget = (to) => to?.name.startsWith("asking-") && to.peer === "Claude Code";
 const askPanelKey = (to) => to ? JSON.stringify([to.session, convId(to) || (isAskTarget(to) ? rowAt(to) : to.name), !!convId(to)]) : null;
 const panelUploads = new Set();
-// 送信先リストの末尾の行の元 (下書きの鍵 → 元の会話・知らせ)。PC では送り先になった会話を全部持つので、書いた字と写真は、送信先リストの行を選んで入力欄に出せなければ、末尾の行から出せる。消えるのは送るか、末尾の行の × を押した時だけ
+// 下書きの鍵 → 元の会話・送信の失敗の知らせ。PC では送り先になった会話を全部持ち、端末の会話が替わったら、送っていない字と写真を今の会話の下書きへ移す (moveDrafts)。送信先リストの末尾の行は、ここの知らせから出す
 const sentKeep = new Map(), openGone = new Set();
 let goneDismissedAt = -Infinity;
-// 送信の失敗もここに 1 つだけ控え、入力欄のそばの理由・行の印・右パネルの輪・末尾の行は、描くたびにここから出す。number = 送り始めた順、texts = その送信が運んだ物 (パネルの下書きの鍵・写真・赤ペンの下書き)、failed = 送信に失敗してまだ手元に残っている物 (PC で知らせを消した後も、送っていない書きかけと見分ける。無ければ undefined)、
+// 送信の失敗もここに 1 つだけ控え、入力欄のそばの理由・行の印・右パネルの輪・末尾の行は、描くたびにここから出す。number = 送り始めた順、texts = その送信が運んだ物 (パネルの下書きの鍵・写真・赤ペンの下書き)、failed = 送信に失敗してまだ手元に残っている物 (PC で、送っていない物と見分ける。無ければ undefined)、
 // via = 送った口 ("panel"・"quick"・赤ペンの下書き)、older = 別の口で先に失敗した控え、view = パネルから送った時に開いていた返事と表示の絞り込み { reply, sess }、tray = 理由をまとめ送信枠に出す下書き (null = 送れなかった時に枠ごと隠れる)、notes = 送れなかった赤ペンの下書き [{ d, e: 送った返事, panelKey }]
-const keepUnsent = (key, to, failed) => sentKeep.set(key, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", unsent: true, failed });
+const keepUnsent = (key, to, failed) => sentKeep.set(key, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", failed });
 // 運んだ物 (texts) のうち、まだ手元にある物。sent = いま届いた物。スマホの全体メモの字はパネルの下書きの側で数える
 function stillFailed(texts = [], sent = []) {
   const left = texts.filter((x) => !sent.includes(x) && (typeof x === "string" ? readChatDraft(x).trim()
@@ -42,11 +42,14 @@ function clearNotice(key) {
   if (entry && !isMobileUA) keepUnsent(key, entry.to, stillFailed(entry.failed));
   else sentKeep.delete(key);
 }
-// 送れなかった赤ペンの下書き d を key のパネルの下書きへ移した: 控えの運んだ物も、移した先を指す
-function noteMoved(key, d) {
+// PC: 送れなかった文が下書きのどこにあるか。下書きの鍵 → [{ said: 送った時の字, at: 始まる所, now: 今の字 }] (前から順)。同じ字を足しても取り違えないよう、字を探さず、打つたびに場所を追う (editSaid)
+const saidAt = new Map();
+// 送れなかった赤ペンの下書き d を text にして key のパネルの下書きへ移した: 控えの運んだ物も、移した先を指す
+function noteMoved(key, d, text) {
+  if (text) saidAt.set(key, [...saidAt.get(key) ?? [], { said: text, at: readChatDraft(key).length - text.length, now: text }]);
   for (let x = sentKeep.get(key); x; x = x.older) for (const l of [x.texts, x.failed]) if (l?.includes(d)) l.push(key, ...d.imgs);
 }
-let draftAsk = null, askReplyChange = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている下書きの鍵。届いているかもしれないので『書きかけ』を出さない
+let draftAsk = null, askReplyChange = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている下書きの鍵。届いているかもしれないので、下書きを移さない
 const cfail = document.getElementById("cfail"), akfail = document.getElementById("akfail");
 // 届いていないと言い切れるか。server の印が先で、無ければ番号で決める (server.ts の notSent の注記)
 const sendUnsure = (r) => { const mark = r.headers.get("X-Rmv-Unconfirmed"); return mark ? mark === "1" : r.status >= 500; };
@@ -85,11 +88,14 @@ function keepSent(key, to, number, via, texts) {
     if (top) sentKeep.set(top.key, Object.assign(top, { failed: sentKeep.get(top.key)?.failed }));
   }
 }
-// 『×』: 下に隠れていた、別の口で先に失敗した知らせも一緒に消す (残すと、次に何かが届いた時に出てくる)
+// 『×』: 下に隠れていた、別の口で先に失敗した知らせも一緒に消す (残すと、次に何かが届いた時に出てくる)。PC では、手元に残した文はもう『送れなかった文』と数えず、/clear の後は送っていない字と同じに移す
 function dismissFail(f) {
+  if (!isMobileUA) for (let x = f; x; x = x.older) {
+    saidAt.delete(x.key);
+    for (const e of [x, sentKeep.get(x.key)]) if (e) e.failed = undefined;
+  }
   f.reason = "";
   f.older = undefined;
-  if (!isMobileUA) f.unsent = true;
   if (!hasKeptDraft(f)) clearNotice(f.key);
 }
 const latestAt = (session) => all.find((e) => e.session === session && (!e.agent || e.bot));
@@ -105,18 +111,161 @@ function draftReturns({ to, key }) {
   const latest = latestAt(to.session);
   return !!latest && (isMobileUA ? archiveVisible(latest) : !latest.archived) && (latest.live || !canOf(latest).alive) && panelDraftKey(latest) === key;
 }
-const keptPictures = (entry) => panelImgs.get(entry.key) ?? [];
+// PC: 会話の下書きを、送れなかった物 (lost) とまだ送っていない物 (fresh) に分ける。
+// 送れなかった文の前・後ろに足した字は、送っていない字 (同じ行でも分け、残りは改行でつなぐ)。送れなかった文の途中を直した字は、分けずに送れなかった文とみなす (半分より多く書き直した時は、送っていない字)
+// said = 送れなかった物だけを下書きに残した時の、saidAt の中身
+function splitDraft(key) {
+  const text = readChatDraft(key), imgs = panelImgs.get(key) ?? [], failed = sentKeep.get(key)?.failed ?? [];
+  const same = ({ said, now }) => now === said || kept([...said], [...now], Array(said.length).fill(false)).filter((added) => !added).length * 2 > [...now].length;
+  const saids = failed.includes(key) ? (saidAt.get(key) ?? []).filter((s) => text.startsWith(s.now, s.at) && same(s)) : [];
+  let fresh = text, at = 0;
+  for (const s of saids.toReversed()) fresh = [fresh.slice(0, s.at).replace(/\n$/, ""), fresh.slice(s.at + s.now.length).replace(/^\n/, "")].filter(Boolean).join("\n");
+  const said = saids.map((s) => { const left = { ...s, at }; at += s.now.length + 1; return left; });
+  return { lost: fresh ? said.map((s) => s.now).join("\n") : text, said, fresh, lostImgs: imgs.filter((p) => failed.includes(p)), freshImgs: imgs.filter((p) => !failed.includes(p)) };
+}
+// 送れなかった文の場所を、欄の字の [a, b) が c までの字に替わった分だけ動かす (now = 替わった後の欄)。そのままの文のすぐ前と後ろに足した字は外、途中を直した字は中 (2 つの文にまたがる時は前の文の中)。丸ごと選んで打ち替えた文と、消した文は、もう無い
+const editSaid = (saids, now, [a, b, c]) => { let last = 0; return saids.flatMap((s) => { // last = 前の文の終わり
+  const { said, at } = s, end = at + s.now.length;
+  if (s.now === said ? a >= end || b <= at : a > end || b < at) return [b <= at ? { ...s, at: at + c - b } : s];
+  if (a <= at && b >= end) return [];
+  const from = Math.max(Math.min(a, at), last), text = now.slice(from, Math.max(b, end) + c - b), i = text.indexOf(said); // 直した字が元に戻ったら、そのままの文に戻す
+  const left = i < 0 ? { said, at: from, now: text } : { said, at: from + i, now: said };
+  last = left.at + left.now.length;
+  return [left];
+}); };
+// 欄の字が was から now に替わった時の、替わった所 [始まり, 前の終わり, 今の終わり]。start = 前に選んでいた所の頭、caret = 今のカーソル。選んで打ち替えた時は、同じ字があっても全部が替わったと数える
+function editedAt({ value: was, start }, now, caret) {
+  const grown = now.length - was.length;
+  const from = Math.min(start, caret), to = caret - grown; // 打った・貼った字、消した字
+  if (from <= to && was.slice(0, from) === now.slice(0, from) && was.slice(to) === now.slice(caret)) return [from, to, caret];
+  const most = Math.min(was.length, now.length); // 取り消し・字のドラッグ: 前と後ろから、同じ字の所を除く
+  let a = 0, z = 0;
+  while (a < most && was[a] === now[a]) a++;
+  while (z < most - a && was.at(-1 - z) === now.at(-1 - z)) z++;
+  return [a, was.length - z, now.length - z];
+}
+const setPictures = (key, l) => l.length ? panelImgs.set(key, l) : panelImgs.delete(key);
+// PC: その下書きの行き先になる、今の会話の行。端末の一番新しい会話。端末が動いていなければ、同じ会話を別の端末で開き直した行 (Codex の返事の行が端末の行にまとまった時も)。窓口役の Bot は、送信先リストに出る一番新しい会話
+function currentRow(to) {
+  if (isMainBot(to)) return all.find((e) => isMainBot(e) && e.bot === to.bot && (!e.archived || e.session === to.session));
+  const latest = latestAt(to.session) ?? all.find((e) => e.session === to.session), sid = convId(to);
+  if (latest?.live) return latest;
+  const same = all.filter((e) => sid && convId(e) === sid && !e.agent && (!e.codexPane || e.titleSid));
+  return same.find((e) => e.live) ?? latest ?? same[0];
+}
+// PC: 端末の会話が替わったら、送っていない字と写真を今の会話の下書きの後ろへ移す。送れなかった物は元の会話に残る。
+// いまの送り先の下書き (窓口役の Bot の前の会話を開いて打っている間など) は欄から消さず、離れてから移す。送って結果を待っている間は、送った物と混ざるので待つ
+function moveDrafts(to) {
+  if (isMobileUA) return;
+  const at = panelDraftKey(to);
+  for (const [key, entry] of [...sentKeep]) {
+    const row = currentRow(entry.to), next = row && chatDraftKey(row);
+    if (!next || next === key || key === at || [key, next].includes(sendingId)) continue;
+    const { lost, said, fresh, lostImgs, freshImgs } = splitDraft(key), pictures = canOf(row).images ? freshImgs : [];
+    if (!fresh && !pictures.length) continue;
+    const shown = [key, next].includes(draftSession);
+    if (shown && panelComposing) continue; // 変換中の欄は書き換えない。変換が終わると描き直す
+    if (!sentKeep.has(next)) keepUnsent(next, row);
+    if (fresh) {
+      const has = readChatDraft(next), text = [has, fresh].filter(Boolean).join("\n");
+      if (key === draftSession && next === at && !lost) { // 打っていた欄がそのまま新しい会話の欄になる。字が同じなら触らない (カーソルと取り消しの履歴が残る)
+        chatDrafts.delete(key);
+        draftSession = next;
+        fillPanel(text, text.length - fresh.length);
+      } else {
+        writeChatDraft(key, lost);
+        saidAt.set(key, said);
+        if (next === draftSession) fillPanel(text); else writeChatDraft(next, text);
+      }
+    }
+    if (pictures.length) {
+      setPictures(key, [...lostImgs, ...freshImgs.filter((p) => !pictures.includes(p))]);
+      setPictures(next, [...panelImgs.get(next) ?? [], ...pictures]);
+    }
+    if (shown || next === at) renderImgs();
+  }
+}
+// PC: 端末ごと閉じて、その端末にも別の端末にも続きの会話が無ければ、送っていない字と写真を消す (送れなかった物は残す)。
+// 閉じたと分かるのは、行に server の shut が付いた時だけ (Claude だけを終えた・端末の一覧が取れない時は付かない)。shut = 閉じたと分かった一覧を取った時刻 (server の ms)。
+// 1 回だけ欠けた一覧では消さず、SHUT_GAP 以上あけて取った 2 つの一覧が続けて閉じたと言う時に 1 度だけ消す。閉じた後に打った字は消さない
+const SHUT_GAP = 5000; // 1 回の欠けは続く 5.9 秒 (5.85〜5.99) のどこで見ても差 0 で、消すまで 5 秒の余裕がある。本当に閉じた時の差は 5.96〜6.04 秒で、閉じて 7.2〜9.6 秒後に消える (既定の設定で 10 回ずつ)
+const SHUT_DONE = Number.MAX_SAFE_INTEGER, shutSeen = new Map(); // 下書きの鍵 → 閉じたと初めて言った一覧の時刻。消し終えたか、閉じてから開いた会話は SHUT_DONE
+function dropShutDrafts() {
+  if (isMobileUA) return;
+  for (const [key, { to }] of sentKeep) {
+    const row = currentRow(to);
+    if (!row?.shut || chatDraftKey(row) !== key) { shutSeen.delete(key); continue; }
+    if (key === sendingId || (panelComposing && key === draftSession)) continue;
+    if (!shutSeen.has(key)) shutSeen.set(key, row.shut);
+    if (row.shut - shutSeen.get(key) < SHUT_GAP) continue;
+    shutSeen.set(key, SHUT_DONE);
+    const { lost, said, freshImgs } = splitDraft(key);
+    writeChatDraft(key, lost);
+    saidAt.set(key, said);
+    clearSentImages(freshImgs);
+  }
+}
+// 欄の字を替える。打っている途中なら、カーソルを同じ字の所に残す (shift = 前に入った字の数)
+function fillPanel(text, shift = 0) {
+  if (ctext.value === text) return;
+  const { selectionStart, selectionEnd } = ctext;
+  ctext.value = text;
+  if (document.activeElement === ctext) ctext.setSelectionRange(selectionStart + shift, selectionEnd + shift);
+}
+// 変換中の欄を書き換えると変換が壊れるので、下書きの入れ替えは変換が終わってからまとめてする
+let panelComposing = false;
+if (!isMobileUA) {
+  ctext.addEventListener("compositionstart", () => { panelComposing = true; });
+  ctext.addEventListener("compositionend", () => setTimeout(() => { panelComposing = false; renderChat(); }));
+  // 打つ直前の欄を控え、打った後に送れなかった文の場所を動かす。変換中は、変換を始める前の欄から数える。取り消しで打ち替える前の字に戻ったら、場所も戻す
+  let before = null, undo = null;
+  const hold = () => { before = { id: draftSession, value: ctext.value, start: ctext.selectionStart, saids: saidAt.get(draftSession) }; };
+  ctext.addEventListener("compositionstart", hold);
+  ctext.addEventListener("beforeinput", (ev) => { if (!ev.isComposing) hold(); });
+  ctext.addEventListener("input", (ev) => {
+    if (before?.id !== draftSession || !before.saids) return;
+    const back = ev.inputType?.startsWith("history") && undo?.id === draftSession && undo.value === ctext.value;
+    const next = back ? undo.saids : editSaid(before.saids, ctext.value, editedAt(before, ctext.value, ctext.selectionEnd));
+    if (next.length < before.saids.length) undo = before;
+    saidAt.set(draftSession, next);
+  });
+}
+const keptPictures = (entry) => isMobileUA ? panelImgs.get(entry.key) ?? [] : splitDraft(entry.key).lostImgs;
+const lostText = (key) => isMobileUA ? readChatDraft(key) : splitDraft(key).lost;
 // 赤ペンの文は返事ごとの下書きに残っている。その返事を開けない時に末尾の行から読めるようにする (届いた・パネルの下書きへ移した物は、下書きの一覧に無い)
 const noteLeft = (d) => slotOf(d) != null && !!(d.pins.size || d.free.trim() || d.imgs.length);
 const keptNotes = (entry) => entry.reason ? (entry.notes ?? []).filter(({ d }) => noteLeft(d)) : [];
-const hasKeptDraft = (entry) => !!(readChatDraft(entry.key).trim() || keptPictures(entry).length || keptNotes(entry).length);
+// 末尾の行を押すと出る物が残っているか。PC は送れなかった物だけ (送っていない物は会話の欄に出る)
+const hasKeptDraft = (entry) => !!(lostText(entry.key).trim() || keptPictures(entry).length || keptNotes(entry).length);
 function keptBody(entry) {
   const notes = keptNotes(entry), panels = [...new Set([entry.key, ...notes.map((x) => x.panelKey)])].filter(Boolean);
   // スマホの全体メモ欄の字はパネル入力欄と同じ下書きなので、2 度出さない
-  const text = [...panels.map(readChatDraft), ...notes.map(({ d, e }) => d.pins.size || (!isMobileUA && d.free.trim()) ? message({ ...d, imgs: [], free: isMobileUA ? "" : d.free }, e) : "")].filter((x) => x.trim()).join("\n");
-  return esc(text) + [...panels.flatMap((k) => panelImgs.get(k) ?? []), ...notes.flatMap(({ d }) => d.imgs)].map(thumb).join("");
+  const text = [...panels.map(lostText), ...notes.map(({ d, e }) => d.pins.size || (!isMobileUA && d.free.trim()) ? message({ ...d, imgs: [], free: isMobileUA ? "" : d.free }, e) : "")].filter((x) => x.trim()).join("\n");
+  return esc(text) + [...panels.flatMap((key) => keptPictures({ key })), ...notes.flatMap(({ d }) => d.imgs)].map(thumb).join("");
 }
-const holdPanelReload = () => askSending || panelUploads.size > 0 || [...sentKeep.values()].some((entry) => entry.reason || hasKeptDraft(entry));
+// 自動の再読み込みを待たせるか。PC で待たせるのは、送っている間・知らせ・いまの欄の字と写真だけで、欄に出ていない下書きは stashDrafts で持ち越す
+const holdPanelReload = () => askSending || panelUploads.size > 0 || (isMobileUA ? [...sentKeep.values()].some((entry) => entry.reason || hasKeptDraft(entry))
+  : !!sendingId || [...sentKeep.values()].some((entry) => entry.reason) || !!readChatDraft(draftSession).trim() || panelImgs.has(draftSession));
+// PC: 自動の再読み込みの直前だけ、欄に出ていない下書きを同じタブに控え、開いた時に戻して控えを消す (手での再読み込みでは今までどおり残らない)。控えられなければ偽 = 再読み込みを待つ
+const STASH = "rmx.chat.reload";
+async function stashDrafts() {
+  if (isMobileUA) return true;
+  for (const p of [...panelImgs.values()].flat()) if (!p.pdf && p.url.startsWith("blob:")) p.url = await shrink(p.url, p.video);
+  if (busy() || holdPanelReload()) return false; // 絵を作る間に打ち始めた
+  const rows = [...sentKeep.values()].map(({ to, key, label }) => ({ to, key, label, text: readChatDraft(key), imgs: panelImgs.get(key) ?? [], shut: shutSeen.get(key) })).filter((x) => x.text || x.imgs.length);
+  try { sessionStorage.setItem(STASH, JSON.stringify(rows)); return true; } catch { return false; }
+}
+if (!isMobileUA) try {
+  const rows = JSON.parse(sessionStorage.getItem(STASH)) ?? [];
+  sessionStorage.removeItem(STASH);
+  for (const { to, key, label, text, imgs, shut } of rows) {
+    cleanImgs(imgs);
+    if (text) chatDrafts.set(key, text);
+    if (imgs.length) panelImgs.set(key, imgs);
+    if (shut) shutSeen.set(key, shut);
+    sentKeep.set(key, { to, key, label, reason: "" });
+  }
+} catch (e) { console.error(e); }
 const failMark = (entry) => `<em class="gone-mark${entry.unconfirmed ? " unconfirmed" : ""}">${entry.unconfirmed ? "未確認" : "送れず"}</em>`;
 // 送った欄のそばの理由と ×。赤ペンで送った返事を開いていて、まとめ送信枠が見えている間はその中、ほかはパネル入力欄の側
 let hereFail = null, openFail = null; // 送り先の会話の控えと、開いている返事の会話の控え (renderChat が決める。ふつうは同じ物で、送り先を固定して別の会話の返事を開いている時だけ違う)
@@ -143,13 +292,21 @@ for (const el of [cfail, akfail]) {
     renderChat();
   });
 }
+// PC の末尾の行の × は、送れなかった文・写真・行メモも消す。送っていない物は残す
+function dropLost(entry) {
+  const { fresh, lostImgs } = splitDraft(entry.key);
+  for (const { d } of keptNotes(entry)) { dropImgs(d, [...d.imgs]); drafts.delete(slotOf(d)); }
+  writeChatDraft(entry.key, fresh);
+  saidAt.delete(entry.key);
+  clearSentImages(lostImgs);
+}
 function renderGone(gone) {
-  const say = (entry) => entry.reason ? `${failMark(entry)}<span class="gone-reason">${esc(entry.reason)}</span>` : entry.unsent ? `<span class="gone-mark unsent">書きかけ</span>` : "";
+  const say = (entry) => entry.reason ? `${failMark(entry)}<span class="gone-reason">${esc(entry.reason)}</span>` : "";
   const rows = gone.map(([id, entry]) => {
     const open = openGone.has(id), hasDraft = hasKeptDraft(entry);
     const name = `<b>${esc(entry.label)}</b>${say(entry)}`;
     const toggle = hasDraft ? `<button type="button" class="gone-toggle" data-gone="${esc(id)}" aria-expanded="${open}">${name}</button>` : `<span class="gone-label">${name}</span>`;
-    const dismiss = entry.reason ? `<button type="button" class="gone-dismiss" data-gone="${esc(id)}" data-notice="${entry.number}" aria-label="知らせを消す">×</button>` : entry.unsent ? `<button type="button" class="gone-dismiss" data-gone="${esc(id)}" aria-label="書きかけを消す">×</button>` : "";
+    const dismiss = entry.reason ? `<button type="button" class="gone-dismiss" data-gone="${esc(id)}" data-notice="${entry.number}" aria-label="知らせを消す">×</button>` : "";
     const body = open && hasDraft ? `<div class="gone-body">${keptBody(entry)}</div>` : "";
     return `<div class="gone-row">${toggle}${dismiss}${body}</div>`;
   }).join("");
@@ -337,13 +494,17 @@ function orderDestinations(shown) {
   return paneOrder ? shown.toSorted((x, y) => (at(x) === at(y) ? 0 : at(x) < at(y) ? -1 : 1)) : shown;
 }
 function renderChat() {
-  keepOldNotes();
+  moveDrafts(chatTo()); // 行メモより先: 打っていた字の後ろに行メモが続く
+  if (keepOldNotes()) moveDrafts(chatTo());
   const to = chatTo(), pane = to?.codexPane ? to : null, only = to?.paneOnly ? to : null; // only = 返事の記録の無い agent の pane (状態だけの行。送れない)
   const pin = chatPin();
   // 送り先なしは undefined (会話の鍵とも、開いた直後の null とも違う)。送り先が決まってから写真も描き直す。
   const draftKey = to ? panelDraftKey(to) : undefined;
-  if (!isMobileUA && to && !sentKeep.has(draftKey)) keepUnsent(draftKey, draftOwner(to));
-  if (draftKey !== draftSession && (to || draftAsk || sentKeep.has(draftSession))) {
+  if (!isMobileUA && to && !sentKeep.has(draftKey)) {
+    keepUnsent(draftKey, draftOwner(to));
+    if (draftOwner(to).shut) shutSeen.set(draftKey, SHUT_DONE);
+  }
+  if (draftKey !== draftSession && !panelComposing && (to || draftAsk || sentKeep.has(draftSession))) {
     if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession);
     draftSession = draftKey;
     ctext.value = chatDrafts.get(draftKey) ?? "";
@@ -453,11 +614,10 @@ function renderChat() {
   // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot通知欄より大事なので先に置く (item 355)
   const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
   if (heldPaint(cchips, renderChat)) return; // 稼働リストは送信先リストの上にあり、行が増えると押している行が下がる。ここから下は離した後にまとめて描く
-  // PC: 窓口役の Bot の前の会話・5 件の枠から出た会話などは行が無く、選んで戻れない。いまの送り先の下書きは入力欄に出ている
-  const rows = [...bots, ...shown], onList = new Set(rows.map((e) => e.session));
+  const rows = [...bots, ...shown];
   // 送信の失敗は、行の印・入力欄のそば・末尾の行のどれかに必ず出す
-  const reachable = (key, entry) => entry.reason ? entry === hereFail || (draftReturns(entry) && rows.some((e) => failOf(e) === entry)) : draftReturns(entry) && (isMobileUA || key === draftSession || onList.has(entry.to.session));
-  const gone = [...sentKeep].filter(([key, entry]) => !reachable(key, entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
+  const reachable = (entry) => entry.reason ? entry === hereFail || (draftReturns(entry) && rows.some((e) => failOf(e) === entry)) : !isMobileUA || draftReturns(entry);
+  const gone = [...sentKeep].filter(([, entry]) => !reachable(entry) && (entry.reason || hasKeptDraft(entry)));
   for (const id of openGone) if (!gone.some(([key]) => key === id)) openGone.delete(id);
   renderGone(gone);
   renderTstat([...perms, ...botPerms, ...live, ...noteRows(notes)]);
@@ -731,18 +891,11 @@ cchips.addEventListener("click", (ev) => {
     if (gone.matches(".gone-dismiss")) {
       const current = document.getElementById("cgone");
       if (!current.contains(gone)) return;
-      // 1 回目の × で行が描き替わり、同じ場所に別の × が来る。続けて押した 2 回目で書きかけを消さない
-      const again = ev.detail > 1 || performance.now() - goneDismissedAt < 700;
-      if (!gone.dataset.notice) {
-        if (!entry.unsent || again || id === draftSession) return;
-        goneDismissedAt = performance.now();
-        clearSentImages(keptPictures(entry), false);
-        writeChatDraft(id, "");
-        renderChat();
-        return;
-      }
-      if (String(entry.number) !== gone.dataset.notice || !entry.reason) return;
+      // 1 回目の × で行が描き替わり、同じ場所に別の × が来る。PC の × は文と写真も消すので、続けて押した 2 回目で隣の行を消さない
+      const again = !isMobileUA && (ev.detail > 1 || performance.now() - goneDismissedAt < 700);
+      if (again || String(entry.number) !== gone.dataset.notice || !entry.reason) return;
       goneDismissedAt = performance.now();
+      if (!isMobileUA) dropLost(entry);
       dismissFail(entry);
     } else if (!openGone.delete(id)) openGone.add(id);
     renderChat();
@@ -780,7 +933,10 @@ async function sendText(text, clear, to = chatTo()) {
     || (askReplyChange?.before === request && askReplyChange.after === showRequest && askReplyChange.name === shownName);
   const label = document.getElementById("cto").dataset.chatName?.trim() || to.session;
   const number = ++noticeNumber, via = clear ? "panel" : "quick", texts = clear ? [key, ...attachments] : [], view = { reply: cur, sess: SESS };
-  const fail = (reason, unconfirmed = false) => keepFail({ to: owner, key, label, reason, unconfirmed, number, via, texts, view });
+  const fail = (reason, unconfirmed = false) => {
+    if (clear && !isMobileUA) saidAt.set(key, [{ said: text, at: 0, now: text }]);
+    keepFail({ to: owner, key, label, reason, unconfirmed, number, via, texts, view });
+  };
   if (guarded && (typeof expectedAskSid !== "string" || !expectedAskSid.trim())) {
     fail("元の会話を確かめられないので、送りませんでした");
     renderChat();
@@ -834,6 +990,7 @@ async function sendText(text, clear, to = chatTo()) {
       say.replaceChildren(accepted);
     }
     keepSent(key, owner, number, via, texts);
+    if (clear) saidAt.delete(key);
     sent = true;
   } catch {
     fail(guarded ? "送信結果を確認できません。送り直す前に元の会話を確認してください" : to.codexPane && !to.sid ? "送信結果を確認できません。端末を確認してください" : to.codex ? "通信が切れ、登録できたか分かりません。Codexのキューを確認してください" : "通信が切れました", true);
@@ -855,7 +1012,10 @@ async function sendText(text, clear, to = chatTo()) {
   }
 }
 csend.onclick = (ev) => {
+  const { text, imgs } = ev?.detail && replyPress ? replyPress : { text: ctext.value, imgs: drawnImgs }; // 押した時に見えていた字と写真
+  if (panelComposing) { panelComposing = false; renderChat(); } // 変換が終わるのを待っていた下書きの入れ替えを、欄の字を読む前に済ませる (後にすると、送った字が次の会話の欄に残る)
   if (ev?.detail && replyPress && !sameRecipient(replyPress.to, chatTo())) return; // 押している間に送り先の会話が替わった・消えた
+  if (!isMobileUA && (ctext.value !== text || drawnImgs.some((p) => !imgs.includes(p)))) return; // 入れ替えで、見えていなかった字か写真 (戻った会話に残っていた送れなかった文など) が足された: 送らずに見せる
   if (!oneCol() || !drafts.get(curName())?.pins.size) return sendText(ctext.value, true);
   const to = chatTo(), say = document.getElementById("cnote");
   if (!canSendNotes() || !to) {
@@ -901,9 +1061,11 @@ function thumb(p) { return p.pdf ? `<span class="cpdf" title="${esc(p.pdf)}">�
 // 付けた写真の縮小の絵。スマホは保存して戻せるよう、長い辺 240px の絵を字 (data URL) で持つ。送る前の写真は /file では読めない
 async function still(f) {
   const url = URL.createObjectURL(f);
-  if (!isMobileUA || f.type === "application/pdf") return url;
+  return !isMobileUA || f.type === "application/pdf" ? url : shrink(url, f.type.startsWith("video/"));
+}
+async function shrink(url, video) {
   try {
-    const el = f.type.startsWith("video/") ? Object.assign(document.createElement("video"), { muted: true, preload: "auto" }) : new Image();
+    const el = video ? Object.assign(document.createElement("video"), { muted: true, preload: "auto" }) : new Image();
     await new Promise((ok, no) => { el.onload = el.onloadeddata = ok; el.onerror = no; setTimeout(no, 3000); el.src = url; });
     const w = el.videoWidth || el.naturalWidth, h = el.videoHeight || el.naturalHeight, k = Math.min(1, 240 / Math.max(w, h));
     const c = Object.assign(document.createElement("canvas"), { width: Math.max(1, w * k), height: Math.max(1, h * k) });
@@ -1159,8 +1321,8 @@ function renderSug() {
   sug.hidden = !sugItems.length;
   sug.innerHTML = sugItems.map((s, i) => `<div data-i="${i}"${i === sugI ? ' class="on"' : ""}><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></div>`).join("");
 }
-// 選んだ候補は全部が新しい字。送っている途中 (unsent) に、前の字と重なる頭を送った字と数えないよう、一度空になった事を知らせる
-const pickSug = (i) => { const v = `/${sugItems[i].name} `; ctext.value = ""; document.dispatchEvent(new Event("input")); ctext.value = v; sugItems = []; sug.hidden = true; keepChatDraft(); ctext.focus(); };
+// 選んだ候補は全部が新しい字。送っている途中 (unsent) に、前の字と重なる頭を送った字と数えないよう、一度空になった事を知らせる。送れなかった文の場所も忘れる
+const pickSug = (i) => { const v = `/${sugItems[i].name} `; ctext.value = ""; saidAt.delete(draftSession); document.dispatchEvent(new Event("input")); ctext.value = v; sugItems = []; sug.hidden = true; keepChatDraft(); ctext.focus(); };
 ctext.addEventListener("input", () => { keepChatDraft(); sugI = 0; loadSkills(); renderSug(); });
 ctext.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !ev.isComposing && sug.hidden) { ev.preventDefault(); return ctext.blur(); } // Esc = パネル入力欄を抜ける (打った文字は消さない。変換中は変換の取り消し、候補が出ている時は候補を閉じるのが先)

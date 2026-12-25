@@ -1063,16 +1063,17 @@ function renderSend() {
   sideButtons();
 }
 const dropOldAsk = () => { const n = curName(), at = drafts.get(n)?.at; if (at && at !== rowAt(cur)) drafts.delete(n), draftOf(n); }; // 全体メモの字は会話の鍵で持つので、空の下書きを作り直せば出る
-// PC: 依頼の行の名前は /clear の後も同じ。行メモを書いた後に端末の会話が替わったら、次の会話へ送らないよう、送る文と同じ形の字にして元の会話の『書きかけ』へ移す
+// PC: 依頼の行の名前は /clear の後も同じ。行メモを書いた後に端末の会話が替わったら、次の会話へ『送信』で送らないよう、送る文と同じ形の字にして今の会話のパネルの下書きへ移す (送れなかった行メモは元の会話の下書きへ)
 const noteTyping = () => !!document.activeElement?.matches(".pin textarea, #free");
 const slotOf = (d) => [...drafts].find(([, x]) => x === d)?.[0]; // 切り離した下書きは鍵が替わるので、名前でなく中身で探す
 // press = 本文を押した時 (番号・選択肢ボタン)。ここから次の依頼の行メモになるので、移すのを待つ前の行メモは、行の名前でない鍵へ切り離す (同じ下書きに足すと、消えるか混ざる)
-function notesToPanel(key, d, e) {
-  writeChatDraft(key, [readChatDraft(key), message(d, e)].filter(Boolean).join("\n"));
+function notesToPanel(key, d, e, failed) {
+  const text = message(d, e);
+  writeChatDraft(key, [readChatDraft(key), text].filter(Boolean).join("\n"));
   const pictures = d.imgs.filter((i) => i.pin == null); // 行メモの写真は、送る時と同じく字の中のパスの行になる
   if (pictures.length) panelImgs.set(key, [...panelImgs.get(key) ?? [], ...pictures]);
   dropImgs(d, d.imgs.filter((i) => i.pin != null));
-  noteMoved(key, d);
+  noteMoved(key, d, failed && text);
 }
 function keepOldNotes(press = false) {
   let moved = false;
@@ -1090,14 +1091,14 @@ function keepOldNotes(press = false) {
     const name = d.ask.name, key = chatDraftKey(d.ask), latest = latestAt(d.ask.session), apart = n !== name, here = n === curName();
     if (!apart && (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask))) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える
     if (here && !press && (noteTyping() || heldPaint(document.getElementById("tray"), renderChat) || heldPaint(margin, renderChat))) continue; // 打っている欄を消すと、続きの数字キーがクイックボタンとして次の会話へ届く。窓を離れている間も欄は残し、欄を離れてから移す (それまでに送っても server が止める)。『送信』や 📎 を押している間も待つ (消すと click が出ず、止めた理由も、写真を選ぶ窓も出ない)
-    const wait = sendingNotes.has(name) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d); // 送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ
+    const wait = sendingNotes.has(name) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d) || (panelComposing && key === draftSession); // 送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ。足す先の欄で変換している間は、変換が切れるので待つ
     if (wait && !(here && press)) continue;
     if (wait) {
       let slot = `${n}#`;
       while (drafts.has(slot)) slot += "#";
       drafts.set(slot, d);
     } else if (hasDraft(n)) {
-      notesToPanel(key, d, d.ask);
+      notesToPanel(key, d, d.ask, sentKeep.get(key)?.failed?.includes(d));
       if (!sentKeep.has(key)) keepUnsent(key, d.ask);
     }
     drafts.delete(n);
@@ -1213,7 +1214,7 @@ addEventListener("pointerdown", (ev) => {
   const step = ev.target.closest("#prev") ? 1 : ev.target.closest("#next") ? -1 : 0;
   replyPress = {
     key: replyPressKey(), name: curName(), to: chatTo(), body: !!ev.target.closest("#reply"),
-    side: sidePressKey(), imgs: drawnImgs, at: list[idx], shown: cur, destination: step ? list[idx + step] : null,
+    side: sidePressKey(), text: ctext.value, imgs: drawnImgs, at: list[idx], shown: cur, destination: step ? list[idx + step] : null,
   };
 }, true);
 const replyChanged = (ev) => ev.detail && replyPress && replyPress.key !== replyPressKey();
@@ -1348,7 +1349,7 @@ async function sendNotes(panelKey) {
   let passed = false;
   const owner = d.ask ?? draftOwner(sent), key = chatDraftKey(owner), number = ++noticeNumber;
   const label = chatNames.get(sent.session) ?? chipLabels.get(sent.session) ?? sent.session;
-  // tray = 理由をまとめ送信枠に出す下書き。行メモが『書きかけ』へ移る断りでは枠ごと隠れるので、パネルの側に出す
+  // tray = 理由をまとめ送信枠に出す下書き。行メモがパネルの下書きへ移る断りでは枠ごと隠れるので、パネルの側に出す
   const texts = [d, ...[sharedKey, panelKey].filter(Boolean), ...attachments]; // スマホの全体メモ欄の字は、パネル入力欄と同じ下書き
   const fail = (reason, unconfirmed = false, tray = panelKey ? undefined : d) => keepFail({ to: owner, key, label, reason, unconfirmed, number, via: d, texts, tray, note: { d, e: sent, panelKey } });
   const expectedAskSid = d.ask?.askSid || undefined; // PC の依頼の行: 書いた時の会話のままかを server が確かめる
