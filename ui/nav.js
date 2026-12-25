@@ -620,10 +620,11 @@ async function poll() {
     // 下書きで見送った時は覚えている版を進めない: 送り終えた・消した後の次の確かめで読み直す (進めると次に部品が変わるまで読み直さなかった)
     const page = hr.headers.get("x-rmv-page");
     if (page) {
-      const savedChat = [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim() && (!isMobileUA || all.some((e) => chatDraftKey(e) === key)));
+      const savedChat = isMobileUA && [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim() && all.some((e) => chatDraftKey(e) === key));
       const held = [...drafts.keys()].some((n) => hasDraft(n) && (!isMobileUA || all.some((e) => e.name === n && (!drafts.get(n).at || drafts.get(n).at === rowAt(e))))) || savedChat || holdPanelReload();
-      if (pageVer && page !== pageVer && !held && !busy()) return location.reload();
-      if (!held) pageVer = page;
+      const stale = pageVer && page !== pageVer && !held && !busy(), stashed = !stale || await stashDrafts();
+      if (stale && stashed) return location.reload();
+      if (!held && stashed) pageVer = page;
     }
     const previousLiveState = liveState;
     const rows = await hr.json();
@@ -639,6 +640,7 @@ async function poll() {
     if (Date.now() >= nextPaths) refreshPaths();
     renderSide(); // 元の会話が進んだ数: 表示中の行が替わらない間も、返事が増えたら数え直す
     if (hr.ok) dropGonePins();
+    if (hr.ok) dropShutDrafts();
     // 選んでいた repo が履歴から消えたら (repo の決め方が変わった・古い URL 等) すべてに戻す。空の画面で止めない
     if (REPO && !codexPaneSession(SESS) && !codexPaneSession(chatPin()) && !all.some(matchesRepo)) { REPO = ""; SESS = ""; setParam("repo", ""); setParam("s", ""); renderFilter(); }
     dropPinOnLatest();

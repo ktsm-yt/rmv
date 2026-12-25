@@ -92,7 +92,6 @@
   :is(#cgone, #cchips .chip) .gone-mark { flex: none; font-style: normal; color: var(--red); font-weight: 700; border: 1px solid currentColor; border-radius: 1em; padding: 0 .5em; }
   #cchips .chip:is(.on, .mbot) .gone-mark { background: var(--bg); } /* 塗った行の上でも赤と黄が読めるように */
   :is(#cgone, #cchips .chip) .gone-mark.unconfirmed { color: var(--yellow, var(--st-wait)); }
-  #cgone .gone-mark.unsent { color: var(--muted); }
   #cgone .gone-reason { display: block; color: var(--muted); }
   #cgone .gone-body { grid-column: 1 / -1; padding: 4px 8px; max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   #cgone .gone-body :is(img, video) { display: inline-block; width: 64px; height: 48px; margin-inline-start: 4px; object-fit: contain; vertical-align: middle; }

@@ -210,10 +210,7 @@ export function rexNow(r: RexRef, ttl: number): Promise<RexFg> {
 }
 // 生きているか: 前面に Claude の記録がある時 true。block が無い・前面が Claude でない時 false。
 // rex が答えない (server 停止・2 秒で打ち切り) 時は true (Orca・herdr と同じ fail open。送る時は rexCheck が止める)
-export async function rexAlive(r: RexRef): Promise<boolean> {
-  const fg = await rexNow(r, LIVE_TTL);
-  return fg === "unknown" || (fg !== null && fg !== "gone");
-}
+const rexAlive = (fg: RexFg) => fg === "unknown" || (fg !== null && fg !== "gone");
 
 const rexKey = (r: RexRef) => `${r.server ?? ""}|${r.block}`;
 // 記録の Rex の block (core.ts rexOf: Orca の端末も herdr の pane も無い時だけ)。打つ前に前面の Claude の今の会話を確かめ (rexCheck)、焦点は動かさない
@@ -236,11 +233,13 @@ export const rex: Place = {
   async ask(a, input) {
     if (!input) return;
     const rexes = new Map(input.rows.flatMap((row) => { const x = rexOf(row.place.ref); return x ? [[rexKey(x), x] as const] : []; }));
-    for (const [k, alive] of await Promise.all([...rexes].map(async ([k, x]) => [k, await rexAlive(x)] as const))) a.rex.set(k, alive);
+    const fgs = await Promise.all([...rexes].map(async ([k, x]) => [k, await rexNow(x, LIVE_TTL)] as const));
+    for (const [k, fg] of fgs) a.rex.set(k, rexAlive(fg));
+    a.rexGone = new Set(fgs.filter(([, fg]) => fg === "gone").map(([k]) => k));
     // 開いている質問・計画の承認の回答ボタンの中身 (行に出す物は here.ts hereOf の permExtra が足す)
     await Promise.all(input.perms.map(async ([key, p]) => { const x = rexOf(p.place.ref); if (x && REX_ANSWERS.has(p.tool)) a.asks.set(key, await askRow(p, x)); }));
   },
-  alive({ ref }, a) { const r = rexOf(ref); return r ? { alive: a.rex.get(rexKey(r)) ?? true, placed: true } : null; },
+  alive({ ref }, a) { const r = rexOf(ref); return r ? { alive: a.rex.get(rexKey(r)) ?? true, placed: true, shut: !!a.rexGone?.has(rexKey(r)) } : null; },
   // 30 分以内でも聞く: Esc で断ると hook が走らず記録が残る
   async held(p: PermRec, now) {
     const r = rexOf(p.place.ref);

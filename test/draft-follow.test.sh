@@ -1,0 +1,411 @@
+#!/usr/bin/env bash
+# PC: 打ちかけの字と写真は、同じ端末の会話が替わっても今の会話の入力欄に残る (item 792 の例 1〜8 のうち、mobile-plane-send の 19-* に無い組み合わせ)。
+# 送れなかった文との分け方・端末ごと閉じた時・自動の再読み込み・変換中を見る。端末 (orca)・ps は偽物で、送信は途中で止めて端末へ届けない。
+# 実行: bash test/draft-follow.test.sh   (bun と uv が要る)。RMV_DIR で試す版、SHOTS で絵の保存先、ONLY で流す番号 (正規表現) を指定する
+set -eu
+RMV_DIR="${RMV_DIR:-$(cd "$(dirname "$0")/.." && pwd)}" exec uv run --with playwright python - <<'PY'
+import json, os, re, socket, subprocess, sys, tempfile, time
+from datetime import datetime, timedelta
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+d = Path(tempfile.mkdtemp()); state = d / "state"; shots = os.environ.get("SHOTS"); only = os.environ.get("ONLY")
+# terms = Orca の端末の一覧 (無ければ一覧が取れない)、claudes = Claude が動いている端末
+FAKE = r'''#!/usr/bin/env python3
+import json, os, sys
+from pathlib import Path
+a, d, me = sys.argv[1:], Path(os.environ["HOME"]), Path(sys.argv[0]).name
+handles = json.loads((d / "claudes").read_text())
+if me == "ps":
+    if "-p" in a: print("claude ORCA_TERMINAL_HANDLE=" + handles[int(a[a.index("-p") + 1]) - 101])
+    else: print("\n".join(f"{101 + i} claude" for i in range(len(handles))))
+elif a[:2] == ["terminal", "list"]:
+    if not (d / "terms").exists(): sys.exit("一覧が取れない")
+    print(json.dumps(dict(result=dict(terminals=[dict(handle=h, connected=True, writable=True, worktreePath="/x/" + h) for h in json.loads((d / "terms").read_text())]))))
+else: sys.exit("使わない口")
+'''
+for x in ("history", "prompt", "paste"): (state / x).mkdir(parents=True)
+(d / "bin").mkdir()
+for x in ("orca", "ps"): (d / "bin" / x).write_text(FAKE); (d / "bin" / x).chmod(0o755)
+
+def put(name, value):
+    (d / (name + ".tmp")).write_text(json.dumps(value)); (d / (name + ".tmp")).replace(d / name)
+
+def terminals(*handles, claudes=None):
+    put("claudes", list(handles if claudes is None else claudes)); put("terms", list(handles))
+
+terminals("term_a", "term_b")
+with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+base = f"http://127.0.0.1:{port}"
+env = {k: v for k, v in os.environ.items() if not k.startswith(("RMV_", "HERDR_", "ORCA_"))}
+env.update(HOME=str(d), CODEX_HOME=str(d / "none"), RMV_STATE_DIR=str(state), RMV_PORT=str(port), RMV_LIVE_TTL_MS="0", RMV_MAIN_BOTS="Usher", RMV_PROJECTS_DIR=str(d / "none"), RMV_SESSIONS_DIR=str(d / "none"),
+           RMV_ORCA_BOTS_DIR=str(d / "none"), RMV_CC_SETTINGS=str(d / "none.json"), RMV_ORCA_BIN=str(d / "bin/orca"), RMV_PS_BIN=str(d / "bin/ps"), **{f"RMV_{k}_BIN": "/usr/bin/false" for k in ("HERDR", "CODEX", "REX", "OSASCRIPT", "PBCOPY", "PBPASTE")})
+now = None # 試験ごとに 5 分前から始める (古い依頼の記録は行にならない)
+
+def tick():
+    global now
+    now += timedelta(seconds=5)
+    return now.isoformat(timespec="seconds")
+
+def reply(term, sid, **more):
+    """端末 term の会話 sid に返事が届く"""
+    ts = tick()
+    if term: (state / "prompt" / f"{term}.json").unlink(missing_ok=True)
+    md = state / "history" / (now.strftime("%Y%m%dT%H%M%S000-") + sid + ".md")
+    md.write_text("返事 " + sid + "\n")
+    md.with_suffix(".json").write_text(json.dumps(dict(name=md.name, terminal=term, session_id=sid, prompt="依頼", cwd="/x/" + (term or "bot"), ts=ts, **more)))
+
+def ask(sid, term="term_a", text="依頼。\n\n1\\. 一つ目"):
+    """端末 term の会話が sid に替わり、依頼が入る"""
+    file = state / "prompt" / f"{term}.json"
+    file.with_suffix(".tmp").write_text(json.dumps(dict(terminal=term, session_id=sid, prompt=text, cwd="/x/" + term, ts=tick())))
+    file.with_suffix(".tmp").replace(file)
+
+def usher(sid):
+    reply(None, sid, orca_bot=dict(id="bot-u", name="Usher", chat="chat-" + sid, home=False))
+    pg.wait_for_selector(f'#cchips [data-s="{sid}"]')
+
+gone = lambda: [x.replace("\n", "") for x in pg.locator("#cgone .gone-row").all_inner_texts()]
+written = lambda: (field.input_value(), photo.count())
+stored = lambda: pg.evaluate("JSON.stringify([[...chatDrafts], ctext.value])")
+polled = lambda: pg.evaluate("poll()")
+
+def shot(name):
+    if shots: pg.screenshot(path=f"{shots}/{name}.png")
+
+def now_in(sid): pg.wait_for_function("s => convId(chatTo()) === s && !marginFrame", arg=sid)
+
+def chosen(session):
+    pg.click(f'#cchips [data-s="{session}"]')
+    pg.wait_for_function("s => chatTo()?.session === s && cur.session === s && shownName === curName() && !marginFrame", arg=session)
+
+def attach():
+    n = photo.count()
+    with pg.expect_file_chooser() as chooser: pg.click("#cattach")
+    chooser.value.set_files(dict(name="sample.png", mimeType="image/png", buffer=pg.locator("#ctext").screenshot()))
+    photo.nth(n).wait_for()
+
+def send(button="#csend", ok=False, moved=None):
+    """押して、届く (ok) か断られる。moved = 結果を待つ間に端末の会話が替わる先"""
+    sent.clear()
+    with pg.expect_request("**/send"): pg.click(button)
+    pg.wait_for_function("chatBusy")
+    if moved:
+        ask(moved); now_in(moved)
+    held.pop().fulfill(**(dict(json={}) if ok else dict(status=409, body="試験の断り", headers={"X-Rmv-Unconfirmed": "0"})))
+    pg.wait_for_function("!chatBusy")
+
+def lost_body():
+    if not pg.locator("#cgone .gone-body").count(): pg.click("#cgone .gone-toggle")
+    body = pg.locator("#cgone .gone-body")
+    return body.inner_text(), body.locator("img").count()
+
+quick = '#cact .q[data-t="A"]'
+
+# ---- 送っていない字と送れなかった文
+def split(edit, moved, stays):
+    """送れなかった文に手を入れてから /clear。edit = 欄の字、moved = 新しい会話の欄に出る字、stays = 『送れず』の行に残る字"""
+    field.fill("送れなかった文です")
+    attach()
+    send()
+    attach()
+    field.fill(edit)
+    ask("a2"); now_in("a2")
+    assert written() == (moved, 1), written() # 後から付けた写真だけが移る
+    assert len(gone()) == 1 and "送れず" in gone()[0], gone()
+    assert lost_body() == (stays, 1), lost_body()
+    pg.click("#cgone .gone-dismiss") # 行の × は、移した字に触らない
+    assert not gone() and written() == (moved, 1), (gone(), written())
+
+def quick_failed():
+    field.fill("打ちかけ")
+    send(quick)
+    ask("a2"); now_in("a2")
+    assert written() == ("打ちかけ", 0) and len(gone()) == 1 and "送れず" in gone()[0] and not pg.locator("#cgone .gone-toggle").count(), (written(), gone())
+
+def near_field():
+    """元の会話の入力欄のそばの × は、欄の字を残す"""
+    field.fill("送れなかった文")
+    attach()
+    send()
+    pg.click("#cfail button")
+    assert not pg.locator("#cfail button").count() and written() == ("送れなかった文", 1) and not gone(), (written(), gone())
+
+def undecided(reload):
+    """未決: 知らせを消した後の /clear。新しい会話へ移さず、消しもしない (元の会話に戻ると出る)"""
+    near_field()
+    field.press("End"); field.press("Enter"); field.type("足した字")
+    if reload:
+        chosen("term_b")
+        reloaded()
+    ask("a2")
+    pg.wait_for_function("latestAt('term_a').askSid === 'a2'")
+    chosen("term_a")
+    assert written() == ("足した字", 0) and not gone() and "送れなかった文" in stored(), (written(), gone(), stored())
+    field.fill("")
+    ask("a1"); now_in("a1")
+    assert written() == ("送れなかった文", 1), written()
+
+def emptied():
+    """知らせを消して欄も空にした後に打った字は、送れなかった文と同じ頭でも送っていない字"""
+    near_field()
+    field.fill("")
+    field.fill("送れなかった文の件は別にします")
+    ask("a2"); now_in("a2")
+    assert field.input_value() == "送れなかった文の件は別にします" and not gone(), (written(), gone())
+
+# ---- 例 8
+def after_text(kind):
+    if kind == "bot": # 2 + 8
+        usher("u1"); chosen("u1"); name = pg.evaluate("curName()")
+        usher("u2"); chosen("u2")
+        field.fill("今ある字")
+        attach()
+        pg.evaluate("n => { SESS = 'u1'; chatPins[''] = 'u1'; renderChat(); }", name) # Bot の前の会話を送り先にする (上の一覧から選んだのと同じ)
+        assert written() == ("", 0), written()
+        field.fill("前の会話の字")
+        attach()
+        chosen("u2")
+        want = "今ある字\n前の会話の字", 2
+    elif kind == "clear": # 1 + 8: 今の会話の欄に、送れなかった文が残っている
+        near_field()
+        sent.clear()
+        ask("a2"); now_in("a2")
+        field.fill("打ちかけ")
+        attach()
+        ask("a1"); now_in("a1")
+        want = "送れなかった文\n打ちかけ", 2
+    else: # 7 + 8: 入力欄に打ちかけがあり、依頼の行に行メモもある
+        ask("a2")
+        pg.goto(base); pg.wait_for_function("cur?.name === 'asking-term_a.md' && !marginFrame")
+        pg.locator("#reply .pinable .num:visible").first.click()
+        pg.locator(".pin textarea").last.fill("行メモ")
+        field.fill("打ちかけ")
+        field.press("Home")
+        ask("a3"); now_in("a3")
+        pg.wait_for_function("ctext.value.includes('行メモ')")
+        assert re.fullmatch(r"打ちかけ\n【赤ペン】\(.*\)\n1「一つ目」→ 行メモ", field.input_value()), written()
+        pg.keyboard.type("先") # 打っている途中なら、カーソルは元の所のまま
+        assert field.input_value().startswith("先打ちかけ\n"), written()
+        want = field.input_value(), 0
+    assert written() == want and not gone() and not sent, (written(), gone(), sent)
+    shot("8-" + kind)
+
+# ---- 例 1 の打っている途中
+def typing(at):
+    field.click()
+    pg.keyboard.type("前後")
+    if at: pg.keyboard.press("ArrowLeft")
+    ask("a2"); now_in("a2")
+    pg.keyboard.type("中")
+    assert field.input_value() == ("前中後" if at else "前後中"), written()
+    pg.keyboard.press("Meta+z")
+    assert field.input_value() != "", "取り消しの履歴が切れた"
+    field.fill("送る字")
+    send(ok=True)
+    assert [(x.get("expectedAskSid"), x["text"]) for x in sent] == [("a2", "送る字")] and not field.input_value(), sent
+
+def composing(existing):
+    """日本語の変換中に /clear。変換は切れず、確定した字が新しい会話の欄に出る。existing = 新しい会話の欄に字がある"""
+    if existing:
+        near_field()
+        ask("a2"); now_in("a2")
+        assert written() == ("", 0), written()
+    field.click()
+    events = pg.evaluate_handle("() => { const l = []; for (const t of ['compositionstart', 'compositionend', 'blur']) ctext.addEventListener(t, () => l.push(t)); return l; }")
+    cdp = pg.context.new_cdp_session(pg)
+    cdp.send("Input.imeSetComposition", dict(text="へんかん", selectionStart=4, selectionEnd=4))
+    last = "a1" if existing else "a2"
+    ask(last); now_in(last)
+    polled()
+    assert events.json_value() == ["compositionstart"] and field.input_value() == "へんかん", (events.json_value(), written())
+    cdp.send("Input.insertText", dict(text="変換"))
+    want = "送れなかった文\n変換" if existing else "変換"
+    pg.wait_for_function("w => ctext.value === w && draftSession === panelDraftKey(chatTo())", arg=want)
+    pg.keyboard.type("後")
+    assert field.input_value() == want + "後" and not gone(), (written(), gone())
+
+# ---- 例 3
+def closed(stage):
+    """端末ごと閉じる。here = その会話を見ている / away = 別の会話を見ている / lost = 送れなかった文もある"""
+    if stage == "lost":
+        field.fill("送れなかった文")
+        send()
+        field.press("End"); field.press("Enter"); field.type("打ちかけ")
+    else: field.fill("打ちかけ")
+    attach()
+    if stage == "away": chosen("term_b")
+    terminals("term_b")
+    pg.wait_for_function("all.find((e) => e.session === 'term_a').shut")
+    pg.wait_for_function("!JSON.stringify([[...chatDrafts], ctext.value]).includes('打ちかけ') && !panelImgs.size")
+    assert not photo.count() and len(gone()) == (0 if stage != "lost" else pg.evaluate("chatTo()?.session !== 'term_a'")), (written(), gone())
+    assert ("送れなかった文" in stored()) == (stage == "lost"), stored()
+    terminals("term_a", "term_b") # 戻っても出ない
+    pg.wait_for_selector('#cchips [data-s="term_a"]'); chosen("term_a")
+    assert written() == ("送れなかった文" if stage == "lost" else "", 0), written()
+
+def not_closed(stage):
+    """閉じたと言えない時は消さない。ended = Claude だけを終えて端末は開いている / unknown = 端末の一覧が取れない / blink = 一覧から 1 回だけ消える / unseen = 行が一瞬見えない"""
+    field.fill("打ちかけ")
+    attach()
+    chosen("term_b")
+    pg.evaluate("() => { window.realPoll = poll; poll = async () => {}; }")
+    pg.wait_for_timeout(300)
+    if stage == "ended": terminals("term_a", "term_b", claudes=["term_b"])
+    if stage == "unknown": (d / "terms").unlink(); put("claudes", ["term_b"])
+    if stage == "blink": terminals("term_b")
+    if stage == "unseen": unseen.append("term_a")
+    for _ in range(1 if stage == "blink" else 4): pg.evaluate("realPoll()")
+    state_now = pg.evaluate("(({ live, shut }) => [live, !!shut])(all.find((e) => e.session === 'term_a') ?? {})")
+    assert state_now == dict(ended=[False, False], unknown=[False, False], blink=[False, True], unseen=[None, False])[stage], state_now
+    assert not gone(), gone()
+    unseen.clear()
+    terminals("term_a", "term_b")
+    for _ in range(3): pg.evaluate("realPoll()")
+    chosen("term_a")
+    assert written() == ("打ちかけ", 1), written()
+
+def typed_after_closed():
+    """閉じた後の会話を開いて打った字は消さない"""
+    terminals("term_b")
+    pg.wait_for_function("all.find((e) => e.session === 'term_a').shut && shutSeen.size")
+    for _ in range(3): polled()
+    field.fill("閉じた後の字")
+    for _ in range(4): polled()
+    assert field.input_value() == "閉じた後の字", written()
+
+def elsewhere():
+    """端末を閉じても、同じ会話を別の端末で開き直していれば、そこの欄に出る"""
+    field.fill("打ちかけ")
+    attach()
+    chosen("term_b")
+    ask("a1", "term_c")
+    terminals("term_b", "term_c")
+    pg.wait_for_selector('#cchips [data-s="term_c"]'); chosen("term_c")
+    for _ in range(3): polled()
+    assert written() == ("打ちかけ", 1) and not gone(), (written(), gone())
+
+# ---- 自動の再読み込み
+def newer(route):
+    answer = route.fetch()
+    rows = [dict(x, archived=x["session"] in archived) for x in answer.json() if x["session"] not in unseen]
+    route.fulfill(response=answer, json=rows, headers={**answer.headers, "x-rmv-page": page_ver[0]})
+
+def reloaded(waits=False):
+    pg.evaluate("window.before = true")
+    page_ver[0] += "+"
+    if waits:
+        for _ in range(3): polled()
+        assert pg.evaluate("window.before"), "待たずに読み直した"
+    else:
+        pg.wait_for_function("!window.before && all.length && !marginFrame")
+
+def hidden_reload(stage):
+    """見えない字 (アーカイブした会話の物) があっても読み直しが進み、戻って選ぶとまた出る。full = 控えを書けない時は待つ / now = いまの欄の字がある間は待つ / manual = 手での再読み込みでは残らない"""
+    field.fill("見えない字")
+    attach()
+    chosen("term_b")
+    archived.append("term_a")
+    pg.wait_for_selector('#cchips [data-s="term_a"]', state="detached")
+    assert written() == ("", 0) and not gone(), (written(), gone())
+    if stage == "full":
+        pg.evaluate("() => { Storage.prototype.setItem = () => { throw new Error('full'); }; }")
+        reloaded(waits=True)
+        assert "見えない字" in stored()
+        return
+    if stage == "now":
+        field.fill("いまの字")
+        pg.evaluate("document.activeElement.blur()")
+        reloaded(waits=True)
+        assert field.input_value() == "いまの字"
+        field.fill("")
+        pg.wait_for_function("!window.before && all.length")
+    elif stage == "manual":
+        pg.reload()
+        pg.wait_for_function("all.length")
+    else:
+        reloaded()
+    assert pg.evaluate("sessionStorage.getItem('rmx.chat.reload')") is None and not gone(), gone()
+    archived.clear()
+    pg.wait_for_selector('#cchips [data-s="term_a"]'); chosen("term_a")
+    if stage == "manual":
+        assert written() == ("", 0), written()
+        return
+    assert written() == ("見えない字", 1), written()
+    pg.wait_for_function("document.querySelector('#cimgs img').naturalWidth > 0")
+    send(ok=True)
+    assert [(x["text"], x["images"]) for x in sent] == [("見えない字", photos)] and written() == ("", 0), (sent, written())
+
+n = bad = 0
+server = subprocess.Popen(["bun", os.environ["RMV_DIR"] + "/server.ts"], env=env, stdout=(d / "log").open("w"), stderr=subprocess.STDOUT)
+try:
+    end = time.time() + 15
+    while True:
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)) == 0: break
+        if time.time() > end: sys.exit((d / "log").read_text())
+        time.sleep(0.1)
+    print(f"run={d} port={port} src={os.environ['RMV_DIR']}", flush=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        for number, label, test, *args in [
+            ("1-a", "例 1: 打っている途中で会話が替わっても、続きが同じ所に入り、自分で送ると新しい会話に届く", typing, True),
+            ("1-b", "例 1: 字の終わりで打っている時も同じ", typing, False),
+            ("1-c", "例 1: 変換中に会話が替わっても変換が切れず、確定した字が残る", composing, False),
+            ("1-d", "例 1・8: 新しい会話の欄に字がある時も変換が切れず、確定した字が後ろに付く", composing, True),
+            ("3-a", "例 3: その会話を見ている間に端末ごと閉じると、字と写真が消え、行は出ない", closed, "here"),
+            ("3-b", "例 3: 別の会話を見ている間に閉じても同じ", closed, "away"),
+            ("3-c", "例 3: 送れなかった文は消えずに残る", closed, "lost"),
+            ("3-d", "例 3: Claude だけを終えて端末が開いている間は消さない", not_closed, "ended"),
+            ("3-e", "例 3: 端末の一覧が取れない時は消さない", not_closed, "unknown"),
+            ("3-f", "例 3: 端末が一覧から 1 回だけ消えた時は消さない", not_closed, "blink"),
+            ("3-g", "例 3: 会話の行が一瞬見えない時は消さない", not_closed, "unseen"),
+            ("3-h", "例 3: 閉じた後に打った字は消さない", typed_after_closed),
+            ("3-i", "例外 5: 同じ会話を別の端末で開き直していれば、そこの入力欄に出る", elsewhere),
+            ("4-a", "分け方: 送れなかった文に続けて足した字だけが移る", split, "送れなかった文です。足した字", "。足した字", "送れなかった文です"),
+            ("4-b", "分け方: 行を替えて足した字だけが移る", split, "先に足した字\n送れなかった文です\n後に足した字", "先に足した字\n後に足した字", "送れなかった文です"),
+            ("4-c", "分け方: 書き直した字は全部が送っていない字", split, "まったく別の用件をここに書く", "まったく別の用件をここに書く", ""),
+            ("4-d", "分け方: 送れなかった文の途中を直した字は、行に残る", split, "送れなかった長い文です", "", "送れなかった長い文です"),
+            ("4-e", "分け方: クイックボタンだけが失敗した会話の打ちかけは移り、知らせは行に残る", quick_failed),
+            ("4-f", "例 4 の読み: 元の会話の入力欄のそばの × は、欄の字と写真を残す", near_field),
+            ("4-g", "未決: 知らせを消した後の /clear では、送れなかった文を移さず消さない", undecided, False),
+            ("4-h", "未決: 間に自動の再読み込みが入っても同じ", undecided, True),
+            ("4-i", "分け方: 欄を空にしてから打った字は、送れなかった文と同じ頭でも全部が移る", emptied),
+            ("6-a", "例 6: 見えない字と写真があっても自動の再読み込みが進み、戻って選ぶとまた出て、送れる", hidden_reload, "go"),
+            ("6-b", "自動の再読み込みは、いまの欄に字がある間は待つ", hidden_reload, "now"),
+            ("6-c", "見えない字を控えられない時は、失わずに待つ", hidden_reload, "full"),
+            ("6-d", "手での再読み込みは今までどおり残らない", hidden_reload, "manual"),
+            ("8-a", "例 1・8: 新しい会話の欄に字と写真がある時は、後ろに改行して足す", after_text, "clear"),
+            ("8-b", "例 2・8: Usher の今の会話の欄に字と写真がある時も同じ", after_text, "bot"),
+            ("8-c", "例 7・8: 行メモは、打ちかけの字の後ろに改行して足す", after_text, "note"),
+        ]:
+            if only and not re.fullmatch(only, number): continue
+            n += 1
+            now = datetime.now().astimezone() - timedelta(minutes=5)
+            for f in [*(state / "history").iterdir(), *(state / "prompt").iterdir()]: f.unlink()
+            terminals("term_a", "term_b")
+            reply("term_b", "b1"); reply("term_a", "a1")
+            context = browser.new_context(viewport=dict(width=1280, height=882), device_scale_factor=2)
+            pg = context.new_page()
+            pg.set_default_timeout(4000)
+            sent, held, photos, archived, unseen, page_ver = [], [], [], [], [], ["v"]
+            field, photo = pg.locator("#ctext"), pg.locator("#cimgs .cimg")
+            pg.route("**/send", lambda r: (sent.append(r.request.post_data_json), held.append(r)))
+            pg.route("**/paste", lambda r: (photos.append(f"{state}/paste/{len(photos)}.png"), r.fulfill(json=dict(path=photos[-1]))))
+            pg.route("**/history", newer)
+            try:
+                pg.goto(base)
+                pg.wait_for_selector('#cchips [data-s="term_a"]'); chosen("term_a")
+                test(*args)
+                print("ok", number, label, flush=True)
+            except Exception as e:
+                bad += 1
+                print("FAIL", number, label, type(e).__name__, str(e)[:700], flush=True)
+            pg.unroute_all(behavior="ignoreErrors")
+            context.close()
+        browser.close()
+finally:
+    server.terminate(); server.wait()
+print(f"scanned {n} checks, {bad} failed")
+sys.exit(1 if bad or not n else 0)
+PY

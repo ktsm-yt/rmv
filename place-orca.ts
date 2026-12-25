@@ -69,17 +69,17 @@ export function loadWorkers(maxAge: number): Promise<void> {
   })();
   return (workersCall = call).done;
 }
-let termCache: { at: number; terms: Term[] | null } | null = null;
+let termCache: { at: number; terms: Term[] | null; handles: Set<string> | null } | null = null; // handles = 書けない端末も入れた、今ある端末
 export async function liveTerminals(maxAge: number): Promise<Term[] | null> {
   if (termCache && Date.now() - termCache.at < maxAge) return termCache.terms;
-  let terms: Term[] | null = null;
+  let terms: Term[] | null = null, handles: Set<string> | null = null;
   try {
     const p = Bun.spawn([ORCA, "terminal", "list", "--json"], { stdout: "pipe", stderr: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     const list = code === 0 ? JSON.parse(out)?.result?.terminals : null;
-    if (Array.isArray(list)) terms = list.filter((t) => t?.connected && t?.writable);
+    if (Array.isArray(list)) [terms, handles] = [list.filter((t) => t?.connected && t?.writable), new Set(list.map((t) => t?.handle))];
   } catch {}
-  termCache = { at: Date.now(), terms };
+  termCache = { at: Date.now(), terms, handles };
   return terms;
 }
 
@@ -285,7 +285,7 @@ export const orca: Place = {
     }
   },
   async ask(a, input) {
-    if (!input) { [a.terms, a.claude] = await Promise.all([liveTerminals(LIVE_TTL), claudeTerminals(LIVE_TTL)]); a.workers = workers; return; }
+    if (!input) { [a.terms, a.claude] = await Promise.all([liveTerminals(LIVE_TTL), claudeTerminals(LIVE_TTL)]); a.workers = workers; a.handles = termCache?.handles; return; }
     const asked = input.perms.flatMap(([key, p]) => { const h = p.place.ref.terminal; return isWorkerHandle(h) ? [{ key, id: p.id, terminal: h, ts: p.ts ?? "" }] : []; });
     await workerApprovals(LIVE_TTL, asked);
     for (const p of asked) a.approvals.set(p.key, workerApproval(p.terminal, p.ts));
@@ -302,6 +302,7 @@ export const orca: Place = {
     return {
       alive: a.terms ? handle !== null && !!term && (!a.claude || a.claude.has(handle)) || (isWorkerHandle(handle) && !!a.claude?.has(handle)) : a.claude ? handle !== null && a.claude.has(handle) : true,
       title: term?.title ?? null, status: null, lastOutputAt: term?.lastOutputAt ?? null,
+      shut: !!handle && !isWorkerHandle(handle) && a.handles?.has(handle) === false,
       root: term?.worktreePath, // Orca の worktreePath は会話の中で cd しても動かない (herdr の pane の行も、Orca の端末があればこれ)
     };
   },

@@ -76,6 +76,9 @@ export type Answers = {
   terms: Term[] | null; claude: Set<string> | null; // Orca の端末と、その中の Claude。null = 取れない
   herdr: Map<string, Awaited<ReturnType<typeof herdrAgents>>>; // socket ("" = 既定) → pane の一覧
   gone: Set<string>; // socket の消えた名前付き herdr session
+  panes?: Map<string, Set<string>>; // socket ("" = 既定) → 今ある pane (agent の居ない pane も)。取れない socket は入れない
+  handles?: Set<string> | null; // Orca に今ある端末 (書けない端末も)。null = 取れない
+  rexGone?: Set<string>; // もう無い Rex の block
   rex: Map<string, boolean>; // block → 生きているか
   workers: ReadonlySet<string>; // Orca の作業役の端末
   approvals: Map<string, WorkerApproval | null>; // 作業役の許可待ちの鍵 → Orca のBot許可ボタン
@@ -85,8 +88,8 @@ export type Answers = {
 };
 // ask に渡す行が決まった後の問い。rows = 前の場所の group に当たらなかった行 (今の here.ts の絞り)、perms = 開いている許可待ち (鍵つき)
 export type AskInput = { rows: (Rec & { sub?: unknown })[]; perms: [string, PermRec][] };
-// 1 行の見え方。答えない欄は書かない (一覧の前の場所の答えが勝つ。placeSeen)。placed = この記録はこの場所のもの (herdr の pane・Rex の block)
-export type Seen = { alive?: boolean; title?: string | null; status?: string | null; lastOutputAt?: number | null; label?: string | null; root?: string; gone?: boolean; placed?: boolean };
+// 1 行の見え方。答えない欄は書かない (一覧の前の場所の答えが勝つ。placeSeen)。placed = この記録はこの場所のもの (herdr の pane・Rex の block)。shut = 端末ごと閉じたと分かっている (中の Claude だけが終わった・一覧が取れない時は偽)
+export type Seen = { alive?: boolean; title?: string | null; status?: string | null; lastOutputAt?: number | null; label?: string | null; root?: string; gone?: boolean; placed?: boolean; shut?: boolean };
 type Ref = Record<string, any>;
 export interface Place {
   via: string; // 打った結果の名前 ("herdr exit 1: …") と POST /new の mode

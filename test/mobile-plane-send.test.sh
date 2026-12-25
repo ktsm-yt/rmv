@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # スマホ1列の送信ボタンで、表示中の返事の行メモを元の会話にまとめて送る。
-# RMV_DIR で試す版、SHOTS で絵、VIDEO で録画の保存先を指定する。
+# RMV_DIR で試す版、SHOTS で絵、VIDEO で録画の保存先、ONLY で流す番号 (正規表現。例 '19-a|19-u') を指定する。
 set -eu
 RMV_DIR="${RMV_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 TMP="$(mktemp -d)"
@@ -17,13 +17,13 @@ trap 'kill "$SV" 2>/dev/null || true' EXIT
 echo "run=$TMP port=$PORT src=$RMV_DIR"
 curl -fs --retry 5 --retry-connrefused --retry-delay 1 "$BASE/history" >/dev/null || { cat "$TMP/server.log"; exit 1; }
 
-uv run --with playwright python - "$BASE" "$STATE" "${SHOTS:-}" "${VIDEO:-}" <<'PY'
-import base64, json, sys
+uv run --with playwright python - "$BASE" "$STATE" "${SHOTS:-}" "${VIDEO:-}" "${ONLY:-}" <<'PY'
+import base64, json, re, sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-base, state, shots, video = sys.argv[1:]
+base, state, shots, video, only = sys.argv[1:]
 ua = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
 history = Path(state, "history")
 history.mkdir(exist_ok=True)
@@ -771,6 +771,7 @@ def first_reply():
         (history / name).with_suffix(".json").unlink()
 
 gone = lambda: pg.locator("#cgone .gone-row").all_inner_texts()
+written = lambda: (field.input_value(), photo.count())
 
 def old_notes(stage):
     """PC: 依頼の行に行メモを付けた後、端末で /clear して別の依頼が入る。stage = here (打っている間に替わる) / window (打ちかけたまま窓を離れている間に替わる) / press (打っている間に替わり、『送信』をマウスで押す) / clip (打っている間に替わり、行メモの 📎 をマウスで押して写真を選ぶ) / photo・cancel (行メモに付ける写真を選ぶ窓を開いている間に替わり、選ぶ・やめる) / away (別の会話を見ている間に替わる) / late (送るのを押してから、画面が替わりに気づく)"""
@@ -796,7 +797,7 @@ def old_notes(stage):
             ask("sg2", "次の依頼。\n\n1\\. 別の一つ目")
             pg.evaluate("realPoll()")
             pg.wait_for_function("cur.askSid === 'sg2'")
-            assert not gone(), gone() # 送った結果を待つ間は、届いているかもしれないので出さない
+            assert not gone() and not field.input_value(), (gone(), field.input_value()) # 送った結果を待つ間は、届いているかもしれないので移さない
             held.pop().fulfill(status=409, body="元の会話への送信を止めました。")
             pg.wait_for_function("document.querySelector('#cgone')?.textContent.includes('元の会話への送信を止めました')")
         else:
@@ -810,7 +811,7 @@ def old_notes(stage):
             ask("sg2", "次の依頼。\n\n1\\. 別の一つ目")
         if stage in ("photo", "cancel"): # 選ぶ窓を閉じるまで移さない
             pg.wait_for_function("cur.askSid === 'sg2' && !marginFrame")
-            assert not gone() and red.count() == 1, (gone(), red.count())
+            assert not field.input_value() and red.count() == 1, (field.input_value(), red.count())
             if stage == "photo":
                 chooser.value.set_files(dict(name="sample.png", mimeType="image/png", buffer=pg.locator("#ctext").screenshot()))
             else:
@@ -835,28 +836,37 @@ def old_notes(stage):
             pg.wait_for_function("cur.askSid === 'sg2' && !marginFrame")
             pg.keyboard.type("1")
             pg.wait_for_timeout(150)
-            assert not sent and not gone() and red.last.input_value() == "前の依頼へのメモ1", (sent, gone(), red.count())
+            assert not sent and not field.input_value() and red.last.input_value() == "前の依頼へのメモ1", (sent, field.input_value(), red.count())
             pg.evaluate("delete document.hasFocus")
             red.last.press("Backspace")
             red.last.blur()
+        failed = stage in ("late", "press")
         row = pg.locator("#cgone .gone-row")
-        row.wait_for()
-        assert len(gone()) == 1 and ("送れず" if stage in ("late", "press") else "書きかけ") in gone()[0] and not cmsg.text_content(), (gone(), cmsg.text_content())
+        if failed:
+            row.wait_for()
+            assert len(gone()) == 1 and "送れず" in gone()[0] and not cmsg.text_content(), (gone(), cmsg.text_content())
         if stage == "away":
+            assert not field.input_value() and not photo.count(), written() # いま見ている会話の欄には出ない
             pg.evaluate("() => { showIdx(list.findIndex((e) => e.name === 'asking-term_gamma.md')); }")
         pg.wait_for_function("cur.askSid === 'sg2' && !marginFrame")
+        if not failed:
+            pg.wait_for_function("ctext.value && !marginFrame")
+            assert not gone(), gone()
         assert not red.count() and pg.locator("#send").is_hidden(), red.count()
         before = len(sent)
         pg.evaluate("() => sendNotes()")
-        pg.keyboard.press("Meta+Enter")
         pg.wait_for_timeout(150)
         assert len(sent) == before, sent
         shot(number + "-closed")
-        row.locator(".gone-toggle").click()
-        shot(number + "-open")
-        lines = row.locator(".gone-body").inner_text().split("\n")
+        if failed:
+            assert written() == ("", 0), written() # 送れなかった行メモは次の会話の欄に出ない
+            row.locator(".gone-toggle").click()
+            shot(number + "-open")
+            lines, pictures = row.locator(".gone-body").inner_text().split("\n"), row.locator("img").count()
+        else:
+            lines, pictures = field.input_value().split("\n"), photo.count()
         assert lines[0].startswith("【赤ペン】(") and lines[1] == "1「一つ目」→ 前の依頼へのメモ", lines
-        assert row.locator("img").count() == 1 and [x.strip() for x in lines[2:]] == (["📎 " + photos[1]] if stage in ("photo", "clip") else []), lines
+        assert pictures == 1 and [x.strip() for x in lines[2:]] == (["📎 " + photos[1]] if stage in ("photo", "clip") else []), (pictures, lines)
         ask("sg1", "元の会話をまた開いた")
         pg.wait_for_function("convId(chatTo()) === 'sg1'")
         assert not gone() and field.input_value().split("\n")[1] == lines[1], (gone(), field.input_value())
@@ -864,7 +874,7 @@ def old_notes(stage):
         file.unlink()
 
 def text_and_notes(stage):
-    """PC: 依頼の行に送っていない行メモがある時に、パネル入力欄の文を送っている間に会話が替わる。stage = 送る行 (ask = 依頼の行 / reply = 最初の返事)。届いた文は『書きかけ』に残らず、行メモだけが残る"""
+    """PC: 依頼の行に送っていない行メモがある時に、パネル入力欄の文を送っている間に会話が替わる。stage = 送る行 (ask = 依頼の行 / reply = 最初の返事)。届いた文は残らず、行メモだけが今の会話の入力欄に出る"""
     global now
     name, file = None, ask("sg1", "最初の依頼。\n\n1\\. 一つ目")
     try:
@@ -884,10 +894,9 @@ def text_and_notes(stage):
         pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
         held.pop().fulfill(json={})
         pg.wait_for_function("!chatBusy")
-        pg.locator("#cgone .gone-row").wait_for()
-        press("#cgone .gone-toggle")
-        lines = pg.locator("#cgone .gone-body").inner_text().split("\n")
-        assert [x["text"] for x in sent] == ["パネルの文"] and len(gone()) == 1, (sent, gone())
+        pg.wait_for_function("ctext.value")
+        lines = field.input_value().split("\n")
+        assert [x["text"] for x in sent] == ["パネルの文"] and not gone(), (sent, gone())
         assert lines[0].startswith("【赤ペン】(") and lines[1:] == ["1「一つ目」→ 依頼へのメモ"], lines
     finally:
         file.unlink(missing_ok=True)
@@ -926,7 +935,7 @@ def next_notes(stage, at, delay=0):
             ask("sg1", "元の会話をまた開いた")
             pg.wait_for_function("cur.askSid === 'sg1'")
         if waits:
-            assert not any("前の依頼へのメモ" in x for x in gone()), gone()
+            assert not gone() and "前の依頼へのメモ" not in field.input_value(), (gone(), field.input_value())
         if held:
             held.pop().fulfill(**(dict(status=409, body="元の会話への送信を止めました。") if stage == "stopped" else dict(json={})))
             pg.wait_for_function("!chatBusy && !sendingNotes.size")
@@ -936,16 +945,23 @@ def next_notes(stage, at, delay=0):
         old = ["1「一つ目」→ 前の依頼へのメモ"]
         if stage == "back":
             red.last.blur()
-            pg.wait_for_function("ctext.value")
-            assert field.input_value().split("\n")[1:] == old, field.input_value()
+            pg.wait_for_function("ctext.value.includes('次の依頼')") # 次の依頼に書いた行メモも、また替わったので同じ欄へ続く
+            head, first, _, second = field.input_value().split("\n")
+            assert head.startswith("【赤ペン】(") and [first, second] == old + [f"{at + 1}「別の二つ目」→ 次の依頼へのメモ"], field.input_value()
             return
         if stage == "sent": # 届いた行メモは残らない
             pg.wait_for_timeout(150)
-            assert not gone(), gone()
+            assert not gone() and not field.input_value(), (gone(), field.input_value())
         else:
-            press("#cgone .gone-toggle")
-            lines = pg.locator("#cgone .gone-body").inner_text().split("\n")
-            assert len(gone()) == 1 and lines[0].startswith("【赤ペン】(") and [x.strip() for x in lines[1:]] == old + ["📎 " + x for x in photos], (gone(), lines)
+            if stage == "stopped":
+                press("#cgone .gone-toggle")
+                lines = pg.locator("#cgone .gone-body").inner_text().split("\n")
+                assert len(gone()) == 1 and "送れず" in gone()[0] and not field.input_value(), (gone(), field.input_value())
+            else:
+                pg.wait_for_function("ctext.value")
+                lines = field.input_value().split("\n")
+                assert not gone(), gone()
+            assert lines[0].startswith("【赤ペン】(") and [x.strip() for x in lines[1:]] == old + ["📎 " + x for x in photos], lines
         assert red.count() == 1 and red.input_value() == "次の依頼へのメモ", red.evaluate_all("(l) => l.map((x) => x.value)")
         body, = send("#send")
         assert body["expectedAskSid"] == "sg2" and body["text"].split("\n")[1:] == [f"{at + 1}「別の{'一二'[at]}つ目」→ 次の依頼へのメモ"], body
@@ -1007,38 +1023,19 @@ def left_behind(stage, text, picture):
         ask("sg2", "" if stage == "startup" else "次の依頼", waiting=stage == "startup")
         pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
         if stage.startswith("late"):
-            assert not gone(), gone()
+            assert not photo.count(), photo.count()
             pg.wait_for_function("panelUploads.size === 1")
             paste(waiting.pop())
-        pg.wait_for_function("document.querySelectorAll('#cgone .gone-row').length === 1")
-        assert not field.input_value() and not photo.count()
-        assert [x.replace("\n", "") for x in gone()] == ["gamma書きかけ×"], gone()
-        assert not pg.locator("#cgone :is(img, .gone-body)").count() and (not text or text not in pg.content())
-        shot(number + "-closed")
-        press("#cgone .gone-toggle")
-        body = pg.locator("#cgone .gone-body")
-        assert body.inner_text() == text and body.locator("img").count() == bool(picture), body.inner_html()
+            photo.wait_for()
+        assert written() == (text, bool(picture)) and not gone(), (written(), gone())
         if picture:
-            pg.wait_for_function("document.querySelector('#cgone img').naturalWidth > 0")
-        shot(number + "-open")
-        assert pg.evaluate("[convId(chatTo()), chatPin()]") == ["sg2", ""]
-        pg.evaluate("document.activeElement.blur()")
-        for key in ("ArrowUp", "1", "Enter", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "Enter"): # 行は送り先にならない
-            pg.keyboard.press(key)
-            pg.wait_for_function("!chatBusy")
-            assert pg.evaluate("convId(chatTo())") != "sg1", key
-        assert [(x["name"], x["text"], x["images"]) for x in sent] == [("asking-term_gamma.md", "A", [])], sent # 1 = 今の会話へのクイックボタン
-        press('#cchips [data-s="term_gamma"]')
-        pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
-        field.fill("新しい会話へ")
+            pg.wait_for_function("document.querySelector('#cimgs img').naturalWidth > 0")
+        shot(number + "-moved")
+        assert pg.evaluate("[convId(chatTo()), chatPin()]") == ["sg2", ""] and not sent, sent
         send()
-        assert [(x["expectedAskSid"], x["text"], x["images"]) for x in sent] == [("sg2", "新しい会話へ", [])], sent
-        assert len(gone()) == 1
-        answer("sg1")
-        assert field.input_value() == text and photo.count() == bool(picture) and not gone(), gone()
-        send()
-        assert [(x["name"], x["text"], x["images"]) for x in sent] == [(names[-1], text, photos)], sent
-        assert not field.input_value() and not photo.count() and not gone(), gone()
+        assert [(x["name"], x.get("expectedAskSid"), x["text"], x["images"]) for x in sent] == [("asking-term_gamma.md", "sg2", text, photos)], sent
+        answer("sg1") # 元の会話に戻っても、移した字は残っていない
+        assert written() == ("", 0) and not gone(), (written(), gone())
     finally:
         file.unlink(missing_ok=True)
         for name in names:
@@ -1046,7 +1043,7 @@ def left_behind(stage, text, picture):
             (history / name).with_suffix(".json").unlink()
 
 def in_flight(stage):
-    """PC: 送った結果を待つ間に会話が替わる。届いているかもしれないので『書きかけ』は出さず、前からある別の会話の行は残す"""
+    """PC: 送った結果を待つ間に会話が替わる。届いているかもしれないので、送った字と写真は新しい会話へ移さない"""
     global now
     name, file = None, ask("sg0", "前の依頼")
     try:
@@ -1061,22 +1058,21 @@ def in_flight(stage):
             ask("sg1", "最初の依頼")
         pg.wait_for_function("convId(chatTo()) === 'sg1' && !marginFrame")
         rows = lambda: [x.replace("\n", "") for x in gone()]
-        assert rows() == ["gamma書きかけ×"], rows()
+        assert written() == ("前の書きかけ", 0) and not gone(), (written(), gone())
         field.fill("追伸")
         attach(source="#ctext")
         send(result="hold")
         ask("sg2", "次の依頼")
         pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
-        assert not field.input_value() and not photo.count() and rows() == ["gamma書きかけ×"], rows()
-        shot(number + "-waiting")
-        press("#cgone .gone-toggle")
-        assert pg.locator("#cgone .gone-body").inner_text() == "前の書きかけ"
+        assert written() == ("", 0) and not gone(), (written(), gone())
         if stage == "shared":
             held.pop().fulfill(json={})
         else:
             held.pop().fulfill(status=409, body="受付を確かめられません", headers={"X-Rmv-Unconfirmed": "1"})
         pg.wait_for_function("!chatBusy")
-        assert rows() == ["gamma書きかけ×前の書きかけ"] + ([] if stage == "shared" else ["gamma未確認受付を確かめられません。届いているか確かめてください×"]), rows()
+        assert written() == ("", 0) and rows() == ([] if stage == "shared" else ["gamma未確認受付を確かめられません。届いているか確かめてください×"]), (written(), rows())
+        if stage != "shared":
+            rowed("追伸")
     finally:
         file.unlink(missing_ok=True)
         if name:
@@ -1113,7 +1109,6 @@ def with_replies(run):
             (history / name).unlink()
             (history / name).with_suffix(".json").unlink()
 
-written = lambda: (field.input_value(), photo.count())
 def rowed(text="Aの字", pictures=1):
     """末尾の行を開くと、字と写真がある"""
     if not pg.locator("#cgone .gone-body").count():
@@ -1161,7 +1156,6 @@ def lost(stage):
         chip("beta")
         ask("sg2", "次の依頼")
         pg.wait_for_function("latestAt('term_gamma').askSid === 'sg2'")
-        pg.wait_for_function("document.querySelectorAll('#cgone .gone-row').length === 1")
         if stage != "asks":
             answer("gamma", "sg2")
             answer("beta", "sb2")
@@ -1170,8 +1164,7 @@ def lost(stage):
             pg.wait_for_function("['gamma', 'beta', 'alpha'].every(x => !latestAt('term_' + x).name.startsWith('asking-'))")
         for repo in ("gamma", "beta", "alpha"):
             chip(repo)
-            assert written() == ("", 0) and len(gone()) == 1 and "書きかけ" in gone()[0], (repo, written(), gone())
-            rowed()
+            assert written() == (("Aの字", 1) if repo == "gamma" else ("", 0)) and not gone(), (repo, written(), gone())
         if stage == "resume":
             ask("sg1", "開き直した会話の依頼")
             pg.wait_for_function("latestAt('term_gamma').askSid === 'sg1'")
@@ -1199,7 +1192,7 @@ def stopped(stage):
             assert written() == ("Aの字", 1) and "端末の会話が替わりました" in cmsg.inner_text() and not gone(), gone()
             switched()
         def kept_row():
-            assert len(gone()) == 1 and "送れず" in gone()[0] and "端末の会話が替わりました" in gone()[0] and "書きかけ" not in gone()[0], gone()
+            assert len(gone()) == 1 and "送れず" in gone()[0] and "端末の会話が替わりました" in gone()[0], gone()
             rowed()
         kept_row()
         chip("alpha")
@@ -1232,21 +1225,25 @@ def composing_reply():
     with_replies(run)
 
 def dismissed():
+    """PC: 元の会話に戻れない『未確認』の行の × で、知らせも文も写真も消える"""
     file = ask("sg1", "最初の依頼")
     try:
         pg.goto(base)
         shown("asking-term_gamma.md")
         panel("追伸")
+        attach(source="#ctext")
         send(result="hold")
         held.pop().fulfill(status=409, body="元の会話が替わりました", headers={"X-Rmv-Unconfirmed": "1"})
         pg.wait_for_function("!chatBusy")
         ask("sg2", "次の依頼")
         pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
-        assert "未確認" in gone()[0], gone()
+        assert len(gone()) == 1 and "未確認" in gone()[0] and "追伸" not in gone()[0] and written() == ("", 0), (gone(), written())
+        rowed("追伸")
         press("#cgone .gone-dismiss")
-        assert [x.replace("\n", "") for x in gone()] == ["gamma書きかけ×"], gone()
-        press("#cgone .gone-toggle")
-        assert pg.locator("#cgone .gone-body").inner_text() == "追伸"
+        assert not gone() and written() == ("", 0), (gone(), written())
+        ask("sg1", "元の会話をまた開いた")
+        pg.wait_for_function("convId(chatTo()) === 'sg1' && !marginFrame")
+        assert not gone() and written() == ("", 0) and not pg.evaluate("panelImgs.size"), (gone(), written())
     finally:
         file.unlink()
 
@@ -1254,36 +1251,39 @@ def bot(answer, sid, name="Usher"):
     answer("gamma", sid, terminal=None, orca_bot=dict(id="bot-" + name, name=name, chat="chat-" + sid, home=False))
     pg.wait_for_selector(f'#cchips [data-s="{sid}"]')
 
-def only_row(name, pictures=1):
-    """入力欄は空で、末尾の行から字と写真が出る"""
-    assert written() == ("", 0) and len(gone()) == 1 and gone()[0].startswith(name) and "書きかけ" in gone()[0], (written(), gone())
-    rowed(pictures=pictures)
+def hidden():
+    """どこにも出ない: 入力欄は空で、末尾の行も無い"""
+    assert written() == ("", 0) and not gone() and "Aの字" not in pg.locator("body").inner_text(), (written(), gone())
 
-def bot_moves():
-    """PC: 送信先リストに 1 行だけ出る窓口役の Bot の返事が、別の会話で届く"""
+def bot_moves(stage):
+    """PC: 送信先リストに 1 行だけ出る窓口役の Bot の返事が、別の会話で届く。stage = away (別の会話を見ている間に届く) / typing (打っている間に届く)"""
     def run(answer):
         bot(answer, "u1")
         chosen("u1")
         panel("Aの字")
         attach(source="#ctext")
         chip("alpha")
-        assert written() == ("", 0) and not gone(), (written(), gone())
+        hidden()
         chosen("u1")
         assert written() == ("Aの字", 1) and not gone(), (written(), gone())
-        chip("alpha")
+        if stage == "away":
+            chip("alpha")
         bot(answer, "u2")
-        shot(number + "-closed")
-        only_row("Usher")
+        if stage == "away":
+            hidden()
+        else: # いま打っている欄からは消えない
+            assert written() == ("Aの字", 1) and not gone(), (written(), gone())
         chosen("u2")
-        shot(number + "-open")
-        only_row("Usher")
+        shot(number + "-moved")
+        assert written() == ("Aの字", 1) and not gone() and not sent, (written(), gone(), sent)
+        chip("alpha")
         bot(answer, "u1")
         chosen("u1")
         assert written() == ("Aの字", 1) and not gone(), (written(), gone())
     with_replies(run)
 
 def bot_tab():
-    """PC: 窓口役でない Bot は会話ごとに行がある。行がある間は選べば戻り、5 件の枠から出たら末尾の行に出る"""
+    """PC: 窓口役でない Bot は会話ごとに行がある。行がある間は選べば戻り、5 件の枠から出ても、行が戻って選べばまた出る"""
     def run(answer):
         for sid in ("w1", "w2"):
             answer("gamma", sid, terminal=None, orca_bot=dict(id="bot-Worker", name="Worker", chat="chat-" + sid, home=False))
@@ -1299,7 +1299,10 @@ def bot_tab():
         for sid in ("w3", "w4", "w5", "w6"):
             bot(answer, sid, "Worker")
         assert not pg.locator('#cchips [data-s="w1"]').count()
-        only_row("Worker")
+        hidden()
+        bot(answer, "w1", "Worker")
+        chosen("w1")
+        assert written() == ("Aの字", 1) and not gone(), (written(), gone())
     with_replies(run)
 
 def codex_moves(stage):
@@ -1320,15 +1323,21 @@ def codex_moves(stage):
             rows.insert(0, dict(row, name=pane + ".md", session=pane, codexPane=True, titleSid=True, live=True, status="done", label="試験", ts=None))
             pg.route("**/history", lambda r: r.fulfill(json=rows))
         pg.wait_for_selector('#cchips [data-s="c1"]', state="detached")
-        only_row("gamma", 0)
-        last = "c7" if stage == "many" else pane
-        press(f'#cchips [data-s="{last}"]')
-        pg.wait_for_function("s => chatTo()?.session === s", arg=last)
-        only_row("gamma", 0)
+        hidden()
+        if stage == "many":
+            chosen("c7")
+            hidden()
+            answer("gamma", "c1", terminal=None, agent_kind="codex")
+            pg.wait_for_selector('#cchips [data-s="c1"]')
+            chosen("c1")
+        else:
+            press(f'#cchips [data-s="{pane}"]')
+            pg.wait_for_function("s => chatTo()?.session === s", arg=pane)
+        assert written() == ("Aの字", 0) and not gone(), (written(), gone())
     with_replies(run)
 
 def archived():
-    """PC: 書いた会話がアーカイブされる。『終了したものも表示』で行が出ても、選んで送り先にはならない"""
+    """PC: 書いた会話がアーカイブされる。リストに戻って選ぶとまた出る"""
     def run(answer):
         panel("Aの字")
         attach(source="#ctext")
@@ -1336,26 +1345,33 @@ def archived():
         rows = [dict(x, archived=x["session"] == "term_gamma") for x in pg.request.get(base + "/history").json()]
         pg.route("**/history", lambda r: r.fulfill(json=rows))
         pg.wait_for_selector('#cchips [data-s="term_gamma"]', state="detached")
-        only_row("gamma")
+        hidden()
         pg.evaluate("showDead = true; renderChat()")
         pg.evaluate("poll()")
         pg.wait_for_selector('#cchips [data-s="term_gamma"]')
-        only_row("gamma")
+        hidden()
+        pg.unroute("**/history")
+        pg.wait_for_function("!all.some((e) => e.archived)")
+        chip("gamma")
+        assert written() == ("Aの字", 1) and not gone(), (written(), gone())
     with_replies(run)
 
 def two_rows():
-    """『書きかけ』の行を 2 つ (Aの字・Bの字) 作り、入力欄に Cの字 を書く。どれも写真 1 枚つき"""
-    panel("Aの字")
-    attach(source="#ctext")
-    for sid, text in (("sg2", "Bの字"), ("sg3", "Cの字")):
+    """『送れず』の行を 2 つ (Aの字・Bの字) 作り、入力欄に Cの字 を書く。どれも写真 1 枚つき"""
+    for sid, text in (("sg2", "Aの字"), ("sg3", "Bの字")):
+        panel(text)
+        attach(source="#ctext")
+        send(result="hold")
         ask(sid, "次の依頼")
         pg.wait_for_function("s => convId(chatTo()) === s && !marginFrame", arg=sid)
-        field.fill(text)
-        attach(source="#ctext")
+        held.pop().fulfill(status=409, body="端末の会話が替わりました", headers={"X-Rmv-Moved": "1"})
+        pg.wait_for_function("!chatBusy")
+    field.fill("Cの字")
+    attach(source="#ctext")
     pg.wait_for_function("document.querySelectorAll('#cgone .gone-row').length === 2")
 
 def erased():
-    """PC: 『書きかけ』の × で、その行の字と写真だけが消える。最後の書きかけが消えたら、止まっていた自動の再読み込みが戻る"""
+    """PC: 『送れず』の × で、その行の文と写真だけが消える"""
     def run(answer):
         two_rows()
         shot(number + "-two")
@@ -1364,49 +1380,18 @@ def erased():
         rowed("Bの字")
         assert pg.evaluate("[...panelImgs.values()].flat().length") == 2 and "Aの字" not in pg.evaluate("JSON.stringify([...chatDrafts])")
         shot(number + "-one")
-        def newer(route):
-            answer = route.fetch()
-            route.fulfill(response=answer, headers={**answer.headers, "x-rmv-page": "new"})
-        pg.route("**/history", newer)
-        pg.evaluate("window.before = true")
-        polls = lambda: pg.evaluate("poll().then(poll)")
-        press("#cimgs .cimg button")
-        field.fill("")
-        polls()
-        assert pg.evaluate("window.before") and len(gone()) == 1, gone()
-        pg.wait_for_timeout(800)
-        press("#cgone .gone-dismiss")
-        assert not gone(), gone()
-        pg.wait_for_function("!window.before")
-        pg.unroute_all(behavior="wait") # 答えている途中で閉じると、試験の記録にエラーが混ざる
     with_replies(run)
 
 def twice_dismissed(stage):
-    """PC: × を素早く 2 回押す。notice = 『送れず』の行 / draft = 『書きかけ』が 2 行ある時の上の行"""
+    """PC: 『送れず』が 2 行ある時に、上の行の × を素早く 2 回押す。stage = dblclick (マウス) / script (続けて 2 回の click)"""
     def run(answer):
-        x = pg.locator("#cgone .gone-row:first-child .gone-dismiss")
-        again = "() => { for (let i = 0; i < 2; i++) document.querySelector('#cgone .gone-dismiss').click(); }"
-        if stage == "draft":
-            two_rows()
-            x.dblclick()
-            assert len(gone()) == 1 and written() == ("Cの字", 1), (written(), gone())
-            rowed("Bの字")
-            return
-        for press_twice in (x.dblclick, lambda: pg.evaluate(again)):
-            if not written()[0]:
-                panel("Aの字")
-                attach(source="#ctext")
-            send(result="hold")
-            ask("sg2", "次の依頼")
-            pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
-            held.pop().fulfill(status=409, body="端末の会話が替わりました", headers={"X-Rmv-Moved": "1"})
-            pg.wait_for_function("!chatBusy")
-            assert len(gone()) == 1 and "送れず" in gone()[0], gone()
-            press_twice()
-            only_row("gamma")
-            answer("gamma", "sg1")
-            pg.wait_for_function("convId(chatTo()) === 'sg1' && !marginFrame")
-            assert written() == ("Aの字", 1) and not gone(), (written(), gone())
+        two_rows()
+        if stage == "dblclick":
+            pg.locator("#cgone .gone-row:first-child .gone-dismiss").dblclick()
+        else:
+            pg.evaluate("() => { for (let i = 0; i < 2; i++) document.querySelector('#cgone .gone-dismiss').click(); }")
+        assert len(gone()) == 1 and "送れず" in gone()[0] and written() == ("Cの字", 1), (written(), gone())
+        rowed("Bの字")
     with_replies(run)
 
 def back_and_send(moved):
@@ -1589,63 +1574,67 @@ with sync_playwright() as p:
         ("15-b", "送信中に/clearしても、500で『送信中…』が消え、理由は次の会話でなく一番下の行に出る", clear, 500),
         ("15-c", "依頼の行から押した時の会話に送り、409で字と写真を残す", panel_ask),
         ("15-d", "PCで依頼の行が最初の返事に替わっても字と写真が残る", first_reply),
-        ("19-a", "PC: 送る前に会話が替わると、字が元の会話の『書きかけ』の行から出て、戻ると送れる", left_behind, "ask", "書きかけた字", False),
-        ("19-b", "PC: 送る前に会話が替わると、写真が『書きかけ』の行から出る", left_behind, "ask", "", True),
-        ("19-c", "PC: 送る前に会話が替わると、字と写真が『書きかけ』の行から出る", left_behind, "ask", "書きかけた字", True),
-        ("19-d", "PC: 最初の返事の後に書いて会話が替わっても『書きかけ』の行から出る", left_behind, "reply", "書きかけた字", True),
-        ("19-e", "PC: claude を起動し直しても『書きかけ』の行から出る", left_behind, "startup", "書きかけた字", True),
-        ("19-f", "PC: 開いた時から返事の行だった会話でも『書きかけ』の行から出る", left_behind, "shared", "書きかけた字", True),
-        ("19-g", "PC: 会話が替わった後に預け終わった写真も『書きかけ』の行から出る", left_behind, "late", "", True),
-        ("19-h", "PC: 『×』で知らせを消すと『書きかけ』の行になり、字は残る", dismissed),
-        ("19-i", "PC: 列で待つ間に会話が替わって止まった送信は、理由と写真が末尾の行から出る", moved_in_queue),
-        ("19-j", "PC: 依頼の行から送った結果を待つ間に会話が替わっても『書きかけ』は出ず、受付不明なら『未確認』が出る", in_flight, "ask"),
-        ("19-k", "PC: 返事の行から送った結果を待つ間に会話が替わっても『書きかけ』は出ず、届けば行は出ない", in_flight, "shared"),
-        ("19-l", "PC: 返事の行で、会話が替わった後に預け終わった写真も『書きかけ』の行から出る", left_behind, "late-shared", "", True),
-        ("19-m", "PC: 送り先を変えると書きかけは付いて来ず、元の会話に戻ると出る", apart),
-        ("19-n", "PC: 別の会話を見ている間に替わり、全部の会話が返事待ちでも『書きかけ』の行から出る", lost, "asks"),
-        ("19-o", "PC: その後で全部の会話に返事が届いても『書きかけ』の行から出る", lost, "replies"),
-        ("19-p", "PC: 返事待ちになっていない会話の欄に、別の会話の書きかけが出ない", lost, "one"),
-        ("19-q", "PC: 元の会話を開き直すと入力欄に戻り、行は消える", lost, "resume"),
-        ("19-r", "PC: 『会話が替わった』で止まった後に画面が替わっても『送れず』と理由が残る", stopped, "later"),
-        ("19-s", "PC: 『送れず』の行の字は、別の会話の欄に出ず、別の会話から送っても残る", stopped, "other"),
+        # 19-*: PC。頭の『例 N』は item 792 の例の番号、『例外 N』はどの例にも当たらない場面
+        ("19-a", "例 1: 送る前に会話が替わると、字が新しい会話の入力欄に出て、自分で送るまで送られない", left_behind, "ask", "書きかけた字", False),
+        ("19-b", "例 1: 写真だけでも新しい会話の入力欄に出る", left_behind, "ask", "", True),
+        ("19-c", "例 1: 字と写真が一緒に出る", left_behind, "ask", "書きかけた字", True),
+        ("19-d", "例 1: 最初の返事の後に書いて会話が替わっても出る", left_behind, "reply", "書きかけた字", True),
+        ("19-e", "例外 1: claude を起動し直しても新しい会話の入力欄に出る", left_behind, "startup", "書きかけた字", True),
+        ("19-f", "例 1: 開いた時から返事の行だった会話でも出る", left_behind, "shared", "書きかけた字", True),
+        ("19-g", "例外 2: 会話が替わった後に預け終わった写真も、新しい会話の入力欄に付く", left_behind, "late", "", True),
+        ("19-h", "例 4: 一番下の行の × で、知らせも文も写真も消える", dismissed),
+        ("19-i", "例 4: 列で待つ間に会話が替わって止まった送信は、理由と写真が末尾の行から出る", moved_in_queue),
+        ("19-j", "例 4: 依頼の行から送った結果を待つ間に会話が替わっても移らず、受付不明なら『未確認』の行に出る", in_flight, "ask"),
+        ("19-k", "例 4: 返事の行から送った結果を待つ間に会話が替わっても移らず、届けば行は出ない", in_flight, "shared"),
+        ("19-l", "例外 2: 返事の行で、会話が替わった後に預け終わった写真も、新しい会話の入力欄に付く", left_behind, "late-shared", "", True),
+        ("19-m", "例 5: 送り先を変えると書きかけは付いて来ず、元の会話に戻ると出る", apart),
+        ("19-n", "例 1: 別の会話を見ている間に替わり、全部の会話が返事待ちでも、端末の新しい会話の入力欄に出る", lost, "asks"),
+        ("19-o", "例 1: その後で全部の会話に返事が届いても出る", lost, "replies"),
+        ("19-p", "例 5: 返事待ちになっていない会話の欄に、別の会話の書きかけが出ない", lost, "one"),
+        ("19-q", "例外 3: 移った後に元の会話を開き直すと、その会話の入力欄に出る", lost, "resume"),
+        ("19-r", "例 4: 『会話が替わった』で止まった後に画面が替わっても『送れず』と理由が残る", stopped, "later"),
+        ("19-s", "例 4: 『送れず』の行の字は、別の会話の欄に出ず、別の会話から送っても残る", stopped, "other"),
         ("19-t", "PC: 変換中に同じ会話の返事が届いても、変換が続く", composing_reply),
-        ("19-u", "PC: 窓口役の Bot の返事が別の会話で届くと『書きかけ』の行から出る", bot_moves),
-        ("19-v", "PC: 窓口役でない Bot は、行がある間は末尾の行に出ず、枠から出ると『書きかけ』の行から出る", bot_tab),
-        ("19-w", "PC: Codex の会話が 5 件の枠から出ると『書きかけ』の行から出る", codex_moves, "many"),
-        ("19-ad", "PC: アーカイブした会話の行が出ていても『書きかけ』の行から出る", archived),
-        ("19-x", "PC: Codex の返事の行が端末の行にまとまると『書きかけ』の行から出る", codex_moves, "fold"),
-        ("19-y", "PC: 『書きかけ』の × はその行の字と写真だけを消し、最後の 1 つが消えると自動の再読み込みが戻る", erased),
-        ("19-z", "PC: 『送れず』の × を素早く 2 回押しても字と写真は消えない", twice_dismissed, "notice"),
-        ("19-aa", "PC: 『書きかけ』の × を素早く 2 回押しても隣の行は消えない", twice_dismissed, "draft"),
-        ("19-ab", "PC: 依頼の行に書いて前の返事から送る時も、会話が替わっていたら止まり、字と写真と理由が残る", back_and_send, True),
+        ("19-u", "例 2: 別の会話を見ている間に窓口役の Bot の返事が別の会話で届くと、Bot の今の会話の入力欄に出る", bot_moves, "away"),
+        ("19-az", "例 2: 打っている間に届いても欄の字は残り、Bot の今の会話の入力欄に出る", bot_moves, "typing"),
+        ("19-v", "例 6: 窓口役でない Bot の会話が枠から出ると見えなくなり、戻って選ぶとまた出る", bot_tab),
+        ("19-w", "例 6: Codex の会話が 5 件の枠から出ると見えなくなり、戻って選ぶとまた出る", codex_moves, "many"),
+        ("19-ad", "例 6: アーカイブした会話の字は見えなくなり、戻って選ぶとまた出る", archived),
+        ("19-x", "例外 4: Codex の返事の行が端末の行にまとまると、端末の行の入力欄に出る", codex_moves, "fold"),
+        ("19-y", "例 4: 『送れず』の × はその行の文と写真だけを消す", erased),
+        ("19-z", "例 4: 『送れず』の × を素早く 2 回押しても隣の行は消えない (マウス)", twice_dismissed, "dblclick"),
+        ("19-aa", "例 4: 『送れず』の × を素早く 2 回押しても隣の行は消えない (続けて 2 回の click)", twice_dismissed, "script"),
+        ("19-ab", "例 4: 依頼の行に書いて前の返事から送る時も、会話が替わっていたら止まり、字と写真と理由が残る", back_and_send, True),
         ("19-ac", "PC: 依頼の行に書いて前の返事から送ると、依頼の行の会話へ 1 回だけ届く", back_and_send, False),
-        ("19-ae", "PC: 依頼の行の行メモは、会話が替わると次の会話へ送られず『書きかけ』の行から出て、元の会話に戻ると入力欄に戻る", old_notes, "here"),
-        ("19-af", "PC: 別の会話を見ている間に替わっても、行メモが『書きかけ』の行から出る", old_notes, "away"),
-        ("19-ag", "PC: 行メモを送っている間に替わると、元の会話を確かめて止まり、『送れず』の行から理由と一緒に出る", old_notes, "late"),
+        ("19-ae", "例 7: 依頼の行の行メモは、会話が替わると新しい会話の入力欄に出て、自動では送られない", old_notes, "here"),
+        ("19-af", "例 7: 別の会話を見ている間に替わっても、新しい会話の入力欄に出る", old_notes, "away"),
+        ("19-ag", "例 4: 行メモを送っている間に替わると、元の会話を確かめて止まり、『送れず』の行から理由と一緒に出る", old_notes, "late"),
         ("19-ah", "PC: 同じ会話の次の依頼では、行メモは残る", notes_stay),
-        ("19-ai", "PC: 行メモを打ちかけたまま窓を離れている間に替わっても欄が残り、戻って打った字は欄に入って次の会話へ届かない", old_notes, "window"),
-        ("19-aj", "PC: 行メモを打っている間に替わり、『送信』をマウスで押しても、送らなかった理由が『送れず』の行に出る", old_notes, "press"),
-        ("19-ak", "PC: 行メモに付ける写真を選ぶ間に替わっても、選んだ写真が行メモと一緒に『書きかけ』の行から出る", old_notes, "photo"),
-        ("19-al", "PC: 写真を選ぶ間に替わり、選ばずに閉じると、行メモが『書きかけ』の行へ移る", old_notes, "cancel"),
-        ("19-am", "PC: 依頼の行からパネル入力欄の文を送る間に替わると、届いた文は残らず、行メモだけが『書きかけ』の行に残る", text_and_notes, "ask"),
-        ("19-an", "PC: 返事の行からパネル入力欄の文を送る間に替わっても、依頼の行の行メモだけが『書きかけ』の行に残る", text_and_notes, "reply"),
-        ("19-ao", "PC: 行メモを打っている間に替わり、行メモの 📎 をマウスで押すと、選んだ写真が行メモと一緒に『書きかけ』の行から出る", old_notes, "clip"),
-        ("19-ap", "PC: 行メモの欄に焦点を残したまま替わり、同じ番号をタップしても、前の行メモは『書きかけ』の行に残り、次の行メモと混ざらない", next_notes, "typing", 0),
-        ("19-aq", "PC: 同じ番号をふつうの長さで押しても同じ", next_notes, "typing", 0, 90),
-        ("19-ar", "PC: 別の番号をタップしても同じ", next_notes, "typing", 1),
-        ("19-as", "PC: 別の番号をふつうの長さで押しても同じ", next_notes, "typing", 1, 90),
-        ("19-at", "PC: パネル入力欄の文を送る間に替わり、同じ番号を押しても同じで、届いた文は残らない", next_notes, "panel", 0, 90),
-        ("19-au", "PC: パネル入力欄の文を送る間に替わり、別の番号を押しても同じで、届いた文は残らない", next_notes, "panel", 1, 90),
-        ("19-av", "PC: その後で元の会話に戻ると、前の行メモが入力欄に出る", next_notes, "back", 1, 90),
-        ("19-aw", "PC: 行メモを送る間に替わり、同じ番号を押した後で送信が止まっても、前の行メモが残る", next_notes, "stopped", 0, 90),
-        ("19-ax", "PC: 行メモを送る間に替わり、別の番号を押した後で届けば、前の行メモは残らない", next_notes, "sent", 1, 90),
-        ("19-ay", "PC: 行メモの写真を預ける間に替わり、番号を押しても、写真が前の行メモと一緒に『書きかけ』の行から出る", next_notes, "upload", 0, 90),
+        ("19-ai", "例 7: 行メモを打ちかけたまま窓を離れている間に替わっても欄が残り、戻って打った字は欄に入って次の会話へ届かない", old_notes, "window"),
+        ("19-aj", "例 4: 行メモを打っている間に替わり、『送信』をマウスで押しても、送らなかった理由が『送れず』の行に出る", old_notes, "press"),
+        ("19-ak", "例 7: 行メモに付ける写真を選ぶ間に替わっても、選んだ写真が行メモと一緒に新しい会話の入力欄に出る", old_notes, "photo"),
+        ("19-al", "例 7: 写真を選ぶ間に替わり、選ばずに閉じると、行メモが新しい会話の入力欄へ移る", old_notes, "cancel"),
+        ("19-am", "例 7: 依頼の行からパネル入力欄の文を送る間に替わると、届いた文は残らず、行メモだけが新しい会話の入力欄に出る", text_and_notes, "ask"),
+        ("19-an", "例 7: 返事の行からパネル入力欄の文を送る間に替わっても、行メモだけが新しい会話の入力欄に出る", text_and_notes, "reply"),
+        ("19-ao", "例 7: 行メモを打っている間に替わり、行メモの 📎 をマウスで押すと、選んだ写真が行メモと一緒に新しい会話の入力欄に出る", old_notes, "clip"),
+        ("19-ap", "例 7: 行メモの欄に焦点を残したまま替わり、同じ番号をタップしても、前の行メモは入力欄へ移り、次の行メモと混ざらない", next_notes, "typing", 0),
+        ("19-aq", "例 7: 同じ番号をふつうの長さで押しても同じ", next_notes, "typing", 0, 90),
+        ("19-ar", "例 7: 別の番号をタップしても同じ", next_notes, "typing", 1),
+        ("19-as", "例 7: 別の番号をふつうの長さで押しても同じ", next_notes, "typing", 1, 90),
+        ("19-at", "例 7: パネル入力欄の文を送る間に替わり、同じ番号を押しても同じで、届いた文は残らない", next_notes, "panel", 0, 90),
+        ("19-au", "例 7: パネル入力欄の文を送る間に替わり、別の番号を押しても同じで、届いた文は残らない", next_notes, "panel", 1, 90),
+        ("19-av", "例 7: その後で元の会話に戻ると、前の行メモが入力欄に出る", next_notes, "back", 1, 90),
+        ("19-aw", "例 4: 行メモを送る間に替わり、同じ番号を押した後で送信が止まっても、前の行メモが『送れず』の行に残る", next_notes, "stopped", 0, 90),
+        ("19-ax", "例 7: 行メモを送る間に替わり、別の番号を押した後で届けば、前の行メモは残らない", next_notes, "sent", 1, 90),
+        ("19-ay", "例 7: 行メモの写真を預ける間に替わり、番号を押しても、写真が前の行メモと一緒に新しい会話の入力欄に出る", next_notes, "upload", 0, 90),
         ("16-a", "別の会話を開いている画面には失敗の理由を出さない", elsewhere, False),
         ("16-b", "送り先を送った会話に固定していても、別の会話の画面には理由を出さない", elsewhere, True),
         ("16-c", "同じ端末でも、/clear前の別の会話の画面には理由を出さない", silent),
         ("17", "PCでも、同じ会話の前の返事へ移った画面に理由を出す", silent),
         ("18", "PCで1通目が失敗しても2通目の送信中の表示は完了まで残る", two_replies),
     ]:
+        if only and not re.fullmatch(only, number):
+            continue
         mobile = number not in ("6-e", "15-d", "17", "18") and not number.startswith("19-")
         size = dict(width=1280 if not mobile else 820 if test == wide or number == "6-j" else 344, height=882)
         context = browser.new_context(viewport=size, user_agent=ua if mobile else None, has_touch=mobile,
