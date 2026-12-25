@@ -17,16 +17,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private static let retryDelay: TimeInterval = 1
     private var pageURL = HomepageStore.homepage()
     private var pageTimer: Timer? // Deadline of the load in progress, or the wait before the next try.
+    private var isRetry = false // The load in progress is ours, not one the user asked for.
+    private var isStopped = false // The deadline ended the last load. A commit already on its way must not count.
     private var pageState = PageState.loading {
         didSet {
             pageTimer?.invalidate()
             guard case .unreachable(let reason) = pageState else {
+                isRetry = false
                 unreachableCard.isHidden = true
                 return
             }
             unreachableCard.reason = reason
             unreachableCard.isHidden = false
-            startPageTimer(Self.retryDelay) { $0.load($0.pageURL) }
+            startPageTimer(Self.retryDelay) { $0.load($0.pageURL, isRetry: true) }
         }
     }
 
@@ -255,7 +258,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func load(_ url: URL) {
+    private func load(_ url: URL, isRetry: Bool = false) {
+        self.isRetry = isRetry
         pageURL = url
         startLoadDeadline()
         webView.load(URLRequest(url: url, timeoutInterval: Self.loadTimeout)) // Also ends a page that stalls halfway.
@@ -264,7 +268,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// The request's own timeout starts over whenever the network path changes, so it cannot bound a load by itself.
     private func startLoadDeadline() {
         startPageTimer(Self.loadTimeout) {
-            guard $0.webView.isLoading else { return }
+            // Idle without a page: a link within the page behind the card can end a try silently.
+            if case .shown = $0.pageState, !$0.webView.isLoading { return }
+            $0.isStopped = true
             $0.pageState = .unreachable(reason: UnreachableCard.reason(for: URLError(.timedOut)))
             $0.webView.stopLoading()
         }
@@ -384,11 +390,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
     // Reloads, including the ones the page makes itself, reach here without going through load(_:).
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        isStopped = false
         pageURL = webView.url ?? pageURL
         startLoadDeadline()
     }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { pageState = .shown }
+    /// Text or pictures not sent yet, in the fields on screen and in what rmv keeps for its other conversations (ui/redpen.js, ui/chat.js).
+    private static let hasDraft = """
+        [...document.querySelectorAll("textarea")].some((t) => t.value.trim())
+        || typeof drafts === "object" && [...drafts.keys()].some(hasDraft)
+        || typeof chatDrafts === "object" && [...chatDrafts.values()].some((t) => t.trim())
+        || typeof panelImgs === "object" && [...panelImgs.values()].some((l) => l.length)
+        || typeof holdPanelReload === "function" && holdPanelReload()
+        """
+
+    // The last moment before a retry replaces the page behind the card. With a draft in that page, keep it: it reconnects by itself.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let usual: WKNavigationResponsePolicy = navigationResponse.canShowMIMEType ? .allow : .cancel // Same as without this method.
+        let old = webView.backForwardList.currentItem?.url, new = navigationResponse.response.url
+        guard isRetry, navigationResponse.isForMainFrame, old?.host == new?.host, old?.port == new?.port else { return decisionHandler(usual) }
+        webView.evaluateJavaScript(Self.hasDraft) { [weak self] hasDraft, _ in
+            guard let self, self.isRetry, hasDraft as? Bool == true else { return decisionHandler(usual) }
+            self.pageState = .shown
+            decisionHandler(.cancel)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        if !isStopped { pageState = .shown }
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { setWebViewDrawsBackground(true) }
 

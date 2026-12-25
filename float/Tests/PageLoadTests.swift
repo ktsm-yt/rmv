@@ -57,7 +57,7 @@ final class FakeSite {
             }
             guard serving else { return } // Held open and never answered, even after the site starts serving.
             let body = """
-            <title>rmv</title><h1>rmv</h1><a id=bad href="ftp://example.com/">x</a><iframe srcdoc="x"></iframe>
+            <title>rmv</title><h1>rmv</h1><a id=bad href="ftp://example.com/">x</a><iframe srcdoc="x"></iframe><textarea id=note></textarea>
             <script>onload = () => fetch("/shown")</script>
             """
             let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)"
@@ -118,10 +118,30 @@ struct PageLoadTests {
 
         // The page reloads itself after an rmv update, without going through the app.
         site.become(.hang)
-        _ = try? await web.evaluateJavaScript("location.reload()")
+        _ = try? await web.evaluateJavaScript("history.replaceState(null, '', '/?repo=a#x'); location.reload()")
         check("example 3: a reload by the page that hangs shows the card", await wait(7) { cardIsUp })
+        _ = try? await web.evaluateJavaScript("location.hash = 'y'") // Turns the next try into a jump within the page.
         site.become(.serve)
         check("example 2: and recovers within 10 seconds", await wait(10) { site.count("/shown") == 2 && !cardIsUp })
+        check("on the same page, not the homepage", web.url?.query == "repo=a")
+
+        let reload = NSApp.mainMenu!.items.compactMap(\.submenu).flatMap(\.items).first { $0.title == ShortcutAction.reload.title }!
+        site.become(.hang)
+        _ = try? await web.evaluateJavaScript("note.value = 'before'")
+        NSApp.sendAction(reload.action!, to: reload.target, from: reload)
+        check("a reload that hangs shows the card", await wait(7) { cardIsUp })
+        _ = try? await web.evaluateJavaScript("note.value += ' during'")
+        site.become(.serve)
+        check("the card goes away within 10 seconds with a draft behind it", await wait(10) { !cardIsUp })
+        let draft = try? await web.evaluateJavaScript("note.value") as? String
+        check("and the draft is still there: \(draft ?? "")", draft == "before during")
+
+        site.become(.hang)
+        NSApp.sendAction(reload.action!, to: reload.target, from: reload)
+        _ = await wait(7) { cardIsUp }
+        site.become(.serve)
+        NSApp.sendAction(reload.action!, to: reload.target, from: reload)
+        check("a reload the user asks for loads the page even with a draft", await wait(4) { site.count("/shown") == 3 && !cardIsUp })
     }
 
     static func unreachableScenario(_ mode: FakeSite.Mode) async {
