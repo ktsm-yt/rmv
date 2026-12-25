@@ -64,7 +64,7 @@
 
 ## CI の時間
 
-macOS は夜と手動の全量だけで、毎回の束を 2〜4 組目に、軽い順の夜だけの一覧を 1〜4 組目に順に配る (各 45 分、落ちた試験を 1 回だけ流し直す)。
+macOS は夜と手動の全量だけで、毎回の束を 2〜4 組目に、軽い順の夜だけの一覧を 1〜4 組目に順に配る (各 45 分、落ちたシェルの試験を 1 回だけ流し直す)。
 
 Linux は main への push で起き、3 組とも上限 20 分。毎回の束から Mac 専用の試験を除いて回す。1 組目に mobile-plane-send・chip-cap、2 組目に quick-send-notes・look-frame・press-quick、3 組目に press-lost・press-approve・herdr-agy-rows を固定し、残りを glob 順に 3 組へ配る。
 
