@@ -179,7 +179,7 @@ with sync_playwright() as pw:
         c.add_init_script(f"localStorage.setItem('rmx.chat.open', '{1 if open_ else 0}');" + (f"localStorage.setItem('rmx.chat.pin', JSON.stringify({{'': '{pin}'}}));" if pin else ""))
         pg = c.new_page()
         pg.route(re.compile(r"/history$"), hist_route)
-        pg.goto(base)
+        pg.goto(base + (f"/?s={pin}" if pin else ""))  # 選んだ会話は ?s= がある間だけ残る
         pg.wait_for_function("document.querySelector('#cto')?.textContent && document.querySelectorAll('#cchips .chip').length > 0", timeout=10000)
         pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(400)
         return pg

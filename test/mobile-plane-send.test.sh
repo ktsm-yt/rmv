@@ -647,6 +647,7 @@ def no_target(empty):
         pg.route("**/history", lambda r: r.fulfill(json=[e for e in rows if e["session"] != "term_alpha"]))
         pg.wait_for_function("!cur && !chatTo()")
     else:  # 固定した Codex の pane が一覧から消え、表示中の返事だけが残っている
+        pick("term_alpha")  # 選んだ会話は ?s= がある間だけ残る
         pg.evaluate("chatPins[''] = 'codex-pane-gone'; renderChat()")
         note()
         press("#dpen")
@@ -671,6 +672,7 @@ def no_target(empty):
     assert red.input_value() == "テスト" and free.input_value() == "追伸"
 
 def no_target_elsewhere():
+    pick("term_alpha")
     pg.evaluate("chatPins[''] = 'codex-pane-gone'; renderChat()")
     note()
     press("#dpen")

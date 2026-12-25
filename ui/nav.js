@@ -48,6 +48,7 @@ document.getElementById("chips").addEventListener("click", async (ev) => {
 });
 // chip / プロジェクトを選び直した後: 選択範囲の最新へ (name があればその返事へ)。以後その範囲の新着だけ追う
 async function reselect(name) {
+  dropPinOnLatest();
   renderChips();
   renderProjects();
   list = scope();
@@ -640,6 +641,7 @@ async function poll() {
     if (hr.ok) dropGonePins();
     // 選んでいた repo が履歴から消えたら (repo の決め方が変わった・古い URL 等) すべてに戻す。空の画面で止めない
     if (REPO && !codexPaneSession(SESS) && !codexPaneSession(chatPin()) && !all.some(matchesRepo)) { REPO = ""; SESS = ""; setParam("repo", ""); setParam("s", ""); renderFilter(); }
+    dropPinOnLatest();
     renderChips();
     renderProjects();
     const next = scope();

@@ -196,6 +196,13 @@ const chatPin = () => {
 const quickOn = (to, t, opt) => sendingOneColNotes ? false : !to ? true
   : to.codex ? !/^\s*\//.test(t) || (t.trim() === "/exit" && !to.codexPane && !all.some((e) => e.codexPane && e.sid === to.sid))
   : canOf(to).keys && (!opt || (canOf(to).model && canOf(to).commands));
+// 本文が最新を追う間 (SESS が空) は、選んだ会話を覚えない。残すと、見ている会話と違う会話へ送る。フォルダを押した・開き直した時などの選び直し (reselect) と poll から呼ぶ
+function dropPinOnLatest() {
+  const key = REPO.toLowerCase();
+  if (SESS || !(key in chatPins)) return;
+  delete chatPins[key];
+  try { localStorage.setItem("rmx.chat.pin", JSON.stringify(chatPins)); } catch {}
+}
 // 📌 の会話が一覧から丸ごと消えたら (返事の記録が直近 200 件の外に出た等) 📌 を外して追従に戻す。poll が一覧を受け取った直後に呼ぶ (item 284)。
 // 一覧の行は rmv の返事・依頼の記録から作るので、/history が返れば有無を判断できる。ただし Codex の pane と窓口役の仮の行は
 // herdr・Orca の一覧から作り、その一覧が取れないだけでも消えるので外さない。返事を書く途中 (依頼の記録を消してから返事を書くまで) の

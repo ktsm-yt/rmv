@@ -164,7 +164,7 @@ with sync_playwright() as p:
             pg.wait_for_timeout(600); b = is_off(pg, f"幅 {w} 『最新』で外した後"); still(a, b, f"幅 {w}"); assert a["text"] == b["text"]; shot(pg, f"ex4-{w}-released")
             # 選んだ会話が一覧に無い時は、その行を押して外す
             pg.route("**/history", lambda q: (lambda r: q.fulfill(response=r, headers={**r.headers, "x-rmv-live": "unknown"}))(q.fetch()))
-            pg.evaluate("localStorage.setItem('rmx.chat.pin', JSON.stringify({ '': 'gone-session' }))"); pg.goto(base)
+            pg.evaluate("localStorage.setItem('rmx.chat.pin', JSON.stringify({ '': 'gone-session' }))"); pg.goto(base + "/?s=gone-session")
             ghost = pg.locator('#cchips .chip[data-s=""]'); expect(ghost).to_have_text("選んだ会話（返事なし）"); expect(ghost).to_have_attribute("title", "押すと選ぶのをやめる: gone-session"); expect(pg.locator("#cwhy")).to_have_text("選んだ会話の返事が一覧に無い（送れない）"); is_on(pg, f"幅 {w} 返事の無い会話")
             press(pg, '#cchips .chip[data-s=""]'); expect(ghost).to_have_count(0); is_off(pg, f"幅 {w} 行を押して外した後"); pg.unroute_all(behavior="ignoreErrors"); pg.context.close()
     def ex5():

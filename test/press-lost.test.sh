@@ -455,13 +455,13 @@ def folder_controls(b, touch):
     check("730 例 4-d サイドバータブ", ok)
     pg.context.close()
 
-def held_target(b, touch, key, sel, gone):
+def held_target(b, touch, key, sel, gone, w=884):
     a = dict(A, live=False) if key == "dead" else A
     if touch and key == "live":
         a = dict(A, perm=dict(id="id1", tool="Bash", detail="echo 見本"))
         sel += " > span"  # スマホは許可待ちの行の本文を押す
     first = dict(B, prompt="最初の依頼") if key == "summary" else B
-    pg, st = fixture(b, touch, 884, [first, a], lambda n: "普通の行です。")
+    pg, st = fixture(b, touch, w, [first, a], lambda n: "普通の行です。")
     posts = []
     def record(r):
         posts.append((r.request.url.split("/")[-1], r.request.post_data_json))
@@ -490,6 +490,7 @@ def held_target(b, touch, key, sel, gone):
     assert pg.evaluate("all[0].name") == C["name"]
     if key == "send" and not gone: assert pg.evaluate("chatTo()?.session") == "pb"
     else: assert pg.evaluate("curName()") == C["name"]
+    if key == "row": assert pg.evaluate("([x, y]) => shownName === curName() && !!document.elementFromPoint(x, y)?.closest('#reply [data-pin]')", list(press.xy))  # 指の下に、替わった先の普通の行が来ている
     press.up()
     if key in ("model", "effort"):
         pg.keyboard.press("Escape")
@@ -508,7 +509,7 @@ def held_target(b, touch, key, sel, gone):
     elif key == "prev": ok = cur == ("pc" if gone else "pa")
     elif key == "send": ok = [(u, j["name"]) for u, j in posts] == ([] if gone else [("send", B["name"])])
     else: ok = [(u,j["name"],j["cmd"]) for u,j in posts] == ([] if gone else [("switch", B["name"], key)])
-    check(f"押し始め {key} touch={touch} gone={gone}", ok and (not touch or press.held < 450), (result, posts, press.held))
+    check(f"押し始め {key} touch={touch} gone={gone}" + (f" 幅 {w}" if w != 884 else ""), ok and (not touch or press.held < 450), (result, posts, press.held))
     pg.context.close()
 
 def gallery_first_reply(b, touch):
@@ -979,6 +980,8 @@ def press_changes(b):
 
 with sync_playwright() as p:
     b = p.chromium.launch(); print("browser", b.version, flush=True)
+    # 閉じたスマホの幅でだけ、替わった先の行の行メモが開いた (幅 884 と 1700 は直す前から開かない)。直す前の版 (0e95eb3) に当てると後の試験は途中で止まるので、先に流す
+    for gone in (False, True): held_target(b, True, "row", "#reply [data-pin]", gone, 412)
     press_changes(b)
     reply_actions(b)
     for touch in (False, True):

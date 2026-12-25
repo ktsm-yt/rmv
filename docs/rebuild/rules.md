@@ -71,8 +71,8 @@
 | R-053 | 読んでいる途中・入力中でも、表示中と同じセッションの新着には切り替える | ui/nav.js `poll` (`sameSess`) | 画面 | viewer-scroll.test.sh | なし |
 | R-054 | 配っている index.html か ui/ の部品が新しくなったら画面を読み直す。中身 (ピン・ひとこと・写真) のある赤ペンの下書きがある間は読み直さず、その版を覚えずにおいて、送り終えた・外した後の次の確かめで読み直す。スマホは下書きが読み直しの後も残るので、今の一覧にある返事・会話の物だけを数える (消えた返事の下書きで読み直しが止まり続けないように) | ui/nav.js `poll` (`x-rmv-page`) | 画面 | rule-gaps.test.sh / ui-parts.test.sh / mobile-draft-keep.test.sh | なし |
 | R-055 | 選択中の chip が見えるよう、chip の帯だけを横に動かす (本文を縦に動かさない) | ui/nav.js `renderChips` | 画面 | rule-gaps.test.sh | なし |
-| R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。上の『最新』は送り先の固定を外して最新に戻す (『追従』の行は v0.34.0 で無くした) | ui/chat.js `pickChip` / ui/nav.js `#chips` の click / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh / codex-chat.test.sh / dest-highlight.test.sh | なし |
-| R-057 | 送り先の固定は repo ごとに覚える (`rmx.chat.pin`)。固定先の端末の行が全部 live でなければ固定を無視して追従に戻す。Codex の行と、今のモードの Bot の行の固定は残す | ui/chat.js `chatPin` | 画面 | akapen.test.sh / dest-highlight.test.sh | akapen.test.sh は index.html に処理があるかの文字列検査 |
+| R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。本文が最新に戻る時 (フォルダの行・サイドバータブ・`?s=` の無い URL での開き直し・閉じたスマホの会話チップの『最新』) は、送り先の固定も外す (『追従』の行は v0.34.0 で無くした) | ui/chat.js `pickChip`・`dropPinOnLatest` / ui/nav.js `reselect`・`poll` / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh / codex-chat.test.sh / dest-highlight.test.sh | なし |
+| R-057 | 送り先の固定は repo ごとに覚える (`rmx.chat.pin`)。本文が最新を追う間 (`?s=` なし) は覚えない (R-056)。固定先の端末の行が全部 live でなければ固定を無視して追従に戻す。Codex の行と、今のモードの Bot の行の固定は残す | ui/chat.js `chatPin` | 画面 | akapen.test.sh / dest-highlight.test.sh | akapen.test.sh は index.html に処理があるかの文字列検査 |
 | R-058 | チャット欄は送った文の履歴を持たない。送信は `focus: false` で、端末タブへ切り替えず画面に留まる | ui/chat.js `chat`・`ctext`・`csend` / docs/dev-notes.md:11 | 画面 | akapen.test.sh | なし |
 | R-059 | チャット欄の入力は文字量で上へ伸びる (最小 10 行・最大 60vh)。掴んで伸ばす角は出さず、maxlength も付けない | index.html `#ctext` / docs/dev-notes.md:32 | 画面 | akapen.test.sh | なし |
 | R-060 | 赤ペン欄と余白のひとこと欄は、中身の行数 (改行も折り返しも) に合わせて下へ伸び、横のスクロールバーを出さない | ui/reply.css `#tray textarea, #margin textarea` | 画面 | rule-gaps.test.sh | なし |
