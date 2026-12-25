@@ -530,7 +530,13 @@ document.addEventListener("keydown", (ev) => {
   if (qb && !qb.disabled && !ev.target.closest?.("input, textarea, [contenteditable]") && sug.hidden) { ev.preventDefault(); return qb.click(); } // 数字 1〜0 = クイックボタン (欄の外だけ。空のパネル入力欄でも拾うと「3」を打とうとして A が送られた、2026-09-30)
   // ↑↓ = 送り先 chip (= 端末) を上下に移る。欄の外、または空のパネル入力欄で (skill 候補が出ている時は候補の移動が先)
   if (moveKey(ev)) {
-    const cs = [...cchips.querySelectorAll(".chip")], i = cs.findIndex((c) => c.classList.contains("on")), n = cs[i + (ev.key === "ArrowDown" ? 1 : -1)];
+    const cs = [...cchips.querySelectorAll(".chip")];
+    let i = cs.findIndex((c) => c.classList.contains("on"));
+    if (i < 0) { // どの行も選んでいない: 本文の会話の行から数える。Codex の返事は pane の行にまとまっている事がある
+      const body = list[idx], row = joinedPanes().folded(body) ? all.find((e) => e.codexPane && e.sid === body.sid) : body;
+      i = cs.findIndex((c) => c.dataset.s === row?.session);
+    }
+    const n = cs[i + (ev.key === "ArrowDown" ? 1 : -1)];
     if (n) { ev.preventDefault(); n.click(); }
     return;
   }

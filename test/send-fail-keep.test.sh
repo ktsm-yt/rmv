@@ -218,8 +218,8 @@ def dismissed_then_gone(s):
     s.rows(lambda rows: [r for r in rows if r["session"] != A]); s.poll(2); check(not bottom(s), "行が消えても、一番下に行は出ない", bottom(s))
 
 def pinned(s):
-    """B を選んだ後に、A を指す URL (?s=) で開き直す: 送り先は B のまま、A の返事が開く"""
-    s.go(B); s.pg.goto(f"{base}/?s={A}"); s.shown(A); s.panel()
+    """A を開いて、送り先だけ B に置く (本文と送り先が違う形を直に作る)"""
+    s.pg.goto(f"{base}/?s={A}"); s.shown(A); s.js("s => { chatPins[''] = s; renderChat(); }", B); s.panel()
     check(s.js("chatTo().session") == B, "送り先は B・開いている返事は A", s.js("chatTo().session"))
 
 def new_reply_a(rows):  # A の端末で /clear した後の会話の返事が届く

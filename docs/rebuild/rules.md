@@ -72,7 +72,7 @@
 | R-054 | 配っている index.html か ui/ の部品が新しくなったら画面を読み直す。中身 (ピン・ひとこと・写真) のある赤ペンの下書きがある間は読み直さず、その版を覚えずにおいて、送り終えた・外した後の次の確かめで読み直す。スマホは下書きが読み直しの後も残るので、今の一覧にある返事・会話の物だけを数える (消えた返事の下書きで読み直しが止まり続けないように) | ui/nav.js `poll` (`x-rmv-page`) | 画面 | rule-gaps.test.sh / ui-parts.test.sh / mobile-draft-keep.test.sh | なし |
 | R-055 | 選択中の chip が見えるよう、chip の帯だけを横に動かす (本文を縦に動かさない) | ui/nav.js `renderChips` | 画面 | rule-gaps.test.sh | なし |
 | R-056 | 送り先の chip を押すと、表示もそのセッションに切り替える (上の chip を押したのと同じ)。本文が最新に戻る時 (フォルダの行・サイドバータブ・`?s=` の無い URL での開き直し・閉じたスマホの会話チップの『最新』) は、送り先の固定も外す (『追従』の行は v0.34.0 で無くした) | ui/chat.js `pickChip`・`dropPinOnLatest` / ui/nav.js `reselect`・`poll` / docs/dev-notes.md:33 | 画面 | mobile-dock.test.sh / codex-chat.test.sh / dest-highlight.test.sh | なし |
-| R-057 | 送り先の固定は repo ごとに覚える (`rmx.chat.pin`)。本文が最新を追う間 (`?s=` なし) は覚えない (R-056)。固定先の端末の行が全部 live でなければ固定を無視して追従に戻す。Codex の行と、今のモードの Bot の行の固定は残す | ui/chat.js `chatPin` | 画面 | akapen.test.sh / dest-highlight.test.sh | akapen.test.sh は index.html に処理があるかの文字列検査 |
+| R-057 | 送り先の固定は repo ごとに覚える (`rmx.chat.pin`)。開いた時に `?s=` があれば、覚えた物でなくその会話に固定する。本文が最新を追う間 (`?s=` なし) は覚えない (R-056)。固定先の端末の行が全部 live でなければ固定を無視して追従に戻す。Codex の行と、今のモードの Bot の行の固定は残す | ui/chat.js `chatPin`・`pinFromUrl` | 画面 | akapen.test.sh / dest-highlight.test.sh | akapen.test.sh は index.html に処理があるかの文字列検査 |
 | R-058 | チャット欄は送った文の履歴を持たない。送信は `focus: false` で、端末タブへ切り替えず画面に留まる | ui/chat.js `chat`・`ctext`・`csend` / docs/dev-notes.md:11 | 画面 | akapen.test.sh | なし |
 | R-059 | チャット欄の入力は文字量で上へ伸びる (最小 10 行・最大 60vh)。掴んで伸ばす角は出さず、maxlength も付けない | index.html `#ctext` / docs/dev-notes.md:32 | 画面 | akapen.test.sh | なし |
 | R-060 | 赤ペン欄と余白のひとこと欄は、中身の行数 (改行も折り返しも) に合わせて下へ伸び、横のスクロールバーを出さない | ui/reply.css `#tray textarea, #margin textarea` | 画面 | rule-gaps.test.sh | なし |
@@ -88,7 +88,7 @@
 | R-070 | 返事中の絶対パスの画像・動画・音声はその場に出し、押すと新しいタブ。http(s) のリンクも新しいタブ | docs/dev-notes.md:36 | 画面 | rule-gaps.test.sh / path-links.test.sh | path-links.test.sh はパスのリンク (R-120) だけで、その場の画像・動画・音声と http(s) のリンクは見ていない |
 | R-105 | 作業役・subagent・窓口役でない Bot の返事には Agentラベルを付ける: 種類が worker なら『Agent: 』、他の subagent は『🤖 <種類名>: 』、Bot は『🤖 <名前>: 』。サイドバーの行の冒頭・ヘッダーエリアの左端・送信先リストの行に付け、会話チップには付けない | ui/list.js `agentTag` / docs/dev-notes.md:21 | 画面 | rule-gaps.test.sh / orca-bot.test.sh | Agentラベルの文字は基点 444395d で『🤖 worker:』から『Agent:』に替えたばかり。rule-gaps.test.sh が『Agent: 』と『🤖 Explore: 』、orca-bot.test.sh が『🤖 Reviewer:』と『🤖 Explore:』の文字を見ている |
 | R-106 | 未読の赤点は本体の返事だけで数え、表示中の repo の分だけ数える。subagent の返事では付けない | ui/nav.js `lastSeen` / docs/dev-notes.md:21 / docs/dev-notes.md:24 | 画面 | rule-gaps.test.sh | なし |
-| R-107 | セッション chip は返事の上に 1 行、選んでいる repo のセッションだけ出す。『最新』= 最後に返事したセッションを追い、他の chip = そのセッションに固定 (← → と追従もその中だけ)。選んだ物は URL `?s=<key>` (key = 端末 handle か session_id) に残す | ui/list.js `SESS` / ui/nav.js `renderChips` / docs/dev-notes.md:30 | 画面 | bot-perm.test.sh | bot-perm.test.sh は知らせの行を押しても `?s=` が付かない事だけを見る。固定と追従は試験なし |
+| R-107 | セッション chip は返事の上に 1 行、選んでいる repo のセッションだけ出す。『最新』= 最後に返事したセッションを追い、他の chip = そのセッションに固定 (← → と追従もその中だけ) し、送り先も移す (Botチップも同じ)。選んだ物は URL `?s=<key>` (key = 端末 handle か session_id) に残す | ui/list.js `SESS` / ui/nav.js `renderChips` / docs/dev-notes.md:30 | 画面 | bot-perm.test.sh | bot-perm.test.sh は知らせの行を押しても `?s=` が付かない事だけを見る。固定と追従は試験なし |
 | R-108 | プロジェクト列は repo ごとに最後に返事した順で『repo 名・最新の HH:MM・冒頭 30 字』を出す。repo を押すと絞り、URL `?repo=` に残す。照合は完全一致で大文字小文字を無視 | ui/list.js `inRepo` / docs/dev-notes.md:23 | 画面 | akapen.test.sh | akapen.test.sh は server の `?repo=` (worktreePath 基準) を見る。画面の並びは試験なし |
 
 ### 2-2. PC の幅・列
