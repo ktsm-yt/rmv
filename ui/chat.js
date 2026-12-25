@@ -28,7 +28,7 @@ const panelUploads = new Set();
 const sentKeep = new Map(), openGone = new Set();
 let goneDismissedAt = -Infinity;
 // 送信の失敗もここに 1 つだけ控え、入力欄のそばの理由・行の印・右パネルの輪・末尾の行は、描くたびにここから出す。number = 送り始めた順、texts = その送信が運んだ物 (パネルの下書きの鍵・写真・赤ペンの下書き)、failed = 送信に失敗してまだ手元に残っている物 (PC で、送っていない物と見分ける。無ければ undefined)、
-// via = 送った口 ("panel"・"quick"・赤ペンの下書き)、older = 別の口で先に失敗した控え、view = パネルから送った時に開いていた返事と表示の絞り込み { reply, sess }、tray = 理由をまとめ送信枠に出す下書き (null = 送れなかった時に枠ごと隠れる)、notes = 送れなかった赤ペンの下書き [{ d, e: 送った返事, panelKey }]
+// via = 送った口 ("panel"・"quick"・赤ペンの下書き・サイドボタンで聞いた行メモ)、older = 別の口で先に失敗した控え、view = パネルから送った時に開いていた返事と表示の絞り込み { reply, sess }、tray = 理由をまとめ送信枠に出す下書き (null = 送れなかった時に枠ごと隠れる)、notes = 送れなかった赤ペンの下書き [{ d, e: 送った返事, panelKey }]
 const keepUnsent = (key, to, failed) => sentKeep.set(key, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", failed });
 // 運んだ物 (texts) のうち、まだ手元にある物。sent = いま届いた物。スマホの全体メモの字はパネルの下書きの側で数える
 function stillFailed(texts = [], sent = []) {
@@ -74,9 +74,9 @@ function keepFail({ note, ...fail }) {
   for (const f of talk) clearNotice(f.key);
   sentKeep.set(fail.key, entry);
 }
-// 届いた: 同じ会話の知らせを消す。後に始めた送信の失敗と、別の口で送れずまだ手元に残っている文の知らせは残す。texts = 届いた物 (待つ間に欄へ足した字は、届いた文の残りに数えない)
+// 届いた: 同じ会話の知らせを消す。後に始めた送信の失敗と、別の口で送れずまだ手元に残っている文の知らせは残す。texts = 届いた物 (待つ間に欄へ足した字は、届いた文の残りに数えない)。無い時はサイドチャットに届いた: 元の会話には何も届いていないので、同じ口の知らせだけを消す
 function keepSent(key, to, number, via, texts) {
-  const stays = (f) => f.reason && (f.number > number || (f.via !== via && stillFailed(f.texts, texts)));
+  const stays = (f) => f.reason && (f.number > number || (f.via !== via && (!texts || stillFailed(f.texts, texts))));
   for (const f of talkKeeps(key, to)) {
     f.failed = stillFailed(f.failed, texts);
     const rest = [];
@@ -1166,7 +1166,7 @@ ffile.oncancel = () => { if (fileTo) fileTo.closed = true; moveOldNotes(); }; //
 document.getElementById("free").addEventListener("drop", (ev) => attachNote({ n: curName(), d: draftOf(curName()) }, droppedImages(ev)));
 // 無効なボタンを押してもパネル入力欄の変換を切らない。
 // クイックボタンは押し始めた時の会話へ送る。押している間に新着で右パネルの上 (スマホはスマホ下部バー) の送り先の名前が替わっても、新着の会話へは送らない。その会話が一覧から消えた・同じ端末で別の会話に替わったら送らない (rmv-ejn0)
-let quickFrom = null; // { b: 押したボタン, to: 押し始めの送り先, session, conv: その会話, top: 押し始めにその端末で一番新しい会話 }
+let quickFrom = null; // { b: 押したボタン, on: 押し始めに押せたか, to: 押し始めの送り先, session, conv: その会話, top: 押し始めにその端末で一番新しい会話, key・label: 押し始めの下書きの鍵と名前 (離した時に引くと、替わった後の会話になる), box: 押し始めのボタンの位置 }
 const sameRecipient = (a, b) => a?.session === b?.session && convId(a) === convId(b);
 // 押し始めの送り先 from のままか。同じ端末で会話 ID が付くのは通す。既にあった ID が替わったり消えたりしたら止める
 const keepsRecipient = (from, to) => convId(from) ? sameRecipient(from, to) : from?.session === to?.session;
@@ -1175,17 +1175,33 @@ const quickRows = (s) => [...all, ...botNotes].filter((x) => x.session === s); /
 document.getElementById("cact").addEventListener("pointerdown", (ev) => {
   if (sendingOneColNotes && ev.target.closest(":disabled")) ev.preventDefault();
   const b = ev.target.closest(".q"), to = b && chatTo();
-  quickFrom = to ? { b, to, session: to.session, conv: convId(to), top: convId(quickRows(to.session)[0]) } : null; // ◀ で前の会話を表示中なら conv と top が違う
+  quickFrom = to ? { b, on: !b.disabled, to, session: to.session, conv: convId(to), top: convId(quickRows(to.session)[0]), key: panelDraftKey(to), label: document.getElementById("cto").dataset.chatName?.trim() || to.session, box: b.getBoundingClientRect() } : null; // ◀ で前の会話を表示中なら conv と top が違う
 });
 addEventListener("touchstart", (ev) => { if (ev.touches.length > 1) quickFrom = null; }, { capture: true, passive: true }); // 指が 2 本以上 (2 本目が #cact の外でも): その押下では送らない
+// 押し始めの会話の今の一番新しい行。押している間にその端末の会話が替わった (一番新しい会話が押し始めと違う)・押し始めの会話の行が消えた時は無い。古い行が残っていても無い
+const quickRow = (d) => { const rows = quickRows(d.session); return rows.length && convId(rows[0]) === d.top ? rows.find((x) => convId(x) === d.conv) : undefined; };
+function quickLost({ to, key, label }) {
+  keepFail({ to, key, label, reason: "押している間に会話が替わったか終わったので、送りませんでした", number: ++noticeNumber, via: "quick", texts: [] });
+  renderChat();
+}
+// 選んでいた送り先が一覧から消えると、押しているボタンが無効になり click が来ない。ずらさずに離したら、ここで理由を出す (案内の行が増えてボタンが動くので、押し始めの位置と比べる)
+document.getElementById("cact").addEventListener("pointerup", (ev) => {
+  const d = quickFrom;
+  if (!d?.on || !d.b.disabled || quickRow(d)) return;
+  const { left, right, top, bottom } = d.box, { clientX: x, clientY: y } = ev;
+  if (x < left || x > right || y < top || y > bottom) return;
+  quickFrom = null;
+  quickLost(d);
+});
 document.getElementById("cact").addEventListener("click", (ev) => {
   const b = ev.target.closest(".q"), d = quickFrom;
   if (!b) return;
   quickFrom = null;
   if (!ev.detail) return sendText(b.dataset.t, false); // 数字キーの qb.click()・Enter は押し始めが無いので、今の送り先のまま
-  const rows = d?.b === b ? quickRows(d.session) : [], row = rows.find((x) => convId(x) === d.conv); // 押し始めの会話の今の一番新しい行
-  // 押している間にその端末の会話が替わった (一番新しい会話が押し始めと違う)・押し始めの会話の行が消えた時は送らない。古い行が残っていても送らない
-  if (rows.length && convId(rows[0]) === d.top && row) sendText(b.dataset.t, false, chatTo() === d.to ? d.to : row); // 何も替わっていなければ今と同じ物へ
+  if (d?.b !== b) return;
+  const row = quickRow(d);
+  if (!row) return quickLost(d);
+  sendText(b.dataset.t, false, chatTo() === d.to ? d.to : row); // 何も替わっていなければ今と同じ物へ
 });
 // モデル / エフォートのプルダウン。選ぶと server の /switch が、打つ直前に端末の今の会話・許可待ち・入力欄の書きかけを確かめてから `/model X` / `/effort Y` を打つ。
 // 打たなかった時は理由を出してプルダウンを今の値に戻す (v0.13.0 で外した理由 = 書きかけの途中に連結される、を server 側で塞いだので戻した)

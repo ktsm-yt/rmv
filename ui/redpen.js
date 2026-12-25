@@ -851,6 +851,8 @@ async function askSide(k) {
   const uploading = () => [...noteUploads].some((t) => t.p === p), now = () => JSON.stringify([p.pick, p.comment, d.imgs.filter((i) => i.pin === k)]);
   const sent = uploading() ? null : now(); // null = 送った文に入っていない写真がある
   const held = isMobileUA && say ? holdPin(d, k) : null;
+  // 送れなかった時の控え (chat.js の sentKeep)。押した時の会話で作る。note は渡さない: 一番下の行の × が、聞いていないほかの行メモまで消す
+  const owner = d.ask ?? draftOwner(cur), notice = { to: owner, key: chatDraftKey(owner), label: chatNames.get(cur.session) ?? chipLabels.get(cur.session) ?? cur.session, number: ++noticeNumber, via: p, texts: [d], tray: d };
   const drop = () => { // 押した時のままの行メモだけを消す。待つ間に外した・付け直した・書き換えた・写真を足した物は残す
     if (held) { // スマホ: 送った分だけを抜き、待つ間に足した分を残す
       endComposing(); held(true, curName() === name && d.pins.size === 1 && document.activeElement === document.getElementById("free")); drafts.save();
@@ -866,14 +868,22 @@ async function askSide(k) {
   if (say) sideJustSent = SIDE_TOUCHED; // 送らない時はサイド入力欄へ焦点が入る
   askingPins.add(ak); renderSide();
   try {
-    let r = null, j = null;
-    try { r = await sidePost("/side/ask", say ? { name, text } : { name }); if (r.ok) j = await r.json(); } catch (e) { sideErr = `送れなかった: ${e.message ?? e}`; }
+    let r = null, j = null, noReply = false;
+    try { r = await sidePost("/side/ask", say ? { name, text } : { name }); if (r.ok) j = await r.json(); } catch (e) { noReply = true; if (!say || curName() === name) sideErr = `送れなかった: ${e.message ?? e}`; }
     const key = j && sideKeyFor(j, j.parent), ok = !!j && j.state !== "failed"; // failed = 受け付けたが起動できなかった: 送れていない
     if (j && say) { // ponytail: made の無い返事 (入れ替える前の server) は鍵が「…@undefined」になり、記録が着くまで吹き出しが出ない。server を再起動すれば揃う
       const pend = { text, after: sideData?.parent === j.parent ? sideData.branches.find((x) => x.n === j.n && x.made === j.made)?.msgs.at(-1)?.name ?? "" : "" };
       sidePending.get(key)?.push(pend) ?? sidePending.set(key, [pend]);
     }
-    if (curName() !== name) { if (ok && say) drop(); return; } // 遅れて返った: 別の返事へ移っていたら切り替えない。引用行は出していないので、送らなかった行メモは残す
+    if (ok && say) { keepSent(notice.key, notice.to, notice.number, p); renderChat(); }
+    if (curName() !== name) { // 遅れて返った: 別の返事へ移っていたら切り替えない。引用行は出していないので、送らなかった行メモは残す
+      if (ok && say) drop();
+      if (!j && say) { // 断られた・通信が切れた: 本文の上には出せないので、元の会話の『送れず』にする
+        keepFail({ ...notice, reason: `サイドチャットへ送れませんでした: ${noReply ? "通信が切れました" : (await r.text().catch(() => "")) || r.status}`, unconfirmed: noReply || sendUnsure(r) });
+        renderChat();
+      }
+      return;
+    }
     if (r && !r.ok) await sideRefused(r, name); // 上限・起動の失敗: 理由を出し、行メモは残す
     if (!j) {
       if (!sideFull) return renderSide();
