@@ -662,7 +662,7 @@ async function pickChip(s) {
   cancelFolderClick();
   if (s) chatPins[REPO.toLowerCase()] = s; else delete chatPins[REPO.toLowerCase()];
   try { localStorage.setItem("rmx.chat.pin", JSON.stringify(chatPins)); } catch {}
-  // 送り先と表示は同じセッション集合なので、表示もそこへ切り替える (s = "" は固定を外して最新に戻す、上の『最新』から)。上の chip を押したのと同じ (2026-09-29 user)
+  // 送り先と表示は同じセッション集合なので、表示もそこへ切り替える (s = "" は固定を外して最新に戻す、『最新』から)。上の chip を押したのと同じ (2026-09-29 user)
   SESS = s;
   setParam("s", SESS);
   await reselect();
