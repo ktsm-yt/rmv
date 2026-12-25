@@ -193,26 +193,27 @@ def failed_unseen(s):
     s.rows(lambda rows: [r for r in rows if r["session"] != A]); s.poll(2); check(not bottom(s), "行が消えても、一番下に行は出ない", bottom(s))
 
 def pinned(s):
-    """送り先は B のまま、会話の指定の無い URL で開き直して一番新しい A の返事を開く"""
-    s.go(B); s.pg.goto(base); s.shown(A); s.panel()
+    """B を選んだ後に、A を指す URL (?s=) で開き直す: 送り先は B のまま、A の返事が開く"""
+    s.go(B); s.pg.goto(f"{base}/?s={A}"); s.shown(A); s.panel()
     check(s.js("chatTo().session") == B, "送り先は B・開いている返事は A", s.js("chatTo().session"))
 
-def new_reply_c(rows):  # C に新しい返事が届く
-    return [dict(next(r for r in rows if r["session"] == C), name="20991231T000000000-sg.md", ts=datetime.now().astimezone().isoformat())] + rows
+def new_reply_a(rows):  # A の端末で /clear した後の会話の返事が届く
+    return [dict(next(r for r in rows if r["session"] == A), name="20991231T000000000-sa2.md", sid="sa2", ts=datetime.now().astimezone().isoformat())] + rows
 
 def ex2_other_reply(s, via):
     """送り先と開いている返事が違う会話の時も、送った欄のそばに理由と『×』が出る"""
-    s.pg.route("**/history/20991231*", lambda r: r.fulfill(body="1\\. C の新しい返事。\n"))
+    s.pg.route("**/history/20991231*", lambda r: r.fulfill(body="1\\. A の /clear の後の返事。\n"))
     pinned(s); s.write(via); s.send(via); check(s.sent[-1]["name"].endswith("-sb.md"), "送ったのは B", s.sent)
     s.answer(409, "断りの理由")
     def near(label):
         w = s.why(); check(len(w) == 1 and w[0][0] == "cfail" and "断りの理由" in w[0][1] and s.js("cfail.querySelector('button').checkVisibility()"), f"例 2: {label}、理由と『×』が送った欄のそばにある", w)
     near("失敗した時"); s.poll(3); near("時間がたっても")
-    s.js("() => { document.activeElement.blur(); }"); s.rows(new_reply_c)
-    if via == "クイック": s.shown(C)  # 入力欄に文が残っている間は、新しい返事に進まない
-    near("C に新しい返事が届いても")
+    s.js("() => showIdx(1)"); s.until("cur?.sid === 'sa' && !following && shownName === cur.name"); near("同じ会話の前の返事を開いても")
     s.js("() => { SESS = 'term_gamma'; }"); s.poll(); check(not s.why(), "自分で C を選んだ画面には出さない", s.why())
-    s.js("() => { SESS = 'term_alpha'; }"); s.poll(); s.shown(A); near("送った時に開いていた A の返事に戻ると")
+    s.js("() => { SESS = 'term_alpha'; return showIdx(0); }"); s.poll(); s.shown(A); near("送った時に開いていた A の返事に戻ると")
+    s.js("() => { document.activeElement.blur(); }"); s.rows(new_reply_a)
+    if s.mobile or via == "クイック": s.until("cur?.sid === 'sa2' && shownName === cur.name")  # PC は、入力欄に文が残っている間は新しい返事に進まない
+    near("A に /clear の後の返事が届いて、画面が自動で進んでも")
     s.dismiss(); check(s.clean(B), "例 3: 『×』で印も理由も消える", [s.js(MARKS), s.why()])
     s.send(via); s.answer(409, "断りの理由"); near("もう一度失敗した時"); s.send(via); s.answer(); check(s.clean(B), "例 3: 届くと消える", [s.js(MARKS), s.why()])
 
