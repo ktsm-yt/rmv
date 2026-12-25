@@ -10,7 +10,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 d = Path(tempfile.mkdtemp()); state = d / "state"; shots = os.environ.get("SHOTS"); only = os.environ.get("ONLY")
-# terms = Orca の端末の一覧 (無ければ一覧が取れない)、claudes = Claude が動いている端末
+# terms = Orca の端末の一覧 (無ければ一覧が取れない)、claudes = Claude が動いている端末、locked = Claude の動いていない端末は書けない印
 FAKE = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -21,7 +21,7 @@ if me == "ps":
     else: print("\n".join(f"{101 + i} claude" for i in range(len(handles))))
 elif a[:2] == ["terminal", "list"]:
     if not (d / "terms").exists(): sys.exit("一覧が取れない")
-    print(json.dumps(dict(result=dict(terminals=[dict(handle=h, connected=True, writable=True, worktreePath="/x/" + h) for h in json.loads((d / "terms").read_text())]))))
+    print(json.dumps(dict(result=dict(terminals=[dict(handle=h, connected=True, writable=h in handles or not (d / "locked").exists(), worktreePath="/x/" + h) for h in json.loads((d / "terms").read_text())]))))
 else: sys.exit("使わない口")
 '''
 for x in ("history", "prompt", "paste"): (state / x).mkdir(parents=True)
@@ -278,34 +278,59 @@ def closed(stage):
     assert written() == ("送れなかった文" if stage == "lost" else "", 0), written()
 
 def not_closed(stage):
-    """閉じたと言えない時は消さない。ended = Claude だけを終えて端末は開いている / unknown = 端末の一覧が取れない / blink = 一覧から 1 回だけ消える / unseen = 行が一瞬見えない"""
+    """閉じたと言えない時は消さない。ended = Claude だけを終えて端末は開いている / locked = その端末に書けない / unknown = 端末の一覧が取れない / blink = 一覧から 1 回だけ消える / unseen = 行が一瞬見えない"""
     field.fill("打ちかけ")
     attach()
     chosen("term_b")
     pg.evaluate("() => { window.realPoll = poll; poll = async () => {}; }")
     pg.wait_for_timeout(300)
-    if stage == "ended": terminals("term_a", "term_b", claudes=["term_b"])
+    if stage == "locked": (d / "locked").touch()
+    if stage in ("ended", "locked"): terminals("term_a", "term_b", claudes=["term_b"])
     if stage == "unknown": (d / "terms").unlink(); put("claudes", ["term_b"])
     if stage == "blink": terminals("term_b")
     if stage == "unseen": unseen.append("term_a")
     for _ in range(1 if stage == "blink" else 4): pg.evaluate("realPoll()")
     state_now = pg.evaluate("(({ live, shut }) => [live, !!shut])(all.find((e) => e.session === 'term_a') ?? {})")
-    assert state_now == dict(ended=[False, False], unknown=[False, False], blink=[False, True], unseen=[None, False])[stage], state_now
+    assert state_now == dict(ended=[False, False], locked=[False, False], unknown=[False, False], blink=[False, True], unseen=[None, False])[stage], state_now
     assert not gone(), gone()
     unseen.clear()
+    (d / "locked").unlink(missing_ok=True)
     terminals("term_a", "term_b")
     for _ in range(3): pg.evaluate("realPoll()")
     chosen("term_a")
     assert written() == ("打ちかけ", 1), written()
 
 def typed_after_closed():
-    """閉じた後の会話を開いて打った字は消さない"""
+    """閉じた後の会話を開いて打った字は消さない。間に自動の再読み込みが入っても同じ"""
     terminals("term_b")
     pg.wait_for_function("all.find((e) => e.session === 'term_a').shut && shutSeen.size")
     for _ in range(3): polled()
     field.fill("閉じた後の字")
     for _ in range(4): polled()
     assert field.input_value() == "閉じた後の字", written()
+    chosen("term_b")
+    reloaded()
+    for _ in range(4): polled()
+    assert "閉じた後の字" in stored(), stored()
+
+def closed_while(stage):
+    """端末ごと閉じた時に、結果を待っている (sending)・日本語の変換中 (composing)"""
+    field.fill("送っている字" if stage == "sending" else "")
+    if stage == "sending":
+        with pg.expect_request("**/send"): pg.click("#csend")
+        pg.wait_for_function("chatBusy")
+    else:
+        field.click()
+        pg.context.new_cdp_session(pg).send("Input.imeSetComposition", dict(text="へんかん", selectionStart=4, selectionEnd=4))
+    terminals("term_b")
+    pg.wait_for_function("all.find((e) => e.session === 'term_a').shut")
+    for _ in range(4): polled()
+    if stage == "composing":
+        assert field.input_value() == "へんかん", written()
+        return
+    held.pop().abort()
+    pg.wait_for_function("!chatBusy")
+    assert "送っている字" in stored() and pg.evaluate("[...sentKeep.values()].some((f) => f.unconfirmed && f.reason)"), stored()
 
 def elsewhere():
     """端末を閉じても、同じ会話を別の端末で開き直していれば、そこの欄に出る"""
@@ -394,6 +419,9 @@ try:
             ("3-f", "例 3: 端末が一覧から 1 回だけ消えた時は消さない", not_closed, "blink"),
             ("3-g", "例 3: 会話の行が一瞬見えない時は消さない", not_closed, "unseen"),
             ("3-h", "例 3: 閉じた後に打った字は消さない", typed_after_closed),
+            ("3-j", "例 3: 端末に書けないだけの時は消さない", not_closed, "locked"),
+            ("3-k", "例 4: 結果を待つ間に端末ごと閉じても、送った文は『未確認』の知らせと残る", closed_while, "sending"),
+            ("3-l", "例 3: 変換中に端末ごと閉じても、変換は切れない", closed_while, "composing"),
             ("3-i", "例外 5: 同じ会話を別の端末で開き直していれば、そこの入力欄に出る", elsewhere),
             ("4-a", "分け方: 送れなかった文に続けて足した字だけが移る", split, "送れなかった文です。足した字", "。足した字", "送れなかった文です"),
             ("4-b", "分け方: 行を替えて足した字だけが移る", split, "先に足した字\n送れなかった文です\n後に足した字", "先に足した字\n後に足した字", "送れなかった文です"),
