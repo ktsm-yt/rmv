@@ -32,13 +32,15 @@ with tempfile.TemporaryDirectory(prefix="rmv-rex-ask-ui-") as tmp:
     for d in (state / "history", state / "prompt", state / "perm", sessions, blocks, tmp / "psp", tmp / "screens"):
         d.mkdir(parents=True)
     # 偽 rex: block の process は blocks/<block>.json、capture は screens/<block>、send は rex.log に残す
+    # rex.log は先に作り、偽 rex には作らせない。server を止めた後も動いている偽 rex が作り直すと、最後にフォルダを消せない
+    (tmp / "rex.log").touch()
     (tmp / "rex").write_text(f"#!{sys.executable}\n" + r'''
-import json, sys
+import json, os, sys
 from pathlib import Path
 d = Path(__file__).parent
 argv = sys.argv[1:]
 stdin = sys.stdin.read() if "send" in argv and "send-key" not in argv else None
-with open(d / "rex.log", "a") as f:
+with os.fdopen(os.open(d / "rex.log", os.O_WRONLY | os.O_APPEND), "w") as f:
     f.write(json.dumps({"args": argv, "stdin": stdin}, ensure_ascii=False) + "\n")
 block = argv[argv.index("-b") + 1] if "-b" in argv else ""
 fb, fs = d / "blocks" / (block + ".json"), d / "screens" / block
