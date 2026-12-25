@@ -47,9 +47,9 @@ jobs:
             elif grep -qxF "${t#test/}" <<<"$night"; then skip_night+=("${t#test/}")
             else
               case "$t" in
-                test/mobile-plane-send.test.sh|test/herdr-agy-rows.test.sh|test/chip-cap.test.sh) slot=1 ;;
-                test/press-lost.test.sh|test/look-frame.test.sh) slot=2 ;;
-                test/quick-send-notes.test.sh|test/press-approve.test.sh|test/press-quick.test.sh) slot=3 ;;
+                test/mobile-plane-send.test.sh|test/chip-cap.test.sh) slot=1 ;;
+                test/quick-send-notes.test.sh|test/look-frame.test.sh|test/press-quick.test.sh) slot=2 ;;
+                test/press-lost.test.sh|test/press-approve.test.sh|test/herdr-agy-rows.test.sh) slot=3 ;;
                 *) slot=$((i++ % 3 + 1)) ;;
               esac
               if [ "$slot" = "$SHARD" ]; then tests+=("$t"); fi
