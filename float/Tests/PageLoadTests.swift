@@ -137,6 +137,7 @@ struct PageLoadTests {
         if mode == .hang {
             check("example 3: the reason is the timeout", visibleTexts.contains("理由: 時間切れ・読み直し中"))
             check("example 2: it tries again by itself", await wait(3) { site.count("/") == 2 })
+            check("example 3: the card stays up during a retry", cardIsUp)
             button!.performClick(nil)
             check("example 3: the button tries at once", await wait(1) { site.count("/") == 3 })
         }
