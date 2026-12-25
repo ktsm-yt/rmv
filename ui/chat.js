@@ -155,7 +155,7 @@ function moveDrafts(to) {
         fillPanel(text, text.length - fresh.length);
       } else {
         writeChatDraft(key, lost);
-        writeChatDraft(next, text);
+        if (next === draftSession) fillPanel(text); else writeChatDraft(next, text);
       }
     }
     if (pictures.length) {
@@ -448,7 +448,7 @@ function orderDestinations(shown) {
 }
 function renderChat() {
   moveDrafts(chatTo()); // 行メモより先: 打っていた字の後ろに行メモが続く
-  keepOldNotes();
+  if (keepOldNotes()) moveDrafts(chatTo());
   const to = chatTo(), pane = to?.codexPane ? to : null, only = to?.paneOnly ? to : null; // only = 返事の記録の無い agent の pane (状態だけの行。送れない)
   const pin = chatPin();
   // 送り先なしは undefined (会話の鍵とも、開いた直後の null とも違う)。送り先が決まってから写真も描き直す。

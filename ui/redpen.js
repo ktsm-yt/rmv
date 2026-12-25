@@ -1068,8 +1068,8 @@ const noteTyping = () => !!document.activeElement?.matches(".pin textarea, #free
 const slotOf = (d) => [...drafts].find(([, x]) => x === d)?.[0]; // 切り離した下書きは鍵が替わるので、名前でなく中身で探す
 // press = 本文を押した時 (番号・選択肢ボタン)。ここから次の依頼の行メモになるので、移すのを待つ前の行メモは、行の名前でない鍵へ切り離す (同じ下書きに足すと、消えるか混ざる)
 function notesToPanel(key, d, e, failed) {
-  const text = message(d, e), panel = [readChatDraft(key), text].filter(Boolean).join("\n");
-  if (!isMobileUA && key === draftSession) fillPanel(panel); else writeChatDraft(key, panel);
+  const text = message(d, e);
+  writeChatDraft(key, [readChatDraft(key), text].filter(Boolean).join("\n"));
   const pictures = d.imgs.filter((i) => i.pin == null); // 行メモの写真は、送る時と同じく字の中のパスの行になる
   if (pictures.length) panelImgs.set(key, [...panelImgs.get(key) ?? [], ...pictures]);
   dropImgs(d, d.imgs.filter((i) => i.pin != null));
@@ -1091,17 +1091,15 @@ function keepOldNotes(press = false) {
     const name = d.ask.name, key = chatDraftKey(d.ask), latest = latestAt(d.ask.session), apart = n !== name, here = n === curName();
     if (!apart && (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask))) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える
     if (here && !press && (noteTyping() || heldPaint(document.getElementById("tray"), renderChat) || heldPaint(margin, renderChat))) continue; // 打っている欄を消すと、続きの数字キーがクイックボタンとして次の会話へ届く。窓を離れている間も欄は残し、欄を離れてから移す (それまでに送っても server が止める)。『送信』や 📎 を押している間も待つ (消すと click が出ず、止めた理由も、写真を選ぶ窓も出ない)
-    const failed = sentKeep.get(key)?.failed?.includes(d), home = failed ? d.ask : currentRow(d.ask) ?? latest, homeKey = chatDraftKey(home);
-    const wait = sendingNotes.has(name) || [key, homeKey].includes(sendingId) || (panelComposing && homeKey === draftSession) || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d); // 送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ
+    const wait = sendingNotes.has(name) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d); // 送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ
     if (wait && !(here && press)) continue;
     if (wait) {
       let slot = `${n}#`;
       while (drafts.has(slot)) slot += "#";
       drafts.set(slot, d);
     } else if (hasDraft(n)) {
-      notesToPanel(homeKey, d, d.ask, failed);
-      if (!sentKeep.has(homeKey)) keepUnsent(homeKey, home);
-      if (homeKey === draftSession) renderImgs();
+      notesToPanel(key, d, d.ask, sentKeep.get(key)?.failed?.includes(d));
+      if (!sentKeep.has(key)) keepUnsent(key, d.ask);
     }
     drafts.delete(n);
     moved = true;
