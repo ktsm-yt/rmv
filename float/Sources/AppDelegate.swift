@@ -395,22 +395,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         startLoadDeadline()
     }
 
-    /// Text or pictures not sent yet, in the fields on screen and in what rmv keeps for its other conversations (ui/redpen.js, ui/chat.js).
-    private static let hasDraft = """
-        [...document.querySelectorAll("textarea")].some((t) => t.value.trim())
-        || typeof drafts === "object" && [...drafts.keys()].some(hasDraft)
-        || typeof chatDrafts === "object" && [...chatDrafts.values()].some((t) => t.trim())
-        || typeof panelImgs === "object" && [...panelImgs.values()].some((l) => l.length)
-        || typeof holdPanelReload === "function" && holdPanelReload()
-        """
-
     // The last moment before a retry replaces the page behind the card. With a draft in that page, keep it: it reconnects by itself.
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
         let usual: WKNavigationResponsePolicy = navigationResponse.canShowMIMEType ? .allow : .cancel // Same as without this method.
         let old = webView.backForwardList.currentItem?.url, new = navigationResponse.response.url
         guard isRetry, navigationResponse.isForMainFrame, old?.host == new?.host, old?.port == new?.port else { return decisionHandler(usual) }
-        webView.evaluateJavaScript(Self.hasDraft) { [weak self] hasDraft, _ in
-            guard let self, self.isRetry, hasDraft as? Bool == true else { return decisionHandler(usual) }
+        // The page itself says whether a reload would lose something, and first puts aside what it can restore (ui/chat.js).
+        webView.callAsyncJavaScript("return typeof readyToReload !== 'function' || await readyToReload().catch(() => false)", in: nil, in: .page) { [weak self] result in
+            guard let self, self.isRetry, case .success(let ready) = result, ready as? Bool == false else { return decisionHandler(usual) }
             self.pageState = .shown
             decisionHandler(.cancel)
         }
