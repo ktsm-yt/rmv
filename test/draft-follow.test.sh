@@ -155,7 +155,7 @@ def ime_over():
     """送れなかった文を全部選び、日本語の変換で打ち替える"""
     field.fill("はい")
     send()
-    field.press("Meta+a")
+    field.press("ControlOrMeta+a")
     cdp = pg.context.new_cdp_session(pg)
     for x in ("は", "はいけ", "はいけい"): cdp.send("Input.imeSetComposition", dict(text=x, selectionStart=len(x), selectionEnd=len(x)))
     cdp.send("Input.insertText", dict(text="はい景の色を直して"))
@@ -263,7 +263,7 @@ def typing(at):
     ask("a2"); now_in("a2")
     pg.keyboard.type("中")
     assert field.input_value() == ("前中後" if at else "前後中"), written()
-    pg.keyboard.press("Meta+z")
+    pg.keyboard.press("ControlOrMeta+z")
     assert field.input_value() != "", "取り消しの履歴が切れた"
     field.fill("送る字")
     send(ok=True)
@@ -556,7 +556,7 @@ try:
             ("4-j", "分け方: 送れなかった短い文と同じ字を前に足しても、足した字は裂けない", split, "1", [(0, 0, "10 時に始めて。")], "10 時に始めて。", "1"),
             ("4-k", "分け方: 送れなかった文を全部選んで打ち替えると、同じ字で始まっても全部が移る", split, "1", [(0, 1, "10 時に始めて")], "10 時に始めて", ""),
             ("4-l", "分け方: 別の行を残して、送れなかった文だけを選んで打ち替えても同じ", split, "1", [(1, 1, "\n足した字"), (0, 1, "10 時に始めて")], "10 時に始めて\n足した字", ""),
-            ("4-m", "分け方: 打ち替えを取り消して元の文に戻すと、送れなかった文に戻る", split, "再起動して", [(5, 5, "\n足した字"), (0, 5, "再起動は明日にして"), "Meta+z"], "足した字", "再起動して"),
+            ("4-m", "分け方: 打ち替えを取り消して元の文に戻すと、送れなかった文に戻る", split, "再起動して", [(5, 5, "\n足した字"), (0, 5, "再起動は明日にして"), "ControlOrMeta+z"], "足した字", "再起動して"),
             ("4-n", "分け方: 送れなかった文の終わりを消して打ち直しても、送れなかった文のまま", split, "再起動して", [(3, 5, None), (3, 3, "して。足した字")], "。足した字", "再起動して"),
             ("4-o", "分け方: 日本語の変換で全部を打ち替えても、全部が移る", ime_over),
             ("4-e", "分け方: クイックボタンだけが失敗した会話の打ちかけは移り、知らせは行に残る", quick_failed),
