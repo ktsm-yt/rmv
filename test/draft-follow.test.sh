@@ -87,7 +87,7 @@ def now_in(sid): pg.wait_for_function("s => convId(chatTo()) === s && !marginFra
 
 def chosen(session):
     pg.click(f'#cchips [data-s="{session}"]')
-    pg.wait_for_function("s => chatTo()?.session === s && cur.session === s && shownName === curName() && !marginFrame", arg=session)
+    pg.wait_for_function("s => chatTo()?.session === s && cur?.session === s && shownName === curName() && !marginFrame", arg=session)
 
 def attach():
     n = photo.count()
@@ -117,8 +117,8 @@ note_text = r"【赤ペン】\(.*\)\n1「一つ目」→ 行メモ"
 def note_on(sid):
     """依頼の行を開き、行メモを書く"""
     ask(sid)
-    pg.wait_for_function("latestAt('term_a').askSid")
-    chosen("term_a"); pg.wait_for_function("cur.name === 'asking-term_a.md'")
+    pg.wait_for_function("latestAt('term_a')?.askSid")
+    chosen("term_a"); pg.wait_for_function("cur?.name === 'asking-term_a.md'")
     pg.locator("#reply .pinable .num:visible").first.click()
     pg.locator(".pin textarea").last.fill("行メモ")
 
@@ -365,7 +365,7 @@ def composing_note():
     events = pg.evaluate_handle("() => { const l = []; for (const t of ['compositionstart', 'compositionend']) ctext.addEventListener(t, () => l.push(t)); return l; }")
     cdp = pg.context.new_cdp_session(pg)
     cdp.send("Input.imeSetComposition", dict(text="へんか", selectionStart=3, selectionEnd=3))
-    ask("a3"); pg.wait_for_function("latestAt('term_a').askSid === 'a3'")
+    ask("a3"); pg.wait_for_function("latestAt('term_a')?.askSid === 'a3'")
     polled()
     cdp.send("Input.imeSetComposition", dict(text="へんかん", selectionStart=4, selectionEnd=4))
     assert events.json_value() == ["compositionstart"] and field.input_value() == "へんかん", (events.json_value(), written())
@@ -392,7 +392,7 @@ def closed(stage):
     attach()
     if stage == "away": chosen("term_b")
     terminals("term_b")
-    pg.wait_for_function("all.find((e) => e.session === 'term_a').shut")
+    pg.wait_for_function("all.find((e) => e.session === 'term_a')?.shut")
     pg.wait_for_function("!JSON.stringify([[...chatDrafts], ctext.value]).includes('打ちかけ') && !panelImgs.size")
     assert not photo.count() and len(gone()) == (0 if stage != "lost" else pg.evaluate("chatTo()?.session !== 'term_a'")), (written(), gone())
     assert ("送れなかった文" in stored()) == (stage == "lost"), stored()
@@ -438,10 +438,10 @@ def real_list():
         pg.wait_for_selector('#cchips [data-s="term_a"]'); chosen("term_a")
         field.fill("打ちかけ")
         attach()
-        shut = "!!all.find((e) => e.session === 'term_a').shut"
+        shut = "!!all.find((e) => e.session === 'term_a')?.shut"
         (d / "bad_once").touch()
         pg.wait_for_function(shut, timeout=15000)
-        pg.wait_for_function("!" + shut, timeout=15000)
+        pg.wait_for_function("((e) => e && !e.shut)(all.find((e) => e.session === 'term_a'))", timeout=15000)
         assert written() == ("打ちかけ", 1), written()
         terminals("term_b")
         pg.wait_for_function(shut, timeout=15000)
@@ -477,17 +477,17 @@ def herdr_socket():
     pg.wait_for_function(row + "?.live")
     chosen(pg.evaluate(row + ".session")); field.fill("打ちかけ"); attach()
     sock.unlink()
-    pg.wait_for_function("!" + row + ".live")
+    pg.wait_for_function(row + "?.live === false")
     for _ in range(4): polled()
     assert "打ちかけ" in stored() and pg.evaluate("panelImgs.size") == 1 and not gone(), (stored(), gone())
     sock.write_text("")
-    pg.wait_for_function(row + ".live"); chosen(pg.evaluate(row + ".session"))
+    pg.wait_for_function(row + "?.live"); chosen(pg.evaluate(row + ".session"))
     assert written() == ("打ちかけ", 1), written()
 
 def typed_after_closed():
     """閉じた後の会話を開いて打った字は消さない。間に自動の再読み込みが入っても同じ"""
     terminals("term_b")
-    pg.wait_for_function("all.find((e) => e.session === 'term_a').shut && shutSeen.size")
+    pg.wait_for_function("all.find((e) => e.session === 'term_a')?.shut && shutSeen.size")
     for _ in range(3): polled()
     field.fill("閉じた後の字")
     for _ in range(4): polled()
@@ -507,7 +507,7 @@ def closed_while(stage):
         field.click()
         pg.context.new_cdp_session(pg).send("Input.imeSetComposition", dict(text="へんかん", selectionStart=4, selectionEnd=4))
     terminals("term_b")
-    pg.wait_for_function("all.find((e) => e.session === 'term_a').shut")
+    pg.wait_for_function("all.find((e) => e.session === 'term_a')?.shut")
     for _ in range(4): polled()
     if stage == "composing":
         assert field.input_value() == "へんかん", written()
@@ -575,7 +575,7 @@ def hidden_reload(stage):
         assert written() == ("", 0), written()
         return
     assert written() == ("見えない字", 1), written()
-    pg.wait_for_function("document.querySelector('#cimgs img').naturalWidth > 0")
+    pg.wait_for_function("document.querySelector('#cimgs img')?.naturalWidth > 0")
     send(ok=True)
     assert [(x["text"], x["images"]) for x in sent] == [("見えない字", photos)] and written() == ("", 0), (sent, written())
 
