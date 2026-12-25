@@ -52,7 +52,6 @@ stop() { python3 -c 'import json,sys; print(json.dumps({"conversationId":sys.arg
 count() { ls "$STATE/history" 2>/dev/null | grep -c '\.json$'; }
 inpane() { env HERDR_ENV=1 HERDR_PANE_ID="$1" bash -c "$(declare -f stop); TMP='$TMP' STATE='$STATE' HOOK='$HOOK'; shift; stop \"\$@\"" _ "$@"; }
 
-# 2-2: 書かない回
 out="$(env -u HERDR_ENV -u HERDR_PANE_ID bash -c "$(declare -f stop); TMP='$TMP' STATE='$STATE' HOOK='$HOOK'; stop $CA plain")"
 check "2-2 herdr の外 (env 無し) は書かず、stdout は decision の 1 行" "$(count) $out" '0 {"decision":""}'
 inpane w1:p2 "$CA" plain >/dev/null
@@ -68,18 +67,15 @@ inpane w1:p1 "$CA" noreply >/dev/null
 out="$(inpane w1:p1 "$CA" missing)"
 check "2-2 本文の無い回・transcript が無い回は書かず、stdout は decision の 1 行" "$(count) $out" '0 {"decision":""}'
 
-# 2-1: herdr の pane の agy の返事
 out="$(inpane w1:p1 "$CA" plain)"
 check "2-1 記録が 1 件でき、stdout は decision の 1 行" "$(count) $out" '1 {"decision":""}'
 check "2-1 meta は agent_kind agy・端末なし・herdr_pane・会話 ID" "$(python3 -c 'import json,glob,sys; m=json.load(open(glob.glob(sys.argv[1]+"/history/*.json")[0])); print(m["agent_kind"], m["terminal"], m["herdr_pane"], m["session_id"]==sys.argv[2], m["cwd"], m["step_index"], m["herdr_tab"])' "$STATE" "$CA")" "agy None w1:p1 True /x/a 3 w1:t1"
 check "2-1 本文は最後の USER_INPUT より後の PLANNER_RESPONSE" "$(cat "$STATE"/history/*.md)" "一行の返事です"
 check "2-1 出来事 (events) に reply が 1 行、鍵は herdr__w1-p1" "$(python3 -c 'import json,sys,glob; ev=[json.loads(l) for f in glob.glob(sys.argv[1]+"/events/*.jsonl") for l in open(f) if l.strip()]; print(len(ev), ev[-1].get("kind"), ev[-1]["place"]["key"], ev[-1]["conv"]["by"])' "$STATE" 2>&1)" "1 reply herdr__w1-p1 agy"
 
-# 2-2b: 同じ会話・同じ step_index は 1 件
 inpane w1:p1 "$CA" plain >/dev/null
 check "2-2b 同じ会話・同じ step_index で 2 回呼んでも記録は 1 件" "$(count)" 1
 
-# 2-1: 道具の回は道具の途中の空の応答を使わず、本文つきの最後の 1 つ
 inpane w1:p1 "$CB" tool >/dev/null
 check "2-1 道具の回の本文は道具の後の本文つきの応答" "$(count) $(cat "$STATE"/history/*-"$CB"-*.md)" "2 三通目了解"
 

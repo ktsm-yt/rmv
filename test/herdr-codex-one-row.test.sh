@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# herdr の pane の Codex を送信先リストで 1 行にする (item 544 の例 1)。
+# herdr の pane の Codex を送信先リストで 1 行にする。
 # pane の題名 (~/.codex/config.toml の [tui] terminal_title を "thread-id" で終える) の末尾の欄の UUID 形の字 = 会話 ID の前方が、
 # Codex の返事の記録のちょうど 1 つの会話に当たる時だけ、pane の行の sid をその会話にする。送るとその会話のキューに積む (codex queue)。
-# 前方が 0 か 2 以上の会話に当たる・題名に ID が無い・専用 App Server か読み取り専用の設定がある pane は今の 2 行のまま
+# 前方が 0 か 2 以上の会話に当たる・題名に ID が無い・専用 App Server か読み取り専用の設定がある pane は 2 行のまま
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"
@@ -28,7 +28,7 @@ python3 -c 'import json,os,sys; from pathlib import Path; p=Path(os.environ["TES
 echo "Queued message x for thread y."
 STUB
 chmod +x "$TMP/herdr" "$TMP/codex"
-# wF:pR は読み取り専用の設定、wF:pM は専用 App Server の設定がある pane (どちらも今の動きのまま。題名で結ばない)
+# wF:pR は読み取り専用の設定、wF:pM は専用 App Server の設定がある pane (どちらも題名で結ばない)
 export RMV_CODEX_PANE_REPLIES="{\"codex-pane-wF-pR-term_r.md\":\"$TMP/rollout-demo-01a26f86-2c1b-7ea3-9e6d-2167e7951038.jsonl\"}"
 export RMV_CODEX_PANE_BACKENDS='{"codex-pane-wF-pM-term_m.md":{"url":"ws://127.0.0.1:1","tokenEnv":"RMV_CODEX_TOKEN_TEST"}}'
 mkdir -p "$TMP/state/history"
@@ -93,11 +93,10 @@ with sync_playwright() as p:
     page.add_init_script("localStorage.setItem('rmx.chat.open', '1')")
     page.goto(base)
 
-    # 1-1: pane の行の sid = 題名の最後の前方に当たる会話 (記録 2 件の A は 1 つの会話に数える)
+    # pane の行の sid = 題名の最後の前方に当たる会話 (記録 2 件の A は 1 つの会話に数える)
     row = next(e for e in page.request.get(f"{base}/history").json() if e["name"] == PANE)
     assert (row["sid"], row["delivery"]) == (A, "queue"), row
 
-    # 1-2: 送信先リストに A は 1 行だけ。pane 名・状態・返事の頭が並ぶ
     chips = page.locator("#cchips button")
     a_rows = page.locator('#cchips button:has-text("A の新しい返事")')
     expect(a_rows).to_have_count(1)
@@ -107,7 +106,7 @@ with sync_playwright() as p:
     expect(page.locator('#cchips button:has-text("B の返事")')).to_have_count(1)
     expect(page.locator('#cchips button:has-text("C の返事")')).to_have_count(1)
 
-    # 1-3: 押すと返事が左に出る。入力欄の 1 行と段落の赤ペンは A のキューに積む (--remote なし)
+    # 入力欄の 1 行と段落の赤ペンは A のキューに積む (--remote なし)
     a_rows.click()
     expect(page.locator("#cto")).to_contain_text("Codex · 依頼A")
     reply = page.locator("#reply")
@@ -123,7 +122,7 @@ with sync_playwright() as p:
     q = queued()
     assert [(x[:3], x[3].splitlines()[-1]) for x in q] == [(["queue", "--thread", A], "--message=一行だけ"), (["queue", "--thread", A], "赤ペン")], q
     assert all(len(x) == 4 for x in q), q
-    # item 555 例 5: まとめた行でも字のクイックボタンは押せて、その会話のキューに積む (reset を付けない)。/exit は薄く、字で打っても 400
+    # まとめた行でも字のクイックボタンは押せて、その会話のキューに積む (reset を付けない)。/exit は薄く、字で打っても 400
     one = page.locator('#cact [data-k="1"]')
     expect(one).to_be_enabled()
     with page.expect_response(lambda r: r.url.endswith("/send")) as sent:
@@ -134,7 +133,7 @@ with sync_playwright() as p:
     expect(page.locator('#copt .q[data-t="/compact"]')).to_be_disabled()
     assert post(name=PANE, liveThread=A, text="/exit").status == 400
 
-    # 1-4: 題名の会話が B に変わった後、A 宛ての送信 (pane の行・赤ペン) は 409 で積まない
+    # 題名の会話が B に変わった後、A 宛ての送信 (pane の行・赤ペン) は 409 で積まない
     panes(dict(pa, terminal_title=title("B の会話", B)))
     assert post(name=PANE, liveThread=A, text="古い A").status == 409
     assert post(name="20261213T100100000-a-new.md", livePane=PANE, text="古い A の赤ペン").status == 409
@@ -144,7 +143,7 @@ with sync_playwright() as p:
     assert post(name=PANE, liveThread=B, text="違う宛先").status == 409
     assert len(queued()) == 3
 
-    # 1-5b: 送る直前に同じ前方の会話が 1 つ増えた → 409。1-5: その間は pane の行と A の返事の行の 2 行に戻る
+    # 送る直前に同じ前方の会話が 1 つ増えた → 409。その間は pane の行と A の返事の行の 2 行に戻る
     record("20261213T100200000-a2", A2, "A2 の返事", (latest - timedelta(minutes=31)).isoformat())
     assert post(name=PANE, liveThread=A, text="紛らわしい").status == 409
     assert sid_of(PANE) is None
@@ -153,7 +152,7 @@ with sync_playwright() as p:
     for f in history.glob("20261213T100200000-a2.*"):
         f.unlink()
     assert sid_of(PANE) == A
-    # 1-5: 前方が 2 つの会話に当たる・題名に ID が無い → 結ばない
+    # 前方が 2 つの会話に当たる・題名に ID が無い → 結ばない
     record("20261213T090000000-d1", D1, "D1", (latest - timedelta(minutes=61)).isoformat())
     record("20261213T090100000-d2", D2, "D2", (latest - timedelta(minutes=60)).isoformat())
     panes(dict(pa, terminal_title=title("D", D1)))
@@ -166,13 +165,12 @@ with sync_playwright() as p:
     assert sid_of(PANE) is None
     assert post(name=PANE, liveThread=B, text="題の中の ID").status == 409
 
-    # pane が Codex でなくなった・消えた → 409
     panes(dict(pa, agent="claude"))
     assert post(name=PANE, liveThread=A, text="別の agent").status == 409
     panes()
     assert post(name=PANE, liveThread=A, text="消えた").status == 409
 
-    # 1-5c の残り: 専用 App Server・読み取り専用の設定がある pane は題名が A でも結ばない (今どおり sid 無し・409)
+    # 専用 App Server・読み取り専用の設定がある pane は題名が A でも結ばない (sid 無し・409)
     panes(pane("wF:pR", "term_r", "読み取り", title("A", A)), pane("wF:pM", "term_m", "専用", title("A", A)))
     assert sid_of("codex-pane-wF-pR-term_r.md") is None
     assert sid_of("codex-pane-wF-pM-term_m.md") is None
@@ -189,7 +187,7 @@ with sync_playwright() as p:
     pinned.goto(f"{base}/?s={A}")
     expect(pinned.locator(f'#cchips button[data-s="{PANE.removesuffix(".md")}"]')).to_have_attribute("aria-pressed", "true")
     expect(pinned.locator(f'#cchips button[data-s="{A}"]')).to_have_count(0)
-    expect(pinned.locator('#copt .q[data-t="/exit"]')).to_be_disabled() # item 555: 返事の行に 📌 があっても、pane にまとめた行なので /exit は薄い
+    expect(pinned.locator('#copt .q[data-t="/exit"]')).to_be_disabled() # 返事の行に 📌 があっても、pane にまとめた行なので /exit は薄い
     pinned.locator("#ctext").fill("/exit"); pinned.locator("#ctext").press("Control+Enter") # 送信欄で打った /exit も送らない
     expect(pinned.locator("#cmsg")).to_have_text("herdr の pane で動く Codex は rmv から閉じません")
     assert not (tmp / "state" / "codex-closed.json").exists() and len(queued()) == 3

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
-# サイドチャットの見張り (server 側、rmv-1m6): 届いたか分からない文の案内の字・終わったサイドチャットへのサイドボタンは 1 回目で gone と書き 2 回目で新しいサイドチャット・
+# サイドチャットの見張り (server 側): 届いたか分からない文の案内の字・終わったサイドチャットへのサイドボタンは 1 回目で gone と書き 2 回目で新しいサイドチャット・
 # 見張りは自分のサイドチャットだけを herdr に聞く・動いているサイドチャットは 45 秒を過ぎても入力待ち (idle・done) になったら画面を読み直さずに届く、を見る。
 # 偽の herdr は side-tabs.test.sh の写し。RMV_SERVER で旧実装に当てる negative control 用
 set -u
@@ -27,7 +27,7 @@ cat > "$TMP/herdr" <<'STUB'
 import fcntl, json, os, sys, time
 a = sys.argv[1:]; hs = os.environ["HS"]
 # 状態のファイルは server が並べて呼ぶ stub と試験の hsedit が読み書きする。同じ鍵 ($HS.lock) を取って順に通し、書く時は書き終えた物と置き換える
-# (鍵なしでは、書きかけの空のファイルを読んで落ちる・読んでから書き戻すまでにほかが書いた変更を消す、が起きて試験がたまに落ちた。2026-12-06 rmv-lkl)
+# (鍵なしでは、書きかけの空のファイルを読んで落ちる・読んでから書き戻すまでにほかが書いた変更を消す)
 lk = open(hs + ".lock", "w"); fcntl.flock(lk, fcntl.LOCK_EX)
 # 外れた時に原因を分ける記録 ($HS.err): 状態のファイルが読めなかった (空・書きかけ) / 読んでから書き戻すまでに、ほかが書き換えていた (その変更を上書きで消す)
 def note(m): open(hs + ".err", "a").write(f"{time.time():.3f} pid {os.getpid()} {' '.join(a[:2])}: {m}\n")
@@ -117,10 +117,9 @@ setpane() { hsedit 's["panes"][a[0]].update(agent="claude", status=a[1])' "$1" "
 js() { python3 -c 'import json,sys; print(json.dumps({"name": sys.argv[1], "text": sys.argv[2]}))' "$1" "$2"; }
 start
 
-# ---- 届いたか分からない文の案内の字 ----
 check "案内: 欄に本文と違う文があるか、長い本文が畳まれた時の字" "$(grep -cF '"サイドの入力欄に本文と違う文があるか、長い本文が畳まれて読めないので送っていない。欄に本文が残っているなら枝の端末で Enter して『捨てる』、違う文なら欄を消して『もう一度送る』"' "$SERVER")" 1
 
-# ---- 終わった枝: サイド入力欄から送ると 409 で gone と書く。💬 は終わった枝を使わず、押すたびに新しい枝を起こす ----
+# 終わった枝: サイド入力欄から送ると 409 で gone と書く。💬 は終わった枝を使わず、押すたびに新しい枝を起こす
 check "POST /side/open: 枝 1" "$(post /side/open "{\"name\":\"$MAIN\"}")" 200
 check "GET /side: 照らして live" "$(side $MAIN 'd["branches"][0]["state"]')" live
 hsedit 's["panes"][a[0]]["agent"] = None' "$(paneof "$P" 1)"  # 枝の Claude が終わった (素のシェルが残る)
@@ -129,7 +128,6 @@ check "send: 断る前に side.json に gone と書く (画面の読み直しを
 check "POST /side/ask: 新しい枝を起こして送る" "$(post /side/ask "$(js $MAIN 終わった枝への問い)"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("", d["n"], d["state"])' "$TMP/body" 2>/dev/null)" "200 2 starting"
 close_branch "$P" 1 > /dev/null; close_branch "$P" 2 > /dev/null
 
-# ---- 見張り: 自分の枝だけを見る・動いている枝は時間で止めない。💬 は新しい枝 (起動中) を起こして文を積み、その枝の Claude が入力待ちになったら届ける ----
 check "POST /side/open: 親 P の枝" "$(post /side/open "{\"name\":\"$MAIN\"}")" 200
 check "POST /side/open: 親 Q の枝" "$(post /side/open '{"name":"20261129-100001-other.md"}')" 200
 side $MAIN d > /dev/null  # 照らし合わせて live にする

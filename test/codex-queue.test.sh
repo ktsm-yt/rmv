@@ -17,7 +17,6 @@ CA=01a1edc0-a35a-7e11-ac64-09ebd9ae1a2c # Codex の会話 A
 CB=01a1edc0-bb13-7693-b3c6-e47822af640c # 同じ cwd の Codex の会話 B
 SA=aaaaaaaa-0000-4000-8000-00000000000a # Orca 端末 term_a の Claude
 
-# --- hook: Codex の Stop を記録する / しない ---
 # rollout <名前> <session_meta の payload JSON> → $TMP/<名前>.jsonl
 rollout() { printf '{"type":"session_meta","payload":%s}\n' "$2" > "$TMP/$1.jsonl"; }
 rollout app '{"id":"'"$CA"'","source":"vscode"}'
@@ -136,11 +135,9 @@ post() { curl -s -o "$TMP/body" -w '%{http_code}' -X POST -H "Origin: $OWN" -H '
 calls() { cat "$TMP/ccalls" 2>/dev/null; }
 : > "$TMP/ccalls"
 
-# --- /history ---
 check "history: Codex の返事は codex:true・端末なし・稼働中にしない" "$(curl -s "$OWN/history" | python3 -c 'import json,sys; e=[x for x in json.load(sys.stdin) if x["name"]==sys.argv[1]][0]; print(e["codex"], e["terminal"], e["live"], e["sid"]==sys.argv[2])' "$NA" "$CA")" "True False False True"
 check "sessions: Codex の会話は外部ツールの送り先一覧に出さない" "$(curl -s "$OWN/sessions" | python3 -c 'import json,sys; print([x["sid"] for x in json.load(sys.stdin) if x["sid"] in sys.argv[1:]])' "$CA" "$CB")" "[]"
 
-# --- /send: Codex 宛は記録の UUID で codex queue に積む ---
 B="$(python3 -c 'import json,sys; print(json.dumps({"name":sys.argv[1],"text":"-【赤ペン】段落 2 → 直して\n2 行目","images":[],"sid":sys.argv[2],"thread":sys.argv[2]}))' "$NA" "$CB")"
 check "send: A の返事 → 200 (キュー登録)" "$(post /send "$B")" 200
 check "send: argv は queue --thread <A の UUID> --message=<本文> (HTTP の sid / thread は使わない)" "$(calls)" "queue|--thread|$CA|--message=-【赤ペン】段落 2 → 直して
@@ -162,7 +159,6 @@ touch "$TMP/cslow"
 check "send: 10 秒を超えるキュー応答をサーバーが待つ (再送しない)" "$(post /send '{"name":"'"$NA"'","text":"時間のかかる登録"}') $(grep -c . "$TMP/ccalls")" "200 1"
 : > "$TMP/ccalls"
 
-# --- Claude の返事は今までどおり端末へ ---
 check "send: Claude の返事 → orca へ打ち、codex は呼ばない" "$(post /send '{"name":"'"$NCL"'","text":"claude へ","focus":false}') $(grep -c 'claude へ' "$TMP/calls") [$(calls)]" "200 1 []"
 
 kill $S 2>/dev/null; wait $S 2>/dev/null

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 画面の部品を配る口 /ui/<名前> の試験 (2026-12-01 item 209 段 1)。この server は中継越しに外からも届くので、部品のほかは何も返さない事を見る。
+# 画面の部品を配る口 /ui/<名前> の試験。この server は中継越しに外からも届くので、部品のほかは何も返さない事を見る。
 # 本物の state・herdr・Orca・走っている Claude は見ない (repo を一時 dir に写し、state も一時 dir。orca / herdr / ps は差し替え)。
 #   (1) index.html が名指す /ui/ の部品と、一時の写しに置いた見本の部品が 200・no-store・正しい content-type
 #   (2) 部品でない物 (.. を含む path・state/・hooks/・*.ts・ほかの形の名前・無い名前) は 404。断られたかを見るため、写しには実物を置く
@@ -29,7 +29,6 @@ SV=$!
 trap 'kill $SV 2>/dev/null; wait $SV 2>/dev/null; rm -rf "$TMP"' EXIT
 for _ in $(seq 1 50); do curl -sf "$BASE/history" >/dev/null 2>&1 && break; sleep 0.1; done
 
-# (1) 配る物。index.html が名指す部品は PR-1 の時点では 0 件 (index.html はまだ部品を読まない)
 named="$(grep -oE '"/ui/[a-z0-9-]+\.(css|js|mjs)"' "$R/index.html" | tr -d '"' | sort -u)"
 echo "index.html が名指す部品: $(printf '%s' "$named" | grep -c .) 件"
 for p in $named /ui/t-sample.css /ui/t-sample.js /ui/t-sample.mjs; do
@@ -40,18 +39,15 @@ for p in $named /ui/t-sample.css /ui/t-sample.js /ui/t-sample.mjs; do
   check "$p content-type" "$(printf '%s\n' "$h" | sed -n 's/^content-type: //Ip')" "$want"
 done
 
-# (2) 返さない物
 for p in /ui/../server.ts /ui/%2e%2e/server.ts /ui/..%2fserver.ts /ui/server.ts /ui/core.ts /ui/../state/x /ui/../hooks/x /ui/ /ui/nope.js /ui/../index.html /ui/Upper.js /ui/page.html; do
   check "$p 404" "$(curl -s --path-as-is -o /dev/null -w '%{http_code}' "$BASE$p")" 404
 done
 
-# (2b) 名前の形は合うが、ui/ の一覧に同じ字の普通のファイルとして無い物 (rmv-1c7)
 ln -s ../server.ts "$R/ui/link.js"; ln -s /etc/hosts "$R/ui/hosts.css"
 for p in /ui/link.js /ui/hosts.css /ui/upper.js; do
   check "$p 404" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE$p")" 404
 done
 
-# (3) 部品 1 枚だけを index.html より新しくすると版が変わる
 ver() { curl -s -D - -o /dev/null "$BASE/history" | tr -d '\r' | sed -n 's/^x-rmv-page: //Ip'; }
 v1="$(ver)"
 python3 -c 'import os,sys,time; t = time.time() + 3600; os.utime(sys.argv[1], (t, t))' "$R/ui/t-sample.js" # 1 時間後 (date -v は Mac だけ)
@@ -59,7 +55,6 @@ v2="$(ver)"
 echo "x-rmv-page: $v1 → $v2"
 check "部品の更新で x-rmv-page が変わる" "$([ -n "$v1" ] && [ "$v1" != "$v2" ] && echo changed)" changed
 
-# (4) 最初の描画の時点の html の class
 uv run --with playwright python - "$BASE" "$R/index.html" <<'PY' || FAIL=$((FAIL + 1))
 import re, sys
 from playwright.sync_api import sync_playwright

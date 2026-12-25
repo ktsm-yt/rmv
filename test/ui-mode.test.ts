@@ -142,7 +142,7 @@ test("測った値で決まる class (kbd・zoomed・hid・rp-margin・side-open
   const side = (c: C, tab: number, w: number, mobile = false) => { const n = step(c, { type: "side", tab, w }, mobile); return [n.sideOn, n["side-open"]]; };
   expect(side(pc, 1, 360)).toEqual([true, true]);
   expect(side(pc, 0, 360)).toEqual([true, false]);
-  expect(side(pc, 1, 359)).toEqual([true, true]); // 広い幅で余白 360 未満も出す (item 257)
+  expect(side(pc, 1, 359)).toEqual([true, true]); // 広い幅で余白 360 未満も出す
   expect([359, 360].map((w) => step(pc, { type: "side", tab: 1, w }, false).sswap)).toEqual([true, false]); // 余白 359 は入れ替えの形 / 360 は重ねる形
   expect(step(boot(800, false), { type: "side", tab: 1, w: 0 }, false).sswap).toBe(false); // 中・狭い幅は sswap を付けない (html:not(.wide) の規則で入れ替わる)
   expect(side(boot(800, false), 1, 0)).toEqual([true, true]); // 中の幅: 本文エリアと入れ替える (幅を見ない)

@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory(prefix="rmv-orca-bot-") as tmp:
     print("ok   hook: Bot の条件を満たさない返事は記録しない", flush=True)
 
     pending = prompt / f"{sid}.json"
-    # Claude 端末のメタデータは 4c59e45 のキー・値を維持する。
+    # Claude 端末のメタデータのキー・値は変えない。
     stop(extra_env={**structured, "ORCA_TERMINAL_HANDLE": "term_a"})
     terminal = next(hist.glob("*.json"))
     terminal_meta = read_json(terminal)
@@ -333,7 +333,7 @@ with sync_playwright() as p:
             assert len(records()) == before + 2, records()
             print("ok   /send: 終了コード 1 は 502、時間切れ (試験は 2 秒) は 504。再送しない", flush=True)
 
-            # Look around の回 (Orca が読むだけにする会話) の返事の行は、その Bot の Home の会話へ回す (item 295)
+            # Look around の回 (Orca が読むだけにする会話) の返事の行は、その Bot の Home の会話へ回す
             mode.unlink()
             look_chat = "1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b"
             home_chat = "2c3d4e5f-6071-4829-9bac-1d2e3f4a5b6c"
@@ -359,7 +359,7 @@ with sync_playwright() as p:
             assert {k: audit.get(k) for k in ("name", "chat", "home", "from")} == {"name": look.name, "chat": home_chat, "home": True, "from": look_chat}, audit
             print("ok   /send: Look around の返事の行は Home の会話へ、元の文・案内の 1 行・結びの順で送る", flush=True)
 
-            def plain(why):  # 今までどおり行の会話へ送る (案内の 1 行なし、home の印なし)
+            def plain(why):  # 行の会話へ送る (案内の 1 行なし、home の印なし)
                 response = send_look("A")
                 assert response[0] == 200 and "home" not in json.loads(response[1]), (why, response)
                 assert records()[-1] == {"argv": [*args[:5], look_meta["orca_bot"]["chat"], *args[6:], "--subject=A", *B], "stdin": S[1:], "orca_env": []}, (why, records()[-1])

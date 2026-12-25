@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 並び順トグル: 送信先リストを herdr の pane の位置の順で固定する、端末ごとの切り替え (Manager item 569。例 1〜6 は user の OK 済み)。
+# 並び順トグル: 送信先リストを herdr の pane の位置の順で固定する、端末ごとの切り替え。
 # 例 1: 3 の会話へ返事が届いても行はどれも動かず、3 の行の時刻だけ変わる
 # 例 2: 並びは workspace の番号順、tab の中は画面の位置の順 (上の行を左から、次に下の行)。pane list の順 (分割の木の順) ではない。Codex・Antigravity の pane の行も位置の順に混ぜる
 # 例 3: 紫の Bot の行は一番上。herdr の pane に居ない会話 (Orca の端末・終わった会話) は herdr の行の下に、今と同じ新しい順
@@ -197,19 +197,15 @@ with sync_playwright() as p:
         print("wrote", default_out)
         sys.exit(0)
 
-    # ---- server
-    # 印の無い要求・値が pane でない要求では、herdr の位置 (tab list・workspace list・pane layout) を読まない
     calls = lambda: [l for l in (tmp / "calls").read_text().splitlines() if l.startswith(("tab list", "workspace list", "pane layout"))] if (tmp / "calls").exists() else []
     n0 = len(calls()); hist(); hist("Pane"); hist("")
     check("server: 印の無い要求では herdr の位置を読まない", calls()[n0:], [])
-    # 1 度も読めていない時 (layout が読めない) は、印があってもどの行にも pos を付けない
     herdr(lambda st: st.update(failLayout=["w3:tV", "w2:t1", "w5:t1"]))
     check("server: 1 度も読めていない時は pos を付けない", pos_of(hist("pane")), {})
     herdr(lambda st: st.update(failLayout=[]))
     got = pos_of(hist("pane"))
     check("server: 印のある要求は位置の順の pos", sorted(got, key=got.get), BY_PANE)
     check("server: herdr に居ない行 (Orca の端末・終わった会話・Bot) に pos は無い", {k for k in got if k.startswith("term_") or k == USHER or "p99" in k}, set())
-    # 例 5 の server 側: 印の無い要求・値が pane でない要求には付けない。印のある要求と同時に投げても付かない
     check("server: 印の無い要求に pos は無い", pos_of(hist()), {})
     check("server: 印が Pane なら pos は無い", pos_of(hist("Pane")), {})
     check("server: 印が空なら pos は無い", pos_of(hist("")), {})
@@ -236,8 +232,8 @@ with sync_playwright() as p:
     check("server: 配置を戻すと位置も戻る", pos_of(hist("pane")), got)
     herdr(lambda st: st.update(failLayout=["w2:t1"])); hist("pane"); herdr(lambda st: st.update(failLayout=[])); hist("pane")
     check("server: 読めた後にまた読めなくなると log をまた出す", nlog(), n1 + 1)
-    # 例 2: 左右で上下の仕切りがずれても、上の行を左から右、次に下の行 (行の先頭と同じ y で始まる一番低い pane の高さの半分より上で始まる pane を同じ行にまとめる)。
-    # 左の半分 (p1V・p24 の下に p1X・p25) の仕切りだけ動かす: 下の行だけ y31 / 10 行下げる / 14 行下げる (本物の herdr でも左下 y22・右下 y20 になった)
+    # 左右で上下の仕切りがずれても、上の行を左から右、次に下の行 (行の先頭と同じ y で始まる一番低い pane の高さの半分より上で始まる pane を同じ行にまとめる)。
+    # 左の半分 (p1V・p24 の下に p1X・p25) の仕切りだけ動かす: 下の行だけ y31 / 10 行下げる / 14 行下げる (本物の herdr でも左下と右下の y はずれる)
     for name, top_h in (("左下の行だけ y31", 31), ("左の仕切りを 10 行下げる", 40), ("左の仕切りを 14 行下げる", 44)):
         def move(st, h=top_h):
             for q in st["layouts"]["w3:tV"]["panes"]:
@@ -262,7 +258,6 @@ with sync_playwright() as p:
     herdr(lambda st: st.pop("failLists")); hist("pane")
     check("server: 3 つの一覧が先に落ちる順を替えて落ち続けても log は 1 行", nall(), n2 + 1)
 
-    # ---- 例 5: 切り替えを入れていない端末は新しい順 (Bot → 動いている行を新しい順)
     NEWEST = [USHER, H("w3:p1X"), O1, H("w2:p1"), H("w3:p26"), H("w2:p2"), H("w3:p1W"), H("w3:p1Y"), H("w3:p1V"), O2, H("w3:p24"), H("w3:p27"), CODEX, RMV1]
     ctx, pg = open_page()
     order, walk = default_rows(pg)
@@ -272,7 +267,6 @@ with sync_playwright() as p:
     no_order = {"chips": keys(pg, "#chips .chip"), "tstat": keys(pg, "#tstat [data-s]"), "plist": pg.locator("#plist .prow[data-r]").evaluate_all("els => els.map(e => e.dataset.r).sort()")}
     ctx.close()
 
-    # ---- 例 2・3・6: 切り替えを入れた端末
     ctx, pg = open_page("pane")
     try: pg.wait_for_function(f"[...document.querySelectorAll('#cchips .chip')].map(e => e.dataset.s).join() === {json.dumps(','.join([USHER] + BY_PANE + [O1, O2]))}", timeout=10000)
     except Exception: pass  # 並びが違えば下の check が FAIL で中身を出す
@@ -284,7 +278,6 @@ with sync_playwright() as p:
     on = {"chips": keys(pg, "#chips .chip"), "tstat": keys(pg, "#tstat [data-s]"), "plist": pg.locator("#plist .prow[data-r]").evaluate_all("els => els.map(e => e.dataset.r).sort()")}
     check("例 6: 上の帯のチップ・稼働リスト・サイドバーのフォルダは切り替え前と同じ", on, no_order)
 
-    # ---- 例 1: 3 に返事が届いても行は動かず、3 の行の時刻だけ変わる
     before = keys(pg)
     html = lambda: dict(zip(keys(pg), pg.locator("#cchips .chip").evaluate_all("els => els.map(e => e.innerHTML)")))
     h0 = html()
@@ -295,7 +288,6 @@ with sync_playwright() as p:
     check("例 1: 3 以外の行の中身は同じ", {k: v for k, v in h1.items() if k != H("w3:p1W")}, {k: v for k, v in h0.items() if k != H("w3:p1W")})
     shot(pg, "ex1-after-reply")
 
-    # ---- 例 4: 3 を選んで欄の外で ↑ を 2 回 → 1。7 に返事が届いた後も同じ
     def up2_from_3():
         pg.locator(f'#cchips .chip[data-s="{H("w3:p1W")}"]').click()
         expect(pg.locator("#cchips .chip.on")).to_have_attribute("data-s", H("w3:p1W"))
@@ -308,7 +300,7 @@ with sync_playwright() as p:
     expect(pg.locator(f'#cchips .chip[data-s="{H("w3:p1Y")}"] time')).to_have_text("11:40", timeout=10000)
     check("例 4: 7 に返事が届いた後も 3 から ↑↑ で 1", up2_from_3(), H("w3:p1V"))
 
-    # ---- 並び順トグルを押しても、サイドバーのほかの行と右パネルは動かない (ui-toggle-stable-position)。#pdead は前に置かないので動かない
+    # 並び順トグルを押しても、サイドバーのほかの行と右パネルは動かない (ui-toggle-stable-position)。#pdead は前に置かないので動かない
     RECTS = "() => Object.fromEntries([...document.querySelectorAll('#phead [data-view], #pdead, #porder, #cchips, #ctext, #csend, #ctoggle')].map((e, i) => { const r = e.getBoundingClientRect(); return [(e.id || e.dataset.r || 'prow') + ':' + i, [Math.round(r.left), Math.round(r.top), e.id === 'porder' ? 0 : Math.round(r.width), Math.round(r.height)]]; }))"
     r0 = pg.evaluate(RECTS)
     check("並び順トグル: #pdead がある (終わった会話がある)", any(k.startswith("pdead") for k in r0), True)
@@ -337,7 +329,6 @@ with sync_playwright() as p:
     shot(pg, "toggle-on")
     ctx.close()
 
-    # ---- 例 3: 枠に入った終わった会話も herdr の行の下に新しい順。出る行の集まりは切り替えなしと同じ
     (tmp / "nlive").write_text("1")
     herdr(lambda st: st.update(panes=[p for p in st["panes"] if p["pane_id"] in ("w3:p1V", "w3:p1W")]))
     sets = {}

@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# 『決めること』の行の選択肢を押して選べる選択肢ボタンの試験 (2026-12-01 user「rmvのこの選択肢の選び方、ラジオボタン見たいの仕込める？そのほうが楽。」)。
+# 『決めること』の行の選択肢を押して選べる選択肢ボタンの試験。
 # 選択肢ボタンを押す → 選択肢ボタンに印が付くだけ (赤メモを出さない・赤メモに focus しない)、そのまま送れる。『＋ ひとこと』を押した時だけ赤メモが開き、字を足して送れる。
-# 別の選択肢ボタン → 入れ替え、← → で残る、写真付きの行メモは同じ選択肢ボタンを押し直しても残る、入口で開いた赤メモを空のまま畳んでも選択は残る、
-# 読み上げと引用は今と同じ字 (入口の字が混ざらない)、パスの選択肢はパスのまま、スマホ (1 列・2 列) で 44px 以上・押しても赤メモを出さない、
-# 選んでも選択肢ボタンと入口が動かない、選択肢ボタンの間の隙間を押しても赤メモを開かない、スマホは一覧の形 (1 行 1 選択肢・行の幅いっぱい・入口は選んだ行の右端・長い選択肢は行の中で折り返し、下に空きを作らない)、
-# 『残タスク』・番号段落・英字の項目には選択肢ボタンが出ないことを見る。切り分けの決まりそのものは test/choice-split.test.ts。
-# (2026-12-01 user「ラジオボタンだけなら入力欄を出さない」「スマホ画面だと特に…選択だけでキーボードが出てきてしまうから良くないんだ」)
+# 切り分けの決まりそのものは test/choice-split.test.ts。
+# 選んだだけで赤メモに focus すると、スマホではキーボードが出てしまう。
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。/send は page.route で捕まえて server へは送らない。
 # 実行: bash test/choice-chips.test.sh   (bun / uv / playwright の chromium / pillow が要る。SHOTS=<dir> で PC・スマホ (選ぶ前・後・長い選択肢)・2 列の静止画 (変わった所を赤枠) と PC・スマホの録画 (webm) と送った文を残す)
 #   旧版で FAIL を見る: O=$(mktemp -d) && cp *.ts $O && git show origin/main:index.html > $O/index.html && RMV_DIR=$O bash test/choice-chips.test.sh
@@ -155,7 +152,6 @@ want0 = f"決めること-ⅰ「{QUOTE}」→ {C}"
 want1 = f"決めること-ⅰ「{QUOTE}」→ {C} 足した字"
 with sync_playwright() as p:
     b = p.chromium.launch()
-    # ---- PC ----
     pg, sends, close = ctx(b, "pc", viewport={"width": 1400, "height": 900})
     check("札は『決めること』の ⅰ (3 枚)・ⅱ (2 枚)・ⅳ・ⅴ (2 枚ずつ) だけ。残タスク・番号段落の ⅰ・ⅲ (『 / 』無し)・(A) の行には出ない",
           pg.evaluate("[...document.querySelectorAll('#reply .choice')].map((c) => c.closest('[data-anchor]').dataset.anchor + ':' + c.dataset.c)")
@@ -210,7 +206,6 @@ with sync_playwright() as p:
     show_sent(pg, sent)
     if shots: open(f"{shots}/send-text-pc-note.txt", "w").write(sent)
     uncap(pg)
-    # 入口で開いた欄を空のまま畳む: 選択は残る。Esc (欄の外) は字のあるピンと同じく外さない
     chip(pg, B).click(); until(pg, picked(B)); pg.locator(ADD).click(); until(pg, FOCUSED)
     pg.evaluate("document.activeElement.blur()"); pg.locator(ADD).click(); until(pg, f"!{OPEN}")
     check("入口で開いた欄を空のまま入口で畳む → 欄は消え、3-B の選択とピンは残る", not pg.evaluate(OPEN) and pg.evaluate(ON) == [B] and pg.locator(f"{ROW}.pinned").count() == 1 and pg.locator(ADD).get_attribute("aria-pressed") == "false", [pg.evaluate(OPEN), pg.evaluate(ON)])
@@ -218,7 +213,6 @@ with sync_playwright() as p:
     check("開いた欄で Esc → 欄を抜けるだけ、選択とピンは残る (前と同じ)", pg.evaluate(ON) == [B] and pg.locator(f"{ROW}.pinned").count() == 1 and not pg.evaluate(TYPING), [pg.evaluate(ON), pg.evaluate("document.activeElement?.tagName")])
     pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     check("欄の外で Esc → 札で選んだピンは外さない (前と同じ: ひとことのあるピンで止まる)", pg.evaluate(ON) == [B] and pg.locator(f"{ROW}.pinned").count() == 1, pg.evaluate(ON))
-    # 頭を手で直した後に別の札: 消さずに頭へ足す / 同じ札を押し直す: 頭だけ消し、字も写真も無ければピンを外す
     pg.evaluate(f"(() => {{ const f = {FIELD}; f.value = 'やっぱり'; f.dispatchEvent(new Event('input', {{ bubbles: true }})); }})()")
     chip(pg, D).click(); pg.wait_for_timeout(200)
     check("字を打った後に別の札 → 欄の字はそのまま、印が 3-D に", pg.evaluate(f"{FIELD}?.value") == "やっぱり" and pg.evaluate(ON) == [D], pg.evaluate(f"{FIELD}?.value"))
@@ -248,7 +242,6 @@ with sync_playwright() as p:
     sent = sends[-1]["text"]
     check("短い行の引用に入口の字が混ざらない: 『決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい』", sent.split("\n")[-1] == "決めること-ⅳ「ⅳ 短い: はい / いいえ」→ はい", sent)
     close()
-    # ---- 括弧つきの見出し (『**決めること** (user がすべき意思決定)』) の返事 ----
     pg, sends, close = ctx(b, "paren", viewport={"width": 1400, "height": 900})
     pg.keyboard.press("ArrowLeft"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('一つ前の返事')")
     pg.keyboard.press("ArrowLeft"); pg.wait_for_function("document.querySelector('#reply').innerText.includes('括弧つきの見出し')"); pg.wait_for_timeout(300)
@@ -262,7 +255,6 @@ with sync_playwright() as p:
     sent = sends[-1]["text"]
     check("括弧つきの見出し: 札を押した印が『決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい』", sent.split("\n")[1:] == ["決めること-ⅰ「ⅰ 短い: はい / いいえ」→ はい"], sent)
     close()
-    # ---- スマホ (1 列): 札を押す → そのまま帯の送信で送る ----
     MOB = dict(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True)
     pg, sends, close = ctx(b, "mobile-chip-send", **MOB)
     pg.evaluate(f"document.querySelector('{ROW}').scrollIntoView({{ block: 'center' }})"); pg.wait_for_timeout(200)
@@ -294,7 +286,6 @@ with sync_playwright() as p:
     check("スマホ: 欄を開かずに送る文が『決めること-ⅰ「…」→ 3-C 今月は手で書く』", sent.split("\n")[1:] == [want0], sent)
     show_sent(pg, sent)
     close()
-    # ---- スマホ (1 列): 札を押す → 入口を押す → 入力して送る ----
     pg, sends, close = ctx(b, "mobile-gap", **MOB)
     pg.evaluate(f"document.querySelector('{ROW} .choices').dispatchEvent(new MouseEvent('click', {{ bubbles: true }}))"); pg.wait_for_timeout(300)
     check("スマホ: 札の並び (札でない所) を押しても、ピンにならず欄も開かない", pg.locator(f"{ROW}.pinned").count() == 0 and not pg.evaluate(OPEN) and not pg.evaluate(TYPING), [pg.locator(f"{ROW}.pinned").count(), pg.evaluate("document.activeElement?.tagName")])
@@ -315,7 +306,6 @@ with sync_playwright() as p:
     check("スマホ: 字を足して送る文が『決めること-ⅰ「…」→ 3-C 今月は手で書く 足した字』", sent.split("\n")[1:] == [want1], sent)
     show_sent(pg, sent)
     close()
-    # ---- スマホ (2 列、Fold を開いた幅) ----
     pg, sends, close = ctx(b, "split", viewport={"width": 840, "height": 1100}, user_agent=ANDROID, has_touch=True, is_mobile=True)
     check("2 列: 幅 840 で split になっている", pg.evaluate("document.documentElement.classList.contains('split')"))
     pg.evaluate(f"document.querySelector('{ROW}').scrollIntoView({{ block: 'center' }})"); pg.wait_for_timeout(200)

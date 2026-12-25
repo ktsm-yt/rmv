@@ -32,7 +32,7 @@ cat > "$TMP/ps" <<'STUB'
 if [ "$1" = -axo ]; then echo "101 claude"; else echo "claude ORCA_TERMINAL_HANDLE=term_a"; fi
 STUB
 chmod +x "$TMP/codex" "$TMP/orca" "$TMP/ps"
-echo '{"8":"push"}' > "$TMP/state/keys.json" # 6 /compact・7 /exit (既定) に、字の 8 push を足す (item 555 例 5)
+echo '{"8":"push"}' > "$TMP/state/keys.json" # 6 /compact・7 /exit (既定) に、字の 8 push を足す
 TEST_TMP="$TMP" RMV_STATE_DIR="$TMP/state" RMV_PORT="$PORT" RMV_CODEX_BIN="$TMP/codex" RMV_ORCA_BIN="$TMP/orca" RMV_PS_BIN="$TMP/ps" RMV_HERDR_BIN=/usr/bin/false RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false RMV_PROJECTS_DIR="$TMP/projects" RMV_SESSIONS_DIR="$TMP/sessions" RMV_CC_SETTINGS="$TMP/claude-settings.json" bun "$RMV_DIR/server.ts" >"$TMP/server.log" 2>&1 &
 SV=$!
 trap 'kill "$SV" 2>/dev/null || true; wait "$SV" 2>/dev/null || true; rm -r "$TMP"' EXIT
@@ -83,7 +83,7 @@ with sync_playwright() as p:
     expect(text).to_be_enabled()
     for selector in ("#cattach", '#cact [data-k="6"]', '#cact [data-cmd="model"]'):
         expect(page.locator(selector)).to_be_disabled()
-    for selector in ('#cact [data-k="1"]', '#cact [data-k="7"]', '#cact [data-k="8"]'):  # 字のボタンと /exit は Codex の返事の行でも押せる (item 555)
+    for selector in ('#cact [data-k="1"]', '#cact [data-k="7"]', '#cact [data-k="8"]'):  # 字のボタンと /exit は Codex の返事の行でも押せる
         expect(page.locator(selector)).to_be_enabled()
     text.fill("/co")
     expect(page.locator("#sug")).to_be_hidden()
@@ -121,7 +121,7 @@ with sync_playwright() as p:
     send.click()
     expect(status.locator(".queue-accepted")).to_have_text("キューに登録")
     assert (tmp / "queue").read_text().splitlines()[-1] == f"{sid_b} --message=pinned B"
-    page.locator('#chips [data-s=""]').evaluate("e => e.click()")  # 上の『最新』で送り先の固定も外れる (『追従』の行は無くした、rmv-crd)
+    page.locator('#chips [data-s=""]').evaluate("e => e.click()")  # 上の『最新』で送り先の固定も外れる
     expect(page.locator("#cchips")).not_to_contain_text("追従")
     expect(head).not_to_have_css("background-color", PAINT)
     expect(reply).to_contain_text("Codex A")
@@ -205,12 +205,12 @@ with sync_playwright() as p:
     top_claude.evaluate("e => e.click()")
     expect(page.locator("#cimgs")).to_be_visible()
     expect(page.locator("#cimgs")).to_contain_text("fixture.pdf")
-    # 生きている会話の 📌 は一覧を何度取り直しても残る (item 284)
+    # 生きている会話の 📌 は一覧を何度取り直しても残る
     page.evaluate("localStorage.setItem('rmx.chat.pin', JSON.stringify({ '': 'term_a' }))")
     page.goto(base + "/?s=term_a")
     page.wait_for_timeout(5000)
     assert "term_a" in (page.evaluate("localStorage.getItem('rmx.chat.pin')") or "")
-    # 一覧から消えた会話の 📌: 一覧が取れていれば (x-rmv-live: ok) ひとりでに外れ、送れる形に戻る (item 284)
+    # 一覧から消えた会話の 📌: 一覧が取れていれば (x-rmv-live: ok) ひとりでに外れ、送れる形に戻る
     # 📌 を押すと表示も ?s= で同じ会話に絞るので、?s= 付きで開いた形で確かめる (?s= も外れ、表示中の返事へ送れる)
     page.evaluate("localStorage.setItem('rmx.chat.pin', JSON.stringify({ '': 'gone-session' }))")
     page.goto(base + "/?s=gone-session")
@@ -236,7 +236,7 @@ with sync_playwright() as p:
     expect(ghost).to_have_count(0)
     assert "gone-session" not in (page.evaluate("localStorage.getItem('rmx.chat.pin')") or "")
 
-    # ---- item 555: Codex の返事の行の字のクイックボタンと /exit。1 つの server に PC とスマホの 2 つの画面をつなぐ (上の page の route は付いてこない)
+    # Codex の返事の行の字のクイックボタンと /exit。1 つの server に PC とスマホの 2 つの画面をつなぐ (上の page の route は付いてこない)
     sid_d, sid_e, sid_f = "0d0d0d0d-1111-7222-8333-444455556666", "0e0e0e0e-1111-7222-8333-444455556666", "0f0f0f0f-1111-7222-8333-444455556666"
     write_reply(5, sid_d, "Codex D"); write_reply(6, sid_e, "Codex E")
     queue = lambda: (tmp / "queue").read_text().splitlines()
@@ -256,7 +256,7 @@ with sync_playwright() as p:
             if by_key: pc.evaluate("document.activeElement?.blur()"); pc.keyboard.press(k)
             else: key(k).click()
         return r.value
-    # 例 5: / で始まらない字 (A・push) は押せて、パネル入力欄で打ったのと同じにキューへ (reset を付けない)。数字キーでも同じ。/compact は薄い
+    # / で始まらない字 (A・push) は押せて、パネル入力欄で打ったのと同じにキューへ (reset を付けない)。数字キーでも同じ。/compact は薄い
     expect(key("1")).to_be_enabled(); expect(key("8")).to_be_enabled(); expect(key("6")).to_be_disabled()
     q0 = len(queue())
     r = press("1")
@@ -278,7 +278,7 @@ with sync_playwright() as p:
     pc.evaluate("renderChat()")
     expect(key("6")).to_be_disabled(); expect(key("1")).to_be_enabled()
     pc.unroute("**/history", model_on)
-    # 例 1: /exit のボタン → 行が送信先リストから消える (📌 にしていた PC でも、スマホでも)。Codex には何も送らない。記録は消さない
+    # /exit のボタン → 行が送信先リストから消える (📌 にしていた PC でも、スマホでも)。Codex には何も送らない。記録は消さない
     q1, files = len(queue()), len(list((tmp / "state" / "history").iterdir()))
     r = press("7")
     assert r.ok and r.json()["via"] == "closed", r.text()
@@ -286,7 +286,7 @@ with sync_playwright() as p:
     expect(row(pc, sid_d)).to_have_count(0)
     expect(row(mob, sid_d)).to_have_count(0, timeout=8000)
     assert len(queue()) == q1 and len(list((tmp / "state" / "history").iterdir())) == files
-    # 例 1: パネル入力欄に /exit と打って送っても同じ
+    # パネル入力欄に /exit と打って送っても同じ
     row(pc, sid_e).click()
     expect(pc.locator("#reply")).to_contain_text("Codex E")
     text_pc = pc.locator("#ctext")
@@ -296,16 +296,16 @@ with sync_playwright() as p:
     assert r.value.ok and r.value.request.post_data_json["reset"] is False
     expect(row(pc, sid_e)).to_have_count(0); expect(row(mob, sid_e)).to_have_count(0, timeout=8000)
     assert len(queue()) == q1
-    # 例 3: 『終了したものも表示』を押している間は閉じた行も出る。もう一度押すと消える
+    # 『終了したものも表示』を押している間は閉じた行も出る。もう一度押すと消える
     pc.locator("#pdead").evaluate("el => el.click()")
     expect(row(pc, sid_d)).to_have_count(1); expect(row(pc, sid_e)).to_have_count(1)
     pc.locator("#pdead").evaluate("el => el.click()")
     expect(row(pc, sid_d)).to_have_count(0); expect(row(pc, sid_e)).to_have_count(0)
-    # 例 2: 閉じた会話に新しい返事が届くと行が戻る (PC もスマホも)
+    # 閉じた会話に新しい返事が届くと行が戻る (PC もスマホも)
     write_reply(7, sid_d, "D の新着")
     expect(row(pc, sid_d)).to_have_count(1, timeout=8000); expect(row(mob, sid_d)).to_have_count(1, timeout=8000)
     expect(row(pc, sid_e)).to_have_count(0)
-    # 例 4: Codex の側で終わった (archived の) 会話に送ると、長い英語の代わりに例の文
+    # Codex の側で終わった (archived の) 会話に送ると、長い英語の代わりに日本語の文を出す
     write_reply(8, sid_f, "Codex F")
     row(pc, sid_f).click()
     expect(pc.locator("#reply")).to_contain_text("Codex F")

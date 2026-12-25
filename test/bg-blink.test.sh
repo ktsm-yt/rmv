@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
-# 裏で待ち (i.bg、黄のリング) の明滅の試験 (2026-11-16 user: 待ちタスクの明滅を戻す、重くならないくらいで)。
+# 裏で待ち (i.bg、黄のリング) の明滅の試験。
 # 明滅はコマ送り (作業中の回転と同じ 1 秒 12 コマ) にして、毎フレーム描き直さないことを headless の描画回数 (trace の DrawFrame) で見る。
 # 実行: bash rmv/test/bg-blink.test.sh   (bun / uv / playwright の chromium が要る)
-#   RMV_DIR=<dir> で server.ts + index.html の置き場を差し替えられる (明滅の無い v0.21.15 や 0.5 秒ごとの v0.21.16 に当てると FAIL = negative control)
+#   RMV_DIR=<dir> で server.ts + index.html の置き場を差し替えられる (明滅の無い版や 0.5 秒ごとの版に当てると FAIL = negative control)
 #   MEASURE=1 で放置 10 秒の描画回数を 明滅なし / 旧 tblink / v0.21.16 / 今の版 を、裏で待ちだけの時と作業中 1 つと一緒の時で出す (試験はしない)
 # 試験の中でも旧 tblink (毎フレーム描く) が上限を超えることを確かめる (測り方が壊れていないかの対照)。
 set -u
@@ -58,7 +58,7 @@ def page(b, arm=None, busy=False, reduced=False, hidden=False):
     if arm: pg.add_style_tag(content="@keyframes tblink_old { 50% { opacity: .25; } } #cchips .chip i.bg, #tstat i.bg { " + ARMS[arm] + " !important; }"); pg.evaluate("document.getAnimations().forEach((a) => { a.startTime = 0; })") # 差し込んだ明滅も syncSpin と同じ時計にそろえる
     pg.wait_for_timeout(3000) # 読み込み直後の描画を落ち着かせる
     return pg
-def frames(b, pg, sec, rec=None): # sec 秒放置した間に描いたコマ数 (3366f5d と同じ trace の数え方)
+def frames(b, pg, sec, rec=None): # sec 秒放置した間に描いたコマ数
     if rec is not None: rec["anim0"] = anims(pg)
     b.start_tracing(page=pg, categories=["devtools.timeline", "disabled-by-default-devtools.timeline.frame"])
     pg.wait_for_timeout(sec * 1000)
@@ -89,8 +89,7 @@ with sync_playwright() as p:
     check("裏で待ちの印が明滅している", len(an) >= 2 and set(an) == {"tblink"}, an)
     d, _ = frames(b, pg, SEC); print(f"  裏で待ちだけ {SEC} 秒の描画 {d} コマ")
     check(f"明滅しても {SEC} 秒の描画は {LIMIT} コマ以下", d <= LIMIT, d)
-    check(f"明滅は 1 秒 10 コマ以上で刻む (なめらかに見える。{SEC} 秒で {d} コマ)", d >= SEC * 10, d) # v0.21.16 の 0.5 秒ごと (1 秒 2 コマ) は粗いと言われた (2026-11-16 user)
-    # 隠れたら止め、戻ったら作業中の回転と同じ時計にそろえ直す
+    check(f"明滅は 1 秒 10 コマ以上で刻む (なめらかに見える。{SEC} 秒で {d} コマ)", d >= SEC * 10, d) # 0.5 秒ごと (1 秒 2 コマ) では粗い
     pg.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange'))")
     check("タブが隠れたら明滅を止める", bg_anims(pg) == [], bg_anims(pg))
     pg.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange'))")

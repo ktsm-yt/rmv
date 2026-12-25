@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ＋ 新規の一覧の並び順: herdr の workspace の番号順で固定し、選択中の行も先頭に移さない (2026-11-16 user「herdr/orca で設定している順番のとおりに」)。
+# ＋ 新規の一覧の並び順: herdr の workspace の番号順で固定し、選択中の行も先頭に移さない。
 # ⅰ Orca + herdr: 番号順 (pane の workspace_id と cwd で対応。同じフォルダが 2 つの workspace にあれば若い番号)、どこにも当たらない path は後ろで最近の返事の順
 # ⅱ Orca だけ (herdr が取れない): Orca の順のまま ⅲ herdr だけ: pane の cwd を番号順に
 # orca / herdr は stub。本物の herdr・state は触らない。/new は abort するので端末は作らない。
@@ -16,8 +16,8 @@ entry() { # entry <時刻 HHMMSS> <名前> [cwd (既定 /x/<名前>)]: その cw
 }
 entry 090000 lone1
 entry 100000 zeta
-entry 110000 lone2  # 一番新しい。旧版は lone2 を上に、選択中の zeta を先頭に出す
-entry 080000 feat /x/rmv/.worktrees/feat  # 選択中が worktree の子の時 (旧版は子を親の下から外して先頭に出す)
+entry 110000 lone2  # 一番新しい (それでも上に出さない)
+entry 080000 feat /x/rmv/.worktrees/feat  # 選択中が worktree の子の時 (親の下から外さない)
 cat > "$TMP/orca" <<EOF
 #!/usr/bin/env bash
 [ "\$1 \$2" = "worktree list" ] || exit 1
@@ -31,7 +31,7 @@ exit 1
 EOF
 chmod +x "$TMP/orca" "$TMP/herdr"
 echo '{"result":{"worktrees":[{"path":"/x/zeta"},{"path":"/x/rmv"},{"path":"/x/lone1"},{"path":"/x/alpha"},{"path":"/x/rmv/.worktrees/feat"},{"path":"/x/alpha"},{"path":"/x/lone2"}]}}' > "$TMP/wt.json"
-# /x/alpha は 2 回: Orca に同じフォルダの登録が 2 つある時 (改名の後の旧名の登録)。旧版は x/alpha を 2 行出す
+# /x/alpha は 2 回: Orca に同じフォルダの登録が 2 つある時 (改名の後の旧名の登録)。一覧には 1 行だけ出す
 # workspace の並び (number) と list の出現順・pane の出現順はわざとずらす。rmv は worktree の中にだけ pane がある。zeta は 2 番と 3 番の両方にある
 echo '{"result":{"workspaces":[{"workspace_id":"wR","number":3,"label":"x"},{"workspace_id":"wA","number":1,"label":"y"},{"workspace_id":"wZ","number":2,"label":"z"}]}}' > "$TMP/hws"
 echo '{"result":{"panes":[{"pane_id":"wR:p1","workspace_id":"wR","cwd":"/x/rmv/.worktrees/feat"},{"pane_id":"wR:p2","workspace_id":"wR","cwd":"/x/zeta"},{"pane_id":"wA:p1","workspace_id":"wA","cwd":"/x/alpha"},{"pane_id":"wZ:p1","workspace_id":"wZ","cwd":"/x/zeta/sub"}]}}' > "$TMP/hpanes"
@@ -69,7 +69,7 @@ with sync_playwright() as p:
     check("Orca + herdr: 選択中が worktree の子なら親の下に印付きで残る", rows(pg, "feat"), ["alpha", "zeta", "rmv", "└ feat選択中", "lone2", "lone1"])
     os.remove(f"{tmp}/hws")
     check("Orca だけ (herdr の workspace が取れない): Orca の順のまま", rows(pg), ["zeta選択中", "rmv", "└ feat", "lone1", "alpha", "lone2"])
-    # Orca が作った worktree は repo の外 (~/orca/workspaces/<repo>/<名前>) にある。旧版は親と同じ高さに出す (2026-12-19 user「同階層に並んで見えてよくない」)
+    # Orca が作った worktree は repo の外 (~/orca/workspaces/<repo>/<名前>) にある。それでも親の下に出す
     wt = open(f"{tmp}/wt.json").read()
     def orca_only(*ps): open(f"{tmp}/wt.json", "w").write(json.dumps({"result": {"worktrees": [{"path": q} for q in ps]}}))
     orca_only("/x/zeta", "/h/orca/workspaces/rmv/out1", "/x/rmv", "/x/rmv/.worktrees/feat", "/h/orca/workspaces/gone/out2")

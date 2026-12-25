@@ -69,7 +69,7 @@ def main():
     env.update(RMV_STATE_DIR=str(state), RMV_SIDE_LOOK_MS="1000000000000", BUN_OPTIONS=f"--preload={Path(__file__).resolve().parent}/write-log.ts")
     ports, procs = {}, []
     try:
-        for side, root in (("a", o.a), ("b", o.b)):  # 1 つずつ起こす: 2 つの照らし合わせが同じ ms に side.json を書き換えない (PR #179 で ENOENT が出た)
+        for side, root in (("a", o.a), ("b", o.b)):  # 1 つずつ起こす: 2 つの照らし合わせが同じ ms に side.json を書き換えない (ENOENT になる)
             if busy := side_busy(state): sys.exit("サイドチャットが動いているので比べない。サイドチャットが閉じるのを待ってから流し直す (自分で閉じない): " + "; ".join(busy))
             ports[side] = free_port()
             procs.append(subprocess.Popen(["bun", "run", f"{Path(root).resolve()}/server.ts"], env={**env, "RMV_PORT": str(ports[side]), "RMV_WRITE_LOG": str(out / f"writes-{side}.tsv")},

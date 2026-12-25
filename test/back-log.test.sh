@@ -66,7 +66,6 @@ def rows(which="on"):
     try: return [json.loads(l) for l in open(f"{TMP}/{which}/dbg.jsonl")]
     except FileNotFoundError: return []
 
-# ---- server だけの確かめ
 def req(url, body=None, origin=None):
     r = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), headers={"user-agent": "Mozilla/5.0 ZZUA", **({"origin": origin} if origin else {})})
     try: r = urllib.request.urlopen(r)
@@ -95,7 +94,7 @@ def server_tests():
     ui = names("ui/mode.js", "HTML_CLASSES") + names("ui/mode.js", "BODY_CLASSES")
     check(f"server の class の名前 {len(ui)} 個が ui/mode.js と同じ", len(ui) > 0 and names("server.ts", "BACK_CLASSES") == ui, (ui, names("server.ts", "BACK_CLASSES")))
 
-# ---- 別サイト (X) と、/history だけを遅らせる中継 (SLOW 秒)
+# 別サイト (X) と、/history だけを遅らせる中継 (SLOW 秒)
 SLOW = [0]
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -122,7 +121,6 @@ def listen(port, h):
     s = Srv(("127.0.0.1", port), h); threading.Thread(target=s.serve_forever, daemon=True).start(); return s.server_port
 X = f"http://localhost:{listen(0, Other)}/"; listen(PX, Proxy); SLOWB = f"http://localhost:{PX}"
 
-# ---- 画面の操作
 # 送った中身と rmx.back に置いた中身を、画面の側でも控える (既定の server では行数だけだと送信の有無が分からない)
 SPY = r"""(() => {
   const note = (k, s) => { try { localStorage.setItem(k, JSON.stringify([...JSON.parse(localStorage.getItem(k) ?? "[]"), s])); } catch {} };
@@ -139,7 +137,7 @@ class S: # 1 つの場面 = 新しい context 1 つ
         s.c = b.new_context(viewport={"width": w, "height": h}, **({} if pc else {"user_agent": ua, "has_touch": True}))
         s.c.add_init_script(SPY); s.c.add_init_script(init) if init else None
         s.pg = s.c.new_page(); s.pg.set_default_timeout(6000); s.base, s.which, s.n0, s.errs = base, which, len(rows(which)), []
-        s.pg.route("**/worktrees", lambda r: r.fulfill(status=200, body='["/tmp/rmv-fixture/alpha"]', content_type="application/json")) # ＋ の一覧
+        s.pg.route("**/worktrees", lambda r: r.fulfill(status=200, body='["/tmp/rmv-fixture/alpha"]', content_type="application/json"))
         s.pg.on("pageerror", lambda e: s.errs.append(str(e)[:120]))
     def known(s): s.pg.wait_for_function("typeof backOn === 'string'") # /history の最初の応答を反映した
     def ready(s): s.known(); s.pg.wait_for_selector("#reply .blk[data-pin] .num"); s.pg.wait_for_timeout(250)

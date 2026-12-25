@@ -18,7 +18,6 @@ md = f"""# rmv の用語集
 |---|---|---|---|---|---|
 """ + "\n".join("| " + " | ".join(map(cell, [str(p["n"]), p["rec"], p["text"], p["desc"], "、".join(p["old"]), " ".join(f"[{n}](glossary/{n}.png)" for n in where[p["key"]])])) + " |" for p in PARTS) + "\n\n## 絵\n\n" + "\n".join(f"### {n} {TITLE[n]}\n\n![{n}](glossary/{n}.png)\n" for n in ORDER)
 (WT / "glossary.md").write_text(md)
-# 照合
 rows = re.findall(r"^\| (\d+) \|", md, re.M); refs = re.findall(r"\]\(([^)]+)\)", md); pngs = sorted(f.name for f in (WT / "glossary").iterdir())
 print("絵の参照", len(refs), "切れた参照", [r for r in refs if not (WT / r).is_file()], "/ 参照の無い絵", [f for f in pngs if f"glossary/{f}" not in refs], "絵", len(pngs))
 nums = {BY[k]["n"] for n in ORDER for k in S[n]["keys"]}; print("絵の番号", len(nums), "md の行", len(rows), "差", sorted(nums ^ set(map(int, rows))))

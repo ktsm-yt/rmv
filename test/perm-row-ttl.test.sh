@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 許可待ちが 30 分を超えても rmv に出る (harness-26f)。2026-10-25 foyer の w3:p1F: 返事 0 件のまま依頼の 47 分後に出た許可待ちが、
-# 依頼の仮の行 (asking-) が 30 分で消えて載せる行が無く、出なかった。herdr 配下の許可待ちは 30 分を過ぎても pane が blocked の間は出す。
+# 許可待ちが 30 分を超えても rmv に出る。返事 0 件の会話は、依頼の仮の行 (asking-) が 30 分で消えると載せる行が無くなるため、
+# herdr 配下の許可待ちは 30 分を過ぎても pane が blocked の間は出す。
 # negative control: pane が blocked でない (許可した後の消し残り) は出さない / herdr の list が取れない時は従来どおり 30 分で切る
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
