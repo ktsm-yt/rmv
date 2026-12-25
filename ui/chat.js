@@ -678,7 +678,9 @@ const noteRow = (e) => {
   if (e.name === "botitem-more") return `<div class="trow note more" data-more="1"><span>${noteMore ? "▲ 畳む" : `▼ Bot の知らせ ${e.rest} 件`}</span>${e.ask ? `<em><i class="ng"></i>判断待ち ${e.ask}</em>` : ""}</div>`;
   const [dot, word] = NOTE[e.notice.kind], on = e.session === SESS;
   const bold = (tag, t) => `<${tag} data-t="${esc(t)}"><b>${esc(t)}</b></${tag}>`;
-  return `<div class="trow note${e.notice.seen ? "" : " new"}${on ? " on" : ""}" data-note="${esc(e.session)}" title="${esc(e.bot)} の返事を開く${on ? " / もう一度押すと戻る" : ""}"><i class="${dot}"></i>${bold("span", `${e.bot} ${word}: ${e.head}`)}${bold("time", ago(tsOf(e)))}</div>`;
+  // PC は乗せるとカードが出るので、素の吹き出し (title) は付けず、同じ字を読み上げ用に残す。data-go = 乗せた時に時刻の所へ出す字
+  const says = `${esc(e.bot)} の返事を開く${on ? " / もう一度押すと戻る" : ""}`;
+  return `<div class="trow note${e.notice.seen ? "" : " new"}${on ? " on" : ""}" data-note="${esc(e.session)}" ${isMobileUA ? `title="${says}"` : `data-go="${on ? "戻る" : "開く →"}" aria-description="${says}"`}><i class="${dot}"></i>${bold("span", `${e.bot} ${word}: ${e.head}`)}${bold("time", ago(tsOf(e)))}</div>`;
 };
 async function openNote(session) {
   const e = session === SESS ? null : botNotes.find((n) => n.session === session); // null = もう一度押した
@@ -756,12 +758,104 @@ function renderTstat(list) {
     rows.splice(ci, cn, `<div class="lives${livesOpen ? "" : " fold"}">${more}${rows.slice(ci, ci + cn).join("")}</div>`);
   }
   const html = rows.join("");
-  if (html === tstatHtml || heldPaint(tstat, renderChat)) return; // 押している間も書き直さず、離した後にまとめて描く
+  if (html === tstatHtml) return cardSync();
+  if (heldPaint(tstat, renderChat)) return; // 押している間も書き直さず、離した後にまとめて描く
   tstatHtml = html;
-  const lt = tstat.querySelector(".lives")?.scrollTop ?? 0; // 会話の行の箱の送り位置は書き直しをまたいで保つ (経過時間の字が変わるたびに先頭へ戻さない)
+  const at = [".lives", ".notes"].map((q) => [q, tstat.querySelector(q)?.scrollTop ?? 0]); // 会話の行の箱と知らせの箱の送り位置は書き直しをまたいで保つ (経過時間の字が変わるたびに先頭へ戻さない)
   tstat.innerHTML = html;
-  if (lt) { const l = tstat.querySelector(".lives"); if (l) l.scrollTop = lt; }
+  for (const [q, top] of at) if (top) { const l = tstat.querySelector(q); if (l) l.scrollTop = top; }
   syncSpin(tstat);
+  cardSync();
+}
+// Bot通知欄の行に乗せると出るカード (PC のマウスだけ)。行は経過時間の字が変わるたびに作り直されるので、DOM の行でなく知らせの session で追う。
+// 状態はこの 1 つだけで持つ: off / wait = 出すまで待つ / open = 出ている / swap = 隣の行 (to) に替えるまで待つ / leave = 消すまで待つ / mute = 押した行。外すまで出さない
+// swap の待ちは、行からカードへ斜めに渡る間に、横切った行の中身へ替わらないため。カードの方へ動いている間は待ちを測り直すので、ゆっくり渡っても替わらない
+const CARD_OPEN = 300, CARD_SWAP = 120, CARD_LEAVE = 200, CARD_LEAVE_FAR = 400; // FAR = 幅 900 未満。カードは右パネルの下に出るので、渡る道が長い
+const ncard = document.getElementById("ncard");
+const CARD_OFF = { st: "off", s: "" };
+let card = CARD_OFF, cardTimer = 0, cardHtml = "";
+let cardMouse = null, cardAt = ""; // マウスの位置 (稼働リストかカードの上にある間だけ) と、その下の物 ("" / "card" / 行の知らせの session)
+const cardShown = () => card.st === "open" || card.st === "swap" || card.st === "leave" ? card.s : "";
+const cardUnder = (el) => el?.closest("#ncard") ? "card" : el?.closest("#tstat [data-note]")?.dataset.note ?? "";
+function cardGo(next, ms, then) {
+  clearTimeout(cardTimer);
+  card = next;
+  if (then) cardTimer = setTimeout(cardGo, ms, then);
+  cardPaint();
+}
+function cardMove(toward) { // toward = マウスがカードの方へ動いた
+  const s = cardShown(), at = cardAt;
+  if (!s) {
+    if (at === card.s) return cardPaint(); // 待っている行・押した行の上のまま。出していない間に外れた行の光りはここで消える
+    return at && at !== "card" ? cardGo({ st: "wait", s: at }, CARD_OPEN, { st: "open", s: at }) : cardGo(CARD_OFF);
+  }
+  if (at === "card" || at === s) { if (card.st !== "open") cardGo({ st: "open", s }); }
+  else if (at) { if (card.to !== at || toward) cardGo({ st: "swap", s, to: at }, CARD_SWAP, { st: "open", s: at }); }
+  else if (card.st !== "leave" || toward) cardGo({ st: "leave", s }, document.documentElement.classList.contains("wide") ? CARD_LEAVE : CARD_LEAVE_FAR, CARD_OFF);
+}
+// 一覧を描き直した・送った後に、止まっているマウスの下を見直す。行がずれて別の知らせが来たら閉じ、次に動かすまで出さない
+function cardSync() {
+  const was = cardAt;
+  if (cardMouse) cardAt = cardUnder(document.elementFromPoint(cardMouse.x, cardMouse.y));
+  if (cardAt !== was || (card.s && !tstatList.some((e) => e.session === card.s))) cardGo(CARD_OFF);
+  else cardPaint();
+}
+function cardPaint() {
+  const s = cardShown(), e = s && tstatList.find((x) => x.session === s), lit = cardAt && cardAt !== "card" ? cardAt : s;
+  let from = null;
+  for (const r of tstat.querySelectorAll("[data-note]")) {
+    r.classList.toggle("lit", r.dataset.note === lit);
+    if (r.dataset.note === s) from = r;
+  }
+  if (!e || !from) {
+    ncard.hidden = true;
+    if (cardAt === "card") { cardAt = ""; cardMouse = null; }
+    return;
+  }
+  const [, word] = NOTE[e.notice.kind], line = (cls, t) => t ? `<p class="${cls}">${esc(t)}</p>` : "";
+  const html = `${line(`when ${e.notice.kind}`, `${word} · ${ago(tsOf(e))}前`)}${line("name", e.head)}${line("lead", e.notice.lead)}${(e.notice.picks ?? []).map((t) => line("pick", `推奨: ${t}`)).join("")}<div class="go"><button type="button" tabindex="-1">${e.session === SESS ? "戻る" : "開く"}</button></div>`;
+  if (html !== cardHtml && !heldPaint(ncard, cardPaint)) ncard.innerHTML = cardHtml = html;
+  ncard.hidden = false;
+  cardPlace(from.getBoundingClientRect());
+}
+// 広い幅は右パネルの左、行と同じ高さ。幅 900 未満は左に場所が無いので右パネルの下 (パネル入力欄を隠さない)。下が低すぎる窓では出さない
+function cardPlace(row) {
+  const wide = document.documentElement.classList.contains("wide"), panel = document.getElementById("chat").getBoundingClientRect(), gap = 8;
+  const top = wide ? gap : panel.bottom + gap, room = innerHeight - gap - top;
+  ncard.style.maxWidth = ncard.style.maxHeight = "";
+  const k = ncard.getBoundingClientRect().width / ncard.offsetWidth; // 画面の拡大率 (Ctrl +)。矩形は拡大後、style は拡大前の px
+  if (room < 120 * k) { ncard.hidden = true; return; }
+  ncard.style.maxWidth = `${((wide ? panel.left : innerWidth) - gap * 2) / k}px`;
+  ncard.style.maxHeight = `${room / k}px`;
+  ncard.classList.toggle("low", room < 320 * k); // 低い窓では中身の頭を短くして、推奨と『開く』を残す
+  const { width, height } = ncard.getBoundingClientRect();
+  ncard.style.left = `${(wide ? panel.left - gap - width : Math.max(gap, Math.min(row.left, innerWidth - gap - width))) / k}px`;
+  ncard.style.top = `${(wide ? Math.max(gap, Math.min(row.top, innerHeight - gap - height)) : top) / k}px`;
+}
+if (!isMobileUA) {
+  const onMouse = (ev) => {
+    const out = ev.type === "pointerleave";
+    if (ev.pointerType !== "mouse" || (!out && ev.buttons)) return; // 本文の選択を引いたまま通った時も出さない
+    if (!out && cardMouse?.x === ev.clientX && cardMouse.y === ev.clientY) return; // 描き直しの後にブラウザが出す、動いていない pointermove
+    const toward = !out && cardMouse && (document.documentElement.classList.contains("wide") ? ev.clientX < cardMouse.x : ev.clientY > cardMouse.y);
+    cardMouse = out ? null : { x: ev.clientX, y: ev.clientY };
+    cardAt = out ? "" : cardUnder(ev.target);
+    cardMove(toward);
+  };
+  for (const el of [tstat, ncard]) for (const t of ["pointermove", "pointerleave"]) el.addEventListener(t, onMouse);
+  tstat.addEventListener("pointerdown", (ev) => { const s = cardUnder(ev.target); if (s) cardGo({ st: "mute", s }); });
+  ncard.addEventListener("click", (ev) => {
+    if (!ev.target.closest("button")) return;
+    const { s } = card;
+    cardGo(CARD_OFF);
+    openNote(s);
+  });
+  ncard.addEventListener("mousedown", (ev) => { if (!ev.target.closest("button")) ev.preventDefault(); }); // カードの字を押しても入力欄の焦点を動かさない。『開く』は行を押した時と同じ (変換中の字を決めてから開く)
+  const cardDrop = () => { cardMouse = null; cardAt = ""; cardGo(CARD_OFF); };
+  document.getElementById("chat").addEventListener("scroll", cardSync, true);
+  addEventListener("resize", cardDrop);
+  addEventListener("blur", cardDrop);
+  document.addEventListener("visibilitychange", cardDrop);
 }
 tstat.addEventListener("click", async (ev) => {
   if (onNote(ev)) return;
@@ -834,7 +928,7 @@ async function answerRex(b) {
   tstatHtml = null; renderTstat(tstatList);
 }
 // 稼働リストは、押し始めた物・離した所・click の的がそろった時だけ通す。押している間に一覧が替わると、指では同じ位置に来た別の会話の許可・回答に click が届く
-// 同じ物かは data-* と title で見る (回答ボタンは title に選択肢の文が入るので、並びが替わった選択肢は別の物になる)
+// 同じ物かは data-* と title で見る (PC の知らせの行は title が無く、開いているかが data-go に入る。回答ボタンは title に選択肢の文が入るので、並びが替わった選択肢は別の物になる)
 const tstatKey = (t) => { const el = t?.closest?.("#tstat :is(button, .trow)"); return el ? JSON.stringify({ ...el.dataset }) + el.title : ""; };
 let tstatDown = null; // null か up が false の間は、どの click も通さない (前の押下の click が遅れて来ても効かない)
 addEventListener("pointerdown", (ev) => { tstatDown = { key: tstatKey(ev.target), row: tstatKey(ev.target.closest?.(".trow")), x: ev.clientX, y: ev.clientY, up: false }; }, true);
