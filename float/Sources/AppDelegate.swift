@@ -74,8 +74,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
 
         let container = NSView()
         container.wantsLayer = true
-        container.layer!.backgroundColor = NSColor(srgbRed: 9 / 255, green: 10 / 255, blue: 14 / 255, alpha: 1).cgColor // --bg in ui/look-new.css
+        let dark = NSColor(srgbRed: 9 / 255, green: 10 / 255, blue: 14 / 255, alpha: 1) // --bg in ui/look-new.css
+        container.layer!.backgroundColor = dark.cgColor
         setWebViewDrawsBackground(false)
+        // A page can finish loading before its first paint. This color, white by default, shows in between. No public switch either.
+        let setOwnColor = Selector(("_setBackgroundColor:"))
+        if webView.responds(to: setOwnColor) { webView.perform(setOwnColor, with: dark) }
         container.addSubview(webView)
         container.addSubview(unreachableCard)
         unreachableCard.isHidden = true
