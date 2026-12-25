@@ -242,12 +242,9 @@ def typing(at):
     send(ok=True)
     assert [(x.get("expectedAskSid"), x["text"]) for x in sent] == [("a2", "送る字")] and not field.input_value(), sent
 
-def composing(existing, follow=False):
-    """日本語の変換中に /clear。変換は切れず、確定した字が新しい会話の欄に出る。existing = 新しい会話の欄に字がある / follow = 送り先を選ばず、新しい返事を追っている"""
+def composing(existing):
+    """日本語の変換中に /clear。変換は切れず、確定した字が新しい会話の欄に出る。existing = 新しい会話の欄に字がある"""
     if existing: back_text()
-    if follow:
-        ask("a0")
-        pg.goto(base); pg.wait_for_function("cur?.askSid === 'a0' && !chatPin() && !marginFrame")
     field.click()
     events = pg.evaluate_handle("() => { const l = []; for (const t of ['compositionstart', 'compositionend', 'blur']) ctext.addEventListener(t, () => l.push(t)); return l; }")
     cdp = pg.context.new_cdp_session(pg)
@@ -261,6 +258,14 @@ def composing(existing, follow=False):
     pg.wait_for_function("w => ctext.value === w && draftSession === panelDraftKey(chatTo())", arg=want)
     pg.keyboard.type("後")
     assert field.input_value() == want + "後" and not gone(), (written(), gone())
+
+def following():
+    """送り先を選ばず、新しい返事を追っている時の /clear。変換中かは見ない: 新しい会話の本文を取る間は欄が使えず、遅いと変換が切れる (字は残る)"""
+    ask("a0")
+    pg.goto(base); pg.wait_for_function("cur?.askSid === 'a0' && !chatPin() && !marginFrame")
+    field.fill("打ちかけ")
+    ask("a2"); now_in("a2")
+    assert written() == ("打ちかけ", 0) and not gone() and not sent, (written(), gone(), sent)
 
 # ---- 例 3
 def closed(stage):
@@ -415,7 +420,7 @@ try:
             ("1-b", "例 1: 字の終わりで打っている時も同じ", typing, False),
             ("1-c", "例 1: 変換中に会話が替わっても変換が切れず、確定した字が残る", composing, False),
             ("1-d", "例 1・8: 新しい会話の欄に字がある時も変換が切れず、確定した字が後ろに付く", composing, True),
-            ("1-e", "例 1: 送り先を選ばずに追っている時も、変換が切れず、確定した字が残る", composing, False, True),
+            ("1-e", "例 1: 送り先を選ばずに追っている時も、字が新しい会話の欄に出て、自分で送るまで送られない", following),
             ("3-a", "例 3: その会話を見ている間に端末ごと閉じると、字と写真が消え、行は出ない", closed, "here"),
             ("3-b", "例 3: 別の会話を見ている間に閉じても同じ", closed, "away"),
             ("3-c", "例 3: 送れなかった文は消えずに残る", closed, "lost"),
