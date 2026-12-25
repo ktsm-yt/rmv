@@ -132,7 +132,7 @@ print(f.read_text())
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
     own = f"http://127.0.0.1:{port}"
-    srv = subprocess.Popen(["bun", "run", server], env={**base, "RMV_PORT": str(port), "RMV_LIVE_TTL_MS": "0", "RMV_WT_TTL_MS": "0"}, stdout=open(tmp / "server.log", "w"), stderr=subprocess.STDOUT)
+    srv = subprocess.Popen(["bun", "run", server], env={**base, "RMV_PORT": str(port), "RMV_WT_TTL_MS": "0"}, stdout=open(tmp / "server.log", "w"), stderr=subprocess.STDOUT)
     try:
         for _ in range(100):
             try:
@@ -183,7 +183,7 @@ print(f.read_text())
         check("例 2. 1 番目を押すと 200 で `1` だけを打つ", st == 200 and typed() == ["1"], [st, body, typed()])
         screen("plan-named-rule")
         check("例 2. 一番下に会話の名前の罫線がある画面でも同じ選択肢", (perm() or {}).get("ask", {}).get("choices") == PLAN, perm())
-        (tmp / "capture-fail").write_text("")
+        (tmp / "capture-fail").write_text(""); time.sleep(5.1)
         check("例 2. 画面が読めない時は選択肢を出さない (choices null)", (perm() or {}).get("ask") == {"kind": "plan", "choices": None}, perm())
         st, body = answer(1, PLAN)
         refused("例 2. 画面が読めない時に押す", st, body, UNREAD)

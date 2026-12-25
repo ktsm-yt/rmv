@@ -113,9 +113,9 @@ put 12 "$SW" term_h wS:p3 /x/h runner
 # wS:p1 で開き直した会話の起動時の記録 (hooks/session-wait.py の形)。返事より新しい
 python3 -c 'import json,sys,datetime; json.dump({"prompt":"","waiting":True,"ts":datetime.datetime.now(datetime.timezone.utc).isoformat(),"session_id":sys.argv[2],"terminal":"term_h","herdr_pane":"wS:p1","cwd":"/x/h"},open(sys.argv[1],"w"))' "$STATE/prompt/term_h__wS-p1.json" "$SB2"
 
-# serve <port> <RMV_EXT_ORIGINS> [RMV_LIVE_TTL_MS] → 起動して pid を返す。TTL の既定は 0 (キャッシュ無し)
+# serve <port> <RMV_EXT_ORIGINS> [RMV_LIVE_TTL_MS] → 起動して pid を返す。TTL を渡さなければ本番の既定 (core.ts の LIVE_TTL)
 serve() {
-  RMV_ENTER_WAIT_MS=100 RMV_LIVE_TTL_MS="${3:-0}" RMV_STATE_DIR="$STATE" RMV_PORT="$1" RMV_EXT_ORIGINS="$2" RMV_ORIGINS= RMV_ORCA_BIN="$TMP/orca" RMV_HERDR_BIN="$TMP/herdr" RMV_PS_BIN="$TMP/ps" RMV_SESSIONS_DIR="$TMP/sessions" RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false RMV_OPEN_BIN=/usr/bin/false RMV_PROJECTS_DIR="$TMP/projects" bun run "$SERVER" > "$TMP/server-$1.log" 2>&1 &
+  env ${3:+RMV_LIVE_TTL_MS="$3"} RMV_ENTER_WAIT_MS=100 RMV_STATE_DIR="$STATE" RMV_PORT="$1" RMV_EXT_ORIGINS="$2" RMV_ORIGINS= RMV_ORCA_BIN="$TMP/orca" RMV_HERDR_BIN="$TMP/herdr" RMV_PS_BIN="$TMP/ps" RMV_SESSIONS_DIR="$TMP/sessions" RMV_OSASCRIPT_BIN=/usr/bin/false RMV_PBPASTE_BIN=/usr/bin/false RMV_PBCOPY_BIN=/usr/bin/false RMV_OPEN_BIN=/usr/bin/false RMV_PROJECTS_DIR="$TMP/projects" bun run "$SERVER" > "$TMP/server-$1.log" 2>&1 &
   echo $!
 }
 up() { for _ in $(seq 50); do curl -s -o /dev/null "http://127.0.0.1:$1/history" && return; sleep 0.1; done; }
@@ -277,7 +277,7 @@ check "/sessions: 許可待ちが消えると deliverable は true に戻る" "$
 echo blocked > "$TMP/p2status"
 check "herdr pane: agent_status が blocked → 409 permission pending" "$(ok1 "$(sb "$SC" "$T")") $(grep -c '^permission pending' "$TMP/body")" "409 1"
 check "/sessions: herdr の blocked の間は deliverable が false" "$(srow "$SC")" "[(True, False)]"
-echo idle > "$TMP/p2status"
+echo idle > "$TMP/p2status"; sleep 5.1
 pidj 101 "{\"pid\":101,\"sessionId\":\"$SA2\",\"kind\":\"interactive\",\"status\":\"waiting\",\"waitingFor\":\"input needed\"}"
 check "Orca 端末: pid の記録が status waiting (質問の入力待ち、state/perm に出ない分) → 409 permission pending" "$(ok1 "$(sb "$SA2" "$T")") $(grep -c '^permission pending' "$TMP/body")" "409 1"
 check "/sessions: pid の記録が status waiting (質問の答え待ち) の間は live のまま deliverable が false" "$(srow "$SA2")" "[(True, False)]"
