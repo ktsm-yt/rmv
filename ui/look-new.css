@@ -11,7 +11,7 @@ html:root {
   --ic-fold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
-/* 角丸: 今 6px の部品と、4px の回答ボタン を役で tokens に当てる (8px・10px・12px は tokens と同じ値。50%・999px・0 は形なので替えない。ほかの 4px の小さい札・字の地は当たる tokens なしで今のまま)。
+/* 角丸: ボタンの形の部品を役の名前 (--radius-button など) にそろえる。
    :is() でまとめない (中で一番強いセレクタの詳細度になり、mobile.css の形の指定に勝つ)。スマホ (html.mob) で mobile.css が形を決めている部品は :not(.mob) で外す */
 html:root #ptoggle,
 html:root #newbtn,
