@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Codex の返事の行を /exit で閉じる (item 555 例 1・2・4) の server 側。本物の Codex には送らない: codex は stub で、呼ばれた argv を $TMP/ccalls に記録するだけ。state は一時領域。
+# Codex の返事の行を /exit で閉じる server 側。本物の Codex には送らない: codex は stub で、呼ばれた argv を $TMP/ccalls に記録するだけ。state は一時領域。
 # 実行: bash test/codex-close.test.sh   (bun と python3 が要る)。RMV_SERVER=<path> で server を差し替えられる (壊した写しに当てる negative control 用)
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -52,7 +52,6 @@ files() { ls "$STATE/history" | wc -l | tr -d ' '; }
 : > "$TMP/ccalls"
 
 check "前: 閉じる前は Codex の返事の行の can.alive が偽 (終了扱いにしない)" "$(row "$NA2")" "False False"
-# --- 例 1: 古い返事の行へ /exit → その会話の一番新しい返事まで閉じる。Codex には何も送らない ---
 check "例1 断り: 画像付きの /exit は 400 で印を書かない" "$(post /send '{"name":"'"$NA1"'","text":"/exit","images":["'"$STATE"'/paste/1-0123abcd.png"]}') $(closed "$CA")" "400 -"
 check "例1 断り: 合わない livePane 付きの /exit は 409 で印を書かない" "$(post /send '{"name":"'"$NA1"'","text":"/exit","livePane":"codex-pane-wF-pA-term_a.md"}') $(closed "$CA")" "409 -"
 before="$(files)"
@@ -67,11 +66,9 @@ check "例1: クイックボタンの reset 付きの /exit も同じに閉じ�
 kill $S 2>/dev/null; wait $S 2>/dev/null; start
 check "例1: 起動し直しても閉じたまま (state/codex-closed.json から読む)" "$(row "$NA2") $(row "$NB")" "True False True False"
 
-# --- 例 2: 閉じた会話に新しい返事が届くと行が戻る ---
 NA3="20261118T100009000009-$CA-0f0f.md"; put "${NA3%.md}" "$CA"
 check "例2: 新しい返事の行は can.alive 偽に戻る (印は消さない)" "$(row "$NA3") $(closed "$CA")" "False False $NA2"
 
-# --- Codex 自身のアーカイブと解除を、動いている間に取り直す ---
 check "Codex DB なし: 元の判定で一覧を返す" "$(row "$NC")" "False False"
 sqlite3 "$DB" "PRAGMA journal_mode=WAL; CREATE TABLE threads(id TEXT PRIMARY KEY, archived INTEGER NOT NULL); INSERT INTO threads VALUES ('$CA', 1), ('$CC', 1);" >/dev/null
 check "アーカイブ: 手動で閉じていない会話も終了扱いになり、履歴には残る" "$(row "$NC") $(archived "$NC") $(closed "$CC")" "True False True -"
@@ -85,16 +82,13 @@ check "解除: rmv の /exit の印は保たれる" "$(row "$NA2") $(archived "$
 sqlite3 "$DB" "DROP TABLE threads;"
 check "Codex DB のスキーマ違い: 元の判定で一覧を返す" "$(row "$NC") $(row "$NA2")" "False False True False"
 
-# --- state に書けない時: 500 で閉じず、塞ぎを外してもう一度送ると閉じる ---
 mkdir "$STATE/codex-closed.json.tmp"
 check "書けない: 500 で行は閉じない" "$(post /send '{"name":"'"$NA3"'","text":"/exit"}') $(row "$NA3") $(closed "$CA")" "500 False False $NA2"
 rmdir "$STATE/codex-closed.json.tmp"
 check "書けない: 塞ぎを外して送り直すと閉じる" "$(post /send '{"name":"'"$NA3"'","text":"/exit"}') $(row "$NA3") $(closed "$CA")" "200 True False $NA3"
 
-# --- herdr の pane の行の /exit は閉じない ---
 check "pane の行: /exit は 400 (rmv から閉じない)" "$(post /send '{"name":"codex-pane-wF-pA-term_a.md","text":"/exit"}') $(grep -c 'rmv から閉じません' "$TMP/body") [$(calls)]" "400 1 []"
 
-# --- 例 4: archived の会話へ文を送ると、長い英語の代わりに例の文 ---
 printf 'Error: failed to queue session message: thread/queue/add failed: session %s is archived. Run `codex unarchive %s` to unarchive it first. (code -32600)\n' "$CC" "$CC" > "$TMP/cerr"
 check "例4: archived は 409 と例の文" "$(post /send '{"name":"'"$NC"'","text":"続き"}') $(cat "$TMP/body")" "409 この Codex の会話は終わっています。/exit で行を閉じられます"
 echo "thread not found" > "$TMP/cerr"

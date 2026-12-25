@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# 送り先ハイライト: 送り先を選んでいる間だけ、右パネルの見出し (スマホはスマホ下部バーの送り先) を選んだ行と同じ色で塗り、下線を付ける。📌 は出さない (2026-12-20 user「B 見出しを塗る」)。
-# 例は 1 つずつ新しい画面で見て、落ちた例の名前と理由を全部出してから終了コード 1 で終わる。
+# 送り先ハイライト: 送り先を選んでいる間だけ、右パネルの見出し (スマホはスマホ下部バーの送り先) を選んだ行と同じ色で塗り、下線を付ける。📌 は出さない
 # 本物の state・Orca・herdr には繋がない (state は一時領域、orca・ps・herdr・lsof は stub、ほかの道具は false)。
 # 規則 (docs/rebuild/rules.md): R-056 送り先の chip / R-057 送り先の固定
 # 実行: bash test/dest-highlight.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> で画面の絵を残す)
@@ -89,6 +88,7 @@ TONE = """() => { const q = (s) => document.querySelector(s), bg = (e, p) => get
   if (line !== 'none') { const cs = line.match(/rgb[^)]*\\)/g), edge = cs[0] !== bg(head); let up = head.parentElement; while (bg(up) === 'rgba(0, 0, 0, 0)') up = up.parentElement; r.下線 = ratio(cs[edge ? 0 : 1]); if (edge) r.下線と下の地 = ratio(cs[0], bg(up)); }
   for (const [k, s] of [['名前', '#cto'], ['時刻', '#ctime'], ['返事待ち', '#cwait'], ['使った量', '#cctx']]) { const e = q(s); if (e?.textContent && e.checkVisibility()) r[k] = ratio(getComputedStyle(e).color); }
   return { row: bg(q('#cchips .chip.on')), head: bg(head), line, ratio: r }; }"""
+PICK = "e => { const c = getComputedStyle(e), i = getComputedStyle(e.querySelector('i')); return [c.backgroundColor, c.color, c.borderLeftColor, c.borderLeftWidth, i.borderTopColor]; }"
 with sync_playwright() as p:
     br = p.chromium.launch()
     def view(w, h, mob=False, notice=False):
@@ -132,7 +132,7 @@ with sync_playwright() as p:
             pg = view(w, h); a = pg.evaluate(LOOK); pin(pg); b = is_on(pg, f"幅 {w}"); shot(pg, f"ex2-{w}")
             row = pg.locator(ROW).evaluate("e => getComputedStyle(e).backgroundColor"); assert row == b["fill"], f"行 {row} と見出し {b['fill']} の色が違う"
             still(a, b, f"幅 {w}"); pg.context.close()
-        # 行の地の色は種類で違う。どれを選んでも見出しは行と同じ色になり、字と下線は読める濃さを保つ。1 枚の画面で続けて選ぶので、前の行の色が残れば落ちる
+        # 1 枚の画面で続けて選ぶので、前の行の色が残れば落ちる
         for w, h in ((1700, 960), (864, 800)):
             pg = view(w, h); fills = {}
             for kind, text in (("紫の Bot", "今日の予定"), ("Codex の pane", "Codex · "), ("agy の返事つき", "agy の返事"), ("opencode の pane", "Opencode · "), ("ふつうの会話", "別の会話の返事")):
@@ -143,14 +143,15 @@ with sync_playwright() as p:
             assert len(set(fills.values())) == 3, f"行の色が 3 通り (紫・明るい・青) にならず、比べられていない: {fills}"
             pg.reload(); expect(pg.locator("#cchips .chip.on")).to_have_count(1); press(pg, '#cchips .chip.mbot'); pg.wait_for_timeout(400); pg.reload(); expect(pg.locator("#cchips .chip.mbot.on")).to_have_count(1); pg.wait_for_timeout(600); m = pg.evaluate(TONE); assert m["head"] == m["row"] == fills["紫の Bot"], f"幅 {w} 紫の Bot を選んで再読み込み: {m}"
             press(pg, '#chips [data-s=""]'); pg.wait_for_timeout(600); is_off(pg, f"幅 {w} 紫の Bot を外した後"); assert pg.evaluate("document.querySelector('#chead').style.cssText") == "", "外した後に前の色が残っている"; pg.context.close()
-        # Bot の知らせを開いている間: 塗りと下線は残し、知らせの名前を『選んだ会話』と呼ばない。閉じると戻る
+        # 知らせを開いている間も、知らせの名前を『選んだ会話』と呼ばない
         pg = view(1700, 960, notice=True); pin(pg); cto = pg.locator("#cto"); note = pg.locator("#tstat [data-note]").first; expect(cto).to_have_attribute("title", "選んだ会話: sample-app")
         note.click(); expect(cto).to_have_text("見本の係 item 1"); is_on(pg, "Bot の知らせを開いている間"); expect(cto).to_have_attribute("title", "見本の係 item 1"); assert "term_a" in pg.evaluate("localStorage.getItem('rmx.chat.pin')")
         note.click(); expect(cto).to_have_text("sample-app"); is_on(pg, "Bot の知らせを閉じた後"); expect(cto).to_have_attribute("title", "選んだ会話: sample-app"); pg.context.close()
     def ex3():
         for w, h in ((360, 800), (390, 844), (820, 920)):
-            pg = view(w, h, True); a = is_off(pg, f"幅 {w}"); assert a["border"] == "1px", a; shot(pg, f"ex3-{w}-off")
+            pg = view(w, h, True); a = is_off(pg, f"幅 {w}"); assert a["border"] == "1px", a; shot(pg, f"ex3-{w}-off"); r0 = pg.locator(ROW).evaluate(PICK)
             pin(pg, tap=w < 820); b = is_on(pg, f"幅 {w}"); assert b["border"] == "1px", b; shot(pg, f"ex3-{w}-on"); still(a, b, f"幅 {w}")
+            r1 = pg.locator(ROW).evaluate(PICK); assert r1[:2] == [FILL, "rgb(214, 229, 255)"], f"幅 {w}: 選んだ行が PC と同じ青い地・明るい字でない: {r1[:2]}"; assert r1[2:] == r0[2:], f"幅 {w}: 選んだ行の左の色の線か状態アイコンの色が変わった: {r0[2:]} → {r1[2:]}"
             for m in (a, b): assert m["text"] == "sample-app 17:51" and m["cut"] <= 0, f"幅 {w} で名前と時刻が切れる: {m['text']} / {m['cut']}px"
             if w == 390:
                 pg.locator("#reply .num").first.tap(); pg.locator("#dpen").tap(); expect(pg.locator("body")).to_have_class(__import__("re").compile(r"\bpen\b")); pg.wait_for_timeout(300)

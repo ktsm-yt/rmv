@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # sub (herdr の pane 名が設定 workerLabels の "foyer") の返事は Agent 側 (agent.type=foyer) に出し、メイン (agent null) には出さない。
-# 印の無い pane (pane 名なし / 依頼N) は herdr のどの tab に居てもメイン (2026-12-01 user: tab の位置で分けるのをやめた)。tab は hook が herdr_tab に記録するが、メインかどうかは決めない。
+# 印の無い pane (pane 名なし / 依頼N) は herdr のどの tab に居てもメイン。tab は hook が herdr_tab に記録するが、メインかどうかは決めない。
 # hook は herdr_label を記録に残す (記録は消さない: foyer runner が読む)。RMV_HOOK / RMV_SERVER で旧実装に当てる negative control 用
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,7 +18,7 @@ FAIL=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, got $2)"; FAIL=$((FAIL + 1)); fi; }
 field() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("null" if v is None else v)' "$1" "$2"; }
 
-# herdr stub: pane get → 名前は env HERDR_STUB_LABEL、tab は HERDR_STUB_TAB (既定 wS:t1) / agent list は p1 (tab 1) と p4 (tab 2) / tab list の wY は今日の w3 の形 (一番若い 25 がサイドチャットのタブ rmv-side-1) / pane list は空
+# herdr stub: pane get → 名前は env HERDR_STUB_LABEL、tab は HERDR_STUB_TAB (既定 wS:t1) / agent list は p1 (tab 1) と p4 (tab 2) / tab list の wY は一番若い 25 がサイドチャットのタブ rmv-side-1 / pane list は空
 cat > "$TMP/herdr" <<'STUB'
 #!/bin/sh
 case "$1 $2" in
@@ -30,7 +30,6 @@ esac
 STUB
 chmod +x "$TMP/herdr"
 
-# --- hook: foyer の pane なら herdr_label=foyer、名前なしなら null。どちらも記録は書く ---
 FIX="$A/test/fixture-lowload.jsonl"
 HERDR_STUB_LABEL='"foyer"' HERDR_ENV=1 HERDR_PANE_ID=wS:p7 RMV_HERDR_BIN="$TMP/herdr" RMV_STATE_DIR="$STATE" python3 "$HOOK" < "$FIX"
 SUB="$(field "$STATE/latest.json" name)"
@@ -46,7 +45,7 @@ sleep 1.1
 HERDR_STUB_LABEL='"依頼1"' HERDR_STUB_TAB=wS:t2 HERDR_ENV=1 HERDR_PANE_ID=wS:p3 RMV_HERDR_BIN="$TMP/herdr" RMV_STATE_DIR="$STATE" python3 "$HOOK" < "$FIX"
 TAB2="$(field "$STATE/latest.json" name)"
 sleep 1.1
-# 今日の w3 の形 (2026-12-01): workspace の一番若い tab がサイドのタブ rmv-side-1 で、その後ろの tab (26・27) の印の無い会話 → メイン
+# workspace の一番若い tab がサイドのタブ rmv-side-1 で、その後ろの tab (26・27) の印の無い会話 → メイン
 HERDR_STUB_LABEL='"1"' HERDR_STUB_TAB=wY:tT HERDR_ENV=1 HERDR_PANE_ID=wY:p1T RMV_HERDR_BIN="$TMP/herdr" RMV_STATE_DIR="$STATE" python3 "$HOOK" < "$FIX"
 W3T="$(field "$STATE/latest.json" name)"
 sleep 1.1
@@ -63,7 +62,6 @@ SUBPERM="$(field "$STATE/latest.json" name)"
 # wS:p9 の sub は許可待ち中 (session key = herdr__wS-p9)
 python3 -c 'import json,sys,datetime; json.dump({"id":"perm1","tool":"Bash","detail":"git push","ts":datetime.datetime.now().astimezone().isoformat(timespec="seconds"),"herdr_pane":"wS:p9"},open(sys.argv[1],"w"))' "$STATE/perm/herdr__wS-p9.json"
 
-# --- server ---
 RMV_STATE_DIR="$STATE" RMV_PORT="$PORT" RMV_HERDR_BIN="$TMP/herdr" RMV_ORCA_BIN=/usr/bin/false RMV_PS_BIN=/usr/bin/false RMV_LIVE_TTL_MS=0 bun run "$SERVER" > "$TMP/server.log" 2>&1 &
 SPID=$!
 for _ in $(seq 50); do curl -s -o /dev/null "$BASE/history" && break; sleep 0.1; done

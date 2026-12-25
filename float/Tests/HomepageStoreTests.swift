@@ -97,10 +97,9 @@ struct HomepageStoreTests {
         }
         defaults.removeObject(forKey: appKey)
 
-        // unassigned by default
         check("unassigned by default", ShortcutStore.globalShortcut(defaults: defaults) == nil)
 
-        // round trip: ⌘⇧= keeps Shift, which AppShortcut drops for "+"
+        // ⌘⇧= keeps Shift, which AppShortcut drops for "+"
         let global = GlobalShortcut(keyCode: 24, key: "+", modifiers: command | shift)
         ShortcutStore.saveGlobalShortcut(global, defaults: defaults)
         let restored = ShortcutStore.globalShortcut(defaults: defaults)
@@ -108,7 +107,6 @@ struct HomepageStoreTests {
         check("round trip: key", restored?.key == "+")
         check("round trip: modifiers", restored?.modifiers == command | shift)
 
-        // six untouched
         let six = Dictionary(uniqueKeysWithValues: zip(ShortcutAction.allCases, ["1", "2", "3", "4", "5", "6"]).map {
             ($0, AppShortcut(key: $1, modifiers: AppShortcut.option))
         })
@@ -117,13 +115,11 @@ struct HomepageStoreTests {
         check("six untouched: stored keys", Set(defaults.dictionary(forKey: appKey)!.keys) == Set(ShortcutAction.allCases.map(\.rawValue)))
         check("six untouched: restored", ShortcutStore.shortcuts(defaults: defaults) == six)
 
-        // reads data from older version
         defaults.removeObject(forKey: globalKey)
         defaults.set(["reload": ["key": "j", "modifiers": command]], forKey: appKey)
         check("reads data from older version: six", ShortcutStore.shortcuts(defaults: defaults) == [.reload: AppShortcut(key: "j", modifiers: command)])
         check("reads data from older version: Show / Hide", ShortcutStore.globalShortcut(defaults: defaults) == nil)
 
-        // corrupt values
         ShortcutStore.save(six, defaults: defaults)
         let corrupt: [(String, [String: Any])] = [
             ("missing keyCode", ["key": "r", "modifiers": command]),
@@ -142,13 +138,11 @@ struct HomepageStoreTests {
         }
         check("corrupt values: six", ShortcutStore.shortcuts(defaults: defaults) == six)
 
-        // clear
         ShortcutStore.saveGlobalShortcut(global, defaults: defaults)
         ShortcutStore.saveGlobalShortcut(nil, defaults: defaults)
         check("clear: stored value", defaults.object(forKey: globalKey) == nil)
         check("clear: restored", ShortcutStore.globalShortcut(defaults: defaults) == nil)
 
-        // conflicts
         let appShortcuts = [
             ShortcutAction.reload: AppShortcut(key: "r", modifiers: command),
             .zoomIn: AppShortcut(key: "+", modifiers: command)
@@ -161,7 +155,6 @@ struct HomepageStoreTests {
         check("conflicts: reserved", conflict(12, "q", command) == "⌘Q is reserved by RMV Float.")
         check("conflicts: free", conflict(15, "r", AppShortcut.control | AppShortcut.option) == nil)
 
-        // carbon modifiers
         check("carbon modifiers: command", GlobalHotKey.carbonModifiers(command) == UInt32(cmdKey))
         check("carbon modifiers: control", GlobalHotKey.carbonModifiers(AppShortcut.control) == UInt32(controlKey))
         check("carbon modifiers: option", GlobalHotKey.carbonModifiers(AppShortcut.option) == UInt32(optionKey))

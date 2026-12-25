@@ -1,5 +1,5 @@
   :root {
-    --measure: 760px; /* 返事の列幅: 番号列 (約 72px) + 本文 約 74ch (16px)。#bar #chips #reply #tray で揃える */
+    --measure: 760px; /* 番号列 (約 72px) + 本文 約 74ch (16px)。#bar #chips #reply #tray で揃える */
   }
   * { box-sizing: border-box; }
   #liveerr { max-width: var(--measure); margin: 0 auto; padding: 2px 8px; font-size: var(--font-13); color: var(--yellow); }
@@ -9,20 +9,18 @@
     font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
     line-height: 1.8; background: var(--bg); color: var(--fg);
   }
-  /* 右端のサイドバー: 既定は畳んだ ハンバーガーメニューだけの細帯で、ホバーで画面の上に重ねて開く (2026-11-10 user: 左 → 右、重ねて開く)。ハンバーガーメニューで列として開いた選択は広い幅でだけ localStorage "rmx.projR" に覚える */
   #proj { grid-column: -2; overflow-y: auto; padding: 8px 4px; border-left: 1px solid var(--line); background: var(--bg); font-size: var(--font-13); line-height: 1.5; }
-  /* ハンバーガーメニュー / ＋ の位置は畳んだサイドバー (32px = 4 + 24 + 4) に合わせて全状態で同じ。開いた時に動かさない。一覧だけ左右に余白を足す */
+  /* 畳んだサイドバーの幅 32px = 4 + 24 + 4 に合わせ、ハンバーガーメニュー / ＋ を開いた時に動かさない */
   #plist { padding: 4px 4px 0; }
-  #phead { display: flex; flex-direction: column; align-items: var(--pha, flex-end); } /* ハンバーガーメニューの真下に ＋ (開閉どちらでも縦) */
+  #phead { display: flex; flex-direction: column; align-items: var(--pha, flex-end); }
   #phead #ptoggle { margin-bottom: 4px; }
   #phead #newbtn { display: flex; flex-direction: var(--nbd, row-reverse); align-items: center; gap: 8px; white-space: nowrap; } /* #phead 付き: 下の共通ボタン指定 (display: block) に負けないように */
-  #newbtn > span:first-child { flex: none; width: 22px; text-align: center; } /* ＋ は畳み (幅 24 = 枠 22 + 線) と同じ位置に固定。広がってもずらさない */
+  #newbtn > span:first-child { flex: none; width: 22px; text-align: center; } /* 畳んだ時 (幅 24 = 枠 22 + 線) と同じ位置に固定 */
   #newbtn .nl { display: none; font-size: var(--font-12); }
-  /* サイドバーが広がっている時 (開いた状態 / 畳んだサイドバーのホバー展開 / 一覧を開いて固定中) だけ ＋ の左にラベルを出す。畳んだサイドバーでは隠す */
   body:not(.proj-closed) #newbtn, body.proj-closed.new-open #newbtn { width: auto; padding: var(--nbp, 0 0 0 10px); }
   body:not(.proj-closed) #newbtn .nl, body.proj-closed.new-open #newbtn .nl { display: inline; }
   #ptoggle, #newbtn, #pside, #ctoggle { display: block; font: inherit; font-size: var(--font-14); line-height: 1; width: 24px; height: var(--button-24); padding: 0; margin-bottom: 8px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-6); cursor: pointer; }
-  /* ＋ 新規の一覧 (fixed): 開いている間は畳んだ列を広げたまま固定する (body.new-open)。行を押すと即 POST /new */
+  /* ＋ 新規の一覧を開いている間は、畳んだ列を広げたまま固定する (body.new-open) */
   body.proj-closed.new-open #proj { position: fixed; right: var(--pr, 0); left: var(--pl, auto); top: 0; bottom: 0; width: 240px; padding: 8px 4px; overflow-y: auto; z-index: 20; box-shadow: var(--psh, -6px) 0 18px var(--black-2e); }
   body.proj-closed.new-open #plist { display: block; }
   #newpop { position: fixed; right: var(--pr4, 4px); left: var(--pl4, auto); top: 72px; width: min(300px, 92vw); max-height: 70vh; overflow-y: auto; z-index: 30; padding: 6px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius-8); box-shadow: 0 6px 18px var(--black-66); font-size: var(--font-13); line-height: 1.5; }
@@ -38,9 +36,7 @@
   body.proj-closed { grid-template-columns: minmax(0, 1fr) 32px; }
   body.proj-closed #proj { overflow: hidden; }
   body.proj-closed #plist { display: none; }
-  /* 畳んでいてもホバーで重ねて開く (離すと閉じる)。ハンバーガーメニューで開きっぱなしにもできる (2026-09-29 user) */
-  /* 狭い幅 (< 700px) とスマホ (mobile UA、幅は問わない) は html.narrow (head の script が付ける)。:where で詳細度を上げない (後ろの規則がそのまま勝つ) */
-  /* 狭い幅では開いても本文エリアを押し潰さず、上に重ねる */
+  /* html.narrow = 狭い幅とスマホ (ui/mode.js が付ける)。:where で詳細度を上げず、後ろの規則がそのまま勝つ */
   :where(html.narrow) body { grid-template-columns: minmax(0, 1fr) 32px; }
   :where(html.narrow) body:not(.proj-closed) #proj { position: fixed; right: var(--pr, 0); left: var(--pl, auto); top: 0; bottom: 0; width: min(280px, 88vw); z-index: 20; box-shadow: var(--psh, -6px) 0 18px var(--black-2e); }
   .prow { display: block; width: 100%; text-align: left; font: inherit; color: var(--fg); background: none; border: 0; border-radius: var(--radius-6); padding: 6px 8px; margin-bottom: 2px; cursor: pointer; }
@@ -52,35 +48,34 @@
   .prow .ph { display: block; font-size: var(--font-12); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .prow.on time, .prow.on .ph { color: inherit; opacity: .7; }
   .prow.dead:not(.on) { opacity: .55; }
-  .ptabs { display: flex; gap: 2px; } /* 「メイン」 / 「Bot」(窓口役でない Bot) / 「Agent」(subagent と作業役の端末) の 3 択 */
-  .ptabs .prow { width: auto; text-align: center; } /* 中央揃え: スマホは button が最低 44px 幅で、短い『Bot』が左に寄るため */
+  .ptabs { display: flex; gap: 2px; }
+  .ptabs .prow { width: auto; text-align: center; } /* スマホは button が最低 44px 幅で、短い『Bot』が左に寄るため */
   .ptabs .prow + .prow { font-size: var(--font-12); }
-  #porder { display: block; } /* 並び順トグル: 1 行を占める (字の長さが替わっても #pdead を横に動かさない) */
+  #porder { display: block; } /* 1 行を占める (字の長さが替わっても #pdead を横に動かさない) */
   #porder, #pdead { font: inherit; font-size: var(--font-11); color: var(--muted); background: none; border: 0; padding: 6px 8px; cursor: pointer; text-decoration: underline; }
-  .rc { flex: none; font-style: normal; font-size: var(--font-10); margin-right: 4px; color: var(--rc); } /* repo 色の丸: サイドバー・上の chip で同じ色 = 同じ repo */
+  .rc { flex: none; font-style: normal; font-size: var(--font-10); margin-right: 4px; color: var(--rc); } /* サイドバー・上の chip で同じ色 = 同じ repo */
   .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
   main { grid-column: 1; overflow-y: auto; padding: 32px 56px; }
-  /* パネル入力欄: 行メモ無しで自由文を元の端末へ。幅 900px 以上は右パネル、未満は本文エリアの上の帯 (grid の 1 行目なので返事をスクロールしても隠れない) */
+  /* 幅 900px 以上は右パネル、未満は本文エリアの上の帯 (grid の 1 行目なので返事をスクロールしても隠れない) */
   #chat { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; padding: 12px; border-left: 1px solid var(--line); background: var(--bg); font-size: var(--font-13); line-height: 1.5; }
   #chead { display: flex; gap: 6px; align-items: center; }
   #ctoggle { flex: none; margin: 0; font-size: var(--font-10); color: var(--muted); }
-  /* パネル展開トグルは三角で状態を見せる (鉛筆では畳めると分からなかった、2026-10-25 user)。広い幅は右パネルなので ▶ で右へ畳む / ◀ で戻す */
   #ctoggle::before { content: "▶"; }
   body.chat-closed #ctoggle::before { content: "◀"; }
   #cto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  #cchips { flex: none; display: grid; gap: 4px; padding-bottom: 2px; } /* 送り先: 動いているセッションを全部、縦に積む (横並びだとどれがどれか分からない) */
-  html:not(.mob) #cchips { grid-auto-rows: max-content; max-height: 38vh; overflow-y: auto; scrollbar-width: thin; } /* PC: 動いている会話は何件でも出すので、38vh までで止めて送信先リストの中で送る (下のパネル入力欄を列の外へ押し出さない)。行の高さは中身どおり (auto のままだと上限の中で行が潰れる) */
+  #cchips { flex: none; display: grid; gap: 4px; padding-bottom: 2px; }
+  html:not(.mob) #cchips { grid-auto-rows: max-content; max-height: 38vh; overflow-y: auto; scrollbar-width: thin; } /* 下のパネル入力欄を列の外へ押し出さない。行の高さは中身どおり (auto のままだと上限の中で行が潰れる) */
   #cchips .chip { display: flex; gap: 8px; text-align: left; overflow: hidden; white-space: nowrap; border-radius: var(--radius-6); border-left: 3px solid var(--rc, var(--line)); }
   #cchips .chip time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
   #cchips .chip time.busy, #cchips .chip time.perm { color: var(--fg); font-weight: 700; }
   #cchips .chip time.wait, #cchips .chip time.ng { color: var(--status-waiting); font-weight: 700; }
-  #cchips .chip time.bg, #cchips .chip time.hold { color: var(--status-working); } /* 待つだけ (人の番ではない) は青、太字にしない。黄は人の番だけ */
+  #cchips .chip time.bg, #cchips .chip time.hold { color: var(--status-working); } /* 待つだけ (人の番ではない) は青、黄は人の番だけ */
   #cchips .chip time.ok { color: var(--status-done); }
-  #cchips .chip.on time, #cchips .chip.mbot time { color: inherit; } /* 送り先に選んだ行は塗りつぶしで示す (.chip.on)。時刻も行の字の色に合わせる。行の頭の 📌 だけにした形は見づらく、同じ日に戻した (2026-12-07 user) */
+  #cchips .chip.on time, #cchips .chip.mbot time { color: inherit; }
   #cchips .chip i.mbot { width: auto; height: auto; margin-top: 0; border-radius: 0; font-style: normal; }
   #cchips .chip i { margin-top: 5px; }
   #cchips .chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  #cchips .chip em.owed { flex: none; font-style: normal; font-weight: 400; } /* 窓口役の Bot が返事を求めている電球アイコン。紫の行の時刻の後ろにだけ出す (2026-12-08 user「Usher Botの赤枠のあたりにだけ💡がつけばいい」。v0.38.0 は右パネルの見出しに出していた) */
+  #cchips .chip em.owed { flex: none; font-style: normal; font-weight: 400; }
   #cchips:has(.live-codex-label) { max-height: 38vh; overflow-y: auto; }
   #cgone { display: grid; gap: 4px; min-width: 0; }
   #cgone .gone-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; min-width: 0; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-row); }
@@ -88,7 +83,7 @@
   #cgone button:hover { background: var(--surface-hover); }
   #cgone :is(.gone-toggle, .gone-label) { display: block; padding: 4px 8px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   #cgone .gone-mark { margin-inline-start: .6em; }
-  #cchips .chip .gone-mark { margin-block: -1px; } /* 時刻の場所に出す印。枠の分で行を高くしない */
+  #cchips .chip .gone-mark { margin-block: -1px; } /* 枠の分で行を高くしない */
   :is(#cgone, #cchips .chip) .gone-mark { flex: none; font-style: normal; color: var(--red); font-weight: 700; border: 1px solid currentColor; border-radius: 1em; padding: 0 .5em; }
   #cchips .chip:is(.on, .mbot) .gone-mark { background: var(--bg); } /* 塗った行の上でも赤と黄が読めるように */
   :is(#cgone, #cchips .chip) .gone-mark.unconfirmed { color: var(--yellow, var(--status-waiting)); }
@@ -97,65 +92,64 @@
   #cgone .gone-body :is(img, video) { display: inline-block; width: 64px; height: 48px; margin-inline-start: 4px; object-fit: contain; vertical-align: middle; }
   #cgone .gone-dismiss { align-self: start; }
   #cform { display: flex; flex-direction: column; gap: 6px; }
-  #tstat { flex: none; display: grid; gap: 2px; font-size: var(--font-12); color: var(--muted); } /* 端末ごとの待ち状態 (chip と同じ集合) */
+  #tstat { flex: none; display: grid; gap: 2px; font-size: var(--font-12); color: var(--muted); }
   #tstat .trow { display: flex; gap: 8px; overflow: hidden; white-space: nowrap; cursor: pointer; border-left: 3px solid var(--rc, var(--line)); padding-left: 6px; }
   #tstat .trow span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
   #tstat .trow.wait { color: inherit; font-weight: 700; }
-  /* 状態アイコン (文字でなく絵で。2026-09-29 user): 作業中 = 1 秒で 12 コマ回るリング / 待ち = 目立つ点 / 静か = 薄い丸。なめらかな回転・明滅は止まっていても毎秒 60 回の描き直しになり、サイドバーに常駐させると Mac 全体の描画 (WindowServer) を詰まらせた (2026-11-13 実測 10 秒で 600 回)。止めると動いているか不安になる (同日 user) ので、コマ送りで回す。4 コマでは遅く見えて不安 (2026-11-14 user) なので 12 コマ (10 秒 約 130 回、headless 実測)。状態アイコンが何個あっても同じ瞬間に描き直すよう syncSpin で回転をそろえる */
+  /* なめらかな回転・明滅は毎秒 60 回の描き直しになり、常駐させると Mac 全体の描画 (WindowServer) を詰まらせるので、1 秒 12 コマのコマ送りで回す (4 コマでは遅く見える)。同じ瞬間に描き直すよう syncSpin で回転をそろえる */
   #cchips .chip i, #tstat i { flex: none; width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; box-sizing: border-box; }
   #cchips .chip i.busy, #tstat i.busy { border: 2px solid var(--line); border-top-color: var(--fg); animation: tspin 1s steps(12) infinite; }
   @keyframes tspin { to { transform: rotate(360deg); } }
   #cchips .chip i.wait, #tstat i.wait { background: var(--status-waiting); box-shadow: 0 0 0 3px var(--status-waiting-glow); }
   #cchips .chip i.perm, #tstat i.perm { background: var(--status-permission); box-shadow: 0 0 0 3px var(--status-permission-glow); }
   #tstat .trow.perm { color: inherit; font-weight: 700; }
-  #tstat .trow.perm.sent { opacity: .45; } /* 許可を押した後: 行ごと薄くし、ボタンは『許可中…』→『許可済み』で押せない (rmv-b5d、問い 4-B)。断られたら元に戻る */
+  #tstat .trow.perm.sent { opacity: .45; } /* 許可を押した後。断られたら元に戻る */
   #tstat .trow.bot-perm { cursor: default; }
   #tstat .trow.bot-perm span { white-space: normal; overflow-wrap: anywhere; }
-  /* Bot の完了・判断待ちの知らせ (未読 = 太字)。同じ文の見えない太字を重ねて場所を取っておき、開いて太字が外れても折り返しと行の高さを変えない */
+  /* 同じ文の見えない太字を重ねて場所を取っておき、開いて太字が外れても折り返しと行の高さを変えない */
   #tstat .note { --rc: var(--status-waiting); } #tstat .note:has(i.ok) { --rc: var(--status-done); } #tstat .note:is(:has(i.idle), .more) { --rc: var(--line); }
   #tstat .note.new { color: var(--fg); font-weight: 700; } #tstat .note.on { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
   #tstat .note :is(span, time) { display: grid; } #tstat .note :is(span, time)::after { content: attr(data-t); visibility: hidden; font-weight: 700; }
   #tstat .note b, #tstat .note :is(span, time)::after { grid-area: 1 / 1; min-width: 0; } #tstat .note b { font-weight: inherit; }
   #tstat .note span > b, #tstat .note span::after { white-space: normal; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  /* 畳んだBot通知欄 (item 283): 列では右端に未読の判断待ちの数を黄の点と太字で出す。開くと知らせは高さ 30vh までにして中で送り、下の画像ギャラリーを潰さない。▲ は先頭に貼り付け、送っても同じ所で畳める */
   #tstat .note.more em { flex: none; display: flex; align-items: center; gap: 6px; font-style: normal; font-weight: 700; color: var(--fg); } #tstat .note.more em i { margin: 0; }
   #tstat .lives { display: contents; } /* 会話の行の箱 (chat.js renderTstat)。スマホでは箱が無いのと同じ */
-  html:not(.mob) #tstat .lives { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 24vh; overflow-y: auto; scrollbar-width: thin; } /* PC: 会話の行は 24vh までで中で送る (送信先リストと同じ数だけ並ぶので、上限が無いと下の知らせが列の外へ出る) */
-  /* PC の狭い幅 (右パネルが本文エリアの上の帯になる): 送信先リストと会話の行は今までの 5 件ぶんほどの高さで止めて中で送る (38vh・24vh まで伸ばすと、右パネルが伸びた分だけ下の本文エリアが縮む。会話 9 件で本文エリアが 900px 中 227px になった)。次の行の頭を見せて、送れると分かるようにする */
+  html:not(.mob) #tstat .lives { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 24vh; overflow-y: auto; scrollbar-width: thin; } /* 上限が無いと下の知らせが列の外へ出る */
+  /* PC の狭い幅は右パネルが本文エリアの上の帯になり、伸びた分だけ下の本文エリアが縮むので、5 件ぶんほどで止める。次の行の頭を見せて、送れると分かるようにする */
   html:not(.mob, .wide) #cchips { max-height: min(38vh, 174px); }
   html:not(.mob, .wide) #tstat .lives { max-height: min(24vh, 112px); }
-  /* PC (広い幅・狭い幅とも): 会話の行は『▼ 会話 N 件』の 1 行に畳み、押すと開く (chat.js renderTstat)。開いた時の『▲ 畳む』は箱の先頭に貼り付け、送っても同じ所で畳める。スマホは会話の行を作らないので畳む行も出ない */
+  /* 開いた時の『▲ 畳む』は箱の先頭に貼り付け、送っても同じ所で畳める。スマホは会話の行を作らないので畳む行も出ない */
   #tstat .lmore { display: none; }
   html:not(.mob) #tstat .lmore { display: flex; position: sticky; top: 0; z-index: 1; background: var(--bg); }
   html:not(.mob) #tstat .lives.fold > :not(.lmore) { display: none; }
   #tstat .lmore em { flex: none; display: flex; align-items: center; gap: 6px; font-style: normal; font-weight: 700; color: var(--fg); } #tstat .lmore em i { margin: 0; }
   #tstat .notes { display: contents; } /* 知らせの行の箱 (chat.js renderTstat)。スマホでは箱が無いのと同じ */
-  html:not(.mob) #tstat .notes { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* PC: 知らせは外に出した判断待ち (item 292) も含めて 30vh までで中で送る。知らせの上限はこの箱だけに掛け、許可待ちは外に残す (会話の行は別の箱 .lives)。行の高さは中身どおり (auto のままだと上限の中で行が潰れて重なる) */
-  html.mob.split #tstat:has([data-note]) { grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* スマホ 2 列: 知らせの行がある時 (開いた時と、外に出した判断待ちがある時、item 292)。会話の行は無い (isMobileUA) ので稼働リストごと上限を掛ける。許可待ちは先頭なので上に残る */
-  :is(html:not(.mob), html.split) #tstat .note.more { position: sticky; top: 0; bottom: 0; z-index: 1; background: var(--bg); } /* bottom: 高さが足りず外に出した判断待ちで箱が埋まった時も、『▼ Bot の知らせ N 件』の行は箱の下端に残す (item 292。低い PC の窓とスマホ 2 列) */
+  html:not(.mob) #tstat .notes { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* 上限はこの箱だけに掛け、許可待ちは外に残す。行の高さは中身どおり (auto のままだと上限の中で行が潰れて重なる) */
+  html.mob.split #tstat:has([data-note]) { grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* スマホ 2 列は会話の行が無いので、稼働リストごと上限を掛ける。許可待ちは先頭なので上に残る */
+  :is(html:not(.mob), html.split) #tstat .note.more { position: sticky; top: 0; bottom: 0; z-index: 1; background: var(--bg); } /* bottom: 外に出した判断待ちで箱が埋まった時も、『▼ Bot の知らせ N 件』の行は箱の下端に残す */
   html:not(.mob) body.chat-closed #ctoggle.unread { box-shadow: 0 0 0 2px var(--status-waiting); }
-  html:not(.mob) body.chat-closed #ctoggle.perm { box-shadow: 0 0 0 2px var(--status-permission); color: var(--status-permission); } /* 許可待ち: 黄色の行の後に置き、両方ある時は赤 (item 277) */
+  html:not(.mob) body.chat-closed #ctoggle.perm { box-shadow: 0 0 0 2px var(--status-permission); color: var(--status-permission); } /* 黄色の行の後に置き、両方ある時は赤 */
   #tstat button { flex: none; font-size: var(--font-11); padding: 0 8px; line-height: 18px; }
-  #tstat .trow.orca button { border: 1px solid var(--status-permission); border-radius: var(--radius-4); } /* 作業役の『Bot許可』ボタン (item 281): 今の札と同じ赤い枠 */
+  #tstat .trow.orca button { border: 1px solid var(--status-permission); border-radius: var(--radius-4); }
   #tstat .trow.orca small { flex: none; font-size: var(--font-11); }
   #tstat .trow.ask { flex-wrap: wrap; row-gap: 4px; } #tstat .trow.ask span { flex: 1 0 8em; } /* 狭い列で長い選択肢が並ぶと問いの字が 0 幅に潰れるので、ボタンを次の行へ送る */
-  #tstat .trow.ask button { border: 1px solid var(--status-permission); border-radius: var(--radius-4); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 回答ボタン: Bot許可と同じ赤い枠。選択肢の字は行の幅まで全部出し、行より長い時だけ切る (全文は title)。14em で切っていた頃は計画の承認の『Yes, manually approve edits』が途中で切れた (item 550) */
-  #tstat .werr { color: var(--red); padding-left: 9px; overflow-wrap: anywhere; } /* 『Bot許可』・回答ボタンを断られた理由 (行のすぐ下に 1 行) */
-  #tstat .trow.orca em { flex: none; font-size: var(--font-11); font-style: normal; padding: 0 8px; line-height: 18px; border: 1px solid var(--status-permission); border-radius: var(--radius-4); } /* 作業役の許可待ち: ボタンでなく『Bot許可』の札 (item 263) */
+  #tstat .trow.ask button { border: 1px solid var(--status-permission); border-radius: var(--radius-4); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 選択肢の字は行の幅まで全部出し、行より長い時だけ切る (全文は title) */
+  #tstat .werr { color: var(--red); padding-left: 9px; overflow-wrap: anywhere; } /* 『Bot許可』・回答ボタンを断られた理由 */
+  #tstat .trow.orca em { flex: none; font-size: var(--font-11); font-style: normal; padding: 0 8px; line-height: 18px; border: 1px solid var(--status-permission); border-radius: var(--radius-4); } /* 作業役の許可待ち: ボタンでなく『Bot許可』の札 */
   #cchips .chip i.idle, #tstat i.idle { border: 2px solid var(--line); }
-  #cchips .chip i.ng, #tstat i.ng { background: var(--status-waiting); box-shadow: 0 0 0 3px var(--status-waiting-glow); } /* 返事が要る (終了: NG) = 入力待ちと同じ黄の点 */
-  #cchips .chip i.ok, #tstat i.ok { background: var(--status-done); } /* 閉じてよい (終了: OK) = 緑の点、光らせない */
-  #cchips .chip i.hold, #tstat i.hold { border: 2px solid var(--status-working); } /* 作業待ち (終了: NG の括弧が作業待ちだけ) で、裏で走っている物が無い = 青のリング、明滅しない (自分では起きない) */
-  #cchips .chip i.bg, #tstat i.bg { border: 2px solid var(--status-working); animation: tblink 2s step-end infinite; } /* 裏で待ち (shell / monitor / subagent が走っていて、終わると起きる) = 青のリングがゆっくり明滅する。黄のリングだった頃は返事が要る黄の点と同じ色で、決めること待ちと作業待ちが見分けにくかった (2026-11-26 user)。黄 = 人の番、青 = 待つだけ。なめらかな明滅 (1.6s ease-in-out) は 10 秒で 600 回描き直した。0.5 秒ごとの 4 コマ (v0.21.16、25 回) は粗いと言われた (2026-11-16 user) ので、作業中の回転と同じ 1 秒 12 コマで刻み、同じ瞬間に描き直す。10 秒 125 回で、作業中の状態アイコンと一緒に出ても 125 回のまま (headless 実測、test/bg-blink.test.sh) */
-  @keyframes tblink { 4.167%, 95.833% { opacity: .987; } 8.333%, 91.667% { opacity: .950; } 12.5%, 87.5% { opacity: .890; } 16.667%, 83.333% { opacity: .812; } 20.833%, 79.167% { opacity: .722; } 25%, 75% { opacity: .625; } 29.167%, 70.833% { opacity: .528; } 33.333%, 66.667% { opacity: .438; } 37.5%, 62.5% { opacity: .360; } 41.667%, 58.333% { opacity: .300; } 45.833%, 54.167% { opacity: .263; } 50% { opacity: .250; } } /* 明るさを余弦の曲線で 24 コマに刻む (1 → .25 → 1)。コマの境目は 1/12 秒ごとで、作業中の回転 (1 秒 12 コマ) と同じ瞬間 */
-  html.hid #cchips .chip i.bg, html.hid #tstat i.bg { animation: none; } /* タブが隠れている間は止める (visibilitychange) */
+  #cchips .chip i.ng, #tstat i.ng { background: var(--status-waiting); box-shadow: 0 0 0 3px var(--status-waiting-glow); } /* 返事が要る (終了: NG) */
+  #cchips .chip i.ok, #tstat i.ok { background: var(--status-done); } /* 閉じてよい (終了: OK) */
+  #cchips .chip i.hold, #tstat i.hold { border: 2px solid var(--status-working); } /* 作業待ちで、裏で走っている物が無い (自分では起きない) ので明滅しない */
+  #cchips .chip i.bg, #tstat i.bg { border: 2px solid var(--status-working); animation: tblink 2s step-end infinite; } /* 裏で待ち = 走っている物が終わると起きる。黄 = 人の番、青 = 待つだけ。作業中の回転と同じ 1 秒 12 コマで刻み、同じ瞬間に描き直す (描き直しの回数を増やさない) */
+  @keyframes tblink { 4.167%, 95.833% { opacity: .987; } 8.333%, 91.667% { opacity: .950; } 12.5%, 87.5% { opacity: .890; } 16.667%, 83.333% { opacity: .812; } 20.833%, 79.167% { opacity: .722; } 25%, 75% { opacity: .625; } 29.167%, 70.833% { opacity: .528; } 33.333%, 66.667% { opacity: .438; } 37.5%, 62.5% { opacity: .360; } 41.667%, 58.333% { opacity: .300; } 45.833%, 54.167% { opacity: .263; } 50% { opacity: .250; } } /* 明るさを余弦の曲線で 24 コマに刻む。コマの境目は 1/12 秒ごとで、作業中の回転と同じ瞬間 */
+  html.hid #cchips .chip i.bg, html.hid #tstat i.bg { animation: none; } /* タブが隠れている間は止める */
   @media (prefers-reduced-motion: reduce) { #cchips .chip i.busy, #tstat i.busy, #cchips .chip i.bg, #tstat i.bg { animation: none; } } /* 明滅の行より後ろに置く (同じ強さの指定は後ろが勝つ) */
-  #tstat .task { white-space: pre-wrap; color: var(--fg); padding: 2px 6px 6px 15px; max-height: 40vh; overflow: auto; } /* 行を押すと開く依頼文の全文 */
+  #tstat .task { white-space: pre-wrap; color: var(--fg); padding: 2px 6px 6px 15px; max-height: 40vh; overflow: auto; }
   #sug { border: 1px solid var(--line); border-radius: var(--radius-6); background: var(--panel); overflow: hidden; margin-bottom: 6px; }
   #sug div { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   #sug div.on { background: var(--bg); box-shadow: inset 2px 0 var(--red); }
   #sug b { color: var(--fg); } #sug span { color: var(--muted); margin-left: 8px; }
-  #ctext { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-6); padding: 6px 8px; width: 100%; resize: none; field-sizing: content; overflow-x: hidden; min-height: 10em; max-height: 60vh; } /* 文字量で上へ伸びる (パネル入力欄は列の下に貼り付き)。掴んで伸ばす角は無し (2026-09-29 user: 右下からの操作が効かない) */
+  #ctext { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-6); padding: 6px 8px; width: 100%; resize: none; field-sizing: content; overflow-x: hidden; min-height: 10em; max-height: 60vh; } /* 文字量で上へ伸びる (パネル入力欄は列の下に貼り付き) */
   #cact { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; }
   #cact .q { font: inherit; font-size: var(--font-12); line-height: 1.6; padding: 1px 8px; border-radius: var(--radius-6); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
   #cact .q sup { color: var(--muted); font-size: var(--font-9); margin-left: 2px; }
@@ -164,7 +158,7 @@
   #copt:empty { display: none; }
   #cact .cpick { font: inherit; font-size: var(--font-12); line-height: 1.6; padding: 1px 2px; max-width: 100%; min-width: 0; border-radius: var(--radius-6); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
   #cact .cpick:disabled { opacity: .35; cursor: default; }
-  #cbar { flex-basis: 100%; display: flex; gap: 4px; justify-content: flex-end; align-items: center; min-width: 0; } /* 最下段 = [モデル▾][エフォート▾][送信] */
+  #cbar { flex-basis: 100%; display: flex; gap: 4px; justify-content: flex-end; align-items: center; min-width: 0; }
   #cctx { flex: none; font-size: var(--font-11); color: var(--muted); white-space: nowrap; }
   #cctx.warn { color: var(--yellow); } #cctx.crit { color: var(--red); }
   #cctx:empty { display: none; }
@@ -173,7 +167,7 @@
   html.narrow #cattach { display: block; } /* 左端 (送信と反対側) に固定。スマホは貼り付けが無いので写真から選ぶ */
   #csend { flex: none; font: inherit; color: var(--text-inverse); background: var(--red); border: 1px solid var(--red); border-radius: var(--radius-6); padding: 2px 12px; cursor: pointer; }
   #ctext:disabled, #csend:disabled { opacity: .35; cursor: default; }
-  #cmedia { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); grid-auto-rows: max-content; gap: 6px; align-content: start; } /* 右下: 使った画像・PDF。右パネルの幅で 2〜3 列。行の高さは中身どおり (auto のままだと、箱が縮んだ時に行がタイルより低くなって重なる) */
+  #cmedia { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); grid-auto-rows: max-content; gap: 6px; align-content: start; } /* 行の高さは中身どおり (auto のままだと、箱が縮んだ時に行がタイルより低くなって重なる) */
   #cmedia:empty { display: none; }
   #cmedia .mt { display: flex; flex-direction: column; justify-content: center; aspect-ratio: 1; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-6); background: var(--panel); color: var(--fg); font: inherit; font-size: var(--font-11); text-decoration: none; cursor: zoom-in; }
   #cmedia .mt img { width: 100%; height: 100%; object-fit: cover; }
@@ -192,7 +186,7 @@
   #cmsg { color: var(--red); overflow-wrap: anywhere; }
   #cmsg .queue-accepted { color: var(--status-done); }
   #cwhy:empty, #cmsg:not(:has(> :not(:empty))) { display: none; }
-  /* 送信の失敗の理由と × (chat.js の renderFail)。ふだんの知らせ (#cnote・#aknote) とは別の要素なので、知らせが出ても消えない */
+  /* ふだんの知らせ (#cnote・#aknote) とは別の要素なので、知らせが出ても消えない */
   :is(#cfail, #akfail):not(:empty) { display: flex; gap: 8px; align-items: start; color: var(--red); }
   :is(#cfail, #akfail).unconfirmed { color: var(--yellow, var(--status-waiting)); }
   :is(#cfail, #akfail) > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -201,20 +195,20 @@
   html.mob :is(#cfail, #akfail) > button { min-width: 44px; min-height: var(--button-32); }
   body.chat-closed #chat { padding: 12px 4px; }
   body.chat-closed #chat > :not(#chead), body.chat-closed #chead > :not(#ctoggle) { display: none; }
-  /* スマホ: 畳んでも送り先を出し、バー全体 (細い 1 行) を押して開閉する。小さいパネル展開トグルだけだと指で外す */
+  /* 小さいパネル展開トグルだけだと指で外すので、バー全体を押せるようにする */
   html.narrow #chead { cursor: pointer; min-height: var(--button-32); }
-  html.narrow #chead:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); border-radius: var(--radius-6); } /* 行全体が押せることを見せる */
+  html.narrow #chead:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); border-radius: var(--radius-6); }
   html.narrow #chead:hover #ctoggle { color: var(--fg); }
   html.narrow body.chat-closed #chead > #cto { display: block; }
-  html:not(.wide, .narrow) body.chat-closed #chead { min-height: var(--button-24); } /* 幅 700〜899px: 畳むとパネル展開トグルのほかが消えて行の高さが 0 になり、トグルを押せなかった。24px で、開いた時とトグルの縦の真ん中がそろう */
+  html:not(.wide, .narrow) body.chat-closed #chead { min-height: var(--button-24); } /* 幅 700〜899px: 畳むと行の高さが 0 になり、トグルを押せなくなるのを防ぐ。24px で、開いた時とトグルの縦の真ん中がそろう */
   :where(html.wide) {
     body { grid-template-columns: minmax(0, 1fr) 300px 200px; }
     body.proj-closed { grid-template-columns: minmax(0, 1fr) 300px 32px; }
     body.chat-closed { grid-template-columns: minmax(0, 1fr) 32px 200px; }
     body.proj-closed.chat-closed { grid-template-columns: minmax(0, 1fr) 32px 32px; }
-    main, #chat, #proj { grid-row: 1; } /* 並び: 本文エリア | 右パネル | サイドバー。#proj が DOM で先なので、行を決めないと本文エリアが 2 行目へ回る */
+    main, #chat, #proj { grid-row: 1; } /* #proj が DOM で先なので、行を決めないと本文エリアが 2 行目へ回る */
   }
-  /* ⇆ で左に置く (localStorage "rmx.side" = left、2026-11-10 user: 左右は好みなので設定で分ける)。並びを反転し、重ねて開く向き・寄せる向きを変数で左右入れ替える */
+  /* ⇆ で左に置く。重ねて開く向き・寄せる向きを変数で左右入れ替える */
   html.proj-left { --pl: 0; --pr: auto; --pl4: 4px; --pr4: auto; --psh: 6px; --pha: flex-start; --nbd: row; --nbp: 0 10px 0 0; }
   html.proj-left #proj { grid-column: 1; border-left: 0; border-right: 1px solid var(--line); }
   html.proj-left main { grid-column: 2; }
@@ -230,26 +224,22 @@
     #proj { grid-row: 1 / -1; }
     main { grid-row: 2; }
     #cmedia { display: none; }
-    /* 狭い幅の進行状況: 送信の下に出す (2026-10-03 user: ぐるぐるが消えていた / パネル入力欄の上だと送り先の行と見分けにくい)。全端末の稼働リストは高さを食うので、2026-12-13 からは会話の行を『▼ 会話 N 件』に畳む (上の .lmore)。依頼文は既定で畳み、行を押すと開く */
     #cform, #cmsg { order: 1; }
     #tstat { order: 2; }
     #chat { grid-column: 1; grid-row: 1; gap: 4px; padding: 6px 12px; border-left: 0; border-bottom: 1px solid var(--line); }
     body.chat-closed #chat { padding: 4px 12px; }
-    /* 本文エリアの上の帯では、同じ行の真ん中に ▲ (上へ畳む) / ▼ (開く) を置く */
     #chead { position: relative; }
     #ctoggle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40px; height: 100%; border: 0; background: none; }
     #cto { flex: 0 1 auto; max-width: calc(50% - 24px); } /* 長い送り先名はパネル展開トグルの手前で省略する */
     #cctx { margin-left: auto; }
     #ctoggle::before { content: "▲"; }
     body.chat-closed #ctoggle::before { content: "▼"; }
-    /* 狭い幅: 左に縦長のパネル入力欄、右にボタン列、送信は列の一番下 (幅より高さが欲しい / 送信が段の間に浮いていた、2026-10-03 user) */
     #cform { flex-direction: row; align-items: stretch; }
     #ctext { flex: 1; min-width: 0; min-height: 8em; max-height: 40vh; }
-    #cact { flex: none; width: min(55%, 220px); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: start; position: relative; padding-bottom: 32px; } /* ボタンは上に詰め、空けた下端に送信を貼る (折り返しの段の中では margin-top: auto が下まで効かない) */
+    #cact { flex: none; width: min(55%, 220px); display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: start; position: relative; padding-bottom: 32px; } /* 下端に送信を貼る (折り返しの段の中では margin-top: auto が下まで効かない) */
     #cbar { position: absolute; left: 0; right: 0; bottom: 0; }
     #cact { padding-bottom: 52px; }
-    /* 列は 220px までにし、余りはパネル入力欄へ。キーは 6 分割の格子に置き、段を両端まで埋めて左の線を 📎 と揃える (右寄せだと列の左に空きが出て 📎 だけ浮いた、2026-10-07 user)。
-       幅 390 のスマホでは列が 184px に縮み、ok〜C の 1 段 (207px) が入らず 4 + 1 個に折れ、6〜9 は space-between で両端に離れていた。段は ok cont / A B C / 6 7 / 8 9 */
+    /* キーは 6 分割の格子に置き、段を両端まで埋めて左の線を 📎 と揃える。右寄せだと 📎 だけ浮き、幅 390 のスマホでは ok〜C の 1 段 (207px) が列 (184px) に入らず折れる */
     #cact .q { grid-column: span 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #cact > .q:nth-child(-n+2), #copt .q { grid-column: span 3; }
     #copt { display: contents; }

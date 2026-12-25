@@ -2,7 +2,7 @@
 # R-016 回答ボタンを画面から押す。rex・ps・orca・herdr は偽物、state は一時領域、画面は test/rex-ask-screens の写し。
 # ⅰ 質問の行に問いと回答ボタン 3 つ (許可ボタンなし) / ⅱ 質問の行を送り先にして y → /approve を呼ばない / ⅲ 画面が別の質問 → 行の下に例 4 の文、ボタンは戻る
 # ⅳ 押す → 『送信中…』→『送信済み』で `2` だけ / ⅴ 選択肢を出せない質問 → 例 3 の文でボタンなし / ⅵ 計画の承認 → ボタン 2 つで問いの字が残る
-# item 550: ⅰ 短い選択肢は問いの字の右に 1 行 / ⅵ 計画の承認のボタンの字が切れない / ⅶ 行より長い選択肢だけ切り、全文は title / スマホ: 2 問・複数選べる質問は『質問待ち』だけ、1 問は『質問待ち: 問い』、計画の承認は『計画の承認待ち』
+# ⅰ 短い選択肢は問いの字の右に 1 行 / ⅵ 計画の承認のボタンの字が切れない / ⅶ 行より長い選択肢だけ切り、全文は title / スマホ: 2 問・複数選べる質問は『質問待ち』だけ、1 問は『質問待ち: 問い』、計画の承認は『計画の承認待ち』
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
 python3 - "$A" <<'PY'
@@ -131,11 +131,11 @@ with sync_playwright() as p:
     expect(row.locator("[data-approve]")).to_have_count(0)
     expect(g.locator("#tstat [data-approve]")).to_have_count(1)
     ok("ⅰ 質問の行に問いと回答ボタン 3 つ (左から 赤・青・緑)。許可ボタンは会話 B の 1 つだけ")
-    # 例 3: 短い選択肢は問いの字の右に 1 行で並ぶ (ボタンの縦の範囲が問いの字と重なり、左から問い → 赤 → 青 → 緑)
+    # ボタンの縦の範囲が問いの字と重なり、左から問い → 赤 → 青 → 緑
     boxes = row.evaluate("r => [r.querySelector('span'), ...r.querySelectorAll('button')].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.bottom]; })")
     assert all(b[1] < boxes[0][2] and b[2] > boxes[0][1] for b in boxes[1:]) and [b[0] for b in boxes] == sorted(b[0] for b in boxes), boxes
     ok("ⅰ' 例 3: 短い選択肢 (赤・青・緑) は今どおり問いの字の右に 1 行で並ぶ")
-    # 例 4・5 (スマホ): 送信先リストの行の 2 行目。2 問・複数選べる質問は『質問待ち』だけ (行末に経過時間が付くことはある)、1 問は『質問待ち: 問い』
+    # スマホの送信先リストの行の 2 行目。行末に経過時間が付くことはある
     ANDROID = "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
     m = browser.new_context(viewport={"width": 360, "height": 780}, user_agent=ANDROID, has_touch=True, is_mobile=True, color_scheme="dark").new_page()
     m.on("pageerror", lambda e: errors.append(str(e)))

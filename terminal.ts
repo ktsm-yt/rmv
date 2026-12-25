@@ -1,45 +1,38 @@
-// 端末へ打ち込む側: 場所 (herdr の pane・Rex の block・Orca の端末) に、本文・画像・Enter を送る。どこへ送るか (送り先の解決・誤送信の確認) は server.ts の send() が決め、ここは決まった先へ打つだけ。
-// 場所ごとに違う所 (打つ・画面を読む) は parts.ts の場所の部品の口 (type・screen)。ここは場所によらない所 (画像の貼り方・Enter の送り方)
+// 端末へ打ち込む側。どこへ送るか (送り先の解決・誤送信の確認) は server.ts の send() が決め、ここは決まった先へ打つだけ。場所ごとに違う所 (打つ・画面を読む) は parts.ts の場所の部品の口 (type・screen)
 import type { RexRef } from "./core.ts";
 import { placeAt } from "./parts.ts";
 import { squash } from "./screen.ts";
 
-// 本文を打ってから Enter を送るまで: 入力欄に本文が見えるまで最大 ENTER_WAIT_MS 待ち (ENTER_POLL_MS ごとに読む)、見えたら ENTER_SETTLE_MS 置いて送る。
-// 入力欄が読めない時は ENTER_BLIND_MS だけ待って送る。送った後も同じ ENTER_WAIT_MS の間、欄が空になるのを待つ。env はテストの時間短縮用
+// 入力欄に本文が見えるまで最大 ENTER_WAIT_MS 待ち、見えたら ENTER_SETTLE_MS 置いて Enter を送る。入力欄が読めない時は ENTER_BLIND_MS だけ待って送る。送った後も同じ ENTER_WAIT_MS の間、欄が空になるのを待つ
 const ENTER_WAIT_MS = Number(process.env.RMV_ENTER_WAIT_MS ?? 2000);
 const AGY_INPUT_MAX_MS = 30_000;
 const ENTER_POLL_MS = 50, ENTER_SETTLE_MS = 80, ENTER_BLIND_MS = 150;
-const CLIP_TIMEOUT_MS = Number(process.env.RMV_CLIP_TIMEOUT_MS ?? 10_000); // クリップボードの命令 1 回の上限。画像が入るのを待つ 10 秒にそろえた (本物の貼り付けの時間は測っていない)。env はテストの時間短縮用
+const CLIP_TIMEOUT_MS = Number(process.env.RMV_CLIP_TIMEOUT_MS ?? 10_000); // クリップボードの命令 1 回の上限。画像が入るのを待つ 10 秒にそろえた。env はテストの時間短縮用
 const OSASCRIPT = process.env.RMV_OSASCRIPT_BIN || "osascript"; // env はテストの stub 差し替え用
-const PBPASTE = process.env.RMV_PBPASTE_BIN || "pbpaste"; // 同上 (クリップボードの文字の退避と復元)
+const PBPASTE = process.env.RMV_PBPASTE_BIN || "pbpaste";
 const PBCOPY = process.env.RMV_PBCOPY_BIN || "pbcopy";
 export const CLIP_CLASS: Record<string, string> = { png: "PNGf", jpg: "JPEG", gif: "GIFf" }; // osascript でクリップボードに載せられる型だけ
 
 export type Run = { out: string; err: string; code: number; stale?: "unread" | "changed"; late?: true };
-// 打つ先: herdr の pane (sock はその session) か、Rex の block (rex) か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う。rex は pane も handle も無い時だけ
+// 打つ先: herdr の pane (sock はその session) か、Rex の block か、Orca の端末 (handle)。pane がある時は pane に打ち、handle は焦点を戻す先としてだけ使う。rex は pane も handle も無い時だけ
 type AskWrite = "draft" | "enter";
 export type Target = { pane: string | null; sock: string | null; handle: string | null; rex?: RexRef | null; agySession?: string; agyEnterDeadline?: number; verifyAsk?: (write?: AskWrite) => Promise<void>; beforeWait?: () => Promise<() => Promise<void>> };
 export const failure = (t: Target, r: Run) => `${placeAt(t).via} exit ${r.code}: ${r.err.trim() || r.out.trim()}`;
 
-// 本文と Enter を分けて送る: `--enter` は Claude 端末だと「turn が始まったか」を最大 8 秒観察してから戻る
-// (2026-09-29 実測: --enter 8.2s / 本文 + "\r" 別送り 0.4s、--wait-submit では変わらない)。複数行は生送りでも 1 メッセージで届く
+// 本文と Enter を分けて送る: `--enter` は Claude 端末だと「turn が始まったか」を最大 8 秒観察してから戻る。複数行は生送りでも 1 メッセージで届く
 export async function typeInto(t: Target, s: string, write: AskWrite = "draft"): Promise<Run> {
   if (t.verifyAsk) await t.verifyAsk(write);
   return placeAt(t).type(t, s);
 }
 
-// 端末の下書き欄にある [Image #N] の数。読めない時は -1
+// 読めない時は -1
 async function imagesInDraft(t: Target): Promise<number> {
   const s = await placeAt(t).screen(t, "images");
   return s === null ? -1 : (s.match(/\[Image #\d+\]/g) ?? []).length;
 }
 
-// 画像はクリップボード経由で貼る: パスを文字で送っても Claude Code は画像にしない (文字のまま残る)。
-// クリップボードに画像を載せて Ctrl+V (\x16) を送ると [Image #N] で入る (2026-09-29 実測)。
-// 次の画像でクリップボードを上書きする前に、下書きの [Image #N] が増えるのを待つ (最大 10 秒)。
-// 3 秒だと 663 KB のスクショで、実際は入っているのに「入らなかった」と返していた (2026-09-30)。大きい画像ほど取り込みが遅い
-// 送る前のクリップボードの文字を控えて、貼り終えたら戻す (Mac 側で user が持っていたコピーを潰さない)。
-// ponytail: 戻せるのは文字 (と空) だけ。画像・ファイルなど文字以外が入っていた時は戻せず、最後の画像のまま残る。文字と画像が両方入っていた時は文字だけ戻る。上限 = pbpaste / pbcopy で往復できる型
+// パスを文字で送っても Claude Code は画像にしないので、クリップボードに載せて Ctrl+V (\x16) で貼る。次の画像で上書きする前に [Image #N] が増えるのを待つ (最大 10 秒。大きい画像ほど取り込みが遅く、3 秒では足りない)
+// ponytail: 控えて戻せるのは文字 (と空) だけ。画像・ファイルなどが入っていた時は戻せず、最後の画像のまま残る。文字と画像が両方入っていた時は文字だけ戻る。上限 = pbpaste / pbcopy で往復できる型
 // 返らない命令は自分が起動した子だけを止める。出力の口は孫が開けたままにできるので、終わるのを先に待ち、失敗なら出力を待たない
 const clipLimit = { timeout: CLIP_TIMEOUT_MS, killSignal: "SIGKILL" } as const;
 async function clipOut(cmd: string[], env = process.env): Promise<string | null> {
@@ -77,7 +70,7 @@ async function attach(t: Target, path: string): Promise<string | null> {
   }
   return "画像が端末に入らなかった (10 秒待っても [Image #N] が増えない)";
 }
-// 画像を順に貼る。貼り終えたら (失敗しても) クリップボードの文字を戻す。失敗した理由か null を返す
+// 貼り終えたら (失敗しても) クリップボードの文字を戻す。失敗した理由か null を返す
 let clipQueue = Promise.resolve(), clipJobs = 0;
 export async function attachImages(t: Target, paths: string[]): Promise<string | null> {
   if (!paths.length) return null;
@@ -104,7 +97,6 @@ export async function attachImages(t: Target, paths: string[]): Promise<string |
   }
 }
 
-// 書きかけの読み方は場所ごと (parts.ts の screen の口)。読めない時は null
 export async function inputDraft(t: Target): Promise<boolean | null> {
   const d = await inputText(t);
   return d === null ? null : d !== "";
@@ -118,11 +110,8 @@ export async function inputText(t: Target): Promise<string | null> {
   }
 }
 
-// 本文を打って Enter で送る (本文が空なら Enter だけ)。retry = Enter を送り直した時だけ { stuck: 送り直しても欄に残ったか }。
-// 本文を打った直後に Enter を送ると、Claude Code が本文を取り込み終える前に Enter が届き、送信されずに本文が入力欄に残ることがあった
-// (2026-11 user: Cmd+Enter が時々効かない)。入力欄に本文が見えてから Enter を送り、送った後に欄が空にならなければ 1 回だけ Enter を送り直す。
-// 入力欄が読めない時 (Claude Code の画面の形が違う・読み取りの失敗) は確かめずに少し待って送る (今までどおり送る側に倒す)。
-// Enter を 2 回送っても二重送信にはならない: 1 回目が効いていれば 2 回目は空の欄への Enter で何も起きない。
+// 本文を打った直後に Enter を送ると、Claude Code が取り込み終える前に届いて本文が入力欄に残ることがある。本文が見えてから送り、欄が空にならなければ 1 回だけ送り直す。retry = 送り直した時だけ { stuck: 送り直しても欄に残ったか }
+// 入力欄が読めない時は確かめずに少し待って送る。Enter を 2 回送っても二重送信にはならない: 1 回目が効いていれば 2 回目は空の欄への Enter で何も起きない
 // ponytail: Orca の --screen は薄字の入力例も書きかけに見えるので、送信後に入力例が出る画面では送り直しが 1 回余計に出る (空の欄への Enter なので害は無い)
 export async function submit(t: Target, text: string): Promise<Run & { retry?: { stuck: boolean }; typed?: boolean }> {
   const until = async (want: boolean): Promise<boolean | null> => {
@@ -134,10 +123,10 @@ export async function submit(t: Target, text: string): Promise<Run & { retry?: {
     }
   };
   let r: Run = text ? await typeInto(t, text) : { out: "", err: "", code: 0 };
-  const typed = r.code === 0 && !!text; // 本文は打てた (この後 Enter だけ落ちたら、本文は欄に残っている)
+  const typed = r.code === 0 && !!text; // この後 Enter だけ落ちたら、本文は欄に残っている
   const shown = r.code === 0 && text ? await until(true) : null;
   if (r.code === 0 && text) await Bun.sleep(shown ? ENTER_SETTLE_MS : ENTER_BLIND_MS);
-  // orca は失敗理由を stdout の JSON に出し stderr が空のことがある (terminal_not_writable、2026-09-29 実測)
+  // orca は失敗理由を stdout の JSON に出し stderr が空のことがある (terminal_not_writable)
   if (r.code === 0) {
     r = await typeInto(t, "\r", "enter");
     if (t.verifyAsk && r.code === 0 && !shown) await t.verifyAsk();
@@ -226,7 +215,7 @@ export async function submitAgy(t: Target, text: string): Promise<Run & { status
         await Bun.sleep(ENTER_POLL_MS);
         draft = await inputText(t);
       }
-      // 返事の最中に欄を読めない時も、これまでどおり届いた扱い。次の書きかけには Enter を押さない。
+      // 返事の最中に欄を読めない時も届いた扱い。次の書きかけには Enter を押さない。
       if (!draft?.includes(want)) {
         agyLeft.delete(key);
         return r;

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 窓口役の Bot の会話が多くても、稼働中の端末の chip は送り先の 5 枠から押し出されない。Bot を送り先にしていても y で端末の許可待ちを許可できる。
-# RMV_DIR を直す前の版に向けると落ちる (PR #18 の Reviewer 中-2・低-4)
+# RMV_DIR を直す前の版に向けると落ちる
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"

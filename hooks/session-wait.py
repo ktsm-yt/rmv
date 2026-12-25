@@ -11,7 +11,7 @@ import glob
 import importlib.util
 import json
 import os
-for _k, _v in list(os.environ.items()):  # 旧名 RMX_* も読む (v0.19.0 で RMV_ に改名)
+for _k, _v in list(os.environ.items()):  # 旧名 RMX_* も読む
     if _k.startswith("RMX_"): os.environ.setdefault("RMV_" + _k[4:], _v)
 
 import sys
@@ -59,7 +59,7 @@ def main():
     now = datetime.now().astimezone()
     rec = {"prompt": "", "waiting": True, "ts": now.isoformat(timespec="seconds"),
            "session_id": data.get("session_id"), "cwd": data.get("cwd"), "terminal": handle, "herdr_pane": herdr_pane, "herdr_socket": herdr_socket}
-    if rex_block:  # Rex の時だけ足す (prompt-state.py と同じ)
+    if rex_block:
         rec.update(rex_block=rex_block, rex_server=rex_server)
     os.makedirs(PROMPT, exist_ok=True)
     path = os.path.join(PROMPT, key + ".json")

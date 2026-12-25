@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 返事の末尾の「話題: …」の行を、本文・読み上げ・送信先リスト・稼働リストの抜粋・知らせの本文に出さない試験。Orca などは stub、state は一時領域。値は全部作り物。
 # 実行: bash test/topic-line.test.sh   (bun / uv / playwright の chromium が要る)
-# 対照: RMV_SERVER=<旧 server.ts> (terminal.ts などと同じ置き場のまま) で 12 件落ちる
+# 対照: RMV_SERVER=<旧 server.ts> (terminal.ts などと同じ置き場のまま) で落ちる
 set -eu
 A="${RMV_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 uv run --quiet --with playwright python - "$A" <<'PY'

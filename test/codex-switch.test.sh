@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# herdr の pane の Codex の model・effort を、右パネルのプルダウンから切り替える (item 553・rmv-uca)。
+# herdr の pane の Codex の model・effort を、右パネルのプルダウンから切り替える。
 #   規則 (docs/rebuild/rules.md): R-025 Codex の pane の行 / R-166 Codex の返事の行へのモデル切り替えは 409
 #   例 1 model を選ぶと Codex の画面の下とプルダウンがその名前に / 例 2 effort も同じ / 例 3 作業中・許可待ち・書きかけは『今は切り替えられません』で元の値に戻る / 例 4 pane に結べない Codex (返事の行) は薄いまま
 #   6〜0 のクイックボタンは Codex の pane の行で薄いまま・Claude Code の行で押せる
@@ -95,28 +95,23 @@ with sync_playwright() as p:
     def sw(name, cmd, value, **extra):
         r = page.request.post(f"{base}/switch", headers={"Origin": base}, data={"name": name, "cmd": cmd, "value": value, **extra})
         return r.status, (r.json() if r.ok else r.text())
-    # ---- /history の can.model: pane の行だけ真 (例 4)
     hist = {e["name"]: e for e in page.request.get(f"{base}/history").json()}
     check("history: Codex の pane の行は can.model が真・commands は偽", hist[NA]["can"]["model"] and not hist[NA]["can"]["commands"], hist[NA]["can"])
     codex_reply = next(e for e in hist.values() if e.get("sid") == OTHER)
     check("history: pane に結べない Codex の返事の行は can.model が偽 (例 4)", not codex_reply["can"]["model"], codex_reply["can"])
     check("history: pane A は題名で会話に結べている (liveThread を送る行)", hist[NA]["sid"] == SID, hist[NA].get("sid"))
-    # ---- GET /now: 画面の下の行から今の値、Codex の一覧から候補
     now = page.request.get(f"{base}/now?name={NA}").json()
     check("now: 画面の下『GPT-6.3-Astra high』→ gpt-6.3-astra・high", (now["model"], now["effort"]) == ("gpt-6.3-astra", "high"), now)
     check("now: model の候補は一覧の visibility list の 9 つを priority の順", now["models"] == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna"], now["models"])
     check("now: effort の候補は今の model の物 (persistent まで 7 つ)", now["efforts"] == ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"], now["efforts"])
-    # ---- 例 1: model を選ぶ → `/model <slug> --reasoning=<今の effort>`、答えは新しい組と effort の候補
     reset()
     st, body = sw(NA, "model", "gpt-6.2-sol", liveThread=SID)
     check("例1: 打った 1 行は /model gpt-6.2-sol --reasoning=high", prompts() == [["wF:pA", "/model gpt-6.2-sol --reasoning=high"]], prompts())
     check("例1: 200 で {gpt-6.2-sol, high}、effort の候補から persistent が消える", st == 200 and (body["model"], body["effort"]) == ("gpt-6.2-sol", "high") and "persistent" not in body["efforts"], (st, body))
-    # ---- 例 2: effort を選ぶ → `/model --reasoning=<値>` (model はそのまま)
     reset(); screens(wF_pA="empty-astra-high", wF_pB="empty-astra-high", wF_pC="empty-astra-high")
     st, body = sw(NA, "effort", "xhigh", liveThread=SID)
     check("例2: 打った 1 行は /model --reasoning=xhigh", prompts() == [["wF:pA", "/model --reasoning=xhigh"]], prompts())
     check("例2: 200 で {gpt-6.3-astra, xhigh}", st == 200 and (body["model"], body["effort"]) == ("gpt-6.3-astra", "xhigh"), (st, body))
-    # ---- 例 3: 作業中・許可待ち・書きかけは打たずに 409
     reset(); screens(wF_pA="empty-astra-high", wF_pB="empty-astra-high", wF_pC="empty-astra-high")
     got = [sw(NB, "model", "gpt-6.2-sol"), sw(NC, "model", "gpt-6.2-sol")]
     screens(wF_pA="draft"); got.append(sw(NA, "model", "gpt-6.2-sol", liveThread=SID))
@@ -125,18 +120,17 @@ with sync_playwright() as p:
     check("例3: 作業中・許可待ち・書きかけ・2 回目に書きかけ → 409 と理由", [g[0] for g in got] == [409] * 4 and [g[1] for g in got] == [
         "今は切り替えられません: 作業中", "今は切り替えられません: 許可待ち", "今は切り替えられません: 入力欄に書きかけがあります", "今は切り替えられません: 入力欄に書きかけがあります"], got)
     check("例3: どれも打った数 0", prompts() == [], prompts())
-    # ---- 打った後の判定と、打つ前に断る形
-    reset(); screens(wF_pA="reject-persistent")  # ① 古い ■ の行が残る画面でも footer が頼んだ組なら成功
+    reset(); screens(wF_pA="reject-persistent")
     put("after.json", {"/model --reasoning=xhigh": "after-sol-xhigh"})
     st, body = sw(NA, "effort", "xhigh", liveThread=SID)
     check("打った後①: 古い ■ の行が残っても footer が {gpt-6.2-sol, xhigh} なら 200", st == 200 and (body["model"], body["effort"]) == ("gpt-6.2-sol", "xhigh"), (st, body))
-    reset(); screens(wF_pA="after-sol-high"); put("after.json", {"/model --reasoning=persistent": "reject-persistent"})  # ② Codex の断り
+    reset(); screens(wF_pA="after-sol-high"); put("after.json", {"/model --reasoning=persistent": "reject-persistent"})
     st, body = sw(NA, "effort", "persistent", liveThread=SID)
     check("打った後②: 新しい ■ の行 → 409 で Codex の字のまま", st == 409 and body == "Reasoning level 'persistent' is unavailable for gpt-6.2-sol. Available: low, medium, high, xhigh, max, ultra.", (st, body))
-    reset(); screens(wF_pA="empty-astra-high"); put("after.json", {})  # ③ 画面が変わらない
+    reset(); screens(wF_pA="empty-astra-high"); put("after.json", {})
     st, body = sw(NA, "model", "gpt-6.2-sol", liveThread=SID)
     check("打った後③: 待っても変わらない → 502", st == 502 and "確かめられません" in body and len(prompts()) == 1, (st, body))
-    reset(); put("after.json", {"/model gpt-6.2-sol --reasoning=high": "after-sol-high"})  # ④ 打った直後に pane が入れ替わる
+    reset(); put("after.json", {"/model gpt-6.2-sol --reasoning=high": "after-sol-high"})
     put("swap-pane", {"result": {"panes": [dict(A_, terminal_id="term_changed"), B_, C_, H_]}})
     st, body = sw(NA, "model", "gpt-6.2-sol", liveThread=SID)
     check("打った後④: 確かめの間に pane が入れ替わる → 502", st == 502 and len(prompts()) == 1, (st, body))
@@ -148,7 +142,6 @@ with sync_playwright() as p:
     screens(wF_pA="noeffort")
     st, body = sw(NA, "model", "gpt-6.2-sol", liveThread=SID)
     check("打つ前⑥: 今の effort が読めない → 409『画面から読めません』・打った数 0", st == 409 and "画面から読めません" in body and prompts() == [], (st, body))
-    # ⑦ 値の検査: cmd が foo・value が数・空白や - で始まる値は打たない。一覧の slug に空白がある項目は候補に出さない
     screens(wF_pA="empty-astra-high")
     got = [sw(NA, "foo", "x")[0], sw(NA, "model", 5)[0], sw(NA, "model", "gpt-6.2-sol --reasoning=max")[0], sw(NA, "effort", "-x")[0], sw(NA, "model", "gpt 6")[0]]
     check("打つ前⑦: cmd foo・value が数・空白・- で始まる → どれも 400・打った数 0", got == [400] * 5 and prompts() == [], (got, prompts()))
@@ -171,7 +164,6 @@ with sync_playwright() as p:
     for txt in ("GPT-6.3-Astra high", "fix the bug"): head(txt); got.append(nowpair())
     check("打つ前⑧: 一覧が読めない時は『GPT-6.3-Astra high』だけ読み、『fix the bug』は読まない", got == [("gpt-6.3-astra", "high"), (None, None)], got)
     cache.write_text(good); reset()
-    # ---- 画面 (右パネル)
     reset(); screens(wF_pA="empty-astra-high", wF_pB="empty-astra-high", wF_pC="empty-astra-high")
     put("after.json", {"/model gpt-6.2-sol --reasoning=high": "after-sol-high", "/model --reasoning=xhigh": "after-sol-xhigh"})
     page.add_init_script("localStorage.setItem('rmx.chat.open', '1')")

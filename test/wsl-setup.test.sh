@@ -10,7 +10,7 @@ cp -R "$A/systemd" "$A/windows" "$R/"
 FAIL=0; CASES=0
 check() { CASES=$((CASES + 1)); if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want $3, got $2)"; FAIL=$((FAIL + 1)); fi; }
 
-# ---- systemd/install.sh。$TMP/off がある間は systemd が動いていない
+# systemd/install.sh。$TMP/off がある間は systemd が動いていない
 printf '#!/bin/sh\n[ -e "%s/off" ] && exit 1\necho "$*" >> "%s/systemctl.log"\n' "$TMP" "$TMP" > "$BIN/systemctl"; chmod +x "$BIN/systemctl"
 UNIT="$H/.config/systemd/user/harness-rmv.service"
 install() { HOME="$H" PATH="$BIN:$PATH" bash "$R/systemd/install.sh" > "$TMP/out" 2>&1; echo $?; }
@@ -28,7 +28,7 @@ else
   echo "skip systemd-analyze で unit を確かめる (systemd-analyze が無い)"
 fi
 
-# ---- windows/make-shortcut.sh。偽の powershell.exe は届いた env と文を書き出す
+# windows/make-shortcut.sh。偽の powershell.exe は届いた env と文を書き出す
 printf '#!/bin/sh\nprintf "%%s\\n" "$RMV_LNK_ARGS" "$WSLENV" > "%s/ps.env"\nfor a in "$@"; do last=$a; done; printf "%%s" "$last" > "%s/ps.cmd"\n' "$TMP" "$TMP" > "$BIN/powershell"; chmod +x "$BIN/powershell"
 shortcut() { env -u WSL_DISTRO_NAME RMV_POWERSHELL_BIN="$BIN/powershell" "$@" bash "$R/windows/make-shortcut.sh" > "$TMP/out" 2>&1; echo $?; }
 check "WSL の外: 失敗で終わり、powershell を呼ばない" "$(shortcut env) $([ -e "$TMP/ps.cmd" ] && echo called || echo none)" "1 none"
@@ -36,7 +36,7 @@ check "アイコンの引数: 空白入りの distro 名と場所を 1 つずつ
 FOO/p:RMV_LNK_ARGS"
 check "PowerShell の文に distro の名前と \" が混ざらない (引数は env で届く)" "$(grep -c "My Ubuntu\|\"" "$TMP/ps.cmd") $(grep -c "GetFolderPath('Desktop')" "$TMP/ps.cmd")" "0 1"
 
-# ---- windows/start.sh。port と explorer.exe の場所だけ差し替えた写しを、HOME の .profile が PATH を足すログインシェルで動かす
+# windows/start.sh。port と explorer.exe の場所だけ差し替えた写しを、HOME の .profile が PATH を足すログインシェルで動かす
 PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 sed -e "s|4310|$PORT|g" -e "s|/mnt/c/Windows/explorer.exe|\"$BIN/explorer\"|" "$R/windows/start.sh" > "$TMP/start.sh"
 printf '#!/bin/sh\necho "$* $(cat "%s/port" 2>/dev/null)" > "%s/opened"\n' "$TMP" "$TMP" > "$BIN/explorer"

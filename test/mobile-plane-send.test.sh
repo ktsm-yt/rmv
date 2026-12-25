@@ -1465,7 +1465,7 @@ def clear(result):
         red.fill("テスト")
         panel("追伸")
         send(result="hold")
-        for _ in range(100): sent or pg.wait_for_timeout(50) # v0.56.17: スマホの依頼の行は送る前に /history を取り直すので、/send が少し後に出る
+        for _ in range(100): sent or pg.wait_for_timeout(50) # スマホの依頼の行は送る前に /history を取り直すので、/send が少し後に出る
         posted(name, "追伸")
         ask("sg2", "次の依頼")
         pg.wait_for_function("cur?.askSid === 'sg2' && !marginFrame")
@@ -1583,7 +1583,7 @@ with sync_playwright() as p:
         ("15-b", "送信中に/clearしても、500で『送信中…』が消え、理由は次の会話でなく一番下の行に出る", clear, 500),
         ("15-c", "依頼の行から押した時の会話に送り、409で字と写真を残す", panel_ask),
         ("15-d", "PCで依頼の行が最初の返事に替わっても字と写真が残る", first_reply),
-        # 19-*: PC。頭の『例 N』は item 792 の例の番号、『例外 N』はどの例にも当たらない場面
+        # 19-*: PC。『例 N』は打ちかけの字の決まりの例の番号、『例外 N』はどの例にも当たらない場面
         ("19-a", "例 1: 送る前に会話が替わると、字が新しい会話の入力欄に出て、自分で送るまで送られない", left_behind, "ask", "書きかけた字", False),
         ("19-b", "例 1: 写真だけでも新しい会話の入力欄に出る", left_behind, "ask", "", True),
         ("19-c", "例 1: 字と写真が一緒に出る", left_behind, "ask", "書きかけた字", True),

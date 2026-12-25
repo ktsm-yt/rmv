@@ -40,7 +40,6 @@ exit 1
 STUB
 chmod +x "$TMP/herdr"
 
-# history に herdr pane w1:p1 の返事 1 件
 NAME=20261119T100000000000-eeeeeeee
 printf '{"cwd":"/x/e","ts":"2026-11-19T10:00:00+00:00","session_id":"eeeeeeee-0000-4000-8000-00000000000e","terminal":null,"herdr_pane":"w1:p1"}' > "$STATE/history/$NAME.json"
 echo "返事" > "$STATE/history/$NAME.md"
@@ -68,7 +67,7 @@ touch "$TMP/noscreen"
 check "入力欄が読めない画面: 確かめずに Enter 1 回、200" "$(go 0 0) $(wc -l < "$TMP/enters" | tr -d ' ')" "200 1"
 rm -f "$TMP/noscreen"
 check "送り先の順: 本文 → Enter" "$(go 0 0) $(tr '\n' ' ' < "$TMP/calls")" "200 text keys enter "
-# R-155 (rmv-e0g): 送り直しでない普通の送信も、1 回ごとに『どの行から・どの pane / 端末へ』を 1 行残す (上の go は 6 回)
+# R-155: 送り直しでない普通の送信も、1 回ごとに『どの行から・どの pane / 端末へ』を 1 行残す (上の go は 6 回)
 check "送るたびに send.jsonl に 1 行 (行の名前・pane・端末、6 回分)" "$(python3 -c 'import json,sys; r=[json.loads(l) for l in open(sys.argv[1]) if "enterRetry" not in l]; print(len(r), sorted({(x["name"], x["pane"], "handle" in x) for x in r}))' "$STATE/send.jsonl")" "6 [('$NAME.md', 'w1:p1', True)]"
 
 kill $SRV 2>/dev/null; wait $SRV 2>/dev/null

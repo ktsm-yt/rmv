@@ -1,5 +1,5 @@
 // 出来事の記録 state/events/<日付>.jsonl。hook 5 本 (hooks/stop-to-fragment.py の event) と peerReply が、今のファイルを書いた・消した後に 1 行ずつ足す。型の説明は docs/rebuild/contracts.md の (a)
-// 読む側 (readState) は、今のファイルの一覧に出来事を結んで、会話の表の材料 (返事・依頼・許可待ち・裏の作業の記録) を作る。在るか無いかは今のファイルで決め、中身は出来事から読む
+// 読む側 (readState) は、在るか無いかを今のファイルで決め、中身は出来事から読む
 import { closeSync, mkdirSync, openSync, readdirSync, readSync, statSync, unlinkSync, writeSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { type Ask, STATE, endOf, sessionKey, splitTopic } from "./core.ts";
@@ -49,8 +49,6 @@ export function appendEvent(e: EventBody): void {
   } catch {}
 }
 
-// ---- 読む側 ----
-
 export type Rec = { ts: string | null; conv: RmvEvent["conv"]; place: RmvEvent["place"] }; // ts は今のファイルの ts と同じ (秒まで)
 export type ReplyRec = Rec & { name: string; prompt: string | null; sub: { type: string; id: string | null } | null; head: string; end: ReturnType<typeof endOf>; topic: string };
 export type AskRec = Rec & { text: string; waiting: boolean }; // waiting = 起動した直後で依頼がまだ無い
@@ -70,7 +68,7 @@ const fileOf = (e: RmvEvent) =>
   e.kind === "reply" ? `history/${e.record.slice(0, -3)}` : e.kind === "start" || e.kind === "prompt" ? `prompt/${e.place.key}`
   : e.kind === "perm-ask" ? `perm/${e.place.key}` : e.kind === "bg" && e.tasks.length ? `bg/${e.place.key}` : null;
 
-// 出来事のファイルの増えた分だけを読む。縮んだファイルがあれば全部読み直す。途中で await しない (並んだ呼びが同じ行を 2 度読まない)
+// 増えた分だけを読む。縮んだファイルがあれば全部読み直す。途中で await しない (並んだ呼びが同じ行を 2 度読まない)
 function readLog(): void {
   let sizes: Record<string, number> = {};
   try { sizes = Object.fromEntries(readdirSync(EVENTS).filter((n) => DAY.test(n)).sort().map((n) => [n, statSync(`${EVENTS}/${n}`).size])); } catch {}
@@ -92,7 +90,7 @@ function readLog(): void {
         if (e.v !== 1 || typeof e.at !== "string" || !e.conv || !e.place?.key || !e.place.ref || (e.conv.by === "orca-bot" && !(typeof e.conv.who?.id === "string" && typeof e.conv.who.name === "string"))) throw new Error("形が違う");
         const to = fileOf(e);
         if (to && !(Date.parse(log.get(to)?.at ?? "") > Date.parse(e.at))) log.set(to, e);
-      } catch {} // 読めない行は飛ばす
+      } catch {}
     }
   }
 }
@@ -102,7 +100,7 @@ function readLog(): void {
 export const usable = (e: RmvEvent | undefined, mtime: number, id?: unknown): e is RmvEvent => !!e && mtime <= e.wrote && (e.kind !== "perm-ask" || e.id === id);
 
 const recOfEvent = (e: RmvEvent): Rec => ({ ts: e.at.replace(/\.\d+/, ""), conv: e.conv, place: e.place });
-// 今のファイルから出来事と同じ形を作る。key = ファイル名 (history の時は無いので記録から作る)。知っている項目のほかは全部、相手に固有の宛先 (ref) に入れる
+// 今のファイルから出来事と同じ形を作る。key = ファイル名 (history の時は無いので記録から作る)。知らない項目は全部、相手に固有の宛先 (ref) に入れる
 export function recOfFile(raw: Json, key?: string): Rec {
   const { ts, name, cwd, session_id, session_title, prompt, waiting, agent, agent_kind, agent_id, orca_bot: bot, peer, id, tool, detail, tasks, ask, ...ref } = raw;
   const session = typeof session_id === "string" && session_id ? session_id : null, text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -116,7 +114,7 @@ export function recOfFile(raw: Json, key?: string): Rec {
 export async function readState(): Promise<State> {
   readLog();
   const known = new Map(log), here = new Set<string>();
-  // 今のファイル 1 つを、出来事か、今のファイルの中身にする。無い・読めない時は null
+  // 無い・読めない時は null
   const take = async (dir: Dir, key: string): Promise<{ e: RmvEvent; raw?: undefined } | { raw: Json; e?: undefined } | null> => {
     here.add(`${dir}/${key}`);
     const path = `${STATE}/${dir}/${key}.json`, e = known.get(`${dir}/${key}`);
@@ -149,6 +147,6 @@ export async function readState(): Promise<State> {
     return Array.isArray(tasks) && tasks.length ? { ...(e ? recOfEvent(e) : recOfFile(raw!, key)), tasks: tasks.map((t) => ({ type: String(t.type ?? "shell"), description: String(t.description ?? "") })) } : null;
   });
   const state = await Promise.all([replies, asks, perms, bgs]).then(([replies, asks, perms, bgs]) => ({ replies, asks, perms, bgs })); // 1 つずつ待つと、待つ前に落ちた読みが受け手の無い失敗になり、server ごと終わる
-  for (const [k, e] of known) if (!here.has(k) && log.get(k) === e) log.delete(k); // 今のファイルが消えた出来事は覚えておかない
+  for (const [k, e] of known) if (!here.has(k) && log.get(k) === e) log.delete(k);
   return state;
 }

@@ -116,7 +116,6 @@ print(f.read_text())
         t = (screens / f"{name}.vt").read_text()
         (tmp / "screen").write_text(edit(t) if edit else t)
 
-    # ---- hook: 記録の ask ----
     ask("AskUserQuestion", question())
     check("hook: Rex の質問の記録に ask (kind question・問い・選択肢の label) を書く", rj(PERM).get("ask") == {"kind": "question", "q": "好きな色は？", "choices": COLORS}, rj(PERM))
     for name, extra in (("herdr の pane", {"HERDR_ENV": "1", "HERDR_PANE_ID": "w9:p1"}), ("Orca の端末", {"ORCA_TERMINAL_HANDLE": "term_x"})):
@@ -128,7 +127,6 @@ print(f.read_text())
             if p.name not in before:
                 p.unlink()
 
-    # ---- server ----
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
     own = f"http://127.0.0.1:{port}"
@@ -162,7 +160,6 @@ print(f.read_text())
         def refused(name, st, body, why=CHANGED):
             check(name + " → 409・何も打たない・断りの文", st == 409 and body == why and not typed(), [st, body, typed()])
 
-        # 例 1
         ask("AskUserQuestion", question())
         rec(status="waiting", waitingFor="input needed")
         screen("ask")
@@ -173,7 +170,6 @@ print(f.read_text())
         done("AskUserQuestion")
         check("例 1. 答えた後 (PostToolUse) は行から質問が消える", perm() is None, perm())
 
-        # 例 2
         ask("ExitPlanMode", {"plan": "# 計画\n1. hello.txt を作る\n", "planFilePath": "/tmp/demo/plan.md"})
         rec(status="waiting", waitingFor="permission prompt")
         screen("plan")
@@ -204,7 +200,6 @@ print(f.read_text())
             st, body = answer(1, COLORS)
             refused(f"例 3. {name} で押す", st, body)
 
-        # 例 4: 違う質問に番号を送らない
         ask("AskUserQuestion", question())
         screen("ask")
         old = rj(PERM)["id"]
@@ -260,7 +255,6 @@ print(f.read_text())
         st, body = post("/approve", {"session": KEY, "id": rj(PERM)["id"]})
         check("例 4ⓕ 質問の記録に /approve → 409 で打たない", st == 409 and not typed(), [st, body, typed()])
 
-        # 入口と読めない時
         st, body = answer(4, COLORS)
         refused("選択肢の数より大きい番号", st, body)
         st, body = answer(2, COLORS, origin="http://evil.test")
