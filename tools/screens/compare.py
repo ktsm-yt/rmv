@@ -8,7 +8,7 @@ def runs(a, b):
     bad = [f'{r["rec"]}-{r["key"]}' for r in ra + rb if r["missed"] or r["errors"]]
     sizes = {(r["rec"], r["key"]): (r["w"], r["h"]) for r in ra}
     poses = [(r["rec"], r["key"], r["w"], r["h"]) for r in rb]
-    return keys, len(keys) == len(sizes) == 20 and [(*k, *sizes[k]) for k in keys] == poses, bad
+    return keys, len(keys) == len(sizes) == 25 and [(*k, *sizes[k]) for k in keys] == poses, bad
 
 def perm(d):  # 許可待ちの行 (term_b) が PC 広いの開いた直後にあるか
     return 'class="trow perm" data-s="term_b"' in (d / "pc" / "A.html").read_text()

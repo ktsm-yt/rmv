@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """見本データで rmv を立ち上げ、画面の型ごとに『動かない HTML』を書き出す (tenaoshi bake の入力)。open.sh から呼ぶ。
-usage: uv run --with playwright python screens.py <rmv の木> <出力 dir> [記録 (sp,pc,etc,full か sp-A の形、カンマ区切り)]
+usage: uv run --with playwright python screens.py <rmv の木> <出力 dir> [記録 (sp,pc,etc,full,set,side か sp-A の形、カンマ区切り)]
 rmv の本物の state・Orca・herdr には触らない (一時 dir と stub、空いた port)。index.html の中身は読まず、ブラウザ越しにボタンを押して状態を作る。
 押せなかった操作は止めずに screens.json の missed に残す (ボタンの名前を変えたら SCREENS の表も直す)。"""
 import datetime as dt, json, os, socket, subprocess, sys, tempfile, time, urllib.request
@@ -106,6 +106,14 @@ print(json.dumps({"ok": True, "result": r}))
         PIN = "#reply .blk[data-pin] >> nth={} >> .num"
         note = lambda t: ("fill", "#reply .pin textarea, #pins textarea, #margin textarea", t)
         SP, PC = (390, 844, 1), (1280, 800, 0)
+        # サイドチャットの画面だけ、/side の応答を見本に替える (本物は herdr か Rex の会話でしか開かない)。行メモのサイドボタンで開き、選択肢・ひとこと・返信を入れて、引用行・青行メモ・選んだ選択肢ボタンまで出す
+        asked = {"parent": "aaaaaaaa", "n": 1, "made": at(8), "state": "live", "why": None, "queued": False}
+        branch = {"nth": 1, "state": "live", "why": None, "sid": "side", "reply": None, "to": None, "replyTs": at(10), "replyHead": "設定画面の色を二案作る依頼でした。", "queue": [], "msgs": []}
+        side = {"parent": "aaaaaaaa", "herdr": True, "rex": False, "canOpen": True, "limit": 15, "all": [], "branches": [
+            {**branch, "n": 1, "made": at(8), "msgs": [{"name": "side-1.md", "ts": at(7), "prompt": "スマホの幅で崩れないか見て", "body": "1\\. 表の見出しが 2 行に折れます。\n\n**決めること**\nⅰ 折れる見出し: 短くする (推奨) / 字を小さく"}]},
+            {**branch, "n": 2, "nth": 2, "made": at(6), "hand": True}]}
+        SIDE = [("tap", PIN.format(1)), ("tap", ".pin .ps"), ("tap", "#spanel .a .choice"), ("tap", "#spanel .choices .addc.show"),
+                ("fill", "#spanel .spin textarea", "見出しだけでよい"), ("fill", "#spanel .si textarea", "表の幅も見て")]
         SCREENS = [  # (記録, key, 名前, 幅, 高さ, スマホ, 操作)
             ("sp", "A", "スマホ 1 列 · 開いた直後", *SP, []),
             ("sp", "B", "スマホ 1 列 · 送信欄を開く", *SP, [("tap", "#cto")]),
@@ -127,6 +135,11 @@ print(json.dumps({"ok": True, "result": r}))
             ("etc", "F", "PC 細い (幅 400)", 400, 800, 0, []),
             ("full", "A", "返事の全文 · PC 広い", 1280, 1180, 0, []),
             ("full", "B", "返事の全文 · スマホ 1 列", 390, 1380, 1, []),
+            ("set", "A", "設定 · PC", *PC, [("tap", "#settings-open")]),
+            ("set", "B", "設定のクイックボタン · PC", *PC, [("tap", "#settings-open"), ("tap", "#key-open")]),
+            ("set", "C", "設定 · スマホ 1 列", *SP, [("tap", "#ptoggle"), ("tap", "#settings-open")]),
+            ("side", "A", "サイドチャット · PC 広い", 1600, 900, 0, SIDE),
+            ("side", "B", "サイドチャット · スマホ 1 列", *SP, SIDE),
         ]
         only = set(sys.argv[3].split(",")) if len(sys.argv) > 3 else None
         dark = os.environ.get("SCREENS_LIGHT") != "1"
@@ -139,6 +152,9 @@ print(json.dumps({"ok": True, "result": r}))
                 if only and rec not in only and f"{rec}-{key}" not in only: continue
                 cx = br.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, color_scheme="dark" if dark else "light", **({"user_agent": MOB, "has_touch": True, "is_mobile": True} if mob else {}))
                 cx.route("**/*", lambda q: q.continue_() if q.request.url.startswith(B) or "jsdelivr" in q.request.url else q.abort())
+                if rec == "side":
+                    cx.route("**/side?*", lambda q: q.fulfill(json=side))
+                    cx.route("**/side/*", lambda q: q.fulfill(json=asked))
                 pg = cx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
                 if os.environ.get("SCREENS_NOW"): pg.clock.set_fixed_time(NOW)
                 pg.goto(f"{B}/?s=term_a"); pg.wait_for_selector("#reply .blk", state="attached"); pg.wait_for_timeout(1500)

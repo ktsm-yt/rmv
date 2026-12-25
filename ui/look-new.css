@@ -9,24 +9,9 @@ html:root {
   --ic-copy: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9h12v12H9zM5 15H3V3h12v2'/%3E%3C/svg%3E");
   --ic-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E");
   --ic-fold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --header: #0f1116; --surface: #13161c; --surface-raised: #1b1d23; --surface-recessed: #101218; --surface-hover: #ffffff09; --surface-selected: #1b2941; --surface-tooltip: #272933;
-  --text: #e8eaf1; --text-secondary: #c2c9d5; --muted-soft: #9098a7; --text-selected: #d6e5ff; --text-inverse: #fff;
-  --line-raised: #ffffff24; --line-selected: #759fe12e;
-  --accent: #a7c6fd; --focus: #749dda99; --danger: #ff8c7c; --danger-bg: #ff6d6009; --danger-line: #ff7e7140; --danger-command: #e9dee0;
-  --status-done: #69c891; --status-waiting: #efbe57; --status-permission: #ee7565; --status-working: #8dbaff; --send-start: #ff786e; --send-end: #e4423a;
-  --radius-button: 7px; --radius-row: 8px; --radius-card: 10px; --radius-input: 12px;
-
-  /* 今の変数へ当てる。--bg --panel --fg --muted --line --yellow は ui/render.js が図の色を混ぜるので 6 桁で書く (--line は tokens の #ffffff14 を --bg に重ねた色) */
-  --bg: #090a0e; --panel: #0e1014; --fg: #e8eaf1; --muted: #a3a9b6; --line: #1c1d21; --yellow: #efbe57;
-  --card: var(--surface-raised); --link: var(--accent); --red: var(--send-end); --green: var(--status-done);
-  --code-fg: #f3d9a0; /* 当たる tokens なし: 今の暗い背景の値 */
-
-  /* 状態の色 (役は今と同じ 4 組: 返事待ち・入力待ち = 黄 / 許可待ち = 赤 / 済み = 緑 / 裏で待ち・作業待ち = 青) */
-  --st-wait: var(--status-waiting); --st-perm: var(--status-permission); --st-ok: var(--status-done); --st-hold: var(--status-working);
-  --st-wait-glow: rgb(239 190 87 / .25); --st-perm-glow: rgb(238 117 101 / .25); /* --status-waiting・--status-permission の 25% */
 }
 
-/* 角丸: 今 6px の部品と、4px の回答ボタン を役で tokens に当てる (8px・10px・12px は tokens と同じ値。50%・999px・0 は形なので替えない。ほかの 4px の小さい札・字の地は当たる tokens なしで今のまま)。
+/* 角丸: ボタンの形の部品を役の名前 (--radius-button など) にそろえる。
    :is() でまとめない (中で一番強いセレクタの詳細度になり、mobile.css の形の指定に勝つ)。スマホ (html.mob) で mobile.css が形を決めている部品は :not(.mob) で外す */
 html:root #ptoggle,
 html:root #newbtn,
@@ -123,18 +108,18 @@ html:root #tstat .trow > i.ok::before { content: ""; position: absolute; inset: 
 /* 許可待ち = 赤い時計 / 入力待ち・返事が要る = 黄の丸に点 / 裏で待ち・作業待ち = 青の丸に点 / 閉じてよい = 緑の丸にチェック。地は透明、許可待ちと黄の光の輪は base.css のまま */
 html:root:not(.mob) #plist i.perm,
 html:root #cchips .chip > i.perm,
-html:root #tstat .trow > i.perm { --m: var(--ic-clock); color: var(--st-perm); background: none; }
+html:root #tstat .trow > i.perm { --m: var(--ic-clock); color: var(--status-permission); background: none; }
 html:root:not(.mob) #plist i:is(.wait, .ng),
 html:root #cchips .chip > i.wait,
 html:root #cchips .chip > i.ng,
 html:root #tstat .trow > i.wait,
-html:root #tstat .trow > i.ng { --m: var(--ic-dot); color: var(--st-wait); background: none; }
+html:root #tstat .trow > i.ng { --m: var(--ic-dot); color: var(--status-waiting); background: none; }
 html:root #cchips .chip > i.bg,
 html:root #cchips .chip > i.hold,
 html:root #tstat .trow > i.bg,
-html:root #tstat .trow > i.hold { --m: var(--ic-dot); color: var(--st-hold); border: 0; }
+html:root #tstat .trow > i.hold { --m: var(--ic-dot); color: var(--status-working); border: 0; }
 html:root #cchips .chip > i.ok,
-html:root #tstat .trow > i.ok { --m: var(--ic-check); color: var(--st-ok); background: none; }
+html:root #tstat .trow > i.ok { --m: var(--ic-check); color: var(--status-done); background: none; }
 
 /* 送信先リストの行 (PC): 時刻を右端へ送り、答えの頭が間を埋める。Codex・Antigravity・pane だけの行 (.live-codex-label) は今の形のまま */
 html:root:not(.mob) #cchips .chip:not(:has(.live-codex-label)) > :is(time, .gone-mark) { order: 1; }
@@ -146,10 +131,10 @@ html:root:not(.mob) #cchips .chip.on:not(.mbot):not(:has(.live-codex-label)) { b
 /* 許可ボタンと Bot許可ボタンは同じグレーと角丸にする。PC では y の字を隠し、許可ボタンの高さに揃える */
 html:root #tstat .trow.perm button[data-approve],
 html:root #tstat .trow.orca button {
-  background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-button); color: var(--text);
+  background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-button); color: var(--fg);
 }
 html:root:not(.mob) #tstat .trow.perm button[data-approve],
-html:root:not(.mob) #tstat .trow.orca button { min-height: 25.5px; }
+html:root:not(.mob) #tstat .trow.orca button { min-height: var(--button-25-5); }
 html:root #tstat button[data-approve] sup { display: none; }
 html:root.mob #tstat .trow.perm:not(.ask) { border-color: transparent; } /* Rex の回答待ちの行は見本に無いので赤い枠のまま */
 
@@ -161,7 +146,7 @@ html:root #tstat .lmore span::before { --m: var(--ic-activity); }
 html:root #tstat .lmore span::after { --m: var(--ic-chevron); }
 html:root #tstat .lives:not(.fold) .lmore span::after { transform: rotate(180deg); }
 html:root #tstat .lmore em { font-weight: 400; color: var(--text-secondary); }
-html:root #tstat .lmore em i { width: 5px; height: 5px; background: var(--st-wait); box-shadow: none; }
+html:root #tstat .lmore em i { width: 5px; height: 5px; background: var(--status-waiting); box-shadow: none; }
 
 /* ステップ 3: PC のパネル入力欄とクイックボタン。 */
 html:root #cform {
@@ -177,26 +162,26 @@ html:root:not(.mob) #cact,
 html:root:not(.mob) #copt { display: contents; }
 html:root:not(.mob) #cact .q {
   display: grid; grid-template-columns: minmax(0, 1fr); place-items: center;
-  flex: 1 1 0; max-width: 45px; min-width: 0; height: 32px;
+  flex: 1 1 0; max-width: 45px; min-width: 0; height: var(--button-32);
   margin: 0 0 10px; padding: 0 2px; overflow: visible; white-space: nowrap;
-  font-size: 13px; font-weight: 550; color: #d4dae4;
-  border: 1px solid #ffffff17; background: linear-gradient(180deg, #ffffff0a, #ffffff04);
+  font-size: var(--font-13); font-weight: 550; color: var(--key-text);
+  border: 1px solid var(--white-17); background: linear-gradient(180deg, var(--white-0a), var(--white-04));
 }
 html:root:not(.mob) #cact .q > span {
   grid-area: 1 / 1; min-width: 0; max-width: 100%; padding-left: 4px;
   overflow: hidden; text-overflow: ellipsis;
 }
 html:root:not(.mob) #cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"])) {
-  flex-grow: 1.45; max-width: 48px; font-size: 12px; font-weight: 500;
+  flex-grow: 1.45; max-width: 48px; font-size: var(--font-12); font-weight: 500;
 }
 html:root:not(.mob) #cact .q > sup {
   grid-area: 1 / 1; place-self: start; margin: 2px 0 0;
-  font-size: 8px; line-height: 1; font-weight: 500; color: var(--muted-soft);
+  font-size: var(--font-8); line-height: 1; font-weight: 500; color: var(--muted-soft);
 }
 html:root #cact .q[data-t="全て推奨"] { --mark: var(--ic-check-check); }
 html:root #cact .q[data-t="続き"] { --mark: var(--ic-play); }
 html:root #cact .q[data-t="/compact"] { --mark: var(--ic-shrink); }
-html:root #cact .q[data-t="/exit"] { --mark: var(--ic-log-out); color: #ff9388; }
+html:root #cact .q[data-t="/exit"] { --mark: var(--ic-log-out); color: var(--key-exit); }
 html:root:not(.mob) #cact .q:is([data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]) > span { display: none; }
 html:root:not(.mob) #cact .q::before {
   content: ""; grid-area: 1 / 1; width: 15px; height: 15px; margin-left: 4px;
@@ -209,7 +194,7 @@ html:root:not(.mob) #cact .q:is(:hover, :focus-visible)::after {
   position: absolute; z-index: 3; bottom: calc(100% + 5px); left: 0; max-width: 100%;
   padding: 4px 8px; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none;
   border: 1px solid var(--line-raised); border-radius: var(--radius-button);
-  background: var(--surface-tooltip); color: var(--text); font: 12px/1.45 sans-serif;
+  background: var(--surface-tooltip); color: var(--fg); font: var(--font-12)/1.45 sans-serif;
 }
 
 html:root:not(.mob) #ctext {
@@ -229,9 +214,9 @@ html:root:not(.mob) #cbar {
 html:root:not(.mob) #cform:focus-within #ctext,
 html:root:not(.mob) #cform:focus-within #cbar { border-color: var(--focus); }
 html:root:not(.mob) #cact .cpick {
-  appearance: none; min-height: 24px; padding: 0 18px 0 4px; border: 0;
+  appearance: none; min-height: var(--button-24); padding: 0 18px 0 4px; border: 0;
   background: transparent var(--ic-pick) right 2px center / 12px no-repeat;
-  color: var(--text-secondary); font-size: 13px;
+  color: var(--text-secondary); font-size: var(--font-13);
 }
 /* 字を隠しても匿名のグリッド項目は残る。高さをマークの行に全部割り当てる。 */
 html:root:not(.mob) #cattach,
@@ -239,14 +224,14 @@ html:root:not(.mob) #csend {
   display: grid; grid-template-rows: 1fr; place-items: center; padding: 0; font-size: 0; line-height: 0; border: 0;
 }
 html:root:not(.mob) #cattach {
-  order: -1; width: 26px; height: 24px; margin: 0;
+  order: -1; width: 26px; height: var(--button-24); margin: 0;
   background: none; color: var(--text-secondary); --mark: var(--ic-clip);
 }
 html:root:not(.mob) #csend {
-  order: 1; margin-left: auto; width: 28px; height: 24px;
+  order: 1; margin-left: auto; width: 28px; height: var(--button-24);
   border-radius: var(--radius-card);
-  background: linear-gradient(165deg, var(--send-start), var(--send-end) 94%);
-  box-shadow: inset 0 1px #ffffff45, 0 1px 4px #0003; color: var(--text-inverse); --mark: var(--ic-send);
+  background: linear-gradient(165deg, var(--send-start), var(--red) 94%);
+  box-shadow: inset 0 1px var(--white-45), 0 1px 4px var(--black-33); color: var(--text-inverse); --mark: var(--ic-send);
 }
 html:root:not(.mob) #cattach::before,
 html:root:not(.mob) #csend::before {
@@ -269,49 +254,49 @@ html:root:not(.mob) #key-settings button, html:root:not(.mob) #key-settings sele
 }
 html:root:not(.mob) #key-settings button:hover { background: var(--surface-hover); }
 html:root:not(.mob) #key-settings button[aria-pressed="true"] { border-color: var(--focus); background: var(--surface-selected); color: var(--text-selected); }
-html:root:not(.mob) #key-settings kbd { flex: none; border: 1px solid var(--line-raised); background: var(--surface); padding: 2px 7px; border-radius: 5px; }
-html:root:not(.mob) #key-settings [data-slot] { display: flex; align-items: center; gap: 14px; width: 100%; height: 45px; margin-top: 4px; border-color: transparent; background: transparent; }
+html:root:not(.mob) #key-settings kbd { flex: none; border: 1px solid var(--line-raised); background: var(--surface); padding: 2px 7px; border-radius: var(--radius-5); }
+html:root:not(.mob) #key-settings [data-slot] { display: flex; align-items: center; gap: 14px; width: 100%; height: var(--button-45); margin-top: 4px; border-color: transparent; background: transparent; }
 html:root:not(.mob) #key-settings [data-slot] b { display: grid; place-items: center; flex: none; width: 42px; overflow: hidden; white-space: nowrap; }
 html:root:not(.mob) #key-settings [data-slot] span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html:root:not(.mob) #key-settings article { min-width: 0; padding: 18px; color: var(--muted); font-size: 12px; }
+html:root:not(.mob) #key-settings article { min-width: 0; padding: 18px; color: var(--muted); font-size: var(--font-12); }
 html:root:not(.mob) #key-settings .key-line { display: flex; align-items: center; gap: 7px; }
-html:root:not(.mob) #key-settings strong { margin-right: auto; color: var(--text); font-size: 14px; }
+html:root:not(.mob) #key-settings strong { margin-right: auto; color: var(--fg); font-size: var(--font-14); }
 html:root:not(.mob) #key-settings .key-preview { display: flex; gap: 3px; margin: 9px 0; }
-html:root:not(.mob) #key-settings [data-preview] { position: relative; flex: 1; height: 32px; padding: 0 1px 0 5px; }
+html:root:not(.mob) #key-settings [data-preview] { position: relative; flex: 1; height: var(--button-32); padding: 0 1px 0 5px; }
 html:root:not(.mob) #key-settings [data-preview] b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html:root:not(.mob) #key-settings [data-preview] sup { position: absolute; top: 0; left: 2px; font-size: 8px; }
+html:root:not(.mob) #key-settings [data-preview] sup { position: absolute; top: 0; left: 2px; font-size: var(--font-8); }
 html:root:not(.mob) #key-settings .key-draft { padding: 10px 12px; background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-input); }
 html:root:not(.mob) #key-settings .key-draft div { margin-top: 14px; color: var(--text-secondary); }
-html:root:not(.mob) #key-settings .key-draft b { display: grid; margin-left: auto; padding: 7px 10px; border-radius: var(--radius-row); color: white; background: var(--send-end); }
+html:root:not(.mob) #key-settings .key-draft b { display: grid; margin-left: auto; padding: 7px 10px; border-radius: var(--radius-row); color: var(--text-inverse); background: var(--red); }
 html:root:not(.mob) #key-settings fieldset { min-width: 0; border: 0; border-top: 1px solid var(--line-raised); margin: 16px 0 8px; padding: 0; color: var(--text-secondary); }
 html:root:not(.mob) #key-settings fieldset .key-line { margin-top: 10px; }
 html:root:not(.mob) #key-settings label:has(input) { min-width: 0; flex: 1; }
 html:root:not(.mob) #key-settings label:has([name="text"]) { flex: 3; }
-html:root:not(.mob) #key-settings input { cursor: text; width: 100%; margin-top: 4px; padding: 9px; color: var(--text); font-size: 14px; }
-html:root:not(.mob) #key-settings [data-tint] { flex: 1; padding: 2px 0; font-size: 18px; }
-html:root:not(.mob) #key-settings [data-tint=""], html:root:not(.mob) #key-settings [data-icon=""] { flex: none; padding: 4px 8px; font-size: 12px; }
+html:root:not(.mob) #key-settings input { cursor: text; width: 100%; margin-top: 4px; padding: 9px; color: var(--fg); font-size: var(--font-14); }
+html:root:not(.mob) #key-settings [data-tint] { flex: 1; padding: 2px 0; font-size: var(--font-18); }
+html:root:not(.mob) #key-settings [data-tint=""], html:root:not(.mob) #key-settings [data-icon=""] { flex: none; padding: 4px 8px; font-size: var(--font-12); }
 html:root:not(.mob) #key-settings .key-groups { display: flex; margin: 6px 0; }
 html:root:not(.mob) #key-settings [data-group] { background: none; border-color: transparent; }
 html:root:not(.mob) #key-settings .key-icons { display: grid; gap: 5px; grid-template-columns: repeat(8, 1fr); }
-html:root:not(.mob) #key-settings .key-icons button { display: grid; place-items: center; height: 34px; padding: 0; font-size: 14px; }
+html:root:not(.mob) #key-settings .key-icons button { display: grid; place-items: center; height: var(--button-34); padding: 0; font-size: var(--font-14); }
 html:root:not(.mob) #key-settings .key-clear { margin-top: 12px; color: var(--danger); }
 html:root:not(.mob) #key-settings footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
 html:root:not(.mob) #key-settings footer span { margin-right: auto; color: var(--danger); }
 html:root:not(.mob) #key-settings footer button { flex: none; padding: 7px 16px; }
-html:root:not(.mob) #key-settings .key-save { background: #c73537; color: white; font-weight: 600; }
-html:root:not(.mob) #key-settings .key-save:hover { background: var(--send-end); }
+html:root:not(.mob) #key-settings .key-save { background: var(--key-save); color: var(--text-inverse); font-weight: 600; }
+html:root:not(.mob) #key-settings .key-save:hover { background: var(--red); }
 html:root:not(.mob) #key-settings .key-save:disabled { opacity: .45; cursor: default; }
 @container (max-width: 720px) {
   html:root:not(.mob) #key-settings .key-body { display: block; }
   html:root:not(.mob) #key-settings section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; }
   html:root:not(.mob) #key-settings section div { display: none; }
-  html:root:not(.mob) #key-settings [data-slot] { gap: 4px; padding: 3px; height: 32px; font-size: 12px; }
+  html:root:not(.mob) #key-settings [data-slot] { gap: 4px; padding: 3px; height: var(--button-32); font-size: var(--font-12); }
   html:root:not(.mob) #key-settings article { padding: 12px; }
 }
 
 /* ステップ 4。行メモは余白・まとめ送信枠・段の下で同じ要素を使う。 */
 html:root .pin b {
-  color: var(--danger); font-size: 12px; font-weight: 550;
+  color: var(--danger); font-size: var(--font-12); font-weight: 550;
 }
 html:root .pin b::before,
 html:root .pin button::before,
@@ -334,16 +319,16 @@ html:root :is(#reply, #margin, #tray) .pin button:not([hidden]),
 html:root #tray :is(#fattach, #copy, #send),
 html:root.mob #tray #pfold {
   display: flex; align-items: center; justify-content: center; flex: none;
-  width: 30px; height: 30px; padding: 0; font-size: 0; line-height: 0;
+  width: 30px; height: var(--button-30); padding: 0; font-size: 0; line-height: 0;
   border: 0; background: none; color: var(--text-secondary);
 }
 html:root :is(#reply, #margin, #tray) .pin .pa:not([hidden]) {
-  font-size: 11px; width: auto; min-width: 24px;
+  font-size: var(--font-11); width: auto; min-width: 24px;
 }
 html:root #tray:not([hidden]) #send {
-  --mark: var(--ic-send); width: 40px; height: 36px; border-radius: var(--radius-card);
-  background: linear-gradient(165deg, var(--send-start), var(--send-end) 94%);
-  box-shadow: inset 0 1px #ffffff45, 0 1px 4px #0003; color: var(--text-inverse);
+  --mark: var(--ic-send); width: 40px; height: var(--button-36); border-radius: var(--radius-card);
+  background: linear-gradient(165deg, var(--send-start), var(--red) 94%);
+  box-shadow: inset 0 1px var(--white-45), 0 1px 4px var(--black-33); color: var(--text-inverse);
 }
 html:root #tray textarea,
 html:root.wide #margin .pin textarea,
@@ -363,7 +348,7 @@ html:root.wide #margin .pin b.long::before { display: none; }
   html:root.wide #margin .pin b::before { display: none; }
 }
 html:root.wide #margin .pin button:not([hidden]) {
-  --size: 16px; color: var(--danger); width: 20px; height: 22px;
+  --size: 16px; color: var(--danger); width: 20px; height: var(--button-22);
 }
 
 
@@ -413,7 +398,7 @@ html:root.mob #tray #free {
 }
 html:root.mob :is(#reply, #tray) .pin button:not([hidden]),
 html:root.mob #tray :is(#fattach, #pfold, #copy, #send) {
-  min-width: 44px; height: 44px;
+  min-width: 44px; height: var(--button-44);
 }
 html:root.mob:not(.split) #tray #pfold { bottom: 0; }
 html:root.mob #tray #copy { margin-left: auto; }
@@ -442,7 +427,7 @@ html:root:not(.mob) #bar {
   gap: 5px; border-bottom: 1px solid var(--line); background: var(--header);
 }
 html:root:not(.mob) #bar::before {
-  content: "rmv"; color: var(--text); font: 750 17px/23px system-ui; letter-spacing: -.9px;
+  content: "rmv"; color: var(--fg); font: 750 var(--font-17)/23px system-ui; letter-spacing: -.9px;
   padding-right: 12px; margin-right: 7px; border-right: 1px solid var(--line-raised);
 }
 html:root:not(.mob) #bar #filter {
@@ -451,11 +436,11 @@ html:root:not(.mob) #bar #filter {
 }
 html:root:not(.mob) #filter::after { content: "×"; position: absolute; right: 6px; }
 html:root:not(.mob) #bar :is(button, select) {
-  flex: none; border: 0; color: var(--text-secondary); background: transparent; height: 31px; padding: 0 5px;
+  flex: none; border: 0; color: var(--text-secondary); background: transparent; height: var(--button-31); padding: 0 5px;
 }
 html:root:not(.mob) #bar :is(#prev, #next, #newbtn),
 html:root:not(.mob) #phead button:not(#ptoggle) {
-  display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; padding: 0;
+  display: flex; align-items: center; justify-content: center; flex: none; width: 32px; height: var(--button-32); padding: 0;
   margin: 0; font-size: 0; border: none; border-radius: var(--radius-button); background: transparent;
   color: var(--muted); cursor: pointer;
 }
@@ -485,16 +470,16 @@ html:root.wide {
   }
   & #bar:not(:has(#stabs)) #head-reply { flex: 1 1 0; }
   & #head-reply::before {
-    content: "rmv"; color: var(--text); font: 750 16px/18px system-ui; letter-spacing: -.9px;
+    content: "rmv"; color: var(--fg); font: 750 var(--font-16)/18px system-ui; letter-spacing: -.9px;
     padding-right: 9px; margin-right: 3px; border-right: 1px solid var(--line-raised);
   }
   & #head-reply #stamp { min-width: 5ch; }
   & #head-reply #filter { flex: 0 1 auto; min-width: 24px; }
   & #reply-controls {
     display: flex; align-items: center; flex: none; gap: 2px; height: 26px;
-    border: 1px solid var(--line-raised); border-radius: 6px; background: var(--surface); padding-inline: 2px 3px;
+    border: 1px solid var(--line-raised); border-radius: var(--radius-6); background: var(--surface); padding-inline: 2px 3px;
   }
-  & #reply-controls :is(#prev, #next, #speak, #rate) { width: 22px; height: 24px; padding: 0; }
+  & #reply-controls :is(#prev, #next, #speak, #rate) { width: 22px; height: var(--button-24); padding: 0; }
   & #reply-controls #pos { min-width: 2.5ch; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
   & #reply-controls #speak { border-left: 1px solid var(--line-raised); border-radius: 0; width: 27px; }
   & #reply-controls #speak:not(.speaking) { font-size: 0; }
@@ -506,12 +491,12 @@ html:root.wide {
   & #head-panel { grid-column: 2; border-left: 1px solid var(--line); }
   & #head-panel #chead { height: 100%; padding: 0 5px 0 9px; border: 0; overflow: hidden; }
   & #head-panel #cctx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  & #head-panel #ctoggle { width: 24px; height: 24px; margin-left: auto; }
+  & #head-panel #ctoggle { width: 24px; height: var(--button-24); margin-left: auto; }
   & body.chat-closed #head-panel #chead { padding-inline: 4px 5px; }
   & body.chat-closed #chat { padding: 0; }
   & #head-new { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; padding-inline: 6px; }
   & #head-new #newbtn {
-    display: grid; place-items: center; width: 32px; height: 28px; margin: 0; padding: 0;
+    display: grid; place-items: center; width: 32px; height: var(--button-28); margin: 0; padding: 0;
     color: var(--text-secondary); background: none; border: 0;
   }
   & #head-new #newbtn::before { content: none; }
@@ -543,7 +528,7 @@ html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
   }
   html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--muted) 50%, transparent);
-    border-radius: 2px;
+    border-radius: var(--radius-2);
   }
 }
 
@@ -569,7 +554,7 @@ html:root:not(.mob) #phead button[aria-pressed="true"] {
 html:root:not(.mob) #phead button:disabled { opacity: .35; cursor: default; }
 html:root:not(.mob) #phead button:not(#ptoggle):hover:not(:disabled),
 html:root:not(.mob) #bar :is(#prev, #next, #newbtn, #speak, #rate):hover:not(:disabled) {
-  background: var(--surface-raised); color: var(--text);
+  background: var(--surface-raised); color: var(--fg);
 }
 html:root:not(.mob) #phead button.unread { color: var(--danger); }
 html:root:not(.mob) #plist { overflow-y: auto; }
@@ -593,7 +578,7 @@ html:root:not(.mob) #cto::before {
 html:root:not(.mob, .wide) #chead.dest-pin,
 html:root.wide body:not(.chat-closed) #chead.dest-pin { background: var(--dest-bg, var(--surface-selected)); color: var(--dest-fg, inherit); box-shadow: inset 0 -2px var(--dest-bg, var(--accent)), inset 0 -4px var(--dest-fg, transparent); }
 html:root:not(.mob) #ctime { flex: none; white-space: nowrap; }
-html:root:not(.mob) #cwait { flex: none; font-size: 12px; color: var(--dest-fg, var(--yellow)); }
+html:root:not(.mob) #cwait { flex: none; font-size: var(--font-12); color: var(--dest-fg, var(--yellow)); }
 /* 使った量の字も、青くない見出しでは行の字の色。ふだんは base.css と同じ (多い時は赤、目安を超えたら黄、ほかは薄い字) */
 html:root:not(.mob) #cctx { color: var(--dest-fg, var(--red)); }
 html:root:not(.mob) #cctx:not(.crit) { color: var(--dest-fg, var(--yellow)); }
@@ -650,12 +635,12 @@ html:root.wide:not(.mob) #tstat:not(:empty) { min-height: 32px; }
 html:root:not(.mob) .tree-children { padding-left: 16px; }
 html:root:not(.mob) .tree-folder,
 html:root:not(.mob) .tree-session {
-  display: flex; align-items: center; border-radius: var(--radius-row); min-height: 30px;
+  display: flex; align-items: center; border-radius: var(--radius-row); min-height: var(--button-30);
 }
 html:root:not(.mob) .tree-folder button,
 html:root:not(.mob) .tree-session {
-  border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer;
-  padding: 0; height: 30px; margin: 0;
+  border: 0; background: transparent; color: var(--fg); font: inherit; font-size: var(--font-13); cursor: pointer;
+  padding: 0; height: var(--button-30); margin: 0;
 }
 html:root:not(.mob) .tree-folder .prow {
   display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; padding-right: 6px;
@@ -669,7 +654,7 @@ html:root:not(.mob) .tree-folder [data-fold]::before {
   -webkit-mask: var(--ic-chevron) center / contain no-repeat; mask: var(--ic-chevron) center / contain no-repeat;
 }
 html:root:not(.mob) .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
-html:root:not(.mob) .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
+html:root:not(.mob) .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: var(--font-17); color: var(--accent); }
 html:root:not(.mob) .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
 html:root:not(.mob) .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
 html:root:not(.mob) .tree-session > i { margin-left: -20px; }
@@ -677,16 +662,16 @@ html:root:not(.mob) .tree-folder:hover,
 html:root:not(.mob) .tree-session:hover { background: var(--surface-raised); }
 html:root:not(.mob) .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
 html:root:not(.mob) .tree-session.dead { opacity: .55; }
-html:root:not(.mob) .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+html:root:not(.mob) .tree-session time { font-size: var(--font-11); font-variant-numeric: tabular-nums; color: var(--muted); }
 html:root:not(.mob) .tree-session time:is(.busy, .perm) { color: var(--fg); }
-html:root:not(.mob) .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
-html:root:not(.mob) .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
-html:root:not(.mob) .tree-session time.ok { color: var(--st-ok); }
+html:root:not(.mob) .tree-session time:is(.wait, .ng) { color: var(--status-waiting); }
+html:root:not(.mob) .tree-session time:is(.bg, .hold) { color: var(--status-working); }
+html:root:not(.mob) .tree-session time.ok { color: var(--status-done); }
 html:root:not(.mob) .tree-session.on time { color: inherit; }
 html:root:not(.mob) #plist i:is(.ng, .wait, .perm) {
-  position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 3px var(--st-wait-glow);
+  position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 3px var(--status-waiting-glow);
 }
-html:root:not(.mob) #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
+html:root:not(.mob) #plist i.perm { box-shadow: 0 0 0 3px var(--status-permission-glow); }
 
 /* 幅 900 未満の PC。サイドバーを開いても、アイコンの列と本文エリアの幅は変えない。 */
 html:root:not(.mob, .wide) body {
@@ -701,13 +686,13 @@ html:root:not(.mob, .wide) body #proj {
 html:root:not(.mob, .wide) #proj :is(#plist, #cmedia) {
   position: fixed; z-index: 20; top: 43px; bottom: 0; right: 46px;
   width: min(260px, 100% - 46px); overflow-y: auto; align-content: start;
-  background: var(--panel); box-shadow: var(--psh, -6px) 0 18px rgb(0 0 0 / .32);
+  background: var(--panel); box-shadow: var(--psh, -6px) 0 18px var(--black-52);
 }
 html:root.proj-left:not(.mob, .wide) #proj :is(#plist, #cmedia) { right: auto; left: 46px; }
 html:root:not(.mob, .wide) #chat { grid-row: 2; gap: 2px 14px; padding: 8px 14px; }
-html:root:not(.mob, .wide) #chead { min-height: 32px; cursor: pointer; }
+html:root:not(.mob, .wide) #chead { min-height: var(--button-32); cursor: pointer; }
 html:root:not(.mob, .wide) #ctoggle {
-  position: static; transform: none; width: 24px; height: 24px;
+  position: static; transform: none; width: 24px; height: var(--button-24);
   border: 1px solid var(--line); background: var(--panel);
 }
 html:root:not(.mob, .wide) #cto { flex: 1; max-width: none; }
@@ -772,22 +757,22 @@ html:root.mob #dock > button:not(.unread),
 html:root.mob #cact :is(.q, .cpick, #cattach),
 html:root.mob #chat #chead,
 html:root.mob #chips .chip:not(.mbot) {
-  background-color: var(--surface); border-color: #ffffff1c; border-radius: var(--radius-row);
+  background-color: var(--surface); border-color: var(--white-1c); border-radius: var(--radius-row);
 }
 html:root.mob #chips .chip.on:not(.mbot) {
-  color: #c2daff; background: var(--surface-selected); border-color: #406294;
+  color: var(--phone-on-text); background: var(--surface-selected); border-color: var(--phone-chip-line);
 }
 html:root.mob #chat #ctext {
-  background: var(--bg); border-color: #ffffff1c; border-radius: var(--radius-input);
+  background: var(--bg); border-color: var(--white-1c); border-radius: var(--radius-input);
 }
-html:root.mob #dock > #dpen { color: #ff9693; background: var(--surface); border-color: #ffffff1c; }
+html:root.mob #dock > #dpen { color: var(--pen-text); background: var(--surface); border-color: var(--white-1c); }
 html:root.mob:not(.split) #dock > #dpen {
-  border-color: #c45153; background: #2e191e;
+  border-color: var(--pen-line-raised); background: var(--pen-bg-soft);
 }
 html:root.mob #chat #csend {
   -webkit-tap-highlight-color: transparent;
-  background: linear-gradient(var(--send-start), var(--send-end)); border-color: transparent;
-  border-radius: 9px; color: var(--text-inverse); --mark: var(--ic-send); --size: 19px;
+  background: linear-gradient(var(--send-start), var(--red)); border-color: transparent;
+  border-radius: var(--radius-9); color: var(--text-inverse); --mark: var(--ic-send); --size: 19px;
 }
 
 html:root.mob :is(#prev, #next, #ctoggle) { --mark: var(--ic-fold); }
@@ -825,7 +810,7 @@ html:root.mob.split #foldbar {
   padding:8px; background:var(--header); border-bottom:1px solid var(--line);
 }
 html:root.mob.split #foldbar #bar {
-  margin:0; flex:1; min-width:0; max-width:none; gap:6px; font-size:13px;
+  margin:0; flex:1; min-width:0; max-width:none; gap:6px; font-size:var(--font-13);
 }
 html:root.mob.split #foldbar #bar::before,
 html:root.mob.split #foldbar .lbl { display:none; }
@@ -837,22 +822,22 @@ html:root.mob.split #newpop { top:62px; transform:none; }
 html:root.mob #cform { display:flex; flex-wrap:wrap; gap:6px 4px; }
 html:root.mob #cform :is(#ctext,#cbar) { flex-basis:100%; min-width:0; }
 html:root.mob #cact .q {
-  flex:1 0 32px; min-width:32px; min-height:40px; padding:0 3px; font-weight:600;
-  background:linear-gradient(#ffffff0c,#ffffff05); border-color:#ffffff1a;
+  flex:1 0 32px; min-width:32px; min-height:var(--button-40); padding:0 3px; font-weight:600;
+  background:linear-gradient(var(--white-0c),var(--white-05)); border-color:var(--white-1a);
 }
-html:root.mob.split #cact .q { min-height:44px; }
+html:root.mob.split #cact .q { min-height:var(--button-44); }
 html:root.mob #cact .q:is([data-t="全て推奨"],[data-t="続き"],[data-t="/compact"],[data-t="/exit"]) {
   font-size:0; display:flex; align-items:center; justify-content:center;
 }
 html:root.mob #cact .q:is([data-t="全て推奨"],[data-t="続き"],[data-t="/compact"],[data-t="/exit"])::before {
   content:""; width:18px; height:18px; background:currentColor; mask:var(--mark) center/contain no-repeat;
 }
-html:root.mob #cact .q[data-t="/exit"] { background:#ff76760c; color:#ff9388; }
+html:root.mob #cact .q[data-t="/exit"] { background:var(--key-exit-bg); color:var(--key-exit); }
 
 /* 会話チップと『メイン』は指で押せる高さを残し、見える枠だけを薄くする。 */
 html:root.mob #chips .chip:not(.mbot),
 html:root.mob #stabs button {
-  border-block:7px solid transparent; border-inline:0; border-radius:10px / 14px;
+  border-block:7px solid transparent; border-inline:0; border-radius:var(--radius-10) / var(--radius-14);
   background-clip:padding-box; box-shadow:none; padding-block:0;
 }
 html:root.mob #chips .chip.on:not(.mbot) { background-clip:padding-box; border-color:transparent; }
@@ -874,12 +859,12 @@ html:root.mob #plist .ptabs {
 html:root.mob.split #plist .ptabs { padding-right:100px; }
 html:root.mob #plist .ptabs .prow {
   display:grid; flex:1; place-items:center; align-content:center; gap:3px; margin:0; padding:3px 1px;
-  font-size:11px; color:var(--muted); line-height:1.2; border-radius:9px;
+  font-size:var(--font-11); color:var(--muted); line-height:1.2; border-radius:var(--radius-9);
 }
 html:root.mob #plist .ptabs .prow::before {
   content:""; background:currentColor; width:18px; height:18px; mask:var(--tab) center/contain no-repeat;
 }
-html:root.mob #plist .prow.on { background:var(--surface-selected); color:#c2daff; }
+html:root.mob #plist .prow.on { background:var(--surface-selected); color:var(--phone-on-text); }
 html:root.mob.split #cform #ctext { height:62px; }
 html:root.mob.split.kbd #cform { align-content:stretch; }
 html:root.mob.split.kbd #cform #ctext { height:auto; min-height:60px; }
@@ -903,7 +888,7 @@ html:root.mob #plist .ptabs {
   flex:none; order:1; margin:0; border:0; border-top:1px solid var(--line);
   padding:8px var(--actions) 0 0; gap:4px;
 }
-html:root.mob #plist .ptabs .prow { flex:1 1 0; height:44px; }
+html:root.mob #plist .ptabs .prow { flex:1 1 0; height:var(--button-44); }
 html:root.mob #plist .ptabs .extras { display:flex; gap:4px; }
 html:root.mob #plist .ptabs:has(.extras) {
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px 4px; padding-right:0;
@@ -915,11 +900,11 @@ html:root.mob #plist .ptabs .extras {
 html:root.mob.split #chat { --send-width:66px; --action-gap:6px; }
 html:root.mob.split #chat :is(#cbar,#tray .row) { gap:var(--action-gap); }
 html:root.mob.split #chat :is(#cbar #csend,#tray:not([hidden]) #send) {
-  flex:none; width:var(--send-width); height:44px; padding:0; border-radius:9px; --size:19px;
-  background:linear-gradient(var(--send-start),var(--send-end)); box-shadow:none;
+  flex:none; width:var(--send-width); height:var(--button-44); padding:0; border-radius:var(--radius-9); --size:19px;
+  background:linear-gradient(var(--send-start),var(--red)); box-shadow:none;
 }
 html:root.mob.split #tray #fattach {
-  order:1; width:44px; --size:20px; border:1px solid #ffffff1c;
+  order:1; width:44px; --size:20px; border:1px solid var(--white-1c);
   color:var(--fg); background:var(--surface); border-radius:var(--radius-row);
 }
 html:root.mob.split #tray #send { order:2; }
@@ -936,13 +921,13 @@ html:root.mob #cmedia {display:none}
 html:root.mob #plist[data-gallery] #cmedia {display:grid;overflow-y:auto;min-height:0;flex:1;align-content:start;grid-template-columns:1fr 1fr;gap:6px}
 html:root.mob #plist #cmedia:empty::after {content:"画像はありません";grid-column:1/-1;color:var(--muted);text-align:center;padding-block:32px}
 html:root.mob:not(.split) #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
-  appearance:none; background-image:none; font-size:12px; text-align:center; text-align-last:center; padding:0 6px;
+  appearance:none; background-image:none; font-size:var(--font-12); text-align:center; text-align-last:center; padding:0 6px;
 }
 html:root #tray .row #copy {display:none}
 #note-destination {display:none}
 html:root.mob.split #tray #note-destination {
   display:block; flex:1 1 0; min-width:0; overflow:hidden; white-space:nowrap;
-  font-size:13px; color:var(--fg); font-weight:600;
+  font-size:var(--font-13); color:var(--fg); font-weight:600;
 }
 html:root.mob:not(.split) #tray .row #send { margin-left:auto; }
 
@@ -950,27 +935,27 @@ html:root.mob.split #proj { --actions:100px; padding-bottom:8px; }
 html:root.mob.split #newpop {
   top:calc(var(--vvh, 100dvh) - 62px); transform:translateY(-100%); max-height:calc(var(--vvh, 100dvh) - 80px);
 }
-html:root.mob:not(.split) #cbar .cpick.unselected {font-size:11px}
+html:root.mob:not(.split) #cbar .cpick.unselected {font-size:var(--font-11)}
 html:root.mob:not(.split) #tray .row {padding-bottom:1px}
 html:root.mob:not(.split) #tray .row #fattach {
   width:44px; --size:20px; background:var(--surface); color:var(--fg);
-  border:1px solid #ffffff1c; border-radius:var(--radius-row);
+  border:1px solid var(--white-1c); border-radius:var(--radius-row);
 }
 html:root.mob:not(.split) #tray .row #send {
-  width:56px; border-radius:9px; --size:19px;
-  background:linear-gradient(var(--send-start),var(--send-end));box-shadow:none;
+  width:56px; border-radius:var(--radius-9); --size:19px;
+  background:linear-gradient(var(--send-start),var(--red));box-shadow:none;
 }
 html:root.mob.split body:not(.proj-closed) #proj {width:clamp(224px,38%,320px)}
 
 html:root.mob .tree-children { padding-left: 16px; }
 html:root.mob .tree-folder,
 html:root.mob .tree-session {
-  display: flex; align-items: center; border-radius: var(--radius-row); min-height: 30px;
+  display: flex; align-items: center; border-radius: var(--radius-row); min-height: var(--button-30);
 }
 html:root.mob .tree-folder button,
 html:root.mob .tree-session {
-  border: 0; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer;
-  padding: 0; height: 30px; margin: 0;
+  border: 0; background: transparent; color: var(--fg); font: inherit; font-size: var(--font-13); cursor: pointer;
+  padding: 0; height: var(--button-30); margin: 0;
 }
 html:root.mob .tree-folder .prow {
   display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; padding-right: 6px;
@@ -984,7 +969,7 @@ html:root.mob .tree-folder [data-fold]::before {
   -webkit-mask: var(--ic-chevron) center / contain no-repeat; mask: var(--ic-chevron) center / contain no-repeat;
 }
 html:root.mob .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
-html:root.mob .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: 17px; color: var(--accent); }
+html:root.mob .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: var(--font-17); color: var(--accent); }
 html:root.mob .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
 html:root.mob .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
 html:root.mob .tree-session > i { margin-left: -20px; }
@@ -992,32 +977,32 @@ html:root.mob .tree-folder:hover,
 html:root.mob .tree-session:hover { background: var(--surface-raised); }
 html:root.mob .tree-session.on { background: var(--surface-selected); color: var(--text-selected); }
 html:root.mob .tree-session.dead { opacity: .55; }
-html:root.mob .tree-session time { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+html:root.mob .tree-session time { font-size: var(--font-11); font-variant-numeric: tabular-nums; color: var(--muted); }
 html:root.mob .tree-session time:is(.busy, .perm) { color: var(--fg); }
-html:root.mob .tree-session time:is(.wait, .ng) { color: var(--st-wait); }
-html:root.mob .tree-session time:is(.bg, .hold) { color: var(--st-hold); }
-html:root.mob .tree-session time.ok { color: var(--st-ok); }
+html:root.mob .tree-session time:is(.wait, .ng) { color: var(--status-waiting); }
+html:root.mob .tree-session time:is(.bg, .hold) { color: var(--status-working); }
+html:root.mob .tree-session time.ok { color: var(--status-done); }
 html:root.mob .tree-session.on time { color: inherit; }
 html:root.mob #plist i:is(.ng, .wait, .perm) {
-  position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 3px var(--st-wait-glow);
+  position: relative; flex: none; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 3px var(--status-waiting-glow);
 }
-html:root.mob #plist i.perm { box-shadow: 0 0 0 3px var(--st-perm-glow); }
+html:root.mob #plist i.perm { box-shadow: 0 0 0 3px var(--status-permission-glow); }
 
 
 html:root.mob #plist .tree-folder button,
-html:root.mob #plist .tree-session {height:44px;font-size:14px}
+html:root.mob #plist .tree-session {height:var(--button-44);font-size:var(--font-14)}
 html:root.mob #plist .tree-folder [data-fold] {width:44px;flex:none}
 html:root.mob #plist .tree-folder [data-fold]::before {width:19px;height:19px}
-html:root.mob #plist .tree-folder .prow {font-weight:700;font-size:15px;gap:5px;background:transparent}
-html:root.mob #plist .tree-folder .rc {font-size:12px}
+html:root.mob #plist .tree-folder .prow {font-weight:700;font-size:var(--font-15);gap:5px;background:transparent}
+html:root.mob #plist .tree-folder .rc {font-size:var(--font-12)}
 html:root.mob #plist .tree-session {padding-left:34px;gap:8px}
-html:root.mob #plist .tree-session time {font-size:12px}
+html:root.mob #plist .tree-session time {font-size:var(--font-12)}
 html:root.mob #plist .tree-children {padding-left:3px}
 html:root.mob #plist .tree-children > .tree-folder {margin-left:12px}
 html:root.mob #plist .tree-children .tree-children {padding-left:10px}
-html:root.mob #plist #porder {height:44px;font-size:12px}
+html:root.mob #plist #porder {height:var(--button-44);font-size:var(--font-12)}
 html:root.mob:not(.split) #dock > #fattach {
-  font-size:0; width:44px; height:44px; color:var(--fg); background:var(--surface);
+  font-size:0; width:44px; height:var(--button-44); color:var(--fg); background:var(--surface);
 }
 html:root.mob:not(.split) #dock > #fattach::before {
   content:"";width:20px;height:20px;background:currentColor;grid-area:1/1;place-self:center;
@@ -1025,33 +1010,33 @@ html:root.mob:not(.split) #dock > #fattach::before {
 }
 html:root.mob:not(.split) #tray .row #pfold,
 html:root.mob:not(.split) #dock > #dpen {
-  position:static;transform:none;width:44px;height:44px;gap:1px;
-  background:#301a1f; border:1px solid #873e47; border-radius:var(--radius-row);
-  color:#ff9693;font-size:13px;font-weight:650;
+  position:static;transform:none;width:44px;height:var(--button-44);gap:1px;
+  background:var(--pen-bg); border:1px solid var(--pen-line); border-radius:var(--radius-row);
+  color:var(--pen-text);font-size:var(--font-13);font-weight:650;
 }
 html:root.mob:not(.split) #tray .row #pfold {
-  background:#482128; font-size:0; border-color:#c45153;
+  background:var(--pen-bg-raised); font-size:0; border-color:var(--pen-line-raised);
 }
-html:root.mob:not(.split) #tray .row #pfold::after {content:attr(data-count);font-size:13px;line-height:1.2}
+html:root.mob:not(.split) #tray .row #pfold::after {content:attr(data-count);font-size:var(--font-13);line-height:1.2}
 html:root.mob:not(.split) #tray .row #pfold::before {order:1;width:12px;height:12px}
 html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead {
   min-width:0;gap:0 3px;
   grid-template-columns:44px 0 minmax(0,1fr) auto;padding-right:3px;
 }
 html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead > #ddot {display:none}
-html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:12px}
+html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:var(--font-12)}
 html:root.mob:not(.split) #tray .row #note-destination {
   display:block; flex:1 1 0; min-width:0; margin-left:4px; white-space:nowrap;
-  color:var(--fg); font-weight:600;font-size:12px;overflow:hidden;
+  color:var(--fg); font-weight:600;font-size:var(--font-12);overflow:hidden;
 }
-html:root.mob #plist .tree-session {font-size:12px;padding-left:19px;gap:4px;padding-right:3px}
+html:root.mob #plist .tree-session {font-size:var(--font-12);padding-left:19px;gap:4px;padding-right:3px}
 html:root.mob #plist .tree-session > i {margin-left:-16px}
-html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:11px}
-html:root.mob #plist .tree-session time {font-size:11px}
+html:root.mob:not(.split) body.dsend :is(#cbar,#dock) > #chead > #cto {font-size:var(--font-11)}
+html:root.mob #plist .tree-session time {font-size:var(--font-11)}
 html:root.mob:not(.split) #chat #fattach {position:relative}
 html:root.mob:not(.split) #chat #fattach[data-files]:not([data-files=""])::after {
   content:attr(data-files);position:absolute;top:1px;right:1px;
-  background:#365479;color:white;min-width:15px;line-height:15px;font-size:11px;border-radius:8px;
+  background:var(--attach-count-bg);color:var(--text-inverse);min-width:15px;line-height:15px;font-size:var(--font-11);border-radius:var(--radius-8);
 }
 /* 一列のスマホ。パネル入力欄と最下段をPCと同じ背景と枠でつなぐ。 */
 html:root.mob #chat #cform {
@@ -1080,40 +1065,40 @@ html:root.mob #chat #cbar :is(.cpick,#cattach,#chead,#ctoggle) {
   border-color:transparent; background:transparent; box-shadow:none; color:var(--text-secondary);
 }
 html:root.mob #chat #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
-  font-size:12px; font-weight:550; border:0; appearance:none;
+  font-size:var(--font-12); font-weight:550; border:0; appearance:none;
   /* 幅は今の値の字に合わせる (field-sizing の無いブラウザでは一番長い候補の幅)。入らない長い名前は model だけ縮めて … にし、送信ボタンを押し出さない */
   flex:0 1 auto; min-width:44px; field-sizing:content; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
 html:root.mob #chat #cbar .cpick[data-cmd=effort] {flex-shrink:0}
 html:root.mob #chat #cbar :is(.cpick,#cattach,#ctoggle):active {background:var(--surface-selected)}
 html:root.mob #chat #cbar #csend {
-  border:4px solid transparent; border-radius:14px; background-clip:padding-box;box-shadow:none;
+  border:4px solid transparent; border-radius:var(--radius-14); background-clip:padding-box;box-shadow:none;
 }
 html:root.mob #chat #cform #cbar #csend[aria-busy="true"] {
-  opacity: 1; box-shadow: inset 0 0 0 100px #000a;
+  opacity: 1; box-shadow: inset 0 0 0 100px var(--black-aa);
 }
 
 #switch-view{display:none}
-html:root.mob:not(.split) #chat #cbar .cpick {font-size:12px}
+html:root.mob:not(.split) #chat #cbar .cpick {font-size:var(--font-12)}
 html:root.mob:not(.split) #chat #cbar #csend {margin-left:auto}
 html:root.mob:not(.split) #chat #dock #chead {flex:1 1 auto; margin-left:4px;min-width:0}
-html:root.mob:not(.split) #chat #dock #cto {font-size:13px}
-html:root.mob:not(.split) body.dsend #chat #dock #cto {font-size:11px}
+html:root.mob:not(.split) #chat #dock #cto {font-size:var(--font-13)}
+html:root.mob:not(.split) body.dsend #chat #dock #cto {font-size:var(--font-11)}
 html:root.mob:not(.split) #chat #dock #ctoggle {background:transparent;color:var(--fg)}
-html:root.mob:not(.split) body:not(.chat-closed) #chat #dock #ctoggle {color:#a4c7ff}
+html:root.mob:not(.split) body:not(.chat-closed) #chat #dock #ctoggle {color:var(--dest-toggle)}
 html:root.mob:not(.split) body:not(.proj-closed) #chat #dock #chead {overflow:hidden;flex-basis:0}
 html:root.mob:not(.split) #chat #cbar select {color:var(--text-secondary)}
 html:root.mob:not(.split) #chat #dock #ddot {height:9px;width:9px}
 html:root.mob:not(.split) body:not(.proj-closed) #proj {
   width:100%; top:auto;bottom:0;height:min(490px,calc(var(--vvh,100dvh) * .72));
-  border:1px solid var(--line-raised);border-bottom:none;border-radius:19px 19px 0 0;
-  padding-top:10px;box-shadow:0 -6px 38px #0008;
+  border:1px solid var(--line-raised);border-bottom:none;border-radius:var(--radius-19) var(--radius-19) 0 0;
+  padding-top:10px;box-shadow:0 -6px 38px var(--black-88);
 }
 html:root.mob:not(.split) #switch-view {
-  display:flex;flex:none;gap:4px; border-radius:12px;background:var(--bg);padding:3px;margin:0 0 8px;
+  display:flex;flex:none;gap:4px; border-radius:var(--radius-12);background:var(--bg);padding:3px;margin:0 0 8px;
 }
-html:root.mob:not(.split) #switch-view button {flex:1;min-height:44px;font:inherit;font-weight:600;font-size:14px;color:var(--muted);border:none;border-radius:9px;background:none}
-html:root.mob:not(.split) #switch-view button[aria-pressed=true] {background:var(--surface-selected);color:#c3dcff}
+html:root.mob:not(.split) #switch-view button {flex:1;min-height:var(--button-44);font:inherit;font-weight:600;font-size:var(--font-14);color:var(--muted);border:none;border-radius:var(--radius-9);background:none}
+html:root.mob:not(.split) #switch-view button[aria-pressed=true] {background:var(--surface-selected);color:var(--phone-view-on)}
 html:root.mob:not(.split) #proj #cchips {display:none}
 html:root.mob:not(.split) #proj.show-list #cchips {display:grid;flex:1;max-height:none;min-height:0;overflow:auto;align-content:start;padding-bottom:4px;gap:5px}
 html:root.mob:not(.split) #proj.show-list #plist {flex:none}
@@ -1122,41 +1107,41 @@ html:root.mob:not(.split) #chat #cbar {padding-left:8px}
 
 #note-help{display:none}
 html:root.mob:not(.split) {
-  & body.proj-closed #chat #dock #chead {flex:1 1 0;margin-left:auto;align-self:center;height:46px}
-  & #chat #dock #dpen {flex:none;justify-content:center;padding:0;width:44px;height:44px;gap:2px}
-  & #chat #dock #dpen[aria-expanded=true] {background:#54232a;border-color:#ff7e7b}
-  & body.proj-closed #chat:has(#dpen[aria-expanded=true]) > #note-help {display:grid;gap:3px;background:#201519;padding:12px 14px;color:#e0c7cb;line-height:1.55;font-size:13px;border:1px solid #67333a;border-radius:12px;order:3}
-  & #note-help strong{font-size:14px;color:#ffa19f}
+  & body.proj-closed #chat #dock #chead {flex:1 1 0;margin-left:auto;align-self:center;height:var(--button-46)}
+  & #chat #dock #dpen {flex:none;justify-content:center;padding:0;width:44px;height:var(--button-44);gap:2px}
+  & #chat #dock #dpen[aria-expanded=true] {background:var(--pen-on-bg);border-color:var(--pen-on-line)}
+  & body.proj-closed #chat:has(#dpen[aria-expanded=true]) > #note-help {display:grid;gap:3px;background:var(--pen-help-bg);padding:12px 14px;color:var(--pen-help-text);line-height:1.55;font-size:var(--font-13);border:1px solid var(--pen-help-line);border-radius:var(--radius-12);order:3}
+  & #note-help strong{font-size:var(--font-14);color:var(--pen-help-strong)}
   & #chat > #dock {order:5}
   & #tray .row #pfold {order:-2}
   & #chat #dock #ctoggle {border-right:1px solid var(--line-raised)}
-  & #chat #dock .dest-pin #ctoggle {border-right-color:#354d6a}
+  & #chat #dock .dest-pin #ctoggle {border-right-color:var(--dest-divider)}
 }
 
-html:root.mob:not(.split) body.proj-closed #chat #dock #ptoggle {height:46px}
-html:root.mob:not(.split) body.dsend #chat #dock #chead #cto {font-size:11px}
+html:root.mob:not(.split) body.proj-closed #chat #dock #ptoggle {height:var(--button-46)}
+html:root.mob:not(.split) body.dsend #chat #dock #chead #cto {font-size:var(--font-11)}
 html:root.mob:not(.split) #chat:has(#dpen[aria-expanded=true]) #cform {display:none}
 
 #member-list{display:none}
 html:root.mob:not(.split) {
  & #chat #dock > #fattach, & #chat #tray .row #fattach {display:none}
  & #chat #dock > #dpen, & #chat #tray .row #pfold {display:flex;align-items:center;justify-content:center;font-size:0;gap:3px}
- & #chat #dock > #dpen b, & #chat #tray .row #pfold::after {font:650 13px/1 system-ui}
+ & #chat #dock > #dpen b, & #chat #tray .row #pfold::after {font:650 var(--font-13)/1 system-ui}
  & #chat #dock > #dpen::before, & #chat #tray .row #pfold::before {content:"";position:static;display:block;order:0;transform:none;width:16px;height:16px;mask:var(--ic-pencil) center/contain no-repeat;background:currentColor}
- & body.proj-closed #chat #dock #chead {border-radius:10px;border:1px solid #3a5271;margin-right:0;padding-right:6px}
- & body.proj-closed #chat #dock #ptoggle {border:1px solid #ffffff20;background:var(--surface);border-radius:10px;color:var(--fg)}
- & body:not(.proj-closed) #chat #dock #ptoggle {background:var(--surface-selected);border-color:#426491}
+ & body.proj-closed #chat #dock #chead {border-radius:var(--radius-10);border:1px solid var(--dest-line);margin-right:0;padding-right:6px}
+ & body.proj-closed #chat #dock #ptoggle {border:1px solid var(--white-20);background:var(--surface);border-radius:var(--radius-10);color:var(--fg)}
+ & body:not(.proj-closed) #chat #dock #ptoggle {background:var(--surface-selected);border-color:var(--phone-on-line)}
  & #proj:not(.show-list) .ptabs > [data-m] {display:none}
  & #proj.show-list.peer-list > #cchips {display:none}
  & #proj.show-list #plist .ptabs > button[data-m] {gap:7px}
 }
 html:root.mob {
- & body:not(.proj-closed) #proj.peer-list > #member-list {display:grid;flex:1;align-content:start;gap:6px;overflow:auto;font-size:14px}
- & #member-list button {display:grid;text-align:left;gap:4px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;font-size:14px;color:var(--fg)}
- & #member-list span {font-size:12px;color:var(--text-secondary)}
+ & body:not(.proj-closed) #proj.peer-list > #member-list {display:grid;flex:1;align-content:start;gap:6px;overflow:auto;font-size:var(--font-14)}
+ & #member-list button {display:grid;text-align:left;gap:4px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-10);font-size:var(--font-14);color:var(--fg)}
+ & #member-list span {font-size:var(--font-12);color:var(--text-secondary)}
 }
 html:root.mob #proj #plist .ptabs > button[data-m] {
-  font-size:12px; font-weight:550;
+  font-size:var(--font-12); font-weight:550;
   &::after {content:attr(aria-label)}
 }
 html:root.mob.split {
@@ -1173,29 +1158,29 @@ html:root.mob.split {
  & body #chat #chead {cursor:default}
 }
 html:root.mob:not(.split) body.proj-closed #chat #dock > #chead {
- border-radius:10px;border-right:1px solid #3a5271;margin-right:2px;
+ border-radius:var(--radius-10);border-right:1px solid var(--dest-line);margin-right:2px;
 }
 html:root.mob.split body:not(.proj-closed) #foldbar #bar > :is(#prev,#next,#pos,#speak,#rate) {visibility:visible}
 html:root.mob.split body #chat #cform #cbar #csend {
-  width:56px;flex:0 0 56px;border:4px solid transparent;border-radius:14px;
-  background:linear-gradient(var(--send-start),var(--send-end)) padding-box;
+  width:56px;flex:0 0 56px;border:4px solid transparent;border-radius:var(--radius-14);
+  background:linear-gradient(var(--send-start),var(--red)) padding-box;
 }
 html:root.mob.split body.pen #proj:not([hidden]) {max-height:calc(100dvh - 92px)}
-html:root.mob.split #chat #chead {min-height:34px}
+html:root.mob.split #chat #chead {min-height:var(--button-34)}
 
 html:root.mob:not(.split) body.dsend.proj-closed #chat #dock > #chead {
   display:grid; grid-template:"t n" 1fr / 44px minmax(0,1fr); align-items:center; gap:0; order:0;
-  flex:1 1 0; margin:0; min-width:0; min-height:0; height:44px;
-  padding:0 6px 0 0; border:1px solid #3a5271; border-radius:10px; background:var(--surface-selected);
+  flex:1 1 0; margin:0; min-width:0; min-height:0; height:var(--button-44);
+  padding:0 6px 0 0; border:1px solid var(--dest-line); border-radius:var(--radius-10); background:var(--surface-selected);
   cursor:pointer; overflow:hidden;
 }
 html:root.mob:not(.split) body.dsend #dock #chead > :is(#cctx,#dwait,#ddot) {display:none}
 html:root.mob:not(.split) body.dsend #chat #dock #chead > #cto {
   grid-area:n; justify-self:stretch; min-width:0; margin:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
-  font-size:11px; line-height:1.3; text-align:left; padding-left:8px;
+  font-size:var(--font-11); line-height:1.3; text-align:left; padding-left:8px;
 }
 html:root.mob:not(.split) body.pen #tray #note-destination {display:none}
-html:root.mob:not(.split) body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {width:56px;height:44px}
+html:root.mob:not(.split) body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {width:56px;height:var(--button-44)}
 html:root.mob:not(.split) body.pen #tray .row #send {margin-left:0}
 html:root.mob:not(.split) body:not(.pen,.chat-closed) #chat > #dock {
   display:flex; flex:none; position:sticky; bottom:0; background:var(--panel);

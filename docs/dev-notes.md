@@ -48,6 +48,10 @@
 
 依存なし (CDN は marked@14.1.2 / dompurify@3.4.16 / mermaid@11.4.1 に pin)。`state/` は生成物。正本はこの repo だけ。macro-harness は Stop hook の配線 (settings.json) でここの `hooks/stop-to-fragment.py` を指すだけ (2026-09-29 に macro-harness の rmv/ から切り出し)。
 
+## 色・字・高さ・角丸の値と部品の見本
+
+色・字の大きさ・ボタンの高さ・角丸の値は `ui/tokens.css` だけが持ち、ほかの CSS は名前で使う。値の一覧と部品の見本は `open docs/parts.html` で見る (server は要らない。同じ CSS を読むので、値を変えて読み直せば見本も変わる)。
+
 ## 試験の playwright の版を上げる
 
 試験と道具の `uv run --with playwright` が使う版は、repo の根の `uv.toml` の日時で止めてある (その日時より後に公開された版は使われない。CI も手元も同じ)。`uv.toml` は repo の中から流した時だけ効く。uv は 0.8.4 以上が要る (それより前は `uv.toml` の読み取りで止まる)。月 1 回、次の順で上げる。

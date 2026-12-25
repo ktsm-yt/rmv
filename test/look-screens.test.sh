@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
-# 20 画面の配置・操作とセレクタを確かめる。
+# 25 画面の配置・操作とセレクタを確かめる。
 # 実行: bash test/look-screens.test.sh   (bun / uv / playwright の chromium が要る。2 分ほど)。別の木で: RMV_DIR=<木> bash test/look-screens.test.sh
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,7 +27,7 @@ classes = scene["class"][0].split()
 width = scene["sideWidth"]
 check(f"ⅲ の PC E は余白が 360px 未満ならサイドチャットを入れ替える ({width}px)",
       "wide" in classes and ("sswap" in classes) == (width < 360), classes)
-check("20 画面", len(n) == 20, len(n))
+check("25 画面", len(n) == 25, len(n))
 mobile_modes = {"B": {"proj-closed"}, "C": {"chat-closed"}, "F": {"chat-closed"}}
 for row in n:
     if row["rec"] == "sp" and row["key"] in mobile_modes:
@@ -85,7 +85,7 @@ def mobile_layout(k, rows):
         check(f"ⅰ 新 {k} 送信の下にハンバーガーメニュー", below(control, "ptoggle"), (rect[control], rect["ptoggle"]))
     elif k.startswith("sp/B"):
         check(f"ⅰ 新 {k} 右パネルの下に送り先", below("ctext", "chead") and visible("cattach", "csend"))
-    elif k.startswith("sp/C"):
+    elif k.startswith(("sp/C", "set/C")):
         check(f"ⅰ 新 {k} 送信先リストは上の切り替えと下の操作の間", below("switch-view", "cchips") and below("cchips", "ptoggle"))
     elif k.startswith("sp/E"):
         check(f"ⅰ 新 {k} 全体メモ欄の下に📎と送信、その下にスマホ下部バー",
@@ -98,7 +98,7 @@ def mobile_layout(k, rows):
 for f in sorted(glob.glob(f"{tmp}/*/*-rects.json")):
     k = os.path.relpath(f, tmp)
     y0 = json.load(open(f))
-    if k.startswith("pc/") or k == "full/A-rects.json":
+    if k.startswith("pc/") or k in ("full/A-rects.json", "set/A-rects.json", "set/B-rects.json", "side/A-rects.json"):
         # 5a: 広い PC は全列の幅と開始位置が変わる。ヘッダートップと各列が窓をすき間なく埋めるかを見る。
         boxes = {r[1]: r[2:6] for r in y0 if r[1]}
         w, h = next(r[4:6] for r in y0 if r[0] == "BODY")
@@ -121,7 +121,7 @@ ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の C
     '.cimg img': ("パネル入力欄に添付した画像", '.cimg img'), '.cimg video': ("パネル入力欄に添付した動画", '.cimg video'),
     '#reply .pic .nopic': ("本文エリアの絵が無い時の枠", ':is(#reply, #spanel .a) .pic .nopic'), '#spanel .a .pic .nopic': ("サイドチャットの絵が無い時の枠", ':is(#reply, #spanel .a) .pic .nopic'),
     '#margin input': ("余白の行メモの入力 (今は textarea だけ)", '#margin input'),
-    # UI 刷新 2: 見本の 20 画面に出ない状態アイコン・Bot の行の名前・選んだ行・開いた稼働リスト。どれも test/look.test.sh (例 1・2・4) か test/bot-bulb.test.sh で実際に描いて見る
+    # UI 刷新 2: 見本の画面に出ない状態アイコン・Bot の行の名前・選んだ行・開いた稼働リスト。どれも test/look.test.sh (例 1・2・4) か test/bot-bulb.test.sh で実際に描いて見る
     '#cchips .chip > i.wait': ("送信先リストの入力待ちの状態アイコン", 'i.wait'),
     '#cchips .chip > i.wait::before': ("送信先リストの入力待ちの状態アイコンの形", 'i.wait'),
     '#tstat .trow > i.wait': ("稼働リストの入力待ちの状態アイコン", 'i.wait'),
@@ -307,7 +307,7 @@ base = re.sub(r"/\*.*?\*/", "", "".join(Path(root, "ui", x).read_text() for x in
 bare = lambda s: re.sub(r'^html:root(\.[a-z-]+)*(:not\(\.mob\))?\s*', "", s)
 zero = [s for s in sels if hit[s] == 0 and bare(s) not in ABSENT]
 gone = [s for s in sels if hit[s] == 0 and bare(s) in ABSENT and ABSENT[bare(s)][1] not in base]
-check(f"ⅱ look-new.css のセレクタ {len(sels)} 個が {len(files)} 画面か送信中の送信ボタンに当たる (見本に出ない {len(ABSENT)} 個は名指しで外した)", len(sels) > 0 and len(files) == 20 and not zero, zero)
+check(f"ⅱ look-new.css のセレクタ {len(sels)} 個が {len(files)} 画面か送信中の送信ボタンに当たる (見本に出ない {len(ABSENT)} 個は名指しで外した)", len(sels) > 0 and len(files) == 25 and not zero, zero)
 check("ⅱ 見本に出ない部品のセレクタが、今の CSS (base・reply・mobile) にまだある", not gone, gone)
 print("FAIL" if fail else "PASS", f"{fail} failed")
 sys.exit(1 if fail else 0)

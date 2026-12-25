@@ -1,0 +1,57 @@
+/* 色・字の大きさ・ボタンの高さ・角丸の値を持つのはこのファイルだけ。部品の CSS は名前で使う。見本は docs/parts.html。
+   字・ボタンの高さ・角丸の名前の末尾は px の値。白と黒の透かしの末尾は不透明度 (16 進 2 桁。黒の rgb() は近い値) */
+:root {
+  /* 地と字。--bg --panel --fg --muted --line --yellow は ui/render.js が図の色を混ぜるので、名前を変えず 6 桁で直に書く (--line は #ffffff14 を --bg に重ねた色) */
+  --bg: #090a0e; --panel: #0e1014; --fg: #e8eaf1; --muted: #a3a9b6; --line: #1c1d21; --yellow: #efbe57;
+  --white: #fff;
+  --text-secondary: #c2c9d5; --text-soft: #afb9c9; --muted-soft: #9098a7; --text-selected: #d6e5ff; --text-inverse: var(--white); --code-fg: #f3d9a0;
+  --header: #0f1116; --surface: #13161c; --surface-raised: #1b1d23; --surface-recessed: #101218; --surface-inset: #16191f; --surface-hover: #ffffff09; --surface-selected: #1b2941; --surface-tooltip: #272933;
+  --line-raised: #ffffff24; --line-selected: #759fe12e;
+  --accent: #a7c6fd; --focus: #749dda99; --red: #e4423a; --send-start: #ff786e; --bot: #6d28d9;
+  --danger: #ff8c7c; --danger-bg: #ff6d6009; --danger-line: #ff7e7140; --danger-command: #e9dee0;
+
+  /* 状態の色 (返事待ち・入力待ち = 黄 / 許可待ち = 赤 / 済み = 緑 / 裏で待ち・作業待ち = 青)。glow は同じ色の 25% */
+  --status-waiting: var(--yellow); --status-permission: #ee7565; --status-done: #69c891; --status-working: #8dbaff;
+  --status-waiting-glow: rgb(239 190 87 / .25); --status-permission-glow: rgb(238 117 101 / .25);
+
+  /* 白と黒の透かし (線・光・影) */
+  --white-04: #ffffff04; --white-05: #ffffff05; --white-0a: #ffffff0a; --white-0c: #ffffff0c; --white-11: #ffffff11; --white-12: #ffffff12; --white-17: #ffffff17; --white-19: #ffffff19;
+  --white-1a: #ffffff1a; --white-1c: #ffffff1c; --white-1f: #ffffff1f; --white-20: #ffffff20; --white-21: #ffffff21; --white-28: #ffffff28; --white-45: #ffffff45;
+  --black-14: rgb(0 0 0 / .08); --black-1f: rgb(0 0 0 / .12); --black-2e: rgb(0 0 0 / .18); --black-33: #0003; --black-40: rgb(0 0 0 / .25); --black-52: rgb(0 0 0 / .32); --black-66: rgb(0 0 0 / .4); --black-88: #0008; --black-aa: #000a;
+
+  /* クイックボタンと設定 */
+  --key-text: #d4dae4; --key-exit: #ff9388; --key-exit-bg: #ff76760c; --key-save: #c73537;
+  --setting-on-bg: #243858; --setting-on-text: #d3e4ff; --setting-on-line: #5779aa;
+  --switch-off: #3b404b; --switch-knob: #e9edf7; --switch-on: #8fbaff; --switch-on-knob: #10203c;
+
+  /* 選択肢ボタンと『ひとこと』 */
+  --choices-bg: #14181f; --choice-bg: #1b1f27; --addc-text: #acbed9; --addc-line: #50627b; --addc-hover: #e4ecfb;
+
+  /* 元の会話の赤: 行メモ・選んだ答え・鉛筆・未送信バッジ */
+  --pinned-bg: #ee756514; --pen-choice-bg: #381f25; --pen-choice-text: #ffb8af; --pen-choice-line: #c7665b; --pen-addc-line: #ef897d;
+  --pen-text: #ff9693; --pen-bg: #301a1f; --pen-line: #873e47; --pen-bg-soft: #2e191e; --pen-bg-raised: #482128; --pen-line-raised: #c45153; --pen-on-bg: #54232a; --pen-on-line: #ff7e7b;
+  --pen-help-bg: #201519; --pen-help-text: #e0c7cb; --pen-help-line: #67333a; --pen-help-strong: #ffa19f;
+  --count-pen-text: #ff9e92; --count-pen-bg: #4a242b; --count-pen-off-text: #ffb2a7; --count-pen-off-bg: #52262b;
+
+  /* サイドチャットの青 */
+  --side-bg: var(--header); --side-hint: #99a2b2; --side-send-start: #5b97ff; --side-send-end: #2053ce; --side-handoff-line: #ff7e714d;
+  --side-tab-line: #31486b; --side-tab-close: #b0b9ca; --count-side-text: #daebff; --count-side-bg: #365480;
+  --side-ask-bg: #1d2635; --side-ask-text: #e3edff; --side-quote-icon: #9aabc7;
+  --side-pin-bg: #161e2d; --side-pin-text: #edf3fc; --side-pin-line: #344a6d; --side-pin-hint: #aebbd1;
+  --side-on-bg: #213351; --side-on-text: #dbeaff; --side-on-line: #5578ae; --side-addc-text: #c0d7ff; --side-addc-line: #83a5dc;
+
+  /* スマホ下部バー・会話チップ・サイドバー */
+  --phone-on-text: #c2daff; --phone-on-line: #426491; --phone-chip-line: #406294; --phone-view-on: #c3dcff; --attach-count-bg: #365479;
+  --dest-text: #dcecff; --dest-line: #3a5271; --dest-divider: #354d6a; --dest-toggle: #a4c7ff;
+
+  /* 字の大きさ */
+  --font-8: 8px; --font-9: 9px; --font-10: 10px; --font-11: 11px; --font-12: 12px; --font-13: 13px; --font-14: 14px; --font-15: 15px; --font-16: 16px; --font-17: 17px; --font-18: 18px; --font-20: 20px; --font-22: 22px;
+
+  /* ボタンの高さ (押せる部品の height と min-height) */
+  --button-18: 18px; --button-22: 22px; --button-24: 24px; --button-25-5: 25.5px; --button-28: 28px; --button-30: 30px; --button-31: 31px; --button-32: 32px; --button-34: 34px;
+  --button-35: 35px; --button-36: 36px; --button-40: 40px; --button-42: 42px; --button-44: 44px; --button-45: 45px; --button-46: 46px; --button-56: 56px;
+
+  /* 角丸。下の行は役の名前 */
+  --radius-2: 2px; --radius-3: 3px; --radius-4: 4px; --radius-5: 5px; --radius-6: 6px; --radius-7: 7px; --radius-8: 8px; --radius-9: 9px; --radius-10: 10px; --radius-12: 12px; --radius-13: 13px; --radius-14: 14px; --radius-18: 18px; --radius-19: 19px; --radius-20: 20px;
+  --radius-button: var(--radius-7); --radius-row: var(--radius-8); --radius-card: var(--radius-10); --radius-input: var(--radius-12);
+}
