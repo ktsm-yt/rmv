@@ -176,6 +176,19 @@ test("生死は R-006 → R-007 → R-008 → R-009 の順に決める", () => {
   expect(t.items.map((e) => [e.session, e.live])).toEqual([["term_b__w1-p1", true], ["term_b__w1-p1", false], ["term_b__w1-p1", true], ["term_b__w1-p1", false]]);
 });
 
+// 端末ごと閉じたと分かる行だけに shut を付ける (画面は、これが続くとその会話の打ちかけの字を消す)。中の Claude だけが終わった・書けない・一覧が取れない時は付けない
+test("shut は、端末・pane・block が無いと分かっている時だけ付ける", async () => {
+  const shut = (a: Partial<Answers>, raw: Json) => { const input = ans(a); return [table(input, { replies: [[1, raw]] }).items[0], table(input, { asks: { [raw.terminal ?? "herdr__w1-p1"]: { ...raw, min: 1 } } }).items[0]].map((e) => (e as Json)?.shut ?? false); };
+  const off = [false, false], on = [true, true];
+  expect([shut({ handles: new Set(["term_b"]) }, A), shut({ handles: new Set(["term_a"]) }, A), shut({ handles: null, terms: null, claude: new Set() }, A), shut({}, A)]).toEqual([on, off, off, off]);
+  expect((table(ans({ handles: new Set() }), { asks: { structworker_b: { terminal: "structworker_b", min: 1 } } }).items[0] as Json).shut ?? false).toBe(false); // 作業役の端末は一覧に出ないことがある
+  expect([shut({ panes: new Map([["", new Set(["w1:p2"])]]) }, P1), shut({ panes: new Map([["", new Set(["w1:p1"])]]) }, P1), shut({ panes: new Map() }, P1)]).toEqual([on, off, off]);
+  // Orca の端末の中の herdr の pane は、pane の方で決める
+  expect(shut({ handles: new Set(), panes: new Map([["", new Set(["w1:p1"])]]) }, { ...A, ...P1 })[0]).toBe(false);
+  const REX = { session_id: "s-rex", rex_block: "block:01a2aaaa-0000-7000-8000-00000000000a" }, rexShut = (gone: string[]) => (table(ans({ rexGone: new Set(gone) }), { replies: [[1, REX]] }).items[0] as Json).shut ?? false;
+  expect([rexShut([`|${REX.rex_block}`]), rexShut([])]).toEqual([true, false]);
+});
+
 // 許可待ちが 2 つほぼ同時に来ると、残ったファイルと一番新しい出来事が別の許可待ちを指す。ファイルの方を使う
 test("許可待ちは、出来事と今のファイルの id が違えばファイルを使う", async () => {
   const ev = (id: string, tool: string, wrote: number) => JSON.stringify({ v: 1, at: "2026-12-10T12:00:00.123+09:00", wrote, conv: { by: "claude", id: "s1", session: "s1", who: null }, place: { key: "term_a", cwd: "/w/app", ref: A }, kind: "perm-ask", id, tool, detail: "", agentId: null });

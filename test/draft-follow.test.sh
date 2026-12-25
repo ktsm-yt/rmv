@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PC: 打ちかけの字と写真は、同じ端末の会話が替わっても今の会話の入力欄に残る (item 792 の例 1〜8 のうち、mobile-plane-send の 19-* に無い組み合わせ)。
+# PC: 打ちかけの字と写真は、同じ端末の会話が替わっても今の会話の入力欄に残る (item 792 の例 1〜9 のうち、mobile-plane-send の 19-* に無い組み合わせ)。
 # 送れなかった文との分け方・端末ごと閉じた時・自動の再読み込み・変換中を見る。端末 (orca)・ps は偽物で、送信は途中で止めて端末へ届けない。
 # 実行: bash test/draft-follow.test.sh   (bun と uv が要る)。RMV_DIR で試す版、SHOTS で絵の保存先、ONLY で流す番号 (正規表現) を指定する
 set -eu
@@ -102,6 +102,24 @@ def lost_body():
 
 quick = '#cact .q[data-t="A"]'
 
+note_text = r"【赤ペン】\(.*\)\n1「一つ目」→ 行メモ"
+
+def note_on(sid):
+    """依頼の行を開き、行メモを書く"""
+    ask(sid)
+    pg.goto(base); pg.wait_for_function("cur?.name === 'asking-term_a.md' && !marginFrame")
+    pg.locator("#reply .pinable .num:visible").first.click()
+    pg.locator(".pin textarea").last.fill("行メモ")
+
+def back_text():
+    """送れなかった文と写真が残っている会話から /clear し、新しい会話に打ちかけてから、その会話へ戻す: 戻った欄にはもう字がある"""
+    field.fill("送れなかった文")
+    attach()
+    send()
+    sent.clear()
+    ask("a2"); now_in("a2")
+    assert written() == ("", 0), written()
+
 # ---- 送っていない字と送れなかった文
 def split(edit, moved, stays):
     """送れなかった文に手を入れてから /clear。edit = 欄の字、moved = 新しい会話の欄に出る字、stays = 『送れず』の行に残る字"""
@@ -131,28 +149,46 @@ def near_field():
     pg.click("#cfail button")
     assert not pg.locator("#cfail button").count() and written() == ("送れなかった文", 1) and not gone(), (written(), gone())
 
-def undecided(reload):
-    """未決: 知らせを消した後の /clear。新しい会話へ移さず、消しもしない (元の会話に戻ると出る)"""
+def dismissed(stage):
+    """知らせを『×』で消した後に残した文は、送っていない字と同じ。reload = 間に自動の再読み込みが入る / quick = その後にクイックボタンだけが失敗する"""
     near_field()
-    field.press("End"); field.press("Enter"); field.type("足した字")
-    if reload:
+    want = "送れなかった文"
+    if stage == "reload":
         chosen("term_b")
         reloaded()
-    ask("a2")
-    pg.wait_for_function("latestAt('term_a').askSid === 'a2'")
-    chosen("term_a")
-    assert written() == ("足した字", 0) and not gone() and "送れなかった文" in stored(), (written(), gone(), stored())
-    field.fill("")
-    ask("a1"); now_in("a1")
-    assert written() == ("送れなかった文", 1), written()
+        chosen("term_a")
+    if stage == "quick":
+        field.press("End"); field.press("Enter"); field.type("足した字")
+        want += "\n足した字"
+        send(quick)
+    sent.clear()
+    ask("a2"); now_in("a2")
+    assert written() == (want, 1) and not sent, (written(), sent)
+    assert len(gone()) == (stage == "quick") and not pg.locator("#cgone .gone-toggle").count(), gone()
+    shot("9-" + stage)
+    if stage == "go": # 自分で送ると、新しい会話へ届く
+        send(ok=True)
+        assert [(x.get("expectedAskSid"), x["text"], len(x["images"])) for x in sent] == [("a2", want, 1)] and written() == ("", 0), (sent, written())
+
+def dismissed_note():
+    """送れなかった行メモの知らせを『×』で消した後も同じ"""
+    note_on("a2")
+    with pg.expect_request("**/send"): pg.click("#send")
+    held.pop().fulfill(status=409, body="試験の断り", headers={"X-Rmv-Unconfirmed": "0"})
+    pg.locator(":is(#akfail, #cfail) button:visible").click()
+    sent.clear()
+    ask("a3"); now_in("a3")
+    pg.wait_for_function("ctext.value.includes('行メモ')")
+    assert re.fullmatch(note_text, field.input_value()) and not gone() and not sent, (written(), gone(), sent)
 
 def emptied():
-    """知らせを消して欄も空にした後に打った字は、送れなかった文と同じ頭でも送っていない字"""
-    near_field()
+    """欄を空にしてから打った字は、送れなかった文と同じ頭でも送っていない字"""
+    field.fill("送れなかった文")
+    send()
     field.fill("")
     field.fill("送れなかった文の件は別にします")
     ask("a2"); now_in("a2")
-    assert field.input_value() == "送れなかった文の件は別にします" and not gone(), (written(), gone())
+    assert field.input_value() == "送れなかった文の件は別にします" and len(gone()) == 1 and not pg.locator("#cgone .gone-toggle").count(), (written(), gone())
 
 # ---- 例 8
 def after_text(kind):
@@ -167,24 +203,24 @@ def after_text(kind):
         attach()
         chosen("u2")
         want = "今ある字\n前の会話の字", 2
-    elif kind == "clear": # 1 + 8: 今の会話の欄に、送れなかった文が残っている
-        near_field()
-        sent.clear()
-        ask("a2"); now_in("a2")
-        field.fill("打ちかけ")
+    elif kind in ("clear", "dismissed"): # 1 + 8: 戻った会話の欄に、送れなかった文が残っている
+        back_text()
+        if kind == "clear": field.fill("打ちかけ")
+        else: # 9 + 8
+            field.fill("打ちかけ")
+            send()
+            pg.click("#cfail button")
+            sent.clear()
         attach()
         ask("a1"); now_in("a1")
         want = "送れなかった文\n打ちかけ", 2
     else: # 7 + 8: 入力欄に打ちかけがあり、依頼の行に行メモもある
-        ask("a2")
-        pg.goto(base); pg.wait_for_function("cur?.name === 'asking-term_a.md' && !marginFrame")
-        pg.locator("#reply .pinable .num:visible").first.click()
-        pg.locator(".pin textarea").last.fill("行メモ")
+        note_on("a2")
         field.fill("打ちかけ")
         field.press("Home")
         ask("a3"); now_in("a3")
         pg.wait_for_function("ctext.value.includes('行メモ')")
-        assert re.fullmatch(r"打ちかけ\n【赤ペン】\(.*\)\n1「一つ目」→ 行メモ", field.input_value()), written()
+        assert re.fullmatch(r"打ちかけ\n" + note_text, field.input_value()), written()
         pg.keyboard.type("先") # 打っている途中なら、カーソルは元の所のまま
         assert field.input_value().startswith("先打ちかけ\n"), written()
         want = field.input_value(), 0
@@ -207,10 +243,7 @@ def typing(at):
 
 def composing(existing):
     """日本語の変換中に /clear。変換は切れず、確定した字が新しい会話の欄に出る。existing = 新しい会話の欄に字がある"""
-    if existing:
-        near_field()
-        ask("a2"); now_in("a2")
-        assert written() == ("", 0), written()
+    if existing: back_text()
     field.click()
     events = pg.evaluate_handle("() => { const l = []; for (const t of ['compositionstart', 'compositionend', 'blur']) ctext.addEventListener(t, () => l.push(t)); return l; }")
     cdp = pg.context.new_cdp_session(pg)
@@ -368,9 +401,7 @@ try:
             ("4-d", "分け方: 送れなかった文の途中を直した字は、行に残る", split, "送れなかった長い文です", "", "送れなかった長い文です"),
             ("4-e", "分け方: クイックボタンだけが失敗した会話の打ちかけは移り、知らせは行に残る", quick_failed),
             ("4-f", "例 4 の読み: 元の会話の入力欄のそばの × は、欄の字と写真を残す", near_field),
-            ("4-g", "未決: 知らせを消した後の /clear では、送れなかった文を移さず消さない", undecided, False),
-            ("4-h", "未決: 間に自動の再読み込みが入っても同じ", undecided, True),
-            ("4-i", "分け方: 欄を空にしてから打った字は、送れなかった文と同じ頭でも全部が移る", emptied),
+            ("4-g", "分け方: 欄を空にしてから打った字は、送れなかった文と同じ頭でも全部が移る", emptied),
             ("6-a", "例 6: 見えない字と写真があっても自動の再読み込みが進み、戻って選ぶとまた出て、送れる", hidden_reload, "go"),
             ("6-b", "自動の再読み込みは、いまの欄に字がある間は待つ", hidden_reload, "now"),
             ("6-c", "見えない字を控えられない時は、失わずに待つ", hidden_reload, "full"),
@@ -378,6 +409,11 @@ try:
             ("8-a", "例 1・8: 新しい会話の欄に字と写真がある時は、後ろに改行して足す", after_text, "clear"),
             ("8-b", "例 2・8: Usher の今の会話の欄に字と写真がある時も同じ", after_text, "bot"),
             ("8-c", "例 7・8: 行メモは、打ちかけの字の後ろに改行して足す", after_text, "note"),
+            ("8-d", "例 9・8: 『×』の後に残った文と写真も、後ろに改行して足す", after_text, "dismissed"),
+            ("9-a", "例 9: 『×』の後に残った文と写真は、/clear の後の会話の欄に出て、自分で送るまで送られない", dismissed, "go"),
+            ("9-b", "例 9: 間に自動の再読み込みが入っても同じ", dismissed, "reload"),
+            ("9-c", "例 9: 『×』の後にクイックボタンだけが失敗しても、残った文は移る", dismissed, "quick"),
+            ("9-d", "例 7・9: 送れなかった行メモも、『×』の後の /clear で移る", dismissed_note),
         ]:
             if only and not re.fullmatch(only, number): continue
             n += 1

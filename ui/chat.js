@@ -27,7 +27,7 @@ const panelUploads = new Set();
 // 下書きの鍵 → 元の会話・送信の失敗の知らせ。PC では送り先になった会話を全部持ち、端末の会話が替わったら、送っていない字と写真を今の会話の下書きへ移す (moveDrafts)。送信先リストの末尾の行は、ここの知らせから出す
 const sentKeep = new Map(), openGone = new Set();
 let goneDismissedAt = -Infinity;
-// 送信の失敗もここに 1 つだけ控え、入力欄のそばの理由・行の印・右パネルの輪・末尾の行は、描くたびにここから出す。number = 送り始めた順、texts = その送信が運んだ物 (パネルの下書きの鍵・写真・赤ペンの下書き)、failed = 送信に失敗してまだ手元に残っている物 (PC で知らせを消した後も、送っていない物と見分ける。無ければ undefined)、
+// 送信の失敗もここに 1 つだけ控え、入力欄のそばの理由・行の印・右パネルの輪・末尾の行は、描くたびにここから出す。number = 送り始めた順、texts = その送信が運んだ物 (パネルの下書きの鍵・写真・赤ペンの下書き)、failed = 送信に失敗してまだ手元に残っている物 (PC で、送っていない物と見分ける。無ければ undefined)、
 // via = 送った口 ("panel"・"quick"・赤ペンの下書き)、older = 別の口で先に失敗した控え、view = パネルから送った時に開いていた返事と表示の絞り込み { reply, sess }、tray = 理由をまとめ送信枠に出す下書き (null = 送れなかった時に枠ごと隠れる)、notes = 送れなかった赤ペンの下書き [{ d, e: 送った返事, panelKey }]
 const keepUnsent = (key, to, failed) => sentKeep.set(key, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", failed });
 // 運んだ物 (texts) のうち、まだ手元にある物。sent = いま届いた物。スマホの全体メモの字はパネルの下書きの側で数える
@@ -88,8 +88,12 @@ function keepSent(key, to, number, via, texts) {
     if (top) sentKeep.set(top.key, Object.assign(top, { failed: sentKeep.get(top.key)?.failed }));
   }
 }
-// 『×』: 下に隠れていた、別の口で先に失敗した知らせも一緒に消す (残すと、次に何かが届いた時に出てくる)
+// 『×』: 下に隠れていた、別の口で先に失敗した知らせも一緒に消す (残すと、次に何かが届いた時に出てくる)。PC では、手元に残した文はもう『送れなかった文』と数えず、/clear の後は送っていない字と同じに移す
 function dismissFail(f) {
+  if (!isMobileUA) for (let x = f; x; x = x.older) {
+    saidAt.delete(x.key);
+    for (const e of [x, sentKeep.get(x.key)]) if (e) e.failed = undefined;
+  }
   f.reason = "";
   f.older = undefined;
   if (!hasKeptDraft(f)) clearNotice(f.key);
@@ -213,20 +217,18 @@ async function stashDrafts() {
   if (isMobileUA) return true;
   for (const p of [...panelImgs.values()].flat()) if (!p.pdf && p.url.startsWith("blob:")) p.url = await shrink(p.url, p.video);
   if (busy() || holdPanelReload()) return false; // 絵を作る間に打ち始めた
-  const rows = [...sentKeep.values()].map(({ to, key, label, failed = [] }) => ({ to, key, label, text: readChatDraft(key), imgs: panelImgs.get(key) ?? [],
-    failed: failed.filter((x) => x === key), failedPaths: failed.flatMap((x) => x.path ?? []), said: saidAt.get(key), shut: shutSeen.get(key) })).filter((x) => x.text || x.imgs.length);
+  const rows = [...sentKeep.values()].map(({ to, key, label }) => ({ to, key, label, text: readChatDraft(key), imgs: panelImgs.get(key) ?? [], shut: shutSeen.get(key) })).filter((x) => x.text || x.imgs.length);
   try { sessionStorage.setItem(STASH, JSON.stringify(rows)); return true; } catch { return false; }
 }
 if (!isMobileUA) try {
   const rows = JSON.parse(sessionStorage.getItem(STASH)) ?? [];
   sessionStorage.removeItem(STASH);
-  for (const { to, key, label, text, imgs, failed, failedPaths, said, shut } of rows) {
+  for (const { to, key, label, text, imgs, shut } of rows) {
     cleanImgs(imgs);
     if (text) chatDrafts.set(key, text);
     if (imgs.length) panelImgs.set(key, imgs);
-    if (said) saidAt.set(key, said);
     if (shut) shutSeen.set(key, shut);
-    sentKeep.set(key, { to, key, label, reason: "", failed: [...failed, ...imgs.filter((p) => failedPaths.includes(p.path))] });
+    sentKeep.set(key, { to, key, label, reason: "" });
   }
 } catch (e) { console.error(e); }
 const failMark = (entry) => `<em class="gone-mark${entry.unconfirmed ? " unconfirmed" : ""}">${entry.unconfirmed ? "未確認" : "送れず"}</em>`;
