@@ -140,9 +140,6 @@ ABSENT = {  # 見本データ (screens.py) に出ない部品: 何か / 今の C
     '#tstat .trow > i.idle': ("稼働リストの静かの状態アイコン", 'i.idle'),
     '#cchips .chip > b': ("PC の送信先リストの Bot の行の名前", '#cchips .chip b'),
     '#cchips .chip.on:not(.mbot):not(:has(.live-codex-label))': ("送信先リストの選んだ行", '.chip.on'),
-    '#speak[data-state="playing"]': ("読み上げボタンの読み上げ中の印 (test/look.test.sh)", '#speak'),
-    '#speak[data-state="paused"]': ("読み上げボタンの一時停止の印 (test/look.test.sh)", '#speak'),
-    '#speak[data-state="loading"]': ("読み上げボタンの準備中の印 (test/look.test.sh)", '#speak'),
     '#tstat .lives:not(.fold) .lmore span::after': ("開いた稼働リストの上向きの山形", '#tstat .lmore'),
     '#cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [data-t="全て推奨"], [data-t="続き"], [data-t="/compact"], [data-t="/exit"]))': ("クイックボタンの任意の文 (test/look.test.sh)", '#cact .q'),
 }
@@ -199,6 +196,9 @@ with sync_playwright() as p:
             const tabs = document.querySelector('#stabs');
             [...tabs.children].filter(e => e !== tabs.querySelector('button')).forEach(e => e.remove());
             document.querySelector('#dpen').setAttribute('aria-expanded', 'true');
+            // 読み上げの準備中・読み上げ中・一時停止。見た目は test/look.test.sh で見る
+            const speak = document.querySelector('#speak');
+            for (const state of ['loading', 'playing', 'paused']) { const copy = speak.cloneNode(); copy.dataset.state = state; speak.after(copy); }
         }"""],
         "pc/D.html": ["""() => {
             for (const label of document.querySelectorAll('#margin .pin b')) label.classList.add('long');
