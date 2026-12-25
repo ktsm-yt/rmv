@@ -263,7 +263,10 @@ const reloadHolds = [
 ];
 const holdsReload = () => reloadHolds.some((f) => f());
 // writing = 打っている途中か。poll は読んでいる途中も止める busy を渡す
-const readyToReload = async (writing = typing) => !writing() && !holdsReload() && stashDrafts(writing);
+const readyToReload = async (writing = typing) => {
+  try { sessionStorage.removeItem(STASH); } catch {} // 前に控えた後で読み直せなかった物。残すと、送った字が後の読み直しで戻る
+  return !writing() && !holdsReload() && stashDrafts(writing);
+};
 if (!isMobileUA) try {
   const rows = JSON.parse(sessionStorage.getItem(STASH)) ?? [];
   sessionStorage.removeItem(STASH);
@@ -945,7 +948,12 @@ async function sendText(text, clear, to = chatTo()) {
     const body = { name: (guarded ? owner : to).name, expectedAskSid, liveThread: to.codexPane && to.sid ? to.sid : undefined, text, images: attachments.map((p) => p.path), focus: false, reset: !clear && !to.codex }; // Codex はキューか 1 行打つだけで、端末の入力欄を空にする操作が無い
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) {
-      fail((await r.text()) || String(r.status), sendUnsure(r));
+      let why = (await r.text()) || String(r.status);
+      if (!isMobileUA && !clear && r.status === 404 && to.name.startsWith("asking-")) { // 依頼の行がもう無い。一覧を取り直し、同じ会話の返事があれば本文もそれに替わる
+        await poll();
+        why = convId(to) && all.some((e) => !e.name.startsWith("asking-") && askPanelKey(e) === askPanelKey(to)) ? "返事が届きました。もう一度押してください" : "依頼の行がもう無いので、送りませんでした";
+      }
+      fail(why, sendUnsure(r));
       return;
     }
     if (rest) { // スマホ: 送った字だけを抜き、待つ間に全体メモ欄で足した字を残す
