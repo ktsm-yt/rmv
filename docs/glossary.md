@@ -11,7 +11,7 @@
 | 番号 | 呼び名 | 画面に出ている文字 | どこにあって何をする部品か | 前の呼び名 | 出ている絵 |
 |---|---|---|---|---|---|
 | 1 | ヘッダーエリア | 話題・依頼 | 本文エリアの上にある、話題や依頼が出る所。PC ではヘッダートップが画面の上端に独立している。 | 帯、上の帯、上のバー | [pc-1](glossary/pc-1.png) [pc-6](glossary/pc-6.png) [sp-1](glossary/sp-1.png) [sp-3](glossary/sp-3.png) [float-1](glossary/float-1.png) |
-| 2 | 会話チップ | 会話名と時刻 | 閉じたスマホのスマホ下部バーの上に横に並ぶ。押すとその会話の返事を表示する。PC では送信先リストか ↑↓ で会話を切り替える。 | 札、会話の札、セッションの札、上の札、上の並び、上のセッションの並び | [sp-12](glossary/sp-12.png) [sp-5](glossary/sp-5.png) [sp-1](glossary/sp-1.png) [cut-1](glossary/cut-1.png) |
+| 2 | 会話チップ | 会話名と時刻 | 閉じたスマホのスマホ下部バーの上に横に並ぶ。押すとその会話の返事を表示し、送り先もその会話になる。PC では送信先リストか ↑↓ で会話を切り替える。 | 札、会話の札、セッションの札、上の札、上の並び、上のセッションの並び | [sp-12](glossary/sp-12.png) [sp-5](glossary/sp-5.png) [sp-1](glossary/sp-1.png) [cut-1](glossary/cut-1.png) |
 | 3 | Botチップ | 『🤖』と Bot の名前と時刻 | 会話チップの先頭側に出る。押すとその Bot の一番新しい会話を開く。 | 札、紫の札、窓口役の札、窓口役の Bot、窓口役 Bot | [sp-1](glossary/sp-1.png) [cut-1](glossary/cut-1.png) |
 | 4 | 本文エリア | 本文。切り替えの字は『メイン』 | 画面の真ん中の一番広い所。ヘッダーエリアで選んだ会話の、AI の答えの本文が出る。行メモを付けた段の丸い番号と背景が赤くなる。PC では、右端の縦スクロールバーをサイドバー・送信先リストと同じ細さで表示する。 | 本筋、メイン、返事 | [pc-1](glossary/pc-1.png) [pc-2](glossary/pc-2.png) [pc-3](glossary/pc-3.png) [pc-5](glossary/pc-5.png) [pc-6](glossary/pc-6.png) [pc-17](glossary/pc-17.png) [pc-12](glossary/pc-12.png) [sp-7](glossary/sp-7.png) [sp-10](glossary/sp-10.png) [sp-5](glossary/sp-5.png) [sp-6](glossary/sp-6.png) [sp-1](glossary/sp-1.png) [sp-2](glossary/sp-2.png) [sp-3](glossary/sp-3.png) [sp-4](glossary/sp-4.png) [float-1](glossary/float-1.png) |
 | 5 | 色の帯 | なし (赤・黄・緑の縦線) | 本文エリアの文のまとまりの左端にある縦の線。急ぎ具合や状態を赤・黄・緑で表す。 | 帯、段の左の色の帯 | [pc-1](glossary/pc-1.png) [sp-1](glossary/sp-1.png) [sp-3](glossary/sp-3.png) |

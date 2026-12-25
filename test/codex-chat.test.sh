@@ -112,8 +112,11 @@ with sync_playwright() as p:
     expect(reply).to_contain_text("Codex B")
     expect(text).to_have_value("")
     text.fill("pinned B")
-    top_a.evaluate("e => e.click()")
+    top_a.evaluate("e => e.click()")  # 上の会話チップは、送信先リストの行と同じく送り先も移す
     expect(reply).to_contain_text("Codex A")
+    expect(text).to_have_value("Aの下書き")
+    pin_b.click()
+    expect(reply).to_contain_text("Codex B")
     expect(text).to_have_value("pinned B")
     send.click()
     expect(status.locator(".queue-accepted")).to_have_text("キューに登録")
@@ -164,12 +167,11 @@ with sync_playwright() as p:
     expect(reply).to_contain_text("Aの新着")
     expect(text).to_have_value("変換中の下書き")
 
-    # 読み込み中に別セッションへ移る場合は古い宛先へ送れない。遅い応答も無視する。
+    # 読み込み中に別セッションへ移る時は、送り先も字もすぐ移った先の会話になる。遅い応答は無視する。
     held.clear()
     page.route(f"**/history/{name_b}", hold)
     top_b.evaluate("e => e.click()")
-    expect(send).to_be_disabled()
-    send.evaluate("el => el.click()")
+    expect(text).to_have_value("Bの下書き")
     top_a.evaluate("e => e.click()")
     expect(reply).to_contain_text("Aの新着")
     assert held

@@ -41,8 +41,10 @@ document.getElementById("chips").addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-s]");
   if (!b) return;
   if (pressGone(ev, b.dataset.s)) return renderChips();
-  if (!b.dataset.s) return pickChip(""); // 『最新』は送り先の固定も外す (『追従』の行を無くした代わり、rmv-crd)。会話チップは固定を変えない
-  SESS = b.dataset.s;
+  const s = b.dataset.s;
+  // 『最新』は選んだ会話を外し、会話チップは送信先リストの行と同じく送り先も移す。Botチップと、一覧に無い物 (返事の無い会話・開いている知らせ) は本文だけを替える
+  if (!s || (!b.matches(".mbot") && all.some((e) => e.session === s))) return pickChip(s);
+  SESS = s;
   setParam("s", SESS);
   await reselect();
 });
@@ -642,6 +644,7 @@ async function poll() {
     // 選んでいた repo が履歴から消えたら (repo の決め方が変わった・古い URL 等) すべてに戻す。空の画面で止めない
     if (REPO && !codexPaneSession(SESS) && !codexPaneSession(chatPin()) && !all.some(matchesRepo)) { REPO = ""; SESS = ""; setParam("repo", ""); setParam("s", ""); renderFilter(); }
     dropPinOnLatest();
+    pinFromUrl();
     renderChips();
     renderProjects();
     const next = scope();

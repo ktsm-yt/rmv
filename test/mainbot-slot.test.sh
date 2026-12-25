@@ -181,7 +181,8 @@ with sync_playwright() as p:
     print("ok   画面: 札を押して送ると Front の一番新しい会話へ送る", flush=True)
     page2 = br.new_page(viewport={"width": 1440, "height": 900})
     page2.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({'': 'term_a'}))")
-    page2.goto(base + f"?s=mainbot-{front}")
+    page2.goto(base + "?s=term_a")
+    page2.locator(f'#chips .mbot[data-s="mainbot-{front}"]').evaluate("e => e.click()")  # Botチップは本文だけを替える
     expect(page2.locator("body")).to_contain_text("会話『会話 A』に届きます")
     n = len(sends())
     page2.locator("#ctext").fill("固定先へ")

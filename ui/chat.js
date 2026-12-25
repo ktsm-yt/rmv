@@ -92,6 +92,18 @@ const codexPaneStatus = new Map([["working", "作業中"], ["idle", "待機中"]
 const cchips = document.getElementById("cchips");
 let chatPins = {}, cchipsHtml = null, cchipsOn = null, chipEntries = new Map();
 try { chatPins = JSON.parse(localStorage.getItem("rmx.chat.pin")) || {}; } catch {}
+// アドレス (?s=) に会話の指定がある時は、保存でなくその会話を選んだ会話にする。保存はどのタブも同じ物を使うので、別のタブで選んだ会話が入っている事がある。
+// 一覧に来た時に選ぶ (poll から)。来るまで待たずに選ぶと、まだ返事の無い会話を開いた時に dropGonePins が外して、別の会話へ移る
+let urlPin = "";
+if (SESS && !noteSession(SESS) && chatPins[REPO.toLowerCase()] !== SESS) {
+  delete chatPins[REPO.toLowerCase()];
+  urlPin = SESS;
+}
+function pinFromUrl() {
+  if (!urlPin || !all.some((e) => e.session === urlPin)) return;
+  if (SESS === urlPin) chatPins[REPO.toLowerCase()] = urlPin;
+  urlPin = "";
+}
 // 固定先の端末が終了していたら (entry が全部 live=false) 固定を無視して追従に戻す。/exit で閉じた Codex の返事の行 (can.alive が真) も同じ (新しい返事で行が戻ると 📌 も戻る)。終了した端末へは送れないので、
 // 固定を残すと /clear や端末の開き直しの後も昨日の端末を指したまま送信が失敗する (2026-10-06 実機: Crewforce が前日 18:39 の端末に固定)
 const chatPin = () => {
