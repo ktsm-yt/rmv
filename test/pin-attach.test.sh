@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 赤ペンの段落の行メモの赤メモに写真を添付する試験 (2026-11-22 user「rmvの一言にも写真添付できたらいいな。欄が広がるからサムネは下でいいんだけど、コメント内で添付がわかるようにはしたい。」)。
+# 赤ペンの段落の行メモの赤メモに写真を添付する試験。
 # 行メモの 📎 → 印『📎N』・下の列 (#fimgs) に写真番号タグ付きのサムネ・送る本文では行メモの行の直下にパスの行 (クリップボードには載せない) を見る。
 # 本物の state・herdr・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true、herdr は呼ばれたら記録して空を返す stub)。/send は page.route で捕まえて server へは送らない。
 # 実行: bash test/pin-attach.test.sh   (bun / uv / playwright の chromium / sips が要る。SHOTS=<dir> で録画 (webm) と 344 幅の静止画を残す)
@@ -136,7 +136,6 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     c, pg = open_page(b, 1440, 900)
     s = Sends(pg)
-    # ---- 1 / 7: 📎 → 印とサムネ、カードの高さ
     def t1():
         pin(pg, "2")
         h0 = card(pg, "2").bounding_box()["height"]
@@ -146,7 +145,6 @@ with sync_playwright() as p:
         check("1 #fimgs に anchor『2』の札付きのサムネが 1 つ", thumbs(pg) == ["2"], thumbs(pg))
         check("7 添付の前後で #margin のカードの高さが同じ", card(pg, "2", "#margin .pin").count() == 1 and card(pg, "2").bounding_box()["height"] == h0, [h0, card(pg, "2").bounding_box()["height"]])
     safe("1 広い幅で 📎 から添付", t1)
-    # ---- 2: 保存と縮小
     def t2():
         fs = [f for f in os.listdir(f"{state}/paste") if f.endswith(".jpg")] if os.path.isdir(f"{state}/paste") else []
         dims = []
@@ -156,7 +154,6 @@ with sync_playwright() as p:
         check("2 STATE/paste に jpg ができ、長い辺が 2000", len(fs) == 1 and dims == [2000], [fs, dims])
     if shutil.which("sips"): safe("2 保存と縮小", t2)
     else: print("skip 2 保存と縮小 (sips が無い)")
-    # ---- 3 / 4: 送る本文と images
     def t34():
         pg.evaluate(PASTE_FREE, 1)
         pg.wait_for_function("document.querySelectorAll('#fimgs .cimg').length === 2")
@@ -166,14 +163,12 @@ with sync_playwright() as p:
         check("3 images にピンの写真のパスが無い", bool(pl) and pl[0] not in body["images"], body["images"])
         check("4 全体のひとことの写真は images に入り、text にパスの行が出ない", len(body["images"]) == 1 and body["images"][0].endswith(".png") and body["images"][0] not in body["text"] and body["text"].count("📎") == 1, body)
     safe("3/4 送る本文", t34)
-    # ---- 5: × で外す
     def t5():
         tap(pg.locator("#fimgs .cimg:has(.pk) button"))
         check("5 × で外すと添付の数が消える", patext(pg, "2") == "", patext(pg, "2"))
         body = send(pg, s)
         check("5 text からパスの行が消える", "📎" not in body["text"], body["text"])
     safe("5 × で外す", t5)
-    # ---- 6: Esc 2 つでは残り、× と段落の再クリックでは写真ごと外れる
     def t6():
         tap(pg.locator("#fimgs .cimg button"))  # 全体の分も外して空にする
         attach(pg, "2")
@@ -188,7 +183,6 @@ with sync_playwright() as p:
         unpin(pg, pg.locator('#reply [data-anchor="2"] > .num'), "2")
         check("6 段落の再クリックで外すと写真も消える", card(pg, "2").count() == 0 and thumbs(pg) == [], thumbs(pg))
     safe("6 ピンが消えた時", t6)
-    # ---- 6b: 遅れて終わるアップロード
     def t6b():
         held = []
         pg.route("**/paste", lambda r: held.append(r))
@@ -212,7 +206,6 @@ with sync_playwright() as p:
         check("6b(c) 元の返事の下書きに入る", thumbs(pg) == ["2"] and patext(pg, "2") == "1", [thumbs(pg), patext(pg, "2")])
         pg.unroute("**/paste")
     safe("6b 遅れて終わるアップロード", t6b)
-    # ---- 6d: 合計 10 枚まで
     def t6d():
         pg.evaluate(PASTE_FREE, 9)
         pg.wait_for_function("document.querySelectorAll('#fimgs .cimg').length === 10", timeout=10000)
@@ -220,7 +213,6 @@ with sync_playwright() as p:
         fc.value.set_files(IMG); pg.wait_for_timeout(800)
         check("6d ピンと全体で 11 枚目は断られる", pg.locator("#fimgs .cimg").count() == 10 and "10 枚まで" in pg.locator("#akmsg").text_content(), [pg.locator("#fimgs .cimg").count(), pg.locator("#akmsg").text_content()])
     safe("6d 10 枚まで", t6d)
-    # ---- 8: Codex の返事
     def t8():
         pg.reload(); pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('ボタンの位置')")
         pg.keyboard.press("ArrowLeft"); pg.keyboard.press("ArrowLeft")
@@ -230,7 +222,6 @@ with sync_playwright() as p:
         check("8 Codex の返事にピンの写真 → 断りが出て /send は呼ばれない", len(s.bodies) == k and "Codex には画像を送れません" in pg.locator("#akmsg").text_content(), pg.locator("#akmsg").text_content())
     safe("8 Codex", t8)
     c.close()
-    # ---- 2p: ピン欄への画像の貼り付け・ドロップ、文字の貼り付けは既定動作
     def tx():
         c, pg = open_page(b, 1440, 900)
         s = Sends(pg)
@@ -253,7 +244,6 @@ with sync_playwright() as p:
         check("2p 本文: ピン 2 の直下に png のパスの行が 2 つ", len([l for l in t if l.startswith("  📎 ") and l.endswith(".png")]) == 2 and body["images"] == [], body)
         c.close()
     safe("2p ピン欄の貼り付け・ドロップ", tx)
-    # ---- 2c: 📎 を押してから写真を選ぶまでの間に返事を切り替えても、押した時の下書きに入る
     def t2c():
         c, pg = open_page(b, 1440, 900)
         pin(pg, "2")
@@ -266,7 +256,6 @@ with sync_playwright() as p:
         check("2c 📎 を押した返事のピンに入る", thumbs(pg) == ["2"] and patext(pg, "2") == "1", [thumbs(pg), patext(pg, "2")])
         c.close()
     safe("2c 選ぶ前の切り替え", t2c)
-    # ---- 9: スマホ幅
     for w, h in [(360, 860), (344, 800)]:
         def t9():
             c, pg = open_page(b, w, h, mobile=True)
@@ -283,7 +272,6 @@ with sync_playwright() as p:
             check(f"9 {w}x{h}: text にパスの行、images に無い", bool(pl) and len(pl) == 1 and pl[0] not in body["images"], body)
             c.close()
         safe(f"9 スマホ {w}x{h}", t9)
-    # ---- 録画 (SHOTS のときだけ): 段落 → 📎 → 印とサムネ → × → もう一度 → 送信 → 捕まえた本文
     if shots:
         for w, h, mob, name in [(1440, 900, False, "pc-1440x900"), (360, 860, True, "mobile-360x860")]:
             c, pg = open_page(b, w, h, mobile=mob, video=f"{shots}/{name}")
@@ -300,7 +288,6 @@ with sync_playwright() as p:
             os.rename(f"{shots}/{name}/{vids[0]}", f"{shots}/{name}.webm")
         with open(f"{shots}/send-text.txt", "w") as f: f.write(body["text"])
     b.close()
-# ---- herdr は stub だけが呼ばれている
 calls = open(f"{tmp}/hcalls").read() if os.path.exists(f"{tmp}/hcalls") else ""
 check("herdr は stub が呼ばれている (本物の herdr に繋いでいない)", bool(calls), calls)
 print(f"{'FAIL' if fail else 'ok'}: {fail} failed / checked {n}")

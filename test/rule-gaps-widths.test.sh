@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# docs/rebuild/rules.md で試験が無かった画面の規則のうち、幅で変わる物 (rmv-e0g。どれを足すかは Manager 2026-12-05 が決めた)。
+# docs/rebuild/rules.md の画面の規則のうち、幅で変わる物。
 #   R-078 パネル展開トグル: 広い幅の右パネルは ▶ で畳む / ◀ で戻す、上の帯 (900px 未満) は ▲ で畳む / ▼ で開く
-#   R-078 幅 700〜899px でも、畳んだパネル展開トグルをマウスで押して右パネルを開き直せる (rmv-6jd)
+#   R-078 幅 700〜899px でも、畳んだパネル展開トグルをマウスで押して右パネルを開き直せる
 #   R-082 まとめ送信枠の添付は PC の全幅に出す。
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。
 # 実行: bash test/rule-gaps-widths.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<写し> で別の版に当てられる (壊した写しで赤を見る用)

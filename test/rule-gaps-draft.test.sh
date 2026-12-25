@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # rule-gaps.test.sh から、書きかけを消さない・誤って送らない守りだけを分けた (毎回の CI で回す小さい束)。PC の広い幅 (1700) で見る。
-#   R-054 部品が新しくなったら読み直す (下書き中は読み直さない) / 行メモを Esc で全部外した後の Cmd+Enter は送らない (#109)
+#   R-054 部品が新しくなったら読み直す (下書き中は読み直さない) / 行メモを Esc で全部外した後の Cmd+Enter は送らない
 #   準備 (返事の記録・画像・server の起こし方) は rule-gaps.test.sh と同じ。ほかの規則は rule-gaps.test.sh
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca は /usr/bin/true)。x-rmv-page・x-rmv-live は page.route で /history の応答を書き換えて作る。
 # 実行: bash test/rule-gaps.test.sh   (bun / uv / playwright の chromium / pillow が要る)。RMV_DIR=<写し> で別の版に当てられる (壊した写しで赤を見る用)
@@ -102,17 +102,16 @@ with sync_playwright() as p:
     pg.wait_for_timeout(500)
     pg.locator("#phead [data-view=main]").click()
 
-    # R-054: 配る部品が新しくなったら読み直す。赤ペンの下書きがある間は読み直さない
     def reloads(v):
         pg.evaluate("window.__keep = 1"); R["page"] = v
         try: pg.wait_for_function("window.__keep === undefined", timeout=6000); return True
         except Exception: return False
-    learned(pg)  # 初めの x-rmv-page を覚えさせる
+    learned(pg)
     check("R-054: 下書きが無ければ、x-rmv-page が変わると画面を読み直す", reloads("test-v2"), pg.evaluate("(() => { try { return [window.__keep, drafts.size]; } catch { return '読み直し中'; } })()"))
     pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('絵と動画と音声')", timeout=10000); learned(pg)
     pg.locator('#reply [data-anchor="1"] .head').click(); until(pg, NOTED)
     check("R-054: 下書き (赤ペン 1 つ) がある間は、x-rmv-page が変わっても読み直さない", pg.locator("#reply .pinned").count() == 1 and not reloads("test-v3"), pg.evaluate("(() => { try { return [window.__keep, drafts.size]; } catch { return '読み直し中'; } })()"))
-    # rmv-y1t: 数えるのは中身のある下書きだけ。下書きで見送った版は覚えず、外した後の次の確かめで読み直す
+    # 数えるのは中身のある下書きだけ。下書きで見送った版は覚えず、外した後の次の確かめで読み直す
     def reloaded():
         try: pg.wait_for_function("window.__keep === undefined", timeout=6000); return True
         except Exception: return False

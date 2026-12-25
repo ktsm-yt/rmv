@@ -94,8 +94,6 @@ struct PageLoadTests {
         withExtendedLifetime(delegate) { app.run() }
     }
 
-    // MARK: Scenarios
-
     static func windowScenario() async {
         site.become(.serve)
         check("rmv is shown", await wait(5) { site.count("/shown") == 1 })
@@ -175,8 +173,6 @@ struct PageLoadTests {
         let loads = site.count("/")
         check("it stops retrying once shown", await !wait(7) { site.count("/") != loads || cardIsUp })
     }
-
-    // MARK: What a person sees
 
     static var window: NSWindow { NSApp.windows.first { $0.title == "RMV Float" }! }
     static var webView: WKWebView { window.contentView!.descendants.compactMap { $0 as? WKWebView }.first! }

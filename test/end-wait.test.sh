@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # 返事の締め『終了: NG (…)』を、人の番 (決めること待ち等 = 返事が要る) と作業待ち (裏や外の作業が終わるのを待つだけ) に分ける試験
-# (2026-11-26 user: 決めること待ちと、ただの作業待ちが同じで分かりづらい)。
-# 直す前に混ざっていた 2 つを見る:
-#   ⅰ 決めること待ち + 裏で shell が走っている → 裏で待ちの状態アイコンになり、作業待ちと同じに見えた
-#   ⅱ 作業待ち + 裏で走っている物なし → 返事が要るの状態アイコンになり、決めること待ちと同じに見えた
+# (決めること待ちと、ただの作業待ちが同じで分かりづらい、の再発を見る)。
+# 混ざりやすい 2 つ: 決めること待ち + 裏で shell が走っている (返事が要る) / 作業待ち + 裏で走っている物なし (作業待ち)
 # 実行: bash rmv/test/end-wait.test.sh   (bun / uv / playwright の chromium が要る)
 #   RMV_DIR=<dir> で server.ts + index.html の置き場を差し替えられる (直す前の版に当てると FAIL = negative control)
 #   SHOT=<dir> で PC の右パネル (送信先リストと稼働リスト) とスマホの画面を png に撮る (試験はしない)。SHOT_CSS=<css> で色を差し替え、SHOT_MARKS='{"askbg":"ひとこと"}' で行を赤で囲む
@@ -110,7 +108,6 @@ with sync_playwright() as p:
         pg.screenshot(path=f"{shot}/pc.png", clip=clip); pg.context.close()
         pg = page(b, mobile=True); pg.touchscreen.tap(245, 825); pg.wait_for_timeout(800); pg.screenshot(path=f"{shot}/mobile.png"); pg.context.close()
         b.close(); sys.exit(0)
-    # --- サーバー: 締めの読み分け ---
     end = lambda k: rows[k]["end"]
     check("締め: 決めること待ちは ng (返事が要る)", [end(k) for k in ("ask", "askbg")] == ["ng", "ng"], [end(k) for k in ("ask", "askbg")])
     check("締め: 作業待ちだけの括弧は work", [end(k) for k in ("work", "worknobg", "review", "wide")] == ["work"] * 4, [end(k) for k in ("work", "worknobg", "review", "wide")])
@@ -120,7 +117,6 @@ with sync_playwright() as p:
     typed = ("t_ask", "t_work", "t_ask_only", "t_work_only", "t_work_ask", "t_work_block")
     check("締め: 括弧の頭が返事待ちなら ng、結果待ちなら work (後ろの文に黄の語があっても頭の語が勝つ) / 結果待ちでも決めることの段があれば ng", [end(k) for k in typed] == ["ng", "work", "ng", "work", "work", "ng"], [end(k) for k in typed])
     check("締め: 頭の語の無い締め・直後が『: 』でも閉じ括弧でもない締めは語の一覧で読む (ng のまま)", [end("legacy"), end("t_loose")] == ["ng", "ng"], [end("legacy"), end("t_loose")])
-    # --- PC: 右の列の一覧の印 ---
     pg = page(b)
     q = lambda k, tail="": json.dumps('#tstat .trow[data-s="term_' + k + '"]' + tail) # 行 (tail = " i" でその印) を指すセレクタ
     dot = lambda k: pg.evaluate("document.querySelector(" + q(k, " i") + ")?.className")
@@ -135,8 +131,7 @@ with sync_playwright() as p:
     title = lambda k: pg.evaluate("document.querySelector(" + q(k) + ").title")
     check("行に乗せると出る説明: 作業待ち (裏なし) / 返事が要る", title("worknobg").startswith("作業待ち") and title("askbg").startswith("返事が要る"), (title("worknobg"), title("askbg")))
     pg.context.close()
-    # --- スマホ: 下の帯の『待ち』は人の番だけ数える ---
-    pg = page(b, mobile=True, bg={"askbg"}) # 裏ありは決めること待ちの 1 つだけ (直す前は 待ち 2 / 動作中 1 と数えた)
+    pg = page(b, mobile=True, bg={"askbg"}) # 裏ありは決めること待ちの 1 つだけ
     pg.wait_for_function("document.getElementById('dwait')?.textContent", timeout=10000)
     dw = pg.evaluate("document.getElementById('dwait').textContent")
     check("スマホの帯: 待ち 2 (決めること待ちの 2 つ) / 動作中 2 (作業待ちの 2 つ)", dw.replace(" ", "") == "待ち2/動作中2", dw)

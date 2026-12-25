@@ -1,7 +1,6 @@
-// 汎用の口 2 つ (docs/config.md『HTTP で受ける口』『コマンドで送る口』)。相手は state/config.json の peers に書いた物だけ。
-// 受ける口 POST /peer/<名前>/reply {id, chat, text}: 相手の返事を Orca Bot の返事と同じ形で state/history/ に書く (一覧ではサイドバータブの Bot、mainBots に名前があればメイン)。
-//   中継越しも受ける。守りは合言葉 (ヘッダ x-rmv-token、値は環境変数 tokenEnv)。合わない・無い・知らない名前は何も書かずに 403。合言葉と本文はログに出さない
-// 送る口: /send の行が汎用の相手の行なら、config の send (argv) の {chat} を会話に置き換えて起こし、本文を標準入力に渡す。shell は通さない
+// 汎用の口 2 つ (docs/config.md『HTTP で受ける口』『コマンドで送る口』)。相手は state/config.json の peers に書いた物だけ
+// 受ける口 POST /peer/<名前>/reply {id, chat, text}: 中継越しも受け、Origin でなく合言葉 (ヘッダ x-rmv-token) で守る。合わない・無い・知らない名前は何も書かずに 403。合言葉と本文はログに出さない
+// 送る口: config の send (argv) の {chat} を会話に置き換えて起こし、本文を標準入力に渡す。shell は通さない
 import { createHash, timingSafeEqual } from "node:crypto";
 import { appendFile, readdir, rename, unlink } from "node:fs/promises";
 import { CODEX_QUEUE_TIMEOUT, CONFIG, HIST, STATE, type PeerConf } from "./core.ts";
@@ -13,7 +12,7 @@ import type { Peer, Row, Sending } from "./parts.ts";
 const PEER_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/, PEER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, PEER_CHAT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const TOKEN_ENV = /^RMV_PEER_TOKEN_[A-Z0-9_]+$/;
 const BODY_MAX = 400_000; // 本文 10 万字 × 日本語 3 バイト + 余白
-// config の peers。不備のある 1 件はその相手だけ飛ばしてログに 1 行。知らせの Bot と同じ名前は断る (知らせの行が名前で Bot の返事を引くため)
+// 不備のある 1 件はその相手だけ飛ばす。知らせの Bot と同じ名前は断る (知らせの行が名前で Bot の返事を引くため)
 export const PEERS = new Map<string, PeerConf>();
 for (const p of CONFIG.peers ?? []) {
   const c = (p && typeof p === "object" ? p : {}) as Partial<PeerConf>;
@@ -32,7 +31,7 @@ function authorized(peer: PeerConf | undefined, req: Request): boolean {
   const want = peer ? process.env[peer.tokenEnv] ?? "" : "", got = req.headers.get("x-rmv-token");
   return timingSafeEqual(digest(want), digest(got ?? "")) && !!want && got !== null;
 }
-// 本文を BODY_MAX まで読む。超えたら null (content-length の無い chunked も読みながら打ち切る)
+// 超えたら null (content-length の無い chunked も読みながら打ち切る)
 async function readCapped(req: Request): Promise<string | null> {
   if (Number(req.headers.get("content-length") ?? 0) > BODY_MAX) return null;
   const chunks: Uint8Array[] = [];
@@ -50,9 +49,9 @@ function stamp(d: Date) {
   const ms = pad(d.getMilliseconds(), 3), zone = `${off < 0 ? "-" : "+"}${pad(Math.floor(Math.abs(off) / 60))}:${pad(Math.abs(off) % 60)}`;
   return { file: `${date.replaceAll("-", "")}T${time.replaceAll(":", "")}${ms}`, ts: `${date}T${time}${zone}`, at: `${date}T${time}.${ms}${zone}` };
 }
-// 書く順: .json → .md (Bot の hook と同じ。一覧は .md を見て作る)。それぞれ一時名に書いてから置き換える
+// 書く順: .json → .md (Bot の hook と同じ。一覧は .md を見て作る)
 async function put(path: string, s: string) { await Bun.write(path + ".tmp", s); await rename(path + ".tmp", path); }
-let writing: Promise<unknown> = Promise.resolve(); // 同じ id の確かめと書き込みを 1 本ずつ (同じ id が間に割り込まない)
+let writing: Promise<unknown> = Promise.resolve(); // 同じ id の確かめと書き込みの間に、同じ id を割り込ませない
 
 export async function peerReply(req: Request, name: string): Promise<Response> {
   const peer = PEERS.get(name);
@@ -70,7 +69,7 @@ export async function peerReply(req: Request, name: string): Promise<Response> {
     if ((await readdir(HIST).catch(() => [] as string[])).some((n) => n.endsWith(tail))) return Response.json({ ok: true });
     const { file, ts, at } = stamp(new Date());
     const md = `${HIST}/${file}${tail}`, json = md.slice(0, -3) + ".json";
-    // prompt・cwd・session_id・terminal は書かない (foyer runner は prompt の一致で返事を探すので、この記録には当たらない)
+    // prompt・cwd・session_id・terminal は書かない (foyer runner が prompt の一致で返事を探すのに当たらないように)
     try { await put(json, JSON.stringify({ ts, peer: { name: peer.name, chat, id } })); } catch { return new Response("history に書けない", { status: 500 }); }
     try { await put(md, text); } catch {
       await unlink(json).catch(() => {});
@@ -84,7 +83,7 @@ export async function peerReply(req: Request, name: string): Promise<Response> {
   return done;
 }
 
-const sending = new Set<string>(); // 送っている会話 (鍵は一覧の session と同じ)。同じ会話へは 1 本ずつ
+const sending = new Set<string>(); // 鍵は一覧の session と同じ。同じ会話へは 1 本ずつ
 export async function peerSend(name: string, target: { name?: unknown; chat?: unknown }, text: string): Promise<Response> {
   const peer = typeof target.name === "string" ? PEERS.get(target.name) : undefined;
   if (!peer) return new Response("この相手は設定 (state/config.json の peers) に無いので送れません", { status: 409 });
@@ -115,8 +114,7 @@ export async function peerSend(name: string, target: { name?: unknown; chat?: un
   }
 }
 
-// 相手の部品: 汎用の相手。行は印 gen (here.ts) で見分け、送るのは config の send のコマンド (上の peerSend)
-// /history の行の can・peer・delivery (docs/dev-notes.md)。パネル入力欄と赤ペンで文字だけ送れる (送るコマンドに本文を渡す)。クイックボタン・画像・モデルは出さない
+// /history の行の can・peer・delivery (docs/dev-notes.md)。文字だけ送れる (送るコマンドに本文を渡す)
 export const generic = {
   by: "peer",
   owns: (e: Row) => !!e.gen,
@@ -130,7 +128,6 @@ export const generic = {
     opt.extendCodexTimeout?.();
     return peerSend(name, meta!.peer, text);
   },
-  // 返事を受ける口 POST /peer/<名前>/reply。Origin でなく合言葉で守る (中継越しも受ける)
   async route(req: Request, path: string) {
     const m = req.method === "POST" ? path.match(/^\/peer\/([^/]+)\/reply$/) : null;
     return m ? peerReply(req, m[1]) : null;

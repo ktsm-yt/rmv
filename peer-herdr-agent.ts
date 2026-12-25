@@ -1,7 +1,6 @@
-// 相手の部品: herdr の pane の Antigravity (agy) と、返事を保存する hook の無い agent (item 544 の例 2・例 3)。
-// agy の返事の行: hooks/agy-stop.py が agent_kind: "agy" で書いた記録 (印 agy)。送るのは場所の部品 herdr (端末に打つ)。文字だけ (画像・数字キー・モデル・許可ボタンは無し)
-// 状態だけの行 (印 paneOnly): herdr の pane のうち agent が claude・codex 以外の物 (agy は今の会話の返事が出ていない間だけ) を 1 pane 1 行。
-//   押すと『返事は保存されていません』と画面の最後の字 (herdr agent read)。送れない (記録が無いので /send は今どおり 404)
+// 相手の部品: herdr の pane の Antigravity (agy) と、返事を保存する hook の無い agent
+// agy の返事の行 (印 agy): hooks/agy-stop.py が agent_kind: "agy" で書いた記録。場所の部品 herdr で端末に文字だけ打つ
+// 状態だけの行 (印 paneOnly): agent が claude・codex 以外の pane (agy は今の会話の返事が出ていない間だけ)。記録が無いので送れない (/send は 404)
 import { countRead } from "./pane-read-log.ts";
 import { sessionKey, TEXT } from "./core.ts";
 import { herdrRun, type HerdrPane, readHerdrPanes } from "./place-herdr.ts";
@@ -9,7 +8,6 @@ import type { HistInput, HistItem, ListRow, Peer, Row } from "./parts.ts";
 
 const OWN = new Set(["claude", "codex"]); // 自分の部品が行を出す種類 (peer-claude.ts・peer-codex.ts)
 const PANE_ID = /^w[\da-z]+:p[\da-z]+$/i, TERM_ID = /^term_[\da-z]+$/i, KIND = /^[a-z][a-z0-9-]{0,31}$/;
-// 表示名: agy → Antigravity、ほかは種類の頭を大文字 (cursor → Cursor)
 export const kindName = (kind: string) => (kind === "agy" ? "Antigravity" : kind[0].toUpperCase() + kind.slice(1));
 const NAME = /^agent-pane-(w[\da-z]+)-(p[\da-z]+)-(term_[\da-z]+)\.md$/i;
 const refOf = (name: string) => { const m = NAME.exec(name); return m ? { pane: `${m[1]}:${m[2]}`, terminal: m[3] } : null; };
@@ -55,7 +53,7 @@ export const herdrAgent = {
     return res;
   },
   state: (items: HistItem[]) => new Map(items.filter((e) => e.agy && e.session).map((e) => [e.name, { pane: paneOfKey(e.session!) }])), // 送信先リストの行の pane 名が空の時に出す pane
-  // 記録の外の行。agy の pane は、同じ場所の鍵 (既定の socket) に現在の会話の返事が出ている時は状態だけの行を出さない
+  // agy の pane は、同じ場所の鍵 (既定の socket) に現在の会話の返事が出ている時は状態だけの行を出さない
   async rows(h: Promise<HistInput>): Promise<ListRow[]> {
     const panes = (await readHerdrPanes())?.map(paneOf).filter((p): p is PaneRef => p !== null) ?? [];
     if (!panes.length) return [];

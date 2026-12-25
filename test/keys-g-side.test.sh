@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# キー 2 つ (item 490): g = 画像ギャラリーの一番新しい絵か図を全画面で開く / ⇧⌘Enter (Ctrl+Shift+Enter) = 行メモのサイドボタンを押すのと同じ。⇧ 付きは何も送らない (送信は ⌘Enter だけ)
-# 例 1〜6 は依頼の『振る舞いの例』の番号。偽の herdr は test/side-tabs.test.sh と同じ物 (サイドチャットを本当に起こして送る)
+# キー 2 つ: g = 画像ギャラリーの一番新しい絵か図を全画面で開く / ⇧⌘Enter (Ctrl+Shift+Enter) = 行メモのサイドボタンを押すのと同じ。⇧ 付きは何も送らない (送信は ⌘Enter だけ)
+# 偽の herdr は test/side-tabs.test.sh と同じ物 (サイドチャットを本当に起こして送る)
 # 実行: bash test/keys-g-side.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<旧版の checkout> で旧版に当てる (negative control)。SHOTS=<dir> で前と後の絵を撮る
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,7 +21,7 @@ cat > "$TMP/herdr" <<'STUB'
 import fcntl, json, os, sys, time
 a = sys.argv[1:]; hs = os.environ["HS"]
 # 状態のファイルは server が並べて呼ぶ stub と試験の hsedit が読み書きする。同じ鍵 ($HS.lock) を取って順に通し、書く時は書き終えた物と置き換える
-# (鍵なしでは、書きかけの空のファイルを読んで落ちる・読んでから書き戻すまでにほかが書いた変更を消す、が起きて試験がたまに落ちた。2026-12-06 rmv-lkl)
+# (鍵なしでは、書きかけの空のファイルを読んで落ちる・読んでから書き戻すまでにほかが書いた変更を消す)
 lk = open(hs + ".lock", "w"); fcntl.flock(lk, fcntl.LOCK_EX)
 # 外れた時に原因を分ける記録 ($HS.err): 状態のファイルが読めなかった (空・書きかけ) / 読んでから書き戻すまでに、ほかが書き換えていた (その変更を上書きで消す)
 def note(m): open(hs + ".err", "a").write(f"{time.time():.3f} pid {os.getpid()} {' '.join(a[:2])}: {m}\n")
@@ -151,7 +151,7 @@ with sync_playwright() as p:
     pg.wait_for_function("document.getElementById('side').classList.contains('on') && !!sideData", timeout=10000)
     blur = lambda: pg.evaluate("document.activeElement?.blur()")
     def card(a): return pg.locator(".pin").filter(has=pg.locator(f'b[title="{a}"]'))
-    def pin(a, comment=""):  # 段落に赤ペン → 赤メモに字
+    def pin(a, comment=""):
         pg.locator(f'#reply [data-anchor="{a}"]').first.click(); until(pg, "(a) => document.activeElement?.matches('.pin textarea') && document.activeElement.closest('.pin').querySelector('b')?.title === a", a)  # 赤メモに焦点が入るまで
         if comment: card(a).locator("textarea").fill(comment); pg.wait_for_timeout(100)
     def main_tab(): pg.locator("#stabs button[data-n='0']").click(); pg.wait_for_timeout(400)
@@ -160,7 +160,6 @@ with sync_playwright() as p:
     def shot(name, sel):
         if shots: pg.locator(sel).screenshot(path=f"{shots}/{name}.png") if sel else pg.screenshot(path=f"{shots}/{name}.png")
 
-    # ---- 例 1: 欄の外の g で一番新しい絵 (B) が全画面で開く。← → と Esc は今のまま。日本語入力 on (key = Process) でも効く。修飾キー付きでは開かない ----
     blur(); shot("ex1-before", None)
     pg.keyboard.press("g"); until(pg, f"!!({ZOOM})"); z = pg.evaluate(ZOOM)
     check("例 1: 欄の外で g → 画像ギャラリーの一番新しい絵 (B) を原寸で全画面に開く", bool(z) and z.endswith("imgB.png"), z)
@@ -177,7 +176,6 @@ with sync_playwright() as p:
         pg.keyboard.press("Escape") if pg.evaluate(ZOOM) else None
     check("例 1: 修飾キー付きの g (Shift / Ctrl / Alt / Cmd) では開かない", opened == [], opened)
 
-    # ---- 例 2: 欄の中の g は字として入り、開かない。画像ギャラリーが PDF だけ・0 件の時は何も起きない ----
     typed, opened = {}, []
     def type_g(label, loc):  # 欄で g を打つ。全画面が開いたら控えて閉じる (開いたままだと次の欄を押せない)
         loc.click(); pg.keyboard.press("g"); pg.wait_for_timeout(300)
@@ -191,7 +189,6 @@ with sync_playwright() as p:
         pg.evaluate("(h) => { cmedia.innerHTML = h; }", html); blur(); pg.keyboard.press("g"); pg.wait_for_timeout(300)
         check(f"例 2: 画像ギャラリーが{label}の時は g で何も起きない", pg.evaluate(ZOOM) is None, pg.evaluate(ZOOM))
 
-    # ---- 例 3: 字のある赤メモで ⇧⌘Enter → その行メモだけがサイドチャットへ送られて消える。もう 1 つと全体メモ欄は残り、元の会話へは何も送らない。焦点はどの欄にも無い ----
     pin("1", "聞きたい字"); pin("2", "残す字"); pg.locator("#free").fill("全体の字"); card("1").locator("textarea").click()
     shot("ex3-before", None)
     n0 = counts(); pg.keyboard.press("Meta+Shift+Enter")
@@ -208,7 +205,6 @@ with sync_playwright() as p:
     while time.time() < end and not side_got(): time.sleep(0.2)
     check("例 3: 元の会話でない端末 (サイドチャット) に赤メモの字が届く", bool(side_got()), open(hlog).read()[-300:])
 
-    # ---- 例 4: 空の赤メモで ⇧⌘Enter → サイドチャットに引用行が出て、焦点はサイド入力欄。その間 g は字として入る ----
     main_tab(); clear(); pin("3"); card("3").locator("textarea").click()
     n0 = counts(); pg.keyboard.press("Meta+Shift+Enter")
     try: pg.wait_for_function("!document.querySelector('#spanel .sq').hidden", timeout=8000)
@@ -219,7 +215,6 @@ with sync_playwright() as p:
     pg.keyboard.press("g"); pg.wait_for_timeout(300); z = pg.evaluate(ZOOM); pg.evaluate("closeZoom()")
     check("例 2・4: サイド入力欄で打った g は字として入り、全画面は開かない", pg.locator(STA).input_value() == "g" and z is None, [pg.locator(STA).input_value(), z])
 
-    # ---- 例 5: パネル入力欄・サイド入力欄・全体メモ欄の ⇧⌘Enter は何も送らない (元の会話の行メモもサイドチャットへ送らない)。送信は ⌘Enter だけ。サイドボタンが無効な行メモも何も起きない ----
     pg.locator(STA).fill("サイドの字"); pg.locator(STA).click()
     n0 = counts(); pg.keyboard.press("Meta+Shift+Enter"); pg.keyboard.press("Control+Shift+Enter")
     check("例 5: サイド入力欄の ⇧⌘Enter・Ctrl+Shift+Enter は何も送らない", counts() == n0 and pg.locator(STA).input_value() == "サイドの字", [counts(), n0])
@@ -232,7 +227,6 @@ with sync_playwright() as p:
         check(f"例 5: {label}の ⇧⌘Enter・Ctrl+Shift+Enter は何も送らない (元の会話の行メモもサイドチャットへ送らない)", counts() == n0 and pg.evaluate(PINS) == ["4:残る行メモ"] and pg.locator(sel).input_value() == label + "の字", [counts(), n0, pg.evaluate(PINS)])
     pg.locator("#free").fill(""); pg.locator("#ctext").click(); n0 = counts(); pg.keyboard.press("Meta+Enter")
     check("例 5: パネル入力欄の ⌘Enter は今のまま送る", counts()[1] == n0[1] + 1 and sends[-1] == "パネル入力欄の字", sends[n0[1]:])
-    # サイドチャットを開けない時もサイドボタンを薄く表示する
     pg.route("**/side?**", lambda r: r.fulfill(json={**r.fetch().json(), "canOpen": False, "branches": []}))
     pg.evaluate("sideLoad()"); pg.wait_for_timeout(800)
     button = card("4").locator(".ps")
@@ -241,7 +235,6 @@ with sync_playwright() as p:
     check("例 5: サイドボタンが無効な行メモでは、赤メモの中でも欄の外でも何も起きない (元の会話へも送らない)", disabled and counts() == n0 and pg.evaluate(PINS) == ["4:残る行メモ"], [disabled, counts(), n0, pg.evaluate(PINS)])
     pg.unroute("**/side?**"); pg.evaluate("sideLoad()"); pg.wait_for_timeout(800)
 
-    # ---- 例 6: どの欄にも焦点が無い ⇧⌘Enter → 一番新しい行メモ (Esc が外す順) を送る。押しっぱなしでは次を送らない。行メモが無ければ何も起きない ----
     pin("5", "新しい行メモ"); blur()
     n0 = counts(); pg.keyboard.press("Meta+Shift+Enter")
     try: pg.wait_for_function(f"{PINS}.length === 1", timeout=8000)

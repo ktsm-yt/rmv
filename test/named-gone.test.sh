@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 名前付き herdr session (`herdr --session <name>`) を止めると socket が消え、list が取れず fail open で、返事のある entry が『稼働中』のまま残った (2026-11-16 rmp-direct-demo)。
+# 名前付き herdr session (`herdr --session <name>`) を止めると socket が消え、list が取れず fail open で、返事のある entry が『稼働中』のまま残る。
 # socket が消えた名前付き session の返事は live でない (一覧には残す)。socket が在って list だけ取れない時と既定 session は今のまま live
 # RMV_SERVER で旧実装に当てる negative control 用
 set -u

@@ -1,6 +1,6 @@
 "use strict";
 // スマホ: 下端の操作 (#dock) とまとめ送信枠 (#tray) を #chat の中に置く。
-// 押した時の処理は id で付くので、移しても変わらない。mermaid の CDN を待つ部品より前に済ませ、読み込み中に並びが跳ねないようにする
+// mermaid の CDN を待つ部品より前に済ませ、読み込み中に並びが跳ねないようにする
 function placeNav() {
   const $ = (id) => document.getElementById(id);
   const split = document.documentElement.classList.contains("split"), dock = $("dock");
@@ -76,7 +76,6 @@ function placeDockChips($, dock) {
   sync();
 }
 
-// スマホ 1 列の一覧と、2 列で入力欄の上に出すサイドバーを管理する。
 function setupMobileSidebar($) {
   const hint=document.createElement("div");
   hint.id="note-help";

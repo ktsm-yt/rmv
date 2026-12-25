@@ -57,7 +57,7 @@ class T:
         kw = dict(viewport=dict(width=w, height=h), user_agent=ua, has_touch=True, device_scale_factor=2, record_video_dir=video or None)
         if br == "chromium": kw["is_mobile"] = ua == UA
         s.c = B.new_context(**kw); s.c.route("https://cdn.jsdelivr.net/**", cdn); s.p = s.c.new_page(); s.p.set_default_timeout(20000); s.sent = []; s.hold = False; s.other = []
-        if br == "firefox": s.p.on("filechooser", lambda fc: None)  # ponytail: 購読を常駐させ、押下ごとの有効化・無効化を止める (rmv-pv79。Juggler 1572 での知らせの欠けの疑いで、原因は未確定)。playwright を上げたら外せるか見直す
+        if br == "firefox": s.p.on("filechooser", lambda fc: None)  # ponytail: 購読を常駐させ、押下ごとの有効化・無効化を止める (Juggler 1572 で知らせが欠ける疑い。原因は未確定)。playwright を上げたら外せるか見直す
         s.c.route("**/send", s._send)
         s.c.on("request", lambda r: s.other.append(r.url.replace(base, "")) if r.method == "POST" else None)
     def _send(s, r):
@@ -90,7 +90,7 @@ class T:
             fc.value.set_files(dict(name="a.jpg", mimeType="image/jpeg", buffer=JPG)); s.p.wait_for_function("m => document.querySelectorAll('#fimgs .cimg').length > m", arg=m)
     def open_panel(s):
         if not s.p.locator("#ctext").is_visible(): s.tap("#cto")
-    def pphoto(s, k=1): # パネル入力欄の 📎 から
+    def pphoto(s, k=1):
         s.open_panel()
         for _ in range(k):
             m = s.p.locator("#cimgs .cimg").count() if s.p.locator("#cimgs").is_visible() else 0
@@ -103,7 +103,7 @@ class T:
         s.p.locator("#ctext").tap(); s.p.keyboard.insert_text(text)
     def out(s): return s.p.url.endswith("/history")
     def back(s): s.p.evaluate("() => { setTimeout(() => history.back(), 0) }"); s.p.wait_for_timeout(400)
-    def home(s): # 外から『進む』で帰る
+    def home(s):
         s.p.evaluate("() => { setTimeout(() => history.forward(), 0) }"); s.p.wait_for_url(lambda u: not u.endswith("/history")); s.ready()
     def leave(s, how):
         if how == "reload": s.p.reload(); return s.ready()
@@ -111,7 +111,7 @@ class T:
             s.p.goto(base + "/history"); s.p.evaluate("() => { setTimeout(() => history.back(), 0) }"); s.p.wait_for_url(lambda u: not u.endswith("/history")); return s.ready()
         s.p.goto(base + "/history"); s.p.goto(base); s.ready()
     def shot(s, name):
-        if shots: s.p.screenshot(path=f"{shots}/{br}-{name}.png", style="#reply .choice.on, .pin, #free, #fimgs .cimg, #ctext, #cimgs .cimg { outline: 3px solid red !important; outline-offset: 1px }") # 赤枠 = 書きかけの出る所
+        if shots: s.p.screenshot(path=f"{shots}/{br}-{name}.png", style="#reply .choice.on, .pin, #free, #fimgs .cimg, #ctext, #cimgs .cimg { outline: 3px solid red !important; outline-offset: 1px }")
 def fresh():
     for d in (H, P):
         d.rename(d.with_name(f"{d.name}-{time.time_ns()}")); d.mkdir()
@@ -126,7 +126,7 @@ def ex1(B):
             t.leave(how); t.to(a); post = t.st(); t.shot(f"{tag}-{how}-after")
             check("2" if how == "reload" else "1", f"{tag} {how}: 選択・行メモ・ひとこと・写真が戻る", same(pre, post), (pre, post))
             info("開いている枠 前", pre["cls"], "/ 後", post["cls"]); t.c.close(); fresh()
-def ex1b(B): # 依頼の 4 場面。外へ出るまでの戻るの回数も出す (main と同じか見る)
+def ex1b(B):
     for w, h, sz in ((821, 900, "2列"), (360, 860, "1列")):
         for tag in ("①選択＋ひとこと", "②選択＋写真", "③ひとことを残し別の返事", "④素早い戻る2回", "④素早い戻る2回・畳まない開"):
             a, z = reply("A"), reply("Z", "term_z", "sz"); t = T(B, w, h); t.open(a)
@@ -144,7 +144,7 @@ def ex1b(B): # 依頼の 4 場面。外へ出るまでの戻るの回数も出�
                 t.p.evaluate("() => { setTimeout(() => { history.back(); history.back() }, 0) }"); t.p.wait_for_timeout(700); k = 2
             else: t.back(); k = 1
             first = t.p.url.endswith("/history") or t.p.url == "about:blank"
-            # 戻るで出られる場面は main で測った通りに出ること。出られない組 (枠が閉じるだけ・戻るが止められる) は、住所を開いて出る
+            # want = 戻るで外へ出られる組。出られない組 (枠が閉じるだけ・戻るが止められる) は、住所を開いて出る
             want = f"{sz} {tag[0]}" not in (("1列 ①", "1列 ②") if br == "chromium" else ("1列 ①", "1列 ②", "1列 ④", "2列 ④"))
             if not first:
                 if t.p.evaluate("curName()") == a: pre = t.st()
@@ -183,7 +183,7 @@ def ex4(B):
     (H / a).with_suffix(".json").rename(Path(state, a + ".json")); (H / a).rename(Path(state, a)); t.leave("reload"); post = t.st()
     gone = t.p.evaluate("n => !all.some(e => e.name === n)", a); info("消えた返事の後: pageVer あり =", t.p.evaluate("!!pageVer"), "保存に残る行メモ", t.p.evaluate("drafts.size"))
     check("4", "消えた返事の行メモは出ず、Version の更新の読み直しを止めない", gone and not post["pins"] and t.p.evaluate("!!pageVer"), post); t.c.close(); fresh()
-def edited(B): # 応答を待つ間に書き足した物は、応答の後も・再読み込みの後も残る
+def edited(B):
     a, z = reply("A"), reply("Z", "term_z", "sz")
     for what in ("行メモ", "全体メモ", "パネル"):
         t = T(B, 821, 900); t.open(a); t.hold = True
@@ -196,13 +196,13 @@ def edited(B): # 応答を待つ間に書き足した物は、応答の後も・
     t = T(B, 821, 900); t.open(a); t.note(0, "サイドへ"); box = []; t.c.route("**/side/ask", lambda r: box.append(r)); k = t.p.evaluate("[...drafts.get(curName()).pins.keys()][0]"); t.p.evaluate("k => { askSide(k) }", k); t.p.wait_for_timeout(300)
     t.p.evaluate("() => { const e = document.querySelector('.pin textarea'); e.value = '後から書いた'; e.dispatchEvent(new Event('input', { bubbles: true })) }"); box[0].fulfill(json=dict(n=1, made="x", parent="sa", state="ok")); t.p.wait_for_timeout(600); t.leave("reload"); t.to(a); post = t.st()
     check("3", "応答待ちの間に書き足した物 (サイドチャットへ送った行メモ) は残る", post["memo"] == ["後から書いた"], post); t.c.close(); fresh()
-    for okay in (True, False): # 送っている間に /clear した行
+    for okay in (True, False):
         ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); t.note(0, "送る"); t.free("送る全体"); t.photo(); t.hold = True; t.tap("#send"); t.p.wait_for_timeout(200)
         ask("term_n", "s2", "1\\. 依頼2の段落\n\n2\\. 二つ目"); t.blur(); t.wait_ask("依頼2"); t.p.evaluate("showIdx(list.findIndex(e => e.name === 'asking-term_n.md'))"); t.p.wait_for_timeout(1500); live = t.st()
         check("4", f"依頼の行: 送っている間に /clear した行に、応答の前から前の行メモ・写真・字が出ない ({'成功' if okay else '失敗'}の前)", empty(live), live)
         t.note(0, "新しいメモ"); t.held.fulfill(json={}) if okay else t.held.fulfill(status=500, body="x"); t.p.wait_for_function("!sendingNotes.size"); t.p.wait_for_timeout(300); now_ = t.st(); left = t.p.evaluate("[...chatDrafts]"); t.leave("reload"); t.to(N); post = t.st()
         check("4", f"依頼の行: その応答が{'成功' if okay else '失敗'}しても、新しい行に書いたメモだけが残る (再読み込みで消える)", now_["memo"] == ["新しいメモ"] and now_["pins"] == 1 and not post["pins"] and not now_["nimg"] and not post["nimg"] and not now_["free"] and not post["free"] and (left == [] if okay else [k for k, _ in left] == ["mobile:term_n:s1"] and left[0][1].startswith("送る全体\n【赤ペン】") and left[0][1].endswith("→ 送る")), (now_, post, left)); t.c.close(); fresh()
-def late(B): # 別の返事へ移った後に終わる物
+def late(B):
     a, z = reply("A"), reply("Z", "term_z", "sz"); t = T(B, 821, 900); t.open(a); t.note(0, "写真を足す"); t.pen(); box = []
     t.c.route("**/paste", lambda r: box.append(r))
     with t.p.expect_file_chooser() as fc: t.p.locator("#fattach").tap()
@@ -229,7 +229,7 @@ def ver(B): # Version の更新の読み直し。x-rmv-page を途中で変え�
         if not gone:
             check("2", "書きかけがある間は自動の読み直しを待つ (今のまま)", kept); k = t.p.evaluate("[...drafts.get(curName()).pins.keys()][0]"); t.p.evaluate("k => { drafts.get(curName()).pins.delete(k); refresh(); mainEl.scrollTop = 0 }", k); t.p.wait_for_timeout(3500); kept = t.p.evaluate("window.__old === 1")
         check("4" if gone else "2", "消えた返事の書きかけは、Version 更新の読み直しを止めない" if gone else "復元した書きかけを消した後、Version 更新の読み直しが 1 回で効く", not kept); t.c.close(); fresh()
-def verask(B): # 返事の前の依頼の行に書きかけがある時の、Version の更新
+def verask(B):
     for tag, new in (("同じ依頼のまま", False), ("次の依頼に替わった", True)):
         ask("term_n", "s1", R1); z = reply("Z", "term_z", "sz"); t = T(B, 821, 900); v = ["v1"]
         def hist(r):
@@ -250,7 +250,7 @@ def edge(B):
         t.c.new_cdp_session(t.p).send("Input.imeSetComposition", dict(text="つづき", selectionStart=3, selectionEnd=3)); t.p.wait_for_timeout(200)
         same_focus = t.p.evaluate("document.activeElement === ctext && ctext.value"); t.leave("reload"); t.to(a); post = t.st()
         check("2", "変換中の字も残り、保存で変換が切れない", same_focus == "つづき" and post["ctext"] == "つづき", (same_focus, post)); t.c.close(); fresh()
-def stale(B): # 保存できていた下書きの、更新・削除の書き込みだけが失敗する
+def stale(B):
     for bad_key in ("rmx.notes", "rmx.chat.drafts", ""):
         stop = "b => { const f = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (!b || k === b) throw new DOMException('full', 'QuotaExceededError'); return f.call(this, k, v) } }"
         tag = bad_key or "両方"
@@ -264,7 +264,7 @@ def stale(B): # 保存できていた下書きの、更新・削除の書き込�
     t.c.route("**/side/ask", lambda r: box.append(r)); k = t.p.evaluate("[...drafts.get(curName()).pins.keys()][0]"); t.p.evaluate("k => { askSide(k) }", k); t.p.wait_for_timeout(400); t.to(z)
     box[0].fulfill(json=dict(n=1, made="x", parent="sa", state="ok")); t.p.wait_for_timeout(600); t.leave("reload"); t.to(a); post = t.st()
     check("3", "保存の書き込みだけ失敗: サイドチャットへ送った行メモが戻らない", not post["pins"], post); t.c.close(); fresh()
-def broken(B): # 形の崩れた保存が混ざっても、正しい 1 件は戻る
+def broken(B):
     a = reply("A"); t = T(B, 821, 900); t.open(a); t.pick(0); t.note(0, "正しい字"); t.free("正しい全体"); t.photo(); pre = t.st(); ext = []
     t.c.on("request", lambda r: ext.append(r.url) if "example.invalid" in r.url else None)
     t.p.evaluate("""a => { const k = 'rmx.notes', j = JSON.parse(sessionStorage[k]), d = { pins: [], free: '', imgs: [] }, N = '20200101T000000000-x';
@@ -275,7 +275,7 @@ def broken(B): # 形の崩れた保存が混ざっても、正しい 1 件は戻
     t.p.evaluate("""() => { const j = JSON.parse(sessionStorage['rmx.notes']); j[0][1].imgs[0].url = 'http://example.invalid/x.png" onerror="window.__x=1'; sessionStorage['rmx.notes'] = JSON.stringify(j) }"""); t.leave("reload"); t.to(a); t.p.wait_for_timeout(400)
     check("5", "復元する写真は縮めた絵だけ。別の URL は読みに行かない", not ext and not t.p.evaluate("window.__x") and t.p.locator("#fimgs .cpdf").count() == 1, ext)
     t.p.evaluate("sessionStorage['rmx.notes'] = '{}'; sessionStorage['rmx.chat.drafts'] = '{'"); t.leave("reload"); t.to(a); check("2", "保存がまるごと壊れていても起動する", t.st()["name"] == a); t.c.close(); fresh()
-def multi(B): # 2 枚のうち 1 枚だけ預け終わった所で離れる
+def multi(B):
     a = reply("A"); t = T(B, 821, 900); t.open(a); t.note(0, "写真"); t.pen(); box = []
     t.c.route("**/paste", lambda r: r.continue_() if not box and not box.append(0) else box.append(r))
     with t.p.expect_file_chooser() as fc: t.p.locator("#fattach").tap()
@@ -287,7 +287,7 @@ def multi(B): # 2 枚のうち 1 枚だけ預け終わった所で離れる
     check("1", "2 枚目を預けている間に離れても、1 枚目は残る (離れる前に保存済み)", kept and len(box) > 1 and post["imgs"] == [True], (len(box), post))
     for route in box[1:]: route.abort()
     t.c.close(); fresh()
-def codex(B): # Codex の返事
+def codex(B):
     def cx(text, term, sid):
         n = reply(text, "term_c", sid); f = (H / n).with_suffix(".json"); m = json.loads(f.read_text()); m.update(agent_kind="codex", terminal=term); f.write_text(json.dumps(m)); return n
     for term in (None,): # Codex の記録はいつも端末なし (docs/rebuild/contracts.md の codex-stop.py)
@@ -295,7 +295,7 @@ def codex(B): # Codex の返事
         keys = t.p.evaluate("([a, z]) => [a, z].map(n => chatDraftKey(all.find(e => e.name === n)))", [a, z]); info("Codex の鍵 terminal =", term, keys)
         t.panel("Codex の字"); t.note(0, "Codex のメモ"); t.leave("reload"); t.to(a); one = t.st(); t.to(z); two = t.st()
         check("4", f"Codex (terminal={term}): 元の会話に戻り、別の会話に出ない", one["ctext"] == "Codex の字" and one["memo"] == ["Codex のメモ"] and not two["ctext"] and not two["free"] and not two["pins"], (one, two)); t.c.close(); fresh()
-def clip(B): # 動画と PDF
+def clip(B):
     a = reply("A"); t = T(B, 821, 900); t.open(a); t.note(0, "動画"); t.pen()
     for name, mime, data in (("v.webm", "video/webm", CLIP), ("見本.pdf", "application/pdf", b"%PDF-1.4\n%%EOF\n"), ("x.jpg", "image/jpeg", b"not an image")):
         m = t.p.locator("#fimgs .cimg").count()
@@ -336,21 +336,18 @@ def empty(s, keys=("pins", "nimg", "memo", "free", "ctext", "pimg")): return not
 R1, R2 = "1\\. 最初の依頼の段落\n\n2\\. 二つ目", "1\\. 次の依頼の段落\n\n2\\. 二つ目"
 N = "asking-term_n.md"
 def fill(t): t.note(0, "仮の行のメモ"); t.free("仮の行の全体"); t.photo(); t.pphoto(); return t.st()
-def askrow(B): # 返事の前の依頼の行。行メモと写真は保存せず、会話の字とパネルの写真は残す (2026-12-20 本人決定 A)
+def askrow(B): # 返事の前の依頼の行。行メモと写真は保存せず、会話の字とパネルの写真は残す
     OWN = ("ctext", "pimg"); gone = lambda s: not s["pins"] and not s["nimg"] and not s["memo"] and not s["on"]
     for w, h, tag in ((360, 860, "1列"), (821, 900, "2列")):
         for how in ("reload", "reopen", "forward"):
             z = reply("Z", "term_z", "sz"); ask("term_n", "s1", R1); t = T(B, w, h); t.open(N); pre = fill(t); raw = store(t); t.shot(f"ask-{tag}-{how}-before"); t.leave(how); t.to(N); post = t.st(); t.pen(); t.shot(f"ask-{tag}-{how}-after")
             check("2" if how == "reload" else "1", f"依頼の行 {tag} {how}: 行メモと写真は保存にも無く戻らず、全体メモ・パネルの字と写真は戻る", pre["pins"] == 1 and pre["imgs"] == [True] and "行のメモ" not in raw and N not in raw and gone(post) and pre["pimg"] == [True] and same(pre, post, OWN), (pre, post)); t.note(0, ""); again = t.st(); check("2", f"依頼の行 {tag} {how}: 戻った字は、行メモを開くと全体メモ欄にも出る", again["free"] == pre["free"] == "仮の行の全体", again); t.c.close(); fresh()
-    # 前の版が残した・手で入れた保存に依頼の行があっても出さない
     z = reply("Z", "term_z", "sz"); ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N)
     t.p.evaluate("n => sessionStorage.setItem('rmx.notes', JSON.stringify([[n, { pins: [['0', { pick: '', comment: '古い行メモ' }]], free: '', imgs: [{ path: '/x.jpg', url: 'data:image/png;base64,AAAA' }], at: rowAt(cur) }]]))", N)
     t.leave("reload"); t.to(N); post = t.st(); check("4", "依頼の行: 保存に残っていた行メモ・写真も復元しない", gone(post) and t.p.evaluate("drafts.get(curName())?.pins.size ?? 0") == 0, post); t.c.close(); fresh()
-    # 離れている間に依頼が替わる
     for tag, sid, text, step, conv in (("同じ会話の次の依頼", "s1", R2, 1, True), ("同じ文の別の依頼", "s1", R1, 1, True), ("同じ秒・同じ文の別の依頼", "s1", R1, 0, True), ("/clear の後の同じ文の依頼", "s2", R1, 1, False), ("/clear の後の同じ秒・同じ文の依頼", "s2", R1, 0, False)):
         z = reply("Z", "term_z", "sz"); ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); pre = fill(t); t.p.goto(base + "/history"); ask("term_n", sid, text, step); t.p.goto(base); t.ready(); t.to(N); post = t.st()
         check("4", f"依頼の行 離れている間に{tag}: 行メモと写真は出ず、会話の字とパネルの写真は{'残る' if conv else '出ない'}", pre["pins"] == 1 and gone(post) and (same(pre, post, OWN) if conv else empty(post)), (pre, post)); t.c.close(); fresh()
-    # 行を開いたまま依頼が替わる。描き直しを待つ間、欄に触っている時もある
     for tag, sid, text, step, conv in (("同じ会話の次の依頼", "s1", R2, 1, True), ("同じ会話の同じ文の依頼", "s1", R1, 1, True), ("同じ会話の同じ秒の別の文の依頼", "s1", R2, 0, True), ("/clear の後の依頼", "s2", R2, 1, False), ("/clear の後の同じ秒・同じ文の依頼", "s2", R1, 0, False)):
         for where in ("触っていない", "行メモに入力中", "全体メモに入力中", "パネルに入力中") if step else ("触っていない",):
             ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); pre = fill(t); t.blur()
@@ -364,7 +361,6 @@ def askrow(B): # 返事の前の依頼の行。行メモと写真は保存せず
             check("4", f"依頼の行 開いたまま{tag} ({where}): 本文が新しくなり、行メモと写真は消え、会話の字とパネルの写真は{'残る' if conv else '出ない'}", pre["pins"] == 1 and text.split("の段落")[0][4:] in body and gone(live) and (same(pre, live, OWN) if conv else empty(live)), (pre, live, body))
             if where == "触っていない": t.note(0, ""); t.pick(0) if t.p.locator("#reply .choice").count() else None; t.tap("#send") if t.p.locator("#send").is_visible() else None; t.p.wait_for_timeout(400); check("4", f"依頼の行 開いたまま{tag}: 次に送る物に、前の依頼の行メモと写真が入らない", not any("行のメモ" in x["text"] or x["images"] for x in t.sent), t.sent)
             t.c.close(); fresh()
-    # 変換の途中で次の依頼へ替わる
     if br == "chromium":
         for q in ("#free", "#ctext"):
             ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); t.note(0, "仮の行のメモ"); t.blur(); t.pen() if q == "#free" else t.open_panel(); t.p.locator(q).tap(); t.c.new_cdp_session(t.p).send("Input.imeSetComposition", dict(text="へんかん", selectionStart=4, selectionEnd=4)); was = t.p.evaluate("shownAsk")
@@ -373,11 +369,9 @@ def askrow(B): # 返事の前の依頼の行。行メモと写真は保存せず
     # 起動した直後 (待機中) の行が、最初の依頼に替わる
     z = reply("Z", "term_z", "sz"); wait = rec("term_n", "s1", ""); wait["waiting"] = True; (P / "term_n.json").write_text(json.dumps(wait)); t = T(B, 821, 900); t.p.goto(base + "/history"); t.p.goto(base); t.p.wait_for_function("n => all.some(e => e.name === n)", arg=N); t.to(N); first = t.p.locator("#reply").inner_text()
     ask("term_n", "s1", R1); t.p.wait_for_function("document.getElementById('reply').innerText.includes('最初の依頼')"); t.note(0, "書ける"); check("4", "依頼の行: 待機中の行が開け、最初の依頼が来たら本文が替わって行メモを書ける", "待機中" in first and t.st()["memo"] == ["書ける"], first); t.c.close(); fresh()
-    # 別の返事にいる間に次の依頼が来る → 戻った時
     z = reply("Z", "term_z", "sz"); ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); fill(t); t.to(z); other = t.st(); t.to(N); again = t.st(); t.to(z); t.blur(); ask("term_n", "s1", R2); t.wait_ask("次の依頼"); t.to(N); live = t.st()
     check("4", "依頼の行: 別の会話には出ず、同じ依頼へ戻ると今までどおり残っている", empty(other) and again["pins"] == 1 and again["nimg"] == 1, (other, again))
     check("4", "依頼の行: 別の返事にいる間に次の依頼に替わった行には、戻っても行メモと写真が出ない", gone(live) and live["free"], live); t.c.close(); fresh()
-    # 一覧を取った後、行を開く前に依頼が替わる
     for tag, sid in (("同じ会話の次の依頼", "s1"), ("/clear の後", "s2")):
         z = reply("Z", "term_z", "sz"); ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); fill(t); t.to(z); t.blur(); keep = []
         def old(r):
@@ -388,10 +382,8 @@ def askrow(B): # 返事の前の依頼の行。行メモと写真は保存せず
         check("4", f"依頼の行: 一覧を取った後に依頼が替わった行 ({tag}) を開いても、新しい本文に前の行メモが付かない", bool(keep) and not ("次の依頼" in body and live["pins"]), (body, live))
         t.c.unroute_all(); t.c.route("**/send", t._send); t.wait_ask("次の依頼"); t.p.wait_for_timeout(2500); t.to(N); body = t.p.locator("#reply").inner_text(); post = t.st()
         check("4", f"依頼の行: その行は、次の一覧で新しい依頼 ({tag}) として開ける", "次の依頼" in body and gone(post), (body, post)); t.c.close(); fresh()
-    # 返事が来る
     z = reply("Z", "term_z", "sz"); ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); fill(t); t.p.goto(base + "/history"); r = reply("返事", "term_n", "s1"); t.p.goto(base); t.ready(); t.to(r); post = t.st()
     check("4", "依頼の行: 返事が来たら、その返事に行メモは出ず、同じ会話の字とパネルの写真は残る", gone(post) and post["ctext"] == "仮の行の全体" and post["pimg"] == [True], post); t.c.close(); fresh()
-    # 消した・送った・応答待ち
     ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); fill(t); t.pen(); t.p.locator("#free").fill(""); t.p.locator("#cimgs button").first.evaluate("b => b.click()"); t.leave("reload"); t.to(N); post = t.st()
     check("3", "依頼の行: 消した字・外したパネルの写真は戻らない", empty(post), post); t.c.close(); fresh()
     ask("term_n", "s1", R1); t = T(B, 821, 900); t.open(N); t.note(0, "送る"); t.free("送る全体"); t.photo(); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); live = t.st(); t.leave("reload"); t.to(N); post = t.st()
@@ -403,7 +395,7 @@ def askrow(B): # 返事の前の依頼の行。行メモと写真は保存せず
     z = reply("Z", "term_z", "sz"); ask("term_n", None, "1\\. 最初: 依頼\n\n2\\. 二つ目: 終わり:"); t = T(B, 821, 900); t.open(N); pre = fill(t); t.leave("reload"); t.to(N); post = t.st(); t.p.goto(base + "/history"); ask("term_n", None, R2); t.p.goto(base); t.ready(); t.to(N); nxt = t.st()
     check("2", "依頼の行 会話 ID 無し: 行メモと写真は戻らず、字とパネルの写真はその依頼の間だけ戻る", pre["pins"] == 1 and pre["pimg"] == [True] and pre["ctext"] and gone(post) and same(pre, post, OWN), (pre, post))
     check("4", "依頼の行 会話 ID 無し: 次の依頼には何も出ない", empty(nxt), nxt); t.c.close(); fresh()
-def panel(B): # ① パネル入力欄の写真
+def panel(B):
     for w, h, tag in ((360, 860, "1列"), (821, 900, "2列")):
         for how in ("reload", "reopen", "forward"):
             a, z = reply("A"), reply("Z", "term_z", "sz"); t = T(B, w, h); t.open(a); t.panel("写真につける字"); t.pphoto(2); pre = t.st(); t.shot(f"panel-{tag}-{how}-before"); t.leave(how); t.to(a); t.open_panel(); post = t.st(); t.shot(f"panel-{tag}-{how}-after"); t.to(z); other = t.st(); t.open_panel(); t.shot(f"panel-{tag}-{how}-other")
@@ -438,7 +430,7 @@ def panel(B): # ① パネル入力欄の写真
     with t.p.expect_file_chooser() as fc: t.p.locator("#cattach").click()
     fc.value.set_files(dict(name="p.jpg", mimeType="image/jpeg", buffer=JPG)); t.p.wait_for_function("document.querySelectorAll('#cimgs .cimg').length === 1"); blob = t.p.evaluate("document.querySelector('#cimgs img').src.startsWith('blob:')"); t.to(z); moved = t.st(); t.to(a); back = t.st(); ks = t.p.evaluate("Object.keys(sessionStorage)"); t.p.reload(); t.ready(a); post = t.st()
     check("5", "①パネルの写真: PC は会話を移ると付いて来ず、戻ると出る (保存せず・再読み込みで消える)", blob and not moved["pimg"] and back["pimg"] == [True] and "rmx.chat.imgs" not in ks and not post["pimg"], (blob, moved, back, ks, post)); t.c.close(); fresh()
-def oldrec(B): # ③ 会話 ID の無い古い記録
+def oldrec(B):
     for term, w, h, tag in (("term_a", 360, 860, "1列"), ("term_a", 821, 900, "2列"), (None, 821, 900, "端末の記録も無い")):
         for how in ("reload", "reopen"):
             a, b_, z, new = reply("同じ文", term, None), reply("同じ文", term, None), reply("Z", "term_z", None), reply("新しい記録", "term_a", "sn"); t = T(B, w, h); t.open(a); t.note(0, "古い行"); t.free("古い全体"); t.photo(); pre = t.st(); live = []
@@ -470,7 +462,7 @@ TYPE = """([q, at, text]) => { const e = [...document.querySelectorAll(q)].find(
 PIN = "#reply .pin textarea, #pins .pin textarea, #margin .pin textarea"
 def add(t, q, at, text): t.p.evaluate(TYPE, [q, at, text]); t.p.keyboard.insert_text(text)
 def store(t): return t.p.evaluate("JSON.stringify({ ...sessionStorage })")
-def remain(B): # 例 3: 成功を確かめた後は、足した分だけが残る
+def remain(B):
     for w, h, tag, btn in ((360, 860, "1列", "#csend"), (821, 900, "2列", "#send")):
         for move in (False, True):
             a, z = reply("A"), reply("Z", "term_z", "sz"); t = T(B, w, h); t.open(a); t.note(0, "赤を青に"); t.photo()
@@ -540,7 +532,6 @@ def twoplace(B):
         for tag, v, want, fix in [(*c, fix) for c in cases for fix in (False, True)]: # fix = 応答の前に変換を確定する
             a = reply("A"); t = T(B, 821, 900); t.open(a); t.note(0, sent); hold_send(t, "#send"); n = t.p.evaluate("() => { window.__n = 0; document.addEventListener('input', () => window.__n++) }"); s = ime_swap(t, PIN, v, sent); s.send("Input.insertText", dict(text=v)) if fix else None; t.p.wait_for_timeout(100); k = t.p.evaluate("window.__n"); mid = t.st(); done(t); live = t.st(); t.leave("reload"); t.to(a); post = t.st()
             check("3", f"日本語の変換で離れた所が変わる ({tag}・{'確定してから' if fix else '変換中に'}応答・input {k} 回): 足した字だけが残る", mid["memo"] == [v] and live["memo"] == post["memo"] == [want], (k, mid["memo"], live["memo"], post["memo"])); t.c.close(); fresh()
-    # 全部選んで書き直した文は、送った文と同じ字があっても 1 字も欠けない
     for tag, was, v, ime in [(*c, ime) for c in (("同じ字が多い文", sent, "青い車を買う"), ("同じ文", sent, sent), ("短い文", "はい", "い")) for ime in ((False, True) if br == "chromium" else (False,))]: # Firefox の insert_text は、それだけで変換の道を通る
         a = reply("A"); t = T(B, 821, 900); t.open(a); t.note(0, was); hold_send(t, "#send"); t.p.evaluate("q => { const e = [...document.querySelectorAll(q)].find(x => x.offsetParent); e.focus(); e.select() }", PIN); t.p.wait_for_timeout(100)
         if ime: tag += "・変換 1 回"; s = t.c.new_cdp_session(t.p); s.send("Input.imeSetComposition", dict(text=v, selectionStart=len(v), selectionEnd=len(v))); s.send("Input.insertText", dict(text=v))
@@ -552,10 +543,9 @@ def twoplace(B):
         for x in ("あ", "あか", "あかい", "赤い車"): s.send("Input.imeSetComposition", dict(text=x, selectionStart=len(x), selectionEnd=len(x))); t.p.wait_for_timeout(40)
         s.send("Input.insertText", dict(text="赤い車")); mid = t.st(); done(t); live = t.st()
         check("3", "待つ間に全部選んで日本語の変換で打ち直した字は、1 字も欠けずに残る", mid["memo"] == live["memo"] == ["赤い車"], (mid["memo"], live["memo"])); t.c.close(); fresh()
-    # 送った字を消してから取り消す
     a = reply("A"); t = T(B, 821, 900); t.open(a); t.note(0, sent); hold_send(t, "#send"); add(t, PIN, 6, "ね"); t.p.evaluate("q => { const e = [...document.querySelectorAll(q)].find(x => x.offsetParent); e.focus(); e.setSelectionRange(0, 4) }", PIN); t.p.keyboard.press("Backspace"); cut_ = t.st(); t.p.keyboard.press("ControlOrMeta+z"); mid = t.st(); done(t); live = t.st()
     check("3", "待つ間に送った字を消して取り消しても、送った字は残らない", cut_["memo"] == ["買うね"] and mid["memo"] == [sent + "ね"] and live["memo"] == ["ね"], (cut_["memo"], mid["memo"], live["memo"])); t.c.close(); fresh()
-def pinned(B): # ①③: 📌 の固定先と、別の ID 無しの記録
+def pinned(B):
     o, n_ = reply("B", "term_a", None), reply("A", "term_a", None); t = T(B); t.open(o); t.p.evaluate("pickChip('term_a')"); t.p.wait_for_function("chatTo()?.session === 'term_a'"); t.p.wait_for_timeout(300); t.pphoto(); t.panel("固定先の字"); t.blur(); t.to(o); t.note(0, "B の行"); t.free("B の全体"); t.blur(); t.open_panel(); seen = t.st(); t.tap("#csend"); t.p.wait_for_timeout(700); why = t.p.locator("#cmsg").inner_text(); post = t.st(); t.leave("reload"); t.to(o); again = t.st()
     info("断りの文", why)
     check("4", "📌 の固定先と別の ID 無しの記録では、1 列のまとめ送信は 1 通も送らず、理由が出て、両方の下書きが残る", seen["pimg"] == [True] and seen["ctext"] == "固定先の字" and seen["free"] == "B の全体" and not t.sent and "送りませんでした" in why and same(seen, post, KEYS) and same(seen, again, KEYS), (seen, t.sent, why, post, again))
@@ -563,7 +553,7 @@ def pinned(B): # ①③: 📌 の固定先と、別の ID 無しの記録
     check("4", "📌 を外して送ると、その記録の物だけが送られ、もう片方は残る", len(t.sent) == 1 and one[0]["name"] == o and one[0]["images"] == [] and "B の行" in one[0]["text"] and "B の全体" in one[0]["text"] and "固定先" not in one[0]["text"] and left["pimg"] == [True] and left["ctext"] == "固定先の字", (one, left))
     t.note(0, "A の行"); t.blur(); t.open_panel(); t.tap("#csend"); t.p.wait_for_function("!sendingNotes.size && !chatBusy"); two = t.sent[-1]
     check("4", "同じ記録の行メモとパネルは、今までどおり 1 通で送れる", len(t.sent) == 2 and two["name"] == n_ and len(two["images"]) == 1 and "A の行" in two["text"] and "固定先の字" in two["text"] and "B の" not in two["text"], two); t.c.close(); fresh()
-    for pin in ("固定先の返事", ): # 会話 ID のある会話を固定し、その会話の前の返事を見ている時は、今までどおり送れる
+    for pin in ("固定先の返事", ):
         o, n_ = reply("前"), reply("後"); t = T(B); t.open(o); t.p.evaluate("pickChip('term_a')"); t.p.wait_for_function("chatTo()?.session === 'term_a'"); t.p.wait_for_timeout(300); t.to(o); t.note(0, "行"); t.blur(); t.open_panel(); t.tap("#csend"); t.p.wait_for_timeout(600)
         check("4", "会話 ID が同じ返事どうしは、📌 があっても今までどおり送れる", len(t.sent) == 1 and t.sent[0]["name"] == o, t.sent); t.c.close(); fresh()
 
@@ -577,7 +567,7 @@ def hidden(B):
         info(f"再読み込み{rl}", (vis, seen, s["free"], s["ctext"], [x["text"] for x in t.sent], e["free"], e["ctext"]))
         check("3", f"足した字は見えない欄と食い違わず、次の送信に 1 回だけ入る (再読み込み {rl})", not vis and seen and s["free"] == s["ctext"] == "後から書いた" and t.sent[-1]["text"].count("後から書いた") == 1 and "先に送る" not in t.sent[-1]["text"] and not e["free"] and not e["ctext"], s); t.c.close(); fresh()
 
-def same_dest(B): # ①③ の条件で、正しい組のまとめ送信が新しく断られないか
+def same_dest(B):
     def cx(text, sid):
         n = reply(text, "term_c", sid); f = (H / n).with_suffix(".json"); m = json.loads(f.read_text()); m.update(agent_kind="codex", terminal=None); f.write_text(json.dumps(m)); return n
     def pr(text, chat):
@@ -590,7 +580,7 @@ def same_dest(B): # ①③ の条件で、正しい組のまとめ送信が新�
     for tag, make in (("Codex の同じ返事", lambda: cx("A", S1)), ("Codex の同じ会話の前の返事", lambda: (cx("A", S1), cx("B", S1))[0]), ("汎用の相手の同じ返事", lambda: pr("A", "c1")), ("汎用の相手の同じ会話の前の返事", lambda: (pr("A", "c1"), pr("B", "c1"))[0]), ("依頼の行 (会話 ID あり)", a1), ("依頼の行 (会話 ID なし)", a0), ("同じ会話の前の返事から、次の依頼の行が送り先", lambda: (reply("A", "term_n", "s1"), a1())[0])):
         n = make(); t = T(B); t.open(n); can = t.p.evaluate("canSendNotes()"); t.note(0, "行"); t.free("全体"); t.blur(); t.open_panel(); t.tap("#csend"); t.p.wait_for_timeout(700); why = t.p.locator("#cmsg").inner_text(); info(tag, dict(can=can, sent=len(t.sent), why=why))
         check("4", f"まとめ送信: {tag}は今までどおり送れる", len(t.sent) == 1 and "行" in t.sent[0]["text"] and "全体" in t.sent[0]["text"] and empty(t.st()), (t.sent, why, t.st())); t.c.close(); fresh()
-def more(B): # 例 3 の足りなかった場面
+def more(B):
     a, z = reply("A"), reply("Z", "term_z", "sz"); t = T(B, 821, 900); t.open(a); t.note(0, "行は送らない"); t.panel("先に送る"); hold_send(t, "#csend"); off = t.p.evaluate("ctext.disabled"); t.pen(); add(t, "#free", 4, "足す"); t.blur(); mid = t.st(); t.to(z); done(t); other = t.st(); t.to(a); live, raw = t.st(), store(t); t.leave("reload"); t.to(a); post = t.st()
     check("3", "字だけを送り、別の返事にいる間に成功しても、元の会話に足した字だけが残り、別の会話に出ない", off and mid["free"] == "先に送る足す" and t.sent[0]["text"] == "先に送る" and live["ctext"] == live["free"] == post["ctext"] == post["free"] == "足す" and live["memo"] == post["memo"] == ["行は送らない"] and "先に送る" not in raw and empty(other), (t.sent, mid, live, post, other)); t.c.close(); fresh()
     a = reply("A"); t = T(B, 821, 900); t.open(a); t.note(0, "青"); hold_send(t, "#send"); t.p.evaluate("q => { const e = [...document.querySelectorAll(q)].find(x => x.offsetParent); e.focus(); e.select() }", PIN); t.p.keyboard.insert_text("緑"); mid = t.st(); done(t); live = t.st(); t.leave("reload"); t.to(a); post = t.st()
@@ -616,10 +606,10 @@ def asksend(B): # 依頼の行: 画面が次の依頼に気づく前 (最大 2 �
             check("4", f"依頼の行 {size} 気づく前に{tag}へ: 1 通も送らず、成功と出さず、理由が描き直しの後も読める", still and t.pre["pins"] == 1 and not t.sent and not ok1 and "替わった" in first and first == later, (still, t.sent, ok1, first, later))
             check("4", f"依頼の行 {size} 気づく前に{tag}へ: 行メモと写真は次の依頼に出ず、会話の字とパネルの写真は{'残り、送れなかった行メモと写真もそこへ移る' if sid == 's1' else '出ない'}", gone_(live) and (kept(t.pre, live) if sid == "s1" else empty(live)), (t.pre, live)); t.c.close(); fresh()
     z, t = ready(B); aware(t); r = reply("返事", "term_n", "s1"); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); check("4", "依頼の行: 気づく前に返事が来て行が消えた時も送らない", not t.sent and "終わった" in say(t), (t.sent, say(t))); t.c.close(); fresh()
-    for tag, fail in (("断られた", lambda r: r.fulfill(status=500, body="x")), ("通信が切れた", lambda r: r.abort()), ("読めない", lambda r: r.fulfill(body="<html>"))): # 確かめられない
+    for tag, fail in (("断られた", lambda r: r.fulfill(status=500, body="x")), ("通信が切れた", lambda r: r.abort()), ("読めない", lambda r: r.fulfill(body="<html>"))):
         z, t = ready(B); look = lambda r: fail(r) if CHK(r.request) and r.request.resource_type == "fetch" else r.continue_(); t.c.route(base + "/history", look); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); t.p.wait_for_timeout(2500); live, why, n0 = t.st(), say(t), len(t.sent); t.c.unroute(base + "/history", look); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); t.p.wait_for_timeout(200)
         check("4", f"依頼の行: 一覧の取り直しが{tag}時は送らず全部残り、もう一度押すと 1 回だけ送る", n0 == 0 and "確かめられない" in why and same(t.pre, live, KEYS) and live["nimg"] == 1 and len(t.sent) == 1 and len(t.sent[0]["images"]) == 1 and "仮の行のメモ" in t.sent[0]["text"] and not say(t), (n0, why, live, len(t.sent), say(t))); t.c.close(); fresh()
-    for tag in ("連打", "別の返事へ移る", "古い一覧が遅れて届き、先に次の依頼に気づく"): # 取り直しを待つ間
+    for tag in ("連打", "別の返事へ移る", "古い一覧が遅れて届き、先に次の依頼に気づく"):
         z, t = ready(B); held = []; t.c.route(base + "/history", lambda r: held.append((r, r.fetch())) if CHK(r.request) and r.request.resource_type == "fetch" else r.continue_()); t.tap("#send"); t.p.wait_for_timeout(300)
         if tag == "連打": t.p.evaluate("() => { for (let i = 0; i < 3; i++) document.getElementById('send').click() }")
         if tag == "別の返事へ移る": t.to(z)
@@ -628,7 +618,7 @@ def asksend(B): # 依頼の行: 画面が次の依頼に気づく前 (最大 2 �
         check("4", f"依頼の行: 取り直しを待つ間に{tag}: {'送らない' if not want else '書いた依頼へ 1 回だけ送り、ほかの返事に何も出ない'}", n0 == 1 and len(t.sent) == want and all(x["name"] == N and "仮の行のメモ" in x["text"] for x in t.sent) and (tag[0] != "別" or empty(t.st())), (n0, t.sent, t.st())); t.c.close(); fresh()
     z, t = ready(B); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); a1 = len(t.looks); t.to(z); t.note(0, "返事の行"); t.tap("#send"); t.p.wait_for_function("!sendingNotes.size"); check("4", "依頼の行だけ、送る直前に 1 回取り直す。返事の行は取り直さない", a1 == 1 == len(t.looks) and len(t.sent) == 2, (a1, len(t.looks), t.sent)); t.c.close(); fresh()
     z, t = ready(B, 1280, 900, PC, False); t.p.locator("#reply .blk[data-pin] .num").first.click(); t.p.wait_for_timeout(150); t.p.keyboard.insert_text("PC の行"); t.p.evaluate("document.getElementById('send').click()"); t.p.wait_for_function("!sendingNotes.size"); check("5", "PC は今のまま: 依頼の行も取り直さずに送る", not t.looks and len(t.sent) == 1 and "PC の行" in t.sent[0]["text"], (t.looks, t.sent)); t.c.close(); fresh()
-def sug(B): # 送信の応答を待つ間にコマンドの候補を選ぶ
+def sug(B):
     for w, h, ua, tag in ((821, 900, UA, "2列"), (360, 860, UA, "1列"), (1280, 900, PC, "PC")):
         a = reply("A"); t = T(B, w, h, ua); t.c.route("**/skills*", lambda r: r.fulfill(json=[dict(name="compact", desc="まとめる"), dict(name="cost", desc="費用")])); t.open(a)
         t.panel("/co"); t.p.locator("#sug [data-i]").first.wait_for(); t.hold = True; t.p.evaluate("csend.click()"); t.p.wait_for_timeout(250); t.hold = False; t.shot(f"sug-{tag}-before"); t.p.locator("#sug [data-i]").first.tap(); mid = t.st()["ctext"]; done(t); live = t.st()["ctext"]; t.shot(f"sug-{tag}-after"); t.leave("reload"); t.to(a); post = t.st()["ctext"]

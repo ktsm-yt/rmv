@@ -103,7 +103,6 @@ with sync_playwright() as p:
         ok = until(pg, "sideFor === curName() && sideData.branches.length === 1"); pg.wait_for_timeout(300)
         return pg.evaluate("sideTab") if ok else "一覧が返らない"
 
-    # ---- 行メモの引用 ----
     pg = page(1500, 1000)
     conv(pg, 3)
     drawn = until(pg, "document.querySelector('#reply pre.mermaid svg style')?.textContent.includes('#mermaid-')")
@@ -119,7 +118,6 @@ with sync_playwright() as p:
     check("3-②: 図の無い 6 行の引用は控えと 1 字も違わない", got[1:] == PLAIN and all(f"{a}「{q}」" in text for a, q in PLAIN), got)
     pg.context.close()
 
-    # ---- 会話へ戻った直後 ----
     for w, h, phone, name in ((1500, 900, False, "PC"), (640, 800, False, "狭い幅 640"), (360, 800, True, "スマホ")):
         pg = page(w, h, phone)
         def note():

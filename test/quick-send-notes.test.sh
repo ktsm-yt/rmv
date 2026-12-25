@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# クイックボタンの文を送っている間は、同じ送り先への行メモの送信 (まとめ送信枠の『送信』・1 列の送信ボタン・⌘+Enter) を止め、終わったら戻すこと  の試験。
+# クイックボタンの文を送っている間は、同じ送り先への行メモの送信 (まとめ送信枠の『送信』・1 列の送信ボタン・⌘+Enter) を止め、終わったら戻すことの試験。
 # PC と 2 列では、行メモ・パネル入力欄の文・Hand off Main を送っている間も、同じ送り先への次の送信を止める (例ⅰ・ⅱ・ⅵ)。待つ間に打ち始めた欄から焦点を奪わない (例ⅲ)。
 # PC・細い PC・1 列・2 列を別々に試し、1 つが外れても残りの結果を出す。POST /send と /switch は画面の手前で止めて答えるので、端末には何も打たない。
 # 実行: bash test/quick-send-notes.test.sh   (bun / uv / playwright の chromium が要る。RMV_DIR=<写し> で別の版、SHOTS=<dir> で png、WIDTHS='PC 1列' で幅を絞る)
@@ -162,7 +162,7 @@ def same_target(s):
     check("別の会話の行メモは止めない", free(got), got)
     s.press("#send"); s.asked(2)
     check("別の会話へは送れる", len(s.sent) == 2 and s.sent[1].split("\n")[1:] == ["1「別の会話。」→ 別の会話のメモ"], s.sent)
-    s.answer(1) # 1 列は、別の会話へ行メモを送る間も全部の行メモの送信が止まる (前からの動き)。先に終える
+    s.answer(1) # 1 列は、別の会話へ行メモを送る間も全部の行メモの送信が止まるので、先に終える
     s.open(HERE); s.tray(); got = s.state()
     check("① 元の会話へ戻ると、まだ止まっている", stopped(got) and got["notes"] == ["行のメモ"], got)
     s.answer(); got = s.state()

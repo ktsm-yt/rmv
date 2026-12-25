@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
-# docs/rebuild/rules.md で試験が無かった画面の規則を、PC の広い幅 (1700。余白の行メモが出る幅) で見る (rmv-e0g。どれを足すかは Manager 2026-12-05 が決めた)。
+# docs/rebuild/rules.md の画面の規則のうち下の物を、PC の広い幅 (1700。余白の行メモが出る幅) で見る。
 #   R-036 作業中かの判定 / R-055 選んだ chip へ会話チップの並びだけ横に動かす
 #   R-060 まとめ送信枠・余白の赤メモが中身に合わせて伸びる (横のバーは見ていない) / R-064・R-106 未読の赤点 / R-067 ← → と追従 / R-068 拡大の ← → は端で止まる
 #   R-070 パスの画像・動画・音声をその場に出す・リンクは新タブ / R-105 作業役・subagent のAgentラベル
@@ -126,7 +126,7 @@ with sync_playwright() as p:
 
     pg.locator('#reply [data-anchor="1"] .head').click(); pg.wait_for_timeout(300)  # 下の R-060 は赤ペン 1 つの欄を使う
 
-    # R-060: 赤ペン欄と余白のひとこと欄は中身の行数 (改行も折り返しも) に合わせて伸びる (上で付けた赤ペン 1 つの欄)。横のバーを出さない所は見ていない (overflow-x を外しても scrollWidth が変わらず、見分けられなかった)
+    # R-060: 横のバーを出さない所は見ていない (overflow-x を外しても scrollWidth が変わらず、見分けられない)
     def grow(sel):
         return pg.evaluate("""(sel) => { const t = document.querySelector(sel); if (!t) return null;
           const set = (v) => { t.value = v; t.dispatchEvent(new Event('input', { bubbles: true })); return [t.getBoundingClientRect().height, t.scrollWidth - t.clientWidth]; };

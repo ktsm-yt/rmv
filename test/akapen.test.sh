@@ -16,7 +16,7 @@ export CLAUDE_CODE_ENTRYPOINT=cli
 export ORCA_TERMINAL_HANDLE=term_env
 # herdr 配下から実行しても結果が変わらないよう herdr の env は外す (herdr を試す箇所だけ明示で付ける)
 unset HERDR_ENV HERDR_PANE_ID HERDR_SOCKET_PATH HERDR_SESSION
-# hook は RMV_HERDR_BIN が無いと本物の herdr に pane の名前を聞く。herdr の入った Mac では本物の pane の名前が記録に混ざる (CI には herdr が無い)。server は起動の行で stub を渡す
+# hook は RMV_HERDR_BIN が無いと本物の herdr に pane の名前を聞き、記録に混ざる。server は起動の行で stub を渡す
 export RMV_HERDR_BIN=/usr/bin/false
 # ここで見るのは Mac の道 (画像はクリップボード経由、/open は open)。Linux で流しても同じ道を見るよう固定する。Linux・WSL の道は wsl.test.sh
 export RMV_PLATFORM=darwin
@@ -39,13 +39,11 @@ check() { if [ "$2" = "$3" ]; then ok "$1"; else ng "$1 (want $3, got $2)"; fi; 
 page() { local h; h="$(curl -s "$BASE/")"; printf '%s\n' "$h"; for p in $(printf '%s' "$h" | grep -oE '"/ui/[a-z0-9-]+\.(css|js|mjs)"' | tr -d '"'); do curl -s "$BASE$p"; done; }
 field() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print("null" if v is None else v)' "$1" "$2"; }
 
-# --- hook ---
 FIX="$A/test/fixture-lowload.jsonl"
 ORCA_TERMINAL_HANDLE=term_test RMV_STATE_DIR="$STATE" python3 "$HOOK" < "$FIX"
 WITH="$(field "$STATE/latest.json" name)"
 check "hook: ORCA_TERMINAL_HANDLE あり → latest.json.terminal" "$(field "$STATE/latest.json" terminal)" term_test
 check "hook: history/<name>.json にも terminal" "$(field "$STATE/history/${WITH%.md}.json" terminal)" term_test
-# Orca 外 (ORCA_TERMINAL_HANDLE なし) の返事は記録しない: history / latest.* が増えも変わりもしない
 BEFORE_LS="$(ls "$STATE/history" | sort | tr '\n' ' ')"; BEFORE_LATEST="$(cat "$STATE/latest.json")"
 env -u ORCA_TERMINAL_HANDLE RMV_STATE_DIR="$STATE" python3 "$HOOK" < "$FIX"
 check "hook: ORCA_TERMINAL_HANDLE なし → history に新しいファイルを足さない" "$(ls "$STATE/history" | sort | tr '\n' ' ')" "$BEFORE_LS"
@@ -56,7 +54,6 @@ cp "$STATE/history/$WITH" "$STATE/history/$WITHOUT"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["terminal"]=None; d["name"]=sys.argv[3]; json.dump(d,open(sys.argv[2],"w"),ensure_ascii=False)' "$STATE/history/${WITH%.md}.json" "$STATE/history/${WITHOUT%.md}.json" "$WITHOUT"
 cp "$STATE/history/$WITHOUT" "$STATE/latest.html"; cp "$STATE/history/${WITHOUT%.md}.json" "$STATE/latest.json"
 check "hook: 手置きの terminal なし entry (server 試験の前提)" "$(field "$STATE/latest.json" terminal)" null
-# SubagentStop: 同じ script を subagent の返事にも使う。history にだけ agent 付きで書き、latest.* (本体の返事) は触らない
 SUBFIX="$A/test/fixture-subagent.jsonl"
 BEFORE="$(cat "$STATE/latest.html")"
 ORCA_TERMINAL_HANDLE=term_test RMV_STATE_DIR="$STATE" python3 "$HOOK" < "$SUBFIX"
@@ -73,7 +70,7 @@ check "hook(SubagentStop): 一時 worktree の cwd は親 repo に寄せる" "$(
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["last_assistant_message"]="x"*5000; print(json.dumps(d))' "$SUBFIX" > "$TMP/sub-long.json"
 RMV_STATE_DIR="$TMP/sub-long" python3 "$HOOK" < "$TMP/sub-long.json"
 check "hook(SubagentStop): 4000 字超は先頭 4000 字 + (以下略)" "$(python3 -c 'import sys,glob; t=open(glob.glob(sys.argv[1]+"/history/*.md")[0]).read(); print(t.startswith("x"*4000) and not t.startswith("x"*4001), t.endswith("(以下略)"))' "$TMP/sub-long")" "True True"
-# 履歴は 200 件残す (サイドバーから静かな repo が落ちないため、hooks/stop-to-fragment.py の KEEP)。古い 205 件を置いて 1 回書く
+# 200 は hooks/stop-to-fragment.py の KEEP
 KS="$TMP/keep"
 mkdir -p "$KS/history"
 for i in $(seq 0 204); do n="$(printf '19990101T000000%03d-dummy' "$i")"; : > "$KS/history/$n.md"; echo '{}' > "$KS/history/$n.json"; done
@@ -81,7 +78,6 @@ RMV_STATE_DIR="$KS" python3 "$HOOK" < "$FIX"
 check "hook: 履歴は 200 件まで残す" "$(ls "$KS/history" | grep -c '\.md$')" 200
 check "hook: 残るのは新しい側 (最古の dummy は消える)" "$([ -e "$KS/history/19990101T000000000-dummy.md" ] && echo kept || echo gone)" gone
 check "hook: 今回の entry は残る" "$([ -e "$KS/history/$(field "$KS/latest.json" name)" ] && echo kept || echo gone)" kept
-# 対話 session だけ記録する (他の hook / script が起動した claude -p は CLAUDE_CODE_ENTRYPOINT=sdk-cli)
 # rec <ラベル> <env 引数...> → 新しい state に 1 回書き、history の .md 件数を返す
 rec() { local d="$TMP/ep-$1"; env "${@:2}" RMV_STATE_DIR="$d" python3 "$HOOK" < "$FIX"; ls "$d/history" 2>/dev/null | grep -c '\.md$'; }
 check "hook: entrypoint=cli (対話) → 記録" "$(rec cli CLAUDE_CODE_ENTRYPOINT=cli)" 1
@@ -89,7 +85,7 @@ check "hook: entrypoint=sdk-cli (claude -p) → 何も書かない" "$(rec sdk C
 check "hook: entrypoint=sdk-cli → latest.json も書かない" "$([ -e "$TMP/ep-sdk/latest.json" ] && echo written || echo none)" none
 check "hook: entrypoint 欠落 (判定不能) → 記録 (fail open)" "$(rec unset -u CLAUDE_CODE_ENTRYPOINT)" 1
 check "hook: entrypoint が未知の値 (IDE 等) → 記録" "$(rec other CLAUDE_CODE_ENTRYPOINT=claude-vscode)" 1
-# 親が claude なら argv を env より優先する (harness-rmx.9)。/bin/sh を claude という名前で親に立てる
+# 親が claude なら argv を env より優先する。/bin/sh を claude という名前で親に立てる
 # (cp だと署名検査で kill され「捨てる」側が素通しで緑になる。symlink は動く。末尾の "; :" は sh が python に exec して親から外れるのを防ぐ)
 mkdir -p "$TMP/bin" && ln -s /bin/sh "$TMP/bin/claude"
 check "hook: 偽 claude が起動できる (起動できないと捨てる側の検査が空振りする)" "$("$TMP/bin/claude" -c 'echo up')" up
@@ -100,7 +96,6 @@ check "hook: 親が claude -p なら entrypoint=claude-vscode でも捨てる" "
 check "hook: 親が --print --sdk-url (remote-control の子) なら捨てる" "$(under rc cli x --print --sdk-url ws://h)" 0
 check "hook: 親が -p 無しの対話 claude なら記録" "$(under tui cli x --permission-mode auto)" 1
 
-# --- perm-state hook: 許可待ちの間だけ state/perm/<key>.json ---
 # pev <state dir> <event> <tool> <tool_input json> <env 引数...> → hook を 1 回実行 (PEV_AGENT=<id> で agent_id を足す)
 pev() { local d="$1" ev="$2" tool="$3" ti="$4"; shift 4; printf '{"hook_event_name":"%s","session_id":"sess-1","cwd":"/x","tool_name":"%s","tool_input":%s%s}' "$ev" "$tool" "$ti" "${PEV_AGENT:+,\"agent_id\":\"$PEV_AGENT\"}" | env "$@" RMV_STATE_DIR="$d" python3 "$PERMHOOK"; }
 PS1="$TMP/perm1"
@@ -124,14 +119,12 @@ pev "$TMP/perm2" PermissionRequest Bash '{"command":"ls"}' ORCA_TERMINAL_HANDLE=
 check "perm hook: entrypoint=sdk-cli の PermissionRequest → 書かない" "$([ -e "$TMP/perm2/perm/term_x.json" ] && echo written || echo none)" none
 pev "$TMP/perm3" PermissionRequest Edit '{"file_path":"/x/a.ts"}' -u ORCA_TERMINAL_HANDLE CLAUDE_CODE_ENTRYPOINT=cli
 check "perm hook: 端末 handle 無しは session_id が key、detail は file_path、terminal は null" "$(field "$TMP/perm3/perm/sess-1.json" detail) $(field "$TMP/perm3/perm/sess-1.json" terminal)" "/x/a.ts null"
-# 親が claude -p の下 (偽 claude): entrypoint が cli でも書かない
 printf '{"hook_event_name":"PermissionRequest","session_id":"s","tool_name":"Bash","tool_input":{"command":"ls"}}' > "$TMP/perm-in.json"
 CLAUDE_CODE_ENTRYPOINT=cli ORCA_TERMINAL_HANDLE=term_x H="$PERMHOOK" F="$TMP/perm-in.json" RMV_STATE_DIR="$TMP/perm4" "$TMP/bin/claude" -c 'python3 "$H" < "$F"; :' x -p
 check "perm hook: 親が claude -p なら書かない" "$([ -e "$TMP/perm4/perm/term_x.json" ] && echo written || echo none)" none
 CLAUDE_CODE_ENTRYPOINT=sdk-cli ORCA_TERMINAL_HANDLE=term_x H="$PERMHOOK" F="$TMP/perm-in.json" RMV_STATE_DIR="$TMP/perm5" "$TMP/bin/claude" -c 'python3 "$H" < "$F"; :' x --permission-mode auto
 check "perm hook: 親が -p 無しの対話 claude なら書く (判定は stop-to-fragment の is_interactive)" "$([ -e "$TMP/perm5/perm/term_x.json" ] && echo written || echo none)" written
 
-# --- prompt-state hook: 送った依頼文 → state/prompt/<key>.json → 返事の meta.prompt ---
 PROMPTHOOK="${RMV_PROMPT_HOOK:-$A/hooks/prompt-state.py}"
 # upr <state dir> <prompt> <env 引数...> → UserPromptSubmit を 1 回実行 (prompt は python で JSON 化)
 # session_id は fixture の返事と同じにする (別 session_id の依頼は「次のセッションの依頼」として前の返事に付かない)
@@ -161,7 +154,6 @@ check "prompt hook: 貼り付けの目印タグ (pasted_content) は外す" "$(f
 upr "$TMP/pr9" "$(python3 -c 'print("a" * 100001)')" ORCA_TERMINAL_HANDLE=term_p CLAUDE_CODE_ENTRYPOINT=cli
 check "prompt hook: 依頼文は 10 万字まで残す (4000 字で切れていた、2026-10-08)" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["prompt"]))' "$TMP/pr9/prompt/term_p.json")" 100000
 
-# --- session-wait hook (SessionStart): 起動直後の依頼なし session を state/prompt/<key>.json に「待機中」で置く ---
 WAITHOOK="${RMV_WAIT_HOOK:-$A/hooks/session-wait.py}"
 # swt <state dir> <source> <env 引数...> → SessionStart を 1 回実行 (stdout は何も出さないことも確かめる)
 swt() { local d="$1" s="$2"; shift 2; printf '{"hook_event_name":"SessionStart","session_id":"sess-1","source":"%s","cwd":"%s"}' "$s" "$PWD" | env "$@" RMV_STATE_DIR="$d" python3 "$WAITHOOK"; }
@@ -192,7 +184,7 @@ touch -t 202001010000 "$TMP/sw7/prompt/term_oldp.json"
 swt "$TMP/sw7" startup ORCA_TERMINAL_HANDLE=term_w CLAUDE_CODE_ENTRYPOINT=cli
 check "session-wait hook: 古い待機中は起動時に掃除する (溜めない)。依頼ファイルには触れない" "$(pfile "$TMP/sw7/prompt/term_old.json") $(pfile "$TMP/sw7/prompt/term_oldp.json") $(pfile "$TMP/sw7/prompt/term_w.json")" "none written written"
 
-# --- bg session (daemon の fork): env の ORCA_TERMINAL_HANDLE は daemon を起こした端末。job を映している対話プロセスの env から取り直す ---
+# bg session (daemon の fork): env の ORCA_TERMINAL_HANDLE は daemon を起こした端末。job を映している対話プロセスの env から取り直す
 # sessions/<pid>.json の fixture (2.1.288 の形) と ps stub (-Eww -o command= -p <pid> → $TMP/bgps-<pid>、無ければ exit 1 = 終了済み)
 BGPS="$TMP/bg-ps-stub"
 printf '#!/usr/bin/env bash\ncat "%s/bgps-$5" 2>/dev/null || exit 1\n' "$TMP" > "$BGPS"
@@ -223,7 +215,6 @@ check "bg: 相手の pid が claude でない (pid の再利用) なら env の�
 check "bg: sessions dir が無ければ env の端末" "$(bgrun nodir "$TMP/sess-none")" "$DAEMON"
 check "bg: bg 側の JSON が壊れていれば env の端末" "$(bgrun broken "$(sess broken "${BG%\}}" "$PANE")")" "$DAEMON"
 
-# --- server ---
 # stub: argv を 1 行 1 個で書き出す + 呼び出しごとに "<サブコマンド 2 語> <handle>" を $TMP/calls へ追記。$TMP/fail があれば stderr に書いて exit 1
 #   $TMP/failout があれば stderr 空・stdout に error JSON で exit 1 (本物の terminal_not_writable の形)
 #   terminal list は calls に書かず $TMP/lists に 1 行足し、$TMP/list.json を返す (無ければ exit 1 = list 失敗)
@@ -325,13 +316,11 @@ check "/history: handle が list に無い (端末を閉じた) → live false" 
 rm -f "$TMP/list.json"
 check "/history: list 失敗 → 全 entry live true (fail open)、header unknown" "$(lives)" "True True unknown"
 list "$(term term_test "$CWD" 1)"
-# title / lastOutputAt: handle が一致する terminal の値が entry に乗る (待ち状態表示用)。list 失敗時は null
 tl() { curl -s "$BASE/history" | python3 -c "import json,sys; e=[e for e in json.load(sys.stdin) if e['name']==sys.argv[1]][0]; print(e.get('title'), e.get('lastOutputAt'))" "$1"; }
 list '{"handle":"term_test","worktreePath":"'"$CWD"'","lastOutputAt":1234,"connected":true,"writable":true,"title":"✳ waiting"}'
 check "/history: title / lastOutputAt が terminal から乗る" "$(tl "$WITH")" "✳ waiting 1234"
 check "/history: terminal なし entry は title / lastOutputAt null" "$(tl "$WITHOUT")" "None None"
-# 端末が生きていれば repo は Orca の worktreePath 基準 (セッション内で cd しても動かない)。cwd が食い違う返事も同じ repo・同じく live
-# 端末が死んでいれば従来どおり cwd 基準
+# 端末が生きていれば repo は Orca の worktreePath 基準 (セッション内で cd しても動かない)、死んでいれば cwd 基準
 NEWER=29991231T000000000-newrepo
 : > "$STATE/history/$NEWER.md"; echo '{"cwd":"/tmp/other-repo","terminal":"term_test"}' > "$STATE/history/$NEWER.json"
 nl() { curl -s "$BASE/history" | python3 -c "import json,sys; d={e['name']:e['live'] for e in json.load(sys.stdin)}; print(d['$WITH'], d['$NEWER.md'])"; }
@@ -368,7 +357,6 @@ printf 'claude --resume ORCA_TERMINAL_HANDLE=term_other\n' > "$TMP/ps-env-101"
 rm -f "$TMP/ps-list"
 check "/history: ps 失敗 → (b) だけで判定 (fail open)、header ok" "$(lives)" "True False ok"
 
-# --- /sessions: 外部ツール向けのセッション一覧 (読み取り専用)。/history と同じ items から、稼働中の本体の返事を session ごとに最新 1 件 ---
 # WITH に pane 名と依頼文を手で載せる (herdr の stub を通すと pane 名が sub 判定に絡むので、label は手置きで確かめる)。終わったら戻す
 cp "$STATE/history/${WITH%.md}.json" "$TMP/with-meta.bak"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["herdr_label"]="ラベルS"; d["prompt"]="秘密の依頼S"; json.dump(d,open(sys.argv[1],"w"),ensure_ascii=False)' "$STATE/history/${WITH%.md}.json"
@@ -406,7 +394,7 @@ case "$ARGV" in
   *) ng "send: stub argv が想定外: $ARGV" ;;
 esac
 check "send: localhost Origin も 200" "$(post "http://localhost:$PORT" "$(body "$WITH" x)")" 200
-# model / effort のプルダウン (v0.20.0 で戻した。打つのは /switch、確認の試験は test/ext-deliver.test.sh)。送信と同じ最下段 (#copt の後ろの #cbar)
+# /switch の確認の試験は test/ext-deliver.test.sh
 rm -f "$TMP/argv"
 check "page: プルダウンは送信と同じ最下段 (#copt の後ろに #cbar)" "$(curl -s "$BASE/" | grep -c '<div id="copt"></div><div id="cbar"><select class="cpick" data-cmd="model"')" 1
 check "page: プルダウンは /send でなく /switch に送る" "$(page | grep -c 'fetch("/switch"')" 1
@@ -432,7 +420,7 @@ check "send: orca 非 0 終了 → 502" "$(post "$GOOD" "$(body "$WITH" x)")" 50
 check "send: 502 では switch を呼ばない (send 1 回だけ)" "$(calls)" "terminal send term_test,"
 case "$(cat "$TMP/body")" in *"stub boom"*) ok "send: 502 に stderr を含む" ;; *) ng "send: 502 本文に stderr が無い: $(cat "$TMP/body")" ;; esac
 rm -f "$TMP/fail"
-# パネル入力欄は focus:false で送る (viewer に留まる) → switch を呼ばない。赤ペン (focus 省略) は従来通り switch する
+# パネル入力欄は focus:false で送る (viewer に留まる) → switch を呼ばない
 : > "$TMP/calls"
 check "send: focus:false → 200、send だけで switch しない" "$(post "$GOOD" "{\"name\":\"$WITH\",\"text\":\"x\",\"focus\":false}") $(calls)" "200 terminal send term_test,terminal send term_test,"
 : > "$TMP/calls"
@@ -452,7 +440,6 @@ check "send: reset の 1 回目は Ctrl+U + Backspace、2 回目が本文" "$(gr
 post "$GOOD" "$(body "$WITH" x)" > /dev/null
 check "send: reset 省略 (チャット欄・赤ペン) → 入力欄は消さない" "$(grep -c $'\x15' "$TMP/argv")" 0
 
-# --- 送り先の解決 (記録した端末 pane が閉じられた時) ---
 # sendc <name> → "<status> <calls>" (calls は毎回空から)
 sendc() { : > "$TMP/calls"; local st; st="$(post "$GOOD" "$(body "$1" x)")"; echo "$st $(calls)"; }
 lists() { cat "$TMP/lists" 2>/dev/null | wc -l | tr -d ' '; }
@@ -482,8 +469,7 @@ touch "$TMP/failout"
 check "send: stderr 空の orca 失敗 → 502" "$(post "$GOOD" "$(body "$WITH" x)")" 502
 case "$(cat "$TMP/body")" in *"orca exit 1: "*terminal_not_writable*) ok "send: stderr が空なら 502 本文に stdout (error code)" ;; *) ng "send: 502 本文に stdout が無い: $(cat "$TMP/body")" ;; esac
 
-# --- GET /file (返事中の絶対パスを viewer で開く) ---
-# 一時 dir は mktemp -d = /var/folders/… (許可 root)。旧 server には /file が無いので 200 側は 404 で赤くなる
+# 一時 dir は mktemp -d = /var/folders/… (許可 root)
 F="$TMP/files"
 mkdir -p "$F"
 printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' | base64 -d > "$F/x.png"
@@ -515,7 +501,6 @@ printf 'ttf-bytes' > "$TMP/mono.ttf"
 check "font: /font/mono はファイルがあれば 200 + font/ttf + 長い cache + 中身" "$(curl -s -D "$TMP/fh" -o "$TMP/fb" -w '%{http_code}' "$BASE/font/mono") $(grep -ic '^content-type: font/ttf' "$TMP/fh") $(grep -ic '^cache-control:.*max-age=2592000' "$TMP/fh") $(cat "$TMP/fb")" "200 1 1 ttf-bytes"
 check "host: 127.0.0.1 以外の Host (DNS rebinding) → 403" "$(curl -s -o /dev/null -w '%{http_code}' -H "Host: rebind:$PORT" "$BASE/history")" 403
 
-# --- /paste: パネル入力欄の画像貼り付け ---
 printf '\x89PNG\r\n\x1a\nfake' > "$TMP/p.png"
 pst() { local o=(); [ "$1" != "-" ] && o=(-H "Origin: $1"); curl -s -o "$TMP/body" -w '%{http_code}' -X POST "${o[@]}" -H "content-type: $2" --data-binary "@$3" "$BASE/paste"; }
 check "paste: 正しい Origin + png → 200" "$(pst "$GOOD" image/png "$TMP/p.png")" 200
@@ -546,7 +531,6 @@ else echo "skip paste: 長い辺 3000px → 2000px に縮める (sips が無い)
 mkpng 300 20 "$TMP/small.png"; pst "$GOOD" image/png "$TMP/small.png" > /dev/null
 check "paste: 長い辺 2000px 以下は中身を変えない" "$(cmp -s "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["path"])' "$TMP/body")" "$TMP/small.png" && echo same || echo diff)" same
 
-# --- /open: 返事中のパスを既定アプリ (open) で開く / ⌥ で Finder に表示 (open -R) ---
 # 実物の open を呼ぶとテストでアプリが立ち上がるので、引数を 1 行ずつ追記する stub に向ける (RMV_OPEN_BIN、server 起動行で指定)
 OPENLOG="$TMP/open.log"
 OPENSTUB="$TMP/open-stub"
@@ -606,7 +590,6 @@ check "open: 500 に stderr を返す" "$(cat "$TMP/body")" boom
 check "page: index.html に拡張子一覧 OPEN_EXT が残っていない (判定は server だけ)" "$(cat "$A/index.html" "$A"/ui/* | grep -c 'OPEN_EXT')" 0
 check "page: open 型リンクの描画 (data-open) がある" "$(cat "$A/index.html" "$A"/ui/* | grep -c 'data-open=')" 1
 
-# --- /worktrees と /new: orca worktree list (無ければ herdr の cwd) に載る cwd だけ新規セッションを起動。起動先は herdr のみ ---
 WTA="$TMP/wt-a"; WTB="$TMP/wt-b"
 printf '{"ok":true,"result":{"worktrees":[{"path":"%s"},{"path":"%s"}]}}' "$WTA" "$WTB" > "$TMP/wt.json"
 check "worktrees: orca の path 一覧を返す" "$(curl -s "$BASE/worktrees" | python3 -c 'import json,sys; print(",".join(json.load(sys.stdin)))')" "$WTA,$WTB"
@@ -625,13 +608,11 @@ check "new: cwd 無し → 400" "$(nw "$GOOD" '{}')" 400
 check "page: ＋ 新規ボタン (#newbtn) と一覧 (#newpop) がある" "$(curl -s "$BASE/" | grep -c 'id="newbtn"\|id="newpop"')" 2
 list "$(term term_test "$CWD" 1)"
 
-# --- /send + images: クリップボード経由で端末に貼ってから本文 ---
 simg() { printf '{"name":"%s","text":"%s","images":%s,"focus":false}' "$WITH" "$1" "$2"; }
 rm -f "$TMP/calls" "$TMP/argv" "$TMP/osa" "$TMP/ctrlv" "$TMP/fail" "$TMP/failout"
 check "send+images: 画像 1 枚 + 本文 → 200" "$(post "$GOOD" "$(simg 'これ見て' "[\"$PP\"]")")" 200
 case "$(cat "$TMP/osa" 2>/dev/null)" in *"POSIX file \"$PP\""*"«class PNGf»"*) ok "send+images: osascript が貼った png をクリップボードへ" ;; *) ng "send+images: osascript の引数が想定外: $(cat "$TMP/osa" 2>/dev/null)" ;; esac
 check "send+images: Ctrl+V → 本文 → Enter の順" "$(sed -n '6p;13p;20p' "$TMP/argv" | tr '\026\r' 'VR' | tr '\n' ',')" "V,これ見て,R,"
-# 貼る前のクリップボードの文字は貼り終えたら戻る。文字以外が入っていた時は戻さない (pbcopy を呼ばない)
 rm -f "$TMP/ctrlv" "$TMP/pbcopied"; printf 'before\n日本語' > "$TMP/clip"; echo '{{«class utf8», 12}, {string, 12}}' > "$TMP/clipinfo"
 post "$GOOD" "$(simg '' "[\"$PP\"]")" > /dev/null
 check "send+images: 文字のクリップボードは送った後に元へ戻る" "$(cat "$TMP/clip")" "$(printf 'before\n日本語')"
@@ -653,7 +634,6 @@ touch "$TMP/noimg"
 check "send+images: 端末に画像が入らない → 502 (本文は送らない)" "$(post "$GOOD" "$(simg 'これ見て' "[\"$PP\"]")")" 502
 rm -f "$TMP/noimg"
 
-# --- /media: その返事のセッションで使った画像・動画・PDF ---
 SID="$(field "$STATE/history/${WITH%.md}.json" session_id)"
 mkdir -p "$TMP/projects/-x-repo" "$TMP/m"
 printf 'png' > "$TMP/m/a.png"; printf 'pdf' > "$TMP/m/b.pdf"; printf 'jpg' > "$TMP/m/c.jpg"
@@ -672,7 +652,7 @@ check "media: 不正な name → 400" "$(curl -s -o /dev/null -w '%{http_code}' 
 printf 'x' > "$STATE/history/20000101T000000000-nosuch00.md"; printf '{"session_id":"nosuch00"}' > "$STATE/history/20000101T000000000-nosuch00.json"
 check "media: transcript の無い session → 空" "$(mget 20000101T000000000-nosuch00.md)" ""
 
-# --- /now: そのセッションの今の model / effort (settings は $TMP/cc-settings.json で差し替え。最初は無い) ---
+# settings は $TMP/cc-settings.json で差し替え。最初は無い
 nowq() { curl -s "$BASE/now?name=$1" | python3 -c 'import json,sys; o=json.load(sys.stdin); print(o["model"],o["effort"])'; }
 asst() { printf '{"type":"assistant","effort":"%s","message":{"model":"%s"}}\n' "$1" "$2"; }
 cmd() { printf '{"type":"user","message":{"role":"user","content":"<command-name>/%s</command-name>\\n  <command-message>%s</command-message>\\n  <command-args>%s</command-args>"}}\n' "$1" "$1" "$2"; }
@@ -691,7 +671,7 @@ printf '{"model":"sonnet[1m]"}' > "$TMP/cc-settings.json"
 check "now: 末尾 512KB より前の /model は見ない (返事の実 model に落ちる)・effort は読める" "$(nowq "$WITH")" "opus low"
 { cmd model 'haiku'; head -c 600000 /dev/zero | tr '\0' x; printf '\n'; } > "$TMP/projects/-x-repo/$SID.jsonl"
 check "now: 末尾 512KB に /model も返事も無ければ settings" "$(nowq "$WITH")" "sonnet[1m] None"
-# project 側 settings (<cwd>/.claude/settings.local.json → settings.json) が global より先 (2026-10-28 起動直後に Usher が fable なのに opus と出た)
+# project 側 settings (<cwd>/.claude/settings.local.json → settings.json) が global より先
 PROJ="$TMP/proj"; mkdir -p "$PROJ/.claude"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["cwd"]=sys.argv[3]; d["name"]="20000101T000000000-projcwd0.md"; print(json.dumps(d))' "$STATE/history/${WITH%.md}.json" x "$PROJ" > "$STATE/history/20000101T000000000-projcwd0.json"
 printf '{"model":"fable"}' > "$PROJ/.claude/settings.json"
@@ -729,10 +709,10 @@ rm -f "$STATE/ctx/$SID.json"
 mkdir -p "$TMP/ghostex"; printf '{"payload":{"context_window":{"context_window_size":200000,"used_percentage":99}}}' > "$TMP/ghostex/$SID.json"
 check "now ctx: state/ctx が無くても Ghostex の statusline 記録の context_window_size を使う (% は 1M 基準の古い値なので使わない)" "$(ctxq "$WITH")" "(267524, 200000, 134)"
 rm -f "$TMP/ghostex/$SID.json"
-# advisor を呼んだ手: iterations が [message, advisor_message, message] で top-level は合計 (2026-12-08 実物の形)
+# advisor を呼んだ手: iterations が [message, advisor_message, message] で top-level は合計 (実物の形)
 printf '%s\n' '{"type":"assistant","message":{"model":"claude-opus-5-5","usage":{"input_tokens":4,"cache_creation_input_tokens":5503,"cache_read_input_tokens":555367,"output_tokens":1227,"iterations":[{"type":"message","input_tokens":2,"cache_creation_input_tokens":3869,"cache_read_input_tokens":275749,"output_tokens":74},{"type":"advisor_message","input_tokens":281419,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":10644},{"type":"message","input_tokens":2,"cache_creation_input_tokens":1634,"cache_read_input_tokens":279618,"output_tokens":1153}]}}}' > "$TMP/projects/-x-repo/$SID.jsonl"
 check "now ctx: usage.iterations がある行は type message の最後の 1 つ (advisor を呼ぶと top-level が 2 回分の合計になる)" "$(ctxq "$WITH")" "(281254, 400000, 70)"
-# 圧縮の後: 境界の行の postTokens を使う。後ろに写る圧縮前の返事 (top-level 0・iterations に圧縮前の量、時刻は境界より古い) は使わない (2026-12-08 実物の並び。/compact の後も 189k・47% のまま出た)
+# 圧縮の後: 境界の行の postTokens を使う。後ろに写る圧縮前の返事 (top-level 0・iterations に圧縮前の量、時刻は境界より古い) は使わない
 ts() { printf '{"type":"assistant","timestamp":"%s","message":{"model":"claude-fable-5-2","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0,"iterations":[{"type":"message","input_tokens":2,"cache_creation_input_tokens":%s,"cache_read_input_tokens":%s,"output_tokens":9}]}}}\n' "$1" "$2" "$3"; }
 cb() { printf '{"type":"system","subtype":"compact_boundary","timestamp":"%s","compactMetadata":{"trigger":"manual","preTokens":189851,"postTokens":%s}}\n' "$1" "$2"; }
 { ts 2026-12-08T05:35:20.345Z 2869 186042; cb 2026-12-08T05:37:07.243Z 30684; ts 2026-12-08T05:35:20.345Z 2869 186042; } > "$TMP/projects/-x-repo/$SID.jsonl"
@@ -745,13 +725,13 @@ rm -f "$STATE/ctx/$SID.json"
 check "now ctx: usage 行が無ければ null" "$(ctxq "$WITH")" "None"
 check "now: 不正な name → 400" "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/now?name=../x.md")" 400
 
-# --- /speak: Gemini の読み上げ (本物の Gemini は呼ばない。server はキー無し = GEMINI_API_KEY 空 + 存在しないキーチェーン service で起動) ---
+# 本物の Gemini は呼ばない (server はキー無し = GEMINI_API_KEY 空 + 存在しないキーチェーン service で起動)
 spk() { local o=(); [ "$1" != "-" ] && o=(-H "Origin: $1"); curl -s -o "$TMP/body" -w '%{http_code}' -X POST "${o[@]}" -H 'content-type: application/json' --data '{"text":"こんにちは"}' "$BASE/speak"; }
 check "speak: 別 Origin → 403" "$(spk "https://evil.example")" 403
 check "speak: Origin なし → 403" "$(spk -)" 403
 check "speak: キーが env にもキーチェーンにも無い → 503" "$(spk "$GOOD")" 503
 
-# VOICEVOX ENGINE を模した最小サーバー。query の引数、synthesis の body、WAV の通過を確認する。
+# VOICEVOX ENGINE を模した最小サーバー
 VVPORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 python3 - "$VVPORT" "$TMP/voicevox.jsonl" <<'PY' &
 import json, socketserver, struct, sys
@@ -768,7 +748,7 @@ class Handler(BaseHTTPRequestHandler):
       self.send_response(200); self.send_header("content-type", "audio/wav"); self.end_headers(); self.wfile.write(wav)
     else: self.send_error(400)
   def log_message(self, *_): pass
-# server_bind の名前の逆引き (getfqdn) を飛ばす: macOS の runner では 30 秒以上かかり、待ち受ける前に /speak が来て 502 になっていた
+# server_bind の名前の逆引き (getfqdn) を飛ばす: macOS の runner では 30 秒以上かかり、待ち受ける前に /speak が来て 502 になる
 class Server(HTTPServer):
   def server_bind(self):
     socketserver.TCPServer.server_bind(self)
@@ -806,7 +786,6 @@ UBASE="http://127.0.0.1:$UP"
 check "speak: 未知 provider は Gemini に送らず 500" "$(curl -s -o "$TMP/unknown-tts-body" -w '%{http_code}' -X POST -H "Origin: $UBASE" -H 'content-type: application/json' --data '{"text":"こんにちは"}' "$UBASE/speak") $(cat "$TMP/unknown-tts-body")" "500 unknown TTS provider: unknown"
 kill "$USRV" 2>/dev/null
 
-# --- 許可待ち: /history の perm と POST /approve ---
 pev "$STATE" PermissionRequest Bash '{"command":"npm test"}' ORCA_TERMINAL_HANDLE=term_test CLAUDE_CODE_ENTRYPOINT=cli
 PID="$(field "$STATE/perm/term_test.json" id)"
 permof() { curl -s "$BASE/history" | python3 -c "import json,sys; p=[e['perm'] for e in json.load(sys.stdin) if e['name']==sys.argv[1]][0]; print(None if p is None else (p['id'], p['tool'], p['detail']))" "$1"; }
@@ -832,7 +811,7 @@ check "approve: 30 分より古い perm → 409" "$(apost "$GOOD" "{\"session\":
 check "approve: TTL 切れでは orca を呼ばない" "$(calls)" ""
 rm -f "$STATE/perm/term_test.json"
 
-# --- herdr 配下: 記録した pane に herdr CLI で直接届く (orca の端末は herdr 全体で共有され、送ると focus 中の別 pane に入る) ---
+# herdr 配下: 記録した pane に herdr CLI で直接届く (orca の端末は herdr 全体で共有され、送ると focus 中の別 pane に入る)
 HDIR="$TMP/herdr-state"
 HERDR_ENV=1 HERDR_PANE_ID=w3:p2 ORCA_TERMINAL_HANDLE=term_hd RMV_STATE_DIR="$HDIR" python3 "$HOOK" < "$FIX"
 HN="$(field "$HDIR/latest.json" name)"
@@ -855,7 +834,6 @@ printf 'claude --resume ORCA_TERMINAL_HANDLE=term_pane HOME=/x\n' > "$TMP/bgps-4
 HERDR_ENV=1 HERDR_PANE_ID=w1:daemon ORCA_TERMINAL_HANDLE=term_daemon RMV_SESSIONS_DIR="$HSESS" RMV_PS_BIN="$BGPS" RMV_STATE_DIR="$TMP/bg-herdr2" python3 "$HOOK" < "$FIX"
 check "herdr hook(bg): 対話プロセスが herdr 配下でなければ pane は null (daemon の pane を使わない)" "$(field "$TMP/bg-herdr2/latest.json" herdr_pane)" null
 
-# 以降は server の history / perm に herdr_pane 付きを置いて試す
 HNAME="29990101T000000000-herdr.md"
 cp "$HDIR/history/$HN" "$STATE/history/$HNAME"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["name"]=sys.argv[3]; json.dump(d,open(sys.argv[2],"w"),ensure_ascii=False)' "$HDIR/history/${HN%.md}.json" "$STATE/history/${HNAME%.md}.json" "$HNAME"
@@ -868,7 +846,6 @@ check "herdr send: focus=false → switch も呼ばない" "$(post "$GOOD" "{\"n
 rm -f "$TMP/hcalls"
 post "$GOOD" "{\"name\":\"$HNAME\",\"text\":\"1\",\"reset\":true,\"focus\":false}" > /dev/null
 check "herdr send: reset → ctrl+u backspace を先に送る" "$(grep -v '^get ' "$TMP/hcalls" | tr '\n' ',')" "send-keys w3:p2 ctrl+u backspace,send-text w3:p2 1,read w3:p2 --source visible --format ansi,send-keys w3:p2 enter,"
-# 画像: ctrl+v で貼り、pane read の [Image #N] が増えるのを待つ
 mkdir -p "$STATE/paste"; printf '\x89PNG' > "$STATE/paste/1700000000000-deadbeef.png"
 rm -f "$TMP/hcalls" "$TMP/calls"
 check "herdr send: 画像 → 200" "$(post "$GOOD" "{\"name\":\"$HNAME\",\"images\":[\"$STATE/paste/1700000000000-deadbeef.png\"],\"text\":\"画像\",\"focus\":false}")" 200
@@ -898,10 +875,8 @@ rm -f "$STATE/history/29990102T000000000-moved.json" "$TMP/calls"
 rm -f "$TMP/hshell"; touch "$TMP/hfail"
 check "herdr send: herdr の送信失敗 → 502、orca にも fallback しない" "$(post "$GOOD" "$(body "$HNAME" x)") [$(calls)]" "502 []"
 rm -f "$TMP/hfail"
-# herdr_pane の無い entry は従来どおり orca (回帰)
 rm -f "$TMP/calls" "$TMP/argv" "$TMP/hcalls"
 check "herdr 回帰: herdr_pane の無い entry → orca に届き herdr は呼ばれない" "$(post "$GOOD" "$(body "$WITH" x)") $(calls) $([ -e "$TMP/hcalls" ] && echo herdr-called || echo herdr-none)" "200 terminal send term_test,terminal send term_test,terminal switch term_test, herdr-none"
-# approve
 HPID="$(field "$HDIR/perm/term_hd__w3-p2.json" id)"
 cp "$HDIR/perm/term_hd__w3-p2.json" "$STATE/perm/term_hd__w3-p2.json"
 rm -f "$TMP/calls" "$TMP/hcalls"
@@ -913,7 +888,6 @@ rm -f "$TMP/hgone"; touch "$TMP/hfail"
 check "herdr approve: herdr の送信失敗 → 502" "$(apost "$GOOD" "{\"session\":\"term_hd__w3-p2\",\"id\":\"$HPID\"}")" 502
 rm -f "$TMP/hfail" "$STATE/perm/term_hd__w3-p2.json" "$STATE/history/$HNAME" "$STATE/history/${HNAME%.md}.json"
 
-# --- herdr: 同じ Orca 端末の別 pane は別 session (まとめ目印・許可待ち・依頼文を pane 単位に) ---
 hist() { curl -s "$BASE/history"; }
 askof() { hist | python3 -c "import json,sys; a=[e['asking'] for e in json.load(sys.stdin) if e['name']==sys.argv[1]][0]; print(None if a is None else a['prompt'])" "$1"; }
 rm -f "$TMP/ps-list"  # ps が取れない = (b) の orca の端末一覧だけで live 判定
@@ -921,7 +895,6 @@ sessof() { hist | python3 -c "import json,sys; print(','.join(sorted(e['session'
 fld() { hist | python3 -c "import json,sys; print([e[sys.argv[2]] for e in json.load(sys.stdin) if e['name']==sys.argv[1]][0])" "$1" "$2"; }
 pp() { env HERDR_ENV=1 HERDR_PANE_ID="$1" ORCA_TERMINAL_HANDLE=term_pp CLAUDE_CODE_ENTRYPOINT=cli "${@:2}"; }
 list "$(term term_test "$CWD" 1)" "$(term term_pp "$CWD" 5)"
-# 依頼文: key は pane ごと。返事ゼロの仮 entry も pane ごとに出て、それぞれ自分の依頼を持つ
 upr "$STATE" '依頼A' HERDR_ENV=1 HERDR_PANE_ID=w5:p1 ORCA_TERMINAL_HANDLE=term_pp CLAUDE_CODE_ENTRYPOINT=cli
 upr "$STATE" '依頼B' HERDR_ENV=1 HERDR_PANE_ID=w5:p2 ORCA_TERMINAL_HANDLE=term_pp CLAUDE_CODE_ENTRYPOINT=cli
 check "herdr prompt hook: 依頼文の key は pane ごと (同じ端末でも別ファイル)" "$(ls "$STATE/prompt" | grep '^term_pp' | tr '\n' ' ')" "term_pp__w5-p1.json term_pp__w5-p2.json "
@@ -929,7 +902,6 @@ check "herdr asking: 返事ゼロの仮 entry は pane ごとに別 session で�
 check "herdr asking: 仮 entry はそれぞれ自分の依頼 (pane をまたいで混ざらない)" "$(askof asking-term_pp__w5-p1.md) $(askof asking-term_pp__w5-p2.md)" "依頼A 依頼B"
 check "herdr asking: 仮 entry の本文 (/history/asking-…) も pane ごと" "$(curl -s "$BASE/history/asking-term_pp__w5-p2.md" | tail -1)" "依頼B"
 rm -f "$STATE/prompt/term_pp__w5-p1.json" "$STATE/prompt/term_pp__w5-p2.json"
-# 返事: 同じ端末・別 pane の 2 entry
 PPA="29990101T000000001-ppa.md"; PPB="29990101T000000002-ppb.md"
 ppentry() { # <pane> <dst name>: hook が書いた返事を、名前を付け替えて server の history に置く
   local d="$TMP/pp-${2%.md}" n
@@ -943,16 +915,13 @@ setsid() { python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["
 setsid "$PPA" sess-ppa; setsid "$PPB" sess-ppb
 check "herdr session: 同じ terminal・別 pane の 2 entry は別 session" "$(sessof "$PPA" "$PPB")" "term_pp__w5-p1,term_pp__w5-p2"
 check "herdr session: pane 無し entry は従来どおり terminal のまま (回帰)" "$(sessof "$WITH")" "term_test"
-# asking: 返事の後に A だけ依頼を出す → A の entry にだけ付く
 UPR_SID=sess-ppa upr "$STATE" '依頼A2' HERDR_ENV=1 HERDR_PANE_ID=w5:p1 ORCA_TERMINAL_HANDLE=term_pp CLAUDE_CODE_ENTRYPOINT=cli
 check "herdr asking: pane A の依頼は A の entry にだけ付き、B には付かない" "$(askof "$PPA") $(askof "$PPB")" "依頼A2 None"
-# 返事が届くと、その pane の依頼だけが meta.prompt に載り消える (別 pane の依頼は触らない)
 upr "$STATE" '依頼B2' HERDR_ENV=1 HERDR_PANE_ID=w5:p2 ORCA_TERMINAL_HANDLE=term_pp CLAUDE_CODE_ENTRYPOINT=cli
 pp w5:p2 RMV_STATE_DIR="$STATE" python3 "$HOOK" < "$FIX"
 BREPLY="$(field "$STATE/latest.json" name)"
 check "herdr asking: B の返事は B の依頼を載せ、A の依頼ファイルは残る" "$(field "$STATE/history/${BREPLY%.md}.json" prompt) $(pfile "$STATE/prompt/term_pp__w5-p2.json") $(pfile "$STATE/prompt/term_pp__w5-p1.json")" "依頼B2 none written"
 rm -f "$STATE/prompt/term_pp__w5-p1.json" "$STATE/history/$BREPLY" "$STATE/history/${BREPLY%.md}.json"
-# 許可待ち: 同じ端末の 2 pane が同時でも両方出る
 printf '{"hook_event_name":"PermissionRequest","session_id":"sess-a","tool_name":"Bash","tool_input":{"command":"cmd-A"}}' | pp w5:p1 RMV_STATE_DIR="$STATE" python3 "$PERMHOOK"
 printf '{"hook_event_name":"PermissionRequest","session_id":"sess-b","tool_name":"Bash","tool_input":{"command":"cmd-B"}}' | pp w5:p2 RMV_STATE_DIR="$STATE" python3 "$PERMHOOK"
 check "herdr perm hook: 許可待ちの key も pane ごと" "$(ls "$STATE/perm" | grep '^term_pp' | tr '\n' ' ')" "term_pp__w5-p1.json term_pp__w5-p2.json "
@@ -967,21 +936,17 @@ check "herdr approve: B の許可は w5:p2 にだけ届く" "$(tr '\n' ',' < "$T
 rm -f "$TMP/hcalls"
 check "herdr approve: 他 pane の id を使うと 409 で何も送らない" "$(apost "$GOOD" "{\"session\":\"term_pp__w5-p1\",\"id\":\"$PIDB\"}") $(cat "$TMP/hcalls" 2>/dev/null | grep -c 'send-')" "409 0"
 check "herdr approve: pane を含まない session (端末だけ) では pane 付き perm に届かない → 409" "$(apost "$GOOD" "{\"session\":\"term_pp\",\"id\":\"$PIDA\"}") $(cat "$TMP/hcalls" 2>/dev/null | grep -c 'send-')" "409 0"
-# 食い違った perm (ファイル名の pane と中身の pane が違う) には送らない
 python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["herdr_pane"]="w5:p9"; json.dump(d,open(p,"w"))' "$STATE/perm/term_pp__w5-p1.json"
 check "herdr approve: ファイル名と中身の pane が食い違う perm → 409、何も送らない" "$(apost "$GOOD" "{\"session\":\"term_pp__w5-p1\",\"id\":\"$PIDA\"}") $(cat "$TMP/hcalls" 2>/dev/null | grep -c 'send-')" "409 0"
-# 別 pane のイベントでは消えない (消す規則は pane 単位の key でも保たれる)
 printf '{"hook_event_name":"PostToolUse","session_id":"sess-b","tool_name":"Bash"}' | pp w5:p2 RMV_STATE_DIR="$STATE" python3 "$PERMHOOK"
 check "herdr perm hook: pane B の PostToolUse は B の perm だけ消し、A の perm は残る" "$(pfile "$STATE/perm/term_pp__w5-p2.json") $(pfile "$STATE/perm/term_pp__w5-p1.json")" "none written"
 rm -f "$STATE/perm/term_pp__w5-p1.json"
-# 題名・live: herdr の pane から取る
 agentlist() { printf '{"result":{"agents":[%s],"type":"agent_list"}}' "$(IFS=,; echo "$*")" > "$TMP/hagents"; }
 ag() { printf '{"agent":"claude","pane_id":"%s","terminal_title":"%s"}' "$1" "$2"; }
 agentlist "$(ag w5:p1 '◑ 作業A')" "$(ag w5:p2 '✳ 待ちB')"
 check "herdr title: pane 付き entry の題名は herdr の pane から (Orca の共有端末の題名ではない)" "$(fld "$PPA" title) $(fld "$PPB" title)" "◑ 作業A ✳ 待ちB"
 check "herdr title: herdr に出力時刻は無いので共有端末の lastOutputAt は載せない" "$(fld "$PPA" lastOutputAt)" None
 check "herdr live: herdr に居る pane は live" "$(fld "$PPA" live) $(fld "$PPB" live)" "True True"
-# pane 名 (会話チップに出す): herdr の pane list の今の名前を返事の記録より優先する。名前を消した pane は記録に古い名前があっても null。pane list が取れない時は記録の名前
 cp "$STATE/history/${PPB%.md}.json" "$TMP/ppb-meta.bak"
 python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["herdr_label"]="古い名前"; json.dump(d,open(p,"w"),ensure_ascii=False)' "$STATE/history/${PPB%.md}.json"
 printf '{"result":{"panes":[{"pane_id":"w5:p1","label":"名前A"},{"pane_id":"w5:p2"}]}}' > "$TMP/hpanes"
@@ -1013,7 +978,7 @@ agentlist "$(ag w5:p1 '◑ 作業A')" "$(ag w5:p2 '✳ 待ちB')"
 check "resume: 元の pane も稼働中 (同じ会話を 2 pane で開いた) なら寄せない" "$(sessof "$PPB") $(fld "$PPB" live)" "term_pp__w5-p2 True"
 agentlist "$(ag w5:p1 '◑ 作業A')"
 rm -f "$STATE/history/$PPR" "$STATE/history/${PPR%.md}.json"
-# /exit → 同じ pane で次の Claude: pane は生きているので前のセッションの返事まで live になっていた (2026-10-13)。今のセッション (最新の返事 / state/prompt の session_id) だけ live
+# /exit → 同じ pane で次の Claude が起動しても pane は生きている。今のセッション (最新の返事 / state/prompt の session_id) だけ live
 PPC="29990101T000000003-ppc.md"
 cp "$STATE/history/$PPA" "$STATE/history/$PPC"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["name"]=sys.argv[2]; d["session_id"]="sess-c"; d["ts"]="2999-01-01T00:00:03+09:00"; json.dump(d,open(sys.argv[3],"w"),ensure_ascii=False)' "$STATE/history/${PPA%.md}.json" "$PPC" "$STATE/history/${PPC%.md}.json"
@@ -1030,7 +995,7 @@ check "herdr title: herdr の list が取れない時は従来どおり Orca の
 rm -f "$STATE/history/$PPA" "$STATE/history/${PPA%.md}.json" "$STATE/history/$PPB" "$STATE/history/${PPB%.md}.json"
 list "$(term term_test "$CWD" 1)"
 
-# --- herdr: 名前付き session (herdr --session solo) は socket が別で pane id が既定 session と重なる ---
+# 名前付き session (herdr --session solo) は socket が別で pane id が既定 session と重なる
 # 名前付き session の socket は在る物を置く (socket が消えた名前付き session の返事は live にしない)
 SOLO="$TMP/sessions/solo/herdr.sock"; mkdir -p "${SOLO%/*}"; : > "$SOLO"; DFLT=/Users/i/.config/herdr/herdr.sock
 list "$(term term_test "$CWD" 1)" "$(term term_pp "$CWD" 5)"
@@ -1049,13 +1014,11 @@ UPR_SID=sess-pps upr "$STATE" '依頼S' HERDR_ENV=1 HERDR_PANE_ID=w5:p1 HERDR_SO
 check "named session: 依頼文の state key も session 名つき (既定の w5:p1 の依頼と混ざらない)" "$(ls "$STATE/prompt" | grep '^term_pp__w5-p1' | tr '\n' ' ')" "term_pp__w5-p1__solo.json "
 check "named session: 依頼は名前付きの entry にだけ付く" "$(askof "$PPD") $(askof "$PPS")" "None 依頼S"
 rm -f "$STATE/prompt/term_pp__w5-p1__solo.json"
-# 送信: 名前付き session の pane への送信は名前付きの socket にだけ向く (既定 session の w5:p1 には届かない)
 rm -f "$TMP/hcalls" "$TMP/hsocks" "$TMP/calls" "$TMP/argv"
 check "named session send: 200" "$(post "$GOOD" "$(body "$PPS" 赤S)")" 200
 check "named session send: 全ての herdr 呼び出しが名前付き socket 宛て (既定 socket には 0 回)" "$(sort -u "$TMP/hsocks" | tr '\n' ' ') default=$(grep -c '^default$' "$TMP/hsocks")" "$SOLO  default=0"
 rm -f "$TMP/hcalls" "$TMP/hsocks"
 check "default session send: 既定 session の entry は socket を切り替えずに届く" "$(post "$GOOD" "$(body "$PPD" 赤D)") $(sort -u "$TMP/hsocks" | tr '\n' ' ')" "200 $DFLT "
-# 許可: 名前付き session の perm は名前付きの key で、approve も名前付き socket にだけ
 printf '{"hook_event_name":"PermissionRequest","session_id":"sess-1","tool_name":"Bash","tool_input":{"command":"ls"}}' | HERDR_ENV=1 HERDR_PANE_ID=w5:p1 HERDR_SOCKET_PATH="$SOLO" ORCA_TERMINAL_HANDLE=term_pp CLAUDE_CODE_ENTRYPOINT=cli RMV_STATE_DIR="$STATE" python3 "$PERMHOOK"
 SPID="$(field "$STATE/perm/term_pp__w5-p1__solo.json" id)"
 rm -f "$TMP/hcalls" "$TMP/hsocks" "$TMP/calls"
@@ -1069,7 +1032,6 @@ agentlist
 check "named session live: 名前付きにだけ居る w5:p1 → 名前付き entry は live で題名は名前付き側、既定 entry は live=false" "$(fld "$PPD" live) $(fld "$PPS" live) $(fld "$PPS" title)" "False True ✳ 名前付き側"
 rm -f "$TMP/hagents" "$TMP/hagents.solo" "$STATE/history/$PPD" "$STATE/history/${PPD%.md}.json" "$STATE/history/$PPS" "$STATE/history/${PPS%.md}.json"
 
-# --- 依頼文: /history の prompt (返事の上) と asking (返事待ちの状態行) ---
 check "/history: 依頼が無ければ asking null" "$(askof "$WITH")" None
 upr "$STATE" '状態行に出す依頼' ORCA_TERMINAL_HANDLE=term_test CLAUDE_CODE_ENTRYPOINT=cli
 check "/history: 返事前の依頼は、その端末の entry に asking で付く" "$(askof "$WITH")" "状態行に出す依頼"
@@ -1082,7 +1044,6 @@ upr "$STATE" '古い取り残し' ORCA_TERMINAL_HANDLE=term_test CLAUDE_CODE_ENT
 python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d["ts"]="2020-01-01T00:00:00+09:00"; json.dump(d,open(p,"w"))' "$STATE/prompt/term_test.json"
 check "/history: 返事より古い (取り残された) 依頼は asking にしない" "$(askof "$WITH")" None
 rm -f "$STATE/prompt/term_test.json"
-# 返事が 1 件も無い新セッション (起動直後の初回依頼) も、prompt の cwd を根拠に仮 entry (asking-<session>.md) で一覧に出す
 upr "$STATE" '初回の依頼' ORCA_TERMINAL_HANDLE=term_fresh CLAUDE_CODE_ENTRYPOINT=cli
 check "/history: 返事ゼロの新セッションは asking-<session>.md で一覧に出る" "$(askof asking-term_fresh.md)" "初回の依頼"
 check "/history: 仮 entry の repo は prompt の cwd から" "$(curl -s "$BASE/history" | python3 -c "import json,sys; print([e['repo'] for e in json.load(sys.stdin) if e['name']=='asking-term_fresh.md'][0])")" "$(basename "$PWD")"
@@ -1097,7 +1058,6 @@ list "$(term term_test "$CWD" 1)"
 python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.pop("cwd",None); json.dump(d,open(p,"w"))' "$STATE/prompt/term_fresh.json"
 check "/history: cwd の無い古い形式の prompt は仮 entry にしない (対照)" "$(curl -s "$BASE/history" | python3 -c "import json,sys; print(sum(1 for e in json.load(sys.stdin) if e['name']=='asking-term_fresh.md'))")" 0
 rm -f "$STATE/prompt/term_fresh.json"
-# 待機中 (session-wait hook): 起動直後で依頼も返事も無い session を『待機中』で一覧に出し、その行へ最初の依頼を送れる
 list "$(term term_wait "$CWD" 1)"
 swt "$STATE" startup ORCA_TERMINAL_HANDLE=term_wait CLAUDE_CODE_ENTRYPOINT=cli
 waitof() { curl -s "$BASE/history" | python3 -c "import json,sys; r=[e for e in json.load(sys.stdin) if e['name']=='asking-term_wait.md']; print(r[0]['asking'].get('waiting') if r else 'absent', r[0]['live'] if r else '-')"; }
@@ -1121,14 +1081,12 @@ PY
 check "/history: 24 時間を過ぎた待機中は出ない (取り残しを溜めない)" "$(waitof)" "absent -"
 rm -f "$STATE/prompt/term_wait.json"
 
-# --- index.html: 読み上げボタンが本文ペインの操作列に描画される ---
 check "page: 読み上げボタン (#speak) が index.html にある" "$(curl -s "$BASE/" | grep -c '<button id="speak"')" 1
 check "page: 返事の上に依頼文 (details#ask) の描画がある" "$(curl -s "$BASE/" | grep -c '<details id="ask"')" 1
 check "page: 状態行に許可ボタン (data-approve) の描画がある" "$(page | grep -c 'data-approve="')" 1
 check "page: y キー (KeyY) で許可ボタンを押す処理がある" "$(page | grep -c 'ev.code === "KeyY"')" 1
 check "page: チャット欄とひとこと欄にドラッグした画像を添付する処理がある" "$(page | grep -cE '^(ctext|document\.getElementById\("free"\))\.addEventListener\("drop", \(ev\) => (add(Chat)?Images\(droppedImages\(ev\)|attachNote\(\{ n: curName\(\), d: draftOf\(curName\(\)\) \}, droppedImages\(ev\)\))')" 2
 
-# --- index.html: 表の下の "A:" 〜 "D:" の段が、直前の番号段落 "3." に吸収されずそれぞれ独立した行メモ (section.blk) になる ---
 # renderLowLoad だけ index.html から切り出し、marked 等は素通しの stub で評価する (ブラウザ不要)
 cat > "$TMP/pins.md" <<'MD'
 3\. 案の一覧です。
@@ -1184,19 +1142,19 @@ console.log(["dead", "alive", "gone", "codex"].map(pin).join(","));
 TS
 check "page: 終了した端末への送り先固定は外れ、稼働中と Codex の固定は残る" "$(bun run "$TMP/chatpin.ts" "$A/ui/chat.js" 2>&1)" ",alive,gone,codex"
 
-# 案表の『これにする』(採用) は廃止 (2026-11-22 user: 表の行を行メモを付けて赤ペンで選ぶ)。前の版の書きかけに choices が残っていても読み飛ばし、送る文に「採用:」を出さない
+# 案表の『これにする』(採用) は廃止。前の版の書きかけに choices が残っていても読み飛ばし、送る文に「採用:」を出さない
 cat > "$TMP/picks.ts" <<'TS'
 import { readFileSync } from "node:fs";
 const html = readFileSync(process.argv[2], "utf8");
 const src = html.match(/^function message\([^)]*\) \{[\s\S]*?^\}$/m)![0];
-const pinLine = html.match(/^const pinLine = .*$/m)![0]; // message が使う 1 行の形 (サイドの青い札と共用、rmv-pka)
+const pinLine = html.match(/^const pinLine = .*$/m)![0]; // message が使う 1 行の形 (サイドの青い札と共用)
 const message = new Function("let cur = null;\n" + pinLine + "\n" + src + "\nreturn message;")();
 const old = { pins: new Map([["3", { anchor: "表 B", quote: "B | 入れ方を書き直す", comment: "これで" }]]), choices: new Map([[0, { label: "1", letter: "A" }]]), free: "", imgs: [] };
 console.log(message(old).replace(/\n/g, " / "));
 TS
 check "page: 案表の採用は送らず、古い書きかけの choices は読み飛ばす" "$(bun run "$TMP/picks.ts" "$A/ui/redpen.js" 2>&1)" "【赤ペン】 / 表 B「B | 入れ方を書き直す」→ これで"
 
-# --- /new は herdr が動いていれば、選んだ cwd と同じフォルダの pane を下に分割 (near → focused → 先頭)。同じフォルダの pane が無ければ workspace を新設。止まっていれば理由付きの 500 (Orca には落ちない、2026-10-13) ---
+# /new は herdr が動いていれば、選んだ cwd と同じフォルダの pane を下に分割 (near → focused → 先頭)。同じフォルダの pane が無ければ workspace を新設。止まっていれば理由付きの 500 (Orca には落ちない)
 mkpanes() { printf '{"result":{"panes":[%s]}}' "$1" > "$TMP/hpanes"; }
 hp() { printf '{"pane_id":"%s","cwd":"%s","focused":%s,"agent":%s}' "$1" "$2" "$3" "${4:-null}"; }
 OTHER="/Users/i/elsewhere-other"
@@ -1238,7 +1196,7 @@ rm -f "$TMP/hrunning"
 check "new(herdr): herdr server 停止 → 500、Orca には落ちない (split も create も呼ばない)" "$(hnew "{\"cwd\":\"$WTA\",\"near\":\"term_x__w3-pB\"}")" "500 status, orca-none"
 check "new(herdr): 500 の本文に理由 (画面の cmsg に出る)" "$(cat "$TMP/body")" "herdr server が動いていない"
 
-# --- herdr だけ (Orca 無し): ORCA_TERMINAL_HANDLE が無くても HERDR_ENV=1 + HERDR_PANE_ID があれば記録・一覧・送信・許可・新規が通る。Orca は呼ばない (RMV_ORCA_BIN = false) ---
+# herdr だけ (Orca 無し): ORCA_TERMINAL_HANDLE が無くても HERDR_ENV=1 + HERDR_PANE_ID があれば記録・一覧・送信・許可・新規が通る。Orca は呼ばない (RMV_ORCA_BIN = false)
 HO="$TMP/herdr-only"
 HOENV=(-u ORCA_TERMINAL_HANDLE HERDR_ENV=1 CLAUDE_CODE_ENTRYPOINT=cli)
 upr "$HO" '依頼H1' "${HOENV[@]}" HERDR_PANE_ID=w7:p1
@@ -1293,11 +1251,11 @@ check "herdr だけ new: herdr に開いてある cwd → 200、pane を分割�
 rm -f "$TMP/hcalls"
 check "herdr だけ new: herdr に無い cwd → 403、herdr を呼ばない" "$(p3 new '{"cwd":"/Users/i/elsewhere"}') [$(cat "$TMP/hcalls" 2>/dev/null)]" "403 []"
 
-# --- item 263: Orca の作業役 (structworker_) の許可待ちを行に出す。/approve は何も打たない。試験の rmv は空いている port (固定の番号だと、同時に流した別の回の server に当たる)、orca と ps は偽物 ---
+# 試験の rmv は空いている port (固定の番号だと、同時に流した別の回の server に当たる)、orca と ps は偽物
 WS="$TMP/worker-state"; WD="$TMP/worker"; mkdir -p "$WS/prompt" "$WD"
 WORCA="$WD/orca"; WPS="$WD/ps"
 # 偽の orca: 引数と env の ORCA_ の数を orca-calls に書く。worker-list・inbox・approve は $WD の wl.json・inbox.json・approve.json を返す (無ければ空)。
-# fail-<コマンド> があれば exit 1、slow-<コマンド> があれば眠って時間切れを起こす (exec なので server が kill すると残らない)。item 281
+# fail-<コマンド> があれば exit 1、slow-<コマンド> があれば眠って時間切れを起こす (exec なので server が kill すると残らない)
 cat > "$WORCA" <<'ORCA'
 #!/usr/bin/env bash
 D="$(dirname "$0")"
@@ -1344,7 +1302,7 @@ check "worker: /send は 409 で偽の orca に terminal send が 0 回 (同じ�
 rm -f "$WD/terms"
 wdead
 check "worker: 作業役が居ない時は 30 分を過ぎた記録を出さない (行は稼働中でなく perm なし)" "$(wrow)" "(False, None)"
-# --- item 276: サブエージェントの許可を Orca で Deny すると PostToolUse 等が来ず、本体の Stop (agent_id 違い) でも記録が消えない。SubagentStop (stop-to-fragment.py) で消す ---
+# サブエージェントの許可を Orca で Deny すると PostToolUse 等が来ず、本体の Stop (agent_id 違い) でも記録が消えない。SubagentStop (stop-to-fragment.py) で消す
 wlive
 sstop() { printf '{"hook_event_name":"SubagentStop","session_id":"sess-1","cwd":"/x","agent_id":"%s","agent_type":"general-purpose","last_assistant_message":"済み"}' "$1" | ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli RMV_STATE_DIR="$WS" python3 "$HOOK"; }
 wrec() { [ -f "$WS/perm/$WH.json" ] && field "$WS/perm/$WH.json" agent_id || echo 無し; }
@@ -1361,7 +1319,7 @@ rm -f "$WS/perm/$WH.json"
 pev "$WS" PermissionRequest Bash '{"command":"git push"}' ORCA_TERMINAL_HANDLE=$WH CLAUDE_CODE_ENTRYPOINT=cli
 sstop sub-c
 check "worker: 本体 (agent_id なし) の許可待ちはサブエージェントの SubagentStop で消さない" "$(wrec)" "null"
-# --- item 281: 作業役の許可を rmv から通す (POST /approve-worker)。札は Orca の知らせ (inbox の escalation) から作り、押すと取り直して照らしてから orca orchestration approve を 1 回打つ ---
+# 札は Orca の知らせ (inbox の escalation) から作り、押すと取り直して照らしてから orca orchestration approve を 1 回打つ
 # 偽の orca の答えは試験用の作り物の ID だけ (ctx_t281・run_t281・orca:claude-prompt%3Aaaaa%3A…)
 WA1='orca:claude-prompt%3Aaaaa%3Abbbb'; WA2='orca:claude-prompt%3Aaaaa%3Acccc'
 # wl <dispatchId>:<dispatchStatus>… = この作業役の worker-list の行 (同じ handle の前の dispatch の行が残る形も作れる)

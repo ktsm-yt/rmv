@@ -1,4 +1,4 @@
-// 実験 A: 固定シェル (index.html) + AI 断片 (state/latest.html, state/history/) を配る最小サーバ。Bun 専用、依存なし。
+// 固定シェル (index.html) + AI 断片 (state/latest.html, state/history/) を配る最小サーバ。Bun 専用、依存なし。
 // ponytail: 127.0.0.1 固定・認証なし。上限 = 単一ユーザのローカル実験。他の端末からは tailscale serve 等の中継 + RMV_ORIGINS で開く (docs/config.md)。他人に見せる段階で認証を足す。
 import { appendFile, lstat, mkdir, open as openFile, readdir, realpath, rename, stat, truncate, unlink } from "node:fs/promises";
 import { constants, existsSync, realpathSync } from "node:fs";
@@ -16,16 +16,15 @@ import { buildTable, permOpen } from "./table.ts";
 import { listSeen } from "./pane-read-log.ts";
 import { type ListRow, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
 import { folders, worktrees } from "./folders.ts";
-const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口 (失敗・時間切れを起こす偽の sips)
-const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場 (同上)
+const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口
+const PROJECTS = process.env.RMV_PROJECTS_DIR || `${process.env.HOME}/.claude/projects`; // transcript の置き場。テストの差し替え口
 const MONO_FONT = process.env.RMV_MONO_FONT || `${process.env.HOME}/Library/Fonts/HackGenConsole-Regular.ttf`; // スマホに配る等幅フォント (罫線図用)。テストの差し替え口
 const CC_SETTINGS = process.env.RMV_CC_SETTINGS || `${process.env.HOME}/.claude/settings.json`; // 新しいセッションの既定 model ("model" キー)。テストの差し替え口
 const orphanLogged = new Set<string>(); // 記録済みの perm id (/history は数秒ごとに呼ばれるので 1 件 1 回)
-// Claude Code の許可ダイアログは 1 = Yes。Enter 無しの 1 打で通り、入力欄に 1 は残らない (2.1.285 の WebFetch ダイアログで実機確認、2026-09-30)
+// Claude Code の許可ダイアログは 1 = Yes。Enter 無しの 1 打で通り、入力欄に 1 は残らない
 const APPROVE_KEY = "1";
-// 許可待ちの記録を返す。無い・壊れている・待ちが終わっている (下) は null。
-// 記録の時刻から PERM_TTL までは従来どおり有効。herdr 配下はそれを過ぎても、その pane の Claude が blocked の間は有効にする
-// (harness-26f: foyer の長い依頼で 30 分を超えた許可待ちが rmv から消え、82 分放置された)。herdr の list が取れない時と Orca だけの端末は PERM_TTL で切る
+// 許可待ちの記録を返す。無い・壊れている・待ちが終わっている時は null。
+// herdr 配下は PERM_TTL を過ぎても、その pane の Claude が blocked の間は有効にする (長い許可待ちが画面から消えて放置されるため)。herdr の list が取れない時と Orca だけの端末は PERM_TTL で切る
 async function readPerm(session: string): Promise<Perm | null> {
   return activeTerminalPerm(await loadPerm(session));
 }
@@ -36,20 +35,14 @@ async function activeTerminalPerm(p: Perm | null): Promise<Perm | null> {
   return permOpen(rec, await heldOf(rec, now), now) ? p : null;
 }
 
-// 一覧は新しい順。hook が 200 件に切り詰めるので毎回全件読む。
-// repo 指定時は cwd の basename 完全一致 (大文字小文字は無視) だけ返す。
-// session = セッション切替の鍵。Orca 端末の handle を優先し、Orca 外なら session_id。
-// agent = subagent の返事なら {type, id} (hook が SubagentStop で書く)、本体の返事は null。
-// live = その entry の terminal handle が (a) 今走っている対話 Claude の端末 かつ (b) 今の orca の書ける端末 にある (terminal 無しは false)。
-// (b) の list が取れない時 (Orca 停止中) は (a) だけで判定し、(a) の ps も失敗した時は全部 true (fail open)。(a) の ps が失敗した時は (b) だけで判定する (2026-10-13: Orca を閉じた後も Orca 端末の古い会話が稼働中のまま残った)
-// here.ts の hereOf が行に足す、相手に固有の項目 (Here の extra。table.ts は中を見ない)
+// 一覧は新しい順。hook が 200 件に切り詰めるので毎回全件読む。session = セッション切替の鍵 (Orca 端末の handle を優先し、Orca 外なら session_id)。agent = subagent の返事なら {type, id}、本体の返事は null。
+// live = その entry の terminal handle が (a) 今走っている対話 Claude の端末 かつ (b) 今の orca の書ける端末 にある (terminal 無しは false)。片方が取れない時はもう片方だけで判定し、両方とも取れない時は全部 true (fail open)。
+// PeerFields = here.ts の hereOf が行に足す、相手に固有の項目 (Here の extra。table.ts は中を見ない)
 type PeerFields = { gen?: boolean; codex?: boolean; agy?: boolean; bot: string | null; botChat: string | null; botId?: string | null };
-// 作り方: 記録を読む (events.ts) → 相手に聞く (here.ts) → 計算する (table.ts)
 async function historyItems() {
   const { input, botPerms, live } = await askPeers(await readState(), sideMarks(), Date.now());
   const { orphans, ...table } = buildTable(input);
-  // 有効な許可待ちがあるのに載せる稼働中の行が無い (= 画面に出ない) 時は、許可待ち 1 件につき 1 回だけ state/perm-orphan.jsonl に残す。
-  // 次に出なかった時の原因を拾うため (harness-26f は原因の瞬間の記録が無く、合成の再現でしか確かめられなかった)
+  // 有効な許可待ちがあるのに載せる稼働中の行が無い (= 画面に出ない) 時は、原因を拾うため、許可待ち 1 件につき 1 回だけ state/perm-orphan.jsonl に残す
   for (const { session, perm: p, rows, liveRows } of orphans) {
     if (orphanLogged.has(p.id)) continue;
     orphanLogged.add(p.id);
@@ -113,13 +106,12 @@ function rememberStartCwds(sids: (string | null | undefined)[]) {
   }
 }
 async function history(repo: string | null, withNotices: boolean, byPane = false, seen?: (out: ListRow[]) => void): Promise<Response> {
-  // 並び順トグルを入れた端末の要求 (byPane) だけ herdr の位置を読み、live の行に pos を付ける。要求ごとの引数で持つ (共有の値に置くと、印の無い要求の行にも付く)
+  // byPane は要求ごとの引数で持つ (共有の値に置くと、印の無い要求の行にも pos が付く)
   const pos = byPane ? herdrPos() : null;
   // 記録の読み込みと、相手が記録の外から出す行 (Codex の pane 探しなど) を同時に始める。相手の rows は parts.ts の並びでつなぐ
   const h = historyItems();
   const [{ items, curSid, replySid, asking, askSid, botPerms, live }, more] = await peerRows(h, h.then(({ items, curSid, askSid, botPerms }) => {
-    // 知らせの頼んだ会話 (session id) → それが今いる pane の鍵。今の会話 (curSid、返事前の会話は askSid) が同じで、その pane に live の行がある時だけ。
-    // curSid は端末ごと閉じた pane にも残るので live を見る (見ないと閉じた会話の行が、もう開けない pane でしか出なくなる)
+    // 知らせの頼んだ会話 (session id) → それが今いる pane の鍵。curSid は端末ごと閉じた pane にも残るので live を見る (見ないと閉じた会話の行が、もう開けない pane でしか出なくなる)
     const at = new Map<string, string>();
     for (const e of items) {
       const sid = e.live ? curSid.get(e.session) ?? askSid.get(e.session) : undefined;
@@ -153,17 +145,13 @@ async function history(repo: string | null, withNotices: boolean, byPane = false
   return Response.json(want ? out.filter((e) => e.repo.toLowerCase() === want) : out, { headers: { "cache-control": "no-store", "x-rmv-live": live } });
 }
 
-// GET /sessions: 外部ツール (別アプリから送り先の Claude を選ぶ等) 向けの、今動いているセッションの一覧。読み取り専用。
-// /history と同じ items から、稼働中 (live) の本体の返事を session ごとに最新 1 件だけ返す。本体 = /history の出口で agent が null のもの:
-// subagent の返事 (agent) も、Agent の pane (sub: 設定 workerLabels の pane 名。herdr の tab の位置では外さない) も出さない。/history で「Agent」側に出る pane を外部ツールの送り先に見せない
-// 出さない: prompt (依頼文の全文) と root / sub。CORS (ACAO) は付けない。Host の照合は fetch の入口でそのまま効く。
-// sid = その返事の session_id。仮 entry (asking-…) は依頼時に hook が記録した session_id、無ければ null。
-// deliverable = 端末があって稼働中、かつ許可・質問の答え待ちでない (state/perm も herdr の "blocked" も、pid ごとの記録の status "waiting" も無い)。
-// 待っている間に合図を打つと数字がダイアログの選択肢になるので、外部ツールに「今は送れない」と見せる。最後の判定は /ext/deliver が打つ直前にもう一度する (extCheck)
-// x-rmv-live は /history と同じ: unknown の時は live (fail open) を信じない
+// GET /sessions: 外部ツール向けの、今動いているセッションの一覧。読み取り専用で CORS (ACAO) は付けない。/history と同じ items から、稼働中 (live) の本体の返事を session ごとに最新 1 件だけ返す。
+// subagent の返事 (agent) と Agent の pane (sub: 設定 workerLabels の pane 名。herdr の tab の位置では外さない)、prompt (依頼文の全文) は出さない。
+// sid = その返事の session_id。仮 entry (asking-…) は依頼時に hook が記録した session_id、無ければ null。x-rmv-live が unknown の時は live (fail open) を信じない。
+// deliverable = 端末があって稼働中、かつ許可・質問の答え待ちでない。待っている間に合図を打つと数字がダイアログの選択肢になる。最後の判定は /ext/deliver が打つ直前にもう一度する (extCheck)
 async function sessions(): Promise<Response> {
   const { items, askSid, live } = await historyItems();
-  const waiting = await peerWaiting(LIVE_TTL); // historyItems の後: ps のキャッシュが温まってから読む (並べるとキャッシュが冷えている時に ps を 2 回走らせる)
+  const waiting = await peerWaiting(LIVE_TTL); // historyItems の後: ps のキャッシュが温まってから読む (並べると ps を 2 回走らせる)
   const seen = new Set<string>();
   const out = [];
   // Rex の行: 場所の部品が送れると答えた時だけ (place-rex.ts の ready)。記録が無い・ほかの場所の記録なら false
@@ -181,9 +169,8 @@ async function sessions(): Promise<Response> {
   return Response.json(out, { headers: { "cache-control": "no-store", "x-rmv-live": live } });
 }
 
-// GET /file?p=<絶対パス>: 返事に出た絶対パス (スクショ・動画・生成 html 等) を viewer にそのまま出す口。
+// GET /file?p=<絶対パス>: 返事に出た絶対パス (スクショ・動画・生成 html 等) を viewer にそのまま出す口。symlink は先を辿った本当のパスで root を確かめ直す。
 // 返すのは、画面に出した文 (返事の本文・返事待ちの依頼・知らせ・Codex の返事・画像ギャラリー) に p がそのまま出ている時だけ。出ていなければ在っても無くても 404。
-// symlink は先を辿った本当のパスで root を確かめ直す。
 const FILE_ROOTS = [`${process.env.HOME}/`, "/private/tmp/", "/tmp/", "/private/var/folders/", "/var/folders/", ...(WSL ? ["/mnt/c/Users/"] : [])]; // /mnt/c/Users = Windows 側のホーム (そこで作業する人の絵)
 const REAL_ROOTS = FILE_ROOTS.map((r) => { try { return realpathSync(r).replace(/\/?$/, "/"); } catch { return r; } });
 // state に残らない文 (Codex の pane の返事・知らせ・画像ギャラリー) の控え。起動し直した後も、開いたままの画面の絵・動画・後で押すリンクを出せるように
@@ -220,11 +207,10 @@ async function inReplies(p: string): Promise<boolean> {
 }
 const FILE_EXT = new Set("png jpg jpeg gif webp svg mp4 mov webm m4a mp3 wav html htm pdf txt json".split(" "));
 const FILE_TYPE: Record<string, string> = { svg: "image/svg+xml", txt: TEXT["content-type"], mov: "video/quicktime" };
-// thumb=1: 画像ギャラリー用の縮小版 (短い辺 400px の png。スマホの 2 列の枠 約 386 画素でも引き伸ばさない)。原寸を小さい枠に出すと、↑↓ で画像ギャラリーを作り直すたびに WKWebView が画像を展開し直して止まる (item 299)。
-// 守りは原寸と同じ (下の file() で全部通った後にだけ作る・返す)。縮小版がまだ無い・縮めない (400px 以下・1 億画素超)・作れなかった物は原寸を返す。
-// Linux は sips が無いので、いつも原寸 (spawn の失敗は thumbLine の catch が受ける)。
-// 縮小版は作り終えるのを待たずに裏で作る (1 度に 1 つ)。待つと縮小版を待つ画像の取得がブラウザの同じ相手への接続を埋め、返事の本文の取得が最大 3 秒待たされた
-// ponytail: 置き場は足すだけで消さない (上限 = 画像ギャラリーに出た画像の数。手元のデータで 102 枚・7.8MB)。溜まったら mtime の古い物から消す口を足す
+// thumb=1: 画像ギャラリー用の縮小版 (短い辺 400px の png)。原寸を小さい枠に出すと、画像ギャラリーを作り直すたびに WKWebView が画像を展開し直して止まる。守りは原寸と同じ (file() で全部通った後にだけ作る・返す)。
+// 縮小版がまだ無い・縮めない (400px 以下・1 億画素超)・作れなかった物と、sips の無い Linux は原寸を返す。
+// 作り終えるのを待たずに裏で作る (1 度に 1 つ)。待つと画像の取得がブラウザの同じ相手への接続を埋め、返事の本文の取得が待たされる
+// ponytail: 置き場は足すだけで消さない (上限 = 画像ギャラリーに出た画像の数)。溜まったら mtime の古い物から消す口を足す
 const THUMB = `${STATE}/thumb`, THUMB_EDGE = 400, THUMB_MAX_PX = 1e8, THUMB_EXT = new Set(["png", "jpg", "jpeg", "webp"]);
 const noThumb = new Set<string>(), thumbMaking = new Set<string>();
 let thumbLine: Promise<unknown> = Promise.resolve();
@@ -269,7 +255,7 @@ async function file(p: string | null, thumb = false, player = false): Promise<Re
   if (!(await inReplies(p))) return new Response("not found", { status: 404 });
   const real = await realpath(path).catch(() => null);
   if (!real || !REAL_ROOTS.some((r) => real.startsWith(r))) return new Response("not found", { status: 404 });
-  const f = Bun.file(real); // 確かめた本当のパスを開く。型と CSP は今までどおり頼まれたパスの名前で決める
+  const f = Bun.file(real); // 確かめた本当のパスを開く。型と CSP は頼まれたパスの名前で決める
   if (!(await f.exists())) return new Response("not found", { status: 404 });
   if (player && /^(mp4|mov|webm)$/.test(ext)) {
     const src = "/file?p=" + encodeURIComponent(p);
@@ -289,19 +275,18 @@ async function file(p: string | null, thumb = false, player = false): Promise<Re
 }
 
 // POST /open {p, reveal?}: 返事中のパスを Mac (WSL なら Windows) で開く (reveal なら Finder に表示)。GET にしない: 任意の web ページから踏めてしまう
-// 不変条件: -R 無しの open は、(1) 実行されうるファイル (EXEC_EXT / 実行ビット / "#!" 始まり) のテキストだけ `open -a <エディタ>` (開くだけで実行させない)、
-//   (2) それ以外の DEFAULT_APP_EXT の書類か、先頭 8KB に NUL が無いテキストは素の `open` (Mac の既定アプリ)。
-//   実行されうるバイナリ・一覧外のバイナリ・ディレクトリは 403: 素の `open` に任せると .app や実行ファイル (.command 等) を起動してしまうための守り。
-//   WSL は explorer.exe が素の open、EDITOR_APP (既定はメモ帳) が open -a に当たる。Windows は型だけで実行するかを決めるので、explorer.exe に渡すのは WIN_APP_EXT だけで、ほかのテキストは全部 EDITOR_APP。
-//     実行される型を並べて除く形にしない: 入れたソフトの分だけ増え (.py .ahk 等)、`x.bat.` のように末尾の . を Windows が落とす名前もあって、並べ切れない
-//   開けるかの判定は server だけが持つ (index.html に拡張子一覧は置かない)。GET /file の FILE_EXT とは別物 (そちらは中身を配信する)
+// -R 無しの open は、実行されうるファイル (EXEC_EXT / 実行ビット / "#!" 始まり) のテキストだけ `open -a <エディタ>` (開くだけで実行させない)、それ以外の DEFAULT_APP_EXT の書類とテキスト (先頭 8KB に NUL が無い) は素の `open`。
+// 実行されうるバイナリ・一覧外のバイナリ・ディレクトリは 403: 素の `open` に任せると .app や実行ファイル (.command 等) を起動してしまう。
+// WSL は explorer.exe が素の open、EDITOR_APP が open -a に当たる。Windows は型だけで実行するかを決めるので、explorer.exe に渡すのは WIN_APP_EXT だけで、ほかのテキストは全部 EDITOR_APP。
+//   実行される型を並べて除く形にしない: 入れたソフトの分だけ増え (.py .ahk 等)、`x.bat.` のように末尾の . を Windows が落とす名前もあって、並べ切れない
+// 開けるかの判定は server だけが持つ (index.html に拡張子一覧は置かない)。GET /file の FILE_EXT (中身を配信する型) とは別物
 const OPEN = process.env.RMV_OPEN_BIN || (WSL ? "/mnt/c/Windows/explorer.exe" : "open"); // env はテストの stub 差し替え用
 const EDITOR_APP = process.env.RMV_EDITOR_APP || (CONFIG.editorApp ?? (WSL ? "/mnt/c/Windows/System32/notepad.exe" : "Visual Studio Code")); // WSL では exe のパス
 const DEFAULT_APP_EXT = new Set("code-workspace xmind xlsx docx pptx".split(" "));
 const WIN_APP_EXT = new Set([...DEFAULT_APP_EXT, "md", "txt", "csv", "json"]);
 const EXEC_EXT = new Set("sh bash zsh fish ksh csh command tool terminal py pyw rb pl applescript scpt workflow".split(" ")); // Mac の既定アプリが実行してしまう型
 async function head8k(path: string): Promise<Uint8Array | null> {
-  try { return new Uint8Array(await Bun.file(path).slice(0, 8192).arrayBuffer()); } catch { return null; } // 読めないファイルは null
+  try { return new Uint8Array(await Bun.file(path).slice(0, 8192).arrayBuffer()); } catch { return null; }
 }
 // Windows のアプリの終わりは待たない (エディタは窓を閉じるまで終わらないことがある)。explorer.exe は開けても 0 以外で終わるので、すぐに理由を書いて落ちた時だけ失敗にする
 async function openWin(path: string, how: "reveal" | "editor" | "app"): Promise<Response> {
@@ -354,7 +339,7 @@ async function newSession(req: Request): Promise<Response> {
   const { paths, by } = await folders();
   if (!paths?.includes(cwd)) return new Response("forbidden cwd", { status: 403 });
   try {
-    const at = placeStarter(near, by); // 起こす場所: 送り先が Rex の会話か、一覧を Rex から作った時は Rex (place-rex.ts の start)、ほかは herdr (place-herdr.ts の start)
+    const at = placeStarter(near, by); // 送り先が Rex の会話か、一覧を Rex から作った時は Rex、ほかは herdr
     return Response.json({ handle: await at.start!(cwd, near), mode: at.via }); // 画面は応答の handle を使わない (ok かどうかだけ見る)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -363,17 +348,14 @@ async function newSession(req: Request): Promise<Response> {
   }
 }
 
-// 赤ペン: 返事を出した Orca 端末へ text を打ち込む。
 // GET /media?name=<history の .md>: その返事のセッションで使った画像・動画・PDF を [{p, t}] で (新しく出た順、実在するものだけ最大 60 件)。
-// t = そのパスが最後に出た時刻 (epoch ms)。transcript は該当行の "timestamp"、貼った画像は basename の Date.now() 接頭辞。取れなければ 0。
-// 画面側が t で mermaid 図と混ぜて並べる
-// 出所 = transcript に出てくる絶対パス (端末に貼った画像の source・Read したファイル・返事で示したパス)
-//   + パネル入力欄から貼った画像 (クリップボード経由なので transcript にパスが残らない。send が state/paste/<session_id>.txt に書く)
+// t = そのパスが最後に出た時刻 (epoch ms、取れなければ 0)。transcript は該当行の "timestamp"、貼った画像は basename の Date.now() 接頭辞。
+// 出所 = transcript に出てくる絶対パス + パネル入力欄から貼った画像 (クリップボード経由なので transcript にパスが残らない。send が state/paste/<session_id>.txt に書く)
 // ponytail: 毎回 transcript を全文なめる。上限 = 数 MB の transcript で数十 ms。重くなったら mtime で memo する。空白を含むパスは途中で切れて拾えない
 const MEDIA = /\/(?:Users|private|tmp|var|home|mnt)\/[^\s"'`<>()[\]\\]+?\.(?:png|jpe?g|gif|webp|mp4|mov|webm|pdf)\b/gi;
 async function media(name: string | null): Promise<Response> {
   if (!name || !NAME.test(name)) return new Response("bad name", { status: 400 });
-  const meta = await metaOf(name); // 仮 entry (asking-…) は state/prompt の記録 (cwd 付き)。起動直後の表示に cwd 側の settings を使う
+  const meta = await metaOf(name); // 仮 entry (asking-…) は state/prompt の記録
   const sid = String(meta?.session_id ?? "");
   if (!/^[\w-]+$/.test(sid)) return Response.json([]);
   const texts: string[] = [];
@@ -405,22 +387,21 @@ async function media(name: string | null): Promise<Response> {
   return Response.json(out, { headers: { "cache-control": "no-store" } });
 }
 
-// GET /now?name=<history の .md>: その返事のセッションの今の {model, effort} (取れなければ null)。プルダウンの初期表示用
+// GET /now?name=<history の .md>: その返事のセッションの今の {model, effort, ctx} (取れなければ null)。プルダウンの初期表示用
 // model = transcript で後ろにある方: /model の引数 か 本体 assistant の message.model を別名に寄せたもの (別名が同じなら /model の引数を残す)。
-// settings の "model" (project → global の順、下の for) は transcript に何も無い時と、同じ別名で [1m] 等の付いた形を補う時だけ (settings は新しいセッションの既定でしかなく、起動時の --model や Orca の選択を反映しない)
+// settings の "model" は transcript に何も無い時と、同じ別名で [1m] 等の付いた形を補う時だけ (新しいセッションの既定でしかなく、起動時の --model や Orca の選択を反映しない)
 // effort = 最後の assistant 行の "effort" と最後の /effort の引数のうち、行が後ろの方
-// /model・/effort は type:"user" で message.content が文字列の `<command-name>/model</command-name> … <command-args>X</command-args>` (CC 2.1.288 実機)
+// /model・/effort は type:"user" で message.content が文字列の `<command-name>/model</command-name> … <command-args>X</command-args>`
 // ponytail: transcript は末尾 512KB だけ読む。上限 = その範囲に /model・assistant 行がある間 (無ければ settings か null に落ちる)。/effort の行形は /model と同じと仮定 (実機未確認)
-// ctx = {used, limit, pct}: used = 最後の本体 assistant 行 (isSidechain 除く) の usage の input + cache_creation + cache_read (Claude Code の used_percentage と同じく output は入れない。返事 1 つごとの値で、長い turn の間は止まる)。
-// usage.iterations がある行 (advisor を呼んだ手) は top-level が 2 回分の合計になるので、type "message" の最後の 1 つを使う (2026-12-08 実物: 合計 560,874 / 最後の message 281,254)
-// 圧縮 (type "system"・subtype "compact_boundary") の行に compactMetadata.postTokens があれば、used をその値にする。その行の後ろに写される圧縮前の assistant 行 (top-level の usage は 0、iterations に圧縮前の量) は timestamp が境界より古いので使わない。境界より新しい返事が来たらその usage に戻る (2026-12-08 実物: /compact の後も 189k・47% のまま、実際は約 3.1 万)
-// limit = auto-compact の窓 (settings の modelSettings.<model>.autoCompactWindow か autoCompactWindow、無ければ CTX_CEIL) と記録の窓の大きさ (下) の小さい方。pct = state/ctx の used_percentage (Claude Code の下の行の『ctx N%』と同じ値) があればそれ、無ければ used / limit (used が圧縮の値の時は、記録の % が圧縮前のまま残るので used / limit)
-// Claude Code の used_percentage は v2.1.336 から『入力 ÷ auto-compact の窓』(それより前は窓全体)。1M の model の既定の窓は 400K (公式 docs の model-config と statusline)
-// 窓は settings を model と同じ順で読み、最初に値のあるファイルの modelSettings.<会話の model>.autoCompactWindow (/autocompact が保存する所)、無ければそのファイルの top-level の autoCompactWindow。同じファイルでは model ごとの値が先 (公式 docs の model-config)
-// 鍵は版つきの ID (claude-opus-5-5)。本体 2.1.339 の設定の説明『The canonical model name as key also matches its dated, [1m], Bedrock and Vertex spellings』と、user の settings の modelSettings の鍵の形で確かめた (書き込む処理そのものは未読)
-// 会話の model は最後の本体 assistant 行の message.model (別名に寄せる前の ID)。末尾の [1m] と日付を落として完全一致で引く (claude-opus-5 と claude-opus-5-5 が並ぶので前方一致にしない)
+// ctx = {used, limit, pct}: used = 最後の本体 assistant 行 (isSidechain 除く) の usage の input + cache_creation + cache_read (Claude Code の used_percentage と同じく output は入れない)。
+// usage.iterations がある行 (advisor を呼んだ手) は top-level が 2 回分の合計になるので、type "message" の最後の 1 つを使う
+// 圧縮 (compact_boundary) の行に compactMetadata.postTokens があれば used はその値。その行の後ろに写される圧縮前の assistant 行は、iterations に圧縮前の量が残り timestamp が境界より古いので使わない
+// limit = auto-compact の窓 (無ければ CTX_CEIL) と記録の窓の大きさの小さい方。pct = state/ctx の used_percentage、無ければ used / limit (used が圧縮の値の時も、記録の % が圧縮前のまま残るので used / limit)
+// Claude Code の used_percentage は『入力 ÷ auto-compact の窓』で、1M の model の既定の窓は 400K
+// 窓は settings で最初に値のあるファイルの modelSettings.<会話の model>.autoCompactWindow (/autocompact が保存する所)、無ければそのファイルの top-level の autoCompactWindow
+// modelSettings の鍵は版つきの ID (claude-opus-5-5)。末尾の [1m] と日付を落として完全一致で引く (claude-opus-5 と claude-opus-5-5 が並ぶので前方一致にしない)
 // 環境変数 CLAUDE_CODE_AUTO_COMPACT_WINDOW と起動時の --autocompact は別のプロセスの値で rmv から見えないので読まない
-// ponytail: Bedrock / Vertex の綴りは引かない。値が "auto" (model に合わせた窓) は CTX_CEIL で割る (auto の実の大きさは本体の中で、rmv から見えない)
+// ponytail: Bedrock / Vertex の綴りは引かない。値が "auto" (model に合わせた窓) は CTX_CEIL で割る (auto の実の大きさは rmv から見えない)
 const CTX_CEIL = 400_000;
 const GHOSTEX_STATUS = process.env.RMV_GHOSTEX_STATUS_DIR || `${process.env.HOME}/.local/state/ghostex/agent-hooks/claude-statusline`; // テストの差し替え口
 const NOW_TAIL = 512 * 1024;
@@ -468,9 +449,8 @@ async function now(name: string | null): Promise<Response> {
     } catch {} // projects 置き場が無い = transcript なし
   }
   // settings は Claude Code と同じ順で最初に "model" のある 1 つ: <cwd>/.claude/settings.local.json → <cwd>/.claude/settings.json → ~/.claude/settings.json
-  // (2026-10-28 Usher の project settings が fable、global が opus で、起動直後の返事無しの表示が opus になった)
   const cwd = typeof meta?.cwd === "string" && meta.cwd ? meta.cwd : null;
-  // autoCompactWindow も同じ順で最初の 1 つ (Orca の Bot は top-level に 300000 を置いている。2026-12-08)。model ごとの値は上の CTX_CEIL の注釈
+  // autoCompactWindow も同じ順で最初の 1 つ。model ごとの値は上の CTX_CEIL の注釈
   let s: string | null = null, acw = 0;
   const canon = (m: string) => m.replace(/\[1m\]$/i, "").replace(/-\d{8}$/, "");
   const key = canon(id ?? "");
@@ -484,7 +464,7 @@ async function now(name: string | null): Promise<Response> {
   }
   if (s && (!model || (MODEL_ALIAS.includes(model) && s.startsWith(model)))) model = s;
   // 窓の大きさは state/ctx/<session_id>.json の {size} (statusline が Claude Code の context_window_size を置く) を優先し、次に Ghostex が statusline の入力を丸ごと置く <sid>.json。
-  // 記録が無い会話 (Orca の Bot は statusline を通らない) は auto-compact の窓で割る。Ghostex の used_percentage は 2026-10 の CC の 1M 基準なので使わない
+  // 記録が無い会話 (Orca の Bot は statusline を通らない) は auto-compact の窓で割る。Ghostex の used_percentage は 1M 基準なので使わない
   const rec = await Bun.file(`${STATE}/ctx/${sid}.json`).json().catch(() => null);
   const size = Number(rec?.size) || Number((await Bun.file(`${GHOSTEX_STATUS}/${sid}.json`).json().catch(() => null))?.payload?.context_window?.context_window_size);
   const ceil = acw || CTX_CEIL, limit = size > 0 ? Math.min(size, ceil) : ceil;
@@ -492,13 +472,12 @@ async function now(name: string | null): Promise<Response> {
   return Response.json({ model, effort, ctx }, { headers: { "cache-control": "no-store" } });
 }
 
-// POST /paste: パネル入力欄に貼った画像を state/paste/ に保存し、絶対パスを返す。端末へは /send が images で貼る。
-// Origin 必須は /send と同じ理由 (他サイトからディスクに書かせない)。
+// POST /paste: パネル入力欄に貼った画像を state/paste/ に保存し、絶対パスを返す。端末へは /send が images で貼る。Origin 必須は他サイトからディスクに書かせないため。
 // ponytail: 古い画像は消さない。上限 = state/paste/ が貼った分だけ増える。溜まったら日数で消す掃除を足す
-// 動画・PDF と CLIP_MAX 超の画像はクリップボードに載せず、/send が保存先のパスを本文に足す (Claude Code は動画を画像にできない。67 MB の gif・15 MB の mp4 が貼れなかった、2026-10-25)
+// 動画・PDF と CLIP_MAX 超の画像はクリップボードに載せず、/send が保存先のパスを本文に足す (Claude Code は動画を画像にできず、大きい gif も貼れない)
 const PASTE_EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "application/pdf": "pdf" };
 const PASTED = /^\d+-[0-9a-f]{8}\.(png|jpg|gif|mp4|mov|webm|pdf)$/; // /paste が付けた名前だけ (任意ファイルをクリップボードに載せさせない)
-// ponytail: CLIP_MAX は旧い受付上限をそのまま使った。Claude Code が実際に取り込める上限は未計測。PASTE_MAX は Bun.serve の maxRequestBodySize 既定 (128 MB) の手前
+// ponytail: Claude Code が実際に取り込める上限は未計測で、CLIP_MAX は仮の値。PASTE_MAX は Bun.serve の maxRequestBodySize 既定 (128 MB) の手前
 const CLIP_MAX = 20_000_000, PASTE_MAX = 120_000_000;
 // Mac の外は全部本文に足す: 端末に画像を載せる道 (osascript) が無い
 const asText = (p: string) => !MAC || !CLIP_CLASS[p.split(".").pop()!] || Bun.file(p).size > CLIP_MAX;
@@ -513,9 +492,8 @@ async function paste(req: Request): Promise<Response> {
   if (MAC && (ext === "png" || ext === "jpg")) await shrink(path); // Mac の外は sips が無く、画像は端末に載せずパスで渡すので縮めない
   return Response.json({ path });
 }
-// 長い辺が MAX_EDGE を超える画像を縮める。長い辺 2000px 超の貼り付けは 8 枚中 6 枚が端末に届かなかった (2026-10-10 集計、2000px 以下は試験用を除き 27 枚中 4 枚)。
-// 送信は [Image #N] が出るまで 10 秒待つので、大きい画像の取り込みが遅いとそこで止まると見ている (未確認)。
-// sips -Z は小さい画像を拡大もするので、先に縦横を測って超える時だけ呼ぶ。縮めても PNG のバイト数は減らない (sips の圧縮が弱い。2560x2130 の 1.07 MB → 1.21 MB)
+// 長い辺が MAX_EDGE を超える画像を縮める: 2000px 超の貼り付けは端末に届かないことが多い (取り込みが遅く、[Image #N] を待つ 10 秒を過ぎると見ている。未確認)。
+// sips -Z は小さい画像を拡大もするので、先に縦横を測って超える時だけ呼ぶ
 // ponytail: gif は動きが消えるので縮めない。sips が読めない中身はそのまま置く
 const MAX_EDGE = 2000;
 async function shrink(path: string) {
@@ -523,10 +501,8 @@ async function shrink(path: string) {
   const edge = Math.max(...[...(await new Response(g.stdout).text()).matchAll(/pixel(?:Width|Height): (\d+)/g)].map((m) => +m[1]));
   if (edge > MAX_EDGE) await Bun.spawn([SIPS, "-Z", String(MAX_EDGE), path], { stdout: "ignore", stderr: "ignore" }).exited;
 }
-// Origin 必須 + 一致: 無いと任意の web ページが fetch POST で端末にキー入力を流し込める (CSRF)。
-// opt.exact / opt.check は内部からだけ (/ext/deliver)。HTTP の /send は渡さないので挙動は変わらない。
-// /send の本体には手を入れず opt だけ足した: 送り先が決まるのも打ち始めるのも /send の中なので、差し替えの抑止と打つ直前の確認はここからしか差し込めない
-// check は送り先が決まった後 (herdr の pane の追跡・Orca の端末の解決の後)、打つ直前に呼ぶ。Response を返したらそれを返して何も打たない
+// /send は Origin 必須 + 一致: 無いと任意の web ページが fetch POST で端末にキー入力を流し込める (CSRF)。
+// opt.exact / opt.check は内部 (/ext/deliver・/switch) からだけ渡す。check は送り先が決まった後、打つ直前に呼ぶ。Response を返したらそれを返して何も打たない
 // スマホの戻るで行メモが外れなかった時の記録 (ui/nav.js の backSend)。一時の仕組みで、RMV_BACK_LOG=1 の時だけ受ける (docs/config.md)。
 // 行メモの字・本文・題・URL が紛れ込まないよう、決めた項目と値にちょうど合う物だけ書く。class の名前は ui/mode.js の HTML_CLASSES・BODY_CLASSES と同じ (test/back-log.test.sh が比べる)
 const BACK_LOG = process.env.RMV_BACK_LOG === "1";
@@ -547,10 +523,9 @@ const BACK_ROW: Record<string, (x: any) => boolean> = {
   why: (x) => isSubset(x, BACK_WHY) && x.length > 0,
 };
 const isBackRow = (v: any) => Object.keys(v).length === Object.keys(BACK_ROW).length && Object.entries(BACK_ROW).every(([k, ok]) => Object.hasOwn(v, k) && ok(v[k]));
-// 記録に書く版 = CHANGELOG.md の先頭の見出し (頭の書き方の注記の後、3 KB 目あたり)
+// 記録に書く版 = CHANGELOG.md の先頭の見出し
 const changelogVersion = async () => (await Bun.file(`${DIR}/CHANGELOG.md`).slice(0, 8192).text().catch(() => "")).match(/^## (v\d+\.\d+\.\d+)/m)?.[1] ?? "unknown";
-// POST /dbg {…}: 画面を #dbg 付きで開いた時、幅の判定に使う値を state/dbg.jsonl に 1 行足す。
-// Soul (Android) は WebView のデバッグ口を開けておらず、外から値を読めないので、画面の側から送らせる (2026-11-14 Fold の閉じた画面で 2 列になる件)
+// POST /dbg {…}: 画面を #dbg 付きで開いた時、幅の判定に使う値を state/dbg.jsonl に 1 行足す。Soul (Android) は WebView のデバッグ口を開けておらず、外から値を読めないので、画面の側から送らせる
 async function dbg(req: Request): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
   const t = await req.text();
@@ -644,7 +619,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   const body = await req.json().catch(() => null);
   const name = typeof body?.name === "string" ? body.name : "";
   let text = typeof body?.text === "string" ? body.text : "";
-  // パネル入力欄は false: viewer に留まって続けて打つので端末タブへ切り替えない。Mac の外 (スマホ = tailscale serve 経由) から送った時も切り替えない: Mac の画面を勝手に奪うため。
+  // focus:false (パネル入力欄) と Mac の外 (スマホ) からの送信では端末タブへ切り替えない (Mac の画面を勝手に奪うため)。
   // 判定は Host (クライアントの申告は信じない)。中継が Host を 127.0.0.1 に書き換えても x-forwarded-* が残る
   const focus = body?.focus !== false && isLocalRequest(req);
   const reset = body?.reset === true; // クイックボタンだけ true: 端末の入力欄を空にしてから送る
@@ -653,7 +628,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   const expectedAskSid: unknown = body?.expectedAskSid;
   if (expectedAskSid !== undefined && (typeof expectedAskSid !== "string" || !/^[\w-]+$/.test(expectedAskSid) || !/^asking-.+\.md$/.test(name) || reset || body?.side)) return new Response("bad expectedAskSid", { status: 400 });
   if (images.length > 10 || !images.every((p) => typeof p === "string" && p.startsWith(`${STATE}/paste/`) && PASTED.test(p.slice(STATE.length + 7)))) return new Response("bad images", { status: 400 });
-  if ((!text.trim() && !images.length) || text.length > 100000) return new Response("text must be 1..100000 chars", { status: 400 }); // 10 万字 = markdown の長文を貼っても足りる長さ。orca terminal send で 10 万字 (23 万バイト) が欠けずに届くのを確かめた (2026-10-08)
+  if ((!text.trim() && !images.length) || text.length > 100000) return new Response("text must be 1..100000 chars", { status: 400 }); // 10 万字 = markdown の長文を貼っても足りる長さ (orca terminal send で欠けずに届く)
   // 端末を通らずに自分で送る相手 (Codex・Bot・汎用の相手) は、その相手の部品の deliver に渡す。振り分けの順はここ (断りの順と文はそれぞれの deliver)
   const sending = { req, name, meta: null, body, text, images, reset, opt };
   const sender = senderOfName(name); // 記録の無い行 (Codex の pane・窓口役の Bot の仮の行)
@@ -669,7 +644,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     if (sender || !isClaudeAskMeta(meta)) return stopped("送り先が Claude Code の依頼の行か確かめられません。");
   }
   if (!meta) return new Response("not found", { status: 404 });
-  // Orca の作業役には打たない。resolveTerminal は記録の端末が無いと同じフォルダの別の Orca の端末を選ぶので、その前に断る (item 263)
+  // Orca の作業役には打たない。resolveTerminal は記録の端末が無いと同じフォルダの別の Orca の端末を選ぶので、その前に断る
   if (isWorkerHandle(meta.terminal)) return new Response("Orca の作業役へは rmv から送れない (Orca で送って)", { status: 409 });
   if (meta.agent_kind === "codex") return peerOfBy("codex").deliver!({ ...sending, meta });
   if (meta.peer) return peerOfBy("peer").deliver!({ ...sending, meta }); // 汎用の口の相手 (peer-generic.ts)。文字だけを送るコマンドに渡す
@@ -693,7 +668,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
   if (expectedAskSid && !sameAskPlace(meta, aim.meta)) return stopped("依頼の行の端末が替わりました。");
   meta = aim.meta;
   const { pane, sock, handle, rex } = aim;
-  // 誤送信の調べ用: どの行から、どの pane / 端末へ送ったかを 1 行残す (2026-11-14 user: 新しいセッションへの初回が別のセッションに届いた。記録が無く原因を追えなかった)
+  // 誤送信の調べ用: どの行から、どの pane / 端末へ送ったかを 1 行残す
   // ponytail: 切り詰めない。上限 = 1 送信 300 バイト程度で、1 日数百回でも年に数十 MB。重くなったら日付で分ける
   const asked = await metaOf(name);
   await appendFile(`${STATE}/send.jsonl`, JSON.stringify({ ts: new Date().toISOString(), name, sid: asked?.session_id ?? null, recPane: typeof asked?.herdr_pane === "string" && asked.herdr_pane ? asked.herdr_pane : null, recTerm: asked?.terminal ?? null, sid2: meta.session_id ?? null, pane, handle, rex: rex?.block ?? null, exact }) + "\n").catch(() => {});
@@ -723,7 +698,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     if (write === "enter") issuedEnter = true;
     if (write === "draft") wroteDraft = true;
   };
-  // 依頼の行でない写真つきの送信: 列で待つ間に端末の会話が替わったら打たない。行の記録とでなく並んだ時の会話と比べ、どちらかが読めない時は今までどおり送る
+  // 依頼の行でない写真つきの送信: 列で待つ間に端末の会話が替わったら打たない。行の記録とでなく並んだ時の会話と比べ、どちらかが読めない時はそのまま送る
   else target.beforeWait = async () => {
     const liveSid = async () => {
       const fg = target.rex ? await rexNow(target.rex, 0) : null;
@@ -736,7 +711,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     };
   };
   const clips = (images as string[]).filter((p) => !asText(p)), files = (images as string[]).filter(asText);
-  if (files.length) text = [text, ...files].filter((t) => t.trim()).join("\n"); // 動画・大きい画像はパスを本文の末尾に 1 行ずつ
+  if (files.length) text = [text, ...files].filter((t) => t.trim()).join("\n");
   let hand: HandKey | null = null; // Hand off Main (体に side がある時) の控え
   try {
     if (target.verifyAsk) await target.verifyAsk();
@@ -744,8 +719,8 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
     if (why) return notSent(why);
     // /media 用: クリップボード経由の画像は transcript にパスが残らないので、セッションごとに控える
     if (clips.length && /^[\w-]+$/.test(String(meta.session_id ?? ""))) await appendFile(`${STATE}/paste/${meta.session_id}.txt`, clips.join("\n") + "\n");
-    // クイックボタン (reset) は先に端末の入力欄を空にする: 失敗したコマンドなどが残っていると後ろにつながって効かない (2026-10-04)。
-    // Ctrl+U で文字を消し、Backspace で `!` (シェル入力の状態) を外す。空の欄に送っても何も起きない (実測)。複数行の書きかけは今の行しか消えない
+    // クイックボタン (reset) は先に端末の入力欄を空にする: 失敗したコマンドなどが残っていると後ろにつながって効かない。
+    // Ctrl+U で文字を消し、Backspace で `!` (シェル入力の状態) を外す。空の欄に送っても何も起きない。複数行の書きかけは今の行しか消えない
     if (reset) {
       const r = await typeInto(target, "\x15\x7f");
       if (r.code !== 0) return notSent(failure(target, r));
@@ -779,9 +754,7 @@ async function send(req: Request, opt: SendOpt = {}): Promise<Response> {
 // POST /ext/deliver {sid, ticket}: 外部ツールから、Claude のセッションの端末へ合図 `/rmp <ticket>` + Enter を打ち込む (opt-in、RMV_EXT_ORIGINS の origin だけ)。
 // 外部ツールが渡すのはセッション ID と ticket だけ。打ち込む文字は ticket から rmv が組み立てる (自由な文字列・送り先の session キーは受け取らない)。
 // 送り先: session_id === sid の一番新しい本体の entry → その端末 (session) の今のセッション (curSid) が sid と違えば 409 stale (同じ pane / 端末で開き直した別の会話に打ち込まない)。
-// 端末の解決と打ち込みは /send をそのまま呼ぶ (herdr の pane の追跡・Orca の端末の解決・本文と Enter の分け送り)。focus: false 固定 (Mac の画面を勝手に切り替えない)。
-// ただし Orca の端末が閉じていた時の「同じフォルダの別の Claude の端末」への差し替えはしない (exact)。差し替え先は別の会話で、stale の保証が崩れる。
-// 送り先が決まった後、打つ直前に extCheck で端末の Claude の今の会話 (pid ごとの記録) と許可待ちを確かめる (check)
+// 打ち込みは /send をそのまま呼ぶ (focus: false 固定)。ただし Orca の端末が閉じていた時の「同じフォルダの別の Claude の端末」への差し替えはしない (exact): 差し替え先は別の会話で、stale の保証が崩れる
 const EXT_TICKET = /^\d{8}-\d{6}-\d{6}$/;
 async function extDeliver(req: Request): Promise<Response> {
   const body = await req.json().catch(() => null);
@@ -792,18 +765,16 @@ async function extDeliver(req: Request): Promise<Response> {
   const { items, curSid, askSid } = await historyItems();
   // items は新しい順。返事ゼロの仮 entry (asking-…) は依頼時に hook が記録した session_id で引く。subagent の返事は送り先にしない
   const e = items.find((x) => !x.agent && ("sid" in x && x.sid ? x.sid : x.name.startsWith("asking-") ? askSid.get(x.session) : null) === sid);
-  // 知らない sid は 404 (/send で記録が無い時の 404 と同じ)。409 (今は打てない) と分けて、外部ツールが「その会話は rmv の記録に無い」と見分けられるようにする
+  // 知らない sid は 404: 409 (今は打てない) と分けて、外部ツールが「その会話は rmv の記録に無い」と見分けられるようにする
   if (!e) return new Response("unknown session", { status: 404 });
   if (e.side) return new Response("session not live: サイドの枝なので外部ツールからは打たない", { status: 409 });
-  // Agent の pane (設定 workerLabels の pane 名。tab の位置では外さない) には打たない。/sessions にも出さない分で、外部ツールが選べるのは本体の会話だけ
+  // Agent の pane (設定 workerLabels の pane 名。tab の位置では外さない) には打たない (/sessions にも出さない)
   if (e.sub !== null) return new Response("session not live: Agent の pane なので外部ツールからは打たない", { status: 409 });
   const now = curSid.get(e.session) ?? askSid.get(e.session);
   if (now && now !== sid) return new Response("stale: この端末では別の会話が開かれている", { status: 409 });
   if (!e.terminal || !e.live) return new Response("session not live: 端末が閉じている、または稼働中でない", { status: 409 });
-  // Orca の端末 (herdr の pane 無し): e.live は LIVE_TTL (既定 5 秒) のキャッシュの値で、viewer の /history や /sessions で温まっている。
-  // その間に端末を閉じた・Claude を終えた sid を通さないよう、打つ直前にキャッシュ無しで取り直す (place-orca.ts の recheck)。取れない時 (null) は historyItems と同じく fail open。
-  // さらに send には exact を渡し、「同じフォルダの別の Claude の端末」への差し替えをさせない (取り直しと送信の間に閉じても別の会話には打たない)。
-  // herdr の pane は send 側が session_id で照合する (movedPane) ので取り直さない。Rex の block も send 側の rexCheck が打つ直前に読み直す
+  // Orca の端末: e.live は LIVE_TTL のキャッシュの値なので、その間に閉じた・Claude を終えた sid を通さないよう、打つ直前にキャッシュ無しで取り直す。取れない時 (null) は fail open。
+  // herdr の pane は send 側が session_id で照合し (movedPane)、Rex の block も send 側の rexCheck が打つ直前に読み直すので、ここでは取り直さない
   const meta = await metaOf(e.name);
   if (meta) { const bad = await placeOf(meta).recheck?.(meta); if (bad) return bad; }
   const own = `http://127.0.0.1:${PORT}`;
@@ -813,8 +784,7 @@ async function extDeliver(req: Request): Promise<Response> {
 }
 
 // POST /switch {name, cmd, value, liveThread?}: 右パネルのプルダウンから、その返事の会話の端末へ `/model <value>` / `/effort <value>` + Enter を打つ。
-// 打つ直前に /ext/deliver と同じ extCheck (今の会話か・許可待ちか・入力欄に書きかけがあるか) を通す。v0.13.0 でプルダウンを外した理由
-// (書きかけの途中に `/model …` が連結された) をここで塞ぐ。端末で別の会話に切り替わっていたら打たない (表示している会話と違う会話のモデルが変わる)
+// 打つ直前に /ext/deliver と同じ extCheck (今の会話か・許可待ちか・入力欄に書きかけがあるか) を通す: 書きかけの途中に `/model …` が連結される・表示している会話と違う会話のモデルが変わるのを防ぐ
 const SWITCH: Record<string, RegExp> = { model: /^[a-z][a-z0-9.-]{0,40}(\[1m\])?$/, effort: /^(low|medium|high|xhigh|max)$/ };
 async function switchTo(req: Request): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
@@ -851,7 +821,7 @@ async function approve(req: Request): Promise<Response> {
   if (!/^[\w-]+$/.test(session)) return new Response("bad session", { status: 400 });
   const perm = await readPerm(session);
   if (!perm || perm.id !== body?.id || (!perm.terminal && !perm.herdr_pane && !rexOf(perm))) return new Response("許可待ちはもう無い", { status: 409 });
-  // ファイル名 (session) と中身の端末・pane が食い違う perm には送らない (旧 hook が pane を区別せずに書いた分など)
+  // ファイル名 (session) と中身の端末・pane が食い違う perm には送らない
   if (sessionKey(perm) !== session) return new Response("許可待ちの送り先が一致しない", { status: 409 });
   if (isWorkerHandle(perm.terminal)) return new Response("Orca で押して (作業役の許可は rmv から通せない)", { status: 409 });
   // 打ち方と打つ前の照らしは記録の場所の部品 (parts.ts の approve): herdr は pane に直接・Rex は今の会話と画面を照らしてから・ほかは Orca の端末
@@ -861,7 +831,7 @@ async function approve(req: Request): Promise<Response> {
 // POST /speak {text}: 読み上げの声を Gemini またはローカル VOICEVOX で作り、WAV で返す (3.8 は WAV、3.1 / 2.5 は生の PCM が返るので WAV に包む)。
 // キーは env GEMINI_API_KEY → 無ければ macOS キーチェーンを毎回引く。キーはログにもレスポンスにも出さない。
 // Origin 必須は /send と同じ理由 (他サイトから有料 API を叩かせない)。
-// 既定を 3.1 にした理由: 3.8 の無料枠は 1 日 10 回で、1 返事 3〜5 回呼ぶと 2〜3 返事で尽きる (2026-09-30 実測の 429)
+// 既定が 3.1 なのは、3.8 の無料枠が 1 日 10 回で、1 返事 3〜5 回呼ぶと 2〜3 返事で尽きるため
 const TTS_PROVIDER = process.env.RMV_TTS_PROVIDER || (CONFIG.ttsProvider ?? "gemini");
 const TTS_SERVICE = process.env.RMV_TTS_KEYCHAIN_SERVICE || (CONFIG.ttsKeychainService ?? "rmv-gemini");
 const TTS_MODEL = process.env.RMV_TTS_MODEL || (CONFIG.ttsModel ?? "gemini-3.1-flash-tts-preview");
@@ -987,22 +957,20 @@ async function skills(cwd: string | null): Promise<Response> {
   return Response.json(v, { headers: { "cache-control": "no-store" } });
 }
 
-// ---- サイドチャット: 元の会話の返事 1 つについて聞く会話。返事 1 つから何本でも開ける (画面のサイドチャットタブ『💬 12:13』『💬 12:13 ·2』…。12:13 = 聞いている返事の時刻、·2 = 同じ返事から開いた 2 本目) ----
-// 記録 state/side.json = { "<親の session_id>": [サイドチャット, …] }。サイドチャットは親と同じ場所に起こした Claude: herdr の裏の tab (place-herdr.ts の sideStart) か、Rex の専用の session のタブ (place-rex.ts の rexSideStart)。
+// サイドチャット: 元の会話の返事 1 つについて聞く会話。返事 1 つから何本でも開ける (サイドチャットタブ『💬 12:13』『💬 12:13 ·2』…。·2 = 同じ返事から開いた 2 本目)
+// 記録 state/side.json = { "<親の session_id>": [サイドチャット, …] }。サイドチャットは親と同じ場所に起こした Claude: herdr の裏の tab か、Rex の専用の session のタブ。
 // 状態: starting (起こした、Claude を待っている) / live / stopping (× の途中) / failed (起動に失敗) / gone (勝手に止まった)。
 // サイドチャットの tab は pane・tab・端末 (terminal_id) の 3 つで見分ける。lost = その pane がもう rmv の作った tab でない (無い・番号が使い回された)。
 // × は、rmv の作った tab が残っていれば閉じる (/exit を打つのは live のサイドチャットが入力待ちの時だけ。failed・gone には何も送らない)。lost は何も送らず閉じず記録だけ消す。
-// サイドチャットの返事は普通の記録 (state/history) に入る。一覧・追従・/sessions・/ext には出さず (side 印)、許可ボタンの行には出る。
-// サイドチャットの sid は起動時には分からないので、サイドチャットの pane から来た最初の記録の sid を書く。サイドチャットの pane で生まれた sid (/clear の後の sid も) は state/side-sids.txt にも足し、× の後もその記録を一覧に出さない。
-// サイドチャットの外にも記録のある sid (サイドチャットの中で /resume した会話) は足さない (足すと × の後も一覧から消えたままになる)
-// Rex のサイドチャット (rex があるサイドチャット。pane・tab は空) は block の ID で見分ける。block の ID は使い回されないので、会話 ID を覚える前・/clear の後・× の後の記録も block だけでサイドチャットと分かる (side-sids.txt に `block:<UUID>` の行も足す)。
-// 代償: サイドチャットの中で前からある会話を /resume して続けると、サイドチャットの block で書かれた返事は × の後も一覧に出ない
+// 返事は普通の記録 (state/history) に入る。一覧・追従・/sessions・/ext には出さず (side 印)、許可ボタンの行には出る。
+// sid は起動時には分からないので、サイドチャットの pane から来た最初の記録の sid を書く。そこで生まれた sid (/clear の後の sid も) は state/side-sids.txt にも足し、× の後もその記録を一覧に出さない。
+// サイドチャットの外にも記録のある sid (中で /resume した会話) は足さない (足すと × の後も一覧から消えたままになる)
+// Rex のサイドチャット (pane・tab は空) は block の ID で見分ける。使い回されないので、会話 ID を覚える前・/clear の後・× の後の記録も block だけで分かる (side-sids.txt に `block:<UUID>` の行も足す)。
+// 代償: 中で前からある会話を /resume して続けると、その block で書かれた返事は × の後も一覧に出ない
 // ponytail: side-sids.txt は消さずに増える。上限 = サイドチャットの会話 1 つ 37 バイト、Rex のサイドチャットは 1 本 43 バイトも足す
 const SIDE = `${STATE}/side.json`, SIDE_SIDS = `${STATE}/side-sids.txt`;
 // 全部の会話で合わせたサイドチャットの上限。数えるのは Claude が動いているか、残りうるサイドチャット (counted)。画面はこの値を GET /side の limit で読む。
-// 15 本の根拠: ふだんは 1 つの返事に 3〜5 本で、全部で 15 本あれば複数の会話でも困らない天井 (2026-12-13 user)。ふだんは届かない数で、設定では変えない。
-// メモリは動いている claude 10 個で平均 153 MB・最大 465 MB (子は数えていない。2026-12-02 実測) から、15 本で平均約 2.3 GB・全部が最大なら約 7 GB。搭載 32 GB。
-// 入りきらないサイドチャットタブは、選んでいないサイドチャットタブを時刻だけにして間を横に送る (ui/redpen.js renderSide)
+// 15 = ふだんは届かない天井。メモリは 15 本で平均約 2.3 GB・全部が最大なら約 7 GB
 const SIDE_LIMIT = 15;
 const SIDE_FULL = `サイドが上限の${SIDE_LIMIT}本で新しく開けなかった。下の×で1つ止めると開ける。`; // 上限で断る時の文。画面 (ui/redpen.js の sideFull) もこの文をそのまま出す
 const SIDE_BOOT_MS = 30_000; // 起こしてから Claude が立ち上がるまで待つ長さ
@@ -1011,8 +979,8 @@ const SIDE_IDLE_MS = Number(process.env.RMV_SIDE_IDLE_MS) || 6 * 3600_000; // �
 const SIDE_LOOK_MS = Number(process.env.RMV_SIDE_LOOK_MS) || 60_000; // 見る間隔。10 回続けて『止めてよい』と見えた時だけ止める
 const SIDE_KEPT = `${STATE}/side-kept`; // 自動で止めたサイドチャットのやりとりの写し (<ownSid>.json)
 const SIDE_CMD = CONFIG.sideCommand ?? "claude --resume {session} --fork-session"; // {session} = 親の session_id (UUID の形を確かめてから入れる)
-// reply・replyTs = 聞いている元の会話の返事の行 (/history の name) とその時刻。サイドチャットを起こす時に書き、後で変えない (無いサイドチャット = この版より前に起こしたサイドチャット)。サイドボタンの送り先を選ぶのには使わない (押すたびに新しい 1 本)。
-// nth = 同じ親で同じ reply から開いた何本目か (1〜)。起こす時に書き、ほかを閉じても変えない (画面の『·2』)。無いサイドチャット = この版より前に起こした物で、1 本目と数える
+// reply・replyTs = 聞いている元の会話の返事の行 (/history の name) とその時刻。起こす時に書き、後で変えない (無い = 古い記録)。
+// nth = 同じ親で同じ reply から開いた何本目か (1〜)。ほかを閉じても変えない (画面の『·2』)。無い = 古い記録で、1 本目と数える
 // alive = 止まった扱い (gone) だが、端末では別の会話の Claude が動いたまま (サイドチャットの中で /clear・/resume した)。× で閉じるまで上限に数える
 // queue = 起動を待って送る文。wait = まだ / sending = 打っている途中か、届いたか分からない (自動では送り直さない。画面の『もう一度送る』で wait に戻す)
 type Queued = { id: string; text: string; state: "wait" | "sending"; why?: string; typed?: true }; // typed = 本文は打てて Enter だけ落ちた (欄に本文が残っている)
@@ -1039,9 +1007,9 @@ function withSide<T>(fn: (s: Side) => Promise<T>): Promise<T> {
   return run;
 }
 const sideCtx = (s: Side): SideCtx => ({ mark: addSideMarks, save: () => writeSide(s) }); // 場所の部品が列の中で書く口
-// サイドチャットの pane から来た記録 (返事・依頼) を古い順に。outside = サイドチャットの外 (別の pane・別の socket・pane の無い記録・サイドチャットを起こす前・時刻の読めない記録) に記録のある sid
-// 照らし合わせ 1 回 (reconcileSide) の間だけ、記録を 1 度読んで全部のサイドチャットで使い回す。サイドチャットごとに全部の記録を読み直すと、本数 × 記録の数だけ読む
-let recSnap: Promise<any[]> | null = null, recOn = false; // recOn = reconcileSide の中。止まった・失敗したサイドチャットだけなら記録を読まない (読むのは branchRecords を呼ぶ時だけ)
+// サイドチャットの pane から来た記録 (返事・依頼) を古い順に。outside = サイドチャットの外 (別の pane・別の socket・pane の無い記録・起こす前・時刻の読めない記録) に記録のある sid
+// 照らし合わせ 1 回 (reconcileSide) の間だけ、読んだ記録を全部のサイドチャットで使い回す (本数 × 記録の数だけ読むのを避ける)
+let recSnap: Promise<any[]> | null = null, recOn = false; // recOn = reconcileSide の中
 async function readRecords(): Promise<any[]> {
   const out: any[] = [];
   for (const dir of [HIST, PROMPT]) for (const n of (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json"))) {
@@ -1069,8 +1037,7 @@ async function addSideMarks(xs: string[]) {
 // seen = 今その端末で開かれている会話 ID (Rex のサイドチャットだけ。記録を待たずに分かる)
 async function learnSid(b: Branch, s: Side, seen?: string) {
   // 親の sid と、サイドチャットの外にも記録のある sid (/resume で開いた前からある会話) はサイドチャットにしない (side-sids.txt は消さないので、入るとその会話が一覧から消えたままになる)
-  // ponytail: 前からあるかは rmv の記録だけで見る。state/history と state/prompt のどちらにもサイドチャットの外の記録が残っていない sid は見分けられない
-  // (古くて記録が切られた会話を /resume した時など。その時は今までどおり side-sids.txt に入り、× の後も一覧に出ない)。直すなら transcript の作成時刻も見る
+  // ponytail: 前からあるかは rmv の記録だけで見る。古くて記録が切られた会話を /resume した時などは見分けられず side-sids.txt に入る。直すなら transcript の作成時刻も見る
   const { recs, outside } = await branchRecords(b);
   const sids = [...new Set([...(seen ? [seen] : []), ...recs.map((r) => r.sid)])].filter((x) => EXT_SID.test(x) && !Object.hasOwn(s, x) && !outside.has(x));
   if (!sids.length) return;
@@ -1093,16 +1060,14 @@ function branchNow(b: Branch, s: Side): Promise<SideNow> {
     late: () => Date.now() - Date.parse(b.made) > SIDE_BOOT_MS,
   });
 }
-// Rex のサイドチャットの様子を、列 (withSide) に入る前に並べて聞いておく (場所の部品の warm)。列の中で聞くと、固まった Rex の 2 秒をサイドチャットの数だけ順に待ち、herdr のサイドチャットの送信と × まで止まる。
-// herdr のサイドチャットだけを触る口 (× など) では呼ばない
+// Rex のサイドチャットの様子を、列 (withSide) に入る前に並べて聞いておく (場所の部品の warm)。列の中で聞くと、固まった Rex の 2 秒をサイドチャットの数だけ順に待ち、herdr のサイドチャットの送信と × まで止まる
 async function warmSide(want: (b: Branch, parent: string) => boolean) {
   const bs = Object.entries(await readSide()).flatMap(([parent, bs]) => bs.filter((b) => sideOf(b).warm && want(b, parent)));
   await Promise.all(bs.map((b) => sideOf(b).warm!(b)));
 }
 const watched = (b: Branch) => b.state !== "failed" && b.state !== "gone"; // reconcileBranch が照らすサイドチャット
-// 上限に数えるサイドチャット。止まったサイドチャット (gone) は、見張りもプロセスも残らないので数えない (alive だけは Claude が動いたまま)。gone から動いているサイドチャットに戻る道は無い。
-// 人が端末で手を動かすと、止まったサイドチャットに Claude が残る形が 2 つあり、どちらも数えない: サイドチャットの pane を別の tab へ移した (lost になる)・Claude を終えた後に同じ tab で起こし直した
-// 失敗したサイドチャット (failed) は数える: 起動が 30 秒を過ぎて tab を閉じる時に閉じ損ねると、後から Claude が立ち上がって残りうる (閉じ損ねたかは記録していない)
+// 上限に数えるサイドチャット。止まった物 (gone) は数えない (alive だけは Claude が動いたまま)。人が端末で pane を別の tab へ移した・同じ tab で Claude を起こし直した物も数えない。
+// failed は数える: 起動が 30 秒を過ぎて tab を閉じる時に閉じ損ねると、後から Claude が立ち上がって残りうる (閉じ損ねたかは記録していない)
 const counted = (s: Side) => Object.entries(s).flatMap(([parent, bs]) => bs.filter((b) => b.state !== "gone" || b.alive).map((b) => ({ parent, b })));
 // サイドチャットを止めて場所を閉じる。exit = Claude が入力待ちなら /exit を打ってよい。閉じられなければ投げる
 const stopBranch = (b: Branch, exit: boolean) => sideOf(b).stop(b, exit, addSideMarks);
@@ -1132,7 +1097,6 @@ async function reconcileBranch(b: Branch, s: Side): Promise<boolean> {
   }
   return true;
 }
-// 全部のサイドチャットを照らす (起動時・GET /side のたび)
 async function reconcileSide(s: Side) {
   recSnap = null; recOn = true;
   try {
@@ -1157,11 +1121,8 @@ async function flushQueue(b: Branch, s: Side) {
     if (b.hand) (b.hand.own ??= []).push(handHash(q.text)); // 列の文は取りやめにしない (handTyped が人の文と見分ける)
     await writeSide(s);
     const t = sideOf(b).target(b);
-    // 前に本文を打てて Enter だけ落ちた文 (typed) をもう一度送る時は、欄を読んで決める:
-    // 本文と同じ → Enter だけ (打ち直すと同じ文が 2 つ並ぶ) / 空 → 打ち直す / 違う文・読めない → 送らずに止め、人に欄を確かめてもらう (Enter だけだと本文が届かず queue から消えた)。
-    // 押すたびに読み直すので、人が欄を消せば空と読めて打ち直す。
-    // ponytail: 比べるのは見えている欄の字だけ。長い本文で欄の上が切れた時・Claude Code が貼った文を [Pasted text] に畳んだ時は『違う』と読めて止まる。
-    // 画面が読めないままの間は送れない (出口は、サイドチャットの端末で欄を消してから捨てて送り直す。文はそれまで queue に残る)
+    // 本文を打てて Enter だけ落ちた文 (typed) をもう一度送る時は、欄を読み直して決める: 本文と同じ → Enter だけ (打ち直すと同じ文が 2 つ並ぶ) / 空 → 打ち直す / 違う文・読めない → 送らずに止める (Enter だけだと本文が届かず queue から消える)。
+    // ponytail: 比べるのは見えている欄の字だけ。長い本文で欄の上が切れた時・Claude Code が貼った文を [Pasted text] に畳んだ時は『違う』と読めて止まる
     let enterOnly = false;
     if (q.typed) {
       const d = await inputText(t);
@@ -1182,8 +1143,7 @@ async function flushQueue(b: Branch, s: Side) {
   }
 }
 // サイドチャットを起こした後・文を積んだ後・起動時: そのサイドチャットだけを照らし合わせ、queue を流す。withSide の列は 1 回ごとに放す (待つ間に × や読み直しを止めない)。
-// 起動中は 500ms ごと。起動中のまま時間切れなら、文を残したまま理由を付けて止める (shell のまま 30 秒の failed が先に来たら、それが理由)。
-// 動いているサイドチャット (作業中・許可待ち) は時間で止めず、入力待ちになるまで 2 秒ごとに見る (止めると、入力待ちになっても画面を読み直すまで届かなかった)
+// 起動中のまま時間切れなら、文を残したまま理由を付けて止める。動いているサイドチャット (作業中・許可待ち) は時間で止めない (止めると、入力待ちになっても画面を読み直すまで届かない)
 // ponytail: 見張りはサイドチャットごとに 1 本。サイドチャットは全部で SIDE_LIMIT 本までなので、herdr を呼ぶのは 1 回にサイドチャットの数ぶんまで
 const booting = new Set<string>();
 function waitBoot(parent: string, n: number) {
@@ -1210,13 +1170,13 @@ function waitBoot(parent: string, n: number) {
     }
   })().finally(() => booting.delete(k));
 }
-// ---- Hand off Main の後、元の会話に読まれたらサイドチャットを閉じる (R-203) ----
+// Hand off Main の後、元の会話に読まれたらサイドチャットを閉じる (R-203)。
 // 読まれた根拠は元の会話の記録に載る 2 種類の行だけ (handRows)。待ちの行が消えた事 (enqueue・remove・dequeue・popAll) は、端末での取り消しと区別できないので根拠にしない。迷ったら閉じない。時間切れは無い
 const handHash = (text: string) => new Bun.CryptoHasher("sha256").update(squash(text.replace(/<\/?pasted_content(?: id="[^"]*")?>/g, ""))).digest("hex");
 // 待ち = 送った文が全部打ち終わっていて、一番新しい文が取りやめより後。待ちの印・見張り・閉じる直前の 3 か所がこれを使う
 const handWaiting = (b: Branch) => !!b.hand?.want.length && b.hand.want.every((w) => w.ok) && b.hand.want.some((w) => Date.parse(w.t) > (Date.parse(b.hand!.off ?? "") || 0));
 const sideAt = (s: Side, k: { parent: string; n: number; made: string }) => s[k.parent]?.find((b) => b.n === k.n && b.made === k.made);
-// 打つ直前に控える。控えられない時 (サイドチャットが無い・送り先が元の会話でない・記録のファイルが無い・書けない) は null = 今までどおり残るだけで、送る事は止めない
+// 打つ直前に控える。控えられない時は null = サイドチャットが残るだけで、送る事は止めない
 async function handMark(side: Record<string, unknown>, sid: unknown, text: string): Promise<HandKey | null> {
   const { parent, n, made } = side;
   if (typeof parent !== "string" || !EXT_SID.test(parent) || parent !== sid || typeof n !== "number" || typeof made !== "string") return null;
@@ -1335,8 +1295,8 @@ function waitHand(k: { parent: string; n: number; made: string }) {
     } catch (e) { console.error(`サイドチャットの見張りに失敗: ${e}`); }
   })();
 }
-// /history の行に付ける印: 記録がサイドチャットのものか (分かったサイドチャットの sid = side-sids.txt と記録に残るサイドチャットの sid、または動いているサイドチャットの pane から来た記録)。
-// Rex のサイドチャットは block で見分ける (止まったサイドチャットも。block の ID は使い回されない)。pane で見分けるのは starting・live・stopping のサイドチャットだけ。止まったサイドチャット (gone・failed) の pane 番号は、herdr を起こし直すとほかの会話が使う
+// /history の行に付ける印: 記録がサイドチャットのものか (分かったサイドチャットの sid か、動いているサイドチャットの pane から来た記録)。Rex は block で見分ける (block の ID は使い回されない)。
+// pane で見分けるのは starting・live・stopping だけ。止まったサイドチャット (gone・failed) の pane 番号は、herdr を起こし直すとほかの会話が使う
 async function sideMarks(): Promise<(r: Record<string, unknown> | null) => boolean> {
   const bs = Object.values(await readSide()).flat();
   const sids = new Set([...(await Bun.file(SIDE_SIDS).text().catch(() => "")).split("\n"), ...bs.flatMap((b) => [b.sid, sideOf(b).markOf?.(b)])].filter((x): x is string => !!x));
@@ -1395,11 +1355,9 @@ const sideText = (body: Record<string, unknown>) => { const t = typeof body.text
 // 新しくサイドチャットを起こしてよい行: 今の会話の、ts のある確定した返事 (仮の asking 行は外す)
 const canAsk = (p: NonNullable<Awaited<ReturnType<typeof sideParent>>>) => p.live && !!p.row.ts && !p.row.name.startsWith("asking-");
 const queueText = (b: Branch, text: string) => (b.queue ??= []).push({ id: crypto.randomUUID().slice(0, 8), text, state: "wait" });
-// POST /side/ask {name, text?}: name の返事について聞く。同じ返事のサイドチャットがあっても、押すたびに親 (name の行の今の会話) から新しく 1 本起こす。
-// text は queue に積み、起動を待って送る (waitBoot)。返すのは {n, state, queued}。
-// POST /side/open {name} (＋) は text の無い /side/ask (空の新しいサイドチャット)。
-// 二重押しは server では止めない: 画面が押した 1 回の返事が出るまで次を受けない (ui/redpen.js の askSide の askingPins と ＋ の sideOpening)。
-// 新しく開けない行 (/clear の前の返事・確定していない行) は 409。続きはそのサイドチャットタブのサイド入力欄から送る (/side/send)
+// POST /side/ask {name, text?}: name の返事について聞く。同じ返事のサイドチャットがあっても、押すたびに親から新しく 1 本起こす。text は queue に積み、起動を待って送る (waitBoot)。返すのは {parent, n, made, state, why, queued}。
+// POST /side/open {name} (＋) は text の無い /side/ask。新しく開けない行 (/clear の前の返事・確定していない行) は 409。
+// 二重押しは server では止めない: 画面が押した 1 回の返事が出るまで次を受けない (ui/redpen.js の askSide の askingPins と ＋ の sideOpening)
 async function sideAsk(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
@@ -1418,7 +1376,7 @@ async function sideAsk(req: Request): Promise<Response> {
     if (counted(s).length >= SIDE_LIMIT) return new Response(SIDE_FULL, { status: 409, headers: { "x-rmv-side-limit": String(SIDE_LIMIT) } }); // 画面はこのヘッダで、ほかの理由と見分けて一覧を添える
     if (from && "why" in from) return new Response(from.why, { status: 409 }); // 番号を取る前に。herdr へ代わりに開かない
     const down = await p.side.down(p.at);
-    if (down) return new Response(down, { status: 409 }); // 番号を取る前に
+    if (down) return new Response(down, { status: 409 });
     let n = 1;
     while (mine.some((x) => x.n === n)) n++;
     // nth = 記録に残る同じ返事のサイドチャット (止まった・失敗した物も × まで数える) の最大 + 1。全部消えた後はまた 1
@@ -1458,12 +1416,11 @@ async function sideDeliver(b: Branch, s: Side, parent: string, text: string): Pr
   const t = side.target(b), r = await submit(t, text);
   return r.code === 0 ? Response.json({ ok: true, parent, n: b.n, made: b.made, state: b.state, queued: false }) : new Response(failure(t, r), { status: 502 });
 }
-// 記録の (parent, n) を引く。無ければ理由の Response
 const findBranch = (s: Side, body: Record<string, unknown>) => {
   const b = typeof body.parent === "string" ? s[body.parent]?.find((x) => x.n === body.n) : undefined;
   return b ?? new Response("その枝は記録に無い", { status: 409 });
 };
-// POST /side/send {parent, n, made?, text}: サイドチャットの pane へ送る。made がサイドチャットと違えば 409。動いているサイドチャットにはすぐ打つ (idle は見ない)。起動中・queue に文が残っている間は queue に積む (今も同じサイドチャットが居る時だけ)
+// POST /side/send {parent, n, made?, text}: サイドチャットの pane へ送る
 async function sideSend(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
@@ -1473,7 +1430,7 @@ async function sideSend(req: Request): Promise<Response> {
   return withSide(async (s) => {
     const b = findBranch(s, body);
     if (b instanceof Response) return b;
-    // made (サイドチャットを作った時刻) を付けて来た時は、同じ番号でも作り直したサイドチャットなら送らない (古い画面の青行メモが、閉じて開き直した別のサイドチャットへ行かないように)。無い体は今のまま
+    // 同じ番号でも作り直したサイドチャットなら送らない (古い画面の青行メモが、閉じて開き直した別のサイドチャットへ行かないように)
     if (typeof body.made === "string" && body.made !== b.made) return new Response("その枝は閉じて開き直された", { status: 409 });
     return sideDeliver(b, s, body.parent as string, text);
   });
@@ -1494,7 +1451,7 @@ async function sideQueueAct(req: Request): Promise<Response> {
     return Response.json({ ok: true });
   });
 }
-// POST /side/close {parent, n, made}: そのサイドチャットを止める (サイドチャットタブの ×)。Rex のサイドチャットは、block がもう無くても空になった専用の session を片付けてから消す。rmv の作った tab が残っていれば閉じる。pane がもう rmv の作った tab でなければ何も送らず閉じず記録だけ消す
+// POST /side/close {parent, n, made}: そのサイドチャットを止める (サイドチャットタブの ×)。Rex は、block がもう無くても空になった専用の session を片付けてから消す
 async function sideClose(req: Request): Promise<Response> {
   const body = await sideBody(req);
   if (!body) return new Response("forbidden origin", { status: 403 });
@@ -1553,13 +1510,12 @@ async function sideUsed(req: Request): Promise<Response> {
     return Response.json({ ok: true });
   });
 }
-// ---- 消し忘れたサイドチャットを自動で止める (R-204) ----
-// 止めるのは『6 時間触っていない物』と『元の会話が居なくなった物』だけ。1 分ごとに見て、10 回続けて見えた時に、止める直前の見直し (stopWhy) を全部通った物だけ止める。
-// 止め損ねは次の回でよいが、使っている会話は止めない: 読めない・聞けない・知らない値は全部『止めない』。Claude が居なくなったのを見るまで場所を閉じない (× の sideStop・rexSideStop は /exit が効かなくても閉じるので、/exit は任せない)
+// 消し忘れたサイドチャットを自動で止める (R-204)。止めるのは『6 時間触っていない物』と『元の会話が居なくなった物』だけ。10 回続けて見えた時に、止める直前の見直し (stopWhy) を全部通った物だけ止める。
+// 使っている会話は止めない: 読めない・聞けない・知らない値は全部『止めない』。Claude が居なくなったのを見るまで場所を閉じない (× の sideStop・rexSideStop は /exit が効かなくても閉じるので、/exit は任せない)
 const IDLE_WHY = `${SIDE_IDLE_MS % 3600_000 ? `${SIDE_IDLE_MS / 60_000} 分` : `${SIDE_IDLE_MS / 3600_000} 時間`}使っていないので止めた`, PARENT_WHY = "元の会話が終わったので止めた";
 const keptFile = (ownSid: string) => `${SIDE_KEPT}/${ownSid}.json`;
 type Looks = { idle: number; gone: number }; // 続けて見えた回数 (6 時間・元の会話)
-let looks = new Map<string, Looks>(); // 枝ごと。メモリだけなので、rmv を起こし直すと 0 から
+let looks = new Map<string, Looks>(); // メモリだけなので、rmv を起こし直すと 0 から
 const lookKey = (parent: string, b: Branch) => `${parent}:${b.n}:${b.made}`;
 // 最後に触ってからの長さ。時刻が読めなければ NaN (どの比べも通らない)
 const quietFor = (b: Branch, since: number) => Date.now() - Math.max(Date.parse(b.used ?? b.made), since);
@@ -1664,7 +1620,7 @@ async function sweepKept(s: Side) {
 warmSide(watched).then(() => withSide(async (s) => { await reconcileSide(s); for (const [parent, bs] of Object.entries(s)) for (const b of bs) { if (b.queue?.length) waitBoot(parent, b.n); if (handWaiting(b)) waitHand({ parent, n: b.n, made: b.made }); } await sweepKept(s); })).catch((e) => console.error(`side.json の照らし合わせに失敗: ${e}`));
 sideWatch();
 
-// 起動し直す前に送信を切らないための数え: 処理中の POST の本数と、終了を決めたか (決めた後は新しい POST を受けない)
+// 処理中の POST の本数と、終了を決めたか (決めた後は新しい POST を受けない): 起動し直す時に送信を切らない
 let posts = 0, leaving = false;
 // 画面の部品 (ui/ 直下のこの形の名前だけ)。名前の並びは持たない: 部品を足しても server を直さずに配れる
 const UI_PART = /^[a-z0-9-]+\.(css|js|mjs)$/;
@@ -1695,9 +1651,8 @@ Bun.serve({
     // DNS rebinding 対策: 他サイトが自分のドメインを 127.0.0.1 に向けても Host が違うので読ませない
     if (!HOSTS.has(req.headers.get("host") ?? "")) return new Response("forbidden host", { status: 403 });
     const index = Bun.file(`${DIR}/index.html`);
-    if (pathname === "/") return new Response(MAC ? index : (await index.text()).replace("<html ", "<html data-linux "), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } }); // no-store: ブラウザが古い index.html を使い回さない
-    // 部品。形が合わない名前・ui/ の外 (.. は URL が畳んだ後で ui/ に残らない) は 404。
-    // ui/ の一覧に同じ字の名前の普通のファイルとして在る時だけ返す: symlink は先 (ui/ の外) を辿らず、Mac で大文字小文字だけ違う名前も通さない (listedFile)
+    if (pathname === "/") return new Response(MAC ? index : (await index.text()).replace("<html ", "<html data-linux "), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    // 形が合わない名前・ui/ の外 (.. は URL が畳んだ後で ui/ に残らない) と、ui/ の一覧に同じ字の名前の普通のファイルとして無い物 (listedFile) は 404
     const ui = pathname.match(/^\/ui\/([^/]+)$/);
     if (ui) {
       const f = Bun.file(`${DIR}/ui/${ui[1]}`);
@@ -1724,7 +1679,7 @@ Bun.serve({
     if (pathname.startsWith("/ext/")) {
       const origin = req.headers.get("origin") ?? "";
       if (!EXT_ORIGINS.has(origin)) return new Response("forbidden origin", { status: 403 });
-      // Firefox は拡張の fetch にも CORS をかける (2026-10-30 Zen で実測: 200 でも本文を捨てる)。許可した origin にだけ返し、JSON の事前確認に答える
+      // Firefox は拡張の fetch にも CORS をかける (200 でも本文を捨てる)。許可した origin にだけ返し、JSON の事前確認に答える
       const cors = { "access-control-allow-origin": origin, vary: "Origin" };
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type", "access-control-max-age": "600" } });
       const r = pathname === "/ext/deliver" && req.method === "POST" ? await extDeliver(req) : new Response("not found", { status: 404 });
@@ -1766,7 +1721,7 @@ Bun.serve({
     if (pathname === "/file") return file(searchParams.get("p"), searchParams.get("thumb") === "1", searchParams.get("player") === "1");
     const m = pathname.match(/^\/history\/(.+)$/);
     if (m && NAME.test(m[1])) {
-      // 記録の無い行 (Codex の pane・知らせ・窓口役の Bot の仮の行) の本文は、その相手の部品が作る。本文の中のパスは今どおり控える (落とすと本文の絵・リンクが /file で 404)
+      // 記録の無い行 (Codex の pane・知らせ・窓口役の Bot の仮の行) の本文は、その相手の部品が作る。本文の中のパスは控える (落とすと本文の絵・リンクが /file で 404)
       const r = await peerOfName(m[1])?.body?.(m[1], req);
       if (r) { if (r.ok) await keepShown(await r.clone().text()); return r; }
       if (m[1].startsWith("asking-")) { // 返事ゼロの仮 entry: 本文は依頼文そのもの
@@ -1782,8 +1737,7 @@ Bun.serve({
 console.log(`rmx-a: http://127.0.0.1:${PORT}`);
 
 // RMV_MAX_FOOTPRINT_MB を超えたら自分で終了し、launchd (KeepAlive) に起動し直させる。env が無い時 (手で起動した時) は何もしない。
-// GPU 側の領域 (IOAccelerator) に溜まり、36 時間で 7.6GB まで膨らんだ (2026-10-05 実測)。process.memoryUsage には出ないので footprint で測る。
-// Linux に footprint は無い。メモリの上限は systemd が見る (systemd/harness-rmv.service の MemoryMax)
+// GPU 側の領域 (IOAccelerator) に溜まる分は process.memoryUsage に出ないので footprint で測る。Linux に footprint は無く、上限は systemd が見る (systemd/harness-rmv.service の MemoryMax)
 // ponytail: 溜まる原因は未特定で、上限で切る対症療法。原因が分かったら外す
 const MAX_FOOTPRINT = Number(process.env.RMV_MAX_FOOTPRINT_MB) * 1024 * 1024;
 if (MAC && MAX_FOOTPRINT > 0) setInterval(async () => {
@@ -1795,12 +1749,11 @@ if (MAC && MAX_FOOTPRINT > 0) setInterval(async () => {
   }
 }, 10 * 60_000);
 
-// RMV_RESTART_ON_CHANGE=1 なら、読み込んだコードが手元の main で新しくなった時に自分で終了し、launchd (KeepAlive) に起動し直させる。env が無い時 (手で起動した時) は何もしない。
-// git の hook では足りない: Orca はワークスペースを作る時に hook を切って main を早送りする (2026-11-22、merge した機能が起動したままの server に出なかった)。なので作業フォルダの中身を見る
+// RMV_RESTART_ON_CHANGE=1 なら、読み込んだコードが手元の main で新しくなった時に自分で終了し、launchd (KeepAlive) に起動し直させる。
+// git の hook では足りない: Orca はワークスペースを作る時に hook を切って main を早送りする。なので作業フォルダの中身を見る
 // ponytail: POST を待つのは 60 秒まで。それを超える送信は切れて、画面に「送れませんでした」と出ることがある
 if (process.env.RMV_RESTART_ON_CHANGE === "1") {
-  // 見るファイルの中身の控え。1 本でも読めなければ null
-  // 読めないフォルダが 1 つあると下までの scan が投げる。その時はログに 1 行出し (同じ理由は繰り返さない)、直下の .ts と前の回に見えた分で見張り続ける
+  // 見るファイルの中身の控え。1 本でも読めなければ null。読めないフォルダが 1 つあると下までの scan が投げるので、直下の .ts と前の回に見えた分で見張り続ける
   let lastTs: string[] = [], scanErr = "";
   const readSources = async () => {
     try {
@@ -1844,7 +1797,7 @@ if (process.env.RMV_RESTART_ON_CHANGE === "1") {
     for (let prev = ""; ; ) {
       await Bun.sleep(5000);
       const found = await committedChange().catch(() => null);
-      if (found && found.key === prev) return found.changed; // 2 回続けて同じ中身
+      if (found && found.key === prev) return found.changed;
       prev = found?.key ?? "";
     }
   };

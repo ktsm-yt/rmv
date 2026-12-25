@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# パネル入力欄 (端末へ送る) で Esc を押したらパネル入力欄を抜け、打った文字は残ること (2026-11-14 user「チャット枠でも esc でフォーカス外したい」)。
-# 実行: bash rmv/test/chat-esc.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<旧版> で FAIL = negative control
+# パネル入力欄 (端末へ送る) で Esc を押したらパネル入力欄を抜け、打った文字は残ること。
+# bun / uv / playwright の chromium が要る。RMV_DIR=<旧版> で FAIL = negative control
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"
 RMV_DIR="${RMV_DIR:-$A}"

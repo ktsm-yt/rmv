@@ -79,7 +79,6 @@ def tests(b, name):
     def same(a, b, keys="ltr"): return bool(a and b) and all(abs(a[k] - b[k]) <= 1 for k in keys)  # 左・上・右
     usable = lambda g: all(g[k] and g[k]["hit"] for k in ("free", "send")) and g["tray"]["b"] <= g["dock"][0]["t"]
     at = f"{name} {b.version}"
-    # 例 1: 選択肢ボタン。パネル入力欄を開いている時と畳んでいる時
     for closed in (False, True):
         pg = page(); how = "畳んで" if closed else "開いて"
         if closed: pg.locator("#ctoggle").tap()
@@ -89,7 +88,6 @@ def tests(b, name):
               same(before["list"], g["list"]) and g["rows"] == 8 and g["tray"] and g["list"]["b"] <= g["tray"]["t"] and usable(g), (before["list"], g))
         check(f"例1 {at} パネル入力欄を{how}いて: スマホ下部バーの 5 つは動かない", all(same(x, y, "ltrb") for x, y in zip(before["dock"], g["dock"])), (before["dock"], g["dock"]))
         pg.context.close()
-    # 例 2: 赤メモと、別の会話との往復
     pg = page(); before = geo(pg)
     num(pg, 2); memo = pg.locator("#pins .pin textarea"); memo.fill("見本の赤メモ"); pg.locator("#free").fill("見本の全体メモ"); g = geo(pg); shot(pg, "ex2-memo")
     check(f"例2 {at}: 赤メモを出して書いている間も (焦点があっても) 一覧は同じ位置で、行メモも見える", same(before["list"], g["list"]) and g["rows"] >= 3 and g["seen"] == 1 and usable(g), (before["list"], g))
@@ -106,7 +104,6 @@ def tests(b, name):
         ime.send("Input.insertText", {"text": "パス"}); pg.wait_for_timeout(60)
         check(f"日本語の変換 (模擬) {at}: 変換中の字が混ざらず、同じ欄のまま", memo.input_value() == "パス" and pg.evaluate("document.activeElement === window.memoNode"), memo.input_value())
     pg.context.close()
-    # 例 3: 行メモ 12 件。縦の Fold と、横にした時の近似
     for w, h in ((821, 900), (1006, 700), (821, 600)):
         pg = page(w, h); before = geo(pg)
         for k in range(1, 13): num(pg, k)
@@ -114,7 +111,7 @@ def tests(b, name):
         print(f"     {at} {w}x{h} 行メモ {g['notes']} 件: 一覧 {round(g['list']['b'] - g['list']['t']) if g['list'] else 0}px・{g['rows']} 行、見えている行メモ {g['seen']} 件")
         check(f"例3 {at} {w}x{h}: 行メモ 12 件でも一覧が 3 行残り、位置は同じ。行メモの列がスクロールする", g["notes"] == 12 and g["rows"] == 3 and same(before["list"], g["list"]) and g["scroll"] > 0 and g["seen"] >= 1, g)
         ok = []
-        for k in (0, 11):  # 最初と最後の行メモまで送れて、その間も送信は見えたまま
+        for k in (0, 11):
             pg.locator("#pins .pin").nth(k).evaluate("e => e.scrollIntoView({ block: 'nearest' })"); x = geo(pg)
             ok.append(usable(x) and pg.locator("#pins .pin textarea").nth(k).evaluate("e => { const b = e.getBoundingClientRect(); return document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) === e; }"))
         check(f"例3 {at} {w}x{h}: 最初と最後の行メモへ送れて、全体メモ欄と送信ボタンは見えて押せる", all(ok) and usable(g), (ok, g))
@@ -150,12 +147,11 @@ def tests(b, name):
                 if pg.evaluate("(() => { const p = document.querySelector('#pins'); return p.scrollTop + p.clientHeight >= p.scrollHeight - 1; })()"): break
                 pg.mouse.wheel(0, 100); pg.evaluate(STILL)
         check(f"例3 {at} {w}x{h}: 同じ混雑で、行メモの列を送ると {part}が 12 件とも全部見えて押せる所に来て、その間も全体メモ欄と送信ボタンが使える", len(reached) == 12 and ok, f"届いた{part} {sorted(reached)}")
-        if len(reached) == 12:  # 最後の行メモを実際に押して書く
+        if len(reached) == 12:
             pg.locator("#pins .pin textarea").nth(11).tap(); pg.keyboard.type("last"); check(f"例3 {at} {w}x{h}: 最後の行メモを押して字を書ける", pg.locator("#pins .pin textarea").nth(11).input_value() == "last"); blur(pg)
         perm([])
         check(f"例3 {at} {w}x{h}: 許可待ち 5 件と写真 10 枚が重なっても、全体メモ欄と送信ボタンは見えて押せる", usable(g) and g["list"], g)
         pg.context.close()
-    # 例 4: キーボード・閉じたスマホ・許可待ち・低い 2 列
     pg = page(); num(pg, 2); pg.locator("#pins .pin textarea").focus()
     pg.set_viewport_size({"width": 821, "height": 680}); g = geo(pg); shot(pg, "ex4-kbd")  # 600px 以上に留める (低い画面の条件でなく kbd で隠れるのを見る)
     check(f"例4 {at}: キーボードが出ている間 (高さの模擬) は一覧を隠す", g["kbd"] and not g["list"] and g["seen"] == 1 and usable({**g, "dock": [{"t": 680}]}), g)
@@ -178,7 +174,7 @@ def tests(b, name):
         pg.locator("#pins .pin textarea").last.focus(); pg.set_viewport_size({"width": w, "height": h - 130}); g = geo(pg)
         check(f"例4 {at} {w}x{h}: 低い 2 列でも、キーボードが出ている間 (高さの模擬) は一覧を隠す", g["kbd"] and not g["list"], g)
         pg.context.close()
-    # 横長の低い 2 列に許可待ちが出て、行メモ 1 件と一覧 1 行の両方は入らない時。一覧の切れ端に場所を取られて行メモが狭くならない (数字は一覧を出す前の版 v0.56.5 の行メモの列の高さ)
+    # 横長の低い 2 列に許可待ちが出て、行メモ 1 件と一覧 1 行の両方は入らない時。一覧の切れ端に場所を取られて行メモが狭くならない (数字は一覧を出す前の版の行メモの列の高さ)
     for waits, notes, least in ((1, 1, 94), (1, 12, 105), (2, 1, 47), (2, 12, 47)):
         perm(range(1, waits + 1)); pg = page(915, 412); pg.locator("#tstat .trow").nth(waits - 1).wait_for()
         for k in range(1, notes + 1): num(pg, k)

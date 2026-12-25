@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# PC の送信先リスト (#cchips) は、動いている端末の会話を全部出す (新しい順に 5 件で切らない。2026-12-10 user「RMVのこの右側の欄に5件までしか入らないやつを、今すぐ直して。」)。
-# 動いていない行 (Codex の会話など) は、動いている会話と合わせて 5 件までの余りにだけ入る。📌 の会話は枠の外でも出る。
-# スマホも PC と同じ行を出し、枠の中の行を選んでも行は増えない (2026-12-14 user「A PC と同じ行だけ出す」「なぜか行が増えたりする現象も一緒に直して」)。
-# 会話が 20 件でもパネル入力欄は画面の中に残り、送信先リストは中で送れ、↑↓ で移った行は見える所に来る。稼働リストの会話の行も箱の中で送る。
-# PC は幅に関係なく、稼働リストの会話の行を『会話 N 件』の 1 行に畳み、押すと全件を開く。開閉の位置は送っても動かず、記憶は幅で分けない (2026-12-13 user「狭かろうがデフォで畳んでおいていい」)。スマホは畳む行を出さない。
-# 返事の頭の番号『1\. 』は、送信先リスト・稼働リスト・サイドバー・サイドチャットタブの説明に逆スラッシュなしで出す (2026-12-12 user「1-A 直す」)。本文エリアは今のまま。
+# 送信先リスト (#cchips) の枠、稼働リストの会話の行の畳み、返事の頭の番号の逆スラッシュの試験。
+# 会話が 20 件でもパネル入力欄は画面の中に残り、送信先リストと稼働リストは箱の中で送れる。
 # 本物の state・Orca には繋がない (RMV_STATE_DIR は一時領域、orca と ps は stub。動いている端末の数は $TMP/nlive で変える)。
 # 規則 (docs/rebuild/rules.md): R-043 送信先リストの枠
 # 実行: bash test/chip-cap.test.sh   (bun / uv / playwright の chromium が要る。SHOTS=<dir> で画面の絵を残す)
@@ -116,7 +112,7 @@ with sync_playwright() as p:
     live(20)
     expect(chips).to_have_count(20, timeout=SLOW)
     m = fits(20)
-    assert m["chipsAll"] > m["chipsH"] and m["livesAll"] > m["livesH"], m  # 一覧と下の会話の行は、それぞれ箱の中で送る
+    assert m["chipsAll"] > m["chipsH"] and m["livesAll"] > m["livesH"], m
     shot(page, "pc-20")
     print(f"ok   例 3: 高さ 800px で 11 件・20 件のどちらも送信欄と『送信』が画面の中に残る。20 件では一覧 ({m['chipsH']}/{m['chipsAll']}px) と下の会話の行 ({m['livesH']}/{m['livesAll']}px) を箱の中で送る", flush=True)
 
@@ -125,16 +121,16 @@ with sync_playwright() as p:
     page.locator("#chead").focus() if page.locator("#chead").get_attribute("tabindex") else page.evaluate("document.activeElement.blur()")
     order = keys(page)
     at = order.index(T(4))
-    for step in range(at + 1, 20):  # ↓ で一番下まで
+    for step in range(at + 1, 20):
         page.keyboard.press("ArrowDown")
         expect(page.locator(f'#cchips .chip.on[data-s="{order[step]}"]')).to_have_count(1)
         s = page.evaluate(inside)
         assert s["ok"], (step, s)
     bottom = page.evaluate(inside)
     assert bottom["top"] > 0, bottom
-    page.keyboard.press("ArrowDown")  # 端で止まる (今までどおり)
+    page.keyboard.press("ArrowDown")  # 端で止まる
     assert page.evaluate(inside)["key"] == order[-1]
-    for step in range(18, -1, -1):  # ↑ で一番上まで
+    for step in range(18, -1, -1):
         page.keyboard.press("ArrowUp")
         expect(page.locator(f'#cchips .chip.on[data-s="{order[step]}"]')).to_have_count(1)
         s = page.evaluate(inside)
@@ -164,7 +160,7 @@ with sync_playwright() as p:
     assert k[:3] == [T(3), T(2), T(1)] and set(k[3:]) <= set(codex.values()) and len(k) == 5, (k, codex)
 
     # 枠の中の行を選んでも、ほかの行は増えも減りもしない (📌 の行も枠を使う)。PC とスマホで同じ行が出る
-    def settle(pg, n):  # 端末の数が落ち着き、行が n 件で止まるまで待つ
+    def settle(pg, n):
         expect(pg.locator("#cchips .chip")).to_have_count(n, timeout=SLOW)
         pg.wait_for_timeout(1500)  # 次の一覧の更新をまたいでも同じか見る
         return keys(pg)
@@ -238,7 +234,7 @@ with sync_playwright() as p:
     expect(page4.locator("#tstat .lmore")).to_be_visible(); expect(page4.locator("#tstat .lmore")).to_contain_text("会話 20 件")
     print("ok   狭い幅 (820): 会話の行も『会話 20 件』に畳む", flush=True)
 
-    # PC の狭い幅 (560。拡張のパネルと同じ): 会話の行も『会話 N 件』の 1 行に畳み、開くと全件を並べる (2026-12-13 user「狭かろうがデフォで畳んでおいていい」)
+    # PC の狭い幅 (560。拡張のパネルと同じ): 会話の行も『会話 N 件』の 1 行に畳み、開くと全件を並べる
     live(6)
     ctx7 = br.new_context(viewport={"width": 560, "height": 900})
     ctx7.add_init_script("if (!localStorage.getItem('rmx.chat.open')) localStorage.setItem('rmx.chat.open', '1')")
@@ -302,7 +298,6 @@ with sync_playwright() as p:
     ctx8.close()
     print("ok   狭い幅 例 5: 生きている会話が 0 件なら畳む行は出ない", flush=True)
 
-    # 広い幅: 下の一覧の会話の行は『会話 N 件』の 1 行に畳み、押すと開く。開閉は読み込み直しても残る
     live(11)
     ctx5 = br.new_context(viewport={"width": 1440, "height": 800})
     ctx5.add_init_script("if (!localStorage.getItem('rmx.chat.open')) localStorage.setItem('rmx.chat.open', '1')")
@@ -353,7 +348,6 @@ with sync_playwright() as p:
     assert blk == [["1", "合ってる。年内に見本の色を決めて、残りは来週に回します。今月は見出しだけです。"], ["2", "次は見出しの字です。"]] and pins == ["1", "2"], (blk, pins)
     print("ok   返事の頭の番号 例 4: 同じ返事の本文は保存した物と同じで、段落の番号と行メモの名前は 1・2 のまま", flush=True)
 
-    # スマホも PC と同じく、動いている会話は 20 件でも全部出す
     live(20)
     mob = br.new_context(**MOB)
     pm = mob.new_page(); pm.goto(base)
@@ -367,7 +361,7 @@ with sync_playwright() as p:
     mob_heads = [pm.locator(f'#cchips .chip[data-s="{T(n)}"] > span').first.text_content() for n in WANT]
     assert all(h.startswith(w) for h, w in zip(mob_heads, WANT.values())), mob_heads
     assert pm.locator("#tstat .lives").count() == 0 or pm.locator("#tstat .lives").evaluate("e => getComputedStyle(e).display") == "contents"
-    assert pm.locator("#tstat .lmore").count() == 0  # スマホには『会話 N 件』を出さない (2026-12-13 user: スマホは今どおり)
+    assert pm.locator("#tstat .lmore").count() == 0
     print("ok   例 5: スマホも動いている会話が 20 件なら一覧に 20 件とも出る。返事の頭の番号は PC と同じ字で出る", flush=True)
     br.close()
 print("checked 26 cases")

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 作業役の行の『Bot許可』を画面から押して通す (item 281)。Orca と ps は stub、state は一時領域。ID と名前は試験用の作り物だけ。
+# 作業役の行の『Bot許可』を画面から押して通す。Orca と ps は stub、state は一時領域。ID と名前は試験用の作り物だけ。
 # ⅰ 設定 OFF の断り → 元の濃さと『Bot許可』に戻り、行の下に ON の案内 / ⅱ 通る → 『許可済み』/ ⅲ 人しか押せない許可はボタンなし / ⅳ y では押さない
 set -eu
 A="$(cd "$(dirname "$0")/.." && pwd)"
@@ -111,7 +111,7 @@ with sync_playwright() as p:
     assert approves() == 0, approves()
     print("ok   ⅳ y では Bot許可 を押さない (approve 0 回)", flush=True)
     pc.close()
-    # スマホ (Android の Firefox の UA、幅 412、タッチ) で tap する。元の訴えは『スマホから押しても反応しない』
+    # スマホ (Android の Firefox の UA、幅 412、タッチ) で tap する
     ua = "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0"
     m = browser.new_context(viewport={"width": 412, "height": 915}, user_agent=ua, has_touch=True, is_mobile=True)
     g = m.new_page()
@@ -119,7 +119,6 @@ with sync_playwright() as p:
     g.goto(url, wait_until="domcontentloaded")
     row, btn = g.locator("#tstat .trow.orca"), g.locator("#tstat [data-worker-approve]")
     expect(btn).to_have_text("Bot許可")
-    # ⅰ 設定 OFF の断り: 押した直後は薄く『許可中…』 → 元の濃さと『Bot許可』に戻り、行の下に ON の案内、もう一度押せる
     (tmp / "delay").write_text("1.2")
     btn.tap()
     expect(btn).to_have_text("許可中…", timeout=1000); expect(btn).to_be_disabled(); expect(row).to_have_class("trow perm orca sent")
@@ -129,7 +128,6 @@ with sync_playwright() as p:
     expect(g.locator("#tstat .werr")).to_contain_text("を ON にすると rmv から押せる")
     assert approves() == 1, approves()
     print("ok   ⅰ 設定 OFF の断り: 薄く『許可中…』→ 元に戻り、行の下に ON の案内。押せる", flush=True)
-    # ⅱ 通る: 『許可済み』。次の一覧 (答えた印) でも『許可済み』のまま薄い。断りの 1 行は消える
     (tmp / "approve-mode").write_text("ok")
     btn.tap()
     expect(btn).to_have_text("許可済み", timeout=8000); expect(btn).to_be_disabled()
@@ -138,7 +136,6 @@ with sync_playwright() as p:
     expect(row.locator("button")).to_have_text("許可済み"); expect(row).to_have_class("trow perm orca sent")
     assert approves() == 2, approves()
     print("ok   ⅱ 通る: 『許可済み』のまま薄い (次の一覧でも)", flush=True)
-    # ⅲ 人しか押せない許可はボタンにしない
     (tmp / "notes.json").write_text(json.dumps([{"type": "escalation", "id": aid2, "seq": 20, "person": True}]))
     expect(row.locator("small")).to_have_text("人しか押せない · PC の Orca で", timeout=8000)
     expect(row.locator("button")).to_have_count(0); expect(row.locator("em")).to_have_text("Bot許可")

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# herdr を別の Orca 端末から起こし直すと、同じ pane が古い handle (term_old) と今の handle (term_new) の両方で記録に残る。pane の生死だけで見ると古い方まで live になり、3 pane が 6 セッションに見えた (2026-10-20)。
-# また herdr pane の Claude は今の handle を継ぐので、同じ端末で直に起動して終わった Claude (pane 無し) の記録まで ps 判定で live になった。
+# herdr を別の Orca 端末から起こし直すと、同じ pane が古い handle (term_old) と今の handle (term_new) の両方で記録に残る。pane の生死だけで見ると古い方まで live になり、3 pane が 6 セッションに見える。
+# また herdr pane の Claude は今の handle を継ぐので、同じ端末で直に起動して終わった Claude (pane 無し) の記録まで ps 判定で live になる。
 # RMV_SERVER で旧実装に当てる negative control 用
 set -u
 A="$(cd "$(dirname "$0")/.." && pwd)"

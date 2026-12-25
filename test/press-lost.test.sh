@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 押している間に一覧が描き直されても、離した時に『押した時に見えていた物』に効く (rmv-0v9)。
+# 押している間に一覧が描き直されても、離した時に『押した時に見えていた物』に効く。
 # 送信先リスト・会話チップ・サイドバーの会話の行とフォルダの行・上限の注意書きの ×・サイドチャットの待っている質問のボタン・選択肢ボタンを、マウスと指で押す。
 # orca / herdr は使わない。/side の口は画面の手前で作り物を返す。本物の state・端末は触らない。
 # 実行: bash rmv/test/press-lost.test.sh   (bun / uv / playwright の chromium が要る)。RMV_DIR=<旧版> で FAIL = negative control
@@ -58,14 +58,14 @@ LIST = {
     "会話チップ": ("#chips", "#chips .chip", "s", "(s) => SESS === s && cur?.session === s"),
     "サイドバーの会話の行": ("#plist", "#plist .tree-session", "session", "(s) => SESS === s && cur?.session === s"),
 }
-def show(pg, name, touch):  # その一覧を見える所へ出す
+def show(pg, name, touch):
     if name == "送信先リスト" and touch and pg.evaluate("document.body.classList.contains('chat-closed')"): pg.locator("#ctoggle").tap()
     if name == "サイドバーの会話の行" and pg.evaluate("document.body.classList.contains('proj-closed')"): pg.locator("#ptoggle").first.tap() if touch else pg.locator('[data-view="main"]').click()
 def open_list(b, name, touch):
     pg = page(b, touch, 412 if name == "会話チップ" else 884); pg.goto(base); until(pg, "all.length > 3"); show(pg, name, touch); pg.wait_for_selector(LIST[name][1]); pg.wait_for_timeout(400); return pg
 def keys(pg, name): return [x for x in pg.evaluate("([s, k]) => [...document.querySelectorAll(s)].map((e) => e.dataset[k])", [LIST[name][1], LIST[name][2]]) if x]
 def arrive(pg, key): n = reply(key); pg.evaluate("poll()"); return until(pg, "(n) => all.some((e) => e.name === n)", n)  # 2 秒ごとの見回りと同じ取り直しを、すぐ起こす
-def moved(pg, name, touch):  # 行を押している間に、下の行の会話に返事が届いて一番上へ来る (押した所に別の会話が来る並び)。指は 0.5 秒で長押しになるので、間に合わなかった回はやり直す
+def moved(pg, name, touch):  # 行を押している間に下の会話へ返事が届き、押した所に別の会話が来る並びを作る。指は 0.5 秒で長押しになるので、間に合わなかった回はやり直す
     box, row, attr, ok = LIST[name]
     for _ in range(5):
         show(pg, name, touch); ids = keys(pg, name); sess = pg.evaluate("SESS"); want = next(x for x in ids[1:3] if x != sess); other = next(x for x in reversed(ids) if x != want)
@@ -77,7 +77,7 @@ def moved(pg, name, touch):  # 行を押している間に、下の行の会話�
     return dict(want=want, other=other, arrived=got and ids.index(other) > ids.index(want), still=still, good=good, sess=pg.evaluate("SESS"), after=keys(pg, name), held=round(p.held))
 
 NOTE = {"name": "botitem-u0.k.md", "session": "botitem-u0", "bot": "Manager", "repo": "Manager", "head": "見本の知らせ", "ts": "2026-12-20T03:00:00+09:00", "live": False, "terminal": False, "agent": None, "perm": None, "asking": None, "notice": {"kind": "done", "seen": False, "number": 1}}
-def grows(b, touch, what, fx):  # 送信先リストの行を押している間に、上の稼働リストへ許可待ち (what = perm) か Bot の知らせ (note) が 1 行増える。fx = 行の中の横の位置 (0.93 は、下がった後に『許可』が来る所)。/approve は画面の手前で受ける
+def grows(b, touch, what, fx):  # what = 上の稼働リストに増える 1 行 (許可待ち perm か Bot の知らせ note)。fx = 行の中の横の位置 (0.93 は、下がった後に『許可』が来る所)。/approve は画面の手前で受ける
     new = "#tstat .trow.perm" if what == "perm" else "#tstat .notes"
     for n in range(5):
         pg = page(b, touch); st = {"new": None}; sent = []
@@ -113,7 +113,7 @@ def side_page(b, touch, state):  # /side の口だけ作り物 (server にも端
         r.fulfill(status=409, headers={"x-rmv-side-limit": "15"}, body="上限") if path == "open" else r.fulfill(json={"ok": True})
     pg.route(re.compile(r"/side\?"), data); pg.route(re.compile(r"/side/\w+$"), post)
     pg.goto(f"{base}/?s=t1"); pg.wait_for_function("(n) => document.querySelectorAll('#stabs .x').length === n", arg=len(state["ns"]), timeout=20000); return pg, posts
-def note(b, touch, after):  # 上限の注意書きの ×: 押している間に、別の画面で 1 番が閉じる (after = その後に開いている番号)
+def note(b, touch, after):  # 押している間に、別の画面で 1 番が閉じる (after = その後に開いている番号)
     for _ in range(5):
         st = {"ns": list(range(1, 16)), "q": {}}; pg, posts = side_page(b, touch, st)
         pg.locator("#stabs .add").click(); pg.wait_for_function("document.querySelectorAll('#snote button[data-p]').length === 15"); pg.wait_for_timeout(300)
@@ -143,7 +143,7 @@ def remove_question(st, pg):
     pg.evaluate("sideLoad()")
 def swap(st, pg): pg.evaluate("sideTab = 2; renderSide()")  # 押している間に、別のサイドチャットの欄に替わる (質問の番号は同じ q2)
 
-# 例 3・4: 合成した一覧と本文を返し、押下・離す操作は実際のイベントを通す。
+# 合成した一覧と本文を返し、押下・離す操作は実際のイベントを通す。
 def row(k, rank=0, **attrs):
     return dict(dict(name=f"20261220T10{30-rank:02d}00000-{k}.md", session=f"p{k}", sid=f"sid-{k}",
                      repo=k, cwd=f"/x/{k}", ts=f"2026-12-20T10:{30-rank:02d}:00+09:00",
@@ -374,7 +374,7 @@ def folder_case(b, kind, touch, w):
         actual = [state()]
         pg.evaluate(KEEP, FOLDER)
         press = Press(pg, touch)
-        # 画面が選ぶのを待つ 300ms と一覧の到着を競わせない。ページの時計を止め、60ms (遅れの無い時の到着) 進めて一覧を替え、替わったのを見てから 800ms 進める。
+        # 画面が選ぶのを待つ 300ms と一覧の到着を競わせない。ページの時計を止め、60ms 進めて一覧を替え、替わったのを見てから 800ms 進める。
         frozen = kind in ("gone-late", "gone-held")
         if frozen:
             pg.clock.install()
@@ -893,7 +893,7 @@ def first_reply(b, touch, key, before, after, allowed):
     check(f'{key} touch={touch} {before["name"]} {before["sid"]} → {after["sid"]} allowed={allowed}', ok, (mid, got, posts, opened))
     pg.context.close()
 
-def cross_target(b, key, fetching=False):  # fetching = 押す前から A の本文を取っている途中 (一覧の行はもう A、表示中はまだ B)。 会話 B の別の部品 (本文など) の上で押し始め、替わった先 A の部品が指の下に来た時。マウスは押し始めと違う部品の上で離すと click が出ないので、指だけ
+def cross_target(b, key, fetching=False):  # 会話 B の別の部品の上で押し始め、替わった先 A の部品が指の下に来た時 (fetching = 押す前から A の本文を取っている途中)。マウスは押し始めと違う部品の上で離すと click が出ないので、指だけ
     clip, tab = key == "パネルの写真の ×", key.startswith("サイドチャットタブ")
     sel = {"選択肢ボタン": "#spanel .choice", "⧉": "#spanel .cpbtn", "もう一度送る": "#spanel [data-qa=retry]", "捨てる": "#spanel [data-qa=drop]",
            "サイドチャットタブ": "#stabs [data-n='2']", "サイドチャットタブの ×": "#stabs [data-n='1'] .x", "パネルの写真の ×": "#cimgs button"}[key]
@@ -980,7 +980,7 @@ def press_changes(b):
 
 with sync_playwright() as p:
     b = p.chromium.launch(); print("browser", b.version, flush=True)
-    # 閉じたスマホの幅でだけ、替わった先の行の行メモが開いた (幅 884 と 1700 は直す前から開かない)。直す前の版 (0e95eb3) に当てると後の試験は途中で止まるので、先に流す
+    # 替わった先の行の行メモが開きうるのは閉じたスマホの幅だけ。旧版に当てると後の試験は途中で止まるので、先に流す
     for gone in (False, True): held_target(b, True, "row", "#reply [data-pin]", gone, 412)
     press_changes(b)
     reply_actions(b)
@@ -1031,7 +1031,6 @@ with sync_playwright() as p:
         check(f"例 3 送信先リスト ({how}): 押している間に稼働リストへ{label}、離すと押した会話が選ばれ、/approve は 0 件", r["arrived"] and r["good"] and r["sess"] == r["want"] and r["approve"] == [], r)
         check(f"例 4 送信先リスト ({how}): 押している間に稼働リストへ{label}、行は動かず、離した後に稼働リストへ出る", r["arrived"] and r["still"] and r["fresh"], r)
 
-    # 押していない時と、離した後の更新の速さ
     pg = open_list(b, "送信先リスト", False); last = keys(pg, "送信先リスト")[-1]; reply(last)
     check("例 5 押していない時は、2 秒ごとの見回りで届いた会話が一番上に出る", until(pg, "(s) => document.querySelector('#cchips .chip[data-s]:not([data-s=\"\"])').dataset.s === s", last, 4000), keys(pg, "送信先リスト"))
     ids = keys(pg, "送信先リスト"); pin = pg.evaluate("chatPin()"); p1 = Press(pg, False); p1.down(pg.locator(f"#cchips .chip[data-s='{ids[1]}']")); got = arrive(pg, ids[-1]); still = keys(pg, "送信先リスト") == ids

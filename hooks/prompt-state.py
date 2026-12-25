@@ -10,7 +10,7 @@ stdout には何も出さない (hook 出力は user 画面に出る)。exit 0 �
 import importlib.util
 import json
 import os
-for _k, _v in list(os.environ.items()):  # 旧名 RMX_* も読む (v0.19.0 で RMV_ に改名)
+for _k, _v in list(os.environ.items()):  # 旧名 RMX_* も読む
     if _k.startswith("RMX_"): os.environ.setdefault("RMV_" + _k[4:], _v)
 
 import re
@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # RMV_STATE_DIR はテストが本物の rmv/state を触らないための上書き口 (perm-state.py と同じ)
 STATE = os.environ.get("RMV_STATE_DIR") or os.path.join(os.path.dirname(HERE), "state")
 PROMPT = os.path.join(STATE, "prompt")
-PROMPT_MAX = 100000  # パネル入力欄の上限 (server.ts の /send) と同じ。4000 字だと長文の依頼が表示の途中で切れた (2026-10-08 user)
+PROMPT_MAX = 100000  # パネル入力欄の上限 (server.ts の /send) と同じ
 AUTO_MARKERS = ("<task-notification>", "<system-reminder>", "[SYSTEM NOTIFICATION", "<agent-message")
 
 
@@ -49,7 +49,7 @@ def main():
     rec = {"prompt": prompt.strip()[:PROMPT_MAX], "ts": now.isoformat(timespec="seconds"),
            "session_id": data.get("session_id"), "cwd": data.get("cwd"),  # cwd: 返事ゼロの新セッションを server が repo 列に置く用
            "terminal": handle, "herdr_pane": herdr_pane, "herdr_socket": herdr_socket, "herdr_label": pane["label"], "herdr_tab": pane["tab"]}  # 同上: 仮 entry の端末・pane を key から割り戻さず記録から読む
-    if rex_block:  # Rex の block の送り先 (Rex の時だけ足す。stop-to-fragment.py の rex_ids)
+    if rex_block:
         rec.update(rex_block=rex_block, rex_server=rex_server)
     if not handle and not herdr_pane:  # Bot の会話: 窓口役でない Bot の仮 entry を server が Agent 側へ回す用 (perm-state.py と同じ見分け)
         bot = frag.orca_bot(data.get("transcript_path"))
