@@ -107,7 +107,8 @@ note_text = r"【赤ペン】\(.*\)\n1「一つ目」→ 行メモ"
 def note_on(sid):
     """依頼の行を開き、行メモを書く"""
     ask(sid)
-    pg.goto(base); pg.wait_for_function("cur?.name === 'asking-term_a.md' && !marginFrame")
+    pg.wait_for_function("latestAt('term_a').askSid")
+    chosen("term_a"); pg.wait_for_function("cur.name === 'asking-term_a.md'")
     pg.locator("#reply .pinable .num:visible").first.click()
     pg.locator(".pin textarea").last.fill("行メモ")
 
@@ -241,9 +242,12 @@ def typing(at):
     send(ok=True)
     assert [(x.get("expectedAskSid"), x["text"]) for x in sent] == [("a2", "送る字")] and not field.input_value(), sent
 
-def composing(existing):
-    """日本語の変換中に /clear。変換は切れず、確定した字が新しい会話の欄に出る。existing = 新しい会話の欄に字がある"""
+def composing(existing, follow=False):
+    """日本語の変換中に /clear。変換は切れず、確定した字が新しい会話の欄に出る。existing = 新しい会話の欄に字がある / follow = 送り先を選ばず、新しい返事を追っている"""
     if existing: back_text()
+    if follow:
+        ask("a0")
+        pg.goto(base); pg.wait_for_function("cur?.askSid === 'a0' && !chatPin() && !marginFrame")
     field.click()
     events = pg.evaluate_handle("() => { const l = []; for (const t of ['compositionstart', 'compositionend', 'blur']) ctext.addEventListener(t, () => l.push(t)); return l; }")
     cdp = pg.context.new_cdp_session(pg)
@@ -411,6 +415,7 @@ try:
             ("1-b", "例 1: 字の終わりで打っている時も同じ", typing, False),
             ("1-c", "例 1: 変換中に会話が替わっても変換が切れず、確定した字が残る", composing, False),
             ("1-d", "例 1・8: 新しい会話の欄に字がある時も変換が切れず、確定した字が後ろに付く", composing, True),
+            ("1-e", "例 1: 送り先を選ばずに追っている時も、変換が切れず、確定した字が残る", composing, False, True),
             ("3-a", "例 3: その会話を見ている間に端末ごと閉じると、字と写真が消え、行は出ない", closed, "here"),
             ("3-b", "例 3: 別の会話を見ている間に閉じても同じ", closed, "away"),
             ("3-c", "例 3: 送れなかった文は消えずに残る", closed, "lost"),
