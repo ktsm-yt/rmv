@@ -6,14 +6,101 @@ set -euo pipefail
 die() {
   printf 'land: %s\n' "$*" >&2; exit 1
 }
-usage='使い方: bash tools/land.sh <PR 番号> <確かめた commit (7 字以上)> <patch|minor> [合わせた木で流す試験 …]'
+usage='使い方: bash tools/land.sh [--fixes <赤の回の番号>]… <PR 番号> <確かめた commit (7 字以上)> <patch|minor> [合わせた木で流す試験 …]
+        bash tools/land.sh [--fixes <赤の回の番号>]… --ci   CI の判定だけを読む (終了値: 0 緑 / 1 赤 / 2 読めない)'
+bad_usage() {
+  echo "$usage" >&2; exit 2
+}
+repo=ktsm-yt/rmv
+url=https://github.com/ktsm-yt/rmv.git
+
+# main の linux (push) と夜の全量 (ci の schedule と workflow_dispatch) を読む。読み方は docs/merging.md の『CI が緑』
+check_ci() {
+  python3 - "$repo" "$fixes" <<'PY'
+import json
+import subprocess
+import sys
+
+repo, fixes = sys.argv[1], sys.argv[2].split()
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+def gh(path):
+    return json.loads(subprocess.check_output(
+        ["gh", "api", f"repos/{repo}/actions/{path}&per_page=100"], stderr=subprocess.PIPE, timeout=60))
+
+def runs_of(workflow, event):
+    # ponytail: 見るのは直近 100 回まで。100 回さかのぼっても決着していない組は『見ていない』になる
+    runs = gh(f"workflows/{workflow}/runs?branch=main&event={event}")["workflow_runs"]
+    require(all(r["event"] == event and r["head_branch"] == "main" for r in runs), workflow + " の回の対象が違う")
+    return runs
+
+def jobs_of(run):
+    data = gh(f"runs/{run['id']}/jobs?filter=all")
+    require(len(data["jobs"]) == data["total_count"], f"回 {run['id']} の組の取得が不完全")
+    return data["jobs"]
+
+def settled(job):
+    # 割り当たらずに終わった組は、実行機の名前も手順も無い
+    return job["status"] == "completed" and bool(job["runner_name"] or job["steps"])
+
+def latest(prefix, runs):
+    """一番新しい回にある組ごとに、決着した一番新しい (回, 組)。どこにも無ければ (None, None)"""
+    # 終わった時刻でなく回の順で選ぶ。古い回の流し直しが、新しい回の赤を隠さないように
+    runs.sort(key=lambda r: r["run_number"], reverse=True)
+    require(runs, prefix + " の回が 1 つも無い")
+    found = {}
+    for run in runs:
+        jobs = jobs_of(run)
+        if not found:
+            names = {j["name"] for j in jobs}
+            require(names and names == {f"{prefix} {i}/{len(names)}" for i in range(1, len(names) + 1)},
+                    f"回 {run['id']} の {prefix} の組が不足")
+            found = dict.fromkeys(sorted(names), (None, None))
+        for name in found:
+            done = [j for j in jobs if j["name"] == name and settled(j)]
+            if done and not found[name][0]:
+                found[name] = run, max(done, key=lambda j: j["run_attempt"])
+        if all(run for run, _ in found.values()):
+            break
+    return found
+
+try:
+    found = latest("linux", runs_of("linux.yml", "push"))
+    found |= latest("test", runs_of("ci.yml", "schedule") + runs_of("ci.yml", "workflow_dispatch"))
+    count = dict.fromkeys(("緑", "赤", "名指しの赤", "見ていない"), 0)
+    for name, (run, job) in found.items():
+        if not run:
+            kind, detail = "見ていない", "決着した結果が無い"
+        else:
+            kind = "緑" if job["conclusion"] == "success" else "名指しの赤" if str(run["id"]) in fixes else "赤"
+            detail = f"{job['conclusion']} 試行 {job['run_attempt']} https://github.com/{repo}/actions/runs/{run['id']}"
+        count[kind] += 1
+        print(f"land: {kind} {name} {detail}")
+except Exception as e:
+    why = (getattr(e, "stderr", None) or b"").decode(errors="replace").strip() or f"{type(e).__name__}: {e}"
+    print("land: CI を読めない (" + why.splitlines()[0] + ")", file=sys.stderr)
+    sys.exit(2)
+print("land: CI は" + ("赤" if count["赤"] else "名指しの赤だけ" if count["名指しの赤"] else "緑") + f" ({len(found)} 組: " + "・".join(f"{k} {v}" for k, v in count.items()) + ")")
+sys.exit(1 if count["赤"] else 0)
+PY
+}
+
 if [ "${1:-}" = --help ]; then
   echo "$usage"; exit 0
 fi
-[[ $# -ge 3 && $1 =~ ^[1-9][0-9]*$ && $2 =~ ^[0-9a-f]{7,40}$ && $3 =~ ^(patch|minor)$ ]] || die "$usage"
+fixes=
+while [ "${1:-}" = --fixes ]; do
+  [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || bad_usage
+  fixes="$fixes $2"; shift 2
+done
+if [ "$*" = --ci ]; then
+  check_ci; exit
+fi
+[[ $# -ge 3 && $1 =~ ^[1-9][0-9]*$ && $2 =~ ^[0-9a-f]{7,40}$ && $3 =~ ^(patch|minor)$ ]] || bad_usage
 pr=$1 want=$2 bump=$3; shift 3
-repo=ktsm-yt/rmv
-url=https://github.com/ktsm-yt/rmv.git
 cd "$(dirname "$0")/.."
 check_origin() {
   local mode
@@ -30,108 +117,7 @@ pr_state() {
 read -r state draft base sha < <(pr_state)
 [ "$state $draft $base" = "OPEN false main" ] || die "PR #$pr は main 宛ての開いた PR ではない ($state draft=$draft base=$base)"
 case $sha in "$want"*) ;; *) die "PR #$pr の先頭は $sha で、確かめた $want と違う" ;; esac
-check_ci() {
-  python3 - "$repo" "$pr" "$sha" <<'PY'
-import datetime
-import json
-import re
-import subprocess
-import sys
-import time
-
-repo, pr, sha = sys.argv[1:]
-
-def require(ok, reason):
-    if not ok:
-        sys.exit("land: " + reason.splitlines()[0])
-
-def gh(*args):
-    try:
-        return json.loads(subprocess.check_output(["gh", *args], stderr=subprocess.PIPE))
-    except (OSError, subprocess.CalledProcessError, ValueError):
-        sys.exit("land: CI が全部緑ではない、または取得失敗 " + args[1])
-
-def collection(path, key):
-    data = gh("api", f"repos/{repo}/actions/{path}&per_page=100")
-    rows = data[key]
-    require(isinstance(rows, list) and len(rows) == data["total_count"], key + " の取得が不完全")
-    return rows
-
-def matrix(rows, prefix):
-    names = [row["name"] for row in rows]
-    total = len(names)
-    require(total and set(names) == {f"{prefix} {i}/{total}" for i in range(1, total + 1)},
-            prefix + " の組が不足または重複")
-
-def check():
-    checks = gh("pr", "checks", pr, "-R", repo, "--json", "name,state,workflow,link")
-    runs = collection(f"runs?event=pull_request&head_sha={sha}", "workflow_runs")
-    linux = [c for c in checks if c["workflow"] == "linux"]
-    mac = [c for c in checks if c["workflow"] == "ci"]
-    matrix(linux, "linux")
-    for c in checks:
-        if c["workflow"] != "ci":
-            require(c["state"] == "SUCCESS", c["name"] + " が未成功")
-
-    def run_for(name, rows):
-        matches = [r for r in runs if r["name"] == name]
-        require(len(matches) == 1, name + " の回を特定できない")
-        run = matches[0]
-        require(run["event"] == "pull_request" and run["head_sha"] == sha and
-                run["path"] == f".github/workflows/{name}.yml", name + " の対象が違う")
-        base = f"https://github.com/{repo}/actions/runs/{run['id']}/job/"
-        require(all(re.fullmatch(re.escape(base) + "[1-9][0-9]*", c["link"]) for c in rows),
-                name + " の check が別の回")
-        return run
-
-    run_for("linux", linux)
-    # docs だけなら ci.yml は起動しない。
-    if not mac and not any(r["name"] == "ci" for r in runs):
-        files = gh("api", f"repos/{repo}/pulls/{pr}/files?per_page=100")
-        require(len(files) < 100 and all(f["filename"].startswith("docs/") or f["filename"].endswith(".md") for f in files), "docs 以外の変更があるのに ci の回が無い")
-        return
-    matrix(mac, "test")
-    run = run_for("ci", mac)
-    last = run["run_attempt"]
-    jobs = collection(f"runs/{run['id']}/jobs?filter=all", "jobs")
-    require(type(last) is int and last > 0 and len(jobs) == last * len(mac)
-            and len({j["id"] for j in jobs}) == len(jobs), "Mac の試行履歴が不完全")
-    pending = []
-    green = all(c["state"] == "SUCCESS" for c in mac)
-    for attempt in range(1, last + 1):
-        batch = [j for j in jobs if j["run_attempt"] == attempt]
-        matrix(batch, "test")
-        for j in batch:
-            name, status, result = j["name"], j["status"], j["conclusion"]
-            require(j["run_id"] == run["id"] and j["head_sha"] == sha, name + " の対象が違う")
-            if attempt == last:
-                state = result if status == "completed" else status
-                require(any(c["name"] == name and c["link"].endswith(f"/job/{j['id']}")
-                            and c["state"] == state.upper() for c in mac), name + " の最新結果が不一致")
-            if status == "completed" and (result == "success" or green and attempt < last):
-                continue
-            if status == "completed" and result == "cancelled" and j["steps"] == [] and j["runner_name"] == "":
-                notes = gh("api", f"repos/{repo}/check-runs/{j['id']}/annotations?per_page=100")
-                require(any("not acquired by Runner" in n["message"] for n in notes), name + " の未割当を確認できない")
-            else:
-                require(attempt == last and status in ("queued", "waiting", "pending", "in_progress")
-                        and result is None and isinstance(j["steps"], list)
-                        and all(s["conclusion"] in (None, "success", "skipped") for s in j["steps"]),
-                        f"{name} 試行 {attempt} は {result or status}")
-            if attempt == last:
-                pending.append(name)
-    if pending:
-        created = datetime.datetime.strptime(run["created_at"], "%Y-%m-%dT%H:%M:%SZ")
-        require(time.time() - created.replace(tzinfo=datetime.timezone.utc).timestamp() >= 1200, "ci 開始から20分未満")
-        print("land: Mac 未確認 " + ", ".join(pending))
-
-try:
-    check()
-except (KeyError, TypeError, ValueError, AttributeError):
-    sys.exit("land: CI の応答を読み取れない")
-PY
-}
-check_ci
+check_ci || die "main の CI が緑と読めないので入れない (docs/merging.md)"
 title=$(gh pr view "$pr" -R $repo --json title -q .title)
 
 # 手元の checkout・枝・タグに触らないよう、毎回新しい写しで作る (写しは消さない。TMPDIR の掃除に任せる)
@@ -178,7 +164,7 @@ check_origin
 git diff --quiet "$merged" || die "試験中に送る木と作業内容がずれた"
 [ "$(git rev-parse "refs/tags/$v^{commit}")" = "$merged" ] || die "試験中にタグが動いた"
 [ "$(pr_state)" = "OPEN false main $sha" ] || die "試験中に PR の先頭が動いた"
-check_ci
+check_ci || die "main の CI が緑と読めないので入れない (docs/merging.md)"
 git -c remote.origin.mirror=false -c http.followRedirects=false push -q --atomic --no-follow-tags --recurse-submodules=no origin \
   "$merged:refs/heads/main" "refs/tags/$v:refs/tags/$v" || die "送れなかった。main とタグは片方だけ入る事は無い。main が先に動いたなら同じ行を打ち直す (通信が切れたなら、先に gh pr view $pr で Merged かを見る)"
 echo "land: PR #$pr を $v として main に入れた ($(git rev-parse --short "$merged"))"

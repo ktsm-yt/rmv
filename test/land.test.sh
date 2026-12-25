@@ -13,7 +13,7 @@ mkdir -p "$ROOT/bin"
 ROOT=$(cd "$ROOT" && pwd)
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR RMV_DIR
 export LC_ALL=C GIT_ALLOW_PROTOCOL=file GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 UV_OFFLINE=1
-unset RMV_MINOR_OK
+unset RMV_MINOR_OK CI_CASE
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 n=0
 bad=0
@@ -26,23 +26,17 @@ ok() {
 }
 cat >"$ROOT/bin/gh" <<'G'
 #!/usr/bin/env bash
-# 偽の gh: pr view / pr checks / release view / api。$FAKE_ORIGIN の refs/pull/<n>/head を見る
+# 偽の gh: pr view / release view / api。$FAKE_ORIGIN の refs/pull/<n>/head を見る。PR の CI (pr checks など) は答えず 9 で落ちる
 o=$FAKE_ORIGIN
-# checks と API は同じ試行履歴から作る。従来の pr checks の終了値と先頭移動も残す。
-if [ "$1" = api ] || [ "$1 $2" = "pr checks" ]; then
-  if [ "$2" = checks ]; then
-    git -C "$o" rev-parse "refs/pull/$3/head" >"$TMPDIR/ci-head"
-  fi
-  CI_SHA=$(cat "$TMPDIR/ci-head") python3 "$FAKE_CI" "$@" || exit 1
-  [ "$1" != api ] || exit 0
+if [ "$1" = api ]; then
+  [ -z "${MOVE_HEAD:-}" ] || git -C "$o" update-ref refs/pull/901/head "$MOVE_HEAD"
+  exec python3 "$FAKE_CI" "$2"
 fi
 case "$1 $2" in
   "pr view") h=$(git -C "$o" rev-parse "refs/pull/$3/head"); case "$*" in
       *"-q .title"*) git -C "$o" config "pr.$3.title" ;;
       *) [ ! -f "$TMPDIR/pr-head" ] || h=$(cat "$TMPDIR/pr-head")
         s=OPEN; git -C "$o" merge-base --is-ancestor "$h" main && s=MERGED; echo "$s false main $h" ;; esac ;;
-  "pr checks") [ -z "${MOVE_HEAD:-}" ] || git -C "$o" update-ref "refs/pull/$3/head" "$MOVE_HEAD"
-    [ "$(git -C "$o" config "pr.$3.ci")" != red ] ;;
   "release view") git -C "$o" rev-parse -q --verify "refs/tags/$3" >/dev/null && echo "fake://$3" ;;
   *) echo "fake gh: $*" >&2; exit 9 ;;
 esac
@@ -52,88 +46,57 @@ export PATH="$ROOT/bin:$PATH"
 
 export FAKE_CI="$ROOT/bin/ci.py"
 cat >"$FAKE_CI" <<'PY'
-import datetime
+# main の回: linux 11・12 (push)、ci 21 (schedule)・22 (workflow_dispatch)・23 (schedule)。大きい番号ほど新しく、回の id は番号の 100 倍
+# CI_CASE は空白区切りで『<回>.<組>[.<試行>]=<結果>』か、応答の壊し方の名前。書いていない組は成功
 import json
 import os
+import re
 import sys
-import urllib.parse
 
-mode = os.getenv("CI_CASE", "green")
-if os.path.exists(os.environ["TMPDIR"] + "/red-during-test"):
-    mode = "red"
-path, _, query = sys.argv[2].partition("?")
-params = urllib.parse.parse_qs(query)
-base = "repos/ktsm-yt/rmv/"
-url = "https://github.com/ktsm-yt/rmv/actions/runs/"
-last = 2 if mode.startswith("retry") else 1
-now = datetime.datetime.now(datetime.timezone.utc)
-created = now - datetime.timedelta(minutes=19 if mode == "early" else 21)
-sha = params.get("head_sha", [os.getenv("CI_SHA")])[0]
+case = os.getenv("CI_CASE", "").split()
+flag = os.environ["TMPDIR"] + "/red-during-test"
+if os.path.exists(flag):
+    case.append("12.2=failure")
+RUNS = {11: ("linux", "push"), 12: ("linux", "push"), 21: ("ci", "schedule"), 22: ("ci", "workflow_dispatch"), 23: ("ci", "schedule")}
+set_ = {}
+for c in case:
+    if m := re.fullmatch(r"(\d+)\.(\d)(?:\.(\d))?=(\w+)", c):
+        set_[int(m[1]), int(m[2]), int(m[3] or 1)] = m[4]
 
-def run(name, number, attempt):
-    return dict(name=name, id=number, event="pull_request", head_sha=sha, run_attempt=attempt,
-                path=f".github/workflows/{name}.yml", created_at=created.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                run_started_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"))
-
-def job(i, attempt):
-    state = "success"
-    if i == 2:
-        if attempt < last:
-            state = "failure" if mode.startswith("retry-red") else "cancelled"
-        elif mode not in ("green", "retry-red-green"):
-            state = {"red": "failure", "timeout": "timed_out", "running": "in_progress",
-                     "unassigned": "cancelled", "wrong-note": "cancelled"}.get(mode, "queued")
+def job(run, i, attempt, total):
+    # 流し直した試行に書いていない組は、前の試行の結果が写る
+    state = next((set_[run, i, a] for a in range(attempt, 0, -1) if (run, i, a) in set_), "success")
     active = state in ("queued", "in_progress")
-    return dict(name=f"test {i}/3", id=10*attempt+i, head_sha=sha, run_id=1, run_attempt=attempt,
-                status=state if active else "completed", conclusion=None if active else state,
-                steps=[] if state in ("queued", "cancelled") else [dict(conclusion="success")],
-                runner_name="" if state in ("queued", "cancelled") else "Mac")
+    idle = state in ("queued", "unassigned")
+    return dict(name=f"{'linux' if RUNS[run][0] == 'linux' else 'test'} {i}/{total}", run_attempt=attempt,
+                status=state if active else "completed",
+                conclusion=None if active else {"unassigned": "cancelled", "cut": "cancelled"}.get(state, state),
+                steps=[] if idle else [dict(conclusion="success")], runner_name="" if idle else "runner")
 
-jobs = [job(i, a) for a in range(1, last+1) for i in range(1, 4)]
-if mode == "running-red":
-    jobs[1].update(status="in_progress", conclusion=None, steps=[dict(conclusion="failure"), dict(conclusion=None)])
-if mode in ("cut", "had-runner"):
-    jobs[1].update(status="completed", conclusion="cancelled", steps=[dict(conclusion="cancelled")] if mode == "cut" else [],
-                   runner_name="Mac" if mode == "had-runner" else "")
-if mode == "other-sha":
-    jobs[1]["head_sha"] = "0" * 40
-if path == "checks":
-    data = [dict(name=f"linux {i}/2", workflow="linux", link=url+f"2/job/{i}", state="SUCCESS") for i in (1, 2)]
-    if mode in ("linux-red", "linux-wait"):
-        data[0]["state"] = "FAILURE" if mode == "linux-red" else "QUEUED"
-    if mode == "linux-missing":
-        data.pop()
-    if mode == "other":
-        data.append(dict(name="lint", workflow="lint", state="FAILURE"))
-    if mode not in ("docs", "no-ci"):
-        for j in jobs[-3:]:
-            data.append(dict(name=j["name"], workflow="ci", link=url+f"1/job/{j['id']}",
-                             state=(j["conclusion"] or j["status"]).upper()))
-    if mode == "stale-link":
-        data[0]["link"] = url + "9/job/1"
-    if mode == "stale-result":
-        data[3]["state"] = "SUCCESS"
-elif path == base+"actions/runs" and params["event"] == ["pull_request"]:
-    runs = [run("linux", 2, 1)]
-    if mode not in ("docs", "no-ci"):
-        runs.append(run("ci", 1, last))
-    if mode == "ambiguous":
-        runs.append(run("ci", 3, 1))
-    if mode == "run-sha":
-        runs[1]["head_sha"] = "0" * 40
-    data = dict(total_count=len(runs) + (mode == "partial"), workflow_runs=runs)
-elif path == base+"actions/runs/1/jobs" and params["filter"] == ["all"]:
-    if mode == "api":
-        sys.exit(1)
-    if mode == "missing":
-        jobs.pop()
-    data = dict(total_count=len(jobs), jobs=jobs)
-elif path == base+"pulls/901/files":
-    data = [dict(filename="ui/chat.js" if mode == "no-ci" else "docs/a.md"), dict(filename="changes/fix-a.md")]
-elif path == base+"check-runs/12/annotations":
-    data = [dict(message="cancelled" if mode == "wrong-note" else "The job was not acquired by Runner")]
+if "api" in case:
+    sys.exit("gh: HTTP 502")
+if "html" in case:
+    print("<html>"); sys.exit()
+base = "repos/ktsm-yt/rmv/actions/"
+if m := re.fullmatch(base + r"workflows/(linux|ci)\.yml/runs\?branch=main&event=(\w+)&per_page=100", sys.argv[1]):
+    runs = [dict(id=n * 100, run_number=n, event=e, head_branch="main") for n, (w, e) in sorted(RUNS.items(), reverse=True) if (w, e) == (m[1], m[2])]
+    if "no-runs" in case:
+        runs = []
+    if "branch" in case:
+        runs[0]["head_branch"] = "fix/a"
+    data = dict(total_count=len(runs), workflow_runs=runs)
+elif m := re.fullmatch(base + r"runs/(\d+)00/jobs\?filter=all&per_page=100", sys.argv[1]):
+    run = int(m[1])
+    total = 3 if RUNS[run][0] == "linux" else 4
+    last = max([a for r, _, a in set_ if r == run], default=1)
+    jobs = [job(run, i, a, total) for a in range(1, last + 1) for i in range(1, total + 1)]
+    if "missing" in case:
+        jobs.pop(0)
+    if "field" in case:
+        del jobs[0]["conclusion"]
+    data = dict(total_count=len(jobs) + ("partial" in case), jobs=jobs)
 else:
-    sys.exit(1)
+    sys.exit("想定しない口: " + sys.argv[1])
 print(json.dumps(data))
 PY
 
@@ -218,6 +181,8 @@ fresh() {
 }
 head_of() { git -C "$FAKE_ORIGIN" rev-parse "refs/pull/$1/head"; }
 land() { bash tools/land.sh "$1" "$(head_of "$1")" "${@:2}"; }
+# shellcheck disable=SC2086
+land_with() { bash tools/land.sh $1 901 "$(head_of 901)" patch; } # <PR 番号の前の引数>
 snap() { git -C "$FAKE_ORIGIN" for-each-ref --format='%(refname) %(objectname)' refs/heads refs/tags | shasum; }
 cur=$(git show origin/main:CHANGELOG.md | awk '/^## v/ && !d {print $2; d=1}')
 IFS=. read -r x y z <<<"${cur#v}"
@@ -276,55 +241,69 @@ old() {
   ok "対照: 旧方式の 2 本目は競合" "$(git diff --name-only --diff-filter=U)" CHANGELOG.md
 }
 ci_checks() {
-  local mode before reason
+  local want args text case before
   export CI_CASE
-  for mode in docs unassigned queued running retry-wait retry-red-green; do
-    fresh "ci-$mode"
-    CI_CASE=$mode
-    land 901 patch >"$TMPDIR/result"
-    cat "$TMPDIR/result"
-    ok "$mode main とタグ" "$(git -C "$FAKE_ORIGIN" rev-parse main)" "$(git -C "$FAKE_ORIGIN" rev-parse "$v1")"
-    if [ "$mode" != docs ] && [ "$mode" != retry-red-green ]; then
-      ok "$mode 未確認組" "$(grep -Fc 'Mac 未確認 test 2/3' "$TMPDIR/result")" 2
-    fi
-  done
-  fresh ci-deny
+  fresh ci
   before=$(snap)
-  echo 'touch "$TMPDIR/red-during-test"' >"$TMPDIR/turn-red.sh"
-  while read -r mode reason; do
-    CI_CASE=$mode
-    echo "CI: $mode"
-    if [ "$mode" = queued ]; then
-      reject "$reason" land 901 patch "$TMPDIR/turn-red.sh"
-      [ -f "$TMPDIR/red-during-test" ]
-    else
-      reject "$reason" land 901 patch
+  # <終了値>|<CI_CASE>|<--ci の前の引数>|<出るはずの行の一部>
+  while IFS='|' read -r want case args text; do
+    CI_CASE=$case
+    local rc=0
+    # shellcheck disable=SC2086
+    bash tools/land.sh $args --ci >"$TMPDIR/ci.log" 2>&1 || rc=$?
+    ok "--ci [$case] $args" "$rc $(grep -Fc -- "$text" "$TMPDIR/ci.log")" "$want 1"
+    [ "$rc" = "$want" ] || cat "$TMPDIR/ci.log"
+    if [ "$want" != 0 ]; then
+      # shellcheck disable=SC2086
+      reject "main の CI が緑と読めない" land_with "$args"
     fi
-    ok "$mode main とタグは不変" "$(snap)" "$before"
   done <<'CASES'
-red 試行 1 は failure
-retry-red-wait 試行 1 は failure
-timeout 試行 1 は timed_out
-linux-red linux 1/2 が未成功
-linux-wait linux 1/2 が未成功
-linux-missing linux の組が不足
-other lint が未成功
-early 20分未満
-api 取得失敗
-missing 試行履歴が不完全
-wrong-note 未割当を確認できない
-ambiguous ci の回を特定できない
-running-red 試行 1 は in_progress
-cut 試行 1 は cancelled
-no-ci docs 以外の変更があるのに
-had-runner 試行 1 は cancelled
-other-sha test 2/3 の対象が違う
-stale-link linux の check が別の回
-stale-result 最新結果が不一致
-run-sha ci の対象が違う
-partial 取得が不完全
-queued 試行 1 は failure
+0|||7 組: 緑 7・赤 0・名指しの赤 0・見ていない 0
+1|12.2=failure||赤 linux 2/3 failure 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/1200
+1|12.2=cut||赤 linux 2/3 cancelled
+1|12.2=timed_out||赤 linux 2/3 timed_out
+0|12.2=in_progress||緑 linux 2/3 success 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/1100
+0|12.2=unassigned||緑 linux 2/3 success 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/1100
+0|12.2=queued||緑 linux 2/3 success 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/1100
+1|12.2=in_progress 11.2=failure||赤 linux 2/3 failure 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/1100
+1|12.2=unassigned 11.2=cut||赤 linux 2/3 cancelled 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/1100
+0|11.2=failure||CI は緑
+0|12.2=failure 12.2.2=success||緑 linux 2/3 success 試行 2
+1|12.2=failure 12.2.2=in_progress||赤 linux 2/3 failure 試行 1
+1|12.2=failure 12.2.2=unassigned||赤 linux 2/3 failure 試行 1
+1|12.2=failure 12.2.2=failure||赤 linux 2/3 failure 試行 2
+1|12.2=failure 11.2=failure 11.2.2=success||赤 linux 2/3 failure 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/1200
+1|23.3=failure||赤 test 3/4 failure 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/2300
+1|23.3=cut||赤 test 3/4 cancelled
+0|23.3=unassigned||緑 test 3/4 success 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/2200
+1|23.3=unassigned 22.3=failure||赤 test 3/4 failure 試行 1 https://github.com/ktsm-yt/rmv/actions/runs/2200
+0|22.3=failure||CI は緑
+0|23.3=unassigned 22.3=unassigned 21.3=unassigned||見ていない test 3/4
+0|12.2=failure|--fixes 1200|名指しの赤 linux 2/3 failure
+1|12.2=failure|--fixes 1100|赤 1・名指しの赤 0
+1|12.2=failure 23.3=failure|--fixes 1200|赤 1・名指しの赤 1
+0|12.2=failure 23.3=failure|--fixes 1200 --fixes 2300|CI は名指しの赤だけ
+2|api||CI を読めない (gh: HTTP 502)
+2|html||CI を読めない
+2|no-runs||linux の回が 1 つも無い
+2|branch||linux.yml の回の対象が違う
+2|missing||linux の組が不足
+2|partial||組の取得が不完全
+2|field||CI を読めない
 CASES
+  CI_CASE=
+  want=0
+  bash tools/land.sh --fixes x --ci >/dev/null 2>&1 || want=$?
+  ok "引数の間違いは赤 (1) と分かれる" "$want" 2
+  # 1 回目は緑、引数の試験の間に main が赤になる
+  echo 'touch "$TMPDIR/red-during-test"' >"$TMPDIR/turn-red.sh"
+  reject "main の CI が緑と読めない" land 901 patch "$TMPDIR/turn-red.sh"
+  ok "2 回目の判定まで進んでいた" "$(grep -c 'land: CI は' "$TMPDIR/deny.log.$((n - 1))")" 2
+  rm "$TMPDIR/red-during-test"
+  ok "ここまで main とタグは不変" "$(snap)" "$before"
+  CI_CASE="12.1=in_progress 12.2=failure 23.3=unassigned"
+  land_with "--fixes 1200"
+  ok "赤の回を名指しした PR は入る" "$(git -C "$FAKE_ORIGIN" rev-parse main)" "$(git -C "$FAKE_ORIGIN" rev-parse "$v1")"
   unset CI_CASE
 }
 origin_checks() {
@@ -350,9 +329,7 @@ guards() {
   reject "変更メモが 1 枚ではない" land 904 patch
   reject ".githooks/pre-push を触っている" land 905 patch
   reject "pre-push: 真ん中を上げる版" land 901 minor
-  git -C "$FAKE_ORIGIN" config pr.901.ci red
-  reject "CI が全部緑ではない" land 901 patch
-  git -C "$FAKE_ORIGIN" config pr.901.ci green
+  CI_CASE=12.2=failure reject "main の CI が緑と読めない" land 901 patch
   reject "確かめた 0000000 と違う" bash tools/land.sh 901 0000000 patch
   h=$(head_of 901)
   MOVE_HEAD=$(head_of 902) reject "CI を見た後に" land 901 patch

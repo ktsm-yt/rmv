@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 長い待ちは手元と夜だけ。新しい試験は nightly-only に載せても PR で一度回る。
+# 長い待ちは手元と夜だけ。
 set -eu
 cd "${RMV_DIR:-$(dirname "$0")/..}"
 tmp=$(mktemp -d)
