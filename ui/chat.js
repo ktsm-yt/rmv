@@ -27,20 +27,24 @@ const panelUploads = new Set();
 // 送信先リストの末尾の行の元 (下書きの鍵 → 元の会話・知らせ)。PC では送り先になった会話を全部持つので、書いた字と写真は、送信先リストの行を選んで入力欄に出せなければ、末尾の行から出せる。消えるのは送るか、末尾の行の × を押した時だけ
 const sentKeep = new Map(), openGone = new Set();
 let goneDismissedAt = -Infinity;
-// 送信の失敗もここに 1 つだけ控え、入力欄のそばの理由・行の印・右パネルの輪・末尾の行は、描くたびにここから出す。number = 送り始めた順、failed = 送信に失敗した文がまだ手元に残っている口 (知らせを消した後も、送っていない書きかけと見分ける。無ければ undefined)、
+// 送信の失敗もここに 1 つだけ控え、入力欄のそばの理由・行の印・右パネルの輪・末尾の行は、描くたびにここから出す。number = 送り始めた順、texts = その送信が運んだ物 (パネルの下書きの鍵・写真・赤ペンの下書き)、failed = 送信に失敗してまだ手元に残っている物 (PC で知らせを消した後も、送っていない書きかけと見分ける。無ければ undefined)、
 // via = 送った口 ("panel"・"quick"・赤ペンの下書き)、older = 別の口で先に失敗した控え、view = パネルから送った時に開いていた返事と表示の絞り込み { reply, sess }、tray = 理由をまとめ送信枠に出す下書き (null = 送れなかった時に枠ごと隠れる)、notes = 送れなかった赤ペンの下書き [{ d, e: 送った返事, panelKey }]
 const keepUnsent = (key, to, failed) => sentKeep.set(key, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", unsent: true, failed });
-// 送れなかった文がまだ手元にある口。sent = いま届いた文の口
-function stillFailed(entry, sent = []) {
-  const left = (entry?.failed ?? []).filter((via) => !sent.includes(via) && (via === "panel" ? readChatDraft(entry.key).trim() || keptPictures(entry).length : noteLeft(via)));
+// 運んだ物 (texts) のうち、まだ手元にある物。sent = いま届いた物。スマホの全体メモの字はパネルの下書きの側で数える
+function stillFailed(texts = [], sent = []) {
+  const left = texts.filter((x) => !sent.includes(x) && (typeof x === "string" ? readChatDraft(x).trim()
+    : x.pins ? (isMobileUA ? slotOf(x) != null && (x.pins.size || x.imgs.length) : noteLeft(x)) : [...panelImgs.values()].some((l) => l.includes(x))));
   return left.length ? left : undefined;
 }
-// 知らせを消す。送れなかった文が残っていれば、その印は引き継ぐ (スマホは、パネル入力欄に残っている間だけ。quiet = 印だけの控えで、末尾の行にも自動の再読み込みの待ちにも数えない)
+// 知らせを消す。PC は会話の控えを残し、送れなかった文が手元に残っていればその印も引き継ぐ
 function clearNotice(key) {
-  const entry = sentKeep.get(key), failed = stillFailed(entry);
-  if (entry && !isMobileUA) keepUnsent(key, entry.to, failed);
-  else if (failed?.includes("panel")) sentKeep.set(key, { to: entry.to, key, label: entry.label, reason: "", failed, quiet: true });
+  const entry = sentKeep.get(key);
+  if (entry && !isMobileUA) keepUnsent(key, entry.to, stillFailed(entry.failed));
   else sentKeep.delete(key);
+}
+// 送れなかった赤ペンの下書き d を key のパネルの下書きへ移した: 控えの運んだ物も、移した先を指す
+function noteMoved(key, d) {
+  for (let x = sentKeep.get(key); x; x = x.older) for (const l of [x.texts, x.failed]) if (l?.includes(d)) l.push(key, ...d.imgs);
 }
 let draftAsk = null, askReplyChange = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている下書きの鍵。届いているかもしれないので『書きかけ』を出さない
 const cfail = document.getElementById("cfail"), akfail = document.getElementById("akfail");
@@ -51,13 +55,13 @@ const CHECK_SENT = "届いているか確かめてください";
 const talkKeeps = (key, to) => [...sentKeep.values()].filter((f) => f.key === key || (f.to.codex && to.codex && !!to.sid && f.to.sid === to.sid));
 const sameTalk = (a, b) => panelDraftKey(a) === panelDraftKey(b) || !!(a.codex && b.codex && a.sid && a.sid === b.sid);
 const failOf = (to) => talkKeeps(panelDraftKey(to), to).find((f) => f.reason);
-function keepFail({ note, texts, ...fail }) {
+function keepFail({ note, ...fail }) {
   const talk = talkKeeps(fail.key, fail.to), newer = talk.find((f) => f.reason && f.number > fail.number);
   const notes = [...talk.flatMap((f) => f.notes ?? []).filter((x) => x.d !== note?.d), ...(note ? [note] : [])];
   if (fail.unconfirmed && !fail.reason.endsWith(CHECK_SENT)) fail.reason = `${fail.reason.replace(/[。\s]+$/, "")}。${CHECK_SENT}`;
   const last = newer ? newer.older : talk.find((f) => f.reason);
   const entry = { ...fail, notes, older: last?.via === fail.via ? last.older : last };
-  entry.failed = stillFailed({ key: fail.key, failed: [...sentKeep.get(fail.key)?.failed ?? [], ...texts] });
+  entry.failed = stillFailed([...sentKeep.get(fail.key)?.failed ?? [], ...fail.texts]);
   if (newer) { // 後に始めた送信の失敗を残す
     newer.notes = notes;
     if (newer.key === fail.key) newer.failed = entry.failed;
@@ -67,11 +71,11 @@ function keepFail({ note, texts, ...fail }) {
   for (const f of talk) clearNotice(f.key);
   sentKeep.set(fail.key, entry);
 }
-// 届いた: 同じ会話の知らせを消す。後に始めた送信の失敗と、別の口で送れずまだ手元に残っている文の知らせは残す。texts = 届いた文の口
+// 届いた: 同じ会話の知らせを消す。後に始めた送信の失敗と、別の口で送れずまだ手元に残っている文の知らせは残す。texts = 届いた物 (待つ間に欄へ足した字は、届いた文の残りに数えない)
 function keepSent(key, to, number, via, texts) {
-  const stays = (f) => f.reason && (f.number > number || (f.via !== "quick" && f.via !== via && hasKeptDraft(f)));
+  const stays = (f) => f.reason && (f.number > number || (f.via !== via && stillFailed(f.texts, texts)));
   for (const f of talkKeeps(key, to)) {
-    f.failed = stillFailed(f, f.key === key ? texts : []);
+    f.failed = stillFailed(f.failed, texts);
     const rest = [];
     for (let x = f; x; x = x.older) if (stays(x)) rest.push(x);
     rest.forEach((x, i) => { x.older = rest[i + 1]; });
@@ -112,7 +116,7 @@ function keptBody(entry) {
   const text = [...panels.map(readChatDraft), ...notes.map(({ d, e }) => d.pins.size || (!isMobileUA && d.free.trim()) ? message({ ...d, imgs: [], free: isMobileUA ? "" : d.free }, e) : "")].filter((x) => x.trim()).join("\n");
   return esc(text) + [...panels.flatMap((k) => panelImgs.get(k) ?? []), ...notes.flatMap(({ d }) => d.imgs)].map(thumb).join("");
 }
-const holdPanelReload = () => askSending || panelUploads.size > 0 || [...sentKeep.values()].some((entry) => !entry.quiet && (entry.reason || hasKeptDraft(entry)));
+const holdPanelReload = () => askSending || panelUploads.size > 0 || [...sentKeep.values()].some((entry) => entry.reason || hasKeptDraft(entry));
 const failMark = (entry) => `<em class="gone-mark${entry.unconfirmed ? " unconfirmed" : ""}">${entry.unconfirmed ? "未確認" : "送れず"}</em>`;
 // 送った欄のそばの理由と ×。赤ペンで送った返事を開いていて、まとめ送信枠が見えている間はその中、ほかはパネル入力欄の側
 let hereFail = null, openFail = null; // 送り先の会話の控えと、開いている返事の会話の控え (renderChat が決める。ふつうは同じ物で、送り先を固定して別の会話の返事を開いている時だけ違う)
@@ -327,7 +331,7 @@ function renderChat() {
   // 送り先なしは undefined (会話の鍵とも、開いた直後の null とも違う)。送り先が決まってから写真も描き直す。
   const draftKey = to ? panelDraftKey(to) : undefined;
   if (!isMobileUA && to && !sentKeep.has(draftKey)) keepUnsent(draftKey, draftOwner(to));
-  if (draftKey !== draftSession && (to || draftAsk || (sentKeep.has(draftSession) && !sentKeep.get(draftSession).quiet))) {
+  if (draftKey !== draftSession && (to || draftAsk || sentKeep.has(draftSession))) {
     if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession);
     draftSession = draftKey;
     ctext.value = chatDrafts.get(draftKey) ?? "";
@@ -441,7 +445,7 @@ function renderChat() {
   const rows = [...bots, ...shown], onList = new Set(rows.map((e) => e.session));
   // 送信の失敗は、行の印・入力欄のそば・末尾の行のどれかに必ず出す
   const reachable = (key, entry) => entry.reason ? entry === hereFail || (draftReturns(entry) && rows.some((e) => failOf(e) === entry)) : draftReturns(entry) && (isMobileUA || key === draftSession || onList.has(entry.to.session));
-  const gone = [...sentKeep].filter(([key, entry]) => !entry.quiet && !reachable(key, entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
+  const gone = [...sentKeep].filter(([key, entry]) => !reachable(key, entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
   for (const id of openGone) if (!gone.some(([key]) => key === id)) openGone.delete(id);
   renderGone(gone);
   renderTstat([...perms, ...botPerms, ...live, ...noteRows(notes)]);
@@ -763,7 +767,7 @@ async function sendText(text, clear, to = chatTo()) {
   const sameView = () => (curName() === origin && shownName === shown && showRequest === request)
     || (askReplyChange?.before === request && askReplyChange.after === showRequest && askReplyChange.name === shownName);
   const label = document.getElementById("cto").dataset.chatName?.trim() || to.session;
-  const number = ++noticeNumber, via = clear ? "panel" : "quick", texts = clear ? ["panel"] : [], view = { reply: cur, sess: SESS };
+  const number = ++noticeNumber, via = clear ? "panel" : "quick", texts = clear ? [key, ...attachments] : [], view = { reply: cur, sess: SESS };
   const fail = (reason, unconfirmed = false) => keepFail({ to: owner, key, label, reason, unconfirmed, number, via, texts, view });
   if (guarded && (typeof expectedAskSid !== "string" || !expectedAskSid.trim())) {
     fail("元の会話を確かめられないので、送りませんでした");
