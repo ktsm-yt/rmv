@@ -186,13 +186,11 @@ accepted="$(panel "$SB2")"
 check "Enter のコマンドが失敗したら結果は未確認、追加の打鍵なし" "$accepted $(grep -ic '^x-rmv-unconfirmed: 1' "$TMP/panel-headers") $(typed)" "409 1 2"
 rm "$TMP/enter-error"
 
-# --- opt-in: RMV_EXT_ORIGINS が空なら閉じたまま ---
 reset
 check "未設定: 外部ツールの origin → 403" "$(dl "$P0" "$(sb "$SA2" "$T")" -H "Origin: $EXT")" 403
 check "未設定: 自分の origin (viewer) でも 403" "$(dl "$P0" "$(sb "$SA2" "$T")" -H "Origin: http://127.0.0.1:$P0")" 403
 check "未設定: 端末に何も打たない" "$(typed)" 0
 
-# --- 設定済み: origin ---
 check "設定済み: Origin 無し → 403" "$(dl "$P1" "$(sb "$SA2" "$T")")" 403
 check "設定済み: 別の origin → 403" "$(dl "$P1" "$(sb "$SA2" "$T")" -H 'Origin: https://evil.example')" 403
 check "設定済み: 自分の origin (viewer) → 403 (/ext/* は RMV_EXT_ORIGINS だけ)" "$(dl "$P1" "$(sb "$SA2" "$T")" -H "Origin: http://127.0.0.1:$P1")" 403
@@ -205,7 +203,6 @@ check "設定済み: 別の origin の事前確認 → 403、origin は返さな
 check "設定済み: /ext/ の他の口・GET は 404" "$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: $EXT" "http://127.0.0.1:$P1/ext/deliver") $(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Origin: $EXT" "http://127.0.0.1:$P1/ext/send")" "404 404"
 check "設定済み: 403 / 404 の間は端末に何も打たない" "$(typed)" 0
 
-# --- 本文 ---
 check "本文: JSON でない → 400" "$(ok1 'x')" 400
 check "本文: 配列 → 400" "$(ok1 '[]')" 400
 check "本文: ticket 無し → 400" "$(ok1 "{\"sid\":\"$SA2\"}")" 400
@@ -217,7 +214,6 @@ check "本文: 不正な sid → 400" "$(ok1 "{\"sid\":\"term_a\",\"ticket\":\"$
 check "本文: sid と ticket 以外のキー (text / session / name) → 400" "$(ok1 "{\"sid\":\"$SA2\",\"ticket\":\"$T\",\"text\":\"rm -rf /\"}") $(ok1 "{\"sid\":\"$SA2\",\"ticket\":\"$T\",\"session\":\"term_a\"}") $(ok1 "{\"sid\":\"$SA2\",\"ticket\":\"$T\",\"name\":\"x.md\"}")" "400 400 400"
 check "本文: 400 の間は端末に何も打たない" "$(typed)" 0
 
-# --- 送り先 ---
 check "知らない sid → 404" "$(ok1 "$(sb eeeeeeee-0000-4000-8000-00000000000e "$T")")" 404
 check "Orca 端末: 同じ端末で後から別の会話が開かれた前の sid → 409" "$(ok1 "$(sb "$SA" "$T")")" 409
 check "Orca 端末: 409 の本文は stale" "$(grep -c '^stale' "$TMP/body")" 1
@@ -241,8 +237,8 @@ reset
 check "herdr pane: 開き直した今の会話 (返事なし) → 200、wS:p1 に打つ" "$(ok1 "$(sb "$SB2" "$T")") $(head -1 "$TMP/hcalls")" "200 pane|send-text|wS:p1|/rmp $T|"
 check "本文: 大文字の sid (session_id は小文字の UUID) → 400" "$(ok1 "$(sb "$(echo "$SC" | tr a-f A-F)" "$T")")" 400
 
-# --- /clear・Claude 内の /resume・claude --resume の直後: state/prompt と history は前の会話のまま (hook は startup・依頼・返事の時しか書かない)。
-#     端末の Claude の pid ごとの記録の sessionId (Claude Code が切り替えのたびに書き換える) で見分ける ---
+# /clear・Claude 内の /resume・claude --resume の直後: state/prompt と history は前の会話のまま (hook は startup・依頼・返事の時しか書かない)。
+# 端末の Claude の pid ごとの記録の sessionId (Claude Code が切り替えのたびに書き換える) で見分ける
 pidj() { printf '%s' "$2" > "$TMP/sessions/$1.json"; }
 reset; pidf 101 "$SN"
 check "Orca 端末: /clear の後 (記録は前の会話のまま、端末の Claude は新しい会話) → 409 stale" "$(ok1 "$(sb "$SA2" "$T")") $(grep -c '^stale' "$TMP/body")" "409 1"
@@ -253,7 +249,7 @@ check "herdr pane: 開き直した pane でさらに /clear (返事なし の今
 check "/clear・/resume の後: 端末に何も打たない" "$(typed)" 0
 pidsok
 
-# --- 確かめられない時は打たない (fail closed) ---
+# 確かめられない時は打たない (fail closed)
 rm -f "$TMP/sessions/101.json"
 check "Orca 端末: その端末の Claude の pid の記録が無い → 409 unverified" "$(ok1 "$(sb "$SA2" "$T")") $(grep -c '^unverified' "$TMP/body")" "409 1"
 pidj 101 'not json'
@@ -266,7 +262,7 @@ check "herdr pane: pane に Claude が居ると herdr は言うが、その pane
 printf "$LIVE" > "$TMP/pids"
 check "確かめられない間: 端末に何も打たない" "$(typed)" 0
 
-# --- 許可待ち・質問のダイアログが出ている間は打たない (数字 1 打で選択肢が決まる。/rmp 2026… の 2 が選ばれる) ---
+# 許可待ち・質問のダイアログが出ている間は打たない (数字 1 打で選択肢が決まる。/rmp 2026… の 2 が選ばれる)
 NOW="$(python3 -c 'import datetime; print(datetime.datetime.now(datetime.timezone.utc).isoformat())')"
 printf '{"id":"p1","tool":"Bash","detail":"rm x","ts":"%s","terminal":"term_a","session_id":"%s"}' "$NOW" "$SA2" > "$STATE/perm/term_a.json"
 check "Orca 端末: state/perm に許可待ち → 409 permission pending" "$(ok1 "$(sb "$SA2" "$T")") $(grep -c '^permission pending' "$TMP/body")" "409 1"
@@ -290,7 +286,7 @@ check "/sessions: 今走っていない pid の古い記録が waiting でも de
 pidsok
 check "許可待ちの間: 端末に何も打たない" "$(typed)" 0
 
-# --- 入力欄に書きかけ (履歴の呼び出しを含む) がある間は打たない。続けて打つと `書きかけ/rmp <ticket>` が 1 つの依頼で送られる ---
+# 入力欄に書きかけ (履歴の呼び出しを含む) がある間は打たない。続けて打つと `書きかけ/rmp <ticket>` が 1 つの依頼で送られる
 reset
 printf 'out\n────\n❯\xc2\xa0この文を直して\n────\n  status\n' > "$TMP/hscreen"
 check "herdr pane: 入力欄に書きかけ → 409 draft、何も打たない" "$(ok1 "$(sb "$SC" "$T")") $(grep -c '^draft' "$TMP/body") $(typed)" "409 1 0"
@@ -305,14 +301,14 @@ echo '{"ok":true,"result":{"terminal":{"source":"screen-unavailable","tail":["st
 check "Orca 端末: 画面を描けない (screen-unavailable) → 409 unverified" "$(ok1 "$(sb "$SA2" "$T")") $(grep -c '^unverified' "$TMP/body")" "409 1"
 echo "$OEMPTY" > "$TMP/oscreen"
 check "入力欄が空に戻ると 200 (Orca 端末・herdr pane)" "$(ok1 "$(sb "$SA2" "$T")") $(ok1 "$(sb "$SC" "$T")")" "200 200"
-# herdr は色付き (--format ansi) で読む。新しい会話の入力欄に薄字 (SGR 2) で出る入力例は書きかけと数えない (2026-10-29 未会話のセッションへ『今すぐ』が届かなかった)
+# herdr は色付き (--format ansi) で読む。新しい会話の入力欄に薄字 (SGR 2) で出る入力例は書きかけと数えない
 printf 'out\n────\n\033[0m\033[38;2;153;153;153m❯\xc2\xa0\033[0m\033[2mTry "write a test for <filepath>"\033[22m\n────\n  status\n' > "$TMP/hscreen"
 check "herdr pane: 薄字の入力例だけの入力欄 → 200" "$(ok1 "$(sb "$SC" "$T")")" "200"
 printf 'out\n────\n\033[0m\033[38;2;153;153;153m❯\xc2\xa0\033[0m\033[38;2;255;255;255mこの文を直して\033[0m\n────\n  status\n' > "$TMP/hscreen"
 check "herdr pane: 色指定 (38;2;…) 付きの普通の文字は書きかけ → 409 draft" "$(ok1 "$(sb "$SC" "$T")") $(grep -c '^draft' "$TMP/body")" "409 1"
 printf '%s\n' "$HEMPTY" > "$TMP/hscreen"
 
-# --- background セッション: 端末の対話 Claude は別の sessionId で、parkedJobId = bg 側の jobId (hooks/stop-to-fragment.py の terminal_ids と同じ対応) ---
+# background セッション: 端末の対話 Claude は別の sessionId で、parkedJobId = bg 側の jobId (hooks/stop-to-fragment.py の terminal_ids と同じ対応)
 pidj 101 "{\"pid\":101,\"sessionId\":\"$SN\",\"kind\":\"interactive\",\"parkedJobId\":\"job1\"}"
 pidj 901 "{\"pid\":901,\"sessionId\":\"$SA2\",\"kind\":\"bg\",\"jobId\":\"job1\"}"
 reset
@@ -322,13 +318,13 @@ reset
 check "background: 映している job が別 → 409 stale、何も打たない" "$(ok1 "$(sb "$SA2" "$T")") $(grep -c '^stale' "$TMP/body") $(typed)" "409 1 0"
 pidsok
 
-# --- Agent の pane (pane 名が workerLabels。/history では「Agent」側に出る): 一覧に出さず、打たない ---
+# Agent の pane (pane 名が workerLabels) は一覧に出さず、打たない
 check "/sessions: Agent の pane の会話は出ない (同じ 2 つ目の tab の印の無い wS:p2 は出る)" "$(srow "$SW") $(srow "$SC")" "[] [(True, True)]"
 check "/history: 対照、Agent の pane の会話は agent 付きで出ている" "$(curl -s "http://127.0.0.1:$P1/history" | python3 -c 'import json,sys; print([bool(x["agent"]) for x in json.load(sys.stdin) if x.get("sid")==sys.argv[1]])' "$SW")" "[True]"
 reset
 check "Agent の pane の会話 → 409、何も打たない" "$(ok1 "$(sb "$SW" "$T")") $(typed)" "409 0"
 
-# --- 呼んだ側が先に切った (外部ツールの待ち時間切れ): その後で打たない。打つと、手で貼った分と合わせて合図が 2 回届く ---
+# 呼んだ側が先に切った後は打たない。打つと、手で貼った分と合わせて合図が 2 回届く
 reset; touch "$TMP/psslow"
 check "切った側の curl は時間切れ (前提)" "$(dl "$P1" "$(sb "$SA2" "$T")" -H "Origin: $EXT" --max-time 0.5)" 000
 sleep 4
@@ -337,7 +333,7 @@ rm -f "$TMP/psslow"
 reset
 check "切られなければ今まで通り 200 (対照)" "$(ok1 "$(sb "$SA2" "$T")") $(typed)" "200 2"
 
-# --- POST /switch (右パネルの model / effort プルダウン): viewer の origin から。打つ直前に /ext/deliver と同じ確認 (今の会話・許可待ち・書きかけ) を通す ---
+# POST /switch は viewer の origin から。打つ直前に /ext/deliver と同じ確認 (今の会話・許可待ち・書きかけ) を通す
 nm() { curl -s "http://127.0.0.1:$P1/history" | python3 -c 'import json,sys; print(next(x["name"] for x in json.load(sys.stdin) if x.get("sid")==sys.argv[1] and not x["agent"]))' "$1"; }
 sw() { curl -s -o "$TMP/body" -w '%{http_code}' -X POST -H "Origin: ${3:-http://127.0.0.1:$P1}" -H 'content-type: application/json' --data "$2" "http://127.0.0.1:$P1/switch"; }
 swb() { printf '{"name":"%s","cmd":"%s","value":"%s"}' "$1" "$2" "$3"; }
@@ -363,8 +359,8 @@ echo blocked > "$TMP/p2status"
 check "switch: herdr pane が許可待ち → 409 permission pending、何も打たない" "$(sw x "$(swb "$NC" effort low)") $(grep -c '^permission pending' "$TMP/body") $(typed)" "409 1 0"
 echo idle > "$TMP/p2status"
 
-# --- 実運用と同じくキャッシュあり (既定の LIVE_TTL は 5 秒。試験が遅くても温めたまま確かめるよう 60 秒) で、一覧を開いた直後に端末が閉じる ---
-# /sessions (外部ツールが一覧を開く時に叩く) で term_dead が live のキャッシュを温め、5 秒以内に term_dead を閉じて送る。
+# キャッシュありで、一覧を開いた直後に端末が閉じる (既定の LIVE_TTL は 5 秒。試験が遅くても温めたまま確かめるよう 60 秒)
+# /sessions で term_dead が live のキャッシュを温め、term_dead を閉じて送る。
 # 同じフォルダ /x/a の term_a には別の会話 (SA2) の Claude が居る。そこへ打ってはいけない
 echo "$TA"',{"handle":"term_dead","worktreePath":"/x/a","connected":true,"writable":true,"lastOutputAt":2}' > "$TMP/terms"
 printf "${LIVE}103 claude\n" > "$TMP/pids"

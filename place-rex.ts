@@ -1,11 +1,4 @@
-// Rex (端末アプリ) の block で動く Claude Code の会話の場所の部品 (parts.ts の Place。place-herdr.ts と同じ『場所』の 1 つ)。docs/rebuild/contracts.md c-3 の 4 つの口の順に並べる:
-//   見つける: なし (行は hook の記録 rex_block・rex_server から作る)。Rex の一覧を読むのは、＋ のフォルダの一覧 (rexFolders) とサイドチャットの作りかけを探す所 (rexSideFind) だけ
-//   状態: rexAlive・rexNow
-//   届ける: rexRun・rexSend (本文と REX_KEYS)・rexScreen・rexCheck・rexAsks (許可を押す前の照らし)・rexAnswer (回答ボタンを押す前の照らし。画面の読みは screen.ts の rexAskOnScreen)
-//   できること: peer-claude.ts の claude をそのまま使う
-//   新しい会話 (＋): rexFolders・rexStart (サイドの節の後。rex.start)
-//   サイドチャット: rexSideCwd・rexSideStart・rexSideFind・rexSideNow・rexSideStop (末尾の節)。サイドの口 (parts.ts の SidePort) は一番下の rex.side
-//   場所の口: 末尾のサイドの節の前の rex (打つ・画面を読む・送る前の守り・許可の 1 打・回答ボタンの中身と POST /answer・生死・/sessions の送れるか)
+// Rex (端末アプリ) の block で動く Claude Code の会話の場所の部品 (parts.ts の Place)。行は hook の記録 rex_block・rex_server から作る (Rex の一覧からは作らない)
 // terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)。place-orca.ts も同じ理由で import しない
 import { homedir } from "node:os";
 import { readdir } from "node:fs/promises";
@@ -13,16 +6,16 @@ import { basename, relative } from "node:path";
 import { type Ask, HIST, LIVE_TTL, ORIGINS, PERM_TTL, PROMPT, type Perm, REX_ANSWERS, type RexRef, loadPerm, rexOf, sessionKey } from "./core.ts";
 import type { PermRec } from "./events.ts";
 import type { Place, SideBranch, SidePort } from "./parts.ts";
-import { NEW_CMD, herdrSockOf } from "./place-herdr.ts"; // Rex のサイドチャットの socket も今どおり記録の herdr_socket。新しい会話を起こすコマンドは herdr と同じ
+import { NEW_CMD, herdrSockOf } from "./place-herdr.ts"; // Rex のサイドチャットの socket も記録の herdr_socket
 import { ccSessionsDir, claudeElsewhere, parentSeen, pidAlive } from "./peer-claude.ts";
 import type { Target } from "./terminal.ts";
 import { draftTextOnScreen, dropDim, rexAskOnScreen, squash } from "./screen.ts";
 
-// 呼ぶ rex: RMV_REX_BIN (テストの偽の rex もここ)。無ければ Rex の入れ場所。rex は launchd の PATH にも Rex の外の shell の PATH にも無いので絶対パスで呼ぶ。
+// rex は launchd の PATH にも Rex の外の shell の PATH にも無いので絶対パスで呼ぶ
 // 記録の REX_BIN_DIR は使わない (state のファイルから読んだパスを実行しない)
-// ponytail: Rex の版が上がった時に Versions/Current が残るかは確かめていない。消えると rex が呼べず、行は fail open で live、送ると 409 (unverified: 様子が読めない)
+// ponytail: Rex の版が上がった時に Versions/Current が残るかは確かめていない。消えると rex が呼べず、行は fail open で live、送ると 409
 const REX = process.env.RMV_REX_BIN || `${homedir()}/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex`;
-const PS = process.env.RMV_PS_BIN || "ps"; // テストの stub 差し替え用 (peer-claude.ts と同じ env)
+const PS = process.env.RMV_PS_BIN || "ps"; // テストの stub 差し替え用
 type Run = { out: string; err: string; code: number };
 
 // rex を 1 回呼ぶ。--autostart=false: rmv が Rex の server を起こさない。-b は必ず付ける (無いと REX_BLOCK か焦点の block = user の会話に落ちうる)
@@ -35,7 +28,7 @@ async function spawnRex(server: string | null, args: string[], opt: { stdin?: st
   return { out, err, code };
 }
 
-// orca の terminal send に流している制御文字は send-key のキー名で送る (terminal.ts の HERDR_KEYS と同じ対応。Rex の claude で効くのを確かめた: 2026-12-05)。
+// 制御文字は send-key のキー名で送る (place-herdr.ts の HERDR_KEYS と同じ対応)
 // 本文は引数でなく標準入力で渡す: 先頭が `-` の行が flag に化けない。末尾に改行は足さない (足すと送信される)
 const REX_KEYS: Record<string, string[]> = { "\r": ["enter"], "\x16": ["ctrl+v"], "\x15\x7f": ["ctrl+u", "backspace"] };
 export function rexSend(r: RexRef, t: string, timeout?: string): Promise<Run> {
@@ -43,18 +36,18 @@ export function rexSend(r: RexRef, t: string, timeout?: string): Promise<Run> {
   return keys ? rexRun(r, ["send-key", ...keys], { timeout }) : rexRun(r, ["send"], { stdin: t, timeout });
 }
 
-// 端末の画面 (色付き)。読めない時は null。Claude Code は全画面 (alternate screen) で描くので、capture は画面 1 枚分 (1.4 KB・35 ms で測った)
+// 読めない時は null。Claude Code は全画面 (alternate screen) で描くので、capture は画面 1 枚分
 export async function rexScreen(r: RexRef, timeout?: string): Promise<string | null> {
   const run = await rexRun(r, ["capture", "--format", "vt"], { timeout }).catch(() => null);
   return run && run.code === 0 ? run.out : null;
 }
-// 入力欄の書きかけの字 (空白を除く)。"" = 空 / null = 読めない。herdr と同じ読み方 (薄字の入力例は dropDim で落ちる)
+// "" = 空 / null = 読めない。薄字の入力例は dropDim で落ちる
 export const rexDraft = (screen: string) => draftTextOnScreen(screen.split("\n").map(dropDim));
 
 // 打つ直前の守り: その block の前面の process が Claude で、その Claude の今の会話が送る行の会話と同じ時だけ通す。
 // 同じ block で /clear・/resume・別の claude を開き直した後に、前の会話の行から打たない。材料は /ext/deliver の extCheck と同じ (pid ごとの記録の sessionId)。
 // fail closed: block が無い・前面が Claude でない・記録が読めない・会話が違う・許可か質問の答え待ち・行に会話 ID が無い・入力欄が読めない時は 409 (打たない)
-// 代償: /resume の直後は、端末で最初の依頼を打つまで前の会話の行から送れない (herdr はこの間も送れる)。/clear の直後は hooks/session-wait.py が新しい会話を待機中で置くので、その行から送れる (SessionStart の matcher が startup だけの人は今までどおり送れない)
+// 代償: /resume の直後は、端末で最初の依頼を打つまで前の会話の行から送れない。/clear の直後は hooks/session-wait.py が新しい会話を待機中で置くので、その行から送れる (SessionStart の matcher が startup だけの設定では送れない)
 export async function rexCheck(r: RexRef, meta: Record<string, unknown>): Promise<Response | null> {
   const sid = typeof meta.session_id === "string" ? meta.session_id : "";
   const fg = await rexSession(r, sid);
@@ -91,7 +84,7 @@ export async function rexAsks(r: RexRef, perm: Perm): Promise<Response | null> {
   return screen !== null && permOnScreen(screen, perm) ? null : no("許可待ちの中身が Rex の画面と違う。Rex で答えて");
 }
 
-// 画面の許可ダイアログが perm の物か。ダイアログ = 一番下の罫線 (───。会話の名前入りの罫線は数えない) より下で、上から 題・(パスなど)・点線 (╌╌╌)・中身・点線・問い・選択肢 (2.1.341 の全画面で見た形)。
+// 画面の許可ダイアログが perm の物か。ダイアログ = 一番下の罫線 (───) より下で、上から 題・(パスなど)・点線 (╌╌╌)・中身・点線・問い・選択肢
 // 空白を除いて比べる (折り返しで空白が落ちる)。中身が同じ時だけ合う: 『入っている』で見ると、`git status` の記録が `git status --short` の画面に合う。
 // 合わない側に倒す物: 題と tool の組を見ていないツール (MCP など)・120 字で切れたパスと URL (hooks/perm-state.py の DETAIL_MAX)・ダイアログの頭が画面の上に切れて罫線が見えない時
 const PERM_TITLE: Record<string, RegExp> = { Bash: /^Bashcommand(·|$)/, Edit: /^Editfile(·|$)/, Write: /^(Create|Overwrite)file(·|$)/, Read: /^Readfile(·|$)/, NotebookEdit: /^Editnotebook(·|$)/, WebFetch: /^Fetch(·|$)/ };
@@ -99,7 +92,7 @@ const DETAIL_MAX = 120;
 export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" | "cwd">): boolean {
   const raw = screen.split("\n").map((l) => l.replace(/\x1b\[\d*C/g, " ")); // 空白の一部はカーソル移動で書かれている
   const lines = raw.map(dropDim);
-  // 会話に名前を付けると、画面の一番下に名前入りの罫線 (`───…─ 名前 ─`) が出る。ダイアログの上の罫線と取り違えないよう、その 1 行だけを探す範囲から外す
+  // 会話に名前を付けると、画面の一番下に名前入りの罫線 (`───…─ 名前 ─`) が出る。ダイアログの上の罫線と取り違えないよう、その 1 行を外す
   const last = lines.findLastIndex((l) => l.trim());
   const end = last >= 0 && /^\s*─{3}.*[^─\s]/.test(lines[last]) ? last : lines.length;
   const top = lines.slice(0, end).findLastIndex((l) => /^\s*─{3}/.test(l));
@@ -126,14 +119,13 @@ export function permOnScreen(screen: string, perm: Pick<Perm, "tool" | "detail" 
   return shown === want || (!!perm.cwd && shown === squash(relative(perm.cwd, perm.detail)));
 }
 
-// ---- 回答ボタン (Rex の質問・計画の承認を、稼働リストの行の選択肢で答える)
 // 記録の待ちの種類: 質問は pid の記録の waitingFor が "input needed"、計画の承認とほかの許可は "permission prompt"
 const waitOf = (tool: string) => (tool === "AskUserQuestion" ? "input needed" : "permission prompt");
 const same = (a: unknown, b: string[]) => Array.isArray(a) && a.length === b.length && a.every((x, i) => typeof x === "string" && squash(x) === squash(b[i]));
-export const ASK_CHANGED = "Rex 側の質問が変わりました。Rex の画面で回答してください"; // 例 4 の文 (変えない)
+export const ASK_CHANGED = "Rex 側の質問が変わりました。Rex の画面で回答してください"; // docs/rebuild/rules.md の R-206 の文 (変えない)
 const ASK_UNREAD = "unverified: Rex の画面が読めない。Rex の画面で回答してください";
 
-// 回答ボタンを押す直前の照らし。送る n と行に出していた choices が、今その block の画面に出ている物と同じ時だけ、数字 n を 1 字打つ (Enter なし。記録は PostToolUse の hook が消す)。
+// 回答ボタンを押す直前の照らし。送る n と choices が、今その block の画面に出ている物と同じ時だけ、数字 n を 1 字打つ (Enter なし。記録は PostToolUse の hook が消す)
 // どれかが違う (端末で先に答えた・別の質問に替わった・自由に書く行にカーソルがある) 時は ASK_CHANGED、読めない時は ASK_UNREAD で、何も打たない
 export async function rexAnswer(session: string, id: string, n: number, choices: string[]): Promise<Response> {
   const no = (why: string) => new Response(why, { status: 409 });
@@ -162,7 +154,7 @@ async function answerReq(req: Request): Promise<Response> {
     && Array.isArray(b.choices) && b.choices.length >= 1 && b.choices.length <= 8 && b.choices.every((c: unknown) => typeof c === "string");
   return ok ? rexAnswer(b.session, b.id, b.n, b.choices) : new Response("bad request", { status: 400 });
 }
-// 一覧の行に出す回答ボタンの中身。質問は記録のまま、計画の承認は画面から読む (id ごとに LIVE_TTL の間覚える。/history は 2 秒ごと)。読めない・形が違う時は choices を null にする (行は『Rex の画面で回答してください』)
+// 質問は記録のまま、計画の承認は画面から読む (id ごとに LIVE_TTL の間覚える)。読めない・形が違う時は choices を null にする (行は『Rex の画面で回答してください』)
 const planSeen = new Map<string, { at: number; p: Promise<string[] | null> }>();
 function askRow(p: PermRec, r: RexRef): Promise<Ask> | Ask {
   const ok = (c: unknown): c is string[] => Array.isArray(c) && c.length > 0 && c.every((x) => typeof x === "string");
@@ -185,7 +177,7 @@ async function readForeground(run: Run | null): Promise<RexFg> {
   let pid: unknown, cwd: unknown;
   try { ({ pid, cwd } = JSON.parse(run.out)?.foreground ?? {}); } catch { return "unknown"; }
   if (!Number.isInteger(pid)) return null;
-  // 前面の process の名前は Claude の版番号 (2.1.336) なので見ない。ps の command (argv) が claude で始まる時だけ使う:
+  // 前面の process の名前は Claude の版番号なので見ない。ps の command (argv) が claude で始まる時だけ使う:
   // 消え残った sessions/<pid>.json の pid が shell に再利用されていると、本文がコマンドとして走る (hooks/stop-to-fragment.py の terminal_ids と同じ理由)
   const p = Bun.spawn([PS, "-Eww", "-o", "command=", "-p", String(pid)], { stdout: "pipe", stderr: "ignore" });
   const [cmd, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
@@ -214,7 +206,7 @@ export function rexNow(r: RexRef, ttl: number): Promise<RexFg> {
 const rexAlive = (fg: RexFg) => fg === "unknown" || (fg !== null && fg !== "gone");
 
 const rexKey = (r: RexRef) => `${r.server ?? ""}|${r.block}`;
-// 記録の Rex の block (core.ts rexOf: Orca の端末も herdr の pane も無い時だけ)。打つ前に前面の Claude の今の会話を確かめ (rexCheck)、焦点は動かさない
+// 打つ前に前面の Claude の今の会話を確かめ (rexCheck)、焦点は動かさない
 export const rex: Place = {
   via: "rex",
   owns: (ref) => rexOf(ref) !== null,
@@ -237,7 +229,6 @@ export const rex: Place = {
     const fgs = await Promise.all([...rexes].map(async ([k, x]) => [k, await rexNow(x, LIVE_TTL), now.get(rexNowKey(x))!.at] as const));
     for (const [k, fg] of fgs) a.rex.set(k, rexAlive(fg));
     a.rexGone = new Map(fgs.filter(([, fg]) => fg === "gone").map(([k, , at]) => [k, at]));
-    // 開いている質問・計画の承認の回答ボタンの中身 (行に出す物は here.ts hereOf の permExtra が足す)
     await Promise.all(input.perms.map(async ([key, p]) => { const x = rexOf(p.place.ref); if (x && REX_ANSWERS.has(p.tool)) a.asks.set(key, await askRow(p, x)); }));
   },
   alive({ ref }, a) { const r = rexOf(ref); return r ? { alive: a.rex.get(rexKey(r)) ?? true, placed: true, shut: a.rexGone?.get(rexKey(r)) ?? 0 } : null; },
@@ -248,7 +239,7 @@ export const rex: Place = {
     const fg = await rexNow(r, now - Date.parse(p.ts ?? "") < PERM_TTL ? 0 : LIVE_TTL);
     return fg === "unknown" ? null : fg !== null && fg !== "gone" && fg.sessionId === p.conv.session && fg.waiting === waitOf(p.tool);
   },
-  route: (req, path) => (path === "/answer" && req.method === "POST" ? answerReq(req) : null), // 回答ボタン (Rex の質問・計画の承認)
+  route: (req, path) => (path === "/answer" && req.method === "POST" ? answerReq(req) : null),
   // 今の会話がその行の会話で、許可・質問のどれも待っていない時だけ送れる。読めない時は送りも 409 になるので false
   async ready(meta, key, sid) {
     const fg = sessionKey(meta) === key ? await rexNow(rexOf(meta)!, LIVE_TTL) : null;
@@ -256,8 +247,8 @@ export const rex: Place = {
   },
 };
 
-// ---- サイドチャット (元の会話を枝分けした会話) を Rex の専用の session に起こす・見る・止める。どこに何本あるか (state/side.json) は server.ts が持ち、ここは rex を叩くだけ ----
-// サイドチャットは SIDE_SESSION という名前の session にまとめる (user の session のタブの並びを増やさない)。同じ名前の session は 2 つ作れて、名前で指すと当たらないので、足す・閉じるのは ID だけでする。
+// サイドチャットを Rex の専用の session に起こす・見る・止める。どこに何本あるか (state/side.json) は server.ts が持つ
+// 同じ名前の session は 2 つ作れて、名前で指すと当たらないので、足す・閉じるのは ID だけでする
 // `-b` を付けない rex はこの rexTop を通る物だけ: new・window new・block close・block ls・kill・ls・window ls
 const SIDE_SESSION = "rmv-side";
 const REX_ID = /^(session|block):[0-9a-f-]{36}$/;
@@ -319,7 +310,7 @@ async function findPlace(server: string | null, label: string): Promise<RexPlace
   return hits.length > 1 ? "unknown" : hits[0] ?? null;
 }
 
-// サイドチャットの block の今 (place-herdr.ts の sidePane と同じ 4 つ)。idle = 入力待ち (記録の status が "idle" の時だけ。起動の直後の null は入力待ちと読まない)。
+// サイドチャットの block の今。idle = 入力待ち (記録の status が "idle" の時だけ。起動の直後の null は入力待ちと読まない)
 // draft = 入力欄の書きかけ ("" = 空 / null = 読めない。許可・質問・/resume の一覧・信頼のダイアログの間は読めない)。読むのは fresh の時だけ。
 // fresh でない時は SIDE_TTL の間、覚えた様子を使う: サイドチャットは server.ts の 1 本の列で順に照らすので、固まった Rex (2 秒で打ち切り) を列の中で待つと herdr のサイドチャットまで止まる。
 // 列に入る前に fresh で聞いておき、列の中では聞き直さない。5 秒 = 打ち切りの 2 秒 + 列を待つ 3 秒
@@ -350,12 +341,12 @@ export async function rexSideStop(r: RexRef, session: string, sid: string | null
   if (Array.isArray(left) && !left.length) await rexTop(r.server, ["kill", session], "5s");
 }
 
-// ---- 新しい会話 (＋) を Rex に起こす。parts.ts の placeStarter がここを選ぶのは、送り先が Rex の会話の時と、herdr も Orca も止まっていてフォルダの一覧を Rex から作った時 (folders.ts)
+// parts.ts の placeStarter がここを選ぶのは、送り先が Rex の会話の時と、herdr も Orca も止まっていてフォルダの一覧を Rex から作った時 (folders.ts)
 const REX_NO_CLAUDE = "Rex で動いている Claude が無い。herdr か Orca を開くか、Rex で Claude を 1 つ起こしてから ＋ を押す";
 const REX_KEY = /^rex_[0-9a-f-]{36}$/; // core.ts sessionKey の Rex の鍵
 // Rex で前面が Claude の block の作業フォルダと、その block の session (session の並び → block の並びの順。同じフォルダは先頭の 1 つ)。null = Rex が答えない。
 // サイドチャットの session (rmv-side) は入れない (選ぶと新しい会話がサイドチャットの session に入る)。session の一覧の後に消えた・答えない session は飛ばす
-// ponytail: 既定の Rex server だけ見る (rexOf が受ける unix:// の別の server は見ない)。block ごとに process を聞く (session 3・block 8 で逐次 0.57 秒。/worktrees の一覧は folders.ts が 60 秒覚える)
+// ponytail: 既定の Rex server だけ見る (rexOf が受ける unix:// の別の server は見ない)。block ごとに process を聞く
 export async function rexFolders(): Promise<{ cwd: string; session: string }[] | null> {
   const all = jsonOf(await rexTop(null, ["ls", "--json"], "2s"))?.sessions;
   if (!Array.isArray(all)) return null;
@@ -369,7 +360,7 @@ export async function rexFolders(): Promise<{ cwd: string; session: string }[] |
   }
   return [...out].map(([cwd, session]) => ({ cwd, session }));
 }
-// folders.ts の一覧の口: 一覧を作った部品の名前 (POST /new はこの部品に起こす)・フォルダ・Claude が 0 の時に一覧を開かずに出す文。null = Rex が答えない
+// by = POST /new が起こす部品の名前、empty = Claude が 0 の時に一覧を開かずに出す文。null = Rex が答えない
 export async function rexFolderList(): Promise<{ by: string; paths: string[]; empty: string } | null> {
   const all = await rexFolders();
   return all && { by: rex.via, paths: all.map((f) => f.cwd), empty: REX_NO_CLAUDE };
@@ -384,9 +375,9 @@ async function rexOfKey(near: string): Promise<RexRef> {
   }
   return { block: `block:${near.slice(4)}`, server: null };
 }
-// 送り先が Rex の会話なら、その block と同じ session に、無ければ rexFolders で選んだフォルダの Claude の block (先頭) と同じ session に、新しい window として起こす。
-// --focus=false: 今見ている Rex の画面は変えない。起こすコマンドは herdr と同じ NEW_CMD を zsh -c で (--interactive の理由はサイドチャットの rexSideStart と同じ)。返すのは新しい block。
-// Rex が止まっている時は REX_DOWN を投げ、herdr には落とさない (送り先が Rex の会話のまま herdr に起こすことはしない)
+// 送り先が Rex の会話ならその block と、無ければ選んだフォルダの Claude の block (先頭) と同じ session に、新しい window として起こす。返すのは新しい block
+// --focus=false: 今見ている Rex の画面は変えない。--interactive の理由は rexSideStart と同じ
+// Rex が止まっている時は REX_DOWN を投げ、herdr には落とさない
 async function rexStart(cwd: string, near: unknown): Promise<string> {
   let server: string | null = null, session: string | null;
   if (typeof near === "string" && REX_KEY.test(near)) {
@@ -407,16 +398,16 @@ async function rexStart(cwd: string, near: unknown): Promise<string> {
   if (run!.code !== 0) throw new Error(`Rex で新しい会話を起こせない: ${run!.err.trim() || run!.code}`);
   const block = idOf(jsonOf(run)?.block_ids?.[0]);
   if (!block) throw new Error("Rex の返事が読めない (新しい window はできているかもしれない)");
-  await rexRun({ server, block }, ["block", "call", "resize", '{"columns":120,"rows":50}'], { timeout: "2s" }).catch(() => null); // サイドチャットと同じ: 裏の window は 80×24 のままで、許可の確かめ (permOnScreen) が通りにくい
+  await rexRun({ server, block }, ["block", "call", "resize", '{"columns":120,"rows":50}'], { timeout: "2s" }).catch(() => null); // 裏の window は 80×24 のままで、許可の確かめ (permOnScreen) が通りにくい
   return block;
 }
 rex.startsFor = (near) => typeof near === "string" && REX_KEY.test(near);
 rex.start = rexStart;
 
-// サイドの口 (parts.ts の SidePort)。Rex の専用の session のタブのサイドチャット (pane・tab は空で、block の ID で見分ける)
+// pane・tab は空で、block の ID で見分ける
 const sideRef = (b: SideBranch) => (b.rex?.block ? { block: b.rex.block, server: b.rex.server } : null);
 const sideLabel = (b: SideBranch) => `rmv-side-${b.n}-${Date.parse(b.made)}`; // Rex のタブの名札。番号は使い直すので、起こした時刻も入れて 1 本に決まるようにする
-// 次のサイドチャットを足す session = 同じ server のサイドチャットのうち、一番新しいサイドチャットが居る所 (消えていれば rexSideStart が作り直す)。user が同じ名前の session を持っていても、記録に無いので触らない
+// 次のサイドチャットを足す session = 同じ server の一番新しいサイドチャットが居る所 (消えていれば rexSideStart が作り直す)。user が同じ名前の session を持っていても、記録に無いので触らない
 const sideSession = (all: SideBranch[], server: string | null) =>
   all.filter((b) => b.rex?.session && b.rex.server === server).sort((a, b) => Date.parse(b.made) - Date.parse(a.made))[0]?.rex?.session ?? null;
 // サイドチャットの場所を書く (起こした直後か、名札で見つけた時だけ)。一覧から外す印は先に足す

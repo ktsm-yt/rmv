@@ -1,5 +1,4 @@
-// Orca の端末で動く Claude Code の会話の場所の部品 (parts.ts の Place)。herdr の pane も Rex の block も無い記録は全部ここ (最後の受け手)。
-// 打つ・画面を読む・送る前の守り (送り先の決定 resolveTerminal)・許可の 1 打・焦点を戻す・生死・作業役の印と許可。中の Claude の確かめは peer-claude.ts の claudeTerminals を読む。
+// Orca の端末で動く Claude Code の会話の場所の部品 (parts.ts の Place)。herdr の pane も Rex の block も無い記録は全部ここ (最後の受け手)
 // terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)
 import { LIVE_TTL, ORIGINS, PERM_TTL, type Perm, STATE, type Term, isWorkerHandle } from "./core.ts";
 import type { PermRec } from "./events.ts";
@@ -10,19 +9,19 @@ import type { Run, Target } from "./terminal.ts";
 
 export const ORCA = process.env.RMV_ORCA_BIN || "orca"; // env はテストの stub 差し替え用
 
-// orca の worktree path 一覧 (本体の folders.ts が GET /worktrees と POST /new の許可リストに使う)。取れない時は null
+// GET /worktrees と POST /new の許可リストに使う。取れない時は null
 export async function worktreeList(): Promise<string[] | null> {
   try {
     const p = Bun.spawn([ORCA, "worktree", "list", "--json"], { stdout: "pipe", stderr: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     const list = code === 0 ? JSON.parse(out)?.result?.worktrees : null;
-    // 同じ path は 1 つに: Orca は同じフォルダを指す登録が 2 つあると (改名前の名前の別名を足したまま隠した等) 同じ path を 2 回返す (2026-11-30 Usher → Ferment で ＋ 新規に Dev/Ferment が 2 行出た)
+    // 同じ path は 1 つに: Orca は同じフォルダを指す登録が 2 つあると同じ path を 2 回返す
     if (Array.isArray(list)) return [...new Set(list.map((w) => w?.path).filter((x): x is string => typeof x === "string" && x.startsWith("/")))];
   } catch {}
   return null;
 }
 
-// 送信後に端末タブへ戻す (キー入力をすぐ端末で続けられるように)。失敗しても送信は成功扱い: log だけ残す。
+// 失敗しても送信は成功扱い: log だけ残す
 export async function focusTerminal(handle: string): Promise<void> {
   try {
     const p = Bun.spawn([ORCA, "terminal", "switch", "--terminal", handle, "--json"], { stdout: "ignore", stderr: "pipe" });
@@ -32,7 +31,7 @@ export async function focusTerminal(handle: string): Promise<void> {
     console.error(`orca terminal switch spawn failed: ${e}`);
   }
 }
-// Orca の `orchestration worker-start` が新しく作った端末の handle (作業役)。この端末の会話は Agent 側に出す。
+// Orca の `orchestration worker-start` が作った端末の handle (作業役)。この端末の会話は Agent 側に出す
 // resource.ownershipState: owned / released = worker-start が作った端末 (開いている / 閉じた後)。external (人が開いた端末に仕事を渡した)・user_owned (人が引き取った)・resource 無し (dispatch だけ) はメインに残す。
 // state/orca-workers.json に貯める: Orca が落ちている間・rmv の起動し直し・100 行を超えた分・`orchestration reset` の後も、過去の返事がメインに戻らない
 // ponytail: 貯めた handle は消さない (1 件約 50 字、1 日 10 件で年 180KB)。重くなったら state/history と state/prompt に無い handle を落とす
@@ -83,9 +82,9 @@ export async function liveTerminals(maxAge: number): Promise<Term[] | null> {
   return terms;
 }
 
-// 送り先の決定: 記録した handle は pane を閉じると死ぬ (orca send が terminal_not_writable で exit 1)。
+// 記録した handle は pane を閉じると死ぬ (orca send が terminal_not_writable で exit 1)
 // 生きていればそれ、死んでいれば同じ cwd で書ける端末のうち最後に出力があったもの、無ければ null。
-// list 自体が失敗したら判定不能なので fail open で記録した handle をそのまま返す (従来の挙動)。
+// list 自体が失敗したら判定不能なので fail open で記録した handle をそのまま返す
 // exact = true (/ext/deliver だけが渡す) は代わりを探さない: 同じフォルダの別の Claude は別の会話なので、そこへ合図を打つと他の会話が注釈を受け取る
 export async function resolveTerminal(meta: { terminal: string; cwd?: unknown }, exact = false): Promise<string | null> {
   const terms = await liveTerminals(0);
@@ -99,14 +98,14 @@ export async function resolveTerminal(meta: { terminal: string; cwd?: unknown },
   return same[0]?.handle ?? null;
 }
 
-// Orca の作業役の許可を rmv から通す (item 281)。Bot許可ボタンは Orca の知らせ (Run の受け箱の escalation) から作り、hook の記録 (state/perm) からは ID を取らない。
-// 読む口は worker-list と inbox の 2 つ。どちらも 1 回 ORCA_WAIT まで待ち、過ぎたら子を kill する。inbox は読むだけで既読の印を付けない (Orca の getInbox は SELECT だけ)
+// Bot許可ボタンは Orca の知らせ (Run の受け箱の escalation) から作り、hook の記録 (state/perm) からは ID を取らない
+// どの読みも 1 回 ORCA_WAIT まで待ち、過ぎたら子を kill する。inbox は読むだけで既読の印を付けない
 const ORCA_WAIT = Number(process.env.RMV_ORCA_WAIT_MS ?? 5000); // env は試験で時間切れを早く起こす用。approve はこの 2 倍
 type OrcaOut = { timeout: true } | { timeout: false; code: number; out: string; err: string };
 async function orcaRun(args: string[], wait: number): Promise<OrcaOut> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    // loadWorkers と同じ: ORCA_* があると答えがその端末の Run に絞られるので外し、cwd からも推定されないよう / で呼ぶ
+    // ORCA_* を外して / で呼ぶ理由は loadWorkers と同じ
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("ORCA_")));
     const p = Bun.spawn([ORCA, ...args], { cwd: "/", env, stdout: "pipe", stderr: "pipe" });
     const r = await Promise.race([
@@ -175,7 +174,7 @@ async function readApprovals(handles: string[]): Promise<Map<string, Seen>> {
   }
   return out;
 }
-// /history 用。結果は maxAge だけ持ち、同時の呼び出しは 1 本にまとめる (loadWorkers と同じ形)。待つのは初めて見る許可待ち (perm の id) がある時だけ。
+// 結果は maxAge だけ持ち、同時の呼び出しは 1 本にまとめる。待つのは初めて見る許可待ち (perm の id) がある時だけ
 // それ以外は手元の結果で返して裏で取り直す (Orca が止まっても一覧が止まるのは初めの 1 回の ORCA_WAIT まで)
 let approvalsNow = new Map<string, Seen>();
 const approvalAsked = new Set<string>();
@@ -187,12 +186,12 @@ function loadApprovals(maxAge: number, handles: string[]): Promise<void> {
   return (approvalsCall = call).done;
 }
 export async function workerApprovals(maxAge: number, perms: { id: string; terminal: string }[]): Promise<void> {
-  if (!perms.length) return; // 作業役の許可待ちの記録が無ければ orca を呼ばない
+  if (!perms.length) return;
   const unseen = perms.some((p) => !approvalAsked.has(p.id));
   const p = loadApprovals(unseen ? 0 : maxAge, [...new Set(perms.map((x) => x.terminal))]);
   if (unseen) { await p; for (const x of perms) approvalAsked.add(x.id); }
 }
-// 行の perm.approval。開いた許可があれば古い方をBot許可ボタンに。無くて、記録 (ts) の後に allow と答えていれば answered (tool が終わるまで『許可済み』のまま)。どちらも無ければ null (今の札)
+// 開いた許可があれば古い方をBot許可ボタンに。無くて、記録 (ts) の後に allow と答えていれば answered (tool が終わるまで『許可済み』のまま)。どちらも無ければ null
 export function workerApproval(handle: string, ts: string): WorkerApproval | null {
   const s = approvalsNow.get(handle);
   if (!s) return null;
@@ -234,9 +233,9 @@ export async function approveWorker(handle: string, dispatchId: string, approval
   return text((msg || r.err.trim() || r.out.trim() || `orca exit ${r.code}`).slice(0, 200), 502);
 }
 
-// POST /approve-worker {session, dispatchId, approvalId}: Orca の作業役の許可 1 件を orca orchestration approve で通す (item 281)。
-// 通すのはBot許可ボタンに出ている ID そのものだけ。Orca から取り直して照らし (approveWorker)、外れたら何も打たずに断る。端末へキーを打つ道 (/approve) には落とさない。
-// 入口の守りは /approve と同じ (ORIGINS の外は本文を読む前に 403、/ext/ には開かない)。Orca の設定『Let coordinators approve worker permission prompts』が OFF なら Orca が断る
+// POST /approve-worker {session, dispatchId, approvalId}: Orca の作業役の許可 1 件を通す
+// 通すのはBot許可ボタンに出ている ID そのものだけ。照らして外れたら何も打たずに断り、端末へキーを打つ道 (/approve) には落とさない
+// 入口の守りは /approve と同じ (ORIGINS の外は本文を読む前に 403、/ext/ には開かない)
 async function approveWorkerReq(req: Request): Promise<Response> {
   if (!ORIGINS.has(req.headers.get("origin") ?? "")) return new Response("forbidden origin", { status: 403 });
   const body = await req.json().catch(() => null);
@@ -245,7 +244,6 @@ async function approveWorkerReq(req: Request): Promise<Response> {
   return approveWorker(session, dispatchId, approvalId);
 }
 
-// ---- 場所の口
 // 作業役の端末かを Orca に聞く行 (herdr の pane・Bot・subagent は外す)
 const mayWork = (key: string) => /^(term|structworker)_/.test(key) && !key.includes("__");
 const JSON_HEAD = { "content-type": "application/json; charset=utf-8" };
@@ -260,12 +258,11 @@ export const orca: Place = {
   targets: () => true,
   type: (t: Target, s) => orcaTerm(["send", "--terminal", t.handle!, "--text", s, "--json"], true),
   async screen(t, what) {
-    // 画像: 下書き欄 (draft) の [Image #N] を数える
     if (what === "images") {
       const { out, code } = await orcaTerm(["read", "--terminal", t.handle!, "--json"], false);
       try { return code === 0 ? String(JSON.parse(out)?.result?.terminal?.draft ?? "") : null; } catch { return null; }
     }
-    // 書きかけ: 描画された画面 (--screen) を読む。Orca が画面を描けない時 (source が screen でない) は読めない扱い
+    // Orca が画面を描けない時 (source が screen でない) は読めない扱い
     if (!t.handle) return null;
     const { out, code } = await orcaTerm(["read", "--terminal", t.handle, "--screen", "--json"], false);
     const term = code === 0 ? JSON.parse(out)?.result?.terminal : null;
@@ -314,7 +311,7 @@ export const orca: Place = {
     return isWorkerHandle(h) ? (await claudeTerminals(LIVE_TTL))?.has(h) || null : null;
   },
   focus: focusTerminal,
-  // Orca の端末の行の e.live は LIVE_TTL のキャッシュの値。その間に端末を閉じた・Claude を終えた sid を通さないよう、打つ直前にキャッシュ無しで取り直す。取れない時 (null) は fail open
+  // e.live は LIVE_TTL のキャッシュの値。その間に端末を閉じた・Claude を終えた sid を通さないよう、打つ直前にキャッシュ無しで取り直す。取れない時 (null) は fail open
   async recheck(meta) {
     const h = typeof meta.terminal === "string" ? meta.terminal : "";
     const [terms, claude] = await Promise.all([liveTerminals(0), claudeTerminals(0)]);
