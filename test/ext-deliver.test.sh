@@ -277,13 +277,13 @@ check "/sessions: 許可待ちが消えると deliverable は true に戻る" "$
 echo blocked > "$TMP/p2status"
 check "herdr pane: agent_status が blocked → 409 permission pending" "$(ok1 "$(sb "$SC" "$T")") $(grep -c '^permission pending' "$TMP/body")" "409 1"
 check "/sessions: herdr の blocked の間は deliverable が false" "$(srow "$SC")" "[(True, False)]"
-echo idle > "$TMP/p2status"
+echo idle > "$TMP/p2status"; sleep 5.1
 pidj 101 "{\"pid\":101,\"sessionId\":\"$SA2\",\"kind\":\"interactive\",\"status\":\"waiting\",\"waitingFor\":\"input needed\"}"
 check "Orca 端末: pid の記録が status waiting (質問の入力待ち、state/perm に出ない分) → 409 permission pending" "$(ok1 "$(sb "$SA2" "$T")") $(grep -c '^permission pending' "$TMP/body")" "409 1"
 check "/sessions: pid の記録が status waiting (質問の答え待ち) の間は live のまま deliverable が false" "$(srow "$SA2")" "[(True, False)]"
 pidj 104 "{\"pid\":104,\"sessionId\":\"$SC\",\"kind\":\"interactive\",\"status\":\"waiting\",\"waitingFor\":\"input needed\"}"
 check "/sessions: herdr pane でも、herdr は idle のまま pid の記録が waiting なら deliverable が false" "$(srow "$SC")" "[(True, False)]"
-pidsok; sleep 5.1
+pidsok
 check "/sessions: 答えて waiting が消えると deliverable は true に戻る" "$(srow "$SA2") $(srow "$SC")" "[(True, True)] [(True, True)]"
 pidj 901 "{\"pid\":901,\"sessionId\":\"$SA2\",\"kind\":\"interactive\",\"status\":\"waiting\"}"
 check "/sessions: 今走っていない pid の古い記録が waiting でも deliverable は変えない" "$(srow "$SA2")" "[(True, True)]"
