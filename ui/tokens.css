@@ -45,13 +45,12 @@
   --dest-text: #dcecff; --dest-line: #3a5271; --dest-divider: #354d6a; --dest-toggle: #a4c7ff;
 
   /* 字の大きさ */
-  --font-8: 8px; --font-9: 9px; --font-10: 10px; --font-11: 11px; --font-12: 12px; --font-13: 13px; --font-14: 14px; --font-15: 15px; --font-16: 16px; --font-17: 17px; --font-18: 18px; --font-20: 20px; --font-22: 22px;
+  --font-10: 10px; --font-11: 11px; --font-12: 12px; --font-13: 13px; --font-14: 14px; --font-16: 16px; --font-18: 18px;
 
   /* ボタンの高さ (押せる部品の height と min-height) */
-  --button-18: 18px; --button-22: 22px; --button-24: 24px; --button-25-5: 25.5px; --button-28: 28px; --button-30: 30px; --button-31: 31px; --button-32: 32px; --button-34: 34px;
-  --button-35: 35px; --button-36: 36px; --button-40: 40px; --button-42: 42px; --button-44: 44px; --button-45: 45px; --button-46: 46px; --button-56: 56px;
+  --button-24: 24px; --button-32: 32px; --button-44: 44px; --button-56: 56px;
 
   /* 角丸。下の行は役の名前 */
-  --radius-2: 2px; --radius-3: 3px; --radius-4: 4px; --radius-5: 5px; --radius-6: 6px; --radius-7: 7px; --radius-8: 8px; --radius-9: 9px; --radius-10: 10px; --radius-12: 12px; --radius-13: 13px; --radius-14: 14px; --radius-18: 18px; --radius-19: 19px; --radius-20: 20px;
-  --radius-button: var(--radius-7); --radius-row: var(--radius-8); --radius-card: var(--radius-10); --radius-input: var(--radius-12);
+  --radius-4: 4px; --radius-8: 8px; --radius-12: 12px; --radius-20: 20px;
+  --radius-button: var(--radius-8); --radius-row: var(--radius-8); --radius-card: var(--radius-12); --radius-input: var(--radius-12);
 }

@@ -139,7 +139,7 @@ html:root #tstat .trow.orca button {
   background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-button); color: var(--fg);
 }
 html:root:not(.mob) #tstat .trow.perm button[data-approve],
-html:root:not(.mob) #tstat .trow.orca button { min-height: var(--button-25-5); }
+html:root:not(.mob) #tstat .trow.orca button { min-height: var(--button-24); }
 html:root #tstat button[data-approve] sup { display: none; }
 html:root.mob #tstat .trow.perm:not(.ask) { border-color: transparent; } /* Rex の回答待ちの行は見本に無いので赤い枠のまま */
 
@@ -181,7 +181,7 @@ html:root:not(.mob) #cact .q:not(:is([data-t="A"], [data-t="B"], [data-t="C"], [
 }
 html:root:not(.mob) #cact .q > sup {
   grid-area: 1 / 1; place-self: start; margin: 2px 0 0;
-  font-size: var(--font-8); line-height: 1; font-weight: 500; color: var(--muted-soft);
+  font-size: var(--font-10); line-height: 1; font-weight: 500; color: var(--muted-soft);
 }
 html:root #cact .q[data-t="全て推奨"] { --mark: var(--ic-check-check); }
 html:root #cact .q[data-t="続き"] { --mark: var(--ic-play); }
@@ -259,8 +259,8 @@ html:root:not(.mob) #key-settings button, html:root:not(.mob) #key-settings sele
 }
 html:root:not(.mob) #key-settings button:hover { background: var(--surface-hover); }
 html:root:not(.mob) #key-settings button[aria-pressed="true"] { border-color: var(--focus); background: var(--surface-selected); color: var(--text-selected); }
-html:root:not(.mob) #key-settings kbd { flex: none; border: 1px solid var(--line-raised); background: var(--surface); padding: 2px 7px; border-radius: var(--radius-5); }
-html:root:not(.mob) #key-settings [data-slot] { display: flex; align-items: center; gap: 14px; width: 100%; height: var(--button-45); margin-top: 4px; border-color: transparent; background: transparent; }
+html:root:not(.mob) #key-settings kbd { flex: none; border: 1px solid var(--line-raised); background: var(--surface); padding: 2px 7px; border-radius: var(--radius-4); }
+html:root:not(.mob) #key-settings [data-slot] { display: flex; align-items: center; gap: 14px; width: 100%; height: var(--button-44); margin-top: 4px; border-color: transparent; background: transparent; }
 html:root:not(.mob) #key-settings [data-slot] b { display: grid; place-items: center; flex: none; width: 42px; overflow: hidden; white-space: nowrap; }
 html:root:not(.mob) #key-settings [data-slot] span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html:root:not(.mob) #key-settings article { min-width: 0; padding: 18px; color: var(--muted); font-size: var(--font-12); }
@@ -269,7 +269,7 @@ html:root:not(.mob) #key-settings strong { margin-right: auto; color: var(--fg);
 html:root:not(.mob) #key-settings .key-preview { display: flex; gap: 3px; margin: 9px 0; }
 html:root:not(.mob) #key-settings [data-preview] { position: relative; flex: 1; height: var(--button-32); padding: 0 1px 0 5px; }
 html:root:not(.mob) #key-settings [data-preview] b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html:root:not(.mob) #key-settings [data-preview] sup { position: absolute; top: 0; left: 2px; font-size: var(--font-8); }
+html:root:not(.mob) #key-settings [data-preview] sup { position: absolute; top: 0; left: 2px; font-size: var(--font-10); }
 html:root:not(.mob) #key-settings .key-draft { padding: 10px 12px; background: var(--surface-raised); border: 1px solid var(--line-raised); border-radius: var(--radius-input); }
 html:root:not(.mob) #key-settings .key-draft div { margin-top: 14px; color: var(--text-secondary); }
 html:root:not(.mob) #key-settings .key-draft b { display: grid; margin-left: auto; padding: 7px 10px; border-radius: var(--radius-row); color: var(--text-inverse); background: var(--red); }
@@ -283,7 +283,7 @@ html:root:not(.mob) #key-settings [data-tint=""], html:root:not(.mob) #key-setti
 html:root:not(.mob) #key-settings .key-groups { display: flex; margin: 6px 0; }
 html:root:not(.mob) #key-settings [data-group] { background: none; border-color: transparent; }
 html:root:not(.mob) #key-settings .key-icons { display: grid; gap: 5px; grid-template-columns: repeat(8, 1fr); }
-html:root:not(.mob) #key-settings .key-icons button { display: grid; place-items: center; height: var(--button-34); padding: 0; font-size: var(--font-14); }
+html:root:not(.mob) #key-settings .key-icons button { display: grid; place-items: center; height: var(--button-32); padding: 0; font-size: var(--font-14); }
 html:root:not(.mob) #key-settings .key-clear { margin-top: 12px; color: var(--danger); }
 html:root:not(.mob) #key-settings footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
 html:root:not(.mob) #key-settings footer span { margin-right: auto; color: var(--danger); }
@@ -324,14 +324,14 @@ html:root :is(#reply, #margin, #tray) .pin button:not([hidden]),
 html:root #tray :is(#fattach, #copy, #send),
 html:root.mob #tray #pfold {
   display: flex; align-items: center; justify-content: center; flex: none;
-  width: 30px; height: var(--button-30); padding: 0; font-size: 0; line-height: 0;
+  width: 32px; height: var(--button-32); padding: 0; font-size: 0; line-height: 0;
   border: 0; background: none; color: var(--text-secondary);
 }
 html:root :is(#reply, #margin, #tray) .pin .pa:not([hidden]) {
   font-size: var(--font-11); width: auto; min-width: 24px;
 }
 html:root #tray:not([hidden]) #send {
-  --mark: var(--ic-send); width: 40px; height: var(--button-36); border-radius: var(--radius-card);
+  --mark: var(--ic-send); width: 40px; height: var(--button-32); border-radius: var(--radius-card);
   background: linear-gradient(165deg, var(--send-start), var(--red) 94%);
   box-shadow: inset 0 1px var(--white-45), 0 1px 4px var(--black-33); color: var(--text-inverse);
 }
@@ -353,7 +353,7 @@ html:root.wide #margin .pin b.long::before { display: none; }
   html:root.wide #margin .pin b::before { display: none; }
 }
 html:root.wide #margin .pin button:not([hidden]) {
-  --size: 16px; color: var(--danger); width: 20px; height: var(--button-22);
+  --size: 16px; color: var(--danger); width: 20px; height: var(--button-24);
 }
 
 
@@ -432,7 +432,7 @@ html:root:not(.mob) #bar {
   gap: 5px; border-bottom: 1px solid var(--line); background: var(--header);
 }
 html:root:not(.mob) #bar::before {
-  content: "rmv"; color: var(--fg); font: 750 var(--font-17)/23px system-ui; letter-spacing: -.9px;
+  content: "rmv"; color: var(--fg); font: 750 var(--font-16)/23px system-ui; letter-spacing: -.9px;
   padding-right: 12px; margin-right: 7px; border-right: 1px solid var(--line-raised);
 }
 html:root:not(.mob) #bar #filter {
@@ -441,7 +441,7 @@ html:root:not(.mob) #bar #filter {
 }
 html:root:not(.mob) #filter::after { content: "×"; position: absolute; right: 6px; }
 html:root:not(.mob) #bar :is(button, select) {
-  flex: none; border: 0; color: var(--text-secondary); background: transparent; height: var(--button-31); padding: 0 5px;
+  flex: none; border: 0; color: var(--text-secondary); background: transparent; height: var(--button-32); padding: 0 5px;
 }
 html:root:not(.mob) #bar :is(#prev, #next, #newbtn),
 html:root:not(.mob) #phead button:not(#ptoggle) {
@@ -482,7 +482,7 @@ html:root.wide {
   & #head-reply #filter { flex: 0 1 auto; min-width: 24px; }
   & #reply-controls {
     display: flex; align-items: center; flex: none; gap: 2px; height: 26px;
-    border: 1px solid var(--line-raised); border-radius: var(--radius-6); background: var(--surface); padding-inline: 2px 3px;
+    border: 1px solid var(--line-raised); border-radius: var(--radius-8); background: var(--surface); padding-inline: 2px 3px;
   }
   & #reply-controls :is(#prev, #next, #speak, #rate) { width: 22px; height: var(--button-24); padding: 0; }
   & #reply-controls #pos { min-width: 2.5ch; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
@@ -501,7 +501,7 @@ html:root.wide {
   & body.chat-closed #chat { padding: 0; }
   & #head-new { grid-column: 3; display: flex; align-items: center; justify-content: flex-end; padding-inline: 6px; }
   & #head-new #newbtn {
-    display: grid; place-items: center; width: 32px; height: var(--button-28); margin: 0; padding: 0;
+    display: grid; place-items: center; width: 32px; height: var(--button-32); margin: 0; padding: 0;
     color: var(--text-secondary); background: none; border: 0;
   }
   & #head-new #newbtn::before { content: none; }
@@ -533,7 +533,7 @@ html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips) {
   }
   html:root:not(.mob) :is(main, #proj, #plist, #proj #cmedia, #cchips)::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--muted) 50%, transparent);
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-4);
   }
 }
 
@@ -640,12 +640,12 @@ html:root.wide:not(.mob) #tstat:not(:empty) { min-height: 32px; }
 html:root:not(.mob) .tree-children { padding-left: 16px; }
 html:root:not(.mob) .tree-folder,
 html:root:not(.mob) .tree-session {
-  display: flex; align-items: center; border-radius: var(--radius-row); min-height: var(--button-30);
+  display: flex; align-items: center; border-radius: var(--radius-row); min-height: var(--button-32);
 }
 html:root:not(.mob) .tree-folder button,
 html:root:not(.mob) .tree-session {
   border: 0; background: transparent; color: var(--fg); font: inherit; font-size: var(--font-13); cursor: pointer;
-  padding: 0; height: var(--button-30); margin: 0;
+  padding: 0; height: var(--button-32); margin: 0;
 }
 html:root:not(.mob) .tree-folder .prow {
   display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; padding-right: 6px;
@@ -659,7 +659,7 @@ html:root:not(.mob) .tree-folder [data-fold]::before {
   -webkit-mask: var(--ic-chevron) center / contain no-repeat; mask: var(--ic-chevron) center / contain no-repeat;
 }
 html:root:not(.mob) .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
-html:root:not(.mob) .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: var(--font-17); color: var(--accent); }
+html:root:not(.mob) .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: var(--font-16); color: var(--accent); }
 html:root:not(.mob) .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
 html:root:not(.mob) .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
 html:root:not(.mob) .tree-session > i { margin-left: -20px; }
@@ -777,7 +777,7 @@ html:root.mob:not(.split) #dock > #dpen {
 html:root.mob #chat #csend {
   -webkit-tap-highlight-color: transparent;
   background: linear-gradient(var(--send-start), var(--red)); border-color: transparent;
-  border-radius: var(--radius-9); color: var(--text-inverse); --mark: var(--ic-send); --size: 19px;
+  border-radius: var(--radius-8); color: var(--text-inverse); --mark: var(--ic-send); --size: 19px;
 }
 
 html:root.mob :is(#prev, #next, #ctoggle) { --mark: var(--ic-fold); }
@@ -835,7 +835,7 @@ html:root.mob.split #newpop { top:62px; transform:none; }
 html:root.mob #cform { display:flex; flex-wrap:wrap; gap:6px 4px; }
 html:root.mob #cform :is(#ctext,#cbar) { flex-basis:100%; min-width:0; }
 html:root.mob #cact .q {
-  flex:1 0 32px; min-width:32px; min-height:var(--button-40); padding:0 3px; font-weight:600;
+  flex:1 0 32px; min-width:32px; min-height:var(--button-44); padding:0 3px; font-weight:600;
   background:linear-gradient(var(--white-0c),var(--white-05)); border-color:var(--white-1a);
 }
 html:root.mob.split #cact .q { min-height:var(--button-44); }
@@ -850,7 +850,7 @@ html:root.mob #cact .q[data-t="/exit"] { background:var(--key-exit-bg); color:va
 /* 会話チップと『メイン』は指で押せる高さを残し、見える枠だけを薄くする。 */
 html:root.mob #chips .chip:not(.mbot),
 html:root.mob #stabs button {
-  border-block:7px solid transparent; border-inline:0; border-radius:var(--radius-10) / var(--radius-14);
+  border-block:7px solid transparent; border-inline:0; border-radius:var(--radius-12) / var(--radius-12);
   background-clip:padding-box; box-shadow:none; padding-block:0;
 }
 html:root.mob #chips .chip.on:not(.mbot) { background-clip:padding-box; border-color:transparent; }
@@ -872,7 +872,7 @@ html:root.mob #plist .ptabs {
 html:root.mob.split #plist .ptabs { padding-right:100px; }
 html:root.mob #plist .ptabs .prow {
   display:grid; flex:1; place-items:center; align-content:center; gap:3px; margin:0; padding:3px 1px;
-  font-size:var(--font-11); color:var(--muted); line-height:1.2; border-radius:var(--radius-9);
+  font-size:var(--font-11); color:var(--muted); line-height:1.2; border-radius:var(--radius-8);
 }
 html:root.mob #plist .ptabs .prow::before {
   content:""; background:currentColor; width:18px; height:18px; mask:var(--tab) center/contain no-repeat;
@@ -913,7 +913,7 @@ html:root.mob #plist .ptabs .extras {
 html:root.mob.split #chat { --send-width:66px; --action-gap:6px; }
 html:root.mob.split #chat :is(#cbar,#tray .row) { gap:var(--action-gap); }
 html:root.mob.split #chat :is(#cbar #csend,#tray:not([hidden]) #send) {
-  flex:none; width:var(--send-width); height:var(--button-44); padding:0; border-radius:var(--radius-9); --size:19px;
+  flex:none; width:var(--send-width); height:var(--button-44); padding:0; border-radius:var(--radius-8); --size:19px;
   background:linear-gradient(var(--send-start),var(--red)); box-shadow:none;
 }
 html:root.mob.split #tray #fattach {
@@ -955,7 +955,7 @@ html:root.mob:not(.split) #tray .row #fattach {
   border:1px solid var(--white-1c); border-radius:var(--radius-row);
 }
 html:root.mob:not(.split) #tray .row #send {
-  width:56px; border-radius:var(--radius-9); --size:19px;
+  width:56px; border-radius:var(--radius-8); --size:19px;
   background:linear-gradient(var(--send-start),var(--red));box-shadow:none;
 }
 html:root.mob.split body:not(.proj-closed) #proj {width:clamp(224px,38%,320px)}
@@ -963,12 +963,12 @@ html:root.mob.split body:not(.proj-closed) #proj {width:clamp(224px,38%,320px)}
 html:root.mob .tree-children { padding-left: 16px; }
 html:root.mob .tree-folder,
 html:root.mob .tree-session {
-  display: flex; align-items: center; border-radius: var(--radius-row); min-height: var(--button-30);
+  display: flex; align-items: center; border-radius: var(--radius-row); min-height: var(--button-32);
 }
 html:root.mob .tree-folder button,
 html:root.mob .tree-session {
   border: 0; background: transparent; color: var(--fg); font: inherit; font-size: var(--font-13); cursor: pointer;
-  padding: 0; height: var(--button-30); margin: 0;
+  padding: 0; height: var(--button-32); margin: 0;
 }
 html:root.mob .tree-folder .prow {
   display: flex; flex: 1; min-width: 0; align-items: center; gap: 5px; padding-right: 6px;
@@ -982,7 +982,7 @@ html:root.mob .tree-folder [data-fold]::before {
   -webkit-mask: var(--ic-chevron) center / contain no-repeat; mask: var(--ic-chevron) center / contain no-repeat;
 }
 html:root.mob .tree-folder [aria-expanded="false"]::before { transform: rotate(-90deg); }
-html:root.mob .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: var(--font-17); color: var(--accent); }
+html:root.mob .tree-folder [data-cwd] { width: 28px; opacity: 0; font-size: var(--font-16); color: var(--accent); }
 html:root.mob .tree-folder:is(:hover, :focus-within) [data-cwd] { opacity: 1; }
 html:root.mob .tree-session { width: 100%; text-align: left; padding: 0 8px 0 30px; gap: 6px; }
 html:root.mob .tree-session > i { margin-left: -20px; }
@@ -1002,7 +1002,7 @@ html:root.mob #plist .tree-folder button,
 html:root.mob #plist .tree-session {height:var(--button-44);font-size:var(--font-14)}
 html:root.mob #plist .tree-folder [data-fold] {width:44px;flex:none}
 html:root.mob #plist .tree-folder [data-fold]::before {width:19px;height:19px}
-html:root.mob #plist .tree-folder .prow {font-weight:700;font-size:var(--font-15);gap:5px;background:transparent}
+html:root.mob #plist .tree-folder .prow {font-weight:700;font-size:var(--font-16);gap:5px;background:transparent}
 html:root.mob #plist .tree-folder .rc {font-size:var(--font-12)}
 html:root.mob #plist .tree-session {padding-left:34px;gap:8px}
 html:root.mob #plist .tree-session time {font-size:var(--font-12)}
@@ -1081,7 +1081,7 @@ html:root.mob #chat #cbar .cpick:is([data-cmd=model],[data-cmd=effort]) {
 html:root.mob #chat #cbar .cpick[data-cmd=effort] {flex-shrink:0}
 html:root.mob #chat #cbar :is(.cpick,#cattach,#ctoggle):active {background:var(--surface-selected)}
 html:root.mob #chat #cbar #csend {
-  border:4px solid transparent; border-radius:var(--radius-14); background-clip:padding-box;box-shadow:none;
+  border:4px solid transparent; border-radius:var(--radius-12); background-clip:padding-box;box-shadow:none;
 }
 html:root.mob #chat #cform #cbar #csend[aria-busy="true"] {
   opacity: 1; box-shadow: inset 0 0 0 100px var(--black-aa);
@@ -1100,13 +1100,13 @@ html:root.mob:not(.split) #chat #cbar select {color:var(--text-secondary)}
 html:root.mob:not(.split) #chat #dock #ddot {height:9px;width:9px}
 html:root.mob:not(.split) body:not(.proj-closed) #proj {
   width:100%; top:auto;bottom:0;height:min(490px,calc(var(--vvh,100dvh) * .72));
-  border:1px solid var(--line-raised);border-bottom:none;border-radius:var(--radius-19) var(--radius-19) 0 0;
+  border:1px solid var(--line-raised);border-bottom:none;border-radius:var(--radius-20) var(--radius-20) 0 0;
   padding-top:10px;box-shadow:0 -6px 38px var(--black-88);
 }
 html:root.mob:not(.split) #switch-view {
   display:flex;flex:none;gap:4px; border-radius:var(--radius-12);background:var(--bg);padding:3px;margin:0 0 8px;
 }
-html:root.mob:not(.split) #switch-view button {flex:1;min-height:var(--button-44);font:inherit;font-weight:600;font-size:var(--font-14);color:var(--muted);border:none;border-radius:var(--radius-9);background:none}
+html:root.mob:not(.split) #switch-view button {flex:1;min-height:var(--button-44);font:inherit;font-weight:600;font-size:var(--font-14);color:var(--muted);border:none;border-radius:var(--radius-8);background:none}
 html:root.mob:not(.split) #switch-view button[aria-pressed=true] {background:var(--surface-selected);color:var(--phone-view-on)}
 html:root.mob:not(.split) #proj #cchips {display:none}
 html:root.mob:not(.split) #proj.show-list #cchips {display:grid;flex:1;max-height:none;min-height:0;overflow:auto;align-content:start;padding-bottom:4px;gap:5px}
@@ -1116,7 +1116,7 @@ html:root.mob:not(.split) #chat #cbar {padding-left:8px}
 
 #note-help{display:none}
 html:root.mob:not(.split) {
-  & body.proj-closed #chat #dock #chead {flex:1 1 0;margin-left:auto;align-self:center;height:var(--button-46)}
+  & body.proj-closed #chat #dock #chead {flex:1 1 0;margin-left:auto;align-self:center;height:var(--button-44)}
   & #chat #dock #dpen {flex:none;justify-content:center;padding:0;width:44px;height:var(--button-44);gap:2px}
   & #chat #dock #dpen[aria-expanded=true] {background:var(--pen-on-bg);border-color:var(--pen-on-line)}
   & body.proj-closed #chat:has(#dpen[aria-expanded=true]) > #note-help {display:grid;gap:3px;background:var(--pen-help-bg);padding:12px 14px;color:var(--pen-help-text);line-height:1.55;font-size:var(--font-13);border:1px solid var(--pen-help-line);border-radius:var(--radius-12);order:3}
@@ -1127,7 +1127,7 @@ html:root.mob:not(.split) {
   & #chat #dock .dest-pin #ctoggle {border-right-color:var(--dest-divider)}
 }
 
-html:root.mob:not(.split) body.proj-closed #chat #dock #ptoggle {height:var(--button-46)}
+html:root.mob:not(.split) body.proj-closed #chat #dock #ptoggle {height:var(--button-44)}
 html:root.mob:not(.split) body.dsend #chat #dock #chead #cto {font-size:var(--font-11)}
 html:root.mob:not(.split) #chat:has(#dpen[aria-expanded=true]) #cform {display:none}
 
@@ -1137,8 +1137,8 @@ html:root.mob:not(.split) {
  & #chat #dock > #dpen, & #chat #tray .row #pfold {display:flex;align-items:center;justify-content:center;font-size:0;gap:3px}
  & #chat #dock > #dpen b, & #chat #tray .row #pfold::after {font:650 var(--font-13)/1 system-ui}
  & #chat #dock > #dpen::before, & #chat #tray .row #pfold::before {content:"";position:static;display:block;order:0;transform:none;width:16px;height:16px;mask:var(--ic-pencil) center/contain no-repeat;background:currentColor}
- & body.proj-closed #chat #dock #chead {border-radius:var(--radius-10);border:1px solid var(--dest-line);margin-right:0;padding-right:6px}
- & body.proj-closed #chat #dock #ptoggle {border:1px solid var(--white-20);background:var(--surface);border-radius:var(--radius-10);color:var(--fg)}
+ & body.proj-closed #chat #dock #chead {border-radius:var(--radius-12);border:1px solid var(--dest-line);margin-right:0;padding-right:6px}
+ & body.proj-closed #chat #dock #ptoggle {border:1px solid var(--white-20);background:var(--surface);border-radius:var(--radius-12);color:var(--fg)}
  & body:not(.proj-closed) #chat #dock #ptoggle {background:var(--surface-selected);border-color:var(--phone-on-line)}
  & #proj:not(.show-list) .ptabs > [data-m] {display:none}
  & #proj.show-list.peer-list > #cchips {display:none}
@@ -1146,7 +1146,7 @@ html:root.mob:not(.split) {
 }
 html:root.mob {
  & body:not(.proj-closed) #proj.peer-list > #member-list {display:grid;flex:1;align-content:start;gap:6px;overflow:auto;font-size:var(--font-14)}
- & #member-list button {display:grid;text-align:left;gap:4px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-10);font-size:var(--font-14);color:var(--fg)}
+ & #member-list button {display:grid;text-align:left;gap:4px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-12);font-size:var(--font-14);color:var(--fg)}
  & #member-list span {font-size:var(--font-12);color:var(--text-secondary)}
 }
 html:root.mob #proj #plist .ptabs > button[data-m] {
@@ -1167,20 +1167,20 @@ html:root.mob.split {
  & body #chat #chead {cursor:default}
 }
 html:root.mob:not(.split) body.proj-closed #chat #dock > #chead {
- border-radius:var(--radius-10);border-right:1px solid var(--dest-line);margin-right:2px;
+ border-radius:var(--radius-12);border-right:1px solid var(--dest-line);margin-right:2px;
 }
 html:root.mob.split body:not(.proj-closed) #foldbar #bar > :is(#prev,#next,#pos,#speak,#rate) {visibility:visible}
 html:root.mob.split body #chat #cform #cbar #csend {
-  width:56px;flex:0 0 56px;border:4px solid transparent;border-radius:var(--radius-14);
+  width:56px;flex:0 0 56px;border:4px solid transparent;border-radius:var(--radius-12);
   background:linear-gradient(var(--send-start),var(--red)) padding-box;
 }
 html:root.mob.split body.pen #proj:not([hidden]) {max-height:calc(100dvh - 92px)}
-html:root.mob.split #chat #chead {min-height:var(--button-34)}
+html:root.mob.split #chat #chead {min-height:var(--button-32)}
 
 html:root.mob:not(.split) body.dsend.proj-closed #chat #dock > #chead {
   display:grid; grid-template:"t n" 1fr / 44px minmax(0,1fr); align-items:center; gap:0; order:0;
   flex:1 1 0; margin:0; min-width:0; min-height:0; height:var(--button-44);
-  padding:0 6px 0 0; border:1px solid var(--dest-line); border-radius:var(--radius-10); background:var(--surface-selected);
+  padding:0 6px 0 0; border:1px solid var(--dest-line); border-radius:var(--radius-12); background:var(--surface-selected);
   cursor:pointer; overflow:hidden;
 }
 html:root.mob:not(.split) body.dsend #dock #chead > :is(#cctx,#dwait,#ddot) {display:none}

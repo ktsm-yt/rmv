@@ -21,14 +21,14 @@
   /* サイドバーが広がっている時 (開いた状態 / 畳んだサイドバーのホバー展開 / 一覧を開いて固定中) だけ ＋ の左にラベルを出す。畳んだサイドバーでは隠す */
   body:not(.proj-closed) #newbtn, body.proj-closed.new-open #newbtn { width: auto; padding: var(--nbp, 0 0 0 10px); }
   body:not(.proj-closed) #newbtn .nl, body.proj-closed.new-open #newbtn .nl { display: inline; }
-  #ptoggle, #newbtn, #pside, #ctoggle { display: block; font: inherit; font-size: var(--font-14); line-height: 1; width: 24px; height: var(--button-24); padding: 0; margin-bottom: 8px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-6); cursor: pointer; }
+  #ptoggle, #newbtn, #pside, #ctoggle { display: block; font: inherit; font-size: var(--font-14); line-height: 1; width: 24px; height: var(--button-24); padding: 0; margin-bottom: 8px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-8); cursor: pointer; }
   /* ＋ 新規の一覧 (fixed): 開いている間は畳んだ列を広げたまま固定する (body.new-open)。行を押すと即 POST /new */
   body.proj-closed.new-open #proj { position: fixed; right: var(--pr, 0); left: var(--pl, auto); top: 0; bottom: 0; width: 240px; padding: 8px 4px; overflow-y: auto; z-index: 20; box-shadow: var(--psh, -6px) 0 18px var(--black-2e); }
   body.proj-closed.new-open #plist { display: block; }
   #newpop { position: fixed; right: var(--pr4, 4px); left: var(--pl4, auto); top: 72px; width: min(300px, 92vw); max-height: 70vh; overflow-y: auto; z-index: 30; padding: 6px; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: var(--radius-8); box-shadow: 0 6px 18px var(--black-66); font-size: var(--font-13); line-height: 1.5; }
   #newpop[hidden] { display: none; }
   #newpop .hd { font-size: var(--font-11); color: var(--muted); padding: 2px 8px 4px; }
-  #newpop .it { display: flex; justify-content: space-between; gap: 8px; align-items: center; width: 100%; min-height: var(--button-40); box-sizing: border-box; padding: 5px 8px; font: inherit; text-align: left; color: var(--fg); background: none; border: 0; border-radius: var(--radius-6); cursor: pointer; }
+  #newpop .it { display: flex; justify-content: space-between; gap: 8px; align-items: center; width: 100%; min-height: var(--button-44); box-sizing: border-box; padding: 5px 8px; font: inherit; text-align: left; color: var(--fg); background: none; border: 0; border-radius: var(--radius-8); cursor: pointer; }
   #newpop .it:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
   #newpop .it.sub { padding-left: 22px; color: var(--muted); font-size: var(--font-12); }
   #newpop .it.cur { background: color-mix(in srgb, var(--red) 22%, transparent); font-weight: 600; }
@@ -43,7 +43,7 @@
   /* 狭い幅では開いても本文エリアを押し潰さず、上に重ねる */
   :where(html.narrow) body { grid-template-columns: minmax(0, 1fr) 32px; }
   :where(html.narrow) body:not(.proj-closed) #proj { position: fixed; right: var(--pr, 0); left: var(--pl, auto); top: 0; bottom: 0; width: min(280px, 88vw); z-index: 20; box-shadow: var(--psh, -6px) 0 18px var(--black-2e); }
-  .prow { display: block; width: 100%; text-align: left; font: inherit; color: var(--fg); background: none; border: 0; border-radius: var(--radius-6); padding: 6px 8px; margin-bottom: 2px; cursor: pointer; }
+  .prow { display: block; width: 100%; text-align: left; font: inherit; color: var(--fg); background: none; border: 0; border-radius: var(--radius-8); padding: 6px 8px; margin-bottom: 2px; cursor: pointer; }
   .prow:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
   .prow.on { background: var(--fg); color: var(--bg); }
   .prow .pn { display: flex; gap: 6px; align-items: center; font-weight: 600; }
@@ -70,7 +70,7 @@
   #cto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   #cchips { flex: none; display: grid; gap: 4px; padding-bottom: 2px; } /* 送り先: 動いているセッションを全部、縦に積む (横並びだとどれがどれか分からない) */
   html:not(.mob) #cchips { grid-auto-rows: max-content; max-height: 38vh; overflow-y: auto; scrollbar-width: thin; } /* PC: 動いている会話は何件でも出すので、38vh までで止めて送信先リストの中で送る (下のパネル入力欄を列の外へ押し出さない)。行の高さは中身どおり (auto のままだと上限の中で行が潰れる) */
-  #cchips .chip { display: flex; gap: 8px; text-align: left; overflow: hidden; white-space: nowrap; border-radius: var(--radius-6); border-left: 3px solid var(--rc, var(--line)); }
+  #cchips .chip { display: flex; gap: 8px; text-align: left; overflow: hidden; white-space: nowrap; border-radius: var(--radius-8); border-left: 3px solid var(--rc, var(--line)); }
   #cchips .chip time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
   #cchips .chip time.busy, #cchips .chip time.perm { color: var(--fg); font-weight: 700; }
   #cchips .chip time.wait, #cchips .chip time.ng { color: var(--status-waiting); font-weight: 700; }
@@ -151,31 +151,31 @@
   html.hid #cchips .chip i.bg, html.hid #tstat i.bg { animation: none; } /* タブが隠れている間は止める (visibilitychange) */
   @media (prefers-reduced-motion: reduce) { #cchips .chip i.busy, #tstat i.busy, #cchips .chip i.bg, #tstat i.bg { animation: none; } } /* 明滅の行より後ろに置く (同じ強さの指定は後ろが勝つ) */
   #tstat .task { white-space: pre-wrap; color: var(--fg); padding: 2px 6px 6px 15px; max-height: 40vh; overflow: auto; } /* 行を押すと開く依頼文の全文 */
-  #sug { border: 1px solid var(--line); border-radius: var(--radius-6); background: var(--panel); overflow: hidden; margin-bottom: 6px; }
+  #sug { border: 1px solid var(--line); border-radius: var(--radius-8); background: var(--panel); overflow: hidden; margin-bottom: 6px; }
   #sug div { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
   #sug div.on { background: var(--bg); box-shadow: inset 2px 0 var(--red); }
   #sug b { color: var(--fg); } #sug span { color: var(--muted); margin-left: 8px; }
-  #ctext { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-6); padding: 6px 8px; width: 100%; resize: none; field-sizing: content; overflow-x: hidden; min-height: 10em; max-height: 60vh; } /* 文字量で上へ伸びる (パネル入力欄は列の下に貼り付き)。掴んで伸ばす角は無し (2026-09-29 user: 右下からの操作が効かない) */
+  #ctext { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-8); padding: 6px 8px; width: 100%; resize: none; field-sizing: content; overflow-x: hidden; min-height: 10em; max-height: 60vh; } /* 文字量で上へ伸びる (パネル入力欄は列の下に貼り付き)。掴んで伸ばす角は無し (2026-09-29 user: 右下からの操作が効かない) */
   #cact { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; }
-  #cact .q { font: inherit; font-size: var(--font-12); line-height: 1.6; padding: 1px 8px; border-radius: var(--radius-6); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
-  #cact .q sup { color: var(--muted); font-size: var(--font-9); margin-left: 2px; }
+  #cact .q { font: inherit; font-size: var(--font-12); line-height: 1.6; padding: 1px 8px; border-radius: var(--radius-8); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+  #cact .q sup { color: var(--muted); font-size: var(--font-10); margin-left: 2px; }
   #cact .q:disabled { opacity: .35; cursor: default; }
   #copt { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   #copt:empty { display: none; }
-  #cact .cpick { font: inherit; font-size: var(--font-12); line-height: 1.6; padding: 1px 2px; max-width: 100%; min-width: 0; border-radius: var(--radius-6); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+  #cact .cpick { font: inherit; font-size: var(--font-12); line-height: 1.6; padding: 1px 2px; max-width: 100%; min-width: 0; border-radius: var(--radius-8); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
   #cact .cpick:disabled { opacity: .35; cursor: default; }
   #cbar { flex-basis: 100%; display: flex; gap: 4px; justify-content: flex-end; align-items: center; min-width: 0; } /* 最下段 = [モデル▾][エフォート▾][送信] */
   #cctx { flex: none; font-size: var(--font-11); color: var(--muted); white-space: nowrap; }
   #cctx.warn { color: var(--yellow); } #cctx.crit { color: var(--red); }
   #cctx:empty { display: none; }
-  #cattach { display: none; flex: none; order: -1; margin-right: auto; font: inherit; line-height: 1.6; padding: 0 10px; border-radius: var(--radius-6); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+  #cattach { display: none; flex: none; order: -1; margin-right: auto; font: inherit; line-height: 1.6; padding: 0 10px; border-radius: var(--radius-8); border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
   #cattach:disabled { opacity: .35; cursor: default; }
   html.narrow #cattach { display: block; } /* 左端 (送信と反対側) に固定。スマホは貼り付けが無いので写真から選ぶ */
-  #csend { flex: none; font: inherit; color: var(--text-inverse); background: var(--red); border: 1px solid var(--red); border-radius: var(--radius-6); padding: 2px 12px; cursor: pointer; }
+  #csend { flex: none; font: inherit; color: var(--text-inverse); background: var(--red); border: 1px solid var(--red); border-radius: var(--radius-8); padding: 2px 12px; cursor: pointer; }
   #ctext:disabled, #csend:disabled { opacity: .35; cursor: default; }
   #cmedia { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); grid-auto-rows: max-content; gap: 6px; align-content: start; } /* 右下: 使った画像・PDF。右パネルの幅で 2〜3 列。行の高さは中身どおり (auto のままだと、箱が縮んだ時に行がタイルより低くなって重なる) */
   #cmedia:empty { display: none; }
-  #cmedia .mt { display: flex; flex-direction: column; justify-content: center; aspect-ratio: 1; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-6); background: var(--panel); color: var(--fg); font: inherit; font-size: var(--font-11); text-decoration: none; cursor: zoom-in; }
+  #cmedia .mt { display: flex; flex-direction: column; justify-content: center; aspect-ratio: 1; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-8); background: var(--panel); color: var(--fg); font: inherit; font-size: var(--font-11); text-decoration: none; cursor: zoom-in; }
   #cmedia .mt img { width: 100%; height: 100%; object-fit: cover; }
   #cmedia .mm { background: var(--bg); padding: 4px; }
   #cmedia .mm svg { width: 100%; height: 100%; max-width: none !important; pointer-events: none; }
@@ -185,9 +185,9 @@
   #cmedia :is(.pdf, .video) span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   #cimgs:not([hidden]), #fimgs:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 6px; }
   .cimg { position: relative; }
-  .cpdf { display: block; height: 56px; max-width: 120px; padding: 0 8px; line-height: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-12); border-radius: var(--radius-6); border: 1px solid var(--line); }
-  .cimg img, .cimg video { display: block; height: 56px; max-width: 120px; object-fit: cover; border-radius: var(--radius-6); border: 1px solid var(--line); }
-  .cimg button { position: absolute; top: -6px; right: -6px; width: 18px; height: var(--button-18); padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: var(--font-11); line-height: 1; cursor: pointer; }
+  .cpdf { display: block; height: 56px; max-width: 120px; padding: 0 8px; line-height: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-12); border-radius: var(--radius-8); border: 1px solid var(--line); }
+  .cimg img, .cimg video { display: block; height: 56px; max-width: 120px; object-fit: cover; border-radius: var(--radius-8); border: 1px solid var(--line); }
+  .cimg button { position: absolute; top: -6px; right: -6px; width: 24px; height: var(--button-24); padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: var(--font-11); line-height: 1; cursor: pointer; }
   #cwhy { color: var(--muted); }
   #cmsg { color: var(--red); overflow-wrap: anywhere; }
   #cmsg .queue-accepted { color: var(--status-done); }
@@ -203,7 +203,7 @@
   body.chat-closed #chat > :not(#chead), body.chat-closed #chead > :not(#ctoggle) { display: none; }
   /* スマホ: 畳んでも送り先を出し、バー全体 (細い 1 行) を押して開閉する。小さいパネル展開トグルだけだと指で外す */
   html.narrow #chead { cursor: pointer; min-height: var(--button-32); }
-  html.narrow #chead:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); border-radius: var(--radius-6); } /* 行全体が押せることを見せる */
+  html.narrow #chead:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); border-radius: var(--radius-8); } /* 行全体が押せることを見せる */
   html.narrow #chead:hover #ctoggle { color: var(--fg); }
   html.narrow body.chat-closed #chead > #cto { display: block; }
   html:not(.wide, .narrow) body.chat-closed #chead { min-height: var(--button-24); } /* 幅 700〜899px: 畳むとパネル展開トグルのほかが消えて行の高さが 0 になり、トグルを押せなかった。24px で、開いた時とトグルの縦の真ん中がそろう */

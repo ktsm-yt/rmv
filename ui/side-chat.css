@@ -9,46 +9,46 @@ html:root {
   & :is(#reply, #spanel .a) .body>.gap:last-child { display: none; }
   & :is(#reply, #spanel .a) .gap { height: 7px; }
   & :is(#reply, #spanel .a) .num { width: 24px; height: 24px; font-size: var(--font-13); font-variant-numeric: tabular-nums; }
-  & #reply .blk:has(.tbl) .tbl { border: 1px solid var(--line-raised); border-radius: var(--radius-9); margin-block: 5px; }
+  & #reply .blk:has(.tbl) .tbl { border: 1px solid var(--line-raised); border-radius: var(--radius-8); margin-block: 5px; }
   & #reply table:not(.cards) { margin: 0; width: 100%; }
   & #reply table:not(.cards) :is(td, th) { padding: 7px 11px; }
   & #reply table:not(.cards) th { font-size: .91em; color: var(--text-soft); background: var(--surface-inset); }
   & :is(#reply, #spanel .a) .blk:has(.choices) { border: 1px solid var(--white-19); background: var(--choices-bg); border-radius: var(--radius-12); padding: 11px 13px; }
   & :is(#reply, #spanel .a) .ln.item:has(.choices) { padding: 0; margin: 3px 0; border: 0; background: none; font-size: var(--font-14); color: var(--text-soft); }
   & :is(#reply, #spanel .a) .choices { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; background: none; border: none; padding: 0; }
-  & :is(#reply, #spanel .a) .choices button.choice { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-14); line-height: 1.2; padding: 7px 11px; margin: 0; min-height: var(--button-34); box-shadow: none; border-radius: var(--radius-8); border: 1px solid var(--line-raised); background: var(--choice-bg); color: var(--fg); font-weight: 500; }
+  & :is(#reply, #spanel .a) .choices button.choice { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-14); line-height: 1.2; padding: 7px 11px; margin: 0; min-height: var(--button-32); box-shadow: none; border-radius: var(--radius-8); border: 1px solid var(--line-raised); background: var(--choice-bg); color: var(--fg); font-weight: 500; }
   & :is(#reply, #spanel .a) .choice.rec::after { content: "☆"; border: none; color: var(--yellow); font: var(--font-18)/1 system-ui; margin: 0; padding: 0; }
   & :is(#reply, #spanel .a) .choice::before { display: none; }
   & #spanel .a .choices .choice.on { background: var(--side-on-bg); border-color: var(--side-on-line); color: var(--side-on-text); }
   & #spanel .a .choice.on::before { display: inline; content: "✓"; background: none; border: none; width: auto; height: auto; position: static; color: var(--accent); }
   & #reply .blk.pinned { background: var(--pinned-bg); }
   & #stabs { gap: 5px; padding: 0 0 4px; border: none; background: none; flex: none; }
-  & #stabs button { display: inline-flex; align-items: center; justify-content: center; height: var(--button-35); border-radius: var(--radius-8); padding: 0 10px; font: 550 var(--font-13)/1 system-ui; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+  & #stabs button { display: inline-flex; align-items: center; justify-content: center; height: var(--button-32); border-radius: var(--radius-8); padding: 0 10px; font: 550 var(--font-13)/1 system-ui; color: var(--text-soft); font-variant-numeric: tabular-nums; }
   & #stabs button.cur { color: var(--text-selected); background: var(--surface-selected); border: 1px solid var(--side-tab-line); }
   & #stabs button.hand { border: 1px dashed var(--yellow); }
-  & #stabs .x { font-size: var(--font-17); font-weight: 400; margin-left: 8px; color: var(--side-tab-close); }
+  & #stabs .x { font-size: var(--font-16); font-weight: 400; margin-left: 8px; color: var(--side-tab-close); }
   & #stabs .add { margin-left: auto; width: 36px; border: 1px solid var(--line-raised); background: var(--surface); font-size: var(--font-18); }
-  & #stabs small { margin-left: 5px; border-radius: var(--radius-5); color: var(--count-pen-text); background: var(--count-pen-bg); padding: 3px 5px; }
+  & #stabs small { margin-left: 5px; border-radius: var(--radius-4); color: var(--count-pen-text); background: var(--count-pen-bg); padding: 3px 5px; }
   & #stabs small.bn { color: var(--count-side-text); background: var(--count-side-bg); }
-  & #spanel { background: var(--side-bg); border: 1px solid var(--white-1f); border-radius: var(--radius-14); padding: 14px; gap: 8px; line-height: 1.58; }
+  & #spanel { background: var(--side-bg); border: 1px solid var(--white-1f); border-radius: var(--radius-12); padding: 14px; gap: 8px; line-height: 1.58; }
   & #spanel .sh { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  & #spanel .sh b { font-size: var(--font-15); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & #spanel .sh b { font-size: var(--font-16); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & #spanel .sh span { margin-left: auto; flex: none; }
   & #spanel .sm { min-height: 64px; padding-right: 1px; scrollbar-width: thin; }
-  & #spanel .q { padding: 8px 13px; background: var(--side-ask-bg); color: var(--side-ask-text); border-radius: var(--radius-13) var(--radius-13) var(--radius-3) var(--radius-13); margin: 4px 0 8px auto; }
+  & #spanel .q { padding: 8px 13px; background: var(--side-ask-bg); color: var(--side-ask-text); border-radius: var(--radius-12) var(--radius-12) var(--radius-4) var(--radius-12); margin: 4px 0 8px auto; }
   & #spanel .a .blk { margin: 0 0 6px; padding: 4px 0; gap: 0 5px; }
   & #spanel .a .blk:has(.choices) { padding: 9px 11px; margin-bottom: 0; }
-  & #spanel .spin { padding: 6px 9px 8px; border: 1px solid var(--side-pin-line); border-radius: var(--radius-10); background: var(--side-pin-bg); gap: 3px 6px; }
+  & #spanel .spin { padding: 6px 9px 8px; border: 1px solid var(--side-pin-line); border-radius: var(--radius-12); background: var(--side-pin-bg); gap: 3px 6px; }
   & #spanel .spin b { font: 550 var(--font-12) system-ui; }
   & #spanel .spin .pk { font-size: var(--font-12); }
   & #spanel .spin textarea { background: none; border: none; color: var(--side-pin-text); padding: 0 1px; min-height: 22px; resize: none; border-radius: 0; }
   & #spanel .sq { font-size: var(--font-12); background: var(--surface); padding: 4px 8px; border: 1px solid var(--line-raised); border-radius: var(--radius-8); color: var(--text-soft); }
-  & #spanel :is(.spin, .sq) button { min-width: 24px; min-height: var(--button-24); color: var(--text-soft); font-size: var(--font-17); }
+  & #spanel :is(.spin, .sq) button { min-width: 24px; min-height: var(--button-24); color: var(--text-soft); font-size: var(--font-16); }
   & #spanel .si { flex: none; display: grid; grid-template-columns: 1fr auto; gap: 5px; background: var(--surface-inset); border-radius: var(--radius-12); padding: 10px; border: 1px solid var(--white-28); }
   & #spanel .si:focus-within { border-color: var(--side-on-line); }
   & #spanel .si>textarea { grid-column: 1/-1; width: 100%; background: none; border: none; padding: 0 2px; resize: none; min-height: 2.6em; max-height: 16vh; }
   & #spanel .si>.sho { justify-self: start; align-self: center; }
-  & #spanel .si>.sho button { background: transparent; border: 1px solid var(--side-handoff-line); color: var(--danger); border-radius: var(--radius-7); padding: 0 10px; font-weight: 500; font-size: var(--font-13); height: var(--button-32); display: flex; align-items: center; gap: 7px; }
+  & #spanel .si>.sho button { background: transparent; border: 1px solid var(--side-handoff-line); color: var(--danger); border-radius: var(--radius-8); padding: 0 10px; font-weight: 500; font-size: var(--font-13); height: var(--button-32); display: flex; align-items: center; gap: 7px; }
   & #spanel .si>.sho button::before { content: "←"; font-size: var(--font-16); }
   & #spanel .si>button { border: 0; display: grid; place-items: center; padding: 0; width: 39px; height: var(--button-32); border-radius: var(--radius-8); color: var(--text-inverse); background: linear-gradient(165deg, var(--side-send-start), var(--side-send-end)); }
   & #spanel .si>button::before { content: ""; width: 18px; height: 18px; background: currentColor; mask: var(--ic-send) center/contain no-repeat; }
@@ -59,15 +59,15 @@ html:root {
   &:is(.mob, .sswap, :not(.wide)) #spanel { height: var(--side-height, 55vh); min-height: 340px; }
   &.mob #stabs button { height: var(--button-44); padding-inline: 8px; }
   &.mob #stabs .add { width: 44px; }
-  &.mob #spanel { padding: 11px; gap: 7px; font-size: var(--font-15); }
+  &.mob #spanel { padding: 11px; gap: 7px; font-size: var(--font-16); }
   &.mob #spanel .si textarea { min-height: 2.1em; }
-  &.mob #spanel .si>button { height: var(--button-42); width: 46px; }
-  &.mob #spanel .si>.sho button { height: var(--button-40); }
-  &.mob :is(#spanel .a, #reply) .choices button.choice { min-height: var(--button-42); }
+  &.mob #spanel .si>button { height: var(--button-44); width: 46px; }
+  &.mob #spanel .si>.sho button { height: var(--button-44); }
+  &.mob :is(#spanel .a, #reply) .choices button.choice { min-height: var(--button-44); }
   &.mob #reply .blk:not(.nonum) { gap: 0 6px; padding-left: 2px; padding-right: 0; }
 }
 
-html:root.mob #stabs button:not(.cur, .hand) { border: 1px solid transparent; background-clip: border-box; border-radius: var(--radius-9); }
+html:root.mob #stabs button:not(.cur, .hand) { border: 1px solid transparent; background-clip: border-box; border-radius: var(--radius-8); }
 html:root.mob #stabs button.add { border-color: var(--white-21); background: var(--surface); }
 html:root #spanel .a .body>.para:last-child { margin: 0; }
 html:root #spanel .a .gap { height: 4px; }
@@ -107,7 +107,7 @@ html:root.wide #stabs[data-desktop-tabs] .add::before {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h18v13H9l-6 5zM8.5 10.5h7M12 7v7'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 html:root :is(#spanel .a, #reply) .choices .addc {
-  display: inline-flex; align-items: center; justify-content: center; min-height: var(--button-34); padding: 0 9px;
+  display: inline-flex; align-items: center; justify-content: center; min-height: var(--button-32); padding: 0 9px;
   gap: 0; font-size: var(--font-13); color: var(--addc-text); border: 1px dashed var(--addc-line); border-radius: var(--radius-8);
   background: transparent; white-space: nowrap; margin: 0; position: static; flex: none; width: auto;
 }
@@ -115,9 +115,9 @@ html:root #spanel .a .choices .addc[aria-pressed=true] { background: var(--surfa
 html:root #reply .choices .addc[aria-pressed=true] { background: var(--pen-choice-bg); border-color: var(--pen-addc-line); color: var(--pen-choice-text); }
 html:root #reply .choices button.choice.on { background: var(--pen-choice-bg); border-color: var(--pen-choice-line); color: var(--pen-choice-text); }
 html:root #spanel .spin textarea::placeholder { color: var(--side-pin-hint); }
-html:root.mob :is(#spanel .a, #reply) .choices .addc { min-height: var(--button-42); min-width: 42px; }
+html:root.mob :is(#spanel .a, #reply) .choices .addc { min-height: var(--button-44); min-width: 44px; }
 @container (max-width: 355px) {
-  html:root :is(#spanel .a, #reply) .choices .addc::before { content: "＋"; font: var(--font-20)/1 system-ui; }
+  html:root :is(#spanel .a, #reply) .choices .addc::before { content: "＋"; font: var(--font-18)/1 system-ui; }
   html:root :is(#spanel .a, #reply) .choices button.choice { padding-inline: 8px; gap: 4px; }
 }
 @container (max-width: 292px) {
