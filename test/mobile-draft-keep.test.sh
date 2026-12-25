@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
+# 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
 # スマホの書きかけ (行メモ・選んだ選択肢・全体メモ・パネル入力欄・写真) が、同じタブで外へ出て帰っても・再読み込みしても残り、送った物・別の会話には出ないこと。
 # 本物の state・herdr・Orca・走っている Claude は見ない (RMV_STATE_DIR を一時領域へ、orca / herdr / ps は差し替え)。送信は画面の試験内で受ける。
 # 実行: bash rmv/test/mobile-draft-keep.test.sh   (bun / uv / playwright の chromium が要る。firefox は任意: 無ければ SKIP)

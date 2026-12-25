@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
+# 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
 # 履歴のない RMV で、Herdr の pane list だけから Codex の稼働表示を更新する。
 # 規則 (docs/rebuild/rules.md): R-025 Codex の pane の行
 set -eu
@@ -262,14 +262,14 @@ with sync_playwright() as p:
     free = page.locator("#free")
     red_pen = page.locator("#send")
     free.fill("A だけの赤ペン")
-    page.locator("#ctext").fill("A だけの下書き")
+    page.locator("#ctext").fill("パネルの下書き")
     expect(red_pen).to_be_enabled()
 
     loaded(sid_b)
     assert managed_post(name=name_a, livePane=managed_name, text="古い A の赤ペン").status == 409
     assert managed_post(name=managed_name, liveThread=sid, text="古い A の入力").status == 409
     expect(reply).to_have_text("会話 B の返信")
-    expect(page.locator("#ctext")).to_have_value("")
+    expect(page.locator("#ctext")).to_have_value("パネルの下書き") # 同じ pane の会話が替わったら、送っていない字は今の会話の欄に残る (赤ペンは混ざらない)
     assert not (tmp / "queue.jsonl").exists()
     pin_paragraph()
     free.fill("B だけの赤ペン")
@@ -283,7 +283,7 @@ with sync_playwright() as p:
     loaded(sid)
     expect(reply).to_have_text("会話 A の返信")
     expect(free).to_have_value("A だけの赤ペン")
-    expect(page.locator("#ctext")).to_have_value("A だけの下書き")
+    expect(page.locator("#ctext")).to_have_value("パネルの下書き")
     red_pen.click()
     expect(page.locator("#sent")).to_contain_text("キューに登録")
     loaded(sid_b)

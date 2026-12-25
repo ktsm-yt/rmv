@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 夜だけの試験 (test/nightly-only.txt)。PR では残り時間の分だけ回る
+# 夜だけの試験 (test/nightly-only.txt)。main への push では回らない
 # ヘッダートップの話題 (無ければ自動の題名、入りきらない時はヘッダートップのすぐ下の行) と、依頼文の無い返事に出す 1 つ前の依頼の試験。Orca などは stub、state は一時領域。値は全部作り物。
 # 実行: bash test/topic-band.test.sh   (bun / uv / playwright の chromium が要る)
 # 対照: RMV_DIR=<旧版の木 (git archive で取り出す)> で落ちる。RMV_SERVER / RMV_HOOK で片方だけ差し替えられる
@@ -16,7 +16,7 @@ def check(label, ok, got=""):
     n += 1; fail += not ok
     print(("ok   " if ok else "FAIL ") + label + ("" if ok else f" (got {str(got)[:240]!r})"), flush=True)
 NOW = dt.datetime.now().astimezone()
-SHORT = "見本アプリの設定画面の色を決める"  # 16 字
+SHORT = "見本アプリの設定画面の色決め"  # 14 字。字の幅が広い Linux でも sp624 の帯に入り、macOS の sp555 では入らない長さ
 LONG = "Manager: sample-app: 設定画面の色を二案から決めて、帳票の並びを日付順に直し、空の行を出さない (PR で止める)"  # 67 字。Bot の件名の形
 BAND = {"pc1280", "pc820", "fold820", "sp624"}  # SHORT が帯に入る幅。ほかは下の行
 CHAT, BOT = "20000001-2222-4222-8222-222222222222", {"id": "11111111-1111-4111-8111-111111111111", "name": "Manager"}
@@ -187,15 +187,13 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             for w in (640, 1280): pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(250); a.append(where())
             check("窓の幅 1280 → 640 → 1280 で帯 → 下の行 → 帯", a == [[True, False], [False, True], [True, False]], a)
             pg.set_viewport_size({"width": 820, "height": 800}); pg.wait_for_timeout(250)
-            def put_text(id, text):
-                control = pg.locator(f"#{id}")
-                original = control.text_content()
+            def put_text(id, text):  # 字は CSS で足す。件数は 2 秒ごとの読み直しが必ず書き直すので、textContent に入れると、帯が測る前に消える事がある
+                style = pg.add_style_tag(content=f"#{id}::after {{ content: {json.dumps(text, ensure_ascii=False)} }}")
                 try:
-                    control.evaluate("(el, text) => el.textContent = text", text)
                     until("!document.getElementById('topic').hidden")
                     dropped = where()
                 finally:
-                    control.evaluate("(el, text) => el.textContent = text", original)
+                    style.evaluate("e => e.remove()")
                 return [dropped, until("!!document.querySelector('#stamp span')")]
             a = [where(), put_text("sent", "送信済 12:34 " * 4)]; check("送信済の表示で入りきらなくなったら下の行、消えたら帯", a == [[True, False], [[False, True], True]], a)
             a = [where(), put_text("pos", "10000 / 10000 " * 4)]; check("件数の桁が増えて入りきらなくなったら下の行、戻れば帯", a == [[True, False], [[False, True], True]], a)
