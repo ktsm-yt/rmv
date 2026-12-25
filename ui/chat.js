@@ -248,13 +248,24 @@ const holdPanelReload = () => askSending || panelUploads.size > 0 || (isMobileUA
   : !!sendingId || [...sentKeep.values()].some((entry) => entry.reason) || !!readChatDraft(draftSession).trim() || panelImgs.has(draftSession));
 // PC: 自動の再読み込みの直前だけ、欄に出ていない下書きを同じタブに控え、開いた時に戻して控えを消す (手での再読み込みでは今までどおり残らない)。控えられなければ偽 = 再読み込みを待つ
 const STASH = "rmx.chat.reload";
-async function stashDrafts() {
+async function stashDrafts(writing) {
   if (isMobileUA) return true;
   for (const p of [...panelImgs.values()].flat()) if (!p.pdf && p.url.startsWith("blob:")) p.url = await shrink(p.url, p.video);
-  if (busy() || holdPanelReload()) return false; // 絵を作る間に打ち始めた
+  if (writing() || holdsReload()) return false; // 絵を作る間に打ち始めた
   const rows = [...sentKeep.values()].map(({ to, key, label }) => ({ to, key, label, text: readChatDraft(key), imgs: panelImgs.get(key) ?? [], shut: shutSeen.get(key) })).filter((x) => x.text || x.imgs.length);
   try { sessionStorage.setItem(STASH, JSON.stringify(rows)); return true; } catch { return false; }
 }
+// 画面を読み直してよいか。自動の読み直し (ui/nav.js の poll) も Float (float/Sources/AppDelegate.swift) も readyToReload だけに聞く。
+// 字を打てる欄を足したら、打ちかけを待たせる物をここに 1 つ入れるか、控えて読み直した後に戻す (入れ忘れは test/reload-fields.test.sh が赤にする)
+const reloadHolds = [
+  // 下書きは中身 (行メモ・ひとこと・写真) のある物だけ数える (Esc で外した後・返事をクリックしただけの空の入れ物で止まっていた、rmv-y1t)
+  () => [...drafts.keys()].some((n) => hasDraft(n) && (!isMobileUA || all.some((e) => e.name === n && (!drafts.get(n).at || drafts.get(n).at === rowAt(e))))),
+  () => isMobileUA && [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim() && all.some((e) => chatDraftKey(e) === key)),
+  holdPanelReload,
+];
+const holdsReload = () => reloadHolds.some((f) => f());
+// writing = 打っている途中か。poll は読んでいる途中も止める busy を渡す
+const readyToReload = async (writing = typing) => !writing() && !holdsReload() && stashDrafts(writing);
 if (!isMobileUA) try {
   const rows = JSON.parse(sessionStorage.getItem(STASH)) ?? [];
   sessionStorage.removeItem(STASH);

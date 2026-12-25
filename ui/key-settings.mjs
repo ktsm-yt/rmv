@@ -48,7 +48,7 @@ export function setupKeys(keys, fixed, locked) {
   const name = find('[name="name"]'), text = find('[name="text"]'), swap = find("select");
   const save = find(".key-save"), cancel = find(".key-cancel"), error = find('[role="alert"]');
   const slots = [...dialog.querySelectorAll("[data-slot]")];
-  let draft, selected, group;
+  let draft, selected, group, clean;
   const effective = k => draft[k].text ? draft[k] : empty(fixed[k] || "");
 
   function apply() {
@@ -125,8 +125,10 @@ export function setupKeys(keys, fixed, locked) {
       if (a && Object.hasOwn(colors, a.tint)) draft[k].tint = a.tint;
     }
     edit("1");
+    clean = JSON.stringify(draft);
   }
   reset();
+  reloadHolds.push(() => JSON.stringify(draft) !== clean); // 保存していない設定がある間は読み直さない
   document.getElementById("key-open").disabled = false;
   dialog.onkeydown = ev => {
     ev.stopPropagation();

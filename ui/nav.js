@@ -617,16 +617,13 @@ async function poll() {
   try {
     const hr = await fetch("/history", { cache: "no-store", headers: { "x-rmv-notices": "1", ...(paneOrder && { "x-rmv-order": "pane" }) } }).catch((e) => { backHeard(asked, null); throw e; }); // 並び順トグルを入れた端末だけ herdr の位置を頼む (server はほかの要求では読まない)
     backHeard(asked, hr.ok ? hr : null); // 502 などは切でなく通信の失敗
-    // index.html が更新されたら読み直す (サーバー再起動では開いたままの画面は変わらない、2026-09-29 実害)。赤ペンの下書き中は消さない
-    // 下書きは中身 (行メモ・ひとこと・写真) のある物だけ数える (Esc で外した後・返事をクリックしただけの空の入れ物で止まっていた、rmv-y1t)。
-    // 下書きで見送った時は覚えている版を進めない: 送り終えた・消した後の次の確かめで読み直す (進めると次に部品が変わるまで読み直さなかった)
+    // index.html が更新されたら読み直す (サーバー再起動では開いたままの画面は変わらない、2026-09-29 実害)。書きかけがある間は待つ (ui/chat.js の reloadHolds)
+    // 書きかけで見送った時は覚えている版を進めない: 送り終えた・消した後の次の確かめで読み直す (進めると次に部品が変わるまで読み直さなかった)
     const page = hr.headers.get("x-rmv-page");
     if (page) {
-      const savedChat = isMobileUA && [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim() && all.some((e) => chatDraftKey(e) === key));
-      const held = [...drafts.keys()].some((n) => hasDraft(n) && (!isMobileUA || all.some((e) => e.name === n && (!drafts.get(n).at || drafts.get(n).at === rowAt(e))))) || savedChat || holdPanelReload();
-      const stale = pageVer && page !== pageVer && !held && !busy(), stashed = !stale || await stashDrafts();
-      if (stale && stashed) return location.reload();
-      if (!held && stashed) pageVer = page;
+      const held = page !== pageVer && holdsReload();
+      if (pageVer && page !== pageVer && !held && !busy()) { if (await readyToReload(busy)) return location.reload(); }
+      else if (!held) pageVer = page;
     }
     const previousLiveState = liveState;
     const rows = await hr.json();
@@ -662,16 +659,23 @@ async function poll() {
     // 入力中・読んでいる途中でも、表示中と同じセッションの新着には切り替える (2026-10-22 user: 止めたかったのは他セッションの新着だけ)
     const sameSess = !!list[idx]?.session && next[0]?.session === list[idx].session;
     const keep = following && !hasDraft(shownName) && (!busy() || sameSess) ? null : list[idx]?.name; // 書きかけの赤ペン・入力中・読んでいる途中は新着で差し替えない (2026-10-16 user: 右のパネル入力欄で返事を書いている最中に別の返事へ切り替わり、一番上に戻されたように見えた)
+    // PC: 見ている依頼の行が最初の返事に替わった。行メモを打っている間は替えずに待ち、欄を離れた後 (ui/redpen.js の keepOldNotes が字を移す) の確かめで替える
+    const replied = !isMobileUA && shownName === cur?.name && isAskTarget(cur) && !next.some((e) => e.name === shownName);
+    if (replied && noteHeld()) return;
     list = next;
+    let to = 0;
     if (keep) {
       const j = list.findIndex((e) => e.name === keep);
       // 追従のフラグは変えない: 読んでいる途中で新着を見送っただけなので、一番上に戻れば次の新着に追従する (showIdx(j) は j > 0 だと追従を切る)
       if (j >= 0) { const f = following, shown = showIdx(j); following = f; await shown; return; }
+      if (replied) to = Math.max(0, list.findIndex((e) => askPanelKey(e) === askPanelKey(cur))); // 移した字のある会話に残る。先頭は別の会話の新着のことがある
     }
-    if (shownName === cur?.name && isAskTarget(cur) && next[0]?.sid && next[0].peer === "Claude Code" && askPanelKey(cur) === askPanelKey(next[0])) {
-      askReplyChange = { before: showRequest, after: showRequest + 1, name: next[0].name };
+    if (shownName === cur?.name && isAskTarget(cur) && next[to]?.sid && next[to].peer === "Claude Code" && askPanelKey(cur) === askPanelKey(next[to])) {
+      askReplyChange = { before: showRequest, after: showRequest + 1, name: next[to].name };
     }
-    await showIdx(0);
+    const f = following, shown = showIdx(to);
+    if (to) following = f; // 上と同じく、新着を見送っただけなので追従は続ける
+    await shown;
   } catch (e) { console.error(e); }
 }
 

@@ -58,7 +58,7 @@ final class FakeSite {
             guard serving else { return } // Held open and never answered, even after the site starts serving.
             let body = """
             <title>rmv</title><h1>rmv</h1><a id=bad href="ftp://example.com/">x</a><iframe srcdoc="x"></iframe><textarea id=note></textarea>
-            <script>onload = () => fetch("/shown")</script>
+            <script>onload = () => fetch("/shown"); const readyToReload = async () => !note.value</script>
             """
             let reply = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: \(body.utf8.count)\r\n\r\n\(body)"
             _ = reply.withCString { write(client, $0, strlen($0)) }
