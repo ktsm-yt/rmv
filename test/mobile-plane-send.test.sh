@@ -62,6 +62,10 @@ def pick(session):
     press(f'#proj #cchips [data-s="{session}"]')
     pg.wait_for_function("s => chatPin() === s && chatTo()?.session === s", arg=session)
 
+def aim(session):
+    """本文はそのままで、送り先だけを session にする (Botチップを押した後のように、本文と送り先が違う形)"""
+    pg.evaluate("s => { chatPins[''] = s; renderChat(); }", session)
+
 def note():
     press("#reply .num")
     red.fill("テスト")
@@ -181,6 +185,7 @@ def different(same_session=False):
     if number == "3-d":
         press('#chips [data-s="codex-sa"]')
         shown(latest)
+        aim(pane)
     elif same_session:
         press("#prev")
         shown(old)
@@ -188,6 +193,7 @@ def different(same_session=False):
     else:
         press('#chips [data-s="term_beta"]')
         shown(other)
+        aim("term_alpha")
     note()
     panel("追伸")
     if number == "7-d":
@@ -666,13 +672,14 @@ def no_target(empty):
 
 def no_target_elsewhere():
     pick("term_alpha")
-    pg.evaluate("chatPins[''] = 'codex-pane-gone'; renderChat()")
+    aim("codex-pane-gone")
     note()
     press("#dpen")
     send("#send", "hold")
     press("#dpen")
     press('#chips [data-s="term_beta"]')
     shown(other)
+    aim("codex-pane-gone")
     finish(500)
     assert pg.evaluate("chatTo()") is None and not cmsg.text_content() and not akmsg.text_content(), (cmsg.text_content(), akmsg.text_content())
 
@@ -1485,6 +1492,8 @@ def elsewhere(pinned):
     press("#ctoggle")
     press('#chips [data-s="term_beta"]')
     shown(other)
+    if pinned:
+        aim("term_alpha")
     assert pg.evaluate("chatTo().session") == ("term_alpha" if pinned else "term_beta")
     finish(500)
     shot(number + "-other")
