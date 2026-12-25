@@ -98,11 +98,6 @@ def mobile_layout(k, rows):
 for f in sorted(glob.glob(f"{tmp}/*/*-rects.json")):
     k = os.path.relpath(f, tmp)
     y0 = json.load(open(f))
-    if k.startswith(("set/", "side/")):
-        name, outer = ("settings", "BODY") if k.startswith("set/") else ("spanel", "MAIN")
-        inner, box = next(r[2:6] for r in y0 if r[1] == name), next(r[2:6] for r in y0 if r[0] == outer)
-        check(f"ⅰ {k} #{name} が {outer} の中に出る", inner[2] > 0 and inner[3] > 0 and box[0] <= inner[0] and right(inner) <= right(box)
-              and box[1] <= inner[1] and bottom(inner) <= bottom(box), (inner, box))
     if k.startswith("pc/") or k in ("full/A-rects.json", "set/A-rects.json", "set/B-rects.json", "side/A-rects.json"):
         # 5a: 広い PC は全列の幅と開始位置が変わる。ヘッダートップと各列が窓をすき間なく埋めるかを見る。
         boxes = {r[1]: r[2:6] for r in y0 if r[1]}

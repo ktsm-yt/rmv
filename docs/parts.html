@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja">
-<!-- 部品の見本ページ。開き方: open docs/parts.html (server は要らない。Chrome 系のブラウザで見る)
+<!-- 部品の見本ページ。開き方: open docs/parts.html (server は要らない。Chrome 系のブラウザで見る。Firefox では値の一覧が出ない)
      値も部品の CSS もここには写さない。値の一覧は ui/tokens.css から読み、部品は本体の CSS をそのまま当てた iframe に出す。
      部品の並びと id は本体の画面と同じ。本体の側を変えたら、下の <template> も合わせる。JS は動かさないので、押しても何も起きない -->
 <head>
@@ -202,6 +202,13 @@
 <!-- /部品 -->
 </div>
 <script>
+const CSS = ["tokens", "base", "reply", "mobile", "look-new", "mobile-actions", "settings", "side-chat"]; // index.html の link と同じ順
+for (const frame of document.querySelectorAll("iframe")) {
+  const {html, body} = frame.dataset;
+  frame.srcdoc = `<!doctype html><html lang="ja" class="${html}"><meta charset="utf-8">${CSS.map(n => `<link rel="stylesheet" href="../ui/${n}.css">`).join("")}<body class="${body}">${frame.nextElementSibling.innerHTML}`;
+}
+
+// 値の一覧。computedStyleMap が無いブラウザ (Firefox) ではここで止まるので、部品の枠より後に置く
 const SHOW = {font: ["fontSize", "あア字 Aa 12"], button: ["height", ""], radius: ["borderRadius", ""], color: ["background", ""]};
 const UNDER = "linear-gradient(90deg, var(--white) 50%, var(--bg) 50%)"; // 透かしの色が見えるように、左半分に白・右半分に地の色を敷く
 const values = [...document.documentElement.computedStyleMap()].filter(([name]) => name.startsWith("--"));
@@ -211,11 +218,6 @@ for (const [name, value] of values.sort(([a], [b]) => a.localeCompare(b, "en", {
   box.className = kind === "font" ? "" : "box"; box.style[prop] = kind === "color" ? `linear-gradient(var(${name}), var(${name})), ${UNDER}` : `var(${name})`; box.textContent = text;
   code.textContent = name; item.append(box, code, String(value));
   document.querySelector(`.list.${kind}`).append(item);
-}
-const CSS = ["tokens", "base", "reply", "mobile", "look-new", "mobile-actions", "settings", "side-chat"]; // index.html の link と同じ順
-for (const frame of document.querySelectorAll("iframe")) {
-  const {html, body} = frame.dataset;
-  frame.srcdoc = `<!doctype html><html lang="ja" class="${html}"><meta charset="utf-8">${CSS.map(n => `<link rel="stylesheet" href="../ui/${n}.css">`).join("")}<body class="${body}">${frame.nextElementSibling.innerHTML}`;
 }
 </script>
 </body>

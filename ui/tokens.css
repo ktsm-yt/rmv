@@ -40,7 +40,7 @@
   --side-pin-bg: #161e2d; --side-pin-text: #edf3fc; --side-pin-line: #344a6d; --side-pin-hint: #aebbd1;
   --side-on-bg: #213351; --side-on-text: #dbeaff; --side-on-line: #5578ae; --side-addc-text: #c0d7ff; --side-addc-line: #83a5dc;
 
-  /* スマホの下部バー・会話チップ・一覧 */
+  /* スマホ下部バー・会話チップ・サイドバー */
   --phone-on-text: #c2daff; --phone-on-line: #426491; --phone-chip-line: #406294; --phone-view-on: #c3dcff; --attach-count-bg: #365479;
   --dest-text: #dcecff; --dest-line: #3a5271; --dest-divider: #354d6a; --dest-toggle: #a4c7ff;
 
