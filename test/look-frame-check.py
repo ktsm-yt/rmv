@@ -1545,7 +1545,7 @@ def mobile_tree_url(br, base, tmp):
                 pg.reload()
             expect(pg.locator('#chips .on[data-s="term_111"]')).to_be_visible()
             state = tree_state(pg)
-            assert state["shown"] == "term_111" and state["pin"] == state["to"] == "term_102", state
+            assert state["shown"] == state["pin"] == state["to"] == "term_111", state
             assert "term_102" in state["list"], state
             if pg.locator("#proj").is_visible():
                 pg.locator("#ptoggle").tap()

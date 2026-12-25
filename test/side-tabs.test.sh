@@ -851,10 +851,11 @@ with sync_playwright() as p:
         to = "document.querySelector('#cchips .chip.on')?.textContent ?? ''"
         c0 = pg.evaluate(to); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(700); c1 = pg.evaluate(to)
         check("P6 『送信』のボタンの後、焦点はどの入力欄にも無く、y で許可・←→ で前後の返事・↓ で送り先がすぐ動く", act not in ("sta", "spin", "TEXTAREA", "INPUT") and y and n1 != n0 == n2 and c1 != c0, (act, y, n0, n1, n2, c0, c1))
+        pg.keyboard.press("ArrowUp"); pg.wait_for_timeout(700)  # 送り先を元の会話 (proj) へ戻して固定する
         for f in (o + ".json", o + ".md", pf): os.path.exists(f) and os.remove(f)
         hsedit(lambda st: st["panes"].pop("wU:p1"))
     blk("P6 の続き (↑↓・←→・y)", p6c)
-    def p10():  # P6 の続き: 『Hand off Main』が送れなかった後・『＋』の後・カードの 💬 (ひとことあり) の後も、直後の ⌘+Enter を 1 回だけ止めて知らせる。焦点は動かさない (rmv-93x)。送り先は前の段の ↓ で proj に固定してある
+    def p10():  # P6 の続き: 『Hand off Main』が送れなかった後・『＋』の後・カードの 💬 (ひとことあり) の後も、直後の ⌘+Enter を 1 回だけ止めて知らせる。焦点は動かさない (rmv-93x)。送り先は前の段の ↑ で proj に固定してある
         o = f"{state}/history/20261129-090000-other"
         for y in branches():  # カードの 💬 は押すたびに新しいサイドチャットを開くので、1 本目 (表の返事のある 10:05) だけ残して始める
             if y["n"] != 1: pg.request.post(f"{base}/side/close", data={"parent": P, "n": y["n"], "made": y["made"]}, headers={"origin": base})
@@ -1291,7 +1292,7 @@ with sync_playwright() as p:
             pg.held.append(r) if pg.mode == "hold" else r.fulfill(status=500, body="試験の失敗") if pg.mode == "fail" else r.continue_()
         pg.route("**/side?*", side)
         pg.goto(base); pg.wait_for_function(f"document.querySelector('#reply')?.innerText.includes('{first}') && sideFor === curName() && document.querySelectorAll('#cchips .chip').length >= 4", timeout=10000)
-        pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(500)  # 1 回目の ↓ は表示中の会話 (10:05) を選ぶ
+        pg.locator("#cchips .chip").first.click(); pg.wait_for_timeout(500)  # 表示中の会話 (一番上の行) を選ぶ
         pg.evaluate(f"(() => {{ const t = () => {TABS}; window.__tabs = [t()]; new MutationObserver(() => {{ if (__tabs.at(-1) !== t()) __tabs.push(t()); }}).observe(document.getElementById('stabs'), {{ subtree: true, childList: true, attributes: true }}); }})()")
         pg.gets.clear(); return pg
     def until(pg, js, t=5000):  # 来なければ例外で止めず False (直す前の版は FAIL として数える)
@@ -1420,7 +1421,7 @@ with sync_playwright() as p:
         pg.locator("#spanel .sho button").click(); return until(pg, f"/^メイン\\d*\\*.*待ち/.test({TABS})")
     draft = lambda: (pg.locator('#reply [data-anchor="1"]').first.click(), until(pg, "document.activeElement?.matches('.pin textarea')"), pg.keyboard.type("元の会話の下書き"), pg.wait_for_timeout(300))
     def cmd(): k = len(sends); pg.keyboard.press("Meta+Enter"); pg.wait_for_timeout(600); return sends[k:]
-    read(4, "前の依頼"); read(2, "前の依頼"); pg.goto(base); until(pg, "document.querySelectorAll('#cchips .chip').length >= 4"); pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(500)
+    read(4, "前の依頼"); read(2, "前の依頼"); pg.goto(base); until(pg, "document.querySelectorAll('#cchips .chip').length >= 4"); pg.locator("#cchips .chip").first.click(); pg.wait_for_timeout(500)
     conv(4); until(pg, f"{AHEAD} === '~1,~4'"); ok = press(); got = pg.evaluate(TABS)
     css = pg.evaluate("[...document.querySelectorAll('#stabs .sl button')].map((b) => getComputedStyle(b).textDecorationLine === 'underline' && getComputedStyle(b).textDecorationStyle)")
     check("自動で閉じる 例 2: 読まれるまでは、押したサイドチャットタブだけに点線の下線と『待ち』が付いて残る。進んだ数の印と並べてどちらも出る", ok and got == "メイン*|09:04~1×|10:04~4待ち×|＋" and css == [False, "dashed"] and pg.evaluate(TITLE).endswith(" 元の会話はこの後 4 返事進んでいる 元の会話に読まれたら閉じる"), (got, css, pg.evaluate(TITLE)))
