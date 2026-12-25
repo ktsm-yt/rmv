@@ -182,15 +182,15 @@ with sync_playwright() as p:
     page2 = br.new_page(viewport={"width": 1440, "height": 900})
     page2.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({'': 'term_a'}))")
     page2.goto(base + "?s=term_a")
-    page2.locator(f'#chips .mbot[data-s="mainbot-{front}"]').evaluate("e => e.click()")  # Botチップは本文だけを替える
+    page2.locator(f'#chips .mbot[data-s="mainbot-{front}"]').evaluate("e => e.click()")  # Botチップは送り先も替える
     expect(page2.locator("body")).to_contain_text("会話『会話 A』に届きます")
     n = len(sends())
-    page2.locator("#ctext").fill("固定先へ")
+    page2.locator("#ctext").fill("Botチップから")
     page2.locator("#csend").click()
     term = tmp / "terminal"
     for _ in range(50):
-        if term.exists() and "term_a" in term.read_text(): break
+        if len(sends()) > n: break
         time.sleep(0.1)
-    assert "term_a" in term.read_text() and len(sends()) == n, (sends(), term.read_text() if term.exists() else "")
-    print("ok   画面: 別の送り先を固定している時は、仮の行を開いていても固定先へ送る", flush=True)
+    assert sends()[-1].startswith(f"orchestration send --to bot:{front} --chat {ca}") and not (term.exists() and "term_a" in term.read_text()), (sends(), term.read_text() if term.exists() else "")
+    print("ok   画面: 別の送り先を選んでいても、Botチップを押した後は Front へ送る", flush=True)
 PY

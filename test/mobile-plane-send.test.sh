@@ -63,7 +63,7 @@ def pick(session):
     pg.wait_for_function("s => chatPin() === s && chatTo()?.session === s", arg=session)
 
 def aim(session):
-    """本文はそのままで、送り先だけを session にする (Botチップを押した後のように、本文と送り先が違う形)"""
+    """本文はそのままで、送り先だけを session にする (本文と送り先が違う形を直に作る)"""
     pg.evaluate("s => { chatPins[''] = s; renderChat(); }", session)
 
 def note():

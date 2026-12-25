@@ -215,7 +215,7 @@ def separate(number):
         pg.locator("#ctoggle").tap()
     pg.locator('#chips [data-s="term_a"]').tap()
     shown(a)
-    pg.evaluate("chatPins[''] = 'term_b'; renderChat()")  # 本文は A、送り先は B (Botチップを押した後のように、本文と送り先が違う形)
+    pg.evaluate("chatPins[''] = 'term_b'; renderChat()")  # 本文は A、送り先は B の形を直に作る
     assert pg.evaluate("chatTo().name") == b
     memo("foo")
     before = free.input_value()

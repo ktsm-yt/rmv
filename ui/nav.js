@@ -42,8 +42,8 @@ document.getElementById("chips").addEventListener("click", async (ev) => {
   if (!b) return;
   if (pressGone(ev, b.dataset.s)) return renderChips();
   const s = b.dataset.s;
-  // 『最新』は選んだ会話を外し、会話チップは送信先リストの行と同じく送り先も移す。Botチップと、一覧に無い物 (返事の無い会話・開いている知らせ) は本文だけを替える
-  if (!s || (!b.matches(".mbot") && all.some((e) => e.session === s))) return pickChip(s);
+  // 『最新』は選んだ会話を外し、会話チップとBotチップは送信先リストの行と同じく送り先も移す。一覧に無い物 (返事の無い会話・開いている知らせ) は本文だけを替える
+  if (!s || all.some((e) => e.session === s)) return pickChip(s);
   SESS = s;
   setParam("s", SESS);
   await reselect();
