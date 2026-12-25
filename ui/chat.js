@@ -467,7 +467,7 @@ function renderChat() {
     document.getElementById("ddot").className = to?.live ? stOf(to).st : "";
     document.getElementById("dwait").innerHTML = (wait ? `<b>待ち </b>${wait}` : "") + (run ? `<span>${wait ? " / " : ""}動作中 ${run}</span>` : "");
   }
-  // 『追従』の行は無くした (rmv-crd、user「追従状態にしてることがほぼない」)。固定は上の『最新』で外す (ui/nav.js)
+  // 『追従』の行は無くした (rmv-crd、user「追従状態にしてることがほぼない」)。固定は本文が最新に戻る時に外れる (dropPinOnLatest)
   // 並び順トグル (ui/nav.js の paneOrder): 送信先リストの行だけ herdr の pane の位置の順にする。位置の無い行 (Rex・Orca の端末・終わった会話) は後ろに今の新しい順のまま (安定な並べ替え)。
   // 紫の Bot の行 (bots)・枠 (cap・room)・稼働リスト (上の live)・上の帯のチップは並べ替えない
   const listed = orderDestinations(shown);
