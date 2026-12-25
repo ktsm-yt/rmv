@@ -1,7 +1,7 @@
 # test/ の試験を 2 段で回す。
 # PR と main への push: bun の試験と、test/nightly-only.txt に無いシェルの試験 (毎回の束)。
-#   重い 5 本の組を固定し、残りを glob 順に test 1/3・test 2/3・test 3/3 に振り分ける。bun の試験はどの回も 1 組目だけ。
-#   変えた・足した『夜だけ』の試験は一覧順に 3 組に分け直し、毎回の束の後、job の開始から 14 分まで回す。
+#   重い 8 本の組を固定し、残りを glob 順に test 1/4 〜 test 4/4 に振り分ける。bun の試験はどの回も 1 組目だけ。
+#   変えた・足した『夜だけ』の試験は一覧順に 4 組に分け直し、毎回の束の後、job の開始から 14 分まで回す。
 #   見ていない物は赤にせず、名前を注記と job summary に出す (夜の全量で回る)。
 # 夜 (03:17 JST) と手で起こした回 (workflow_dispatch): 毎回の束は 2〜4 組目、夜だけの一覧は 1〜4 組目に順に振り分け、全部回す。
 #   job ごとに、落ちた試験だけを同じ job の中で 1 回流し直し、
@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1,2,3,4]' || '[1,2,3]') }}
+        shard: [1, 2, 3, 4]
     runs-on: macos-latest
     # 夜と手の回は流し直しを含めて 45 分。PR・push は 20 分で、夜だけの試験を足すのは開始から 14 分まで。
     timeout-minutes: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 45 || 20 }}
@@ -82,14 +82,15 @@ jobs:
             fi
           fi
           tests=(); added=()
-          # PR・push では重い 5 本の組を固定し、残りだけを glob 順に数える。
+          # PR・push では重い 8 本の組を固定し、残りだけを glob 順に数える。
           i=0
           for t in test/*.test.sh; do
             if grep -qxF "${t#test/}" <<<"$night"; then continue; fi
             case "$full:$t" in
-              false:test/look-frame.test.sh) slot=2 ;;
-              false:test/press-approve.test.sh|false:test/mobile-plane-send.test.sh) slot=1 ;;
-              false:test/press-quick.test.sh|false:test/herdr-agy-rows.test.sh) slot=3 ;;
+              false:test/press-approve.test.sh|false:test/quick-send-notes.test.sh) slot=1 ;;
+              false:test/look-frame.test.sh|false:test/draft-follow.test.sh) slot=2 ;;
+              false:test/mobile-plane-send.test.sh|false:test/herdr-agy-rows.test.sh) slot=3 ;;
+              false:test/press-quick.test.sh|false:test/press-lost.test.sh) slot=4 ;;
               true:*) slot=$((i++ % (SHARDS - 1) + 2)) ;;
               *) slot=$((i++ % SHARDS + 1)) ;;
             esac
@@ -166,11 +167,11 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          if [ -z "${T0:-}" ]; then echo "::warning::test $SHARD/3 の job の時間が測れない (T0 が無い)"; exit 0; fi
+          if [ -z "${T0:-}" ]; then echo "::warning::test $SHARD/4 の job の時間が測れない (T0 が無い)"; exit 0; fi
           s=$(($(date +%s) - T0))
-          echo "test $SHARD/3: 開始から ${s} 秒"
+          echo "test $SHARD/4: 開始から ${s} 秒"
           if [ $s -gt 900 ]; then
-            msg="test $SHARD/3 の job が $((s / 60)) 分 $((s % 60)) 秒かかった (15 分超え)。ここまで掛かるのは明らかにおかしいので、docs/dev-notes.md の『CI の時間』に従って直す"
+            msg="test $SHARD/4 の job が $((s / 60)) 分 $((s % 60)) 秒かかった (15 分超え)。ここまで掛かるのは明らかにおかしいので、docs/dev-notes.md の『CI の時間』に従って直す"
             echo "::warning::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi

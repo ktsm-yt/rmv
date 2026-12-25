@@ -3,7 +3,7 @@
 // terminal.ts・parts.ts からは型だけ読む (値を読むと、それらがこれを import するので循環する)
 import { LIVE_TTL, ORIGINS, PERM_TTL, type Perm, STATE, type Term, isWorkerHandle } from "./core.ts";
 import type { PermRec } from "./events.ts";
-import type { Place } from "./parts.ts";
+import type { Answers, Place } from "./parts.ts";
 import { claudeTerminals } from "./peer-claude.ts";
 import { draftTextOnScreen } from "./screen.ts";
 import type { Run, Target } from "./terminal.ts";
@@ -69,15 +69,15 @@ export function loadWorkers(maxAge: number): Promise<void> {
   })();
   return (workersCall = call).done;
 }
-let termCache: { at: number; terms: Term[] | null; handles: Set<string> | null } | null = null; // handles = 書けない端末も入れた、今ある端末
+let termCache: { at: number; terms: Term[] | null; handles: Answers["handles"] } | null = null; // handles = 書けない端末も入れた、今ある端末
 export async function liveTerminals(maxAge: number): Promise<Term[] | null> {
   if (termCache && Date.now() - termCache.at < maxAge) return termCache.terms;
-  let terms: Term[] | null = null, handles: Set<string> | null = null;
+  let terms: Term[] | null = null, handles: Answers["handles"] = null;
   try {
     const p = Bun.spawn([ORCA, "terminal", "list", "--json"], { stdout: "pipe", stderr: "ignore" });
     const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
     const list = code === 0 ? JSON.parse(out)?.result?.terminals : null;
-    if (Array.isArray(list)) [terms, handles] = [list.filter((t) => t?.connected && t?.writable), new Set(list.map((t) => t?.handle))];
+    if (Array.isArray(list)) [terms, handles] = [list.filter((t) => t?.connected && t?.writable), { at: Date.now(), open: new Set(list.map((t) => t?.handle)) }];
   } catch {}
   termCache = { at: Date.now(), terms, handles };
   return terms;
@@ -302,7 +302,7 @@ export const orca: Place = {
     return {
       alive: a.terms ? handle !== null && !!term && (!a.claude || a.claude.has(handle)) || (isWorkerHandle(handle) && !!a.claude?.has(handle)) : a.claude ? handle !== null && a.claude.has(handle) : true,
       title: term?.title ?? null, status: null, lastOutputAt: term?.lastOutputAt ?? null,
-      shut: !!handle && !isWorkerHandle(handle) && a.handles?.has(handle) === false,
+      shut: !!handle && !isWorkerHandle(handle) && a.handles?.open.has(handle) === false ? a.handles.at : 0,
       root: term?.worktreePath, // Orca の worktreePath は会話の中で cd しても動かない (herdr の pane の行も、Orca の端末があればこれ)
     };
   },

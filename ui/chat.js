@@ -42,11 +42,11 @@ function clearNotice(key) {
   if (entry && !isMobileUA) keepUnsent(key, entry.to, stillFailed(entry.failed));
   else sentKeep.delete(key);
 }
-// PC: 送れなかった文 (下書きの鍵 → 送った時の字)。欄にある字のうち、どれが送れなかった文かを splitDraft が見分ける
+// PC: 送れなかった文が下書きのどこにあるか。下書きの鍵 → [{ said: 送った時の字, at: 始まる所, now: 今の字 }] (前から順)。同じ字を足しても取り違えないよう、字を探さず、打つたびに場所を追う (editSaid)
 const saidAt = new Map();
 // 送れなかった赤ペンの下書き d を text にして key のパネルの下書きへ移した: 控えの運んだ物も、移した先を指す
 function noteMoved(key, d, text) {
-  if (text) saidAt.set(key, [...saidAt.get(key) ?? [], text]);
+  if (text) saidAt.set(key, [...saidAt.get(key) ?? [], { said: text, at: readChatDraft(key).length - text.length, now: text }]);
   for (let x = sentKeep.get(key); x; x = x.older) for (const l of [x.texts, x.failed]) if (l?.includes(d)) l.push(key, ...d.imgs);
 }
 let draftAsk = null, askReplyChange = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている下書きの鍵。届いているかもしれないので、下書きを移さない
@@ -112,18 +112,35 @@ function draftReturns({ to, key }) {
   return !!latest && (isMobileUA ? archiveVisible(latest) : !latest.archived) && (latest.live || !canOf(latest).alive) && panelDraftKey(latest) === key;
 }
 // PC: 会話の下書きを、送れなかった物 (lost) とまだ送っていない物 (fresh) に分ける。
-// 送れなかった文に続けて足した字と、行で分かれた字は、送っていない字。送れなかった文の途中を直した字は、分けずに送れなかった文とみなす (書き直した時は全部が送っていない字)
+// 送れなかった文の前・後ろに足した字は、送っていない字 (同じ行でも分け、残りは改行でつなぐ)。送れなかった文の途中を直した字は、分けずに送れなかった文とみなす (半分より多く書き直した時は、送っていない字)
+// said = 送れなかった物だけを下書きに残した時の、saidAt の中身
 function splitDraft(key) {
   const text = readChatDraft(key), imgs = panelImgs.get(key) ?? [], failed = sentKeep.get(key)?.failed ?? [];
-  const saids = failed.includes(key) && saidAt.get(key) || [];
-  let fresh = text;
-  for (const said of saids) {
-    const at = fresh.startsWith(said) ? 0 : `\n${fresh}\n`.indexOf(`\n${said}\n`);
-    if (at >= 0) fresh = [fresh.slice(0, at).replace(/\n$/, ""), fresh.slice(at + said.length).replace(/^\n/, "")].filter(Boolean).join("\n");
-    else if (kept([...said], [...fresh], Array(said.length).fill(false)).filter((added) => !added).length * 2 > [...fresh].length) fresh = ""; // 半分より多くが送った字のまま
-  }
-  const lost = fresh === text ? "" : fresh ? saids.filter((said) => text.includes(said)).join("\n") : text;
-  return { lost, fresh, lostImgs: imgs.filter((p) => failed.includes(p)), freshImgs: imgs.filter((p) => !failed.includes(p)) };
+  const same = ({ said, now }) => now === said || kept([...said], [...now], Array(said.length).fill(false)).filter((added) => !added).length * 2 > [...now].length;
+  const saids = failed.includes(key) ? (saidAt.get(key) ?? []).filter((s) => text.startsWith(s.now, s.at) && same(s)) : [];
+  let fresh = text, at = 0;
+  for (const s of saids.toReversed()) fresh = [fresh.slice(0, s.at).replace(/\n$/, ""), fresh.slice(s.at + s.now.length).replace(/^\n/, "")].filter(Boolean).join("\n");
+  const said = saids.map((s) => { const left = { ...s, at }; at += s.now.length + 1; return left; });
+  return { lost: fresh ? said.map((s) => s.now).join("\n") : text, said, fresh, lostImgs: imgs.filter((p) => failed.includes(p)), freshImgs: imgs.filter((p) => !failed.includes(p)) };
+}
+// 送れなかった文の場所を、欄の字の [a, b) が c までの字に替わった分だけ動かす (now = 替わった後の欄)。そのままの文のすぐ前と後ろに足した字は外、途中を直した字は中。丸ごと選んで打ち替えた文と、消した文は、もう無い
+const editSaid = (saids, now, [a, b, c]) => saids.flatMap((s) => {
+  const { said, at } = s, end = at + s.now.length;
+  if (s.now === said ? a >= end || b <= at : a > end || b < at) return [b <= at ? { ...s, at: at + c - b } : s];
+  if (a <= at && b >= end) return [];
+  const from = Math.min(a, at), text = now.slice(from, Math.max(b, end) + c - b), i = text.indexOf(said); // 直した字が元に戻ったら、そのままの文に戻す
+  return [i < 0 ? { said, at: from, now: text } : { said, at: from + i, now: said }];
+});
+// 欄の字が was から now に替わった時の、替わった所 [始まり, 前の終わり, 今の終わり]。start = 前に選んでいた所の頭、caret = 今のカーソル。選んで打ち替えた時は、同じ字があっても全部が替わったと数える
+function editedAt({ value: was, start }, now, caret) {
+  const grown = now.length - was.length;
+  const from = Math.min(start, caret), to = caret - grown; // 打った・貼った字、消した字
+  if (from <= to && was.slice(0, from) === now.slice(0, from) && was.slice(to) === now.slice(caret)) return [from, to, caret];
+  const most = Math.min(was.length, now.length); // 取り消し・字のドラッグ: 前と後ろから、同じ字の所を除く
+  let a = 0, z = 0;
+  while (a < most && was[a] === now[a]) a++;
+  while (z < most - a && was.at(-1 - z) === now.at(-1 - z)) z++;
+  return [a, was.length - z, now.length - z];
 }
 const setPictures = (key, l) => l.length ? panelImgs.set(key, l) : panelImgs.delete(key);
 // PC: その下書きの行き先になる、今の会話の行。端末の一番新しい会話。端末が動いていなければ、同じ会話を別の端末で開き直した行 (Codex の返事の行が端末の行にまとまった時も)。窓口役の Bot は、送信先リストに出る一番新しい会話
@@ -142,7 +159,7 @@ function moveDrafts(to) {
   for (const [key, entry] of [...sentKeep]) {
     const row = currentRow(entry.to), next = row && chatDraftKey(row);
     if (!next || next === key || key === at || [key, next].includes(sendingId)) continue;
-    const { lost, fresh, lostImgs, freshImgs } = splitDraft(key), pictures = canOf(row).images ? freshImgs : [];
+    const { lost, said, fresh, lostImgs, freshImgs } = splitDraft(key), pictures = canOf(row).images ? freshImgs : [];
     if (!fresh && !pictures.length) continue;
     const shown = [key, next].includes(draftSession);
     if (shown && panelComposing) continue; // 変換中の欄は書き換えない。変換が終わると描き直す
@@ -155,6 +172,7 @@ function moveDrafts(to) {
         fillPanel(text, text.length - fresh.length);
       } else {
         writeChatDraft(key, lost);
+        saidAt.set(key, said);
         if (next === draftSession) fillPanel(text); else writeChatDraft(next, text);
       }
     }
@@ -166,18 +184,22 @@ function moveDrafts(to) {
   }
 }
 // PC: 端末ごと閉じて、その端末にも別の端末にも続きの会話が無ければ、送っていない字と写真を消す (送れなかった物は残す)。
-// 閉じたと分かるのは、行に server の shut が付いた時だけ (Claude だけを終えた・端末の一覧が取れない時は付かない)。一瞬の取り違えで消さないよう、poll で 2 回続いた時に 1 度だけ消す。閉じた後に打った字は消さない
-const shutSeen = new Map();
+// 閉じたと分かるのは、行に server の shut が付いた時だけ (Claude だけを終えた・端末の一覧が取れない時は付かない)。shut = 閉じたと分かった一覧を取った時刻 (server の ms)。
+// 1 回だけ欠けた一覧では消さず、SHUT_GAP 以上あけて取った 2 つの一覧が続けて閉じたと言う時に 1 度だけ消す。閉じた後に打った字は消さない
+const SHUT_GAP = 5000; // 1 回の欠けは続く 5.9 秒 (5.85〜5.99) のどこで見ても差 0 で、消すまで 5 秒の余裕がある。本当に閉じた時の差は 5.96〜6.04 秒で、閉じて 7.2〜9.6 秒後に消える (既定の設定で 10 回ずつ)
+const SHUT_DONE = Number.MAX_SAFE_INTEGER, shutSeen = new Map(); // 下書きの鍵 → 閉じたと初めて言った一覧の時刻。消し終えたか、閉じてから開いた会話は SHUT_DONE
 function dropShutDrafts() {
   if (isMobileUA) return;
   for (const [key, { to }] of sentKeep) {
     const row = currentRow(to);
     if (!row?.shut || chatDraftKey(row) !== key) { shutSeen.delete(key); continue; }
     if (key === sendingId || (panelComposing && key === draftSession)) continue;
-    shutSeen.set(key, (shutSeen.get(key) ?? 0) + 1);
-    if (shutSeen.get(key) !== 2) continue;
-    const { lost, freshImgs } = splitDraft(key);
+    if (!shutSeen.has(key)) shutSeen.set(key, row.shut);
+    if (row.shut - shutSeen.get(key) < SHUT_GAP) continue;
+    shutSeen.set(key, SHUT_DONE);
+    const { lost, said, freshImgs } = splitDraft(key);
     writeChatDraft(key, lost);
+    saidAt.set(key, said);
     clearSentImages(freshImgs);
   }
 }
@@ -188,12 +210,23 @@ function fillPanel(text, shift = 0) {
   ctext.value = text;
   if (document.activeElement === ctext) ctext.setSelectionRange(selectionStart + shift, selectionEnd + shift);
 }
-// 変換中の欄を書き換えると変換が壊れるので、下書きの入れ替えは変換が終わってからまとめてする。欄を空にしたら、次に打つ字は送れなかった文の続きではない
+// 変換中の欄を書き換えると変換が壊れるので、下書きの入れ替えは変換が終わってからまとめてする
 let panelComposing = false;
 if (!isMobileUA) {
   ctext.addEventListener("compositionstart", () => { panelComposing = true; });
   ctext.addEventListener("compositionend", () => setTimeout(() => { panelComposing = false; renderChat(); }));
-  ctext.addEventListener("input", () => { if (!ctext.value) saidAt.delete(draftSession); });
+  // 打つ直前の欄を控え、打った後に送れなかった文の場所を動かす。変換中は、変換を始める前の欄から数える。取り消しで打ち替える前の字に戻ったら、場所も戻す
+  let before = null, undo = null;
+  const hold = () => { before = { id: draftSession, value: ctext.value, start: ctext.selectionStart, saids: saidAt.get(draftSession) }; };
+  ctext.addEventListener("compositionstart", hold);
+  ctext.addEventListener("beforeinput", (ev) => { if (!ev.isComposing) hold(); });
+  ctext.addEventListener("input", (ev) => {
+    if (before?.id !== draftSession || !before.saids) return;
+    const back = ev.inputType?.startsWith("history") && undo?.id === draftSession && undo.value === ctext.value;
+    const next = back ? undo.saids : editSaid(before.saids, ctext.value, editedAt(before, ctext.value, ctext.selectionEnd));
+    if (next.length < before.saids.length) undo = before;
+    saidAt.set(draftSession, next);
+  });
 }
 const keptPictures = (entry) => isMobileUA ? panelImgs.get(entry.key) ?? [] : splitDraft(entry.key).lostImgs;
 const lostText = (key) => isMobileUA ? readChatDraft(key) : splitDraft(key).lost;
@@ -467,7 +500,7 @@ function renderChat() {
   const draftKey = to ? panelDraftKey(to) : undefined;
   if (!isMobileUA && to && !sentKeep.has(draftKey)) {
     keepUnsent(draftKey, draftOwner(to));
-    if (draftOwner(to).shut) shutSeen.set(draftKey, 2);
+    if (draftOwner(to).shut) shutSeen.set(draftKey, SHUT_DONE);
   }
   if (draftKey !== draftSession && !panelComposing && (to || draftAsk || sentKeep.has(draftSession))) {
     if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession);
@@ -899,7 +932,7 @@ async function sendText(text, clear, to = chatTo()) {
   const label = document.getElementById("cto").dataset.chatName?.trim() || to.session;
   const number = ++noticeNumber, via = clear ? "panel" : "quick", texts = clear ? [key, ...attachments] : [], view = { reply: cur, sess: SESS };
   const fail = (reason, unconfirmed = false) => {
-    if (clear && !isMobileUA) saidAt.set(key, [text]);
+    if (clear && !isMobileUA) saidAt.set(key, [{ said: text, at: 0, now: text }]);
     keepFail({ to: owner, key, label, reason, unconfirmed, number, via, texts, view });
   };
   if (guarded && (typeof expectedAskSid !== "string" || !expectedAskSid.trim())) {
@@ -955,6 +988,7 @@ async function sendText(text, clear, to = chatTo()) {
       say.replaceChildren(accepted);
     }
     keepSent(key, owner, number, via, texts);
+    if (clear) saidAt.delete(key);
     sent = true;
   } catch {
     fail(guarded ? "送信結果を確認できません。送り直す前に元の会話を確認してください" : to.codexPane && !to.sid ? "送信結果を確認できません。端末を確認してください" : to.codex ? "通信が切れ、登録できたか分かりません。Codexのキューを確認してください" : "通信が切れました", true);
@@ -976,6 +1010,7 @@ async function sendText(text, clear, to = chatTo()) {
   }
 }
 csend.onclick = (ev) => {
+  if (panelComposing) { panelComposing = false; renderChat(); } // 変換が終わるのを待っていた下書きの入れ替えを、欄の字を読む前に済ませる (後にすると、送った字が次の会話の欄に残る)
   if (ev?.detail && replyPress && !sameRecipient(replyPress.to, chatTo())) return; // 押している間に送り先の会話が替わった・消えた
   if (!oneCol() || !drafts.get(curName())?.pins.size) return sendText(ctext.value, true);
   const to = chatTo(), say = document.getElementById("cnote");

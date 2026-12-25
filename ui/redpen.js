@@ -1091,7 +1091,7 @@ function keepOldNotes(press = false) {
     const name = d.ask.name, key = chatDraftKey(d.ask), latest = latestAt(d.ask.session), apart = n !== name, here = n === curName();
     if (!apart && (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask))) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える
     if (here && !press && (noteTyping() || heldPaint(document.getElementById("tray"), renderChat) || heldPaint(margin, renderChat))) continue; // 打っている欄を消すと、続きの数字キーがクイックボタンとして次の会話へ届く。窓を離れている間も欄は残し、欄を離れてから移す (それまでに送っても server が止める)。『送信』や 📎 を押している間も待つ (消すと click が出ず、止めた理由も、写真を選ぶ窓も出ない)
-    const wait = sendingNotes.has(name) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d); // 送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ
+    const wait = sendingNotes.has(name) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d) || (panelComposing && key === draftSession); // 送っている途中の行メモは、届けば消え、届かなければ送り終わりの描き直しで移る。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ。写真は、選ぶ窓を閉じて預け終わるまで待つ。足す先の欄で変換している間は、変換が切れるので待つ
     if (wait && !(here && press)) continue;
     if (wait) {
       let slot = `${n}#`;

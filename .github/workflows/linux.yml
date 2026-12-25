@@ -1,7 +1,7 @@
 # PR と main への push で、毎回の束を Linux (WSL の Ubuntu と同じ道具) でも回す。
 # ci.yml (macOS) と分けてあるのは、docs だけの変更で Mac の実行機を起こさないため。こちらは docs だけの変更でも回る
 # (docs を読む試験がある: test/rules-linked.test.ts)。
-# linux 1/3・2/3 は毎回の束。linux 3/3 は変えた夜だけの試験を開始から 14 分まで回す。
+# linux 1/4 〜 3/4 は毎回の束。linux 4/4 は変えた夜だけの試験を開始から 14 分まで回す。
 name: linux
 
 on:
@@ -19,25 +19,25 @@ concurrency:
 
 jobs:
   # 毎回の束から、Mac にしか無い物の試験 (test/mac-only.txt) を除いて回す。飛ばした物は本数と名前を job summary に出す
-  # 重い 8 本の組を固定し、残りを glob 順に交互に配る。
+  # 重い 9 本の組を固定し、残りを glob 順に 3 組へ配る。
   linux:
-    name: linux ${{ matrix.shard }}/3
+    name: linux ${{ matrix.shard }}/4
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: 開始の時刻
-        if: matrix.shard == 3
+        if: matrix.shard == 4
         run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
         with:
-          fetch-depth: ${{ matrix.shard == 3 && '0' || '1' }}
+          fetch-depth: ${{ matrix.shard == 4 && '0' || '1' }}
       - name: 変えた夜だけの試験を一覧順に選ぶ
         id: night
-        if: matrix.shard == 3
+        if: matrix.shard == 4
         shell: bash
         env:
           EVENT: ${{ github.event_name }}
@@ -71,7 +71,7 @@ jobs:
         if: matrix.shard == 1
         run: bun test test/
       - name: シェルの試験 (1 本ずつ、飛ばした物と落ちた物を最後にまとめて出す)
-        if: matrix.shard != 3
+        if: matrix.shard != 4
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
@@ -85,9 +85,10 @@ jobs:
             elif grep -qxF "${t#test/}" <<<"$night"; then skip_night+=("${t#test/}")
             else
               case "$t" in
-                test/look-frame.test.sh|test/mobile-plane-send.test.sh|test/quick-send-notes.test.sh) slot=1 ;;
-                test/press-approve.test.sh|test/press-quick.test.sh|test/herdr-agy-rows.test.sh|test/chip-cap.test.sh|test/press-lost.test.sh) slot=2 ;;
-                *) slot=$((i++ % 2 + 1)) ;;
+                test/look-frame.test.sh|test/press-approve.test.sh|test/quick-send-notes.test.sh|test/chip-cap.test.sh) slot=1 ;;
+                test/mobile-plane-send.test.sh|test/press-quick.test.sh) slot=2 ;;
+                test/press-lost.test.sh|test/herdr-agy-rows.test.sh|test/draft-follow.test.sh) slot=3 ;;
+                *) slot=$((i++ % 3 + 1)) ;;
               esac
               if [ "$slot" = "$SHARD" ]; then tests+=("$t"); fi
             fi
@@ -101,7 +102,7 @@ jobs:
             echo "::endgroup::"
           done
           {
-            echo "## Linux $SHARD/3 で回した試験 ${#tests[@]} 本 (赤 ${#failed[@]} 本: ${failed[*]})"
+            echo "## Linux $SHARD/4 で回した試験 ${#tests[@]} 本 (赤 ${#failed[@]} 本: ${failed[*]})"
             echo "- Mac にしか無い物の試験で飛ばした ${#skip_mac[@]} 本: ${skip_mac[*]}"
             echo "- 夜だけの試験で飛ばした ${#skip_night[@]} 本: ${skip_night[*]}"
             echo "- 試験の中で飛ばした所 $(grep -c '^skip' "$log" || true) 件:"
@@ -109,7 +110,7 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
           [ ${#failed[@]} -eq 0 ]
       - name: 変えた夜だけの試験 (開始から 14 分まで)
-        if: matrix.shard == 3 && steps.night.outputs.empty != 'true'
+        if: matrix.shard == 4 && steps.night.outputs.empty != 'true'
         shell: bash
         run: |
           mapfile -t tests < "$RUNNER_TEMP/night"

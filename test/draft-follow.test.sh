@@ -10,7 +10,8 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 d = Path(tempfile.mkdtemp()); state = d / "state"; shots = os.environ.get("SHOTS"); only = os.environ.get("ONLY")
-# terms = Orca の端末の一覧 (無ければ一覧が取れない)、claudes = Claude が動いている端末、locked = Claude の動いていない端末は書けない印
+# terms = Orca の端末の一覧 (無ければ一覧が取れない)、claudes = Claude が動いている端末、locked = Claude の動いていない端末は書けない印、bad_once = 次の 1 回だけ term_a の欠けた一覧を返す印
+# panes = herdr の pane の番号 → listed (一覧に出る)・moved (別の workspace へ移した: 一覧には無く、前の番号で引ける)・closed (閉じた)・error (引けるか分からない)。無ければ herdr は答えない
 FAKE = r'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
@@ -19,14 +20,23 @@ handles = json.loads((d / "claudes").read_text())
 if me == "ps":
     if "-p" in a: print("claude ORCA_TERMINAL_HANDLE=" + handles[int(a[a.index("-p") + 1]) - 101])
     else: print("\n".join(f"{101 + i} claude" for i in range(len(handles))))
+elif me == "herdr":
+    if not (d / "panes").exists(): sys.exit(1)
+    panes = json.loads((d / "panes").read_text()); listed = [dict(pane_id=k, agent="claude") for k, v in panes.items() if v == "listed"]
+    if a[:2] in (["agent", "list"], ["pane", "list"]): print(json.dumps(dict(result={a[0] + "s": listed})))
+    elif a[:2] == ["pane", "get"] and panes.get(a[2]) in ("listed", "moved"): print(json.dumps(dict(result=dict(pane=dict(pane_id="w2:p1")))))
+    else: sys.exit('{"error":{"code":"pane_not_found"}}' if a[:2] == ["pane", "get"] and panes.get(a[2]) == "closed" else "答えない")
 elif a[:2] == ["terminal", "list"]:
     if not (d / "terms").exists(): sys.exit("一覧が取れない")
+    if (d / "bad_once").exists():
+        (d / "bad_once").unlink()
+        print(json.dumps(dict(result=dict(terminals=[dict(handle="term_b", connected=True, writable=True, worktreePath="/x/term_b")])))); sys.exit()
     print(json.dumps(dict(result=dict(terminals=[dict(handle=h, connected=True, writable=h in handles or not (d / "locked").exists(), worktreePath="/x/" + h) for h in json.loads((d / "terms").read_text())]))))
 else: sys.exit("使わない口")
 '''
 for x in ("history", "prompt", "paste"): (state / x).mkdir(parents=True)
 (d / "bin").mkdir()
-for x in ("orca", "ps"): (d / "bin" / x).write_text(FAKE); (d / "bin" / x).chmod(0o755)
+for x in ("orca", "ps", "herdr"): (d / "bin" / x).write_text(FAKE); (d / "bin" / x).chmod(0o755)
 
 def put(name, value):
     (d / (name + ".tmp")).write_text(json.dumps(value)); (d / (name + ".tmp")).replace(d / name)
@@ -39,7 +49,7 @@ with socket.socket() as s: s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
 base = f"http://127.0.0.1:{port}"
 env = {k: v for k, v in os.environ.items() if not k.startswith(("RMV_", "HERDR_", "ORCA_"))}
 env.update(HOME=str(d), CODEX_HOME=str(d / "none"), RMV_STATE_DIR=str(state), RMV_PORT=str(port), RMV_LIVE_TTL_MS="0", RMV_MAIN_BOTS="Usher", RMV_PROJECTS_DIR=str(d / "none"), RMV_SESSIONS_DIR=str(d / "none"),
-           RMV_ORCA_BOTS_DIR=str(d / "none"), RMV_CC_SETTINGS=str(d / "none.json"), RMV_ORCA_BIN=str(d / "bin/orca"), RMV_PS_BIN=str(d / "bin/ps"), **{f"RMV_{k}_BIN": "/usr/bin/false" for k in ("HERDR", "CODEX", "REX", "OSASCRIPT", "PBCOPY", "PBPASTE")})
+           RMV_ORCA_BOTS_DIR=str(d / "none"), RMV_CC_SETTINGS=str(d / "none.json"), RMV_ORCA_BIN=str(d / "bin/orca"), RMV_PS_BIN=str(d / "bin/ps"), RMV_HERDR_BIN=str(d / "bin/herdr"), **{f"RMV_{k}_BIN": "/usr/bin/false" for k in ("CODEX", "REX", "OSASCRIPT", "PBCOPY", "PBPASTE")})
 now = None # 試験ごとに 5 分前から始める (古い依頼の記録は行にならない)
 
 def tick():
@@ -122,19 +132,36 @@ def back_text():
     assert written() == ("", 0), written()
 
 # ---- 送っていない字と送れなかった文
-def split(edit, moved, stays):
-    """送れなかった文に手を入れてから /clear。edit = 欄の字、moved = 新しい会話の欄に出る字、stays = 『送れず』の行に残る字"""
-    field.fill("送れなかった文です")
+def put_in(start, end, text):
+    """欄の start〜end を選んで (同じならカーソルを置いて) text を打つ。None = 消す"""
+    pg.evaluate("([a, b]) => { ctext.focus(); ctext.setSelectionRange(a, b); }", [start, end])
+    pg.keyboard.press("Backspace") if text is None else pg.keyboard.insert_text(text)
+
+def split(said, edits, moved, stays):
+    """送れなかった文 said に手を入れてから /clear。edits = 順に打つ所と字、moved = 新しい会話の欄に出る字、stays = 『送れず』の行に残る字"""
+    field.fill(said)
     attach()
     send()
     attach()
-    field.fill(edit)
+    for x in edits: put_in(*x) if isinstance(x, tuple) else pg.keyboard.press(x)
     ask("a2"); now_in("a2")
     assert written() == (moved, 1), written() # 後から付けた写真だけが移る
     assert len(gone()) == 1 and "送れず" in gone()[0], gone()
     assert lost_body() == (stays, 1), lost_body()
     pg.click("#cgone .gone-dismiss") # 行の × は、移した字に触らない
     assert not gone() and written() == (moved, 1), (gone(), written())
+
+def ime_over():
+    """送れなかった文を全部選び、日本語の変換で打ち替える"""
+    field.fill("はい")
+    send()
+    field.press("Meta+a")
+    cdp = pg.context.new_cdp_session(pg)
+    for x in ("は", "はいけ", "はいけい"): cdp.send("Input.imeSetComposition", dict(text=x, selectionStart=len(x), selectionEnd=len(x)))
+    cdp.send("Input.insertText", dict(text="はい景の色を直して"))
+    pg.wait_for_function("!panelComposing")
+    ask("a2"); now_in("a2")
+    assert field.input_value() == "はい景の色を直して" and len(gone()) == 1 and not pg.locator("#cgone .gone-toggle").count(), (written(), gone())
 
 def quick_failed():
     field.fill("打ちかけ")
@@ -259,6 +286,32 @@ def composing(existing):
     pg.keyboard.type("後")
     assert field.input_value() == want + "後" and not gone(), (written(), gone())
 
+def composing_send():
+    """変換中に /clear が起き、変換を確定しないまま送信を押す。離すまでの間は置かない"""
+    field.click()
+    pg.context.new_cdp_session(pg).send("Input.imeSetComposition", dict(text="へんかん", selectionStart=4, selectionEnd=4))
+    ask("a2"); now_in("a2")
+    polled()
+    send(ok=True)
+    assert [(x.get("expectedAskSid"), x["text"]) for x in sent] == [("a2", "へんかん")], sent
+    pg.wait_for_function("!panelComposing")
+    assert written() == ("", 0) and "へんかん" not in stored() and not gone(), (stored(), gone())
+
+def composing_note():
+    """依頼の行に行メモがあり、入力欄で変換中に /clear。変換は切れず、確定した字の後ろに行メモが付く"""
+    note_on("a2")
+    field.click()
+    events = pg.evaluate_handle("() => { const l = []; for (const t of ['compositionstart', 'compositionend']) ctext.addEventListener(t, () => l.push(t)); return l; }")
+    cdp = pg.context.new_cdp_session(pg)
+    cdp.send("Input.imeSetComposition", dict(text="へんか", selectionStart=3, selectionEnd=3))
+    ask("a3"); pg.wait_for_function("latestAt('term_a').askSid === 'a3'")
+    polled()
+    cdp.send("Input.imeSetComposition", dict(text="へんかん", selectionStart=4, selectionEnd=4))
+    assert events.json_value() == ["compositionstart"] and field.input_value() == "へんかん", (events.json_value(), written())
+    cdp.send("Input.insertText", dict(text="変換"))
+    pg.wait_for_function("convId(chatTo()) === 'a3' && ctext.value.includes('行メモ')")
+    assert re.fullmatch(r"変換\n" + note_text, field.input_value()) and not gone(), (written(), gone())
+
 def following():
     """送り先を選ばず、新しい返事を追っている時の /clear。変換中かは見ない: 新しい会話の本文を取る間は欄が使えず、遅いと変換が切れる (字は残る)"""
     ask("a0")
@@ -309,6 +362,51 @@ def not_closed(stage):
     chosen("term_a")
     assert written() == ("打ちかけ", 1), written()
 
+def real_list():
+    """本番と同じ既定の設定 (一覧は 5 秒使い回し、画面は 2 秒ごとに聞く)。一覧が 1 回だけ欠けても消えず、本当に閉じると消える"""
+    real[0] = True
+    with socket.socket() as s: s.bind(("127.0.0.1", 0)); own = s.getsockname()[1]
+    server2 = subprocess.Popen(["bun", os.environ["RMV_DIR"] + "/server.ts"], env={k: v for k, v in env.items() if k != "RMV_LIVE_TTL_MS"} | dict(RMV_PORT=str(own)), stdout=(d / "log2").open("w"), stderr=subprocess.STDOUT)
+    try:
+        end = time.time() + 15
+        while time.time() < end:
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", own)) == 0: break
+            time.sleep(0.1)
+        pg.goto(f"http://127.0.0.1:{own}/")
+        pg.wait_for_selector('#cchips [data-s="term_a"]'); chosen("term_a")
+        field.fill("打ちかけ")
+        attach()
+        shut = "!!all.find((e) => e.session === 'term_a').shut"
+        (d / "bad_once").touch()
+        pg.wait_for_function(shut, timeout=15000)
+        pg.wait_for_function("!" + shut, timeout=15000)
+        assert written() == ("打ちかけ", 1), written()
+        terminals("term_b")
+        pg.wait_for_function(shut, timeout=15000)
+        assert written() == ("打ちかけ", 1), written()
+        pg.wait_for_function("!ctext.value && !panelImgs.size", timeout=15000)
+    finally:
+        server2.terminate(); server2.wait()
+
+def herdr_panes():
+    """herdr の pane: 閉じた時だけ消える。別の workspace へ移した・引けるか分からない間は残り、移した後に閉じると消える"""
+    panes = {f"w1:p{i}": "listed" for i in (2, 3, 4)}
+    put("panes", panes)
+    for p in panes: reply(None, "h" + p[-1], herdr_pane=p)
+    key = lambda p: pg.evaluate("s => all.find((e) => e.sid === s)?.session", "h" + p[-1])
+    pg.wait_for_function("['h2', 'h3', 'h4'].every((s) => all.some((e) => e.sid === s))")
+    for p in panes: chosen(key(p)); field.fill("打ちかけ " + p); attach()
+    chosen("term_b")
+    left = lambda: [p for p in panes if "打ちかけ " + p in stored()]
+    put("panes", {"w1:p2": "moved", "w1:p3": "error", "w1:p4": "closed", "w2:p1": "listed"})
+    pg.wait_for_function("![...chatDrafts.values()].includes('打ちかけ w1:p4')")
+    for _ in range(3): polled()
+    assert left() == ["w1:p2", "w1:p3"] and pg.evaluate("panelImgs.size") == 2 and not gone(), (stored(), gone())
+    put("panes", {"w1:p2": "closed", "w1:p3": "error"})
+    pg.wait_for_function("![...chatDrafts.values()].includes('打ちかけ w1:p2')")
+    assert left() == ["w1:p3"], stored()
+
 def typed_after_closed():
     """閉じた後の会話を開いて打った字は消さない。間に自動の再読み込みが入っても同じ"""
     terminals("term_b")
@@ -354,8 +452,9 @@ def elsewhere():
 
 # ---- 自動の再読み込み
 def newer(route):
-    answer = route.fetch()
-    rows = [dict(x, archived=x["session"] in archived) for x in answer.json() if x["session"] not in unseen]
+    """閉じたと言う一覧は、5 秒あけた物だけが別の回と数えられる。待たずに済むよう、聞くたびに 5 秒進める (real = 進めない)"""
+    answer = route.fetch(); asked[0] += 1
+    rows = [dict(x, archived=x["session"] in archived, **(dict(shut=x["shut"] + 5000 * asked[0]) if x.get("shut") and not real[0] else {})) for x in answer.json() if x["session"] not in unseen]
     route.fulfill(response=answer, json=rows, headers={**answer.headers, "x-rmv-page": page_ver[0]})
 
 def reloaded(waits=False):
@@ -365,7 +464,7 @@ def reloaded(waits=False):
         for _ in range(3): polled()
         assert pg.evaluate("window.before"), "待たずに読み直した"
     else:
-        pg.wait_for_function("!window.before && all.length && !marginFrame")
+        pg.wait_for_function("!window.before && typeof all === 'object' && all.length && !marginFrame")
 
 def hidden_reload(stage):
     """見えない字 (アーカイブした会話の物) があっても読み直しが進み、戻って選ぶとまた出る。full = 控えを書けない時は待つ / now = いまの欄の字がある間は待つ / manual = 手での再読み込みでは残らない"""
@@ -386,10 +485,10 @@ def hidden_reload(stage):
         reloaded(waits=True)
         assert field.input_value() == "いまの字"
         field.fill("")
-        pg.wait_for_function("!window.before && all.length")
+        pg.wait_for_function("!window.before && typeof all === 'object' && all.length")
     elif stage == "manual":
         pg.reload()
-        pg.wait_for_function("all.length")
+        pg.wait_for_function("typeof all === 'object' && all.length")
     else:
         reloaded()
     assert pg.evaluate("sessionStorage.getItem('rmx.chat.reload')") is None and not gone(), gone()
@@ -402,6 +501,18 @@ def hidden_reload(stage):
     pg.wait_for_function("document.querySelector('#cimgs img').naturalWidth > 0")
     send(ok=True)
     assert [(x["text"], x["images"]) for x in sent] == [("見えない字", photos)] and written() == ("", 0), (sent, written())
+
+def failed_reload():
+    """『送れず』の行がある間は、別の会話を見ていても自動の再読み込みを待ち、× で消すと進む"""
+    field.fill("送れなかった文")
+    attach()
+    send()
+    ask("a2"); now_in("a2")
+    chosen("term_b")
+    reloaded(waits=True)
+    assert len(gone()) == 1 and "送れず" in gone()[0] and lost_body() == ("送れなかった文", 1), gone()
+    pg.click("#cgone .gone-dismiss")
+    pg.wait_for_function("!window.before && typeof all === 'object' && all.length && !marginFrame")
 
 n = bad = 0
 server = subprocess.Popen(["bun", os.environ["RMV_DIR"] + "/server.ts"], env=env, stdout=(d / "log").open("w"), stderr=subprocess.STDOUT)
@@ -421,28 +532,41 @@ try:
             ("1-c", "例 1: 変換中に会話が替わっても変換が切れず、確定した字が残る", composing, False),
             ("1-d", "例 1・8: 新しい会話の欄に字がある時も変換が切れず、確定した字が後ろに付く", composing, True),
             ("1-e", "例 1: 送り先を選ばずに追っている時も、字が新しい会話の欄に出て、自分で送るまで送られない", following),
+            ("1-f", "例 1: 変換中に会話が替わった直後に送信を押すと、新しい会話へ 1 回だけ届き、欄に残らない", composing_send),
             ("3-a", "例 3: その会話を見ている間に端末ごと閉じると、字と写真が消え、行は出ない", closed, "here"),
             ("3-b", "例 3: 別の会話を見ている間に閉じても同じ", closed, "away"),
             ("3-c", "例 3: 送れなかった文は消えずに残る", closed, "lost"),
             ("3-d", "例 3: Claude だけを終えて端末が開いている間は消さない", not_closed, "ended"),
             ("3-e", "例 3: 端末の一覧が取れない時は消さない", not_closed, "unknown"),
             ("3-f", "例 3: 端末が一覧から 1 回だけ消えた時は消さない", not_closed, "blink"),
+            ("3-m", "例 3: 既定の設定でも、端末が一覧から 1 回だけ消えた時は消さず、閉じると消す", real_list),
+            ("3-n", "例 3: herdr の pane は、別の workspace へ移しただけでは消さず、閉じると消す", herdr_panes),
             ("3-g", "例 3: 会話の行が一瞬見えない時は消さない", not_closed, "unseen"),
             ("3-h", "例 3: 閉じた後に打った字は消さない", typed_after_closed),
             ("3-j", "例 3: 端末に書けないだけの時は消さない", not_closed, "locked"),
             ("3-k", "例 4: 結果を待つ間に端末ごと閉じても、送った文は『未確認』の知らせと残る", closed_while, "sending"),
             ("3-l", "例 3: 変換中に端末ごと閉じても、変換は切れない", closed_while, "composing"),
             ("3-i", "例外 5: 同じ会話を別の端末で開き直していれば、そこの入力欄に出る", elsewhere),
-            ("4-a", "分け方: 送れなかった文に続けて足した字だけが移る", split, "送れなかった文です。足した字", "。足した字", "送れなかった文です"),
-            ("4-b", "分け方: 行を替えて足した字だけが移る", split, "先に足した字\n送れなかった文です\n後に足した字", "先に足した字\n後に足した字", "送れなかった文です"),
-            ("4-c", "分け方: 書き直した字は全部が送っていない字", split, "まったく別の用件をここに書く", "まったく別の用件をここに書く", ""),
-            ("4-d", "分け方: 送れなかった文の途中を直した字は、行に残る", split, "送れなかった長い文です", "", "送れなかった長い文です"),
+            ("4-a", "分け方: 送れなかった文に続けて足した字だけが移る", split, "送れなかった文です", [(9, 9, "。足した字")], "。足した字", "送れなかった文です"),
+            ("4-b", "分け方: 行を替えて足した字だけが移る", split, "送れなかった文です", [(9, 9, "\n後に足した字"), (0, 0, "先に足した字\n")], "先に足した字\n後に足した字", "送れなかった文です"),
+            ("4-c", "分け方: 書き直した字は全部が送っていない字", split, "送れなかった文です", [(1, 9, "まったく別の用件をここに書く"), (0, 1, None)], "まったく別の用件をここに書く", ""),
+            ("4-d", "分け方: 送れなかった文の途中を直した字は、行に残る", split, "送れなかった文です", [(6, 6, "長い")], "", "送れなかった長い文です"),
+            ("4-h", "分け方: 同じ行の前にどれだけ長く足しても、足した字だけが移る", split, "再起動して", [(0, 0, "至急お願いします。" * 9)], "至急お願いします。" * 9, "再起動して"),
+            ("4-i", "分け方: 同じ行の前と後ろに足した字だけが移る", split, "再起動して", [(5, 5, "。その後にログを全部見て"), (0, 0, "至急お願いします。")], "至急お願いします。\n。その後にログを全部見て", "再起動して"),
+            ("4-j", "分け方: 送れなかった短い文と同じ字を前に足しても、足した字は裂けない", split, "1", [(0, 0, "10 時に始めて。")], "10 時に始めて。", "1"),
+            ("4-k", "分け方: 送れなかった文を全部選んで打ち替えると、同じ字で始まっても全部が移る", split, "1", [(0, 1, "10 時に始めて")], "10 時に始めて", ""),
+            ("4-l", "分け方: 別の行を残して、送れなかった文だけを選んで打ち替えても同じ", split, "1", [(1, 1, "\n足した字"), (0, 1, "10 時に始めて")], "10 時に始めて\n足した字", ""),
+            ("4-m", "分け方: 打ち替えを取り消して元の文に戻すと、送れなかった文に戻る", split, "再起動して", [(5, 5, "\n足した字"), (0, 5, "再起動は明日にして"), "Meta+z"], "足した字", "再起動して"),
+            ("4-n", "分け方: 送れなかった文の終わりを消して打ち直しても、送れなかった文のまま", split, "再起動して", [(3, 5, None), (3, 3, "して。足した字")], "。足した字", "再起動して"),
+            ("4-o", "分け方: 日本語の変換で全部を打ち替えても、全部が移る", ime_over),
             ("4-e", "分け方: クイックボタンだけが失敗した会話の打ちかけは移り、知らせは行に残る", quick_failed),
             ("4-f", "例 4 の読み: 元の会話の入力欄のそばの × は、欄の字と写真を残す", near_field),
             ("4-g", "分け方: 欄を空にしてから打った字は、送れなかった文と同じ頭でも全部が移る", emptied),
             ("6-a", "例 6: 見えない字と写真があっても自動の再読み込みが進み、戻って選ぶとまた出て、送れる", hidden_reload, "go"),
             ("6-b", "自動の再読み込みは、いまの欄に字がある間は待つ", hidden_reload, "now"),
             ("6-c", "見えない字を控えられない時は、失わずに待つ", hidden_reload, "full"),
+            ("6-e", "自動の再読み込みは、『送れず』の行がある間は待ち、× で消すと進む", failed_reload),
+            ("7-a", "例 7: 行メモがあり変換中に会話が替わっても変換が切れず、行メモは確定した字の後ろに付く", composing_note),
             ("6-d", "手での再読み込みは今までどおり残らない", hidden_reload, "manual"),
             ("8-a", "例 1・8: 新しい会話の欄に字と写真がある時は、後ろに改行して足す", after_text, "clear"),
             ("8-b", "例 2・8: Usher の今の会話の欄に字と写真がある時も同じ", after_text, "bot"),
@@ -457,12 +581,12 @@ try:
             n += 1
             now = datetime.now().astimezone() - timedelta(minutes=5)
             for f in [*(state / "history").iterdir(), *(state / "prompt").iterdir()]: f.unlink()
-            terminals("term_a", "term_b")
+            terminals("term_a", "term_b"); (d / "panes").unlink(missing_ok=True); (d / "bad_once").unlink(missing_ok=True)
             reply("term_b", "b1"); reply("term_a", "a1")
             context = browser.new_context(viewport=dict(width=1280, height=882), device_scale_factor=2)
             pg = context.new_page()
             pg.set_default_timeout(4000)
-            sent, held, photos, archived, unseen, page_ver = [], [], [], [], [], ["v"]
+            sent, held, photos, archived, unseen, page_ver, asked, real = [], [], [], [], [], ["v"], [0], [False]
             field, photo = pg.locator("#ctext"), pg.locator("#cimgs .cimg")
             pg.route("**/send", lambda r: (sent.append(r.request.post_data_json), held.append(r)))
             pg.route("**/paste", lambda r: (photos.append(f"{state}/paste/{len(photos)}.png"), r.fulfill(json=dict(path=photos[-1]))))

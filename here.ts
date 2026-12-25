@@ -31,7 +31,7 @@ export function hereOf(rec: Rec & { sub?: unknown }, kind: "reply" | "ask", a: A
     rowable: !!cwd && /^[\w-]+$/.test(key) && !gone && (ref.terminal || shown.placed ? sessionKey({ ...ref, session_id: conv.session }) === key : !key.includes("__")),
     permExtra: a.approvals.has(key) ? { orca: true, worker: root.split("/").filter(Boolean).pop() ?? "", approval: a.approvals.get(key) } : a.asks.has(key) ? { ask: a.asks.get(key) } : null,
     // 返事の行は全部同じ項目を持ち、相手に固有の印 (汎用の gen・Codex の codex・Bot の botChat と botId) はその相手の部品が埋める
-    extra: { ...(shown.shut && { shut: true }), ...(ask ? { bot: hidden, botChat: null } : { gen: false, codex: false, bot, botChat: null, botId: null, ...peerOfBy(conv.by).marks?.(conv) }) },
+    extra: { ...(shown.shut && { shut: shown.shut }), ...(ask ? { bot: hidden, botChat: null } : { gen: false, codex: false, bot, botChat: null, botId: null, ...peerOfBy(conv.by).marks?.(conv) }) },
   };
 }
 
