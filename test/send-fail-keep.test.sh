@@ -186,6 +186,12 @@ def failed_text(s):
     s.panel(); s.pg.locator("#ctext").fill("まだ送っていない文"); s.send("クイック"); s.answer(409); s.dismiss(); s.send("クイック"); s.answer()
     check(True not in s.js(FAILED).values(), "記録の印: 送り直しが届いた後に書いた文には付かない", s.js(FAILED))
 
+def failed_unseen(s):
+    """スマホ: クイックボタンが届いた後の印だけの控えは、画面に出ず、自動の再読み込みも待たせない"""
+    s.write("パネル"); s.send("パネル"); s.answer(409); s.dismiss(); s.send("クイック"); s.answer()
+    check(s.js(FAILED) == {TEXT["パネル"]: True} and not s.js("holdPanelReload()"), "印だけが残り、再読み込みは待たせない", [s.js(FAILED), s.js("holdPanelReload()")])
+    s.rows(lambda rows: [r for r in rows if r["session"] != A]); s.poll(2); check(not bottom(s), "行が消えても、一番下に行は出ない", bottom(s))
+
 def pinned(s):
     """送り先は B のまま、会話の指定の無い URL で開き直して一番新しい A の返事を開く"""
     s.go(B); s.pg.goto(base); s.shown(A); s.panel()
@@ -370,7 +376,7 @@ def codex(s):
     check(s.mark("codex-pane-w-p") == "送れず" and not bottom(s), "pane の行に印", [s.js(MARKS), bottom(s)])
 
 CASES = [(f"例 1・2・3・5 {v}", ex1_2_3_5, v) for v in TEXT] + [(f"例 3 『×』 {v}", ex3_dismiss, v) for v in TEXT] + [(f"例 3 『×』の後に届く {a} → {b} → {c}", ex3_gone_for_good, a, b, c) for a, b, c in (("パネル", "クイック", "クイック"), ("赤ペン", "パネル", "パネル"), ("赤ペン", "クイック", "クイック"), ("パネル", "クイック", "パネル"))] \
-    + [("送れなかった文の記録の印", failed_text), ("送れなかった文の記録の印 移した行メモ", failed_note_moved)] + [(f"例 2 送り先と開いている返事が違う {v}", ex2_other_reply, v) for v in ("パネル", "クイック")] + [("例 2 送り先と開いている返事が違う 赤ペン", ex2_other_reply_pen), ("例 2 送り先と開いている返事が違う 依頼が替わった", ex2_other_reply_ask)] \
+    + [("送れなかった文の記録の印", failed_text), ("送れなかった文の記録の印 移した行メモ", failed_note_moved), ("送れなかった文の記録の印 画面に出ない", failed_unseen)] + [(f"例 2 送り先と開いている返事が違う {v}", ex2_other_reply, v) for v in ("パネル", "クイック")] + [("例 2 送り先と開いている返事が違う 赤ペン", ex2_other_reply_pen), ("例 2 送り先と開いている返事が違う 依頼が替わった", ex2_other_reply_ask)] \
     + [(f"例 4 {v}", ex4, v) for v in TEXT] \
     + [("例 5 別の文がある時", ex5_other_text), ("例 6 輪", ex6)] + [(f"例 7 {v}", ex7, v) for v in TEXT] + [(f"例 5・7 A を開いたまま行が消える {v}", lost_while_open, v) for v in ("パネル", "赤ペン")] \
     + [(f"/clear の後 {v}", after_clear, v) for v in TEXT] + [("A と B の両方", both), ("許可待ち・返事待ちの行", with_wait)] + [(f"続けて失敗 {v}", again, v) for v in TEXT] \
@@ -380,7 +386,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     for kind in widths.split():
         for label, test, *args in CASES:
-            if only not in label or (test in (ex6, failed_note_moved) and kind != "PC") or (test in (overtaken, ex2_other_reply_ask) and kind == "PC"): continue
+            if only not in label or (test in (ex6, failed_note_moved) and kind != "PC") or (test in (overtaken, ex2_other_reply_ask, failed_unseen) and kind == "PC"): continue
             n += 1; s = None
             try:
                 s = Screen(browser, kind); test(s, *args); check(not s.errors, "画面のエラーなし", s.errors); print(f"ok   [{kind}] {label}", flush=True)

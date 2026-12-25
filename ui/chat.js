@@ -35,11 +35,11 @@ function stillFailed(entry, sent = []) {
   const left = (entry?.failed ?? []).filter((via) => !sent.includes(via) && (via === "panel" ? readChatDraft(entry.key).trim() || keptPictures(entry).length : noteLeft(via)));
   return left.length ? left : undefined;
 }
-// 知らせを消す。送れなかった文が残っていれば、その印は引き継ぐ (スマホの控えは、パネル入力欄に残っている間だけ)
+// 知らせを消す。送れなかった文が残っていれば、その印は引き継ぐ (スマホは、パネル入力欄に残っている間だけ。quiet = 印だけの控えで、末尾の行にも自動の再読み込みの待ちにも数えない)
 function clearNotice(key) {
   const entry = sentKeep.get(key), failed = stillFailed(entry);
   if (entry && !isMobileUA) keepUnsent(key, entry.to, failed);
-  else if (failed?.includes("panel")) sentKeep.set(key, { to: entry.to, key, label: entry.label, reason: "", failed });
+  else if (failed?.includes("panel")) sentKeep.set(key, { to: entry.to, key, label: entry.label, reason: "", failed, quiet: true });
   else sentKeep.delete(key);
 }
 let draftAsk = null, askReplyChange = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている下書きの鍵。届いているかもしれないので『書きかけ』を出さない
@@ -112,7 +112,7 @@ function keptBody(entry) {
   const text = [...panels.map(readChatDraft), ...notes.map(({ d, e }) => d.pins.size || (!isMobileUA && d.free.trim()) ? message({ ...d, imgs: [], free: isMobileUA ? "" : d.free }, e) : "")].filter((x) => x.trim()).join("\n");
   return esc(text) + [...panels.flatMap((k) => panelImgs.get(k) ?? []), ...notes.flatMap(({ d }) => d.imgs)].map(thumb).join("");
 }
-const holdPanelReload = () => askSending || panelUploads.size > 0 || [...sentKeep.values()].some((entry) => entry.reason || hasKeptDraft(entry));
+const holdPanelReload = () => askSending || panelUploads.size > 0 || [...sentKeep.values()].some((entry) => !entry.quiet && (entry.reason || hasKeptDraft(entry)));
 const failMark = (entry) => `<em class="gone-mark${entry.unconfirmed ? " unconfirmed" : ""}">${entry.unconfirmed ? "未確認" : "送れず"}</em>`;
 // 送った欄のそばの理由と ×。赤ペンで送った返事を開いていて、まとめ送信枠が見えている間はその中、ほかはパネル入力欄の側
 let hereFail = null, openFail = null; // 送り先の会話の控えと、開いている返事の会話の控え (renderChat が決める。ふつうは同じ物で、送り先を固定して別の会話の返事を開いている時だけ違う)
@@ -320,7 +320,7 @@ function renderChat() {
   // 送り先なしは undefined (会話の鍵とも、開いた直後の null とも違う)。送り先が決まってから写真も描き直す。
   const draftKey = to ? panelDraftKey(to) : undefined;
   if (!isMobileUA && to && !sentKeep.has(draftKey)) keepUnsent(draftKey, draftOwner(to));
-  if (draftKey !== draftSession && (to || draftAsk || sentKeep.has(draftSession))) {
+  if (draftKey !== draftSession && (to || draftAsk || (sentKeep.has(draftSession) && !sentKeep.get(draftSession).quiet))) {
     if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession);
     draftSession = draftKey;
     ctext.value = chatDrafts.get(draftKey) ?? "";
@@ -434,7 +434,7 @@ function renderChat() {
   const rows = [...bots, ...shown], onList = new Set(rows.map((e) => e.session));
   // 送信の失敗は、行の印・入力欄のそば・末尾の行のどれかに必ず出す
   const reachable = (key, entry) => entry.reason ? entry === hereFail || (draftReturns(entry) && rows.some((e) => failOf(e) === entry)) : draftReturns(entry) && (isMobileUA || key === draftSession || onList.has(entry.to.session));
-  const gone = [...sentKeep].filter(([key, entry]) => !reachable(key, entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
+  const gone = [...sentKeep].filter(([key, entry]) => !entry.quiet && !reachable(key, entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
   for (const id of openGone) if (!gone.some(([key]) => key === id)) openGone.delete(id);
   renderGone(gone);
   renderTstat([...perms, ...botPerms, ...live, ...noteRows(notes)]);
