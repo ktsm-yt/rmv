@@ -89,6 +89,7 @@ with server() as (base, state, put), sync_playwright() as pw:
         pg.route("**/history", rows)
         load(pg, lambda: pg.goto(base + "/")); return pg
     def load(pg, act): act(); pg.wait_for_function("typeof poll === 'function' && cur?.sid && shownName === curName() && !document.getElementById('key-open')?.disabled"); pg.wait_for_function("pageVer")
+    def close(pg): pg.unroute_all(behavior="ignoreErrors"); pg.context.close() # 受け渡しの途中の /history が、閉じた後に例外を出さないように
     def renewed(pg):
         """rmv が新しくなる → 自動で読み直したか"""
         pg.evaluate("document.activeElement?.blur(); mainEl.scrollTop = 0; window.old = 1"); pg.wait_for_timeout(100)
@@ -103,7 +104,7 @@ with server() as (base, state, put), sync_playwright() as pw:
     tried = 0
     for phone in (False, True):
         dev = "スマホ" if phone else "PC"
-        pg = start(phone); check(f"{dev}: 何も打っていなければ読み直す", renewed(pg)); pg.context.close()
+        pg = start(phone); check(f"{dev}: 何も打っていなければ読み直す", renewed(pg)); close(pg)
         for name, _, _, css, open_field, on_phone in FIELDS:
             if phone and not on_phone: continue
             pg = start(phone); text = "打ちかけ"
@@ -115,7 +116,7 @@ with server() as (base, state, put), sync_playwright() as pw:
                 got = (open_field(pg) if again else field).input_value()
                 check(f"{dev}: {name}に打った字は残る ({'控えて戻す' if again else '読み直しが待つ'})", got == text, [again, got])
             except Exception as e: check(f"{dev}: {name}", False, repr(e)[:400])
-            tried += 1; pg.context.close()
+            tried += 1; close(pg)
     print(f"打って確かめた欄 {tried} つ")
     check("表の欄を全部打った", tried == len(FIELDS) + sum(f[5] for f in FIELDS), tried)
     browser.close()
