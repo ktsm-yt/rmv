@@ -187,15 +187,13 @@ print(json.dumps({"result": {"panes": [pane], "pane": pane, "agents": [], "tabs"
             for w in (640, 1280): pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(250); a.append(where())
             check("窓の幅 1280 → 640 → 1280 で帯 → 下の行 → 帯", a == [[True, False], [False, True], [True, False]], a)
             pg.set_viewport_size({"width": 820, "height": 800}); pg.wait_for_timeout(250)
-            def put_text(id, text):
-                control = pg.locator(f"#{id}")
-                original = control.text_content()
+            def put_text(id, text):  # 字は CSS で足す。件数は 2 秒ごとの読み直しが必ず書き直すので、textContent に入れると、帯が測る前に消える事がある
+                style = pg.add_style_tag(content=f"#{id}::after {{ content: {json.dumps(text, ensure_ascii=False)} }}")
                 try:
-                    control.evaluate("(el, text) => el.textContent = text", text)
                     until("!document.getElementById('topic').hidden")
                     dropped = where()
                 finally:
-                    control.evaluate("(el, text) => el.textContent = text", original)
+                    style.evaluate("e => e.remove()")
                 return [dropped, until("!!document.querySelector('#stamp span')")]
             a = [where(), put_text("sent", "送信済 12:34 " * 4)]; check("送信済の表示で入りきらなくなったら下の行、消えたら帯", a == [[True, False], [[False, True], True]], a)
             a = [where(), put_text("pos", "10000 / 10000 " * 4)]; check("件数の桁が増えて入りきらなくなったら下の行、戻れば帯", a == [[True, False], [[False, True], True]], a)
