@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # rmv の全画面を見本データで書き出し → tenaoshi で焼く → 記録ごとに手直しのページを開く。
-# usage: tools/screens/open.sh [記録 (sp,pc,etc,full のカンマ区切り。省くと全部)]
+# usage: tools/screens/open.sh [記録 (sp,pc,etc,full,set,side のカンマ区切り。省くと全部)]
 # 画面はこの script のある repo (worktree) から作る。使い方と env は README.md。
 # 出力の最後に記録ごとの ID / URL / VIEW。待ち受け (tenaoshi wait <id> --told) は呼んだ側が張る。
 set -eu
@@ -26,7 +26,7 @@ tenaoshi() { node "$TENAOSHI" "$@"; }
 while IFS=$'\t' read -r rec key w h name; do
   tenaoshi bake "$W/html/$rec/$key.html" "$W/baked/$rec/$key" --frame "$key" --width "$w" --screen-height "$h" --name "$name" >/dev/null 2>"$W/bake-$rec-$key.err" || { echo "FAIL bake $rec-$key" >&2; cat "$W/bake-$rec-$key.err" >&2; exit 1; }
 done < "$W/list.tsv"
-title() { case "$1" in sp) echo "スマホ 1 列";; pc) echo "PC 広い";; etc) echo "スマホ 2 列と PC のほかの幅";; full) echo "返事の全文";; *) echo "$1";; esac; }
+title() { case "$1" in sp) echo "スマホ 1 列";; pc) echo "PC 広い";; etc) echo "スマホ 2 列と PC のほかの幅";; full) echo "返事の全文";; set) echo "設定";; side) echo "サイドチャット";; *) echo "$1";; esac; }
 for rec in $(cut -f1 "$W/list.tsv" | awk '!s[$0]++'); do
   echo "== $rec"
   tenaoshi open "$W/baked/$rec"/? --title "rmv 全画面 · $(title "$rec")" --slug "rmv-screens-$rec" --project rmv-screens --summary "直したい所に描いてください (画面は見本データです)" --no-browser 2>/dev/null | grep -E '^(ID|URL|VIEW) '
