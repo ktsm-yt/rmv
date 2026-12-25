@@ -183,6 +183,9 @@ test("shut は、端末・pane・block が無いと分かっている時だけ�
   expect([shut({ handles: { at: 7, open: new Set(["term_b"]) } }, A), shut({ handles: { at: 7, open: new Set(["term_a"]) } }, A), shut({ handles: null, terms: null, claude: new Set() }, A), shut({}, A)]).toEqual([on, off, off, off]);
   expect((table(ans({ handles: { at: 7, open: new Set() } }), { asks: { structworker_b: { terminal: "structworker_b", min: 1 } } }).items[0] as Json).shut ?? false).toBe(false); // 作業役の端末は一覧に出ないことがある
   expect([shut({ shutPanes: new Map([["", { at: 7, closed: new Set(["w1:p1"]) }]]) }, P1), shut({ shutPanes: new Map([["", { at: 7, closed: new Set(["w1:p2"]) }]]) }, P1), shut({ shutPanes: new Map() }, P1)]).toEqual([on, off, off]);
+  // 名前付きの herdr session の socket が無いだけでは、閉じたと言わない
+  const named = "/x/sessions/rv/herdr.sock";
+  expect(shut({ gone: new Set([named]) }, { ...P1, herdr_socket: named })).toEqual(off);
   // Orca の端末の中の herdr の pane は、pane の方で決める
   expect(shut({ handles: { at: 7, open: new Set() }, shutPanes: new Map([["", { at: 7, closed: new Set() }]]) }, { ...A, ...P1 })[0]).toBe(0);
   const REX = { session_id: "s-rex", rex_block: "block:01a2aaaa-0000-7000-8000-00000000000a" }, rexShut = (gone: string[]) => (table(ans({ rexGone: new Map(gone.map((k) => [k, 7])) }), { replies: [[1, REX]] }).items[0] as Json).shut ?? 0;

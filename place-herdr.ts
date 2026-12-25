@@ -423,11 +423,11 @@ export const herdr: Place = {
   // herdr の list が取れない時 (agents null) は、Orca の端末がある行は Orca の答え (alive・題名) に任せ、無い行は生きている扱い。gone は pane の無い行にも付ける (socket だけで決まる)
   alive({ ref, handle, agent, sid }, a) {
     const pane = herdrPaneOf(ref), sock = herdrSockOf(ref);
-    const v: { gone?: boolean; placed?: boolean; shut?: number } = sock !== null && a.gone.has(sock) ? { gone: true, shut: Date.now() } : {};
+    const v: { gone?: boolean; placed?: boolean; shut?: number } = sock !== null && a.gone.has(sock) ? { gone: true } : {}; // socket が無いだけでは閉じたと言わない (herdr の起こし直しでも一時無くなる)
     if (pane === null) return v;
     v.placed = true;
     const l = a.shutPanes?.get(sock ?? "");
-    v.shut ??= l?.closed.has(pane) ? l.at : 0;
+    v.shut = l?.closed.has(pane) ? l.at : 0;
     const all = a.herdr.get(sock ?? "") ?? null, now = all?.get(pane)?.agent;
     // 記録の相手 (agent) と今その pane に居る agent の種類が違う (Claude の pane で agy を起こした・その逆) = 居ない扱い
     if (agent === "agy" && (!sid || all?.get(pane)?.agySession !== sid)) return { ...v, alive: false };

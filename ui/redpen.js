@@ -1214,7 +1214,7 @@ addEventListener("pointerdown", (ev) => {
   const step = ev.target.closest("#prev") ? 1 : ev.target.closest("#next") ? -1 : 0;
   replyPress = {
     key: replyPressKey(), name: curName(), to: chatTo(), body: !!ev.target.closest("#reply"),
-    side: sidePressKey(), imgs: drawnImgs, at: list[idx], shown: cur, destination: step ? list[idx + step] : null,
+    side: sidePressKey(), text: ctext.value, imgs: drawnImgs, at: list[idx], shown: cur, destination: step ? list[idx + step] : null,
   };
 }, true);
 const replyChanged = (ev) => ev.detail && replyPress && replyPress.key !== replyPressKey();

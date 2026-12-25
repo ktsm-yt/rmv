@@ -21,7 +21,7 @@ if me == "ps":
     if "-p" in a: print("claude ORCA_TERMINAL_HANDLE=" + handles[int(a[a.index("-p") + 1]) - 101])
     else: print("\n".join(f"{101 + i} claude" for i in range(len(handles))))
 elif me == "herdr":
-    if not (d / "panes").exists(): sys.exit(1)
+    if not (d / "panes").exists() or not Path(os.environ.get("HERDR_SOCKET_PATH", d)).exists(): sys.exit(1)
     panes = json.loads((d / "panes").read_text()); listed = [dict(pane_id=k, agent="claude") for k, v in panes.items() if v == "listed"]
     if a[:2] in (["agent", "list"], ["pane", "list"]): print(json.dumps(dict(result={a[0] + "s": listed})))
     elif a[:2] == ["pane", "get"] and panes.get(a[2]) in ("listed", "moved"): print(json.dumps(dict(result=dict(pane=dict(pane_id="w2:p1")))))
@@ -163,6 +163,46 @@ def ime_over():
     ask("a2"); now_in("a2")
     assert field.input_value() == "はい景の色を直して" and len(gone()) == 1 and not pg.locator("#cgone .gone-toggle").count(), (written(), gone())
 
+def picked(erase, down):
+    """送れなかった /compact の終わりを消し、候補から選び直す"""
+    pg.route("**/skills*", lambda r: r.fulfill(json=[dict(name="compact", desc="x"), dict(name="compare-all", desc="y")]))
+    field.fill("/compact")
+    send()
+    field.press("End")
+    for _ in range(erase): field.press("Backspace")
+    pg.wait_for_selector("#sug:not([hidden]) div")
+    if down: field.press("ArrowDown")
+    field.press("Tab")
+    want = "/compare-all " if down else "/compact "
+    assert field.input_value() == want, written()
+    ask("a2"); now_in("a2")
+    assert field.input_value() == want and len(gone()) == 1 and not pg.locator("#cgone .gone-toggle").count(), (written(), gone())
+
+def across():
+    """送れなかった文が 2 つ (パネルの文と行メモ) ある下書きで、2 つをまたいで選んで打ち替える。取り消すと元の 2 つに戻り、もう一度打ち替えてから /clear"""
+    note_on("a2")
+    field.fill("再起動して")
+    send()
+    with pg.expect_request("**/send"): pg.click("#send")
+    held.pop().fulfill(status=409, body="行メモの断り", headers={"X-Rmv-Unconfirmed": "0"})
+    pg.wait_for_function("!sendingNotes.size")
+    ask("a3"); now_in("a3")
+    ask("a2"); now_in("a2")
+    pg.wait_for_function("ctext.value.includes('行メモ')")
+    said = field.input_value()
+    places = lambda: pg.evaluate("saidAt.get(draftSession).map((s) => [s.at, s.now])")
+    two = places()
+    assert len(two) == 2 and said == "\n".join(x for _, x in two), (said, two)
+    put_in(len(said), len(said), "\n追記してほしい事")
+    i = said.index("【")
+    put_in(i - 2, i + 2, "XY")
+    pg.keyboard.press("ControlOrMeta+z")
+    assert field.input_value() == said + "\n追記してほしい事" and places() == two, (written(), places())
+    put_in(i - 2, i + 2, "XY")
+    assert places() == [[0, "再起動しXY"], [i, said[i + 2:]]], places()
+    ask("a4"); now_in("a4")
+    assert field.input_value() == "追記してほしい事" and lost_body()[0] == "再起動しXY\n" + said[i + 2:], (written(), lost_body())
+
 def quick_failed():
     field.fill("打ちかけ")
     send(quick)
@@ -288,14 +328,35 @@ def composing(existing):
 
 def composing_send():
     """変換中に /clear が起き、変換を確定しないまま送信を押す。離すまでの間は置かない"""
+    attach()
     field.click()
     pg.context.new_cdp_session(pg).send("Input.imeSetComposition", dict(text="へんかん", selectionStart=4, selectionEnd=4))
     ask("a2"); now_in("a2")
     polled()
     send(ok=True)
-    assert [(x.get("expectedAskSid"), x["text"]) for x in sent] == [("a2", "へんかん")], sent
+    assert [(x.get("expectedAskSid"), x["text"], len(x["images"])) for x in sent] == [("a2", "へんかん", 1)], sent
     pg.wait_for_function("!panelComposing")
     assert written() == ("", 0) and "へんかん" not in stored() and not gone(), (stored(), gone())
+
+def composing_back(gap, said="送れなかった文"):
+    """変換中に端末が /resume で元の会話へ戻り、そこに残っていた送れなかった文 (said) と写真が足される: 送信を押しても、見えていなかった物は送らずに見せるだけ。もう一度押すと送る。gap = 押してから離すまで (ms)"""
+    field.fill(said)
+    attach()
+    send()
+    want = "\n".join(x for x in (said, "へんかん") if x)
+    ask("a2"); now_in("a2")
+    field.click()
+    pg.context.new_cdp_session(pg).send("Input.imeSetComposition", dict(text="へんかん", selectionStart=4, selectionEnd=4))
+    ask("a1"); now_in("a1")
+    polled()
+    assert field.input_value() == "へんかん", written()
+    sent.clear()
+    pg.click("#csend", delay=gap)
+    pg.wait_for_function("!panelComposing")
+    pg.wait_for_timeout(300)
+    assert not sent and written() == (want, 1), (sent, written())
+    send(ok=True)
+    assert [(x["name"][-5:], x["text"], len(x["images"])) for x in sent] == [("a1.md", want, 1)] and written() == ("", 0), (sent, written())
 
 def composing_note():
     """依頼の行に行メモがあり、入力欄で変換中に /clear。変換は切れず、確定した字の後ろに行メモが付く"""
@@ -406,6 +467,22 @@ def herdr_panes():
     put("panes", {"w1:p2": "closed", "w1:p3": "error"})
     pg.wait_for_function("![...chatDrafts.values()].includes('打ちかけ w1:p2')")
     assert left() == ["w1:p3"], stored()
+
+def herdr_socket():
+    """名前付きの herdr session の socket が無くなっただけでは消さず、戻るとまた出る"""
+    sock = d / "sessions" / "rv" / "herdr.sock"
+    sock.parent.mkdir(parents=True); sock.write_text("")
+    put("panes", {"w1:p2": "listed"}); reply(None, "h2", herdr_pane="w1:p2", herdr_socket=str(sock))
+    row = "all.find((e) => e.sid === 'h2')"
+    pg.wait_for_function(row + "?.live")
+    chosen(pg.evaluate(row + ".session")); field.fill("打ちかけ"); attach()
+    sock.unlink()
+    pg.wait_for_function("!" + row + ".live")
+    for _ in range(4): polled()
+    assert "打ちかけ" in stored() and pg.evaluate("panelImgs.size") == 1 and not gone(), (stored(), gone())
+    sock.write_text("")
+    pg.wait_for_function(row + ".live"); chosen(pg.evaluate(row + ".session"))
+    assert written() == ("打ちかけ", 1), written()
 
 def typed_after_closed():
     """閉じた後の会話を開いて打った字は消さない。間に自動の再読み込みが入っても同じ"""
@@ -533,6 +610,9 @@ try:
             ("1-d", "例 1・8: 新しい会話の欄に字がある時も変換が切れず、確定した字が後ろに付く", composing, True),
             ("1-e", "例 1: 送り先を選ばずに追っている時も、字が新しい会話の欄に出て、自分で送るまで送られない", following),
             ("1-f", "例 1: 変換中に会話が替わった直後に送信を押すと、新しい会話へ 1 回だけ届き、欄に残らない", composing_send),
+            ("1-g", "例 1・8: 変換中に元の会話へ戻り、残っていた文が欄に足された時は、送信を押しても送らずに見せる", composing_back, 0),
+            ("1-h", "例 1・8: 押してから離すまでに変換が終わっても同じ", composing_back, 60),
+            ("1-i", "例 1・8: 残っていたのが写真だけでも同じ", composing_back, 0, ""),
             ("3-a", "例 3: その会話を見ている間に端末ごと閉じると、字と写真が消え、行は出ない", closed, "here"),
             ("3-b", "例 3: 別の会話を見ている間に閉じても同じ", closed, "away"),
             ("3-c", "例 3: 送れなかった文は消えずに残る", closed, "lost"),
@@ -541,6 +621,7 @@ try:
             ("3-f", "例 3: 端末が一覧から 1 回だけ消えた時は消さない", not_closed, "blink"),
             ("3-m", "例 3: 既定の設定でも、端末が一覧から 1 回だけ消えた時は消さず、閉じると消す", real_list),
             ("3-n", "例 3: herdr の pane は、別の workspace へ移しただけでは消さず、閉じると消す", herdr_panes),
+            ("3-o", "例 3: 名前付きの herdr session の socket が無くなっただけでは消さない", herdr_socket),
             ("3-g", "例 3: 会話の行が一瞬見えない時は消さない", not_closed, "unseen"),
             ("3-h", "例 3: 閉じた後に打った字は消さない", typed_after_closed),
             ("3-j", "例 3: 端末に書けないだけの時は消さない", not_closed, "locked"),
@@ -559,6 +640,9 @@ try:
             ("4-m", "分け方: 打ち替えを取り消して元の文に戻すと、送れなかった文に戻る", split, "再起動して", [(5, 5, "\n足した字"), (0, 5, "再起動は明日にして"), "ControlOrMeta+z"], "足した字", "再起動して"),
             ("4-n", "分け方: 送れなかった文の終わりを消して打ち直しても、送れなかった文のまま", split, "再起動して", [(3, 5, None), (3, 3, "して。足した字")], "。足した字", "再起動して"),
             ("4-o", "分け方: 日本語の変換で全部を打ち替えても、全部が移る", ime_over),
+            ("4-p", "分け方: 送れなかった /compact を直して、候補から別の物を選ぶと、全部が移る", picked, 3, True),
+            ("4-q", "分け方: 候補から同じ物を選び直しても、全部が移る", picked, 1, False),
+            ("4-r", "分け方: 送れなかった 2 つの文をまたいで打ち替えても、字が消えず二重にもならない", across),
             ("4-e", "分け方: クイックボタンだけが失敗した会話の打ちかけは移り、知らせは行に残る", quick_failed),
             ("4-f", "例 4 の読み: 元の会話の入力欄のそばの × は、欄の字と写真を残す", near_field),
             ("4-g", "分け方: 欄を空にしてから打った字は、送れなかった文と同じ頭でも全部が移る", emptied),

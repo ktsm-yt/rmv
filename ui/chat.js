@@ -123,14 +123,16 @@ function splitDraft(key) {
   const said = saids.map((s) => { const left = { ...s, at }; at += s.now.length + 1; return left; });
   return { lost: fresh ? said.map((s) => s.now).join("\n") : text, said, fresh, lostImgs: imgs.filter((p) => failed.includes(p)), freshImgs: imgs.filter((p) => !failed.includes(p)) };
 }
-// 送れなかった文の場所を、欄の字の [a, b) が c までの字に替わった分だけ動かす (now = 替わった後の欄)。そのままの文のすぐ前と後ろに足した字は外、途中を直した字は中。丸ごと選んで打ち替えた文と、消した文は、もう無い
-const editSaid = (saids, now, [a, b, c]) => saids.flatMap((s) => {
+// 送れなかった文の場所を、欄の字の [a, b) が c までの字に替わった分だけ動かす (now = 替わった後の欄)。そのままの文のすぐ前と後ろに足した字は外、途中を直した字は中 (2 つの文にまたがる時は前の文の中)。丸ごと選んで打ち替えた文と、消した文は、もう無い
+const editSaid = (saids, now, [a, b, c]) => { let last = 0; return saids.flatMap((s) => { // last = 前の文の終わり
   const { said, at } = s, end = at + s.now.length;
   if (s.now === said ? a >= end || b <= at : a > end || b < at) return [b <= at ? { ...s, at: at + c - b } : s];
   if (a <= at && b >= end) return [];
-  const from = Math.min(a, at), text = now.slice(from, Math.max(b, end) + c - b), i = text.indexOf(said); // 直した字が元に戻ったら、そのままの文に戻す
-  return [i < 0 ? { said, at: from, now: text } : { said, at: from + i, now: said }];
-});
+  const from = Math.max(Math.min(a, at), last), text = now.slice(from, Math.max(b, end) + c - b), i = text.indexOf(said); // 直した字が元に戻ったら、そのままの文に戻す
+  const left = i < 0 ? { said, at: from, now: text } : { said, at: from + i, now: said };
+  last = left.at + left.now.length;
+  return [left];
+}); };
 // 欄の字が was から now に替わった時の、替わった所 [始まり, 前の終わり, 今の終わり]。start = 前に選んでいた所の頭、caret = 今のカーソル。選んで打ち替えた時は、同じ字があっても全部が替わったと数える
 function editedAt({ value: was, start }, now, caret) {
   const grown = now.length - was.length;
@@ -1010,8 +1012,10 @@ async function sendText(text, clear, to = chatTo()) {
   }
 }
 csend.onclick = (ev) => {
+  const { text, imgs } = ev?.detail && replyPress ? replyPress : { text: ctext.value, imgs: drawnImgs }; // 押した時に見えていた字と写真
   if (panelComposing) { panelComposing = false; renderChat(); } // 変換が終わるのを待っていた下書きの入れ替えを、欄の字を読む前に済ませる (後にすると、送った字が次の会話の欄に残る)
   if (ev?.detail && replyPress && !sameRecipient(replyPress.to, chatTo())) return; // 押している間に送り先の会話が替わった・消えた
+  if (!isMobileUA && (ctext.value !== text || drawnImgs.some((p) => !imgs.includes(p)))) return; // 入れ替えで、見えていなかった字か写真 (戻った会話に残っていた送れなかった文など) が足された: 送らずに見せる
   if (!oneCol() || !drafts.get(curName())?.pins.size) return sendText(ctext.value, true);
   const to = chatTo(), say = document.getElementById("cnote");
   if (!canSendNotes() || !to) {
@@ -1317,8 +1321,8 @@ function renderSug() {
   sug.hidden = !sugItems.length;
   sug.innerHTML = sugItems.map((s, i) => `<div data-i="${i}"${i === sugI ? ' class="on"' : ""}><b>${esc(s.name)}</b><span>${esc(s.desc)}</span></div>`).join("");
 }
-// 選んだ候補は全部が新しい字。送っている途中 (unsent) に、前の字と重なる頭を送った字と数えないよう、一度空になった事を知らせる
-const pickSug = (i) => { const v = `/${sugItems[i].name} `; ctext.value = ""; document.dispatchEvent(new Event("input")); ctext.value = v; sugItems = []; sug.hidden = true; keepChatDraft(); ctext.focus(); };
+// 選んだ候補は全部が新しい字。送っている途中 (unsent) に、前の字と重なる頭を送った字と数えないよう、一度空になった事を知らせる。送れなかった文の場所も忘れる
+const pickSug = (i) => { const v = `/${sugItems[i].name} `; ctext.value = ""; saidAt.delete(draftSession); document.dispatchEvent(new Event("input")); ctext.value = v; sugItems = []; sug.hidden = true; keepChatDraft(); ctext.focus(); };
 ctext.addEventListener("input", () => { keepChatDraft(); sugI = 0; loadSkills(); renderSug(); });
 ctext.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && !ev.isComposing && sug.hidden) { ev.preventDefault(); return ctext.blur(); } // Esc = パネル入力欄を抜ける (打った文字は消さない。変換中は変換の取り消し、候補が出ている時は候補を閉じるのが先)
