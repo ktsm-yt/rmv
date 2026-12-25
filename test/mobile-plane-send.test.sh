@@ -761,9 +761,9 @@ def first_reply():
     assert not field.input_value() and not photo.count()
     panel("書きかけ")
     attach(source="#ctext")
-    file.unlink()
     now += timedelta(seconds=30)
     name = reply("gamma", "sg1", "最初の返事")
+    file.unlink()  # 返事を書いた後に消す。先に消すと、間に入った poll で会話が無くなり、画面が別の会話へ移る
     try:
         shown(name)
         assert field.input_value() == "書きかけ" and photo.is_visible()
@@ -891,9 +891,9 @@ def text_and_notes(stage):
         red.last.fill("依頼へのメモ")
         red.last.blur()
         if stage == "reply":
-            file.unlink()
             now += timedelta(seconds=30)
             name = reply("gamma", "sg1", "最初の返事")
+            file.unlink()
             shown(name)
         field.fill("パネルの文")
         send(result="hold")
@@ -1058,9 +1058,9 @@ def in_flight(stage):
         pg.wait_for_function("convId(chatTo()) === 'sg0' && !marginFrame")
         panel("前の書きかけ")
         if stage == "shared": # 依頼の行を通らずに返事の行へ替わった会話
-            file.unlink()
             now += timedelta(seconds=30)
             name = reply("gamma", "sg1", "返事")
+            file.unlink()
         else:
             ask("sg1", "最初の依頼")
         pg.wait_for_function("convId(chatTo()) === 'sg1' && !marginFrame")
