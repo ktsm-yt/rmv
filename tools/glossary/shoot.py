@@ -109,7 +109,7 @@ with server() as (B, S, put), sync_playwright() as pw:
     if go("pc-18"):
         pg = page(1700, 960); pg.locator('#cchips [data-s="herdr__wS-p1"]').click(); pg.wait_for_selector("#chead.dest-pin"); pg.mouse.move(700, 900); pg.wait_for_timeout(500)
         r = pg.locator("#chat").bounding_box()
-        shoot("pc-18", TITLE["pc-18"], pg, ["desthl"], gut=(130, 130, 10, 10), clip=(int(r["x"]), 0, int(r["width"]), 330)); pg.context.close()
+        shoot("pc-18", TITLE["pc-18"], pg, ["desthl"], gut=(130, 130, 10, 10), clip=(int(r["x"]), 0, int(r["width"]), 366)); pg.context.close()
     if go("pc-11"):
         pg = page(1280, 900, url="/")
         pg.locator("#settings-open").click()
