@@ -5,26 +5,33 @@ import WebKit
 final class FakeSite {
     enum Mode { case refuse, hang, serve }
     let port: UInt16
-    private let socketFD: Int32
     private let lock = NSLock()
     private var mode = Mode.refuse
     private var paths: [String] = []
     func count(_ path: String) -> Int { lock.withLock { paths.filter { $0 == path }.count } }
 
     init() {
-        socketFD = socket(AF_INET, SOCK_STREAM, 0) // Bound but not listening, the port refuses.
+        let (fd, port) = Self.bound(to: 0)
+        close(fd) // Only a closed port refuses; macOS drops connections to one that is bound but not listening.
+        self.port = port
+    }
+
+    private static func bound(to port: UInt16) -> (fd: Int32, port: UInt16) {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var yes: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
         address.sin_addr.s_addr = inet_addr("127.0.0.1")
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let fd = socketFD
         withUnsafeMutablePointer(to: &address) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 precondition(bind(fd, $0, length) == 0)
                 getsockname(fd, $0, &length)
             }
         }
-        port = UInt16(bigEndian: address.sin_port)
+        return (fd, UInt16(bigEndian: address.sin_port))
     }
 
     func become(_ next: Mode) {
@@ -33,8 +40,9 @@ final class FakeSite {
             return mode == .refuse
         }
         guard wasRefusing, next != .refuse else { return }
-        precondition(listen(socketFD, 16) == 0)
-        Thread { [self] in while true { answer(accept(socketFD, nil, nil)) } }.start()
+        let fd = Self.bound(to: port).fd
+        precondition(listen(fd, 16) == 0)
+        Thread { [self] in while true { answer(accept(fd, nil, nil)) } }.start()
     }
 
     private func answer(_ client: Int32) {
@@ -118,8 +126,11 @@ struct PageLoadTests {
 
     static func unreachableScenario(_ mode: FakeSite.Mode) async {
         site.become(mode)
-        check("example 3: the card appears", await wait(7) { cardIsUp })
+        // A refusal shows at once; only silence waits for the 5-second limit.
+        check("example 3: the card appears", await wait(mode == .refuse ? 3 : 7) { cardIsUp })
         let content = window.contentView!, card = button!.ancestors.last { $0.superview === content }!
+        let parts = card.descendants.filter { $0 is NSTextField || $0 is NSButton }.map { $0.convert($0.bounds, to: card) }
+        check("example 3: the card has room for its text and button: \(card.bounds.size)", parts.count == 3 && parts.allSatisfy(card.bounds.contains))
         check("example 3: the card is in the middle", abs(card.frame.midX - content.bounds.midX) < 1 && abs(card.frame.midY - content.bounds.midY) < 1)
         check("example 3: the card gives the reason: \(visibleTexts)", visibleTexts.contains { $0.hasPrefix("理由: ") && $0.hasSuffix("・読み直し中") })
 

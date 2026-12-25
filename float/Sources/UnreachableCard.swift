@@ -16,7 +16,6 @@ final class UnreachableCard: NSBox {
         borderWidth = 2
         borderColor = .systemRed
         fillColor = .windowBackgroundColor
-        contentViewMargins = NSSize(width: 20, height: 16)
 
         let title = NSTextField(labelWithString: "rmv につながりません")
         title.font = .boldSystemFont(ofSize: 16)
@@ -27,7 +26,14 @@ final class UnreachableCard: NSBox {
         stack.orientation = .vertical
         stack.spacing = 10
         contentView = stack
-        reasonLabel.widthAnchor.constraint(equalToConstant: 210).isActive = true // Fits the narrowest window (280).
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([ // NSBox does not size itself to its content.
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
+            reasonLabel.widthAnchor.constraint(equalToConstant: 210) // Fits the narrowest window (280).
+        ])
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
