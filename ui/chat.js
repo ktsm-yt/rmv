@@ -196,16 +196,16 @@ if (!isMobileUA) {
   ctext.addEventListener("input", () => { if (!ctext.value) saidAt.delete(draftSession); });
 }
 const keptPictures = (entry) => isMobileUA ? panelImgs.get(entry.key) ?? [] : splitDraft(entry.key).lostImgs;
-const keptText = (key) => isMobileUA ? readChatDraft(key) : splitDraft(key).lost;
+const lostText = (key) => isMobileUA ? readChatDraft(key) : splitDraft(key).lost;
 // 赤ペンの文は返事ごとの下書きに残っている。その返事を開けない時に末尾の行から読めるようにする (届いた・パネルの下書きへ移した物は、下書きの一覧に無い)
 const noteLeft = (d) => slotOf(d) != null && !!(d.pins.size || d.free.trim() || d.imgs.length);
 const keptNotes = (entry) => entry.reason ? (entry.notes ?? []).filter(({ d }) => noteLeft(d)) : [];
 // 末尾の行を押すと出る物が残っているか。PC は送れなかった物だけ (送っていない物は会話の欄に出る)
-const hasKeptDraft = (entry) => !!(keptText(entry.key).trim() || keptPictures(entry).length || keptNotes(entry).length);
+const hasKeptDraft = (entry) => !!(lostText(entry.key).trim() || keptPictures(entry).length || keptNotes(entry).length);
 function keptBody(entry) {
   const notes = keptNotes(entry), panels = [...new Set([entry.key, ...notes.map((x) => x.panelKey)])].filter(Boolean);
   // スマホの全体メモ欄の字はパネル入力欄と同じ下書きなので、2 度出さない
-  const text = [...panels.map(keptText), ...notes.map(({ d, e }) => d.pins.size || (!isMobileUA && d.free.trim()) ? message({ ...d, imgs: [], free: isMobileUA ? "" : d.free }, e) : "")].filter((x) => x.trim()).join("\n");
+  const text = [...panels.map(lostText), ...notes.map(({ d, e }) => d.pins.size || (!isMobileUA && d.free.trim()) ? message({ ...d, imgs: [], free: isMobileUA ? "" : d.free }, e) : "")].filter((x) => x.trim()).join("\n");
   return esc(text) + [...panels.flatMap((key) => keptPictures({ key })), ...notes.flatMap(({ d }) => d.imgs)].map(thumb).join("");
 }
 // 自動の再読み込みを待たせるか。PC で待たせるのは、送っている間・知らせ・いまの欄の字と写真だけで、欄に出ていない下書きは stashDrafts で持ち越す
