@@ -186,7 +186,7 @@ with sync_playwright() as p:
     panes(pa)
     pinned = browser.new_page(viewport={"width": 1440, "height": 900}, timezone_id="Asia/Tokyo")
     pinned.add_init_script(f"localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({{'': '{A}'}}))")
-    pinned.goto(base)
+    pinned.goto(f"{base}/?s={A}")
     expect(pinned.locator(f'#cchips button[data-s="{PANE.removesuffix(".md")}"]')).to_have_attribute("aria-pressed", "true")
     expect(pinned.locator(f'#cchips button[data-s="{A}"]')).to_have_count(0)
     expect(pinned.locator('#copt .q[data-t="/exit"]')).to_be_disabled() # item 555: 返事の行に 📌 があっても、pane にまとめた行なので /exit は薄い

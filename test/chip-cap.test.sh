@@ -195,7 +195,7 @@ with sync_playwright() as p:
     assert old not in k
     ctxo = br.new_context(viewport={"width": 1440, "height": 800})
     ctxo.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({'': %s}))" % json.dumps(old))
-    po = ctxo.new_page(); po.goto(base)
+    po = ctxo.new_page(); po.goto(f"{base}/?s={old}")
     assert settle(po, 6) == k + [old], (keys(po), k, old)
     ctxo.close()
     print("ok   行を選ぶ 例 4: 枠の外の Codex の行に 📌 が付いている時は、その 1 行だけ足して 6 行", flush=True)
@@ -218,7 +218,7 @@ with sync_playwright() as p:
     pin = sorted(codex.values())[0]
     ctx3 = br.new_context(viewport={"width": 1440, "height": 800})
     ctx3.add_init_script("localStorage.setItem('rmx.chat.open', '1'); localStorage.setItem('rmx.chat.pin', JSON.stringify({'': %s}))" % json.dumps(pin))
-    page3 = ctx3.new_page(); page3.goto(base)
+    page3 = ctx3.new_page(); page3.goto(f"{base}/?s={pin}")
     expect(page3.locator("#cchips .chip")).to_have_count(12, timeout=SLOW)
     expect(page3.locator(f'#cchips .chip.on[data-s="{pin}"]')).to_have_count(1)
     print("ok   例 4: 📌 の会話は、動いている会話が 11 件あっても一覧に出る", flush=True)
