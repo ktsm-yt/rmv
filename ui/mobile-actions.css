@@ -76,7 +76,7 @@ html:root.mob:not(.split) body #chat > #dock {
   --g:4px;
   --left-space:max(108px, 50% - 23px - 3 * var(--g));
   --key-width:min(44px, var(--left-space) / 3);
-  grid-template-columns:repeat(2, var(--key-width)) calc(var(--left-space) - 2 * var(--key-width)) minmax(0, 1fr) 46px;
+  grid-template-columns:repeat(2, var(--key-width)) calc(var(--left-space) - 2 * var(--key-width)) minmax(0, 1fr) 44px;
   min-height:46px;
   gap:var(--g);
 }
@@ -99,7 +99,7 @@ html:root.mob:not(.split) body #chat #dock > :is(#mobile-images, #mobile-history
 html:root.mob:not(.split) body #chat #dock > #mobile-images { grid-column:1; }
 html:root.mob:not(.split) body #chat #dock > #mobile-history { grid-column:2; }
 html:root.mob:not(.split) body #chat #dock > #dpen { grid-column:3; }
-html:root.mob:not(.split) body #chat #dock > #ptoggle { grid-column:5; justify-self:center; }
+html:root.mob:not(.split) body #chat #dock > #ptoggle { grid-column:5; }
 
 html:root.mob:not(.split) body #chat #dock > #chead:has(#cto):has(#ctoggle) {
   grid-column:4;
