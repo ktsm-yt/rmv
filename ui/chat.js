@@ -951,7 +951,7 @@ async function sendText(text, clear, to = chatTo()) {
       let why = (await r.text()) || String(r.status);
       if (!isMobileUA && !clear && r.status === 404 && to.name.startsWith("asking-")) { // 依頼の行がもう無い。一覧を取り直し、同じ会話の返事があれば本文もそれに替わる
         await poll();
-        why = convId(to) && all.some((e) => !e.name.startsWith("asking-") && askPanelKey(e) === askPanelKey(to)) ? "返事が届きました。もう一度押してください" : "依頼の行がもう無いので、送りませんでした";
+        why = convId(to) && all.some((e) => !e.name.startsWith("asking-") && askPanelKey(e) === askPanelKey(to)) ? "返事が届いたので、送りませんでした" : "依頼の行がもう無いので、送りませんでした";
       }
       fail(why, sendUnsure(r));
       return;
