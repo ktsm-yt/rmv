@@ -143,7 +143,7 @@ def message_kept(s):
     s.quick(); s.tray(); mid = s.state(); s.shot("old-error"); s.answer(); got = s.state()
     check("前の失敗の理由が、停止中も終わった後も残る", "前の失敗" in was and mid["ak"] == got["ak"] == was and stopped(mid) and free(got), (was, mid, got))
     s.quick(); s.tray(); s.pg.evaluate("() => document.getElementById('copy').onclick()"); later = s.state()["ak"]; s.answer()
-    check("停止中に来た知らせが、終わった後も残る", later.startswith("コピー") and s.state()["ak"] == later, (later, s.state()))
+    check("停止中に来た知らせが、終わった後も残る", later.startswith(was) and "コピー" in later and s.state()["ak"] == later, (later, s.state()))
 
 def nothing_moves(s):
     s.note(); s.tray(); s.pg.locator("#free").fill("全体のメモ" * 12); s.pg.evaluate("() => { document.activeElement.blur(); }"); s.pg.wait_for_timeout(200)

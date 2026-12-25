@@ -88,7 +88,10 @@ def send(name, text="試し"):
     req = Request(base + "/send", json.dumps({"name": name, "text": text, "focus": False}).encode(), {"content-type": "application/json", "origin": base})
     try:
         with urlopen(req, timeout=40) as r: return r.status, r.read().decode()
-    except HTTPError as e: return e.code, e.read().decode()
+    except HTTPError as e:
+        marks.append(e.headers.get("X-Rmv-Unconfirmed"))
+        return e.code, e.read().decode()
+marks = []
 def sends():
     return sent.read_text().splitlines() if sent.exists() else []
 def chats(cid, title, at):
@@ -145,6 +148,7 @@ for bad in ("fail", "okfalse"):
     assert st == 502 and "送っていません" in body and len(sends()) == n, (st, body)
     st, body = send(b["name"])
     assert st == 502 and len(sends()) == n, (st, body)
+    assert marks[-2:] == ["0", "0"], marks  # 送っていないと言い切れるので、画面は赤い『送れず』にする
     time.sleep(0.5)
     assert sorted(e["name"] for e in slots()) == sorted([f"mainbot-{front}.home.md", b["name"]]), slots()
 print("ok   Orca が答えない (終了コード 1・ok:false) と 502 で送らない。一覧の仮の行は前の値のまま出る", flush=True)

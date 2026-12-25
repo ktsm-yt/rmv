@@ -187,9 +187,9 @@ async function enterAgy(t: Target, want: string, typedAt?: number): Promise<Run 
   return last;
 }
 
-export async function submitAgy(t: Target, text: string): Promise<Run & { status?: number; leftInBox?: LeftInBox }> {
+export async function submitAgy(t: Target, text: string): Promise<Run & { status?: number; leftInBox?: LeftInBox; unsure?: boolean }> {
   const key = `${t.sock ?? ""}|${t.pane}`, sid = t.agySession!, want = squash(text);
-  const stop = (err: string, leftInBox?: LeftInBox, status = 409) => ({ code: 1, out: "", err, status, leftInBox });
+  const stop = (err: string, leftInBox?: LeftInBox, status = 409) => ({ code: 1, out: "", err, status, leftInBox, unsure: err.endsWith(AGY_UNSURE) });
   if (agyBusy.has(key)) return stop("この Antigravity へは送信中です");
   agyBusy.add(key);
   // herdr の出力や例外には本文が含まれ得るので、失敗した操作だけを伝える。

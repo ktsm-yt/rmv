@@ -99,7 +99,7 @@ class Page:
     def sent(self): return [p for p in self.posts if p[0] in ("approve", "approve-worker", "answer", "send", "seen")]
     def where(self): return self.js("[chatPin(), SESS, livesOpen, noteMore]")
     def change(self, rows=None, msg=False):  # 一覧を差し替えて、2 秒ごとの見回りと同じ取り直しをすぐ起こす。届いたかを返す (届かずに緑、を防ぐ)
-        if msg: self.js("document.getElementById('cmsg').textContent = '許可待ちはもう無い'")
+        if msg: self.js("document.getElementById('cnote').textContent = '許可待ちはもう無い'")
         if rows is None: return True
         now = "JSON.stringify([all, botPerms, botNotes])"; was = self.js(now); self.rows = rows; self.js("poll()"); return self.js(now) != was
     def latest(self): return self.js("(() => { const h = tstat.innerHTML; tstatHtml = null; renderChat(); return h === tstat.innerHTML; })()")  # 今出ている稼働リストが最新の一覧と同じか

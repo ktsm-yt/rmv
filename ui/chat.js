@@ -27,9 +27,71 @@ const panelUploads = new Set();
 // 送信先リストの末尾の行の元 (下書きの鍵 → 元の会話・知らせ)。PC では送り先になった会話を全部持つので、書いた字と写真は、送信先リストの行を選んで入力欄に出せなければ、末尾の行から出せる。消えるのは送るか、末尾の行の × を押した時だけ
 const sentKeep = new Map(), openGone = new Set();
 let goneDismissedAt = -Infinity;
-const keepUnsent = (key, to) => sentKeep.set(key, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", unsent: true });
-const clearNotice = (key) => { const entry = sentKeep.get(key); if (entry && !isMobileUA) keepUnsent(key, entry.to); else sentKeep.delete(key); };
-let draftAsk = null, askStatusView = null, askReplyChange = null, failureView = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている下書きの鍵。届いているかもしれないので『書きかけ』を出さない
+// 送信の失敗もここに 1 つだけ控え、入力欄のそばの理由・行の印・右パネルの輪・末尾の行は、描くたびにここから出す。number = 送り始めた順、texts = その送信が運んだ物 (パネルの下書きの鍵・写真・赤ペンの下書き)、failed = 送信に失敗してまだ手元に残っている物 (PC で知らせを消した後も、送っていない書きかけと見分ける。無ければ undefined)、
+// via = 送った口 ("panel"・"quick"・赤ペンの下書き)、older = 別の口で先に失敗した控え、view = パネルから送った時に開いていた返事と表示の絞り込み { reply, sess }、tray = 理由をまとめ送信枠に出す下書き (null = 送れなかった時に枠ごと隠れる)、notes = 送れなかった赤ペンの下書き [{ d, e: 送った返事, panelKey }]
+const keepUnsent = (key, to, failed) => sentKeep.set(key, { to, key, label: chatNames.get(to.session) ?? to.session, reason: "", unsent: true, failed });
+// 運んだ物 (texts) のうち、まだ手元にある物。sent = いま届いた物。スマホの全体メモの字はパネルの下書きの側で数える
+function stillFailed(texts = [], sent = []) {
+  const left = texts.filter((x) => !sent.includes(x) && (typeof x === "string" ? readChatDraft(x).trim()
+    : x.pins ? (isMobileUA ? slotOf(x) != null && (x.pins.size || x.imgs.length) : noteLeft(x)) : [...panelImgs.values()].some((l) => l.includes(x))));
+  return left.length ? left : undefined;
+}
+// 知らせを消す。PC は会話の控えを残し、送れなかった文が手元に残っていればその印も引き継ぐ
+function clearNotice(key) {
+  const entry = sentKeep.get(key);
+  if (entry && !isMobileUA) keepUnsent(key, entry.to, stillFailed(entry.failed));
+  else sentKeep.delete(key);
+}
+// 送れなかった赤ペンの下書き d を key のパネルの下書きへ移した: 控えの運んだ物も、移した先を指す
+function noteMoved(key, d) {
+  for (let x = sentKeep.get(key); x; x = x.older) for (const l of [x.texts, x.failed]) if (l?.includes(d)) l.push(key, ...d.imgs);
+}
+let draftAsk = null, askReplyChange = null, noticeNumber = 0, askSending = false, sendingId = null; // sendingId = 欄の文と写真を送って結果を待っている下書きの鍵。届いているかもしれないので『書きかけ』を出さない
+const cfail = document.getElementById("cfail"), akfail = document.getElementById("akfail");
+// 届いていないと言い切れるか。server の印が先で、無ければ番号で決める (server.ts の notSent の注記)
+const sendUnsure = (r) => { const mark = r.headers.get("X-Rmv-Unconfirmed"); return mark ? mark === "1" : r.status >= 500; };
+const CHECK_SENT = "届いているか確かめてください";
+// 同じ会話の控え。Codex の返事の行と pane の行は、同じ会話でも鍵が違う
+const talkKeeps = (key, to) => [...sentKeep.values()].filter((f) => f.key === key || (f.to.codex && to.codex && !!to.sid && f.to.sid === to.sid));
+const sameTalk = (a, b) => panelDraftKey(a) === panelDraftKey(b) || !!(a.codex && b.codex && a.sid && a.sid === b.sid);
+const failOf = (to) => talkKeeps(panelDraftKey(to), to).find((f) => f.reason);
+function keepFail({ note, ...fail }) {
+  const talk = talkKeeps(fail.key, fail.to), newer = talk.find((f) => f.reason && f.number > fail.number);
+  const notes = [...talk.flatMap((f) => f.notes ?? []).filter((x) => x.d !== note?.d), ...(note ? [note] : [])];
+  if (fail.unconfirmed && !fail.reason.endsWith(CHECK_SENT)) fail.reason = `${fail.reason.replace(/[。\s]+$/, "")}。${CHECK_SENT}`;
+  const last = newer ? newer.older : talk.find((f) => f.reason);
+  const entry = { ...fail, notes, older: last?.via === fail.via ? last.older : last };
+  entry.failed = stillFailed([...sentKeep.get(fail.key)?.failed ?? [], ...fail.texts]);
+  if (newer) { // 後に始めた送信の失敗を残す
+    newer.notes = notes;
+    if (newer.key === fail.key) newer.failed = entry.failed;
+    if (newer.via !== fail.via) newer.older = entry;
+    return;
+  }
+  for (const f of talk) clearNotice(f.key);
+  sentKeep.set(fail.key, entry);
+}
+// 届いた: 同じ会話の知らせを消す。後に始めた送信の失敗と、別の口で送れずまだ手元に残っている文の知らせは残す。texts = 届いた物 (待つ間に欄へ足した字は、届いた文の残りに数えない)
+function keepSent(key, to, number, via, texts) {
+  const stays = (f) => f.reason && (f.number > number || (f.via !== via && stillFailed(f.texts, texts)));
+  for (const f of talkKeeps(key, to)) {
+    f.failed = stillFailed(f.failed, texts);
+    const rest = [];
+    for (let x = f; x; x = x.older) if (stays(x)) rest.push(x);
+    rest.forEach((x, i) => { x.older = rest[i + 1]; });
+    const [top] = rest;
+    if (top === f) continue;
+    clearNotice(f.key);
+    if (top) sentKeep.set(top.key, Object.assign(top, { failed: sentKeep.get(top.key)?.failed }));
+  }
+}
+// 『×』: 下に隠れていた、別の口で先に失敗した知らせも一緒に消す (残すと、次に何かが届いた時に出てくる)
+function dismissFail(f) {
+  f.reason = "";
+  f.older = undefined;
+  if (!isMobileUA) f.unsent = true;
+  if (!hasKeptDraft(f)) clearNotice(f.key);
+}
 const latestAt = (session) => all.find((e) => e.session === session && (!e.agent || e.bot));
 function currentAskDraft(to) {
   const latest = latestAt(to.session);
@@ -44,16 +106,51 @@ function draftReturns({ to, key }) {
   return !!latest && (isMobileUA ? archiveVisible(latest) : !latest.archived) && (latest.live || !canOf(latest).alive) && panelDraftKey(latest) === key;
 }
 const keptPictures = (entry) => panelImgs.get(entry.key) ?? [];
-const hasKeptDraft = (entry) => !!(readChatDraft(entry.key).trim() || keptPictures(entry).length);
-const holdPanelReload = () => askSending || panelUploads.size > 0 || [...sentKeep.values()].some(hasKeptDraft);
+// 赤ペンの文は返事ごとの下書きに残っている。その返事を開けない時に末尾の行から読めるようにする (届いた・パネルの下書きへ移した物は、下書きの一覧に無い)
+const noteLeft = (d) => slotOf(d) != null && !!(d.pins.size || d.free.trim() || d.imgs.length);
+const keptNotes = (entry) => entry.reason ? (entry.notes ?? []).filter(({ d }) => noteLeft(d)) : [];
+const hasKeptDraft = (entry) => !!(readChatDraft(entry.key).trim() || keptPictures(entry).length || keptNotes(entry).length);
+function keptBody(entry) {
+  const notes = keptNotes(entry), panels = [...new Set([entry.key, ...notes.map((x) => x.panelKey)])].filter(Boolean);
+  // スマホの全体メモ欄の字はパネル入力欄と同じ下書きなので、2 度出さない
+  const text = [...panels.map(readChatDraft), ...notes.map(({ d, e }) => d.pins.size || (!isMobileUA && d.free.trim()) ? message({ ...d, imgs: [], free: isMobileUA ? "" : d.free }, e) : "")].filter((x) => x.trim()).join("\n");
+  return esc(text) + [...panels.flatMap((k) => panelImgs.get(k) ?? []), ...notes.flatMap(({ d }) => d.imgs)].map(thumb).join("");
+}
+const holdPanelReload = () => askSending || panelUploads.size > 0 || [...sentKeep.values()].some((entry) => entry.reason || hasKeptDraft(entry));
+const failMark = (entry) => `<em class="gone-mark${entry.unconfirmed ? " unconfirmed" : ""}">${entry.unconfirmed ? "未確認" : "送れず"}</em>`;
+// 送った欄のそばの理由と ×。赤ペンで送った返事を開いていて、まとめ送信枠が見えている間はその中、ほかはパネル入力欄の側
+let hereFail = null, openFail = null; // 送り先の会話の控えと、開いている返事の会話の控え (renderChat が決める。ふつうは同じ物で、送り先を固定して別の会話の返事を開いている時だけ違う)
+// 送り先を固定したまま別の会話の返事を開いている時は、パネルから送ったのがその返事を開いている間なら出す (自分で別の会話へ移った画面には出さない。最新を追って自動で進んだ時は、移ったと数えない)
+const sentHere = ({ view }) => !!view && ((!!view.reply && sameTalk(view.reply, cur)) || (following && SESS === view.sess));
+function renderFail() {
+  const tray = document.getElementById("tray");
+  const inTray = openFail?.reason && openFail.tray && drafts.get(curName()) === openFail.tray && !tray.hidden && tray.checkVisibility() ? openFail : null;
+  const inPanel = hereFail?.reason ? (hereFail === inTray ? null : hereFail) : openFail?.reason && openFail.tray === null ? openFail : null;
+  for (const [el, entry] of [[cfail, inPanel], [akfail, inTray]]) {
+    const want = entry ? `<span>${esc(entry.reason)}</span><button type="button" data-notice="${entry.number}" data-key="${esc(entry.key)}" aria-label="知らせを消す"></button>` : "";
+    if (el.failHtml === want) continue;
+    el.failHtml = want;
+    el.innerHTML = want;
+    el.classList.toggle("unconfirmed", !!entry?.unconfirmed);
+  }
+}
+for (const el of [cfail, akfail]) {
+  el.addEventListener("pointerdown", (ev) => { if (ev.target.closest("button")) ev.preventDefault(); });
+  el.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"), entry = b && sentKeep.get(b.dataset.key);
+    if (!entry?.reason || String(entry.number) !== b.dataset.notice) return;
+    dismissFail(entry);
+    renderChat();
+  });
+}
 function renderGone(gone) {
-  const say = (entry) => entry.reason ? `<span class="gone-mark${entry.unconfirmed ? " unconfirmed" : ""}">${entry.unconfirmed ? "未確認" : "送れず"}</span><span class="gone-reason">${esc(entry.reason)}</span>` : entry.unsent ? `<span class="gone-mark unsent">書きかけ</span>` : "";
+  const say = (entry) => entry.reason ? `${failMark(entry)}<span class="gone-reason">${esc(entry.reason)}</span>` : entry.unsent ? `<span class="gone-mark unsent">書きかけ</span>` : "";
   const rows = gone.map(([id, entry]) => {
     const open = openGone.has(id), hasDraft = hasKeptDraft(entry);
     const name = `<b>${esc(entry.label)}</b>${say(entry)}`;
     const toggle = hasDraft ? `<button type="button" class="gone-toggle" data-gone="${esc(id)}" aria-expanded="${open}">${name}</button>` : `<span class="gone-label">${name}</span>`;
     const dismiss = entry.reason ? `<button type="button" class="gone-dismiss" data-gone="${esc(id)}" data-notice="${entry.number}" aria-label="知らせを消す">×</button>` : entry.unsent ? `<button type="button" class="gone-dismiss" data-gone="${esc(id)}" aria-label="書きかけを消す">×</button>` : "";
-    const body = open && hasDraft ? `<div class="gone-body">${esc(readChatDraft(entry.key))}${keptPictures(entry).map(thumb).join("")}</div>` : "";
+    const body = open && hasDraft ? `<div class="gone-body">${keptBody(entry)}</div>` : "";
     return `<div class="gone-row">${toggle}${dismiss}${body}</div>`;
   }).join("");
   let box = document.getElementById("cgone");
@@ -253,29 +350,19 @@ function renderChat() {
     renderImgs();
   }
   draftAsk = isAskTarget(to) ? to : null;
-  if (askStatusView && !askStatusView.visible()) {
-    document.getElementById("cmsg").textContent = "";
-    askStatusView = null;
+  // いま見ている会話。送り先を固定したまま別の会話の返事を開いている間は無し。送り先が無い間は、開いている返事の会話
+  const here = to ? (!cur || sameTalk(to, cur) ? to : null) : shownName === cur?.name ? cur : null;
+  if (chatStatusSession !== (here?.session ?? null)) {
+    chatStatusSession = here?.session ?? null;
+    document.getElementById("cnote").textContent = "";
   }
-  // 同じ場所で依頼の行を読み直す間は送れないが、行メモの送信を止めた理由は残す。
-  const nextAsk = !to && isAskTarget(cur) && shownName === cur.name && (!pin || pin === cur.session) && latestAt(cur.session);
-  const statusSession = to?.session ?? (nextAsk && nextAsk.name === shownName && archiveVisible(nextAsk) ? cur.session : null);
-  if (chatStatusSession !== statusSession) {
-    chatStatusSession = statusSession;
-    if (askStatusView === null) document.getElementById("cmsg").textContent = "";
-  }
+  openFail = (to || here) && cur ? failOf(cur) : null;
+  hereFail = (to || here) && failOf(to ?? here);
+  if (hereFail && !here && !sentHere(hereFail)) hereFail = null;
+  renderFail();
   if (suggestionSession !== (to?.session ?? null)) {
     suggestionSession = to?.session ?? null;
     renderSug();
-  }
-  const view = cur?.name === shownName && to?.session === cur?.session && convId(to) === convId(cur) ? panelDraftKey(to) : null;
-  if (view !== failureView) {
-    failureView = view;
-    const notice = sentKeep.get(view);
-    if (notice?.reason && currentAskDraft(to)) {
-      askStatusView = { id: view, visible: () => failureView === view && shownName === cur?.name && panelDraftKey(chatTo()) === view };
-      document.getElementById("cmsg").textContent = notice.reason;
-    }
   }
   if (!to?.notice) { loadMedia(pane || only ? null : to); loadNow(only ? null : to); } // 知らせを開いている間は元の会話の画像・モデルを置いたまま (消すと周りが動く)
   const cto = document.getElementById("cto"), time = document.getElementById("ctime");
@@ -323,13 +410,16 @@ function renderChat() {
   const owedBots = new Set(all.filter((e) => e.owed).map((e) => e.bot));
   const bulb = (e) => isMainBot(e) && owedBots.has(e.bot) ? '<em class="owed" title="返事を求めている (返事待ち)">💡</em>' : "";
   // 窓口役の Bot の行は 🤖 の後ろに名前を出す。スマホは mobRow で描く。
-  const row = (e) => { const st = destinationState(e); return `${dot(e, st)}${isMainBot(e) ? `<b>${esc(e.bot)} Bot</b>` : ""}${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + listExcerpt(e.head))}</span>`; };
+  const fails = [...sentKeep.values()].filter((f) => f.reason);
+  // 行の時刻。送信の失敗が残っている会話では、同じ場所に印を出す
+  const when = (e, st, ts = e.ts) => { const f = fails.length && failOf(e); return f && draftReturns(f) ? failMark(f) : ts ? `<time class="${st}">${esc(hhmm(new Date(ts)))}</time>` : ""; };
+  const row = (e) => { const st = destinationState(e); return `${dot(e, st)}${isMainBot(e) ? `<b>${esc(e.bot)} Bot</b>` : ""}${when(e, st)}${bulb(e)}<span>${esc((isMainBot(e) ? "" : agentTag(e)) + listExcerpt(e.head))}</span>`; };
   // スマホ: 送信先リストは 1 回だけ出す。下の状態行に出していた物は送信先リストの行に載せる: 2 行目 = 依頼文の冒頭・裏の待ち・経過時間、行を押すと依頼文の全文 (もう一度押すと畳む)
   const mobRow = (e) => {
     const { st, bg } = e.live ? stOf(e) : { st: "dead" };
     const sub = (e.perm?.ask ? (e.perm.ask.kind === "plan" ? "計画の承認待ち" : (e.perm.ask.q ? `質問待ち: ${e.perm.ask.q}` : "質問待ち")) : e.perm ? `${e.perm.orca ? "作業役 · Bot許可 · " : ""}${e.perm.approval?.tool || e.perm.tool} 許可待ち` : e.asking ? askText(e) : bg && st !== "ng" ? "裏で待ち: " + bgSum(bg) : (isMainBot(e) ? "" : agentTag(e)) + listExcerpt(e.head)) + (e.live && e.lastOutputAt ? ` · ${ago(e.lastOutputAt)}` : "");
     const ask = openAsk.has(e.session) && (e.asking?.prompt ?? e.prompt);
-    return `${dot(e, st)}<b>${esc(chipLabels.get(e.session) ?? (e.repo || "?"))}</b>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}${bulb(e)}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
+    return `${dot(e, st)}<b>${esc(chipLabels.get(e.session) ?? (e.repo || "?"))}</b>${when(e, st)}${bulb(e)}<span>${esc(sub)}</span>${ask ? `<span class="task">${esc(ask)}</span>` : ""}`;
   };
   // 会話 ID の分かった Codex の pane (sid あり) は、同じ会話の返事の行と 1 行にまとめる: 返事の行は出さず、pane の行に一番新しい返事の時刻と頭を足す (item 544)
   const { paneReply, joined, folded } = joinedPanes();
@@ -348,24 +438,25 @@ function renderChat() {
   const keep = new Set([...plain, ...entries.filter((e) => !e.codexPane && !e.paneOnly && e.bot && !isMainBot(e)).filter((e, i) => i < cap - plain.length || e.session === pin)]);
   const shown = [...entries.filter((e) => keep.has(e) || (e.archived && !e.codexPane)), ...entries.filter((e) => e.codexPane || e.paneOnly)];
   const paneRow = (e, r = joined.has(e.sid) && paneReply.get(e.sid), st = stOf(e).st) => r
-    ? `<i class="${st}"></i>${r.ts ? `<time class="${st}">${esc(hhmm(new Date(r.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Codex · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(listExcerpt(r.head))}</span>`
-    : `<i class="${st}"></i><span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
+    ? `<i class="${st}"></i>${when(e, st, r.ts)}<span class="live-codex-label">${esc(`Codex · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(listExcerpt(r.head))}</span>`
+    : `<i class="${st}"></i>${when(e, st, null)}<span class="live-codex-label">${esc(`Codex · ${e.label} · ${e.repo} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
   // agy の返事の行は Codex の pane のまとめた行と同じ形 (1 行目 = 相手 · pane 名 · 状態、2 行目 = 返事の頭)。状態だけの行は 1 行目だけ (item 544 例 2・例 3)
-  const agyRow = (e, st = e.live ? stOf(e).st : "dead") => `<i class="${st}"></i>${e.ts ? `<time class="${st}">${esc(hhmm(new Date(e.ts)))}</time>` : ""}<span class="live-codex-label">${esc(`Antigravity · ${e.label || e.pane || "?"} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(listExcerpt(e.head))}</span>`;
+  const agyRow = (e, st = e.live ? stOf(e).st : "dead") => `<i class="${st}"></i>${when(e, st)}<span class="live-codex-label">${esc(`Antigravity · ${e.label || e.pane || "?"} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}<br>${esc(listExcerpt(e.head))}</span>`;
   const onlyRow = (e, st = stOf(e).st) => `<i class="${st}"></i><span class="live-codex-label">${esc(`${e.peer} · ${e.label} · ${codexPaneStatus.get(e.status) ?? "状態不明"}`)}</span>`;
   const chipContent = (e) => e.codexPane ? paneRow(e) : e.paneOnly ? onlyRow(e) : e.agy ? agyRow(e) : (isMobileUA ? mobRow : row)(e);
   // 許可待ちはプロジェクトの絞り込みと動いていない行の 5 件の枠に関係なく先頭に出す (別 repo の foyer の画面の許可待ちが見えなかった、2026-10-15)
   const perms = [...new Map([...all, ...sideRows].filter((e) => e.session && e.live && e.perm).map((e) => [e.session, e])).values()];
   // 知らせの順: 判断待ち → 閉じた物、それぞれ新しい順。開いても並べ替えない (押した行を動かさない)。普段は 1 行に畳み、押すと出す。列では判断待ち 3 件までは畳まない (noteRows)
   const notes = shownNotes().sort((x, y) => (x.notice.kind !== "ask") - (y.notice.kind !== "ask") || tsOf(y) - tsOf(x));
-  document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen)); // 右パネルを畳んでいても気づけるように
-  document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0); // 許可待ち (端末・作業役・Bot) は赤い輪。黄色の輪と両方なら赤 (item 277)
+  document.getElementById("ctoggle").classList.toggle("unread", notes.some((e) => !e.notice.seen) || fails.some((f) => f.unconfirmed)); // 右パネルを畳んでいても気づけるように。届いたか分からない送信が残っている間も黄
+  document.getElementById("ctoggle").classList.toggle("perm", perms.length + botPerms.length > 0 || fails.some((f) => !f.unconfirmed)); // 許可待ち (端末・作業役・Bot) と送れなかった送信は赤い輪。黄色の輪と両方なら赤 (item 277)
   // 並び: 許可待ち → 会話の行 (PC だけ) → 知らせ。自分の会話の方が Bot通知欄より大事なので先に置く (item 355)
   const live = isMobileUA ? [] : shown.filter((e) => e.live && !perms.some((p) => p.session === e.session));
   if (heldPaint(cchips, renderChat)) return; // 稼働リストは送信先リストの上にあり、行が増えると押している行が下がる。ここから下は離した後にまとめて描く
   // PC: 窓口役の Bot の前の会話・5 件の枠から出た会話などは行が無く、選んで戻れない。いまの送り先の下書きは入力欄に出ている
-  const onList = new Set([...bots, ...shown].map((e) => e.session));
-  const reachable = (key, entry) => draftReturns(entry) && (isMobileUA || key === draftSession || onList.has(entry.to.session));
+  const rows = [...bots, ...shown], onList = new Set(rows.map((e) => e.session));
+  // 送信の失敗は、行の印・入力欄のそば・末尾の行のどれかに必ず出す
+  const reachable = (key, entry) => entry.reason ? entry === hereFail || (draftReturns(entry) && rows.some((e) => failOf(e) === entry)) : draftReturns(entry) && (isMobileUA || key === draftSession || onList.has(entry.to.session));
   const gone = [...sentKeep].filter(([key, entry]) => !reachable(key, entry) && (entry.reason || hasKeptDraft(entry)) && !(entry.unsent && (key === draftSession || key === sendingId)));
   for (const id of openGone) if (!gone.some(([key]) => key === id)) openGone.delete(id);
   renderGone(gone);
@@ -562,7 +653,7 @@ tstat.addEventListener("click", async (ev) => {
   if (approving.has(key)) return; // 送信中・送った後の 2 回目 (タップ・y) は送らない
   approving.set(key, "sending");
   tstatHtml = null; renderTstat(tstatList);
-  const say = document.getElementById("cmsg");
+  const say = document.getElementById("cnote");
   try {
     const r = await fetch("/approve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: b.dataset.approve, id: b.dataset.id }) });
     if (!r.ok) throw new Error((await r.text()) || String(r.status));
@@ -652,13 +743,7 @@ cchips.addEventListener("click", (ev) => {
       }
       if (String(entry.number) !== gone.dataset.notice || !entry.reason) return;
       goneDismissedAt = performance.now();
-      entry.reason = "";
-      if (!isMobileUA) entry.unsent = true;
-      if (askStatusView?.id === id) {
-        askStatusView = null;
-        document.getElementById("cmsg").textContent = "";
-      }
-      if (!hasKeptDraft(entry)) clearNotice(id);
+      dismissFail(entry);
     } else if (!openGone.delete(id)) openGone.add(id);
     renderChat();
     return;
@@ -681,7 +766,7 @@ async function pickChip(s) {
   await reselect();
 }
 async function sendText(text, clear, to = chatTo()) {
-  const say = document.getElementById("cmsg");
+  const say = document.getElementById("cnote");
   if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy || sendingOneColNotes || busyAt(to)) return;
   if (to.codex && text.trim() === "/exit" && !quickOn(to, text)) { say.textContent = "herdr の pane で動く Codex は rmv から閉じません"; return; } // 送信欄で打った /exit もボタンと同じ (pane で動く会話は閉じない)
   if (to.codexPane && !codexPaneReady(to)) return;
@@ -694,13 +779,8 @@ async function sendText(text, clear, to = chatTo()) {
   const sameView = () => (curName() === origin && shownName === shown && showRequest === request)
     || (askReplyChange?.before === request && askReplyChange.after === showRequest && askReplyChange.name === shownName);
   const label = document.getElementById("cto").dataset.chatName?.trim() || to.session;
-  const fail = (reason, unconfirmed = false) => {
-    sentKeep.set(key, { to: owner, key, label, reason, unconfirmed, number: ++noticeNumber });
-    if (sameView() && (draftSession === key || !chatTo() && shownName === shown)) {
-      askStatusView = { id: key, visible: () => sameView() && (draftSession === key || !chatTo() && shownName === shown) };
-      say.textContent = reason;
-    }
-  };
+  const number = ++noticeNumber, via = clear ? "panel" : "quick", texts = clear ? [key, ...attachments] : [], view = { reply: cur, sess: SESS };
+  const fail = (reason, unconfirmed = false) => keepFail({ to: owner, key, label, reason, unconfirmed, number, via, texts, view });
   if (guarded && (typeof expectedAskSid !== "string" || !expectedAskSid.trim())) {
     fail("元の会話を確かめられないので、送りませんでした");
     renderChat();
@@ -715,25 +795,19 @@ async function sendText(text, clear, to = chatTo()) {
   const rest = (isMobileUA || guarded) && clear && key ? unsent(() => readChatDraft(key)) : null;
   const fromPanel = oneCol() && !document.body.matches(".chat-closed, .pen");
   const expectedDraft = clear ? "" : ctext.value; // クイックボタンを押す前の書きかけは残したまま閉じる
-  let left = null, sent = false, stopped = "", unconfirmed = false;
+  let left = null, sent = false;
   chatBusy = "send";
   askSending = guarded;
   sendingId = clear ? key : null;
   textTo = { session: to.session, sid: to.sid, panel: clear };
   renderSend();
-  askStatusView = null;
   say.textContent = "";
   renderChat();
   try {
     const body = { name: (guarded ? owner : to).name, expectedAskSid, liveThread: to.codexPane && to.sid ? to.sid : undefined, text, images: attachments.map((p) => p.path), focus: false, reset: !clear && !to.codex }; // Codex はキューか 1 行打つだけで、端末の入力欄を空にする操作が無い
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) {
-      const reason = (await r.text()) || String(r.status);
-      if (guarded || r.headers.get("X-Rmv-Moved") === "1") {
-        stopped = reason;
-        unconfirmed = r.headers.get("X-Rmv-Unconfirmed") === "1";
-      }
-      else if (sameTarget()) say.textContent = reason;
+      fail((await r.text()) || String(r.status), sendUnsure(r));
       return;
     }
     if (rest) { // スマホ: 送った字だけを抜き、待つ間に全体メモ欄で足した字を残す
@@ -759,14 +833,10 @@ async function sendText(text, clear, to = chatTo()) {
       accepted.textContent = home ? "Home に送りました" : res?.via === "closed" ? "行を閉じました" : to.codexPane && !to.sid ? "端末へ送信" : "キューに登録";
       say.replaceChildren(accepted);
     }
-    if (clear) clearNotice(key);
+    keepSent(key, owner, number, via, texts);
     sent = true;
-  } catch (e) {
-    if (guarded) {
-      stopped = "送信結果を確認できません。送り直す前に元の会話を確認してください";
-      unconfirmed = true;
-    }
-    else if (sameTarget()) say.textContent = to.codexPane && !to.sid ? "送信結果を確認できません。端末を確認してください" : to.codex ? "通信が切れ、登録できたか分かりません。Codexのキューを確認してください" : e.message ?? String(e);
+  } catch {
+    fail(guarded ? "送信結果を確認できません。送り直す前に元の会話を確認してください" : to.codexPane && !to.sid ? "送信結果を確認できません。端末を確認してください" : to.codex ? "通信が切れ、登録できたか分かりません。Codexのキューを確認してください" : "通信が切れました", true);
   } finally {
     if (rest && left === null) rest();
     chatBusy = false;
@@ -775,7 +845,6 @@ async function sendText(text, clear, to = chatTo()) {
     textTo = null;
     renderSend();
     renderChat();
-    if (stopped) { fail(stopped, unconfirmed); renderChat(); }
     if (sameTarget() && (!guarded || sameView() && panelMode() === mode)) {
       const photosLeft = guarded && (panelImgs.has(key) || [...panelUploads].some((upload) => upload.key === key));
       if (sent && fromPanel && oneCol() && draftSession === key && ctext.value === expectedDraft && !photosLeft && !composing) {
@@ -788,7 +857,7 @@ async function sendText(text, clear, to = chatTo()) {
 csend.onclick = (ev) => {
   if (ev?.detail && replyPress && !sameRecipient(replyPress.to, chatTo())) return; // 押している間に送り先の会話が替わった・消えた
   if (!oneCol() || !drafts.get(curName())?.pins.size) return sendText(ctext.value, true);
-  const to = chatTo(), say = document.getElementById("cmsg");
+  const to = chatTo(), say = document.getElementById("cnote");
   if (!canSendNotes() || !to) {
     say.textContent = "この返事には行メモを送れません";
     return;
@@ -876,7 +945,7 @@ function addChatImages(fs) {
   if (!to?.terminal || !canOf(to).images || chatBusy || !fs.length) return;
   const key = panelDraftKey(to);
   const list = { get length() { return panelImgs.get(key)?.length ?? 0; }, push(p) { panelImgs.set(key, [...panelImgs.get(key) ?? [], p]); } };
-  const say = document.getElementById("cmsg");
+  const say = document.getElementById("cnote");
   if (isMobileUA && !isAskTarget(to)) return addImages(fs, list, renderImgs, say);
   const upload = { key }, shown = shownName;
   panelUploads.add(upload);
@@ -884,7 +953,7 @@ function addChatImages(fs) {
   if (!isAskTarget(to)) return addImages(fs, list, renderImgs, say).finally(done);
   const visible = () => draftSession === key && !!chatTo();
   addImages(fs, list, () => { if (visible()) renderImgs(); }, say, {
-    onError: (reason) => { if (visible() && shown === shownName && !chatBusy && askStatusView === null) say.textContent = reason; },
+    onError: (reason) => { if (visible() && shown === shownName && !chatBusy) say.textContent = reason; },
   }).finally(done);
 }
 cattach.onclick = (ev) => {
@@ -917,7 +986,7 @@ const ffile = document.getElementById("ffile");
 const NOTE_IMGS_MAX = 10;
 const noteUploads = new Set(); // アップロードの終わっていない t (サイドボタンで送れても、写真の入っていない行メモを消さない)
 function attachNote(t, fs) {
-  const say = document.getElementById("akmsg");
+  const say = document.getElementById("aknote");
   if (!fs.length) return;
   if (t.d.imgs.length + fs.length > NOTE_IMGS_MAX) { say.textContent = `写真は ${NOTE_IMGS_MAX} 枚までです`; return; }
   const alive = () => slotOf(t.d) != null && (t.k == null || t.d.pins.get(t.k) === t.p);
@@ -982,7 +1051,7 @@ async function switchTo(sel) {
   let to = chatTo();
   if (from && from.session !== to?.session) to = quickRows(from.session).find((x) => sameRecipient(x, from));
   if (from && !keepsRecipient(from, to)) to = null; // 古い行が残っていても止める
-  const say = document.getElementById("cmsg"), c = sel.dataset.cmd, v = sel.value;
+  const say = document.getElementById("cnote"), c = sel.dataset.cmd, v = sel.value;
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
   if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy || sendingOneColNotes) return fillPick(sel);
   if (to.codexPane ? nowDone !== to.name || !nowPicks : nowPicks) return fillPick(sel); // 行を移った直後で /now がまだの間は、前の行の候補 (Codex → Claude・Claude → Codex・Codex → 別の Codex) を打たない

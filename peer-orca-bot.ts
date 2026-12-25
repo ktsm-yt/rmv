@@ -333,7 +333,7 @@ export async function mainBotSlotSend(name: string, text: string, images: unknow
   if (!s) return new Response("not found", { status: 404 });
   let chats: any[], chat: BotChat | null;
   try { chat = await readBotChat(s.bot.id, chats = await botChats(s.bot.id)); } catch {
-    return new Response(`Orca から ${s.bot.name} の会話を読めないので送っていません`, { status: 502 });
+    return new Response(`Orca から ${s.bot.name} の会話を読めないので送っていません`, { status: 502, headers: { "X-Rmv-Unconfirmed": "0" } });
   }
   const now = chat ? chat.id : "home";
   // 見せた会話が冷えて rmv が新しい会話へ移した後は、画面がまだ前の会話を指していても、移した先が一番新しい間は送る (送り直しを頼まない)

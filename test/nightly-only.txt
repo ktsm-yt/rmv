@@ -12,6 +12,7 @@ rule-gaps.test.sh
 bg-blink.test.sh
 topic-band.test.sh
 bot-bulb.test.sh
+send-fail-keep.test.sh
 side-watch.test.sh
 band-sticky.test.sh
 look-screens.test.sh

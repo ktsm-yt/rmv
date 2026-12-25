@@ -448,6 +448,7 @@ with sync_playwright() as p:
         before = keys()
         r = post(name=AGY, text=text)
         assert r.status == (502 if kind in ("type", "enter") else 409) and reason in r.text(), (label, r.status, r.text())
+        assert r.headers.get("x-rmv-unconfirmed") == ("1" if reason == "届いたか分かりません" else None), (label, r.headers)  # 画面で『未確認』にする断り
         assert text not in r.text() and "人の追記" not in r.text(), (label, r.text())
         if presses == "T" and kind != "type":
             assert "Enter は押していません" in r.text() and "入力欄に残っています" in r.text(), (label, r.text())
