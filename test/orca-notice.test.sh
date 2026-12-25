@@ -261,7 +261,7 @@ else: ok({"terminals": f["terminals"]})
                 has = lambda t: f"document.querySelector('#reply').innerText.includes({json.dumps(t)})"
                 row = lambda k: f"""document.querySelector('[data-note="botitem-{UID(k)}"]')"""
                 off = lambda: g.evaluate("[csend.disabled, ctext.disabled, document.querySelector('#cattach').disabled, [...document.querySelectorAll('#cact .q, #cact .cpick')].every((e) => e.disabled), document.querySelectorAll('#reply [data-pin]').length === 0]")
-                g.goto(url); until(has("表示中の返事"))
+                g.goto(url + "/?s=term_b"); until(has("表示中の返事"))  # 選んだ会話は ?s= がある間だけ残る。本文は term_b、送り先は term_a
                 one = mob and w < 720 # どの幅も知らせを 1 行に畳む (item 283)。列は判断待ち 3 件までを畳まずに上へ出す (item 292)。スマホ 1 列は下の欄を閉じている間は出さない。欄を開いてから下の項目を見る
                 fold = "Bot の知らせ 2 件" if one else "Bot の知らせ 1 件"
                 ok = until(f"document.querySelector('#tstat [data-more]')?.textContent.includes('{fold}') && document.querySelectorAll('[data-note]').length === {0 if one else 1} && {'true' if one else '!!' + row(21)}", 12)

@@ -138,7 +138,7 @@ else: ok({"terminals": f["terminals"]})
                 at = f"送り先の固定{'あり' if pin else 'なし'}: "; scene(); perm_file("perm1")
                 c = b.new_context(viewport={"width": 1280, "height": 800}); g = c.new_page(); ap = []
                 if pin: c.add_init_script(f"localStorage.setItem('rmx.chat.pin', JSON.stringify({{'': '{pin}'}}))")
-                g.route("**/approve", lambda r: (ap.append(r.request.post_data), r.fulfill(status=200, body="{}"))); g.goto(url)
+                g.route("**/approve", lambda r: (ap.append(r.request.post_data), r.fulfill(status=200, body="{}"))); g.goto(url + ("/?s=term_b" if pin else ""))  # 選んだ会話は ?s= がある間だけ残る
                 try:
                     g.wait_for_selector("[data-approve]", timeout=12000); g.wait_for_selector("[data-more]", timeout=12000)
                     tap(21); until(has("色はどちらにしますか")); g.wait_for_timeout(2500); g.evaluate("document.activeElement.blur()"); g.keyboard.press("y"); g.wait_for_timeout(400); n1 = len(ap)
