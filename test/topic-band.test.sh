@@ -16,7 +16,7 @@ def check(label, ok, got=""):
     n += 1; fail += not ok
     print(("ok   " if ok else "FAIL ") + label + ("" if ok else f" (got {str(got)[:240]!r})"), flush=True)
 NOW = dt.datetime.now().astimezone()
-SHORT = "見本アプリの設定画面の色を決める"  # 16 字
+SHORT = "見本アプリの設定画面の色決め"  # 14 字。字の幅が広い Linux でも sp624 の帯に入り、macOS の sp555 では入らない長さ
 LONG = "Manager: sample-app: 設定画面の色を二案から決めて、帳票の並びを日付順に直し、空の行を出さない (PR で止める)"  # 67 字。Bot の件名の形
 BAND = {"pc1280", "pc820", "fold820", "sp624"}  # SHORT が帯に入る幅。ほかは下の行
 CHAT, BOT = "20000001-2222-4222-8222-222222222222", {"id": "11111111-1111-4111-8111-111111111111", "name": "Manager"}
