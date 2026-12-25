@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ja">
+<!-- 部品の見本ページ。開き方: open docs/parts.html (server は要らない。Chrome 系のブラウザで見る)
+     値も部品の CSS もここには写さない。値の一覧は ui/tokens.css から読み、部品は本体の CSS をそのまま当てた iframe に出す。
+     部品の並びと id は本体の画面と同じ。本体の側を変えたら、下の <template> も合わせる。JS は動かさないので、押しても何も起きない -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rmv の部品の見本</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="../ui/tokens.css">
+<style>
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--fg); font: var(--font-14)/1.6 system-ui, sans-serif; }
+  h1, h2, h3 { margin: 32px 0 8px; font-size: var(--font-18); }
+  h1 { margin-top: 0; font-size: var(--font-22); }
+  h3 { font-size: var(--font-15); }
+  p { margin: 0 0 10px; color: var(--muted); }
+  .list { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+  .list > div { width: 168px; color: var(--muted); font-size: var(--font-11); overflow-wrap: anywhere; }
+  .list code { display: block; color: var(--fg); font-size: var(--font-12); }
+  .box { box-sizing: border-box; margin-bottom: 4px; border: 1px solid var(--line-raised); }
+  .color .box { height: 40px; }
+  .button .box { width: 96px; background: var(--surface-raised); }
+  .radius .box { width: 56px; height: 56px; background: var(--surface-raised); }
+  .parts { display: flex; flex-wrap: wrap; gap: 0 24px; }
+  section { max-width: 100%; overflow-x: auto; }
+  iframe { display: block; border: 1px solid var(--line-raised); }
+</style>
+</head>
+<body>
+<h1>rmv の部品の見本</h1>
+<p>値の名前は ui/tokens.css、部品の呼び名は docs/glossary.md と同じ。</p>
+<h2>色</h2><div class="list color"></div>
+<h2>字の大きさ</h2><div class="list font"></div>
+<h2>ボタンの高さ</h2><div class="list button"></div>
+<h2>角丸</h2><div class="list radius"></div>
+<h2>部品</h2>
+<div class="parts">
+<!-- 部品 -->
+<section>
+<h3>PC の会話画面 (幅 1600)</h3>
+<p>ヘッダートップ・本文エリア・選択肢ボタン・行メモ・まとめ送信枠・右パネル・送信先リスト・状態アイコン・クイックボタン・パネル入力欄・稼働リスト</p>
+<iframe title="PC の会話画面 (幅 1600)" width="1600" height="820" data-html="wide" data-body="proj-closed rp-margin"></iframe>
+<template>
+<div id="bar"><div id="head-reply"><button id="filter" aria-label="フォルダの絞りを解除"></button><span id="stamp">sample-app · 20:37:13<span> · 見本アプリの設定画面の色を決める</span></span><span id="sent"></span><div id="reply-controls" role="group" aria-label="返事の移動と読み上げ"><button id="prev" aria-label="前の返事">◀<span class="lbl"> 前</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M15 5l-7 7 7 7"></path></svg></button><span id="pos">3 / 3</span><button id="next" aria-label="次の返事" disabled><span class="lbl">次 </span>▶<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 5l7 7-7 7"></path></svg></button></div></div>
+<nav id="stabs" data-desktop-tabs><span class="sl"></span><button class="add" aria-label="この会話ではサイドチャットを利用できません" disabled>＋</button></nav></div><div id="head-panel"><div id="chead" class="dest-pin"><span id="cto">sample-app</span><time id="ctime">20:37</time><span id="cctx"></span><span id="cwait">返事待ち 1</span><button id="ctoggle" aria-label="送信欄を開く / 畳む" class="perm"></button></div></div><div id="head-new"><button id="newbtn" aria-label="まっさらな Claude Code を起動する (送り先が Rex の会話なら Rex、ほかは herdr の pane)"><span>＋</span><span class="nl">新規セッション</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 12h14M12 5v14"></path></svg></button></div><aside id="proj">
+<div id="phead"><button id="ptoggle">☰</button><button aria-label="会話" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"></path></svg></button><button aria-label="Bot" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 7V3H9M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM2 13h2m16 0h2M9 12v3m6-3v3"></path></svg></button><button aria-label="Agent" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM3 21v-2a5 5 0 0 1 5-5h4M18 11l1.4 3.6L23 16l-3.6 1.4L18 21l-1.4-3.6L13 16l3.6-1.4Z"></path></svg></button><button aria-label="履歴" disabled aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7M12 7v5l3 2"></path></svg></button><button aria-label="画像" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 18l6-6 4 4 4-5 4 5M15 7h.1"></path></svg></button><button id="pside" aria-label="この列を左右どちらに置くか切り替える">⇆<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 8h18l-4-4M21 16H3l4 4"></path></svg></button><button id="settings-open" aria-label="設定"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l1-3h4l1 3 2 1 3-.5 2 3-2 2.5v2l2 2.5-2 3-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5-2-3 2-2.5v-2L2 8.5l2-3 3 .5ZM15.5 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0"></path></svg></button></div>
+<nav id="plist"><div class="ptabs"><button class="prow on" data-m><span class="pn"><b>メイン</b></span></button><button class="prow" data-m="bots"><span class="pn"><b>Bot</b></span></button><button class="prow" data-m="agents"><span class="pn"><b>Agent</b></span></button></div><div class="tree-folder">
+<button data-fold="sample-app" aria-expanded="true" aria-label="sample-app を畳む"></button>
+<button class="prow" style="--rc:hsl(334 55% 55%)"><i class="rc">●</i><b>sample-app</b></button>
+</div><div class="tree-children"><button class="tree-session on"><i class="ng"></i><span>見本アプリの設定画面の色を決める</span><time class="ng">20:37</time></button><button class="tree-session"><i class="perm"></i><span>帳票の並びを日付順に直して</span><time class="perm">17:47</time></button></div><div class="tree-folder">
+<button data-fold="tools" aria-expanded="true" aria-label="tools を畳む"></button>
+<button class="prow" style="--rc:hsl(171 55% 55%)"><i class="rc">●</i><b>tools</b></button>
+</div><div class="tree-children"><button class="tree-session"><span>古い枝を片付けて</span><time class="ok">19:47</time></button><button class="tree-session"><span>バックアップの時刻を 21 時に</span><time class="ok">19:27</time></button></div><button id="porder">送信先の並びを固定</button></nav>
+</aside>
+<main style="--bandh: 55px;">
+<div id="band">
+<details id="ask" class="prev"><summary>1 つ前の依頼: 設定画面の色を二案作って</summary><div>設定画面の色を二案作って</div></details>
+</div>
+<article id="reply"><section class="blk pinable pinned"><div class="num">1</div><div class="body"><div class="ln head">設定画面の色を二案作る依頼でした。案 A と案 B を作り、どちらも試験は通っています。</div><div class="gap"></div></div></section><section class="blk pinable pinned"><div class="num">2</div><div class="body"><div class="ln head">違いは見出しの色と余白だけです。</div><div class="gap"></div><div class="tbl"><table><thead><tr><th>案</th><th>内容</th><th>手軽さ</th><th>効果</th><th>戻せる</th><th>恒久</th><th>Tier</th><th>理由</th></tr></thead><tbody><tr class="pinable"><td>A</td><td>濃い見出し</td><td><span class="bar5">■■■■□</span></td><td><span class="bar5">■■■■□</span></td><td>○</td><td>○</td><td>S</td><td>暗い背景で読める</td></tr><tr class="pinable"><td>B</td><td>薄い見出し</td><td><span class="bar5">■■■■■</span></td><td><span class="bar5">■■□□□</span></td><td>○</td><td>△</td><td>B</td><td>明るい背景向け</td></tr></tbody></table>
+</div><div class="gap"></div></div></section><section class="blk nonum pinable"><div class="num"></div><div class="body"><div class="ln head">決めること</div><div class="ln item pinable" style="--ind:0">ⅰ 設定画面の色: <span class="choices"><button type="button" class="choice rec" data-c="案 A" style="grid-row:1" aria-pressed="false">案 A<span class="rs"> (推奨)</span></button><span class="sep"> / </span><button type="button" class="choice" data-c="案 B" style="grid-row:2" aria-pressed="false">案 B</button><button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span></div><div class="gap"></div><div class="para pinable"><div class="ln" style="--ind:0">終了: NG (決めること待ち)</div></div></div></section><footer class="reply-session"><button type="button">⧉ セッション aaaaaaaa</button></footer></article>
+<div id="margin" style="height: 182.078px;"><div class="pin" data-k="0" style="top: 71.3906px;"><b>1</b><span class="q">「設定画面の色を二案作る依頼でした。案 A と案 B を作り、…」</span><textarea rows="1" placeholder="ひとこと">見出しをもう少し小さく</textarea><button class="ps" disabled aria-label="この会話ではサイドチャットを利用できません">💬<span class="lbl">サイド</span></button><button class="pa" aria-label="写真・動画・PDF を添付"></button><button data-x="0" aria-label="外す">×</button></div><div class="pin" data-k="1" style="top: 121.188px;"><b>2</b><span class="q">「違いは見出しの色と余白だけです。 案 内容 手軽さ 効果 戻…」</span><textarea rows="1" placeholder="ひとこと"></textarea><button class="ps" disabled aria-label="この会話ではサイドチャットを利用できません">💬<span class="lbl">サイド</span></button><button class="pa" aria-label="写真・動画・PDF を添付"></button><button data-x="1" aria-label="外す">×</button></div></div>
+<div id="tray" data-count="2">
+<div id="pins"></div>
+<textarea id="free" rows="2" placeholder="全体へのひとこと (任意)"></textarea>
+<div class="row"><button id="fattach" aria-label="写真・動画・PDF を添付">📎</button><button id="pfold" aria-label="まとめ送信枠を畳む">▼</button><span id="akmsg"><span id="akfail"></span><span id="aknote"></span></span><button id="copy" aria-label="コピー">コピー</button><button id="send" aria-label="元の会話へ送信">送信</button></div>
+</div>
+</main>
+<aside id="chat">
+<nav id="cchips"><button class="chip on" aria-pressed="true" style="--rc:hsl(334 55% 55%)"><i class="ng"></i><time class="ng">20:37</time><span>1. 設定画面の色を二案作る依頼でした。案 A と案 B を作り、どちらも試験</span></button><button class="chip" style="--rc:hsl(171 55% 55%)"><i class="ok"></i><time class="ok">19:47</time><span>1. 古い枝を片付けて の途中報告 1 です。 2. 見本の段です。 終了:</span></button><button class="chip" style="--rc:hsl(171 55% 55%)"><i class="ok"></i><time class="ok">19:27</time><span>1. バックアップの時刻を 21 時に の途中報告 1 です。 2. 見本の</span></button><button class="chip" style="--rc:hsl(334 55% 55%)"><i class="perm"></i><time class="perm">17:47</time><span>1. 帳票の並びを日付順に直して の途中報告 1 です。 2. 見本の段です</span></button></nav>
+<div id="cform"><textarea id="ctext" rows="3" placeholder="メッセージを入力 (⌘+Enter)"></textarea><div id="cact"><button class="q" data-k="1" data-t="A" aria-label="A を送る (1)"><span>A</span><sup>1</sup></button><button class="q" data-k="2" data-t="B" aria-label="B を送る (2)"><span>B</span><sup>2</sup></button><button class="q" data-k="3" data-t="C" aria-label="C を送る (3)"><span>C</span><sup>3</sup></button><button class="q" data-k="4" data-t="全て推奨" aria-label="全て推奨 を送る (4)"><span>全て推奨</span><sup>4</sup></button><button class="q" data-k="5" data-t="続き" aria-label="続き を送る (5)"><span>続き</span><sup>5</sup></button><div id="copt"><button class="q" data-k="6" data-t="/compact" aria-label="/compact を送る (6)"><span>/compact</span><sup>6</sup></button><button class="q" data-k="7" data-t="/exit" aria-label="/exit を送る (7)"><span>/exit</span><sup>7</sup></button></div><div id="cbar"><select class="cpick" data-cmd="model"><option value selected>model</option></select><select class="cpick" data-cmd="effort"><option value selected>effort</option></select><button id="csend" aria-label="送信">送信</button><button id="cattach">📎</button></div></div></div>
+<div id="tstat"><div class="trow perm" style="--rc:hsl(334 55% 55%)"><i class="perm"></i><span>sample-app · Bash 許可待ち · bun test --filter report</span><button data-approve="term_b">許可<sup>y</sup></button></div><div class="lives fold"><div class="trow lmore"><span>会話 7 件</span><em><i class="ng"></i>返事待ち 1</em></div><div class="trow wait" style="--rc:hsl(334 55% 55%)"><i class="ng"></i><span>20:37 sample-app · 1. 設定画面の色を二案作る依頼でした。案 A と案 B を作り、どちらも試験</span><time></time></div><div class="trow" style="--rc:hsl(171 55% 55%)"><i class="ok"></i><span>19:47 tools · 1. 古い枝を片付けて の途中報告 1 です。 2. 見本の段です。 終了:</span><time></time></div><div class="trow" style="--rc:hsl(194 55% 55%)"><i class="ok"></i><span>18:07 sample-site · 待機中</span><time></time></div></div></div>
+</aside>
+</template>
+</section>
+
+<section>
+<h3>サイドバー (幅 900 の PC)</h3>
+<p>フォルダと会話の行・状態アイコン</p>
+<iframe title="サイドバー (幅 900 の PC)" width="900" height="420" data-html="wide sswap" data-body=""></iframe>
+<template>
+<aside id="proj">
+<div id="phead"><button id="ptoggle">☰</button><button aria-label="会話" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"></path></svg></button><button aria-label="Bot" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 7V3H9M6 7h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM2 13h2m16 0h2M9 12v3m6-3v3"></path></svg></button><button aria-label="Agent" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 3a4 4 0 1 1 0 8 4 4 0 1 1 0-8ZM3 21v-2a5 5 0 0 1 5-5h4M18 11l1.4 3.6L23 16l-3.6 1.4L18 21l-1.4-3.6L13 16l3.6-1.4Z"></path></svg></button><button aria-label="履歴" disabled aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7M12 7v5l3 2"></path></svg></button><button aria-label="画像" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 18l6-6 4 4 4-5 4 5M15 7h.1"></path></svg></button><button id="pside" aria-label="この列を左右どちらに置くか切り替える">⇆<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 8h18l-4-4M21 16H3l4 4"></path></svg></button><button id="settings-open" aria-label="設定"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l1-3h4l1 3 2 1 3-.5 2 3-2 2.5v2l2 2.5-2 3-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5-2-3 2-2.5v-2L2 8.5l2-3 3 .5ZM15.5 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0"></path></svg></button></div>
+<nav id="plist"><div class="ptabs"><button class="prow on" data-m><span class="pn"><b>メイン</b></span></button><button class="prow" data-m="bots"><span class="pn"><b>Bot</b></span></button><button class="prow" data-m="agents"><span class="pn"><b>Agent</b></span></button></div><div class="tree-folder">
+<button data-fold="sample-app" aria-expanded="true" aria-label="sample-app を畳む"></button>
+<button class="prow" style="--rc:hsl(334 55% 55%)"><i class="rc">●</i><b>sample-app</b></button>
+<button data-cwd="/work/sample-app" aria-label="sample-app で新しい会話を始める">＋</button>
+</div><div class="tree-children"><button class="tree-session on"><i class="ng"></i><span>見本アプリの設定画面の色を決める</span><time class="ng">20:37</time></button><button class="tree-session"><i class="perm"></i><span>帳票の並びを日付順に直して</span><time class="perm">17:47</time></button></div><div class="tree-folder">
+<button data-fold="tools" aria-expanded="true" aria-label="tools を畳む"></button>
+<button class="prow" style="--rc:hsl(171 55% 55%)"><i class="rc">●</i><b>tools</b></button>
+<button data-cwd="/work/tools" aria-label="tools で新しい会話を始める">＋</button>
+</div><div class="tree-children"><button class="tree-session"><span>古い枝を片付けて</span><time class="ok">19:47</time></button><button class="tree-session"><span>バックアップの時刻を 21 時に</span><time class="ok">19:27</time></button></div><button id="porder">送信先の並びを固定</button></nav>
+</aside>
+</template>
+</section>
+
+<section>
+<h3>PC のサイドチャット (幅 1600)</h3>
+<p>サイドチャットタブ・未送信バッジ・青行メモ・引用行・サイド入力欄</p>
+<iframe title="PC のサイドチャット (幅 1600)" width="1600" height="820" data-html="wide" data-body="proj-closed side-open"></iframe>
+<template>
+<div id="bar"><div id="head-reply"><button id="filter" aria-label="フォルダの絞りを解除"></button><span id="stamp">sample-app · 20:30:45<span> · 見本アプリの設定画面の色を決める</span></span><span id="sent"></span><div id="reply-controls" role="group" aria-label="返事の移動と読み上げ"><button id="prev" aria-label="前の返事">◀<span class="lbl"> 前</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M15 5l-7 7 7 7"></path></svg></button><span id="pos">3 / 3</span><button id="next" aria-label="次の返事" disabled><span class="lbl">次 </span>▶<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 5l7 7-7 7"></path></svg></button></div></div>
+<nav id="stabs" data-desktop-tabs><button>メイン</button><span class="sl"><button class="cur"><i class="bubble"></i>20:30<small class="bn">1</small><span class="x" data-x="1">×</span></button><button class=" hand"><i class="bubble"></i>20:30·2<span class="st">待ち</span><span class="x" data-x="2">×</span></button></span><button class="add" aria-label="サイドチャットを開く">＋</button></nav></div>
+<main style="--bandh: 55px;">
+<div id="side" class="on"><div id="sbox"><section id="spanel"><div class="sh"><i class="bubble"></i><b>設定画面の色を二案作る依頼でした。</b><span>20:30 の返事</span></div><div class="sm"><div class="q">スマホの幅で崩れないか見て</div><div class="a"><section class="blk pinable"><div class="num">1</div><div class="body"><div class="ln head">表の見出しが 2 行に折れます。</div><div class="gap"></div></div></section><section class="blk nonum pinable"><div class="num"></div><div class="body"><div class="ln head">決めること</div><div class="ln item pinable pinned" style="--ind:0">ⅰ 折れる見出し: <span class="choices"><button type="button" class="choice rec on" data-c="短くする" style="grid-row:1" aria-pressed="true">短くする<span class="rs"> (推奨)</span></button><span class="sep"> / </span><button type="button" class="choice" data-c="字を小さく" style="grid-row:2" aria-pressed="false">字を小さく</button><button type="button" class="addc show" aria-label="ひとことを足す" aria-pressed="true"></button></span></div></div></section></div></div><div class="sw why"></div><div class="sp"><div class="spin"><b>20:33 決めること-ⅰ</b><span class="qt">「ⅰ 折れる見出し: 短くする (推奨) / 字を小さく」</span><em class="pk">→ 短くする</em><button type="button">×</button><textarea rows="1" placeholder="ひとこと">見出しだけでよい</textarea></div></div><div class="sq"><i class="bubble"></i><span>20:30 の返事の 2 「違いは見出しの色と余白だけです。 案 内…」</span><button>×</button></div><div class="si"><textarea placeholder="サイドチャットに返信">表の幅も見て</textarea><div class="sho"><button disabled>Hand off Main</button></div><button aria-label="サイドチャットに送信"></button></div></section></div></div>
+<div id="band">
+<details id="ask" class="prev"><summary>1 つ前の依頼: 設定画面の色を二案作って</summary><div>設定画面の色を二案作って</div></details>
+</div>
+<article id="reply"><section class="blk pinable"><div class="num">1</div><div class="body"><div class="ln head">設定画面の色を二案作る依頼でした。案 A と案 B を作り、どちらも試験は通っています。</div><div class="gap"></div></div></section><section class="blk pinable"><div class="num">2</div><div class="body"><div class="ln head">違いは見出しの色と余白だけです。</div><div class="gap"></div><div class="tbl"><table><thead><tr><th>案</th><th>内容</th><th>手軽さ</th><th>効果</th><th>戻せる</th><th>恒久</th><th>Tier</th><th>理由</th></tr></thead><tbody><tr class="pinable"><td>A</td><td>濃い見出し</td><td><span class="bar5">■■■■□</span></td><td><span class="bar5">■■■■□</span></td><td>○</td><td>○</td><td>S</td><td>暗い背景で読める</td></tr><tr class="pinable"><td>B</td><td>薄い見出し</td><td><span class="bar5">■■■■■</span></td><td><span class="bar5">■■□□□</span></td><td>○</td><td>△</td><td>B</td><td>明るい背景向け</td></tr></tbody></table>
+</div><div class="gap"></div></div></section><section class="blk nonum pinable"><div class="num"></div><div class="body"><div class="ln head">決めること</div><div class="ln item pinable" style="--ind:0">ⅰ 設定画面の色: <span class="choices"><button type="button" class="choice rec" data-c="案 A" style="grid-row:1" aria-pressed="false">案 A<span class="rs"> (推奨)</span></button><span class="sep"> / </span><button type="button" class="choice" data-c="案 B" style="grid-row:2" aria-pressed="false">案 B</button><button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span></div><div class="gap"></div><div class="para pinable"><div class="ln" style="--ind:0">終了: NG (決めること待ち)</div></div></div></section><footer class="reply-session"><button type="button">⧉ セッション aaaaaaaa</button></footer></article>
+</main>
+</template>
+</section>
+
+<section>
+<h3>PC の設定</h3>
+<p>設定の枠・切り替え・スイッチ</p>
+<iframe title="PC の設定" width="900" height="760" data-html="wide sswap" data-body="proj-closed"></iframe>
+<template>
+<dialog id="settings" aria-label="設定" open>
+<div class="settings-head"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l1-3h4l1 3 2 1 3-.5 2 3-2 2.5v2l2 2.5-2 3-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5-2-3 2-2.5v-2L2 8.5l2-3 3 .5ZM15.5 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 1 0 7 0"></path></svg><strong>設定</strong><kbd>⌘ ,</kbd>
+<button id="settings-close" aria-label="設定を閉じる"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M6 18 18 6"></path></svg></button>
+</div>
+<div class="settings-tabs">
+<button id="device-open" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 4h20v13H2zM12 17v4M8 21h8"></path></svg>この端末</button>
+<button id="key-open" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 5h20v14H2zM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8"></path></svg>クイックボタン<small>全端末共通</small></button>
+</div>
+<div id="device-settings">
+<h3>表示と読み上げ</h3><div class="group">
+<div class="pref-line"><div>画面の拡大率</div><div class="values">
+<button data-step="-1" aria-label="画面の拡大率を小さくする"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14"></path></svg></button>
+<button data-step="0" aria-label="画面の拡大率を100%に戻す">100%</button>
+<button data-step="1" aria-label="画面の拡大率を大きくする"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M12 5v14"></path></svg></button></div></div>
+<div class="pref-line"><div>読み上げの速さ</div><select id="settings-rate" aria-label="読み上げの速さ"><option value="1">1 倍</option><option value="1.5">1.5 倍</option><option value="2" selected>2 倍</option><option value="2.5">2.5 倍</option><option value="3">3 倍</option></select></div>
+</div>
+<h3>サイドバー</h3><div class="group">
+<div class="pref-line"><div>表示位置</div><div class="values"><button data-side="left" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3h18v18H3zM9 3v18"></path></svg>左</button><button data-side="right" aria-pressed="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3h18v18H3zM15 3v18"></path></svg>右</button></div></div><div class="pref-line"><div>最初から開いておく<small>幅 900px 以上のとき</small></div><button role="switch" aria-label="サイドバーを最初から開いておく" aria-checked="false"><i></i></button></div>
+<div class="pref-line"><div>終了したプロジェクトと会話も表示</div><button role="switch" aria-label="終了したプロジェクトと会話も表示" aria-checked="false"><i></i></button></div>
+</div>
+<h3>右パネル</h3><div class="group"><div class="pref-line"><div>最初から開いておく</div><button role="switch" aria-label="右パネルを最初から開いておく" aria-checked="true"><i></i></button></div><div class="pref-line"><div>稼働リストの会話を開いておく</div><button role="switch" aria-label="稼働リストの会話を開いておく" aria-checked="false"><i></i></button></div></div>
+</div></dialog>
+</template>
+</section>
+
+<section>
+<h3>スマホ 1 列 (幅 390)</h3>
+<p>会話チップ・スマホ下部バー・本文エリア</p>
+<iframe title="スマホ 1 列 (幅 390)" width="390" height="760" data-html="mob xs narrow" data-body="proj-closed chat-closed"></iframe>
+<template>
+<main style="--bandh: 0px;">
+<div id="band">
+<div id="bar">
+<span id="filter"></span><span id="stamp">sample-app · 20:37:13</span><span id="sent"></span>
+<button id="prev">◀<span class="lbl"> 前</span></button><span id="pos">3 / 3</span><button id="next" disabled><span class="lbl">次 </span>▶</button>
+</div>
+<div id="topic">見本アプリの設定画面の色を決める</div>
+<details id="ask" class="prev"><summary>1 つ前の依頼: 設定画面の色を二案作って</summary><div>設定画面の色を二案作って</div></details>
+</div>
+<article id="reply" style="--rf: 1;"><section class="blk pinable"><div class="num">1</div><div class="body"><div class="ln head">設定画面の色を二案作る依頼でした。案 A と案 B を作り、どちらも試験は通っています。</div><div class="gap"></div></div></section><section class="blk pinable"><div class="num">2</div><div class="body"><div class="ln head">違いは見出しの色と余白だけです。</div><div class="gap"></div><div class="tbl"><table class="cards"><thead><tr><th>案</th><th>内容</th><th>手軽さ</th><th>効果</th><th>戻せる</th><th>恒久</th><th>Tier</th><th>理由</th></tr></thead><tbody><tr class="pinable"><td class="ck" data-th="案">A</td><td class="ct" data-th="内容">濃い見出し<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></td><td class="cm" data-th="手軽さ"><span class="bar5">■■■■□</span></td><td class="cm" data-th="効果"><span class="bar5">■■■■□</span></td><td class="cm" data-th="戻せる">○</td><td class="cm" data-th="恒久">○</td><td class="cb" data-th="Tier">S</td><td class="cr" data-th="理由">暗い背景で読める</td></tr><tr class="pinable"><td class="ck" data-th="案">B</td><td class="ct" data-th="内容">薄い見出し<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></td><td class="cm" data-th="手軽さ"><span class="bar5">■■■■■</span></td><td class="cm" data-th="効果"><span class="bar5">■■□□□</span></td><td class="cm" data-th="戻せる">○</td><td class="cm" data-th="恒久">△</td><td class="cb" data-th="Tier">B</td><td class="cr" data-th="理由">明るい背景向け</td></tr></tbody></table>
+</div><div class="gap"></div></div></section><section class="blk nonum pinable"><div class="num"></div><div class="body"><div class="ln head">決めること</div><div class="ln item pinable" style="--ind:0">ⅰ 設定画面の色: <span class="choices"><button type="button" class="choice rec" data-c="案 A" style="grid-row:1" aria-pressed="false">案 A<span class="rs"> (推奨)</span></button><span class="sep"> / </span><button type="button" class="choice" data-c="案 B" style="grid-row:2" aria-pressed="false">案 B</button><button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span></div><div class="gap"></div><div class="para pinable"><div class="ln" style="--ind:0">終了: NG (決めること待ち)</div></div></div></section><footer class="reply-session"><button type="button">⧉ セッション aaaaaaaa</button></footer></article>
+</main>
+<aside id="chat"><nav id="chips"><button class="chip" aria-pressed="false">最新</button><button class="chip on" aria-pressed="true" style="--rc:hsl(334 55% 55%)"><i class="rc">●</i>sample-app 20:37</button><button class="chip" aria-pressed="false" style="--rc:hsl(171 55% 55%)"><i class="rc">●</i>tools 19:47</button><button class="chip" aria-pressed="false" style="--rc:hsl(334 55% 55%)"><i class="rc">●</i>sample-app 17:47</button></nav><div id="dock"><button id="dpen" aria-expanded="false" aria-label="まとめ送信枠を開く">赤<b>0</b></button><div id="chead" class="dest-pin"><button id="ctoggle" aria-label="送信欄を開く / 畳む" class="perm"></button><span id="cto" role="button">sample-app 20:37</span><span id="cctx"></span><i id="ddot" class="ng"></i><small id="dwait"><b>待ち </b>2</small></div><button id="newbtn"><span>＋</span><span class="nl">新規セッション</span></button><button id="ptoggle">☰</button><button id="mobile-images" type="button" aria-label="画像" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 18l6-6 4 4 4-5 4 5M15 7h.1"></path></svg></button><button id="mobile-history" type="button" aria-label="履歴" disabled aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7M12 7v5l3 2"></path></svg></button></div>
+<nav id="cchips"><button class="chip on" aria-pressed="true" style="--rc:hsl(334 55% 55%)"><i class="ng"></i><b>sample-app 20:37</b><time class="ng">20:37</time><span>1. 設定画面の色を二案作る依頼でした。案 A と案 B を作り、どちらも試験</span></button><button class="chip" style="--rc:hsl(171 55% 55%)"><i class="ok"></i><b>tools 19:47</b><time class="ok">19:47</time><span>1. 古い枝を片付けて の途中報告 1 です。 2. 見本の段です。 終了:</span></button><button class="chip" style="--rc:hsl(171 55% 55%)"><i class="ok"></i><b>tools 19:27</b><time class="ok">19:27</time><span>1. バックアップの時刻を 21 時に の途中報告 1 です。 2. 見本の</span></button><button class="chip" style="--rc:hsl(334 55% 55%)"><i class="perm"></i><b>sample-app 17:47</b><time class="perm">17:47</time><span>Bash 許可待ち</span></button></nav>
+<div id="cform"><textarea id="ctext" rows="3" placeholder="メッセージを入力"></textarea><div id="cact"><button class="q" data-k="1" data-t="A">A<sup>1</sup></button><button class="q" data-k="2" data-t="B">B<sup>2</sup></button><button class="q" data-k="3" data-t="C">C<sup>3</sup></button><button class="q" data-k="4" data-t="全て推奨">全推奨<sup>4</sup></button><button class="q" data-k="5" data-t="続き">続き<sup>5</sup></button><div id="copt"><button class="q" data-k="6" data-t="/compact">/compact<sup>6</sup></button><button class="q" data-k="7" data-t="/exit">/exit<sup>7</sup></button></div><div id="cbar"><select class="cpick unselected" data-cmd="model"><option value selected>model</option></select><select class="cpick unselected" data-cmd="effort"><option value selected>effort</option></select><button id="csend">送信</button><button id="cattach">📎</button></div></div></div>
+<div id="tstat"><div class="trow perm" style="--rc:hsl(334 55% 55%)"><i class="perm"></i><span>sample-app · Bash 許可待ち · bun test --filter report</span><button data-approve="term_b">許可<sup>y</sup></button></div></div>
+<div id="note-help" role="status"><strong>行メモはまだありません</strong>本文の行を押すと、ここに行メモが並びます。</div><div id="tray" hidden data-count="0">
+<div id="pins"></div>
+<span id="akmsg"><span id="akfail"></span><span id="aknote"></span></span><textarea id="free" rows="2" placeholder="全体へのひとこと (任意)"></textarea>
+<div class="row"><button id="fattach" aria-label="写真・動画・PDF を添付" data-files>📎</button><button id="pfold" aria-label="赤0、まとめ送信枠を畳む" data-count="0">▼</button><span id="note-destination" aria-label="送信先 sample-app 20:37"></span><button id="copy" aria-label="コピー">コピー</button><button id="send" aria-label="元の会話へ送信">送信</button></div>
+</div></aside>
+</template>
+</section>
+
+<section>
+<h3>スマホ 1 列のまとめ送信枠</h3>
+<p>行メモ・全体メモ欄</p>
+<iframe title="スマホ 1 列のまとめ送信枠" width="390" height="760" data-html="mob xs narrow" data-body="proj-closed chat-closed pen"></iframe>
+<template>
+<main style="--bandh: 0px;">
+<div id="band">
+<div id="bar">
+<span id="filter"></span><span id="stamp">sample-app · 20:37:13</span><span id="sent"></span>
+<button id="prev">◀<span class="lbl"> 前</span></button><span id="pos">3 / 3</span><button id="next" disabled><span class="lbl">次 </span>▶</button>
+</div>
+<div id="topic">見本アプリの設定画面の色を決める</div>
+<details id="ask" class="prev"><summary>1 つ前の依頼: 設定画面の色を二案作って</summary><div>設定画面の色を二案作って</div></details>
+</div>
+<article id="reply" style="--rf: 1;"><section class="blk pinable pinned"><div class="num">1</div><div class="body"><div class="ln head">設定画面の色を二案作る依頼でした。案 A と案 B を作り、どちらも試験は通っています。</div><div class="gap"></div></div></section><section class="blk pinable pinned"><div class="num">2</div><div class="body"><div class="ln head">違いは見出しの色と余白だけです。</div><div class="gap"></div><div class="tbl"><table class="cards"><thead><tr><th>案</th><th>内容</th><th>手軽さ</th><th>効果</th><th>戻せる</th><th>恒久</th><th>Tier</th><th>理由</th></tr></thead><tbody><tr class="pinable"><td class="ck" data-th="案">A</td><td class="ct" data-th="内容">濃い見出し<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></td><td class="cm" data-th="手軽さ"><span class="bar5">■■■■□</span></td><td class="cm" data-th="効果"><span class="bar5">■■■■□</span></td><td class="cm" data-th="戻せる">○</td><td class="cm" data-th="恒久">○</td><td class="cb" data-th="Tier">S</td><td class="cr" data-th="理由">暗い背景で読める</td></tr><tr class="pinable"><td class="ck" data-th="案">B</td><td class="ct" data-th="内容">薄い見出し<button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></td><td class="cm" data-th="手軽さ"><span class="bar5">■■■■■</span></td><td class="cm" data-th="効果"><span class="bar5">■■□□□</span></td><td class="cm" data-th="戻せる">○</td><td class="cm" data-th="恒久">△</td><td class="cb" data-th="Tier">B</td><td class="cr" data-th="理由">明るい背景向け</td></tr></tbody></table>
+</div><div class="gap"></div></div></section><section class="blk nonum pinable"><div class="num"></div><div class="body"><div class="ln head">決めること</div><div class="ln item pinable" style="--ind:0">ⅰ 設定画面の色: <span class="choices"><button type="button" class="choice rec" data-c="案 A" style="grid-row:1" aria-pressed="false">案 A<span class="rs"> (推奨)</span></button><span class="sep"> / </span><button type="button" class="choice" data-c="案 B" style="grid-row:2" aria-pressed="false">案 B</button><button type="button" class="addc" aria-label="ひとことを足す" aria-pressed="false"></button></span></div><div class="gap"></div><div class="para pinable"><div class="ln" style="--ind:0">終了: NG (決めること待ち)</div></div></div></section><footer class="reply-session"><button type="button">⧉ セッション aaaaaaaa</button></footer></article>
+</main>
+<aside id="chat"><nav id="chips"><button class="chip" aria-pressed="false">最新</button><button class="chip on" aria-pressed="true" style="--rc:hsl(334 55% 55%)"><i class="rc">●</i>sample-app 20:37</button><button class="chip" aria-pressed="false" style="--rc:hsl(171 55% 55%)"><i class="rc">●</i>tools 19:47</button><button class="chip" aria-pressed="false" style="--rc:hsl(334 55% 55%)"><i class="rc">●</i>sample-app 17:47</button></nav><div id="dock"><button id="dpen" aria-expanded="false" aria-label="2件、まとめ送信枠を畳む">赤<b>2</b></button><div id="chead"><button id="ctoggle" aria-label="送信欄を開く / 畳む" class="perm"></button><span id="cto" role="button">sample-app 20:37</span><span id="cctx"></span><i id="ddot" class="ng"></i><small id="dwait"><b>待ち </b>2</small></div><button id="newbtn"><span>＋</span><span class="nl">新規セッション</span></button><button id="ptoggle">☰</button><button id="mobile-images" type="button" aria-label="画像" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 18l6-6 4 4 4-5 4 5M15 7h.1"></path></svg></button><button id="mobile-history" type="button" aria-label="履歴" disabled aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 1 7M12 7v5l3 2"></path></svg></button></div>
+<nav id="cchips"><button class="chip on" aria-pressed="true" style="--rc:hsl(334 55% 55%)"><i class="ng"></i><b>sample-app 20:37</b><time class="ng">20:37</time><span>1. 設定画面の色を二案作る依頼でした。案 A と案 B を作り、どちらも試験</span></button><button class="chip" style="--rc:hsl(171 55% 55%)"><i class="ok"></i><b>tools 19:47</b><time class="ok">19:47</time><span>1. 古い枝を片付けて の途中報告 1 です。 2. 見本の段です。 終了:</span></button><button class="chip" style="--rc:hsl(171 55% 55%)"><i class="ok"></i><b>tools 19:27</b><time class="ok">19:27</time><span>1. バックアップの時刻を 21 時に の途中報告 1 です。 2. 見本の</span></button><button class="chip" style="--rc:hsl(334 55% 55%)"><i class="perm"></i><b>sample-app 17:47</b><time class="perm">17:47</time><span>Bash 許可待ち</span></button></nav>
+<div id="cform"><textarea id="ctext" rows="3" placeholder="メッセージを入力"></textarea><div id="cact"><button class="q" data-k="1" data-t="A">A<sup>1</sup></button><button class="q" data-k="2" data-t="B">B<sup>2</sup></button><button class="q" data-k="3" data-t="C">C<sup>3</sup></button><button class="q" data-k="4" data-t="全て推奨">全推奨<sup>4</sup></button><button class="q" data-k="5" data-t="続き">続き<sup>5</sup></button><div id="copt"><button class="q" data-k="6" data-t="/compact">/compact<sup>6</sup></button><button class="q" data-k="7" data-t="/exit">/exit<sup>7</sup></button></div><div id="cbar"><select class="cpick unselected" data-cmd="model"><option value selected>model</option></select><select class="cpick unselected" data-cmd="effort"><option value selected>effort</option></select><button id="csend">送信</button><button id="cattach">📎</button></div></div></div>
+<div id="tstat"><div class="trow perm" style="--rc:hsl(334 55% 55%)"><i class="perm"></i><span>sample-app · Bash 許可待ち · bun test --filter report</span><button data-approve="term_b">許可<sup>y</sup></button></div></div>
+<div id="note-help" role="status"><strong>行メモはまだありません</strong>本文の行を押すと、ここに行メモが並びます。</div><div id="tray" data-count="2">
+<div id="pins"><div class="pin" data-k="0"><b>1</b><span class="q">「設定画面の色を二案作る依頼でした。案 A と案 B を作り、…」</span><textarea rows="1" placeholder="ひとこと"></textarea><button class="ps" disabled aria-label="この会話ではサイドチャットを利用できません">💬<span class="lbl">サイド</span></button><button class="pa" aria-label="写真・動画・PDF を添付"></button><button data-x="0" aria-label="外す">×</button></div><div class="pin" data-k="1"><b>2</b><span class="q">「違いは見出しの色と余白だけです。 案 内容 手軽さ 効果 戻…」</span><textarea rows="1" placeholder="ひとこと"></textarea><button class="ps" disabled aria-label="この会話ではサイドチャットを利用できません">💬<span class="lbl">サイド</span></button><button class="pa" aria-label="写真・動画・PDF を添付"></button><button data-x="1" aria-label="外す">×</button></div></div>
+<span id="akmsg"><span id="akfail"></span><span id="aknote"></span></span><textarea id="free" rows="2" placeholder="全体へのひとこと (任意)"></textarea>
+<div class="row"><button id="fattach" aria-label="写真・動画・PDF を添付" data-files>📎</button><button id="pfold" aria-label="赤2、まとめ送信枠を畳む" data-count="2">▼</button><span id="note-destination" aria-label="送信先 sample-app 20:37"></span><button id="copy" aria-label="コピー">コピー</button><button id="send" aria-label="元の会話へ送信">送信</button></div>
+</div></aside>
+</template>
+</section>
+<!-- /部品 -->
+</div>
+<script>
+const SHOW = {font: ["fontSize", "あア字 Aa 12"], button: ["height", ""], radius: ["borderRadius", ""], color: ["background", ""]};
+const UNDER = "linear-gradient(90deg, var(--white) 50%, var(--bg) 50%)"; // 透かしの色が見えるように、左半分に白・右半分に地の色を敷く
+const values = [...document.documentElement.computedStyleMap()].filter(([name]) => name.startsWith("--"));
+for (const [name, value] of values.sort(([a], [b]) => a.localeCompare(b, "en", {numeric: true}))) {
+  const kind = name.match(/^--(font|button|radius)-/)?.[1] ?? "color", [prop, text] = SHOW[kind];
+  const item = document.createElement("div"), box = document.createElement("div"), code = document.createElement("code");
+  box.className = kind === "font" ? "" : "box"; box.style[prop] = kind === "color" ? `linear-gradient(var(${name}), var(${name})), ${UNDER}` : `var(${name})`; box.textContent = text;
+  code.textContent = name; item.append(box, code, String(value));
+  document.querySelector(`.list.${kind}`).append(item);
+}
+const CSS = ["tokens", "base", "reply", "mobile", "look-new", "mobile-actions", "settings", "side-chat"]; // index.html の link と同じ順
+for (const frame of document.querySelectorAll("iframe")) {
+  const {html, body} = frame.dataset;
+  frame.srcdoc = `<!doctype html><html lang="ja" class="${html}"><meta charset="utf-8">${CSS.map(n => `<link rel="stylesheet" href="../ui/${n}.css">`).join("")}<body class="${body}">${frame.nextElementSibling.innerHTML}`;
+}
+</script>
+</body>
+</html>
