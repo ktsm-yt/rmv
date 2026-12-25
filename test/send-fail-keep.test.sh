@@ -162,6 +162,86 @@ def ex3_dismiss(s, via):
     after = s.js("() => [...document.querySelectorAll('#cchips .chip')].map(e => { const r = e.getBoundingClientRect(); return [r.y, r.height]; })")
     if not s.mobile: check(all(abs(x - y) < .6 for p, q in zip(before, after) for x, y in zip(p, q)), "印が出ても消えても、送信先リストの行の位置と高さは同じ", [before, after])
 
+def ex3_gone_for_good(s, first, second, then):
+    """別の口で続けて失敗 → 『×』→ 別の送信が届く: 下に隠れていた 1 つ目の知らせも戻らない"""
+    s.write(first); s.send(first); s.answer(409, "1 つ目の理由")
+    s.panel(); s.write(second); s.send(second); s.answer(409, "2 つ目の理由")
+    w = s.why(); check(len(w) == 1 and "2 つ目の理由" in w[0][1], "新しい理由が 1 つ出ている", w)
+    s.dismiss(); check(s.clean(), "例 3: 『×』で印も理由も消える", [s.mark(A), s.why()])
+    if then != second: s.write(then)
+    s.send(then); s.answer(); s.poll(2); check(s.clean(), f"例 3: 『×』の後に {then} が届いても戻らない", [s.mark(A), s.why()])
+    s.panel(False); s.go(B); s.go(A); s.panel(); check(s.clean(), "行き来しても戻らない", [s.mark(A), s.why()])
+
+FAILED = "() => Object.fromEntries([...sentKeep.values()].filter(hasKeptDraft).map(f => [readChatDraft(f.key), !!f.failed]))"
+def failed_text(s):
+    """送れなかった文の記録の印: その文が手元に残っている間だけ付く (画面には出ない)"""
+    text = TEXT["パネル"]; seen = lambda want, label: check(s.js(FAILED) == want, f"記録の印: {label}", s.js(FAILED))
+    s.write("パネル"); s.send("パネル"); s.answer(409); s.dismiss(); seen({text: True}, "『×』の後")
+    s.send("クイック"); s.answer(); check(s.field()[0] == text, "入力欄の文は残る", s.field()); seen({text: True}, "クイックボタンが届いた後")
+    s.send("クイック"); s.answer(409); s.dismiss(); s.send("クイック"); s.answer(); seen({text: True}, "クイックボタンも失敗 → 『×』→ 届いた後")
+    s.send("パネル")
+    if s.mobile: s.pg.locator("#ctext").press("End"); s.pg.keyboard.insert_text("待つ間に足した文")  # PC は送っている間、入力欄に書けない
+    s.answer(); s.panel(); check(s.field()[0] == ("待つ間に足した文" if s.mobile else ""), "送り直した文は消える", s.field())
+    check(True not in s.js(FAILED).values(), "記録の印: 送り直しが届いた後", s.js(FAILED))
+    s.panel(); s.pg.locator("#ctext").fill("まだ送っていない文"); s.send("クイック"); s.answer(409); s.dismiss(); s.send("クイック"); s.answer()
+    check(True not in s.js(FAILED).values(), "記録の印: 送り直しが届いた後に書いた文には付かない", s.js(FAILED))
+
+def pinned(s):
+    """送り先は B のまま、会話の指定の無い URL で開き直して一番新しい A の返事を開く"""
+    s.go(B); s.pg.goto(base); s.shown(A); s.panel()
+    check(s.js("chatTo().session") == B, "送り先は B・開いている返事は A", s.js("chatTo().session"))
+
+def new_reply_c(rows):  # C に新しい返事が届く
+    return [dict(next(r for r in rows if r["session"] == C), name="20991231T000000000-sg.md", ts=datetime.now().astimezone().isoformat())] + rows
+
+def ex2_other_reply(s, via):
+    """送り先と開いている返事が違う会話の時も、送った欄のそばに理由と『×』が出る"""
+    s.pg.route("**/history/20991231*", lambda r: r.fulfill(body="1\\. C の新しい返事。\n"))
+    pinned(s); s.write(via); s.send(via); check(s.sent[-1]["name"].endswith("-sb.md"), "送ったのは B", s.sent)
+    s.answer(409, "断りの理由")
+    def near(label):
+        w = s.why(); check(len(w) == 1 and w[0][0] == "cfail" and "断りの理由" in w[0][1] and s.js("cfail.querySelector('button').checkVisibility()"), f"例 2: {label}、理由と『×』が送った欄のそばにある", w)
+    near("失敗した時"); s.poll(3); near("時間がたっても")
+    s.js("() => { document.activeElement.blur(); }"); s.rows(new_reply_c)
+    if via == "クイック": s.shown(C)  # 入力欄に文が残っている間は、新しい返事に進まない
+    near("C に新しい返事が届いても")
+    s.js("() => { SESS = 'term_gamma'; }"); s.poll(); check(not s.why(), "自分で C を選んだ画面には出さない", s.why())
+    s.js("() => { SESS = 'term_alpha'; }"); s.poll(); s.shown(A); near("送った時に開いていた A の返事に戻ると")
+    s.dismiss(); check(s.clean(B), "例 3: 『×』で印も理由も消える", [s.js(MARKS), s.why()])
+    s.send(via); s.answer(409, "断りの理由"); near("もう一度失敗した時"); s.send(via); s.answer(); check(s.clean(B), "例 3: 届くと消える", [s.js(MARKS), s.why()])
+
+def ex2_other_reply_pen(s):
+    """送り先が B のまま、A の返事に書いた赤ペンの失敗は、まとめ送信枠の中に出る。B への失敗と混ざらない"""
+    pinned(s); s.write("パネル"); s.send("パネル"); s.answer(409, "B の理由"); s.panel(False)
+    s.write("赤ペン"); s.send("赤ペン"); check(s.sent[-1]["name"] == LATEST, "赤ペンは A へ", s.sent); s.answer(409, "A の理由")
+    near = lambda: {w[0]: w[1] for w in s.why()}
+    check("A の理由" in near().get("akfail", "") and "A の理由" not in near().get("cfail", ""), "まとめ送信枠の中に A の理由", near())
+    if not s.mobile: check("B の理由" in near().get("cfail", ""), "パネル入力欄のそばに B の理由", near())
+    check([s.mark(A), s.mark(B)] == ["送れず", "送れず"], "両方の行に印", s.js(MARKS))
+    s.press("#akfail button"); check("akfail" not in near() and [s.mark(A), s.mark(B)] == ["", "送れず"], "『×』は A だけを消す", [near(), s.js(MARKS)])
+
+def asked(s):
+    """A が依頼の行になる。返した辞書の字を替えると、次の依頼に替わる"""
+    now = dict(sid="sa", prompt="依頼 1"); s.edit = lambda rows: [dict(rows[0], name="asking-term_alpha.md", sid=None, askSid=now["sid"], asking=dict(prompt=now["prompt"]))] + rows
+    s.pg.route("**/history/asking-*", lambda r: r.fulfill(body="(返事待ち)\n\n" + now["prompt"]))
+    return now
+
+def pen_on_ask(s): s.press('#reply [data-pin="1"]'); s.pg.locator(".pin textarea").first.fill(TEXT["赤ペン"])
+
+def moved_text(s, label): f = s.js(FAILED); check([v for k, v in f.items() if TEXT["赤ペン"] in k] == [True], f"記録の印: {label}", f)
+def failed_note_moved(s):
+    """PC: 送れなかった行メモは、/clear の後の依頼で元の会話の下書きへ移っても、送れなかった文の印が付いている"""
+    now = asked(s); s.pg.goto(base); s.shown(A); pen_on_ask(s); s.send("赤ペン"); s.answer(409); s.dismiss()
+    now.update(sid="s2", prompt="依頼 2"); s.js("() => { document.activeElement.blur(); }"); s.poll(2)
+    moved_text(s, "移した行メモ")
+    now.update(sid="sa", prompt="依頼 3"); s.poll(2); s.send("クイック"); s.answer(); moved_text(s, "元の会話に戻り、クイックボタンが届いた後")
+
+def ex2_other_reply_ask(s):
+    """スマホ: 送り先が B のまま、A の依頼の行に書いた赤ペンを、依頼が替わって止めた時も、理由が見える (まとめ送信枠は隠れる)"""
+    now = asked(s); pinned(s); s.panel(False); pen_on_ask(s); s.tray(); now["prompt"] = "依頼 2"; s.press("#send"); s.until("sendingNotes.size === 0 && [...sentKeep.values()].some(f => f.reason)"); s.poll(2)
+    s.panel(); w = s.why(); check(len(w) == 1 and w[0][0] == "cfail" and "依頼が替わったか終わったので、送りませんでした" in w[0][1] and not s.sent, "例 2: 止めた理由が見える", w)
+    s.dismiss(); s.go(A); s.panel(); s.send("クイック"); s.answer(); moved_text(s, "パネルの下書きへ移した行メモ (クイックボタンが届いた後)")
+
 def ex4(s, via):
     for status, unsure, yellow in ((0, None, True), (502, None, True), (409, "1", True), (502, "0", False)):
         left(s, via) if via == "クイック" or not s.sent else (s.send(via), s.go(B))
@@ -289,7 +369,9 @@ def codex(s):
     s.edit = rows; s.pg.goto(base); s.shown("codex-sa"); s.write("赤ペン"); s.send("赤ペン"); s.go(B); s.answer(409, "断りの理由")
     check(s.mark("codex-pane-w-p") == "送れず" and not bottom(s), "pane の行に印", [s.js(MARKS), bottom(s)])
 
-CASES = [(f"例 1・2・3・5 {v}", ex1_2_3_5, v) for v in TEXT] + [(f"例 3 『×』 {v}", ex3_dismiss, v) for v in TEXT] + [(f"例 4 {v}", ex4, v) for v in TEXT] \
+CASES = [(f"例 1・2・3・5 {v}", ex1_2_3_5, v) for v in TEXT] + [(f"例 3 『×』 {v}", ex3_dismiss, v) for v in TEXT] + [(f"例 3 『×』の後に届く {a} → {b} → {c}", ex3_gone_for_good, a, b, c) for a, b, c in (("パネル", "クイック", "クイック"), ("赤ペン", "パネル", "パネル"), ("赤ペン", "クイック", "クイック"), ("パネル", "クイック", "パネル"))] \
+    + [("送れなかった文の記録の印", failed_text), ("送れなかった文の記録の印 移した行メモ", failed_note_moved)] + [(f"例 2 送り先と開いている返事が違う {v}", ex2_other_reply, v) for v in ("パネル", "クイック")] + [("例 2 送り先と開いている返事が違う 赤ペン", ex2_other_reply_pen), ("例 2 送り先と開いている返事が違う 依頼が替わった", ex2_other_reply_ask)] \
+    + [(f"例 4 {v}", ex4, v) for v in TEXT] \
     + [("例 5 別の文がある時", ex5_other_text), ("例 6 輪", ex6)] + [(f"例 7 {v}", ex7, v) for v in TEXT] + [(f"例 5・7 A を開いたまま行が消える {v}", lost_while_open, v) for v in ("パネル", "赤ペン")] \
     + [(f"/clear の後 {v}", after_clear, v) for v in TEXT] + [("A と B の両方", both), ("許可待ち・返事待ちの行", with_wait)] + [(f"続けて失敗 {v}", again, v) for v in TEXT] \
     + [("先に始めた送信が後から届く", overtaken, 200), ("先に始めた送信が後から失敗する", overtaken, 409)] + [(f"ほかの知らせ {v}", notices, v) for v in ("パネル", "赤ペン")] + [("Codex の pane の行", codex)]
@@ -298,7 +380,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     for kind in widths.split():
         for label, test, *args in CASES:
-            if only not in label or (test == ex6 and kind != "PC") or (test == overtaken and kind == "PC"): continue
+            if only not in label or (test in (ex6, failed_note_moved) and kind != "PC") or (test in (overtaken, ex2_other_reply_ask) and kind == "PC"): continue
             n += 1; s = None
             try:
                 s = Screen(browser, kind); test(s, *args); check(not s.errors, "画面のエラーなし", s.errors); print(f"ok   [{kind}] {label}", flush=True)

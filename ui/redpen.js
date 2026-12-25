@@ -1072,6 +1072,8 @@ function notesToPanel(key, d, e) {
   const pictures = d.imgs.filter((i) => i.pin == null); // 行メモの写真は、送る時と同じく字の中のパスの行になる
   if (pictures.length) panelImgs.set(key, [...panelImgs.get(key) ?? [], ...pictures]);
   dropImgs(d, d.imgs.filter((i) => i.pin != null));
+  const kept = sentKeep.get(key);
+  if (kept?.failed?.includes(d)) kept.failed = [...kept.failed, "panel"]; // 送れなかった行メモは、移した先でも送れなかった文
 }
 function keepOldNotes(press = false) {
   let moved = false;
@@ -1081,6 +1083,7 @@ function keepOldNotes(press = false) {
     if (x.d.pins.size) notesToPanel(f.key, { ...x.d, free: "" }, x.e);
     else panelImgs.set(f.key, [...panelImgs.get(f.key) ?? [], ...x.d.imgs]);
     f.notes = f.notes.filter((y) => y !== x);
+    f.failed = [...f.failed ?? [], "panel"];
     renderImgs(); // 移した写真を、見えないまま次の送信に付けない
   }
   for (const [n, d] of [...drafts]) {
@@ -1347,7 +1350,8 @@ async function sendNotes(panelKey) {
   const owner = d.ask ?? draftOwner(sent), key = chatDraftKey(owner), number = ++noticeNumber;
   const label = chatNames.get(sent.session) ?? chipLabels.get(sent.session) ?? sent.session;
   // tray = 理由をまとめ送信枠に出す下書き。行メモが『書きかけ』へ移る断りでは枠ごと隠れるので、パネルの側に出す
-  const fail = (reason, unconfirmed = false, tray = panelKey ? null : d) => keepFail({ to: owner, key, label, reason, unconfirmed, number, via: d, tray, note: { d, e: sent, panelKey } });
+  const texts = sharedKey || panelKey ? [d, "panel"] : [d]; // スマホの全体メモ欄の字は、パネル入力欄と同じ下書き
+  const fail = (reason, unconfirmed = false, tray = panelKey ? undefined : d) => keepFail({ to: owner, key, label, reason, unconfirmed, number, via: d, texts, tray, note: { d, e: sent, panelKey } });
   const expectedAskSid = d.ask?.askSid || undefined; // PC の依頼の行: 書いた時の会話のままかを server が確かめる
   const body = JSON.stringify({ name: n, expectedAskSid, livePane: cur.livePane, text: message(outgoing), images });
   sendingNotes.set(n, cur);
@@ -1389,7 +1393,7 @@ async function sendNotes(panelKey) {
       clearSharedNoteDraft(sharedKey, sharedText);
       if (panelText) clearSharedNoteDraft(panelKey, panelText);
     }
-    keepSent(key, owner, number, d);
+    keepSent(key, owner, number, d, texts);
     if (curName() === n) {
       say.textContent = unchanged ? "" : held ? "送信中に足した分を残しました" : "送信中に編集した下書きを残しました";
       document.getElementById("sent").textContent = `${codex ? "キューに登録" : home ? "Home に送信済" : "送信済"} ${hhmm(new Date())}`;
