@@ -115,6 +115,19 @@ html:root #reply .choices .addc[aria-pressed=true] { background: var(--pen-choic
 html:root #reply .choices button.choice.on { background: var(--pen-choice-bg); border-color: var(--pen-choice-line); color: var(--pen-choice-text); }
 html:root #spanel .spin textarea::placeholder { color: var(--side-pin-hint); }
 html:root.mob :is(#spanel .a, #reply) .choices .addc { min-height: var(--button-44); min-width: 44px; }
+/* 最後の選択肢の段の右端で送るボタン (スマホ 1 列だけ)。＋ と離して右に寄せる。.off = 押せないが場所は空けておく */
+html:root.mob #reply .choices .picksend {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; margin: 0 0 0 auto; padding: 0 8px;
+  min-width: 44px; min-height: var(--button-44); font: inherit; font-size: var(--font-14); font-weight: 700; line-height: 1;
+  color: var(--yellow); background: transparent; border: 1px solid var(--line-raised); border-radius: var(--radius-8); cursor: pointer;
+}
+html:root.mob #reply .choices .picksend::before { content: ""; width: 18px; height: 18px; background: currentColor; mask: var(--ic-check-check) center / contain no-repeat; }
+html:root.mob #reply .choices .picksend:not([data-count=""]) { color: var(--text-inverse); background: var(--red); border-color: var(--red); }
+html:root.mob #reply .choices .picksend:not([data-count=""])::before { mask-image: var(--ic-send); }
+html:root.mob #reply .choices .picksend:not([data-count=""])::after { content: attr(data-count); }
+html:root.mob #reply .choices .picksend:disabled { opacity: .35; cursor: default; }
+html:root.mob #reply .choices .picksend.off { visibility: hidden; }
+html:root.mob #reply .choices .picksend[hidden], html:root.mob.split #reply .choices .picksend { display: none; }
 @container (max-width: 355px) {
   html:root :is(#spanel .a, #reply) .choices .addc::before { content: "＋"; font: var(--font-18)/1 system-ui; }
   html:root :is(#spanel .a, #reply) .choices button.choice { padding-inline: 8px; gap: 4px; }

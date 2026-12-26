@@ -559,6 +559,7 @@ function renderChat() {
   ctext.disabled = (!pane && !!why) || (chatBusy && !canContinue);
   const closed = !!why || !!chatBusy;
   csend.disabled = closed || busyAt(to);
+  renderPickSend(); // 新しい依頼や返事で、推奨を送れる返事かが替わる
   if (to?.notice) { document.getElementById("cwhy").textContent = noteBack.why; ctext.placeholder = "知らせを表示中 (ここからは返せません)"; } // 案内の行を足しも消しもしない (下の知らせの行が動くため)
   const terminalControlsDisabled = closed || (!!to && !canOf(to).keys);
   document.getElementById("cattach").disabled = terminalControlsDisabled;

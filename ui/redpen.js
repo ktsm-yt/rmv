@@ -1061,6 +1061,7 @@ const busyAt = (to) => !oneCol() && [textTo, handTo, ...sendingNotes.values()].s
 const textBusy = () => (sameEnd(textTo, cur) && !(isMobileUA && textTo.panel)) || (!oneCol() && sameEnd(handTo, cur));
 function renderSend() {
   document.getElementById("send").disabled = sendingOneColNotes || sendingNotes.has(curName()) || textBusy() || !canSendNotes();
+  renderPickSend();
   sideButtons();
 }
 const dropOldAsk = () => { const n = curName(), at = drafts.get(n)?.at; if (at && at !== rowAt(cur)) drafts.delete(n), draftOf(n); }; // 全体メモの字は会話の鍵で持つので、空の下書きを作り直せば出る
@@ -1182,6 +1183,43 @@ function pickChoice(btn) {
   if (!keepPin(d, k)) d.pins.delete(k);
   refresh();
 }
+// スマホ 1 列: 『決めること』の最後の選択肢の段の右端に、送るボタンを 1 つ置く (スマホ下部バーから欄を開かずに送れるように)
+// 行メモが 1 つも無い時 = 推奨を全部選んで送る (二重チェック)、ある時 = 付けた行メモを全部送る (紙飛行機と件数)
+const answeredHere = new Set(); // この画面から行メモを送った返事。送った後にもう一度『推奨』を押せる形に戻さない
+// 『決めること』の ⅰ〜 の行が全部、推奨がちょうど 1 つの選択肢ボタンの行なら、その推奨の選択肢ボタン。1 行でも違えば空 (答えの抜けた文を送らない)
+function recommendedPicks() {
+  const rows = [...new Set([...document.querySelectorAll("#reply [data-ch]")].map((x) => x.closest(".blk")))].flatMap((b) => [...b.querySelectorAll(".ln.item")]);
+  const recs = rows.map((x) => x.dataset.pin ? [...x.querySelectorAll(".choice.rec")] : []);
+  return recs.every((r) => r.length === 1) ? recs.flat() : [];
+}
+// 描き直しで要素を差し替えない (押している間の click が消える)。字は CSS で出す (引用・読み上げの textContent に混ぜない)
+function renderPickSend() {
+  if (!isMobileUA) return;
+  const row = [...document.querySelectorAll("#reply [data-ch] .choices")].pop();
+  if (!row) return;
+  let b = row.querySelector(".picksend");
+  if (!b) row.append(b = Object.assign(document.createElement("button"), { type: "button", className: "picksend" }));
+  const n = curName(), count = drafts.get(n)?.pins.size ?? 0, busy = sendingOneColNotes || sendingNotes.has(n);
+  b.hidden = !canSendNotes();
+  b.dataset.count = count || "";
+  // 推奨を送れるのは、その会話の一番新しい返事で、まだ答えていない時だけ。見えない間も場所は空けておく (行の折り返しを動かさない)
+  b.classList.toggle("off", !count && (busy || answeredHere.has(n) || latestAt(cur?.session)?.name !== n || !recommendedPicks().length));
+  b.disabled = document.getElementById("send").disabled;
+  b.ariaLabel = b.title = count ? `行メモ ${count} 件を送る` : "全部の推奨を送る";
+}
+// 今の画面に見えていない書きかけ (全体メモ欄の字と、行メモに付いていない写真)
+function unseenDraft() {
+  if (document.body.classList.contains("pen")) return false;
+  const d = drafts.get(curName()), key = sharedNoteDraftKey();
+  return !!(key ? readChatDraft(key) : d?.free ?? "").trim() || !!d?.imgs.some((i) => i.pin == null);
+}
+const openTray = () => { penFold = false; refresh(); };
+async function sendPicks() {
+  const n = curName();
+  if (!drafts.get(n)?.pins.size) for (const c of recommendedPicks()) pickChoice(c);
+  if (unseenDraft()) return openTray(); // 書きかけは一緒に送られるので、送る前に見せる
+  if (!await sendNotes() && curName() === n && oneCol() && drafts.get(n)?.pins.size) openTray(); // 送れなかった理由はまとめ送信枠に出る
+}
 // 右の余白 (#margin) の行メモがヘッダーエリア (#band) の下に隠れている時にそのまま focus すると、ブラウザが scroll-padding-top を避けて画面の中ほどまで寄せ、本文が大きく飛ぶ
 // 余白の行メモだけ、動かさずに焦点を置き、隠れるぶんだけ寄せる
 const focusNote = (f) => { if (!f.closest("#margin")) return f.focus(); f.focus({ preventScroll: true }); f.scrollIntoView({ block: "nearest" }); };
@@ -1239,6 +1277,7 @@ document.getElementById("reply").addEventListener("click", (ev) => {
   if (add) return toggleNote(add); // 行の行メモ (下の押すたびに付け外し) より先に受ける
   const btn = ev.target.closest(".choice");
   if (btn) return pickChoice(btn);
+  if (ev.target.closest(".picksend")) return sendPicks();
   if (ev.target.closest(".choices")) return; // 選択肢ボタンと選択肢ボタンの間の隙間: 何もしない (行に行メモを付けると赤メモが開いてキーボードが出る)
   if (ev.target.closest("a, input, textarea, iframe, .media, .pin")) return;
   const d = draftOf(curName());
@@ -1396,10 +1435,12 @@ async function sendNotes(panelKey) {
       if (panelText) clearSharedNoteDraft(panelKey, panelText);
     }
     keepSent(key, owner, number, d, texts);
+    answeredHere.add(n);
     if (curName() === n) {
       say.textContent = unchanged ? "" : held ? "送信中に足した分を残しました" : "送信中に編集した下書きを残しました";
       document.getElementById("sent").textContent = `${codex ? "キューに登録" : home ? "Home に送信済" : "送信済"} ${hhmm(new Date())}`;
     }
+    return true;
   } catch {
     fail(codex ? "通信が切れ、登録できたか分かりません。Codex のキューを確認してください" : "通信が切れました", true);
   } finally {
