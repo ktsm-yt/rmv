@@ -143,6 +143,7 @@ function editedAt({ value: was, start }, now, caret) {
   while (z < most - a && was.at(-1 - z) === now.at(-1 - z)) z++;
   return [a, was.length - z, now.length - z];
 }
+const imgsIn = (of) => of.imgs ?? panelImgs.get(of) ?? []; // of = 行メモの下書きか、パネルの下書きの鍵
 const setPictures = (key, l) => l.length ? panelImgs.set(key, l) : panelImgs.delete(key);
 // PC: 下書きの行き先になる今の会話の行。端末が動いていなければ、同じ会話を別の端末で開き直した行。窓口役の Bot は、送信先リストに出る一番新しい会話
 function currentRow(to) {
@@ -909,7 +910,7 @@ tstat.addEventListener("click", async (ev) => {
     release({ at: "panel", of: ANY, why, n });
   } catch (e) {
     approving.delete(key); // 断られた (409 等): 押し直せるようにする
-    hold({ at: "panel", of: ANY, why, say: e.message ?? String(e), fixed: () => !tstatList.some((x) => x.perm && approveKey(x.session, x.perm.id) === key) });
+    hold({ at: "panel", of: ANY, why, say: e.message ?? String(e), x: true });
   }
   tstatHtml = null; renderTstat(tstatList);
 });
@@ -1007,7 +1008,7 @@ async function pickChip(s) {
 }
 async function sendText(text, clear, to = chatTo()) {
   if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy || sendingOneColNotes || busyAt(to)) return;
-  if (to.codex && text.trim() === "/exit" && !quickOn(to, text)) { const of = panelDraftKey(to); hold({ at: "panel", of, why: "exit", say: "herdr の pane で動く Codex は rmv から閉じません", fixed: () => readChatDraft(of).trim() !== "/exit" }); return; } // 送信欄で打った /exit もボタンと同じ (pane で動く会話は閉じない)
+  if (to.codex && text.trim() === "/exit" && !quickOn(to, text)) { const of = panelDraftKey(to); hold({ at: "panel", of, why: "exit", say: "herdr の pane で動く Codex は rmv から閉じません", fixed: (key) => readChatDraft(key).trim() !== "/exit" }); return; } // 送信欄で打った /exit もボタンと同じ (pane で動く会話は閉じない)
   if (to.codexPane && !codexPaneReady(to)) return;
   const attachments = clear && canOf(to).images ? [...panelImgsOf(to)] : [];
   if (!text.trim() && !attachments.length) return;
@@ -1138,6 +1139,7 @@ cimgs.addEventListener("click", (ev) => {
   const b = ev.target.closest("button[data-i]");
   if (!b || (ev.detail && replyPress && replyPress.imgs !== drawnImgs)) return; // 別の部品の上で押し始め、替わった先の写真の × が指の下に来た (cimgs の中で押している間は描き直さない)
   clearSentImages([drawnImgs[+b.dataset.i]]);
+  drawNotices();
 });
 // list = 積む先の配列、render = 描き直し、where = 失敗を出す置き場と持ち主 (hold に渡す) を返す関数 (パネル入力欄と赤ペンで共用)
 // 動画・PDF は、server がクリップボードでなくパスで端末に送る (Claude Code はパスから PDF を読む)
@@ -1170,7 +1172,7 @@ async function addImages(fs, list, render, where, extra = {}) {
       const r = await fetch("/paste", { method: "POST", headers: { "content-type": f.type }, body: f });
       if (!r.ok) throw new Error((await r.text()) || String(r.status));
       const path = (await r.json()).path, url = await still(f);
-      if (extra.alive && !extra.alive()) { lost("gone", extra.gone, { x: true }); continue; }
+      if (extra.alive && !extra.alive()) { lost("gone", extra.gone, { pin: undefined, x: true }); continue; }
       if (extra.max && list.length >= extra.max) { lost("limit", ...extra.full()); continue; }
       list.push({ path, url, video: f.type.startsWith("video/"), pdf: f.type === "application/pdf" ? f.name || "PDF" : "", ...(extra.pin != null ? { pin: extra.pin } : {}) });
       drafts.save();
@@ -1232,7 +1234,7 @@ function attachNote(t, fs) {
   if (!fs.length) return;
   const where = () => ({ at: "tray", of: slotOf(t.d) == null ? t.n : t.d, pin: t.p }); // 下書きがもう無ければ、その返事に出す
   // 10 枚より少ない所へ一度に多く足した時は、外す写真が無い事もあるので × も付ける
-  const full = () => { const was = t.d.imgs.length; return [`写真は ${NOTE_IMGS_MAX} 枚までです`, { fixed: () => t.d.imgs.length < was, x: was < NOTE_IMGS_MAX }]; };
+  const full = () => { const was = t.d.imgs.length; return [`写真は ${NOTE_IMGS_MAX} 枚までです`, { fixed: (of) => imgsIn(of).length < was, x: was < NOTE_IMGS_MAX }]; };
   if (t.d.imgs.length + fs.length > NOTE_IMGS_MAX) { const [say, more] = full(); hold({ ...where(), why: "limit", say, ...more }); return; }
   const alive = () => slotOf(t.d) != null && (t.k == null || t.d.pins.get(t.k) === t.p);
   noteUploads.add(t);

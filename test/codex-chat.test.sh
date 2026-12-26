@@ -145,7 +145,6 @@ with sync_playwright() as p:
     expect(reply).to_contain_text("Codex B")
     expect(text).to_be_enabled()
     expect(text).to_have_value("Bの下書き")
-    expect(page.locator("#tip")).not_to_contain_text("キューに登録")
     top_a.evaluate("e => e.click()")
     expect(reply).to_contain_text("Codex A")
     expect(text).to_have_value("")

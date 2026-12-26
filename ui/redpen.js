@@ -1390,7 +1390,7 @@ async function sendNotes(panelKey) {
   const at = panelKey ? "panel" : "tray", n = curName(), codex = cur?.codex, d = drafts.get(n);
   if (sendingOneColNotes || !canSendNotes() || !hasDraft(n) || sendingNotes.has(n) || textBusy()) return; // 中身の無い入れ物 (行メモを全部外した後) は送らない。まとめ送信枠が隠れていても Cmd+Enter は #send を押す
   const single = oneCol(), sent = cur;
-  if (!canOf(cur).images && d.imgs.length) { hold({ at, of: d, why: "images", say: `${cur.peer ?? "Codex"} には画像を送れません。画像を外してから送ってください`, fixed: () => !d.imgs.length }); return; }
+  if (!canOf(cur).images && d.imgs.length) { hold({ at, of: d, why: "images", say: `${cur.peer ?? "Codex"} には画像を送れません。画像を外してから送ってください`, fixed: (of) => !imgsIn(of).length }); return; }
   const sharedKey = sharedNoteDraftKey();
   if (sharedKey) d.free = readChatDraft(sharedKey);
   const sharedText = d.free;
@@ -1449,7 +1449,7 @@ async function sendNotes(panelKey) {
       if (panelText) clearSharedNoteDraft(panelKey, panelText);
     }
     keepSent(key, owner, number, d, texts);
-    if (!unchanged && slotOf(d) != null) hold({ at, of: d, why: "left", say: held ? "送信中に足した分を残しました" : "送信中に編集した下書きを残しました", fixed: () => !(d.pins.size || d.imgs.length || (d.freeKey ? readChatDraft(d.freeKey) : d.free).trim()) }); // スマホの全体メモの字はパネルの下書きが元
+    if (!unchanged && slotOf(d) != null) hold({ at, of: d, why: "left", say: held ? "送信中に足した分を残しました" : "送信中に編集した下書きを残しました", fixed: (of) => !(imgsIn(of).length || (of === d ? d.pins.size || (d.freeKey ? readChatDraft(d.freeKey) : d.free).trim() : readChatDraft(of).trim())) }); // スマホの全体メモの字はパネルの下書きが元
     answeredHere.add(n);
     if (curName() === n) {
       document.getElementById("sent").textContent = `${codex ? "キューに登録" : home ? "Home に送信済" : "送信済"} ${hhmm(new Date())}`;

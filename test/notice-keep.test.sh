@@ -158,6 +158,28 @@ def ex2_late(s):
     held = []; s.press("#reply .num"); s.paste = [held.append]; s.attach(1); s.until("noteUploads.size"); s.wait(200); s.go(B); held[0].fulfill(status=500, body="試験"); s.until("!noteUploads.size"); s.wait(300)
     check(not s.seen(BROKEN), "例 2: 移った先には出さない", s.spot(BROKEN)); s.go(A); s.wait(300); check(s.seen(BROKEN) == 1, "例 2: 始めた会話に戻ると出る", s.seen(BROKEN))
 
+def ex2_two(s):
+    """行メモ 1 の写真の失敗は、行メモ 2 とまとめ送信枠の写真が入っても残る。行メモ 1 に足し直すか、行メモ 1 を外すと消える"""
+    first, second = ".pin:has(textarea.one) .pa", ".pin:has(textarea.two) .pa"
+    def fail_first(): s.paste = [False]; s.attach(1, first); s.until("!noteUploads.size"); s.wait(300); check(s.seen(BROKEN) == 1, "例 2: 行メモ 1 の写真の失敗が出る", s.seen(BROKEN))
+    def add(button): n = s.count(); s.attach(1, button); s.until("n => drafts.get(curName()).imgs.length === n", n + 1); s.wait(300)
+    for i, name in enumerate(("one", "two")): s.press(f"#reply .num >> nth={i}"); s.js("name => document.activeElement.classList.add(name)", name); s.pg.locator(f"textarea.{name}").fill(name)
+    fail_first(); add(second); check(s.seen(BROKEN) == 1, "例 2: 行メモ 2 の写真が入っても、行メモ 1 の失敗は残る", s.seen(BROKEN))
+    s.tray(); add("#fattach"); check(s.seen(BROKEN) == 1, "例 2: まとめ送信枠の写真が入っても残る", s.seen(BROKEN))
+    if s.one: s.press("#dpen"); s.wait(300)
+    add(first); check(not s.seen(BROKEN), "例 2: 行メモ 1 に足し直した写真が入ると消える", s.spot(BROKEN))
+    fail_first(); s.js("() => { const d = drafts.get(curName()); d.pins.delete([...d.pins.keys()][0]); refresh(); }"); s.wait(300); check(not s.seen(BROKEN), "例 2: 行メモ 1 を外すと消える", s.spot(BROKEN))
+
+def ex2_moved(s):
+    """返事待ちの行の下書きが、返事が届いてパネル入力欄へ移った後も、写真を 1 枚外すと消える"""
+    waiting = True
+    s.edit = lambda rs: ([{**rs[0], "name": "asking-term_alpha.md", "sid": None, "askSid": "sa", "asking": dict(prompt="依頼"), "live": True, "status": "busy"}] if waiting else []) + rs
+    s.pg.route("**/history/asking-*", lambda r: r.fulfill(body="1\\. 依頼の一段目。\n", content_type="text/plain; charset=utf-8"))
+    s.pg.goto(base); s.until("list.some(e => e.name.startsWith('asking-'))"); s.js("() => { showIdx(list.findIndex(e => e.name.startsWith('asking-'))); }"); s.until("shownName.startsWith('asking-') && cur?.name === shownName && !marginFrame")
+    s.press("#reply .num"); s.pg.locator(".pin textarea").first.fill("ひとこと"); s.attach(10, "#fattach"); s.until("drafts.get(curName())?.imgs.length === 10"); s.attach(1, "#fattach"); s.wait(300); check(s.seen(LIMIT) == 1, "例 2: 返事待ちの行で 11 枚目を断る", s.seen(LIMIT))
+    waiting = False; s.js("() => { document.activeElement.blur(); return poll(); }"); s.until("document.querySelectorAll('#cimgs .cimg').length === 10"); s.wait(300); check(s.seen(LIMIT) == 1, "例 2: パネル入力欄へ移っても残る", s.seen(LIMIT))
+    s.press("#cimgs button"); s.wait(300); check(s.js("document.querySelectorAll('#cimgs .cimg').length") == 9 and not s.seen(LIMIT), "例 2: 移った先で 1 枚外すと消える", s.spot(LIMIT))
+
 NOTE = dict(name="botitem-u0.k.md", session="botitem-u0", bot="Manager", repo="Manager", head="見本の問い", ts="2026-01-01T03:00:00+09:00", live=False, terminal=False, agent=None, perm=None, asking=None, notice=dict(kind="ask", number=1, seen=False, session=None))
 ROWS = """() => [...document.querySelectorAll('#cchips .chip, #tstat .note')].map(e => { const c = e.cloneNode(true); c.querySelectorAll('time').forEach(t => t.remove()); return c.outerHTML; })"""
 FIELD = "() => { const f = document.querySelector('.pin textarea'); return [document.activeElement === f, f === window.wasField, f.value, f.selectionStart, imeEnds]; }"
@@ -180,6 +202,7 @@ def ex3(s):
 
 CASES = [("例 1 コピーしました", ex1, "PC スマホ"), ("例 1 続けて押す", ex1_again, "PC スマホ"), ("例 1 まとめ送信枠がある時", ex1_tray, "PC スマホ"), ("例 1 送って右パネルが閉じる", ex1_send, "スマホ"),
     ("例 2 写真は 10 枚まで", ex2, "PC スマホ Fold"), ("例 2 × で消す", ex2_dismiss, "PC スマホ"), ("例 2 続く成功で消えない", ex2_flash, "PC スマホ"), ("例 2 移った後の失敗", ex2_late, "PC スマホ"),
+    ("例 2 行メモが 2 つ", ex2_two, "PC スマホ Fold"), ("例 2 下書きがパネルへ移る", ex2_moved, "PC"),
     ("例 3 変換と行", ex3, "PC スマホ")]
 n = bad = 0
 with sync_playwright() as p:
