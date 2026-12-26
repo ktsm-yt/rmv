@@ -236,18 +236,22 @@ else: ok({"terminals": f["terminals"]})
             b = pw.chromium.launch()
             # 行に乗せると光り、中身のカードを出す (PC のマウスだけ)。推奨は Orca の印 (recommended) からだけ
             LONG = "sample-app: 設定画面の色を替えた PR を main に入れてよいか、試験 12 件の結果と一緒に確かめてから決める"
+            Q21 = "merge してよいですか? <img src=x onerror=\"window.XSS=1\">"
+            def put_ask(k, ago, title, text, *ds): # 本物と同じ書式: 問いが 2 つ以上なら番号、選択肢は『   - 選択肢 (recommended): 説明』。ds = (問い, "*推奨の選択肢|説明", …)
+                ds = [{"question": q, "replies": [{"label": l.lstrip("*").split("|")[0], **({"detail": l.split("|")[1]} if "|" in l else {}), "recommended": l[0] == "*"} for l in ls]} for q, *ls in ds]
+                tail = "".join(f"\n\n{f'{n}. ' if len(ds) > 1 else ''}{d['question']}" + "".join(f"\n   - {r['label']}{' (recommended)' if r['recommended'] else ''}{': ' + r['detail'] if 'detail' in r else ''}" for r in d["replies"]) for n, d in enumerate(ds, 1))
+                item(k, "needs_you", ago, CHAT(k), question=text + tail, title=title); fix["items"][-1]["question"]["decisions"] = ds; put()
             def hover_scene():
                 scene(); fix["terminals"] = fix["terminals"][:1]
-                ask = lambda q, *ls: {"question": q, "replies": [{"label": l.lstrip("*"), "recommended": l[0] == "*"} for l in ls]}
-                tail = lambda ds: "".join(f"\n\n{d['question']}" + "".join(f"\n   - {r['label']}{' (recommended)' if r['recommended'] else ''}" for r in d["replies"]) for d in ds)
-                for k, ago, title, q, ds in ((21, 600, LONG, "色を替えた PR です。<img src=x onerror=\"window.XSS=1\"> 試験は通っています。", [ask("merge してよいですか?", "*merge する", "待つ")]), (25, 700, "sample: 印の無い判断待ち", "推奨は案 1 です。", [ask("どちらにしますか?", "案 1", "案 2")]), (26, 800, "sample: 問いが 2 つ", "二つ聞きます。", [ask("色は?", "*青", "赤"), ask("幅は?", "広い", "*狭い")])):
-                    item(k, "needs_you", ago, CHAT(k), question=q + tail(ds), title=title); fix["items"][-1]["question"]["decisions"] = ds
+                put_ask(21, 600, LONG, "色を替えた PR です。<img src=x onerror=\"window.XSS=1\"> 試験は通っています。\n\n" + "変わるのは見出しの色と余白だけです。" * 20, (Q21, "*merge する|公開の版に出る", "待つ|今の色のまま"))
+                put_ask(25, 700, "sample: 印の無い判断待ち", "推奨は案 1 です。", ("どちらにしますか?", "案 1", "案 2|後から足せる"))
+                put_ask(26, 800, "sample: 問いが 3 つ", "三つ聞きます。", ("色は?", "*青", "赤"), ("字は?", "大きく", "そのまま"), ("幅は?", "広い", "*狭い|余白が減る"))
                 item(24, "done", 900, CHAT(24), comment="後ろの一言", title="sample: 直した件"); fix["items"][-1]["closeNote"] = "推奨の案で直しました。"
                 item(27, "canceled", 950, CHAT(27), title="sample: 取り下げた件"); put()
-            hover_scene(); N = notes(); P = {k: (N[k]["notice"].get("picks"), N[k]["notice"].get("lead")) for k in (21, 24, 25, 26, 27)}
-            check("カード 例 2: 推奨は印の付いた選択肢の文。問いが 2 つなら 2 つとも", (P[21][0], P[26][0]) == (["merge する"], ["青", "狭い"]), P)
-            check("カード 例 3: 印が無ければ、文に『推奨』の字があっても推奨は無し (判断待ち・完了・取り下げ)", [P[k][0] for k in (25, 24, 27)] == [[], [], []], P)
-            check("カード 例 2: 中身の頭に選択肢の行を重ねない。完了は閉じた時の文", P[21][1].endswith("merge してよいですか?") and P[26][1] == "二つ聞きます。\n色は?\n幅は?" and P[24][1] == "推奨の案で直しました。\n後ろの一言", P)
+            hover_scene(); N = notes(); P = {k: ([(a["q"], a["picks"]) for a in N[k]["notice"].get("asks", [])], N[k]["notice"].get("lead")) for k in (21, 24, 25, 26, 27)}
+            check("カード 例 2: 問いごとに、問いの文とその問いの推奨が組になる。問いが中身の後ろにあっても、印の無い問いが挟まっても", (P[21][0], P[26][0]) == ([(Q21, ["merge する"])], [("色は?", ["青"]), ("字は?", []), ("幅は?", ["狭い"])]), P)
+            check("カード 例 3: 印が無ければ、文に『推奨』の字があっても推奨は無し (判断待ち・完了・取り下げ)", [P[k][0] for k in (25, 24, 27)] == [[("どちらにしますか?", [])], [], []], P)
+            check("カード 例 2: 中身の頭に問いと選択肢の行を重ねない (番号・説明の付いた行も)。完了は閉じた時の文", [P[k][1] for k in (25, 26, 24)] == ["推奨は案 1 です。", "三つ聞きます。", "推奨の案で直しました。\n後ろの一言"], P)
             CARD = "(() => { const c = document.querySelector('#ncard'); return c && c.checkVisibility() ? c.innerText.split('\\n').filter(Boolean) : null; })()"
             BOX = "(q) => { const b = document.querySelector(q).getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; }"
             LOOK = """(s) => { const e = document.querySelector(`[data-note="${s}"]`), a = getComputedStyle(e, '::after'), box = (x) => { const b = x.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map((n) => Math.round(n * 10) / 10); };
@@ -272,7 +276,7 @@ else: ok({"terminals": f["terminals"]})
                     check(at + "例 1: 行・件名・時刻の場所と大きさは変わらない", a["boxes"] == z["boxes"] and len(a["boxes"]) > 10, [(x, y) for x, y in zip(a["boxes"], z["boxes"]) if x != y][:3])
                     # 例 2
                     early = card(); g.wait_for_timeout(600); t = card(); bx, pn = g.evaluate(BOX, "#ncard"), g.evaluate(BOX, "#chat")
-                    check(at + "例 2: 少し止まると、種類と何分前・切れていない件名・中身の頭・推奨・『開く』のカードが出る", early is None and t is not None and re.fullmatch(r"判断待ち · 1\d 分前", t[0]) and t[1] == LONG and t[2].startswith("色を替えた PR です。<img") and t[-2:] == ["推奨: merge する", "開く"], (early, t))
+                    check(at + "例 2: 少し止まると、種類と何分前・切れていない件名・中身の頭・推奨・『開く』のカードが出る", early is None and t is not None and re.fullmatch(r"判断待ち · 1\d 分前", t[0]) and t[1] == LONG and t[2].startswith("色を替えた PR です。<img") and t[-3:] == [Q21, "推奨: merge する", "開く"], (early, t))
                     check(at + ("例 2: カードは右パネルの左" if w == 1280 else "左に場所が無い幅では右パネルの下") + "に出て、画面からはみ出さない", (bx[2] <= pn[0] if w == 1280 else bx[1] >= pn[3]) and min(bx) >= 0 and bx[2] <= w and bx[3] <= h, (bx, pn))
                     check(at + "外から来た文は字のまま出す", g.evaluate("[window.XSS ?? 0, ncard.querySelectorAll('img').length]") == [0, 0])
                     away(); z = g.evaluate(LOOK, S(21)); check(at + "例 1・2: 外すとカードが消え、行が元に戻る", card() is None and z == a, z)
@@ -289,7 +293,7 @@ else: ok({"terminals": f["terminals"]})
                     got = {}
                     for k in (25, 24, 27, 26): over(k); g.wait_for_timeout(600); got[k] = card()
                     check(at + "例 3: 印の無い判断待ち・完了・取り下げのカードに推奨の行を出さない", all(got[k] and not any(x.startswith("推奨:") for x in got[k]) for k in (25, 24, 27)), got)
-                    check(at + "出ている時に別の行へ移ると中身を替える。推奨が 2 つなら 2 行", got[24][1] == "sample: 直した件" and [x for x in got[26] if x.startswith("推奨:")] == ["推奨: 青", "推奨: 狭い"], got)
+                    check(at + "出ている時に別の行へ移ると中身を替える。問いの下にその問いの推奨が並ぶ", got[24][1] == "sample: 直した件" and got[26][2:] == ["三つ聞きます。", "色は?", "推奨: 青", "字は?", "幅は?", "推奨: 狭い", "開く"] and got[25][2:] == ["推奨は案 1 です。", "どちらにしますか?", "開く"], got)
                     # 例 4
                     check(at + "例 4: 乗せただけでは、開いた印を送らず、太字が残り、入力欄の焦点と打ちかけも動かない", seenposts == [] and g.evaluate("[document.querySelectorAll('#tstat .note.new').length, document.activeElement.id, ctext.value, FOCUS]") == [6, "ctext", "打ちかけ", []], (seenposts, g.evaluate("[document.querySelectorAll('#tstat .note.new').length, document.activeElement.id, ctext.value, FOCUS]")))
                     # 乗せたまま描き直す
@@ -306,7 +310,23 @@ else: ok({"terminals": f["terminals"]})
                         g.set_viewport_size({"width": w, "height": 560}); g.wait_for_timeout(300); g.evaluate("document.querySelector('#tstat .notes').scrollTop = 9999"); over(27); g.wait_for_timeout(600)
                         top = g.evaluate("document.querySelector('#tstat .notes').scrollTop"); q = g.evaluate("() => { tstatHtml = null; renderChat(); return document.querySelector('#tstat .notes').scrollTop; }"); g.wait_for_timeout(200); t, bx = card(), g.evaluate(BOX, "#ncard")
                         check(at + "低い窓の一番下の行でもカードははみ出さず、描き直しても箱の送り位置とカードが残る", top > 0 and q == top and t and t[1] == "sample: 取り下げた件" and bx[3] <= 560, (top, q, t, bx))
-                        g.mouse.wheel(0, -400); g.wait_for_timeout(500); check(at + "知らせの箱を送ると閉じる", card() is None and g.evaluate("document.querySelector('#tstat .notes').scrollTop") < top, card()); g.set_viewport_size({"width": w, "height": h}); g.wait_for_timeout(200)
+                        g.mouse.wheel(0, -400); g.wait_for_timeout(500); check(at + "知らせの箱を送ると閉じる", card() is None and g.evaluate("document.querySelector('#tstat .notes').scrollTop") < top, card())
+                        # 下へ送って読んでいる間に届いた判断待ちを、箱の上に隠さない。一番上が替わらない描き直しでは送り位置を保つ
+                        TOP = "document.querySelector('#tstat .notes').scrollTop"; SEEN28 = f"""(() => {{ const e = document.querySelector('[data-note="{S(28)}"]'), r = e?.getBoundingClientRect(); return [{TOP}, !!r && !!document.elementFromPoint(r.left + 40, r.top + 8)?.closest('[data-note="{S(28)}"]')]; }})()"""
+                        def low(): away(); g.evaluate(f"{TOP} = 9999"); return g.evaluate(TOP)
+                        LQ = lambda c: c + "とても長い問いの文です。" * 40 + "?"; t0 = low()
+                        put_ask(28, 550, "sample: 後から来た件", "長い説明です。" * 60, (LQ("一"), "*青", "赤"), (LQ("二"), "広い", "狭い"), (LQ("三"), "残す", "*消す")); until(f"document.querySelector('[data-note=\"{S(28)}\"]')", 12); g.wait_for_timeout(300); q = g.evaluate(SEEN28)
+                        check(at + "知らせの箱を下へ送って読んでいる間に判断待ちが届いたら、先頭へ戻して見せる", t0 > 0 and q == [0, True], (t0, q))
+                        t0 = low(); put_ask(25, 700, "sample: 件名だけ替えた件", "推奨は案 1 です。", ("どちらにしますか?", "案 1", "案 2")); ok = until("document.querySelector('#tstat .notes').innerText.includes('件名だけ替えた件')", 12); q = g.evaluate(TOP)
+                        check(at + "一番上の知らせが替わらない描き直しでは、送り位置を保つ", ok and t0 > 0 and q == t0, (ok, t0, q))
+                        put_ask(28, 540, "sample: 後から来た件", "長い説明です。" * 60, (LQ("一"), "*青", "赤"), (LQ("二"), "広い", "狭い"), (LQ("三"), "残す", "*消す")); ok = until(f"botNotes.find((e) => e.session === '{S(28)}').name.includes('e28540')", 12); g.wait_for_timeout(300); q = g.evaluate(SEEN28)
+                        check(at + "同じ item の問い直しも新しい知らせとして先頭へ戻す", ok and t0 > 0 and q == [0, True], (ok, t0, q))
+                        # 長い問いが 3 つでも、推奨と『開く』を押し出さない
+                        FIT = "(() => { const c = ncard.getBoundingClientRect(), go = ncard.querySelector('.go').getBoundingClientRect(); return [[...ncard.querySelectorAll('.pick')].map((p) => { const r = p.getBoundingClientRect(); return [p.innerText, r.top >= c.top && r.bottom <= go.top + 1]; }), go.bottom <= c.bottom && c.bottom <= innerHeight]; })()"
+                        over(28); g.wait_for_timeout(600); q = g.evaluate(FIT) if card() else None; check(at + "長い問いが 3 つでも、どの推奨も『開く』も送らずに見える", q == [[["推奨: 青", True], ["推奨: 消す", True]], True], q)
+                        away(); g.set_viewport_size({"width": w, "height": 380}); g.wait_for_timeout(300); over(28); g.wait_for_timeout(600); bx, r = g.evaluate(BOX, "#ncard"), g.evaluate(BOX, f'[data-note="{S(28)}"]'); g.mouse.move((bx[0] + bx[2]) / 2, r[1] + 8, steps=12); g.mouse.wheel(0, 30); g.wait_for_timeout(300)
+                        q = g.evaluate("(() => { const a = ncard.scrollTop; tstatHtml = null; renderChat(); return [a, ncard.scrollTop]; })()"); check(at + "低い窓でカードの中を送った位置は、描き直しても残る", q[0] > 0 and q[0] == q[1], q)
+                        away(); item(28, "in_progress", 1, CHAT(28)); until(f"!document.querySelector('[data-note=\"{S(28)}\"]')", 12); g.set_viewport_size({"width": w, "height": h}); g.wait_for_timeout(200)
                     # 例 4 押す。今までの行の押下と同じ: 返事が開き、入力欄は開いている間だけ止まり、戻すと打ちかけが戻る
                     away(); over(21); g.wait_for_timeout(600); seen0 = g.evaluate("OPENED"); g.mouse.down(); g.mouse.up(); ok = until("document.querySelector('#reply').innerText.includes('merge してよいですか')"); g.wait_for_timeout(700)
                     check(at + "例 4: 行を押すと返事が開き、カードは閉じて、乗せたままでは出ない。字は『戻る』", ok and card() is None and g.evaluate("OPENED") == seen0 and g.evaluate(LOOK, S(21))["go"] == '"戻る"' and len(seenposts) == 1, (ok, card(), seenposts))
@@ -314,6 +334,9 @@ else: ok({"terminals": f["terminals"]})
                     check(at + "例 4: 開いた行のカードの『戻る』で元の返事に戻り、打ちかけが残る", ok and t and t[-1] == "戻る" and card() is None, (ok, t))
                     away(); over(25); g.wait_for_timeout(600); g.locator("#ncard button").click(); ok = until("document.querySelector('#reply').innerText.includes('推奨は案 1 です')"); z = g.evaluate("[ctext.disabled, new URLSearchParams(location.search).get('s')]")
                     check(at + "例 4: カードの『開く』は行を押すのと同じ", ok and z == [True, S(25)] and until("!document.querySelector('.note.on').classList.contains('new')"), (ok, z)); g.evaluate(f"openNote('{S(25)}')"); g.wait_for_timeout(500)
+                    away(); over(21); g.mouse.down(); g.mouse.up(); ok = until("document.querySelector('#reply').innerText.includes('merge してよいですか')"); g.wait_for_timeout(500); g.mouse.down(); g.mouse.up(); ok = ok and until("document.querySelector('#reply').innerText.includes('表示中の返事')"); g.wait_for_timeout(500)
+                    seen0 = g.evaluate("OPENED"); over(21, -54); g.wait_for_timeout(700); q = (card(), g.evaluate("OPENED") - seen0); away(); over(21); g.wait_for_timeout(600); t = card()
+                    check(at + "開いた行をもう一度押して戻った後、行の中で少し動かしてもカードを出さない。外して乗せ直すと出る", ok and q == (None, 0) and t and t[1] == LONG, (ok, q, t))
                     # 例 5
                     away(); seen0 = g.evaluate("OPENED")
                     for q in ("#tstat [data-more]", "#cchips .chip", "#tstat .lmore"): r = g.evaluate(BOX, q); g.mouse.move(r[0] + 40, (r[1] + r[3]) / 2); g.wait_for_timeout(500)

@@ -633,7 +633,7 @@ function renderChat() {
 }
 // title の先頭は Claude Code が tab 題名に付ける記号: ◑◐◓◒ = 作業中 / ✳ = 入力待ち
 const tstat = document.getElementById("tstat");
-let tstatHtml = null, tstatList = [], livesOpen = getPref("chatLives") === "1"; // livesOpen = PC で会話の行を開いているか (幅で分けない)
+let tstatHtml = null, tstatList = [], noteTop = "", livesOpen = getPref("chatLives") === "1"; // noteTop = 描いてある一番上の知らせの name。livesOpen = PC で会話の行を開いているか (幅で分けない)
 function toggleLives() { livesOpen = !livesOpen; setPref("chatLives", livesOpen ? "1" : "0"); renderChat(); }
 // 押した許可待ち (鍵 = session と perm.id) → "sending" / "done"。DOM の外に持つ: 応答の前に描き直されても、押せる『許可』に戻して同じ許可を送り直さない
 // "done" は『端末へ 1 を送れた』印で、端末が受け取った印ではない。ページを開いている間は戻さない
@@ -758,12 +758,15 @@ function renderTstat(list) {
     rows.splice(ci, cn, `<div class="lives${livesOpen ? "" : " fold"}">${more}${rows.slice(ci, ci + cn).join("")}</div>`);
   }
   const html = rows.join("");
-  if (html === tstatHtml) return cardSync();
+  // 一番上の知らせが替わった時だけ、知らせの箱を先頭へ戻す (届いた判断待ちが箱の上に隠れないように)。同じ item の問い直しも新しい知らせなので、session でなく鍵入りの name で比べる
+  const first = list.find((e) => e.notice)?.name ?? "", moved = first !== noteTop;
+  if (html === tstatHtml && !moved) return cardSync();
   if (heldPaint(tstat, renderChat)) return; // 押している間も書き直さず、離した後にまとめて描く
   tstatHtml = html;
   const at = [".lives", ".notes"].map((q) => [q, tstat.querySelector(q)?.scrollTop ?? 0]); // 会話の行の箱と知らせの箱の送り位置は書き直しをまたいで保つ (経過時間の字が変わるたびに先頭へ戻さない)
   tstat.innerHTML = html;
-  for (const [q, top] of at) if (top) { const l = tstat.querySelector(q); if (l) l.scrollTop = top; }
+  noteTop = first;
+  for (const [q, top] of at) if (top && !(moved && q === ".notes")) { const l = tstat.querySelector(q); if (l) l.scrollTop = top; }
   syncSpin(tstat);
   cardSync();
 }
@@ -779,6 +782,7 @@ const cardShown = () => card.st === "open" || card.st === "swap" || card.st === 
 const cardUnder = (el) => el?.closest("#ncard") ? "card" : el?.closest("#tstat [data-note]")?.dataset.note ?? "";
 function cardGo(next, ms, then) {
   clearTimeout(cardTimer);
+  if (next.s !== card.s) ncard.scrollTop = 0; // 別の知らせの中身は先頭から見せる
   card = next;
   if (then) cardTimer = setTimeout(cardGo, ms, then);
   cardPaint();
@@ -794,10 +798,11 @@ function cardMove(toward) { // toward = マウスがカードの方へ動いた
   else if (card.st !== "leave" || toward) cardGo({ st: "leave", s }, document.documentElement.classList.contains("wide") ? CARD_LEAVE : CARD_LEAVE_FAR, CARD_OFF);
 }
 // 一覧を描き直した・送った後に、止まっているマウスの下を見直す。行がずれて別の知らせが来たら閉じ、次に動かすまで出さない
+// 押した印 (mute) は行がずれただけでは消さない: 開いた行をもう一度押して戻る時、行が一瞬だけ 24px 下がる
 function cardSync() {
   const was = cardAt;
   if (cardMouse) cardAt = cardUnder(document.elementFromPoint(cardMouse.x, cardMouse.y));
-  if (cardAt !== was || (card.s && !tstatList.some((e) => e.session === card.s))) cardGo(CARD_OFF);
+  if ((cardAt !== was && card.st !== "mute") || (card.s && !tstatList.some((e) => e.session === card.s))) cardGo(CARD_OFF);
   else cardPaint();
 }
 function cardPaint() {
@@ -813,7 +818,7 @@ function cardPaint() {
     return;
   }
   const [, word] = NOTE[e.notice.kind], line = (cls, t) => t ? `<p class="${cls}">${esc(t)}</p>` : "";
-  const html = `${line(`when ${e.notice.kind}`, `${word} · ${ago(tsOf(e))}前`)}${line("name", e.head)}${line("lead", e.notice.lead)}${(e.notice.picks ?? []).map((t) => line("pick", `推奨: ${t}`)).join("")}<div class="go"><button type="button" tabindex="-1">${e.session === SESS ? "戻る" : "開く"}</button></div>`;
+  const html = `${line(`when ${e.notice.kind}`, `${word} · ${ago(tsOf(e))}前`)}${line("name", e.head)}${line("lead", e.notice.lead)}${(e.notice.asks ?? []).map((a) => `<div class="q">${line("ques", a.q)}${a.picks.map((t) => line("pick", `推奨: ${t}`)).join("")}</div>`).join("")}<div class="go"><button type="button" tabindex="-1">${e.session === SESS ? "戻る" : "開く"}</button></div>`;
   if (html !== cardHtml && !heldPaint(ncard, cardPaint)) ncard.innerHTML = cardHtml = html;
   ncard.hidden = false;
   cardPlace(from.getBoundingClientRect());
@@ -822,12 +827,13 @@ function cardPaint() {
 function cardPlace(row) {
   const wide = document.documentElement.classList.contains("wide"), panel = document.getElementById("chat").getBoundingClientRect(), gap = 8;
   const top = wide ? gap : panel.bottom + gap, room = innerHeight - gap - top;
-  ncard.style.maxWidth = ncard.style.maxHeight = "";
+  ncard.style.maxWidth = ""; // maxHeight は外さない (外すと、カードの中を送った位置が描き直しのたびに先頭へ戻る)
   const k = ncard.getBoundingClientRect().width / ncard.offsetWidth; // 画面の拡大率 (Ctrl +)。矩形は拡大後、style は拡大前の px
   if (room < 120 * k) { ncard.hidden = true; return; }
   ncard.style.maxWidth = `${((wide ? panel.left : innerWidth) - gap * 2) / k}px`;
   ncard.style.maxHeight = `${room / k}px`;
-  ncard.classList.toggle("low", room < 320 * k); // 低い窓では中身の頭を短くして、推奨と『開く』を残す
+  ncard.classList.remove("low");
+  if (ncard.scrollHeight > ncard.clientHeight) ncard.classList.add("low"); // 入り切らない時は中身の頭と問いを短くして、推奨と『開く』を残す
   const { width, height } = ncard.getBoundingClientRect();
   ncard.style.left = `${(wide ? panel.left - gap - width : Math.max(gap, Math.min(row.left, innerWidth - gap - width))) / k}px`;
   ncard.style.top = `${(wide ? Math.max(gap, Math.min(row.top, innerHeight - gap - height)) : top) / k}px`;

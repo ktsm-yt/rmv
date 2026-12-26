@@ -136,6 +136,9 @@
   #ncard .when { font-size: var(--font-12); font-weight: 700; color: var(--muted); } #ncard .ask { color: var(--status-waiting); } #ncard .done { color: var(--status-done); }
   #ncard .name { font-size: var(--font-15); font-weight: 700; color: var(--white); }
   #ncard .lead { white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; } #ncard.low .lead { -webkit-line-clamp: 2; }
+  /* 問いごとに、問いの文とその推奨を組にする。長い問いは切って、推奨と『開く』を押し出さない */
+  #ncard .q { flex: none; max-width: 100%; }
+  #ncard .ques { color: var(--white); white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; } #ncard.low .ques { -webkit-line-clamp: 3; }
   #ncard .pick { font-weight: 700; color: var(--status-done); }
   #ncard .go { flex: none; position: sticky; bottom: 0; width: 100%; padding-top: 4px; background: var(--surface-tooltip); box-shadow: 0 12px 0 var(--surface-tooltip); } /* 低い窓で中を送る時も『開く』を下端に残し、後ろの字を透かさない */
   #ncard button { height: var(--button-28); padding: 0 20px; border: 0; border-radius: var(--radius-button); background: var(--accent); color: var(--bg); font-family: inherit; font-size: var(--font-13); font-weight: 700; cursor: pointer; }

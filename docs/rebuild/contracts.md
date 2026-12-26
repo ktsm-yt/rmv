@@ -169,7 +169,7 @@ a-2 の形で決まった物: 列にして、今のファイルも並べて残�
 | asking | {prompt, ts, waiting?} \| null | 返事待ちの依頼 (waiting = 起動直後の待機中) | server.ts `history` の中の `replies` (table.ts `askOpen`) / peer-codex.ts `rows` (null) / peer-orca-bot.ts `mainBotSlots` (null) / peer-orca-bot.ts `noticeRows` (null) | R A C M N | 使う (状態行・askText) |
 | owed | true (無い時は項目ごと無し) | 窓口役の Bot が返事を求めている印 (その Bot の一番新しい返事の締めが『終了: NG (返事待ち…)』で、rmv からまだ返していない) | server.ts `history` の中の `owed` | R (窓口役の Bot の一番新しい返事だけ) | 使う (送り先の一覧の 💡) |
 | mainbotSlot | true | 窓口役の Bot の仮の行 | peer-orca-bot.ts `mainBotSlots` | M | 使う (scope・renderProjects) |
-| notice | {kind, number, seen, session, lead, picks} | Bot の判断待ち・完了の知らせ (session = 頼んだ会話が今いる行。lead・picks = 行に乗せると出るカードの中身の頭と推奨) | peer-orca-bot.ts `noticeRows` | N | 使う (shownNotes ほか) |
+| notice | {kind, number, seen, session, lead, asks} | Bot の判断待ち・完了の知らせ (session = 頼んだ会話が今いる行。lead・asks = 行に乗せると出るカードの中身の頭と、問いごとの文と推奨) | peer-orca-bot.ts `noticeRows` | N | 使う (shownNotes ほか) |
 | can | {send, keys, images, media, model, commands, alive} | 行でできること | server.ts `history` の中の `withPeer` (parts.ts `peerOfRow` が選ぶ部品: peer-generic.ts `generic` / peer-codex.ts `codexPeer` / peer-orca-bot.ts `botPeer` / peer-claude.ts `claude`) | 全部 | 使う (canOf) |
 | peer | string | 相手の表示名 | 同上 | 全部 | **使わない** |
 | delivery | string \| null | 送り方 (terminal / queue / letter / command / null) | 同上 | 全部 | **使わない** |
@@ -231,7 +231,7 @@ type CodexPaneRow = RowBase & { kind: "codex-pane"; codexPane: true; codex: true
 type BotPermRow = RowBase & { kind: "bot-perm"; bot: string; perm: RowPerm };
 type MainBotSlotRow = RowBase & { kind: "mainbot-slot"; mainbotSlot: true; bot: string; agent: null; asking: null };
 type NoticeRow = RowBase & { kind: "notice"; bot: string; agent: null; asking: null;
-  notice: { kind: "ask" | "done" | "canceled"; number: number; seen: boolean; session: string | null; lead: string; picks: string[] } };
+  notice: { kind: "ask" | "done" | "canceled"; number: number; seen: boolean; session: string | null; lead: string; asks: { q: string; picks: string[] }[] } };
 
 type HistoryRow = ConversationRow | CodexPaneRow | BotPermRow | MainBotSlotRow | NoticeRow;
 ```
