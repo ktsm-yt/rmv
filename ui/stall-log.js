@@ -6,7 +6,7 @@ const watchBody = (() => {
   const page = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const plain = window.fetch; // 記録の送信は差し替える前の fetch で送り、下の数に入れない
   const watches = new Set(); // 書き終えていない見張り
-  const pending = { list: 0, body: 0, pics: 0, other: 0 }; // 返っていない要求の本数 (一覧 / 本文 / 図集め / ほか)
+  const pending = { list: 0, body: 0, pics: 0, other: 0 }; // 返っていない要求の本数 (一覧 / 本文 / 画像ギャラリーに出す図の取得 / ほか)
   let listMs = null, clk = null; // 直近の一覧の取得にかかった時間 / server の時計 − 画面の時計 (Date ヘッダは粗く、2 秒ほどずれる)
 
   function kindOf(input, init) {
@@ -33,20 +33,20 @@ const watchBody = (() => {
     return p;
   };
 
-  // 行ごとに届くので、一覧の取得で 250 件の buffer が埋まった後も取れる。図集めも同じ URL を取るので、始めた時刻が一番近い物だけを本文の物とみる
+  // 行ごとに届くので、一覧の取得で 250 件の buffer が埋まった後も取れる。画像ギャラリーに出す図の取得も同じ URL を取るので、始めた時刻が一番近い物だけを本文の物とみる
   let net = null;
   function readNet(entries) {
     for (const e of entries) for (const w of watches) {
       const off = Math.abs(e.startTime - w.t0);
       if (e.name !== w.href || off > 50 || off >= w.off) continue;
-      const wait = e.requestStart - e.startTime, ttfb = e.responseStart - e.requestStart, got = e.requestStart > 0 && e.responseStart > 0 && wait >= 0 && ttfb >= 0;
+      const wait = e.requestStart - e.startTime, ttfb = e.responseStart - e.requestStart, recv = e.responseEnd - e.responseStart, got = e.requestStart > 0 && e.responseStart > 0 && wait >= 0 && ttfb >= 0 && recv >= 0;
       w.off = off;
-      w.net = { sendWait: got ? Math.round(wait) : null, firstByte: got ? Math.round(ttfb) : null, proto: !e.nextHopProtocol ? null : PROTOS.includes(e.nextHopProtocol) ? e.nextHopProtocol : "other" };
+      w.net = { sendWait: got ? Math.round(wait) : null, firstByte: got ? Math.round(ttfb) : null, recv: got ? Math.round(recv) : null, proto: !e.nextHopProtocol ? null : PROTOS.includes(e.nextHopProtocol) ? e.nextHopProtocol : "other" };
     }
   }
   try { net = new PerformanceObserver((l) => readNet(l.getEntries())); net.observe({ type: "resource" }); } catch {}
 
-  // 送信は同時に 1 本。待つ間の行はまとめ、あふれた分は捨てる。通信の失敗と起動し直しの途中 (503) だけ後で送り直す (同じ行が 2 回届いたら server が落とす)
+  // 送信は同時に 1 本。待つ間の行はまとめ、あふれた分は捨てる。通信の失敗と、server が起動し直しの途中 (503、中継ごしは 502・504) の時だけ後で送り直す (同じ行が 2 回届いたら server が落とす)
   let queue = [], sending = null, retry;
   function push(row) {
     if (queue.length < ROWS) queue.push(row);
@@ -57,7 +57,7 @@ const watchBody = (() => {
     clearTimeout(retry);
     sending = queue; queue = [];
     let ok = false;
-    try { ok = (await plain.call(window, "/stall", { method: "POST", body: JSON.stringify(sending), keepalive: true })).status !== 503; } catch {}
+    try { ok = ![502, 503, 504].includes((await plain.call(window, "/stall", { method: "POST", body: JSON.stringify(sending), keepalive: true })).status); } catch {}
     if (!ok) { queue = [...sending, ...queue].slice(0, ROWS); retry = setTimeout(send, RETRY); }
     sending = null;
     if (ok) send();
@@ -85,7 +85,7 @@ const watchBody = (() => {
       if (!last) return;
       readNet(net?.takeRecords() ?? []);
       watches.delete(w);
-      push({ ...last, ...(w.net ?? { sendWait: null, firstByte: null, proto: null }) });
+      push({ ...last, ...(w.net ?? { sendWait: null, firstByte: null, recv: null, proto: null }) });
       last = null;
     }
     function end(how) {
