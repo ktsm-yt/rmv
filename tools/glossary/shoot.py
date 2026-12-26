@@ -163,9 +163,9 @@ with server() as (B, S, put), sync_playwright() as pw:
         x = pg.evaluate("document.querySelector('#chat').getBoundingClientRect().left")
         shoot("pc-4", TITLE["pc-4"], pg, "dot tstat perm workerok answer fold".split(), gut=(150, 130, 10, 10), clip=(x, 0, 1700 - x - 36, 900)); pg.context.close()
     if go("pc-7"):
-        pg = page(1700, 960, extra=True); pg.wait_for_selector("#tstat .note.more"); pg.locator("#tstat .note.more").click(); pg.wait_for_function("document.querySelectorAll('#tstat [data-note]').length === 3"); pg.locator("#tstat [data-lives]").click(); pg.wait_for_selector("#tstat .lives:not(.fold)"); pg.locator("#tstat [data-note]").first.hover(); pg.wait_for_selector("#ncard:not([hidden])"); pg.wait_for_timeout(300)  # 行に乗せると出るカードも写す
+        pg = page(1700, 960, extra=True); pg.wait_for_selector("#tstat .note.more"); pg.locator("#tstat .note.more").click(); pg.wait_for_function("document.querySelectorAll('#tstat [data-note]').length === 3"); pg.locator("#tstat [data-lives]").click(); pg.wait_for_selector("#tstat .lives:not(.fold)"); pg.locator("#tstat [data-note]").first.hover(); pg.wait_for_selector("#ncard:not([hidden])"); pg.wait_for_timeout(300)  # 知らせカードも写す
         x = pg.evaluate("document.querySelector('#ncard').getBoundingClientRect().left - 10")
-        shoot("pc-7", TITLE["pc-7"], pg, "tstat fold".split(), gut=(150, 130, 10, 10), clip=(x, 0, 1700 - x - 36, 960)); pg.context.close()
+        shoot("pc-7", TITLE["pc-7"], pg, "tstat fold ncard".split(), gut=(150, 130, 10, 10), clip=(x, 0, 1700 - x - 36, 960)); pg.context.close()
     if go("pc-5"):
         pg = page(1700, 1000); back(pg, ".rpic"); pg.wait_for_timeout(900); w = pg.evaluate("document.querySelector('#band').getBoundingClientRect().right")
         shoot("pc-5", TITLE["pc-5"], pg, "main choice pic rpic".split(), clip=(0, 0, w + 30, 1000)); pg.context.close()
