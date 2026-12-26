@@ -125,6 +125,23 @@
   #tstat .lmore em { flex: none; display: flex; align-items: center; gap: 6px; font-style: normal; font-weight: 700; color: var(--fg); } #tstat .lmore em i { margin: 0; }
   #tstat .notes { display: contents; } /* 知らせの行の箱 (chat.js renderTstat)。スマホでは箱が無いのと同じ */
   html:not(.mob) #tstat .notes { display: grid; gap: inherit; grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* 上限はこの箱だけに掛け、許可待ちは外に残す。行の高さは中身どおり (auto のままだと上限の中で行が潰れて重なる) */
+  /* PC のマウスを乗せた行 (chat.js cardPaint)。『開く →』は時刻の上に重ね、行の高さと件名の折り返しを動かさない */
+  #tstat .note.lit { position: relative; color: var(--fg); background: var(--surface-tooltip); box-shadow: inset 0 0 0 1px var(--line-raised); border-radius: var(--radius-4); }
+  #tstat .note.lit time { visibility: hidden; }
+  #tstat .note.lit::after { content: attr(data-go); position: absolute; top: 0; right: 0; padding: 0 6px 0 12px; font-weight: 700; color: var(--accent); background: linear-gradient(to right, transparent, var(--surface-tooltip) 10px); }
+  /* その行の中身のカード。右パネルの左 (幅 900 未満は右パネルの下) に重ねる。場所は chat.js cardPlace */
+  #ncard { position: fixed; z-index: 19; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; width: 320px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 12px 14px; border: 1px solid var(--line-raised); border-radius: var(--radius-card); background: var(--surface-tooltip); box-shadow: 0 6px 24px var(--black-66); font-size: var(--font-13); line-height: 1.55; color: var(--text-secondary); }
+  #ncard[hidden] { display: none; }
+  #ncard p { flex: none; margin: 0; max-width: 100%; overflow-wrap: anywhere; }
+  #ncard .when { font-size: var(--font-12); font-weight: 700; color: var(--muted); } #ncard .ask { color: var(--status-waiting); } #ncard .done { color: var(--status-done); }
+  #ncard .name { font-size: var(--font-15); font-weight: 700; color: var(--white); }
+  #ncard .lead { white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; } #ncard.low .lead { -webkit-line-clamp: 2; }
+  /* 問いごとに、問いの文とその推奨を組にする。長い問いは切って、推奨と『開く』を押し出さない */
+  #ncard .q { flex: none; max-width: 100%; }
+  #ncard .ques { color: var(--white); white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; } #ncard.low .ques { -webkit-line-clamp: 3; }
+  #ncard .pick { font-weight: 700; color: var(--status-done); }
+  #ncard .go { flex: none; position: sticky; bottom: 0; width: 100%; padding-top: 4px; background: var(--surface-tooltip); box-shadow: 0 12px 0 var(--surface-tooltip); } /* 低い窓で中を送る時も『開く』を下端に残し、後ろの字を透かさない */
+  #ncard button { height: var(--button-28); padding: 0 20px; border: 0; border-radius: var(--radius-button); background: var(--accent); color: var(--bg); font-family: inherit; font-size: var(--font-13); font-weight: 700; cursor: pointer; }
   html.mob.split #tstat:has([data-note]) { grid-auto-rows: max-content; max-height: 30vh; overflow-y: auto; } /* スマホ 2 列は会話の行が無いので、稼働リストごと上限を掛ける。許可待ちは先頭なので上に残る */
   :is(html:not(.mob), html.split) #tstat .note.more { position: sticky; top: 0; bottom: 0; z-index: 1; background: var(--bg); } /* bottom: 外に出した判断待ちで箱が埋まった時も、『▼ Bot の知らせ N 件』の行は箱の下端に残す */
   html:not(.mob) body.chat-closed #ctoggle.unread { box-shadow: 0 0 0 2px var(--status-waiting); }
