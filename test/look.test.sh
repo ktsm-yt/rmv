@@ -229,7 +229,7 @@ with sync_playwright() as p:
         check(f"幅でそろえる 例 4 {name}: 許可待ちの行の字は白で、アイコンと字の中央がボタンと 1px 以内 {m['off']}", [m["color"], max(map(abs, m["off"])) <= 1], ["rgb(232, 234, 241)", True])
         if name == "PC": check("幅でそろえる 例 4 PC: 字が折り返す Bot の許可待ちの行は、アイコンが 1 行目に残る", pg.evaluate("""() => { const t = document.getElementById('tstat'); t.insertAdjacentHTML('beforeend', `<div class="trow perm bot-perm x2"><i class="perm"></i><span>${'長い字 '.repeat(60)}</span></div>`);
           const e = t.querySelector('.x2'), y = (q) => q.getBoundingClientRect().top, r = [e.offsetHeight > 40, y(e.querySelector('i')) - y(e)]; e.remove(); return r }"""), [True, 3])
-        check(f"例 3 {name}: 許可ボタンとBot許可ボタンは同じグレー・角丸・高さ", [r["btn"], r["bot"]], [["rgb(27, 29, 35)", "rgb(232, 234, 241)", "7px", r["btn"][3]]] * 2)
+        check(f"例 3 {name}: 許可ボタンとBot許可ボタンは同じグレー・角丸・高さ", [r["btn"], r["bot"]], [["rgb(27, 29, 35)", "rgb(232, 234, 241)", "8px", r["btn"][3]]] * 2)
         check(f"例 3・7 {name}: ボタンの字は『許可』だけ (y の字は見えない)", [r["text"], r["sup"]], ["許可", False])
         check(f"例 3 {name}: 許可待ちの行は地も枠も無し", [r["rowBg"], r["rowLine"]], ["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"] if "スマホ" in name else ["rgba(0, 0, 0, 0)", r["rowLine"]])
         pg.evaluate("document.activeElement.blur()"); pg.keyboard.press("y"); pg.wait_for_timeout(500)
@@ -339,7 +339,7 @@ with sync_playwright() as p:
     cx = b.new_context(**PC); pg = cx.new_page(); go(pg); got = pg.evaluate(KEEP); cx.close()
     if os.environ.get("KEEP_PRINT"): print(json.dumps(got, ensure_ascii=False, indent=1))  # 期待値を取り直す時
     WANT5 = {  # KEEP_PRINT=1 で出した値 (札の字の色だけは別に直した値)
-        "回答ボタン": "rgb(107, 107, 107) | rgb(238, 117, 101) | 1px | rgb(238, 117, 101) | rgb(255, 255, 255) | 400 | 11px | 7px | none",
+        "回答ボタン": "rgb(107, 107, 107) | rgb(238, 117, 101) | 1px | rgb(238, 117, 101) | rgb(255, 255, 255) | 400 | 11px | 8px | none",
         "『Bot許可』の札": "rgba(0, 0, 0, 0) | rgb(238, 117, 101) | 1px | rgb(238, 117, 101) | rgb(232, 234, 241) | 700 | 11px | 4px | none",
         "Bot通知欄の 1 件の行": "rgba(0, 0, 0, 0) | rgb(163, 169, 182) | 0px | rgb(1, 2, 3) | rgb(163, 169, 182) | 400 | 12px | 0px | none",
         "Bot通知欄の 1 件の行の字": "rgba(0, 0, 0, 0) | rgb(163, 169, 182) | 0px | rgb(163, 169, 182) | rgb(163, 169, 182) | 400 | 12px | 0px | none",
@@ -852,7 +852,7 @@ with sync_playwright() as p:
             expected = [(label, label.rsplit("-", 1)[-1] if not mobile and label != "2-ⅰ" else label) for label in labels]
             check(f"ステップ 4 例 1・3・4 {tag} {width}: 行番号と行メモの高さ",
                   sorted(s[:2] for s in sizes) == sorted([list(pair) for pair in expected])
-                  and all(0 < sw <= cw and (mobile or h <= 30) for _, _, sw, cw, h, _, _ in sizes), True)
+                  and all(0 < sw <= cw and (mobile or h <= 32) for _, _, sw, cw, h, _, _ in sizes), True)
             if width == 1700:
                 check(f"{tag}: 余白の行番号は最大48px、段落名と短い行番号は順序どおり収まる",
                       all(cw <= 48 and direction == "ltr" for _, _, _, cw, _, direction, _ in sizes), True)

@@ -1,5 +1,5 @@
   #bar { max-width: var(--measure); display: flex; align-items: center; gap: 12px; font-size: var(--font-13); color: var(--muted); margin-bottom: 20px; white-space: nowrap; }
-  #bar button, #bar select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-6); padding: 2px 10px; cursor: pointer; }
+  #bar button, #bar select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-8); padding: 2px 10px; cursor: pointer; }
   #bar button:disabled { opacity: .35; cursor: default; }
   #stamp { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--fg); }
   #stamp span { font-weight: 400; }
@@ -27,7 +27,7 @@
   .blk.pri-yellow { border-left-color: var(--yellow); }
   .blk.pri-green { border-left-color: var(--status-done); }
   .blk.pri-red .pd[data-c="red"], .blk.pri-yellow .pd[data-c="yellow"], .blk.pri-green .pd[data-c="green"] { display: none; } /* 段の頭の丸は色の帯だけで示す (緑の丸が会話の『終了: OK』の点と見分けにくい) */
-  .num { width: 2.2em; height: 2.2em; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: var(--font-17); background: var(--fg); color: var(--bg); }
+  .num { width: 2.2em; height: 2.2em; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: var(--font-16); background: var(--fg); color: var(--bg); }
   .blk.alpha > .num { background: var(--accent); color: var(--bg); } /* 案の段 (A: / B:) は番号段落と色で分ける。pinned の赤は下で上書き */
   .blk.nonum { grid-template-columns: 1fr; }
   .blk.nonum .num { display: none; }
@@ -40,7 +40,7 @@
   :is(#reply, #spanel .a) :not(pre) > code { font-family: "UDEV Gothic", ui-monospace, Menlo, monospace; font-size: .9em; color: var(--code-fg); background: color-mix(in srgb, var(--fg) 8%, transparent); border-radius: var(--radius-4); padding: .1em .35em; }
   :is(#reply, #spanel .a) a { color: var(--accent); text-decoration: none; }
   :is(#reply, #spanel .a) a:hover { text-decoration: underline; }
-  :is(#reply, #spanel .a) h1, :is(#reply, #spanel .a) h2, :is(#reply, #spanel .a) h3 { font-size: var(--font-17); margin: .4em 0; color: var(--fg); letter-spacing: 0; }
+  :is(#reply, #spanel .a) h1, :is(#reply, #spanel .a) h2, :is(#reply, #spanel .a) h3 { font-size: var(--font-16); margin: .4em 0; color: var(--fg); letter-spacing: 0; }
   :is(#reply, #spanel .a) .tbl { overflow-x: auto; }
   :is(#reply, #spanel .a) table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: var(--font-14); }
   :is(#reply, #spanel .a) th { background: color-mix(in srgb, var(--fg) 8%, transparent); text-align: left; font-weight: 600; }
@@ -71,7 +71,7 @@
   :is(#reply, #spanel .a) .pic .media { margin: 0; display: block; }
   :is(#reply, #spanel .a) .pic .media > :is(img, video) { display: block; width: 100%; height: auto; object-fit: contain; }
   :is(#reply, #spanel .a) .pic .media > * + * { margin-top: 6px; }
-  :is(#reply, #spanel .a) .pic .nopic { min-height: 80px; display: grid; place-items: center; border: 1.5px dashed var(--line); border-radius: var(--radius-6); }
+  :is(#reply, #spanel .a) .pic .nopic { min-height: 80px; display: grid; place-items: center; border: 1.5px dashed var(--line); border-radius: var(--radius-8); }
   :is(#reply, #spanel .a) .pic .nopic::before { content: "絵なし"; font-size: var(--font-13); color: var(--muted); }
   /* 報告カード (render.js の rpicsHTML): 列の決め方は .pics と同じ。subgrid で説明の行数が違っても絵の上端をそろえる */
   :is(#reply, #spanel .a) .rpics { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(140px, calc((100% - 20px) / 3)), 1fr)); gap: 8px 10px; margin: 6px 0 12px; }
@@ -98,7 +98,7 @@
   #reply pre.mermaid .pinable:hover :is(rect, path, polygon, circle) { stroke: color-mix(in srgb, var(--red) 55%, transparent) !important; }
   #reply pre.mermaid .pinned :is(rect, path, polygon, circle) { stroke: var(--red) !important; stroke-width: 2.5px !important; }
   #reply pre.mermaid text.pinned { fill: var(--red) !important; font-weight: 700; }
-  .mmzoom { position: absolute; top: 4px; right: 4px; font: inherit; font-size: var(--font-14); line-height: 1; padding: 4px 6px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-6); cursor: zoom-in; opacity: .7; }
+  .mmzoom { position: absolute; top: 4px; right: 4px; font: inherit; font-size: var(--font-14); line-height: 1; padding: 4px 6px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-8); cursor: zoom-in; opacity: .7; }
   .mmzoom:hover { opacity: 1; color: var(--fg); }
   .cp { position: relative; } .cp .cpbtn { cursor: pointer; top: 18px; }
   .reply-session { margin-top: 20px; border-top: 1px dashed var(--line); }
@@ -108,7 +108,7 @@
   #mmzoom[hidden] { display: none; }
   #mmzoom.drag { cursor: grabbing; }
   #mmzoom > svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none !important; }
-  #mmzoom > .zx { position: absolute; top: 10px; right: 10px; z-index: 1; font: inherit; font-size: var(--font-18); line-height: 1; width: 34px; height: var(--button-34); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-8); cursor: pointer; }
+  #mmzoom > .zx { position: absolute; top: 10px; right: 10px; z-index: 1; font: inherit; font-size: var(--font-18); line-height: 1; width: 32px; height: var(--button-32); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-8); cursor: pointer; }
   #mmzoom > span { position: absolute; left: 12px; bottom: 10px; font-size: var(--font-12); color: var(--muted); pointer-events: none; }
   #mmzoom > span b { font-weight: inherit; }
   #mmzoom .ht, #zbar { display: none; }
@@ -116,7 +116,7 @@
   html.narrow #mmzoom .ht { display: inline; }
   html.narrow #mmzoom > span { left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); text-align: center; }
   html.narrow #zbar { position: absolute; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 24px; pointer-events: none; }
-  #zbar button { pointer-events: auto; font: inherit; font-size: var(--font-22); line-height: 1; width: 56px; height: var(--button-56); color: var(--fg); background: color-mix(in srgb, var(--panel) 45%, transparent); border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 50%; cursor: pointer; }
+  #zbar button { pointer-events: auto; font: inherit; font-size: var(--font-18); line-height: 1; width: 56px; height: var(--button-56); color: var(--fg); background: color-mix(in srgb, var(--panel) 45%, transparent); border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); border-radius: 50%; cursor: pointer; }
   #zbar button:disabled { opacity: .35; }
   #zbar.solo .zp, #zbar.solo .zn { visibility: hidden; } /* ✕ は中央のまま */
   #reply iframe { width: 100%; min-height: 240px; border: 1px solid var(--line); border-radius: var(--radius-8); background: var(--white); }
@@ -135,12 +135,12 @@
   .choice.on { border-color: var(--red); background: color-mix(in srgb, var(--red) 24%, var(--panel)); color: var(--fg); }
   .choice.rec::after { content: "推奨"; flex: none; font-size: var(--font-11); line-height: 1.5; padding: 0 6px; border: 1px dashed var(--yellow); border-radius: var(--radius-4); color: var(--yellow); }
   /* 『＋ ひとこと』は選ぶ前から場所を取る (visibility) ので、出ても選択肢ボタンも下の行も動かない。字は CSS で出す (引用・読み上げの字に混ぜない) */
-  :is(.choices, .cards) .addc { font: inherit; font-size: var(--font-13); line-height: 1.4; color: var(--muted); background: none; border: 1.5px dashed var(--line); border-radius: var(--radius-6); padding: 3px 10px; cursor: pointer; }
+  :is(.choices, .cards) .addc { font: inherit; font-size: var(--font-13); line-height: 1.4; color: var(--muted); background: none; border: 1.5px dashed var(--line); border-radius: var(--radius-8); padding: 3px 10px; cursor: pointer; }
   :is(.choices, .cards) .addc::before { content: "＋ ひとこと"; }
   .choices .addc:not(.show) { visibility: hidden; }
   :is(.choices, .cards) .addc:hover, :is(.choices, .cards) .addc[aria-pressed="true"] { color: var(--fg); border-color: var(--red); }
   .choice .rs, .choices .sep { display: none; } /* 見せないが textContent には残す (引用・読み上げの字) */
-  #tray { position: sticky; bottom: 0; max-width: var(--measure); margin-top: 16px; display: grid; gap: 8px; font-size: var(--font-13); background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: var(--radius-10); padding: 10px 14px; box-shadow: 0 -6px 18px var(--black-1f); }
+  #tray { position: sticky; bottom: 0; max-width: var(--measure); margin-top: 16px; display: grid; gap: 8px; font-size: var(--font-13); background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: var(--radius-12); padding: 10px 14px; box-shadow: 0 -6px 18px var(--black-1f); }
   #tray[hidden] { display: none; }
   .pin { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr) auto auto auto; gap: 8px; align-items: center; } /* 錨・引用・赤メモ・サイドボタン・📎・× */
   html:not(.wide) .pin .ps .lbl { display: none; }
@@ -148,13 +148,13 @@
   .cimg .pk { position: absolute; top: -6px; left: -6px; max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 5px; border-radius: 999px; background: var(--red); color: var(--text-inverse); font: 700 var(--font-11)/1.6 sans-serif; font-style: normal; pointer-events: none; }
   .pin b { color: var(--red); white-space: nowrap; }
   .pin .q { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #tray input, #tray textarea, #margin input, #margin textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-6); padding: 3px 8px; width: 100%; }
+  #tray input, #tray textarea, #margin input, #margin textarea { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-8); padding: 3px 8px; width: 100%; }
   #tray textarea, #margin textarea { resize: vertical; max-height: 40vh; line-height: 1.3; field-sizing: content; overflow-x: hidden; } /* 高さは改行にも折り返しにも合わせて伸ばす (伸びないと 2 行目が隠れる) */
   #free { min-height: calc(2lh + 8px); }
   #tray .row { display: flex; gap: 8px; align-items: center; }
   #akmsg { flex: 1; color: var(--muted); }
   #fattach { display: none; } html.narrow #fattach { display: block; } /* 細い幅とスマホだけ (スマホは貼り付けもドラッグも無い) */
-  #tray button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-6); padding: 2px 10px; cursor: pointer; }
+  #tray button { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-8); padding: 2px 10px; cursor: pointer; }
   #tray #send { background: var(--red); border-color: var(--red); color: var(--text-inverse); }
   #tray button:disabled { opacity: .35; cursor: default; }
   #sent { color: var(--status-done); }
@@ -170,7 +170,7 @@
   #sbox > * { pointer-events: auto; }
   #sbox > [hidden] { display: none; }
   #stabs { display: flex; gap: 4px; align-items: center; padding: 4px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-8); font-size: var(--font-13); line-height: 1.3; white-space: nowrap; overflow: hidden; }
-  #stabs button { flex: none; font: inherit; color: var(--muted); background: none; border: 1px solid transparent; border-radius: var(--radius-6); padding: 4px 14px; cursor: pointer; }
+  #stabs button { flex: none; font: inherit; color: var(--muted); background: none; border: 1px solid transparent; border-radius: var(--radius-8); padding: 4px 14px; cursor: pointer; }
   #stabs button.cur { color: var(--fg); background: var(--panel); border-color: var(--line); font-weight: 600; }
   #stabs button.hand { border: 1px dashed var(--yellow); } /* Hand off Main で送った文が元の会話に読まれるのを待っている */
   #stabs .sl { display: flex; gap: 4px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } /* 入りきらない時はここだけ横に送る (メインと ＋ は両端に残る) */
@@ -216,15 +216,15 @@
   #spanel .spin textarea { grid-column: 1 / -1; flex: none; min-height: 1.9em; max-height: calc(30vh - 3em); resize: vertical; padding: 2px 6px; } /* 上限は青行メモの列 (.sp の 30vh) から頭の行と枠を引いた高さ: 書きすぎてもスクロールする箱を青メモ 1 つにする */
   #spanel .spin button { font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; padding: 0 4px; }
   #spanel .spin button:hover { color: var(--accent); }
-  #spanel .sq { display: flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; padding: 2px 4px 2px 8px; font-size: var(--font-13); color: var(--fg); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius-6); }
+  #spanel .sq { display: flex; align-items: center; gap: 6px; align-self: flex-start; max-width: 100%; padding: 2px 4px 2px 8px; font-size: var(--font-13); color: var(--fg); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius-8); }
   #spanel .sq[hidden] { display: none; }
   #spanel .sq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #spanel .sq button { font: inherit; color: var(--fg); background: none; border: 0; cursor: pointer; padding: 0 4px; }
-  #spanel .sho button { font: inherit; font-size: var(--font-13); color: var(--red); background: none; border: 1px solid currentColor; border-radius: var(--radius-6); padding: 1px 10px; cursor: pointer; }
+  #spanel .sho button { font: inherit; font-size: var(--font-13); color: var(--red); background: none; border: 1px solid currentColor; border-radius: var(--radius-8); padding: 1px 10px; cursor: pointer; }
   #spanel .sho button:disabled { opacity: .4; cursor: default; }
   #spanel .si { display: flex; gap: 8px; align-items: flex-end; }
-  #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; field-sizing: content; overflow-x: hidden; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-6); padding: 6px 8px; }
-  #spanel .si button { font: inherit; font-weight: 600; color: var(--bg); background: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius-6); padding: 2px 10px; cursor: pointer; }
+  #spanel textarea { flex: 1; min-height: 4lh; max-height: 40vh; resize: vertical; field-sizing: content; overflow-x: hidden; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-8); padding: 6px 8px; }
+  #spanel .si button { font: inherit; font-weight: 600; color: var(--bg); background: var(--accent); border: 1px solid var(--accent); border-radius: var(--radius-8); padding: 2px 10px; cursor: pointer; }
   #spanel .si button:disabled { opacity: .45; cursor: default; }
   :is(html:not(.wide), html.sswap) #side { display: block; max-width: var(--measure); margin: 0 0 8px; }
   :is(html:not(.wide), html.sswap) #sbox { height: auto; pointer-events: auto; }
@@ -255,11 +255,11 @@
     #chips { margin: -4px 0 10px; }
     .chip { padding: 0 8px; }
     #bar .lbl { display: none; }
-    #reply { font-size: var(--font-15); }
+    #reply { font-size: var(--font-16); }
     :is(#reply, #spanel .a) th, :is(#reply, #spanel .a) td { white-space: nowrap; padding: 4px 8px; } /* 1 字ずつ折れるより .tbl 内の横スクロールを選ぶ */
     .blk { grid-template-columns: 2em 1fr; gap: 0 8px; padding-left: 6px; }
     .num { width: 1.8em; height: 1.8em; font-size: var(--font-14); }
-    #tray { padding: 8px 10px; border-radius: var(--radius-10) var(--radius-10) 0 0; margin-top: 10px; }
+    #tray { padding: 8px 10px; border-radius: var(--radius-12) var(--radius-12) 0 0; margin-top: 10px; }
     .pin { grid-template-columns: auto minmax(0, 1fr) auto auto auto; row-gap: 4px; }
     .pin textarea { grid-column: 1 / -1; grid-row: 2; }
   }
