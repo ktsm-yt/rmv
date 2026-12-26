@@ -42,7 +42,7 @@ GEO = """() => {
   const pin = document.querySelector('#reply .pin');
   const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height, hit: e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) }; };
   const text = pin.querySelector('textarea');
-  return { pin: box(pin), text: box(text), side: box(pin.querySelector('.ps')), clip: box(pin.querySelector('.pa')),
+  return { height: getComputedStyle(pin).height, pin: box(pin), text: box(text), side: box(pin.querySelector('.ps')), clip: box(pin.querySelector('.pa')),
     font: getComputedStyle(text).fontSize, hidden: text.scrollHeight - text.clientHeight, count: pin.querySelector('.pa').textContent, pageOver: document.documentElement.scrollWidth - innerWidth };
 }"""
 def in_row(g):  # 左から 赤メモ・サイドボタン・添付ボタン。下端が揃い、重ならず、行メモの枠と画面からはみ出さない
@@ -118,7 +118,8 @@ def tests(b, name, grows=True):
         memo.fill(""); pg.evaluate("sessionStorage.clear()"); pg.reload()  # スマホの行メモは読み直しても戻るので消しておく。長い見出しの下の行。薄い字『番号 へのひとこと』が欄の幅より長い
         pg.locator("#reply [data-anchor$='-ⅰ']").get_by_text("見出しの下の項目です").tap()
         memo.wait_for(state="visible"); g = pg.evaluate(GEO); shot(pg, f"{tag}-{w}-long-label")
-        check(f"例1 {at}: 番号が長い行でも、空の赤メモは 1 行の高さ", len(memo.get_attribute("placeholder")) > 18 and in_row(g) and g["pin"]["h"] == empty["pin"]["h"], (memo.get_attribute("placeholder"), brief(g)))
+        # 高さは計算後の値で比べる。Firefox の矩形は、同じ高さでも縦の位置が違うと 0.00002px ずれる
+        check(f"例1 {at}: 番号が長い行でも、空の赤メモは 1 行の高さ", len(memo.get_attribute("placeholder")) > 18 and in_row(g) and g["height"] == empty["height"], (memo.get_attribute("placeholder"), brief(g)))
         memo.fill(LONG); g = pg.evaluate(GEO); shot(pg, f"{tag}-{w}-long-label-text")
         check(f"例2 {at}: 番号が長い行でも、入力した字は切れずに折り返して全文が見える", in_row(g) and g["hidden"] <= 0 and g["text"]["h"] > empty["text"]["h"] + 10 and memo.evaluate("e => getComputedStyle(e).whiteSpace") == "pre-wrap", brief(g))
         pg.evaluate("async (md) => { await show(md, cur); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }", open(f"{tmp}/state/latest.html").read()); g = pg.evaluate(GEO)
