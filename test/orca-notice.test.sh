@@ -234,7 +234,7 @@ else: ok({"terminals": f["terminals"]})
             start()
         with sync_playwright() as pw:
             b = pw.chromium.launch()
-            # 行に乗せると光り、中身のカードを出す (PC のマウスだけ)。推奨は Orca の印 (recommended) からだけ
+            # 行に乗せると光り、知らせカードを出す (PC のマウスだけ)。推奨は Orca の印 (recommended) からだけ
             LONG = "sample-app: 設定画面の色を替えた PR を main に入れてよいか、試験 12 件の結果と一緒に確かめてから決める"
             Q21 = "merge してよいですか? <img src=x onerror=\"window.XSS=1\">"
             def put_ask(k, ago, title, text, *ds): # 本物と同じ書式: 問いが 2 つ以上なら番号、選択肢は『   - 選択肢 (recommended): 説明』。ds = (問い, "*推奨の選択肢|説明", …)
@@ -280,7 +280,7 @@ else: ok({"terminals": f["terminals"]})
                     check(at + ("例 2: カードは右パネルの左" if w == 1280 else "左に場所が無い幅では右パネルの下") + "に出て、画面からはみ出さない", (bx[2] <= pn[0] if w == 1280 else bx[1] >= pn[3]) and min(bx) >= 0 and bx[2] <= w and bx[3] <= h, (bx, pn))
                     check(at + "外から来た文は字のまま出す", g.evaluate("[window.XSS ?? 0, ncard.querySelectorAll('img').length]") == [0, 0])
                     away(); z = g.evaluate(LOOK, S(21)); check(at + "例 1・2: 外すとカードが消え、行が元に戻る", card() is None and z == a, z)
-                    # 行からカードへ渡る。横切った隣の行の中身に替わらない
+                    # 行から知らせカードへ渡る。横切った隣の行の中身に替わらない
                     over(21, -30); g.wait_for_timeout(600); seen0 = g.evaluate("OPENED"); r = g.evaluate(BOX, "#ncard"); p, q = g.evaluate(BOX, f'[data-note="{S(21)}"]'), ((r[0] + r[2]) / 2, r[3] - 24)
                     for i in range(1, 61): g.mouse.move(p[2] - 30 + (q[0] - p[2] + 30) * i / 60, p[1] + 8 + (q[1] - p[1] - 8) * i / 60); g.wait_for_timeout(12) # ゆっくり斜めに渡る
                     g.wait_for_timeout(500)
@@ -305,7 +305,7 @@ else: ok({"terminals": f["terminals"]})
                     away(); over(28); g.wait_for_timeout(600); t = card(); item(28, "in_progress", 1, CHAT(28)); until(f"!document.querySelector('[data-note=\"{S(28)}\"]')", 12); g.wait_for_timeout(600)
                     check(at + "その知らせが消えたらカードも消える", t and t[1] == "sample: 後から来た件" and card() is None, (t, card()))
                     away(); over(21); g.wait_for_timeout(600); g.set_viewport_size({"width": w, "height": h - 10}); g.wait_for_timeout(200); q = card(); g.set_viewport_size({"width": w, "height": h}); check(at + "窓の大きさが変わったら閉じる", q is None, q)
-                    # 知らせの箱を中で送る低い窓: 一番下の行でもはみ出さず、描き直しても送り位置とカードが残り、送ると閉じる
+                    # 知らせの箱を中で送る低い窓: 一番下の行でもはみ出さず、描き直しても送り位置と知らせカードが残り、送ると閉じる
                     if w == 1280:
                         g.set_viewport_size({"width": w, "height": 560}); g.wait_for_timeout(300); g.evaluate("document.querySelector('#tstat .notes').scrollTop = 9999"); over(27); g.wait_for_timeout(600)
                         top = g.evaluate("document.querySelector('#tstat .notes').scrollTop"); q = g.evaluate("() => { tstatHtml = null; renderChat(); return document.querySelector('#tstat .notes').scrollTop; }"); g.wait_for_timeout(200); t, bx = card(), g.evaluate(BOX, "#ncard")

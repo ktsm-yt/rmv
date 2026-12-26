@@ -12,7 +12,7 @@ export const botPeer = (e: { name: string; terminal?: boolean }) => ({ can: { se
 // Orca の Bot (NOTICE_BOT) の item が判断待ち (needs_you) か閉じた (done / canceled) 知らせ。Bot の最後の発話では見分けない: 途中経過も『終了: NG』で締める
 // /history は待たせない: 今持っている分で答え、古ければ裏で取り直す。取れない間は前の分のまま。判断待ちは item が動いたら消え、閉じた知らせは開いたら消える (state/notice-seen.json)
 // ponytail: 判断待ち 100 件・閉じた物は最後に動いた順に 30 件まで。未読の完了がそれより溜まると古い分は出ない (--cursor で続きを読めば増やせる)
-type Notice = { uid: string; key: string; kind: "ask" | "done" | "canceled"; number: number; title: string; at: number; chat: string | null; texts: string[]; lead: string; asks: { q: string; picks: string[] }[]; sid: string | null }; // lead・asks = 行に乗せると出るカードの中身の頭と、問いごとの文と推奨 (noticeCard)。texts = 判断待ちは問い、閉じた物は closeNote と閉じた時の一言。sid = 頼んだ会話 (requesterOf)、null = 印なし・未確定
+type Notice = { uid: string; key: string; kind: "ask" | "done" | "canceled"; number: number; title: string; at: number; chat: string | null; texts: string[]; lead: string; asks: { q: string; picks: string[] }[]; sid: string | null }; // lead・asks = 知らせカードの中身の頭と、問いごとの文と推奨 (noticeCard)。texts = 判断待ちは問い、閉じた物は closeNote と閉じた時の一言。sid = 頼んだ会話 (requesterOf)、null = 印なし・未確定
 const NOTICE_TTL = Number(process.env.RMV_NOTICE_TTL_MS ?? 15_000); // env は試験用
 const NOTICE_WAIT = 120_000; // 返事が載るのを待つ長さ = その turn の返事とみなす長さ (実物は最大 48 秒、別の turn の返事は 230 秒から)
 const NOTICE_SEEN = `${STATE}/notice-seen.json`;
@@ -78,7 +78,7 @@ function requesterOf(chat: string): Promise<string | null> {
   })());
   return hit;
 }
-// 行に乗せると出るカードの中身。推奨は Orca の印 (replies[].recommended) だけから作り、どの問いの推奨か分かるよう問いごとに組にする
+// 知らせカードの中身。推奨は Orca の印 (replies[].recommended) だけから作り、どの問いの推奨か分かるよう問いごとに組にする
 // Orca は問いの文の後ろに『1. 問い』(番号は 2 つ以上の時だけ) と『   - 選択肢 (recommended): 説明』の行を付ける。組と二重になるので、同じ行を中身の頭から外す
 const LEAD_MAX = 240;
 function noticeCard(texts: string[], decisions: unknown): Pick<Notice, "lead" | "asks"> {

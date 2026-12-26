@@ -692,7 +692,7 @@ const noteRow = (e) => {
   if (e.name === "botitem-more") return `<div class="trow note more" data-more="1"><span>${noteMore ? "▲ 畳む" : `▼ Bot の知らせ ${e.rest} 件`}</span>${e.ask ? `<em><i class="ng"></i>判断待ち ${e.ask}</em>` : ""}</div>`;
   const [dot, word] = NOTE[e.notice.kind], on = e.session === SESS;
   const bold = (tag, t) => `<${tag} data-t="${esc(t)}"><b>${esc(t)}</b></${tag}>`;
-  // PC は乗せるとカードが出るので、素の吹き出し (title) は付けず、同じ字を読み上げ用に残す。data-go = 乗せた時に時刻の所へ出す字
+  // PC は乗せると知らせカードが出るので、素の吹き出し (title) は付けず、同じ字を読み上げ用に残す。data-go = 乗せた時に時刻の所へ出す字
   const says = `${esc(e.bot)} の返事を開く${on ? " / もう一度押すと戻る" : ""}`;
   return `<div class="trow note${e.notice.seen ? "" : " new"}${on ? " on" : ""}" data-note="${esc(e.session)}" ${isMobileUA ? `title="${says}"` : `data-go="${on ? "戻る" : "開く →"}" aria-description="${says}"`}><i class="${dot}"></i>${bold("span", `${e.bot} ${word}: ${e.head}`)}${bold("time", ago(tsOf(e)))}</div>`;
 };
@@ -784,14 +784,14 @@ function renderTstat(list) {
   syncSpin(tstat);
   cardSync();
 }
-// Bot通知欄の行に乗せると出るカード (PC のマウスだけ)。行は経過時間の字が変わるたびに作り直されるので、DOM の行でなく知らせの session で追う。
+// 知らせカード (Bot通知欄の行に乗せると出る。PC のマウスだけ)。行は経過時間の字が変わるたびに作り直されるので、DOM の行でなく知らせの session で追う。
 // 状態はこの 1 つだけで持つ: off / wait = 出すまで待つ / open = 出ている / swap = 隣の行 (to) に替えるまで待つ / leave = 消すまで待つ / mute = 押した行。外すまで出さない
-// swap の待ちは、行からカードへ斜めに渡る間に、横切った行の中身へ替わらないため。カードの方へ動いている間は待ちを測り直すので、ゆっくり渡っても替わらない
-const CARD_OPEN = 300, CARD_SWAP = 120, CARD_LEAVE = 200, CARD_LEAVE_FAR = 400; // FAR = 幅 900 未満。カードは右パネルの下に出るので、渡る道が長い
+// swap の待ちは、行から知らせカードへ斜めに渡る間に、横切った行の中身へ替わらないため。知らせカードの方へ動いている間は待ちを測り直すので、ゆっくり渡っても替わらない
+const CARD_OPEN = 300, CARD_SWAP = 120, CARD_LEAVE = 200, CARD_LEAVE_FAR = 400; // FAR = 幅 900 未満。知らせカードは右パネルの下に出るので、渡る道が長い
 const ncard = document.getElementById("ncard");
 const CARD_OFF = { st: "off", s: "" };
 let card = CARD_OFF, cardTimer = 0, cardHtml = "";
-let cardMouse = null, cardAt = ""; // マウスの位置 (稼働リストかカードの上にある間だけ) と、その下の物 ("" / "card" / 行の知らせの session)
+let cardMouse = null, cardAt = ""; // マウスの位置 (稼働リストか知らせカードの上にある間だけ) と、その下の物 ("" / "card" / 行の知らせの session)
 const cardShown = () => card.st === "open" || card.st === "swap" || card.st === "leave" ? card.s : "";
 const cardUnder = (el) => el?.closest("#ncard") ? "card" : el?.closest("#tstat [data-note]")?.dataset.note ?? "";
 function cardGo(next, ms, then) {
@@ -801,7 +801,7 @@ function cardGo(next, ms, then) {
   if (then) cardTimer = setTimeout(cardGo, ms, then);
   cardPaint();
 }
-function cardMove(toward) { // toward = マウスがカードの方へ動いた
+function cardMove(toward) { // toward = マウスが知らせカードの方へ動いた
   const s = cardShown(), at = cardAt;
   if (!s) {
     if (at === card.s) return cardPaint(); // 待っている行・押した行の上のまま。出していない間に外れた行の光りはここで消える
@@ -841,7 +841,7 @@ function cardPaint() {
 function cardPlace(row) {
   const wide = document.documentElement.classList.contains("wide"), panel = document.getElementById("chat").getBoundingClientRect(), gap = 8;
   const top = wide ? gap : panel.bottom + gap, room = innerHeight - gap - top;
-  ncard.style.maxWidth = ""; // maxHeight は外さない (外すと、カードの中を送った位置が描き直しのたびに先頭へ戻る)
+  ncard.style.maxWidth = ""; // maxHeight は外さない (外すと、知らせカードの中を送った位置が描き直しのたびに先頭へ戻る)
   const k = ncard.getBoundingClientRect().width / ncard.offsetWidth; // 画面の拡大率 (Ctrl +)。矩形は拡大後、style は拡大前の px
   if (room < 120 * k) { ncard.hidden = true; return; }
   ncard.style.maxWidth = `${((wide ? panel.left : innerWidth) - gap * 2) / k}px`;
@@ -870,7 +870,7 @@ if (!isMobileUA) {
     cardGo(CARD_OFF);
     openNote(s);
   });
-  ncard.addEventListener("mousedown", (ev) => { if (!ev.target.closest("button")) ev.preventDefault(); }); // カードの字を押しても入力欄の焦点を動かさない。『開く』は行を押した時と同じ (変換中の字を決めてから開く)
+  ncard.addEventListener("mousedown", (ev) => { if (!ev.target.closest("button")) ev.preventDefault(); }); // 知らせカードの字を押しても入力欄の焦点を動かさない。『開く』は行を押した時と同じ (変換中の字を決めてから開く)
   const cardDrop = () => { cardMouse = null; cardAt = ""; cardGo(CARD_OFF); };
   document.getElementById("chat").addEventListener("scroll", cardSync, true);
   addEventListener("resize", cardDrop);
