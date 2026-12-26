@@ -356,6 +356,7 @@ function clearSharedNoteDraft(key, text) {
 const codexPaneStatus = new Map([["working", "作業中"], ["idle", "待機中"], ["blocked", "入力待ち"], ["done", "完了"]]);
 // 送り先の固定: サイドバーの選択 (repo 小文字、"すべて" は "") → session key。無ければ表示中の返事の端末
 const cchips = document.getElementById("cchips");
+const scrollToRow = (row) => { const r = row.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, r.bottom - c.bottom); };
 let chatPins = {}, cchipsHtml = null, cchipsOn = null, chipEntries = new Map();
 try { chatPins = JSON.parse(localStorage.getItem("rmx.chat.pin")) || {}; } catch {}
 // アドレス (?s=) の会話は、保存した固定より優先する (保存はどのタブも同じ物を使うので、別のタブで選んだ会話が入っている事がある)
@@ -512,7 +513,7 @@ function renderChat() {
     keepUnsent(draftKey, draftOwner(to));
     if (draftOwner(to).shut) shutSeen.set(draftKey, SHUT_DONE);
   }
-  if (draftKey !== draftSession && !panelComposing && (to || draftAsk || sentKeep.has(draftSession))) {
+  if (draftKey !== draftSession && !panelComposing && (to || draftAsk || (sentKeep.has(draftSession) && !sentKeep.get(draftSession).textStays))) {
     if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession);
     draftSession = draftKey;
     ctext.value = chatDrafts.get(draftKey) ?? "";
@@ -639,7 +640,7 @@ function renderChat() {
   // 書き直すと送り位置が先頭に戻るので戻す。📌 が替わった時だけ、その行が見える所まで送る (毎回送ると、下の行を見ている間に引き戻される)
   cchips.scrollTop = top;
   const on = cchips.querySelector(".chip.on"), key = on?.dataset.s ?? null;
-  if (on && key !== cchipsOn) { const r = on.getBoundingClientRect(), c = cchips.getBoundingClientRect(); cchips.scrollTop += r.top < c.top ? r.top - c.top : Math.max(0, r.bottom - c.bottom); }
+  if (on && key !== cchipsOn) scrollToRow(on);
   cchipsOn = key;
   // 見出しを選んだ行と同じ色にする (look-new.css の #chead.dest-pin)。青い行は見出しの元の色のまま、行が無ければ空にして青に戻す
   const look = on && getComputedStyle(on), own = look && !look.getPropertyValue("--pin-blue"), head = cto.parentElement.style;
@@ -1269,10 +1270,22 @@ document.getElementById("cact").addEventListener("pointerdown", (ev) => {
 addEventListener("touchstart", (ev) => { if (ev.touches.length > 1) quickFrom = null; }, { capture: true, passive: true }); // 指が 2 本以上 (2 本目が #cact の外でも): その押下では送らない
 // 押し始めの会話の今の一番新しい行。端末の会話が替わった・押し始めの会話の行が消えた時は、古い行が残っていても無い
 const quickRow = (d) => { const rows = quickRows(d.session); return rows.length && convId(rows[0]) === d.top ? rows.find((x) => convId(x) === d.conv) : undefined; };
+let lostRow = 0; // まだ見せていない知らせの番号
 function quickLost({ to, key, label }) {
-  keepFail({ to, key, label, reason: "押している間に会話が替わったか終わったので、送りませんでした", number: ++noticeNumber, via: "quick", texts: [] });
+  // textStays = スマホ: 送り先が無くなっても、打ちかけの字を欄に残す。前からの控えがあれば、その扱いのまま
+  const textStays = isMobileUA && (sentKeep.get(key)?.textStays ?? !sentKeep.has(key));
+  keepFail({ to, key, label, reason: "押している間に会話が替わったか終わったので、送りませんでした", number: lostRow = ++noticeNumber, via: "quick", texts: [], textStays });
   renderChat();
+  showLostRow();
 }
+// 会話が多いと一番下の行が見えないので、そこまで 1 回だけ送る。送信先リストが閉じていれば、開いた時に送る
+function showLostRow() {
+  if (!lostRow || !cchips.clientHeight) return;
+  const row = cchips.querySelector(`.gone-dismiss[data-notice="${lostRow}"]`)?.parentElement;
+  lostRow = 0;
+  if (row) scrollToRow(row);
+}
+new ResizeObserver(showLostRow).observe(cchips);
 // 選んでいた送り先が消える・アーカイブされると、ボタンが無効になるか、上の知らせの増減でずれて、click が来ない。#cact の外で離しても受け、押し始めの位置と比べる
 addEventListener("pointerup", (ev) => {
   const d = quickFrom, row = d && quickRow(d);
