@@ -461,11 +461,12 @@ function drawSide() {
     if (c && (c.offsetLeft < sl.scrollLeft || c.offsetLeft + c.offsetWidth > sl.scrollLeft + sl.clientWidth)) sl.scrollLeft = c.offsetLeft - (sl.clientWidth - c.offsetWidth) / 2;
   }
   const err = heldSeen("side"), touched = sideHeld?.at === snote; // 上限とほかの断りは、新しい方を出す
-  const why = touched ? sideHeld.say : err && !(sideFull?.n > err.n) ? err.say : sideFull?.say;
+  const showsErr = !!err && !touched && !(sideFull?.n > err.n), why = touched ? sideHeld.say : showsErr ? err.say : sideFull?.say;
   const noteHeld = heldPaint(snote, renderSide); // 押している間は、閉じるのも中身を替えるのも離した後
   if (!noteHeld) snote.hidden = !why;
   if (!noteHeld) set(snote, !why ? "" : `<span class="why">${esc(why)}</span>${sideFull ? '<button data-off title="この注意書きを閉じる">閉じる</button><div class="ls">' + (sideData?.all ?? []).map((x) => `<span>${esc(x.parentName)} ${esc(SIDE_LABEL.side(x.ts, x.nth))}<button data-p="${esc(x.parent)}" data-n="${x.n}" data-made="${esc(x.made ?? "")}" title="この枝を止める">×</button></span>`).join("<br>") + "</div>" : touched ? "" : heldButton(err)}`); // 狭い幅で下の帯に隠れないよう、高さを抑えて中を送る (reply.css の #snote .ls)
   if (!noteHeld) snote.classList.toggle("trouble", !!err && !sideFull && !touched);
+  if (!noteHeld) snote.heldError = showsErr; // 上限の注意書きの一覧と一緒に出ている間は、赤い枠が付かない
   const b = bs.find((x) => x.n === tab);
   spanel.hidden = !b;
   if (!b) return;

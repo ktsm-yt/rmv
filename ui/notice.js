@@ -40,7 +40,7 @@ const [cnote, fnote] = ["cnote", "fnote"].map((id) => document.getElementById(id
 const sideOwner = () => convId(cur) || cur?.session || "";
 const noteSeen = ({ at, of }) => of === ANY || (at === "side" ? of === sideOwner() : [curName(), drafts.get(curName()), panelDraftKey(chatTo())].includes(of));
 const heldSeen = (at) => heldNotes.findLast((e) => e.at === at && noteSeen(e));
-const holdsError = () => noteBoxes.some((el) => el.matches(".trouble") && el.checkVisibility()); // 右パネルを閉じている間などの、見えないエラーでは待たない
+const holdsError = () => noteBoxes.some((el) => el.heldError && el.checkVisibility()); // 右パネルを閉じている間などの、見えないエラーでは待たない
 const drawHeld = (at) => at === "side" ? renderSide() : drawNotices(); // #snote は上限の注意書きと同じ欄なので、drawSide が描く
 const sameCause = (a, b) => a.at === b.at && a.of === b.of && a.why === b.why && a.pin === b.pin;
 function hold(entry) {
@@ -68,7 +68,8 @@ function paintHeld(el, e) {
   if (el.heldHtml === html) return;
   el.heldHtml = html;
   el.innerHTML = html;
-  el.className = e && !e.busy ? "trouble" : "";
+  el.heldError = !!e && !e.busy; // 今出している字が、控えのエラーか (#snote は drawSide が付ける)
+  el.className = el.heldError ? "trouble" : "";
 }
 // 入力欄と行メモは作り直さず、focus も呼ばない (日本語の変換を切らない)
 function drawNotices() {

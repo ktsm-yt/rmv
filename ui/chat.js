@@ -1233,12 +1233,14 @@ const noteUploads = new Set(); // アップロードの終わっていない t (
 function attachNote(t, fs) {
   if (!fs.length) return;
   const where = () => ({ at: "tray", of: slotOf(t.d) == null ? t.n : t.d, pin: t.p }); // 下書きがもう無ければ、その返事に出す
+  const alive = () => slotOf(t.d) != null && (t.k == null || t.d.pins.get(t.k) === t.p);
+  const gone = t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました";
+  if (!alive()) { hold({ ...where(), pin: undefined, why: "gone", say: gone, x: true }); return; } // 写真を選んでいる間に送り終わった・行メモを外した。枚数より先に見る (無くなった下書きの枚数では、断りが出てすぐ消える)
   // 10 枚より少ない所へ一度に多く足した時は、外す写真が無い事もあるので × も付ける
   const full = () => { const was = t.d.imgs.length; return [`写真は ${NOTE_IMGS_MAX} 枚までです`, { fixed: (of) => imgsIn(of).length < was, x: was < NOTE_IMGS_MAX }]; };
   if (t.d.imgs.length + fs.length > NOTE_IMGS_MAX) { const [say, more] = full(); hold({ ...where(), why: "limit", say, ...more }); return; }
-  const alive = () => slotOf(t.d) != null && (t.k == null || t.d.pins.get(t.k) === t.p);
   noteUploads.add(t);
-  addImages(fs, t.d.imgs, refresh, where, { pin: t.k, alive, max: NOTE_IMGS_MAX, full, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" }).finally(() => { noteUploads.delete(t); moveOldNotes(); });
+  addImages(fs, t.d.imgs, refresh, where, { pin: t.k, alive, max: NOTE_IMGS_MAX, full, gone }).finally(() => { noteUploads.delete(t); moveOldNotes(); });
 }
 let fileTo = null; // 📎 を押した時の積む先 (選んでいる間に返事を切り替えても、押した時の下書きに入る)
 document.getElementById("fattach").onclick = (ev) => {
