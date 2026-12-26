@@ -369,7 +369,7 @@ html:root:not(.mob) #tray .pin {
 html:root #tray .pin b { overflow: hidden; text-overflow: ellipsis; }
 html:root:not(.mob) #tray .pin textarea { grid-area: auto; padding: 4px; }
 html:root:not(.mob) #tray #free { min-height: 27px; height: auto; padding: 4px; }
-html:root:not(.mob) #tray #fimgs { grid-column: 1 / -1; order: 1; }
+html:root:not(.mob) #tray :is(#fimgs, #fnote) { grid-column: 1 / -1; order: 1; }
 html:root:not(.mob) #tray #akmsg { grid-column: 1 / -1; order: -2; }
 html:root #tray #akmsg { overflow-wrap: anywhere; }
 html:root.wide body.rp-margin #tray {

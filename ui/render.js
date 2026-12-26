@@ -326,7 +326,7 @@ async function show(md, entry, watch) {
     button.textContent = label;
     button.onclick = (ev) => {
       ev.stopPropagation();
-      copyWithFeedback(button, `cd ${shellArg(cwd)} && claude --resume ${shellArg(sid)}`, label, "✓ コピーしました", "× コピーできませんでした");
+      copyWithFeedback(button, `cd ${shellArg(cwd)} && claude --resume ${shellArg(sid)}`, { label, say: "コピーしました", failed: "× コピーできませんでした" });
     };
     footer.append(button);
     el.append(footer);

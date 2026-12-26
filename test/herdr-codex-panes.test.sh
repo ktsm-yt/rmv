@@ -188,7 +188,7 @@ with sync_playwright() as p:
         duplicate = submit(text="duplicate")
         assert duplicate.status == 409 and "送信中" in duplicate.text()
     assert response.value.ok
-    expect(page.locator("#cmsg")).to_contain_text("端末へ送信")
+    expect(page.locator("#tip")).to_have_text("端末へ送信")
     assert submit(text="-literal \t\r\n").ok
     assert (tmp / "prompt.jsonl").read_text().splitlines() == [
         json.dumps(["agent", "prompt", "wF:pD", "test"]),
@@ -293,7 +293,7 @@ with sync_playwright() as p:
     expect(page.locator("#sent")).to_contain_text("キューに登録")
     page.locator("#ctext").fill("1行目\n2行目")
     send_button.click()
-    expect(page.locator("#cmsg")).to_contain_text("キューに登録")
+    expect(page.locator("#tip")).to_have_text("キューに登録")
     queued = [json.loads(line) for line in (tmp / "queue.jsonl").read_text().splitlines()]
     assert [(q[2], q[3].splitlines()[-1]) for q in queued] == [
         (sid, "A だけの赤ペン"), (sid_b, "B だけの赤ペン"), (sid_b, "2行目")]

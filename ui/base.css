@@ -201,15 +201,24 @@
   .cimg button { position: absolute; top: -6px; right: -6px; width: 24px; height: var(--button-24); padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: var(--font-11); line-height: 1; cursor: pointer; }
   #cwhy { color: var(--muted); }
   #cmsg { color: var(--red); overflow-wrap: anywhere; }
-  #cmsg .queue-accepted { color: var(--status-done); }
   #cwhy:empty, #cmsg:not(:has(> :not(:empty))) { display: none; }
+  #cnote:not(.trouble) { color: var(--muted); } /* 『起動中: …』 */
+  /* 直るまで残すエラー (ui/notice.js)。#cnote = パネル入力欄の下、#fnote = まとめ送信枠の写真の下か行メモの中、#snote = サイドチャットタブの下 */
+  .trouble, #snote.trouble { display: flex; gap: 8px; align-items: start; padding: 6px 10px; border: 1px solid var(--red); border-radius: var(--radius-8); background: color-mix(in srgb, var(--red) 16%, var(--bg)); color: var(--red); font-size: var(--font-13); }
+  .trouble > span, #snote.trouble > .why { flex: 1; min-width: 0; color: inherit; overflow-wrap: anywhere; }
+  #fnote:empty { display: none; }
+  #fnote > button::before { width: auto; height: auto; background: none; -webkit-mask: none; mask: none; } /* 行メモのボタンのアイコンの形を外す */
+  #reply #fnote > button { width: auto; height: auto; }
+  /* 軽い知らせ (ui/notice.js の tip)。4 秒で消える。場所は placeTip。下の物を押せるよう、押下は通す */
+  #tip { position: fixed; z-index: 30; pointer-events: none; }
+  #tip:not(:empty) { max-width: min(320px, calc(100vw - 20px)); padding: 8px 14px; border: 1px solid var(--accent); border-radius: var(--radius-8); background: color-mix(in srgb, var(--accent) 22%, var(--bg)); color: var(--fg); font-size: var(--font-13); overflow-wrap: anywhere; }
   /* ふだんの知らせ (#cnote・#aknote) とは別の要素なので、知らせが出ても消えない */
   :is(#cfail, #akfail):not(:empty) { display: flex; gap: 8px; align-items: start; color: var(--red); }
   :is(#cfail, #akfail).unconfirmed { color: var(--yellow, var(--status-waiting)); }
   :is(#cfail, #akfail) > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  html :is(#cfail, #akfail) > button { flex: none; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-  :is(#cfail, #akfail) > button::before { content: "×"; }
-  html.mob :is(#cfail, #akfail) > button { min-width: 44px; min-height: var(--button-32); }
+  html :is(#cfail, #akfail, #cnote, #fnote, #reply #fnote, #snote.trouble) > button { flex: none; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  :is(#cfail, #akfail, #cnote, #fnote, #snote.trouble) > button::before { content: "×"; }
+  html.mob :is(#cfail, #akfail, #cnote, #fnote, #reply #fnote, #snote.trouble) > button { min-width: 44px; min-height: var(--button-32); }
   body.chat-closed #chat { padding: 12px 4px; }
   body.chat-closed #chat > :not(#chead), body.chat-closed #chead > :not(#ctoggle) { display: none; }
   /* 小さいパネル展開トグルだけだと指で外すので、バー全体を押せるようにする */

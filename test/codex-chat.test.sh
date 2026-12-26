@@ -101,7 +101,7 @@ with sync_playwright() as p:
     with page.expect_response(lambda r: r.url.endswith("/send")) as response:
         text.press("Control+Enter")
     assert response.value.ok
-    expect(status.locator(".queue-accepted")).to_have_text("キューに登録")
+    expect(page.locator("#tip")).to_have_text("キューに登録")
     expect(text).to_have_value("")
     assert (tmp / "queue").read_text().splitlines() == [f"{sid_a} --message=follow A"]
 
@@ -118,8 +118,10 @@ with sync_playwright() as p:
     pin_b.click()
     expect(reply).to_contain_text("Codex B")
     expect(text).to_have_value("pinned B")
-    send.click()
-    expect(status.locator(".queue-accepted")).to_have_text("キューに登録")
+    with page.expect_response(lambda r: r.url.endswith("/send")) as response:
+        send.click()
+    assert response.value.ok
+    expect(page.locator("#tip")).to_have_text("キューに登録")
     assert (tmp / "queue").read_text().splitlines()[-1] == f"{sid_b} --message=pinned B"
     page.locator('#chips [data-s=""]').evaluate("e => e.click()")  # 上の『最新』で送り先の固定も外れる
     expect(page.locator("#cchips")).not_to_contain_text("追従")
@@ -143,7 +145,6 @@ with sync_playwright() as p:
     expect(reply).to_contain_text("Codex B")
     expect(text).to_be_enabled()
     expect(text).to_have_value("Bの下書き")
-    expect(status).not_to_contain_text("キューに登録")
     top_a.evaluate("e => e.click()")
     expect(reply).to_contain_text("Codex A")
     expect(text).to_have_value("")
@@ -262,7 +263,7 @@ with sync_playwright() as p:
     r = press("1")
     assert r.ok and r.request.post_data_json["reset"] is False, r.request.post_data_json
     assert queue()[q0:] == [f"{sid_d} --message=A"], queue()[q0:]
-    expect(pc.locator("#cmsg .queue-accepted")).to_have_text("キューに登録")
+    expect(pc.locator("#tip")).to_have_text("キューに登録")
     r = press("1", by_key=True)
     assert r.ok and r.request.post_data_json["reset"] is False and queue()[-1] == f"{sid_d} --message=A", r.request.post_data_json
     r = press("8")
@@ -282,7 +283,7 @@ with sync_playwright() as p:
     q1, files = len(queue()), len(list((tmp / "state" / "history").iterdir()))
     r = press("7")
     assert r.ok and r.json()["via"] == "closed", r.text()
-    expect(pc.locator("#cmsg .queue-accepted")).to_have_text("行を閉じました")
+    expect(pc.locator("#tip")).to_have_text("行を閉じました")
     expect(row(pc, sid_d)).to_have_count(0)
     expect(row(mob, sid_d)).to_have_count(0, timeout=8000)
     assert len(queue()) == q1 and len(list((tmp / "state" / "history").iterdir())) == files

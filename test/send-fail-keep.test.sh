@@ -387,7 +387,7 @@ def notices(s, via):
     x = lambda: s.js("[...document.querySelectorAll('#cfail button, #akfail button')].filter(e => e.checkVisibility()).length")
     if via == "赤ペン": s.js("() => { document.getElementById('copy').onclick(); }"); s.until("aknote.textContent === 'コピーしました'")
     s.paste_ok = False
-    if via == "赤ペン": s.pg.locator("#ffile").set_input_files(dict(name="a.png", mimeType="image/png", buffer=b"x")); s.until("aknote.textContent.includes('画像を貼れません')")
+    if via == "赤ペン": s.pg.locator("#ffile").set_input_files(dict(name="a.png", mimeType="image/png", buffer=b"x")); s.until("fnote.textContent.includes('画像を貼れません')")
     else: s.panel(); s.pg.locator("#cfile").set_input_files(dict(name="a.png", mimeType="image/png", buffer=b"x")); s.until("cnote.textContent.includes('画像を貼れません')")
     check(s.why() == was and x() == 1, "写真の知らせが出ても理由と × が残る", [s.why(), x()])
     s.js("n => { const i = list.findIndex(e => e.name === n); showIdx(i); }", LATEST); s.poll(2)

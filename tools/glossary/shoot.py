@@ -201,6 +201,16 @@ with server() as (B, S, put), sync_playwright() as pw:
         pg = page(820, 920, True, url="/")
         pg.locator("#ptoggle").tap(); pg.locator("#proj .ptabs [data-m]").first.wait_for()
         shoot("sp-11", TITLE["sp-11"], pg, "proj ptabs ctext dock toggle menu keyopen porder".split(), gut=(110, 110, 10, 10)); pg.context.close()
+    for name, w, h, mob in (("pc-19", 1280, 900, False), ("sp-13", 390, 844, True)):
+        if go(name):
+            pg = page(w, h, mob, url="/"); pg.route("**/paste", lambda q: q.fulfill(json={"path": "/work/shot-1.png"}))
+            pg.evaluate("Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } })"); pg.add_style_tag(content="#tip { pointer-events: auto !important }")  # 測る時は、押下を通す物が見えない扱いになる
+            pg.locator("#reply [data-badge], #reply [data-pin]").last.click(); f = RAW / "見本.png"; f.write_bytes(picture("/work/shot-1.png"))
+            for n in (10, 1):
+                with pg.expect_file_chooser() as fc: pg.locator(".pin .pa:visible").first.click()
+                fc.value.set_files([str(f)] * n); pg.wait_for_function("drafts.get(curName())?.imgs.length === 10")
+            pg.wait_for_selector(".trouble"); pg.locator(".reply-session button").click(); pg.wait_for_selector("#tip:not(:empty)")
+            shoot(name, TITLE[name], pg, ["main", "pin", *([] if mob else ["tray"]), "tip", "trouble"], R=11 if mob else 13, gut=(130, 130, 10, 10)); pg.context.close()
     if go("sp-12"):
         pg = page(390, 844, True, url="/"); pg.locator("#ptoggle").tap(); pg.locator('#cchips [data-s="herdr__wS-p1"]').tap(); pg.wait_for_selector("#chead.dest-pin"); pg.wait_for_timeout(500)
         if not pg.evaluate("document.body.classList.contains('proj-closed')"): pg.locator("#ptoggle").tap()
