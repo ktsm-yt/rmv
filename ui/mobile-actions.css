@@ -167,7 +167,7 @@ html:root.mob:not(.split) body:not(.proj-closed) {
   & #chat #dock > #newbtn {
     position:fixed;
     inset:auto 8px 58px auto;
-    width:46px;
+    width:44px;
     height:var(--button-44);
   }
 }
