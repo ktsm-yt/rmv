@@ -14,6 +14,7 @@ import { claudeSessionRecords, claudeSidNow } from "./peer-claude.ts";
 import { rexNow, rexSession } from "./place-rex.ts";
 import { buildTable, permOpen } from "./table.ts";
 import { listSeen } from "./pane-read-log.ts";
+import { stall, watchReads } from "./body-stall-log.ts";
 import { type ListRow, type SendOpt, type SideCtx, type SideNow, PEER_PARTS, SIDE_PARTS, peerOfBy, peerOfName, peerOfRow, peerRoute, peerRows, peerWaiting, placeFocus, placeOf, placeRoute, placeStarter, senderOfName, sideHome, sideOf } from "./parts.ts";
 import { folders, worktrees } from "./folders.ts";
 const SIPS = process.env.RMV_THUMB_SIPS || "/usr/bin/sips"; // 貼った画像と画像ギャラリーの絵の縮小 (macOS 標準)。env はテストの差し替え口
@@ -1646,7 +1647,7 @@ const listedFile = async (dir: string, name: string) =>
 Bun.serve({
   hostname: "127.0.0.1",
   port: PORT,
-  fetch: countPosts(async (req, server) => {
+  fetch: countPosts(watchReads(async (req, server) => {
     const { pathname, searchParams } = new URL(req.url);
     // DNS rebinding 対策: 他サイトが自分のドメインを 127.0.0.1 に向けても Host が違うので読ませない
     if (!HOSTS.has(req.headers.get("host") ?? "")) return new Response("forbidden host", { status: 403 });
@@ -1694,6 +1695,7 @@ Bun.serve({
       extendCodexTimeout: () => server.timeout(req, CODEX_QUEUE_TIMEOUT / 1000 + 5), // CLI の打ち切りを待って 504 を返せるようにする
     });
     if (pathname === "/dbg" && req.method === "POST") return dbg(req);
+    if (pathname === "/stall" && req.method === "POST") return stall(req); // 本文エリアが止まった時の記録 (body-stall-log.ts)
     if (pathname === "/switch" && req.method === "POST") return switchTo(req);
     if (pathname === "/approve" && req.method === "POST") return approve(req);
     { const r = await placeRoute(req, pathname); if (r) return r; } // 場所の部品の口 (POST /approve-worker = Orca の作業役の許可。place-orca.ts)
@@ -1732,7 +1734,7 @@ Bun.serve({
       return (await listedFile(HIST, m[1])) ? new Response(splitTopic(await f.text()).body, { headers: TEXT }) : new Response("not found", { status: 404 });
     }
     return new Response("not found", { status: 404 });
-  }),
+  })),
 });
 console.log(`rmx-a: http://127.0.0.1:${PORT}`);
 

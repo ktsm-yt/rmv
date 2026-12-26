@@ -82,18 +82,24 @@ async function showIdx(i) {
   shownName = e.name; shownAsk = askOf(e);
   renderChat();
   if (cur?.codex) renderTray();
+  const url = `/history/${encodeURIComponent(e.name)}`, watch = watchBody(request, url, () => request !== showRequest); // 遅い時の記録 (ui/stall-log.js)
   let md;
   try {
-    const reply = await fetch(`/history/${encodeURIComponent(e.name)}`, { cache: "no-store" });
+    const reply = await fetch(url, { cache: "no-store", headers: watch.headers });
+    watch.at("text", reply.status);
     if (!reply.ok && !e.codexPane && !e.paneOnly) throw new Error(`history: ${reply.status}`);
     md = await reply.text();
     // スマホ: 一覧を取った後に依頼が替わっていたら出さない (前の依頼の行メモが新しい本文に付く)。次の poll が新しい一覧で出し直す
     if (isMobileUA && e.asking && e.name.startsWith("asking-") && (md.match(/^\(返事待ち\)\n\n(.*)$/s)?.[1] ?? "") !== e.asking.prompt) throw new Error("依頼が替わりました");
   } catch (err) {
+    watch.end("failed");
     if (request === showRequest && shownName === e.name) { shownName = null; renderChat(); if (cur?.codex) renderTray(); }
     throw err;
   }
-  if (request === showRequest && shownName === e.name) await show(md, e);
+  if (request !== showRequest || shownName !== e.name) return watch.end("dropped");
+  watch.at("show");
+  try { await show(md, e, watch); } catch (err) { watch.end("failed"); throw err; }
+  watch.end("shown");
 }
 // #dbg 付きの時だけ: ← → の後 24 コマの高さの値を state/dbg.jsonl へ送る (スマホのちらつきを実機で捕まえる)
 function traceSwitch() {

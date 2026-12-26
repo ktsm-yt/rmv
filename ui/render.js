@@ -306,7 +306,7 @@ function restoreReplySelection(el, saved) {
   }
 }
 
-async function show(md, entry) {
+async function show(md, entry, watch) {
   const el = document.getElementById("reply");
   stopSpeak();
   mediaV = Date.now();
@@ -347,6 +347,7 @@ async function show(md, entry) {
   if (saved?.text) restoreReplySelection(el, saved);
   fitPre();
   refresh();
+  watch?.at("diagram");
   try { await window.mermaid?.run({ nodes: el.querySelectorAll("pre.mermaid") }); }
   finally { if (!entry?.notice) decorateDiagrams(el); refresh(); scheduleMargin(); } // 図のノードは描画後にしか無い
 }
