@@ -246,13 +246,27 @@ const holdPanelReload = () => askSending || panelUploads.size > 0 || (isMobileUA
   : !!sendingId || [...sentKeep.values()].some((entry) => entry.reason) || !!readChatDraft(draftSession).trim() || panelImgs.has(draftSession));
 // PC: 自動の再読み込みの直前だけ、欄に出ていない下書きを同じタブに控える (手での再読み込みでは残らない)。控えられなければ偽 = 再読み込みを待つ
 const STASH = "rmx.chat.reload";
-async function stashDrafts() {
+async function stashDrafts(writing) {
   if (isMobileUA) return true;
   for (const p of [...panelImgs.values()].flat()) if (!p.pdf && p.url.startsWith("blob:")) p.url = await shrink(p.url, p.video);
-  if (busy() || holdPanelReload()) return false; // 絵を作る間に打ち始めた
+  if (writing() || holdsReload()) return false; // 絵を作る間に打ち始めた
   const rows = [...sentKeep.values()].map(({ to, key, label }) => ({ to, key, label, text: readChatDraft(key), imgs: panelImgs.get(key) ?? [], shut: shutSeen.get(key) })).filter((x) => x.text || x.imgs.length);
   try { sessionStorage.setItem(STASH, JSON.stringify(rows)); return true; } catch { return false; }
 }
+// 画面を読み直してよいか。自動の読み直し (ui/nav.js の poll) も Float (float/Sources/AppDelegate.swift) も readyToReload だけに聞く。
+// 字を打てる欄を足したら、打ちかけを待たせる物をここに 1 つ入れるか、控えて読み直した後に戻す (入れ忘れは test/reload-fields.test.sh が赤にする)
+const reloadHolds = [
+  // 下書きは中身 (行メモ・ひとこと・写真) のある物だけ数える (Esc で外した後・返事をクリックしただけの空の入れ物で止まっていた、rmv-y1t)
+  () => [...drafts.keys()].some((n) => hasDraft(n) && (!isMobileUA || all.some((e) => e.name === n && (!drafts.get(n).at || drafts.get(n).at === rowAt(e))))),
+  () => isMobileUA && [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim() && all.some((e) => chatDraftKey(e) === key)),
+  holdPanelReload,
+];
+const holdsReload = () => reloadHolds.some((f) => f());
+// writing = 打っている途中か。poll は読んでいる途中も止める busy を渡す
+const readyToReload = async (writing = typing) => {
+  try { sessionStorage.removeItem(STASH); } catch {} // 前に控えた後で読み直せなかった物。残すと、送った字が後の読み直しで戻る
+  return !writing() && !holdsReload() && stashDrafts(writing);
+};
 if (!isMobileUA) try {
   const rows = JSON.parse(sessionStorage.getItem(STASH)) ?? [];
   sessionStorage.removeItem(STASH);
@@ -934,7 +948,12 @@ async function sendText(text, clear, to = chatTo()) {
     const body = { name: (guarded ? owner : to).name, expectedAskSid, liveThread: to.codexPane && to.sid ? to.sid : undefined, text, images: attachments.map((p) => p.path), focus: false, reset: !clear && !to.codex }; // Codex はキューか 1 行打つだけで、端末の入力欄を空にする操作が無い
     const r = await fetch("/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) {
-      fail((await r.text()) || String(r.status), sendUnsure(r));
+      let why = (await r.text()) || String(r.status);
+      if (!isMobileUA && !clear && r.status === 404 && to.name.startsWith("asking-")) { // 依頼の行がもう無い。一覧を取り直し、同じ会話の返事があれば本文もそれに替わる
+        await poll();
+        why = convId(to) && all.some((e) => !e.name.startsWith("asking-") && askPanelKey(e) === askPanelKey(to)) ? "返事が届いたので、送りませんでした" : "依頼の行がもう無いので、送りませんでした";
+      }
+      fail(why, sendUnsure(r));
       return;
     }
     if (rest) { // スマホ: 送った字だけを抜き、待つ間に全体メモ欄で足した字を残す
