@@ -1055,13 +1055,17 @@ function renderSend() {
 const dropOldAsk = () => { const n = curName(), at = drafts.get(n)?.at; if (at && at !== rowAt(cur)) drafts.delete(n), draftOf(n); }; // 全体メモの字は会話の鍵で持つので、空の下書きを作り直せば出る
 // PC: 依頼の行の名前は /clear の後も同じ。端末の会話が替わったら、行メモを次の会話へ送らないよう、今の会話のパネルの下書きへ移す (送れなかった行メモは元の会話の下書きへ)
 const noteTyping = () => !!document.activeElement?.matches(".pin textarea, #free");
+// 依頼の行の行メモを、いま動かせないか。打っている欄を消すと、続きの数字キーがクイックボタンとして送られる。『送信』や 📎 を押している間も、消すと click が出ない
+const noteHeld = () => noteTyping() || heldPaint(document.getElementById("tray"), renderChat) || heldPaint(margin, renderChat);
 const slotOf = (d) => [...drafts].find(([, x]) => x === d)?.[0]; // 切り離した下書きは鍵が替わるので、名前でなく中身で探す
 // press = 本文を押した時。ここから次の依頼の行メモになるので、移すのを待つ前の行メモは、行の名前でない鍵へ切り離す (同じ下書きに足すと、消えるか混ざる)
 function notesToPanel(key, d, e, failed) {
   const text = message(d, e);
-  writeChatDraft(key, [readChatDraft(key), text].filter(Boolean).join("\n"));
+  const next = [readChatDraft(key), text].filter(Boolean).join("\n");
+  if (!isMobileUA && key === draftSession) fillPanel(next); else writeChatDraft(key, next); // 後ろに足すだけなので、打っている途中のカーソルは動かさない
   const pictures = d.imgs.filter((i) => i.pin == null); // 行メモの写真は、送る時と同じく字の中のパスの行になる
   if (pictures.length) panelImgs.set(key, [...panelImgs.get(key) ?? [], ...pictures]);
+  if (pictures.length && key === draftSession) renderImgs();
   dropImgs(d, d.imgs.filter((i) => i.pin != null));
   noteMoved(key, d, failed && text);
 }
@@ -1079,8 +1083,8 @@ function keepOldNotes(press = false) {
   for (const [n, d] of [...drafts]) {
     if (!d.ask) continue;
     const name = d.ask.name, key = chatDraftKey(d.ask), latest = latestAt(d.ask.session), apart = n !== name, here = n === curName();
-    if (!apart && (!latest || chatDraftKey(latest) === key || tsOf(latest) < tsOf(d.ask))) continue; // 依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える
-    if (here && !press && (noteTyping() || heldPaint(document.getElementById("tray"), renderChat) || heldPaint(margin, renderChat))) continue; // 打っている欄を消すと、続きの数字キーがクイックボタンとして次の会話へ届くので、欄を離れてから移す (それまでに送っても server が止める)。『送信』や 📎 を押している間に消すと click が出ない
+    if (!apart && (!latest || (chatDraftKey(latest) === key && isAskTarget(latest)) || tsOf(latest) < tsOf(d.ask))) continue; // 同じ会話でも、返事が届いたら移す。依頼の記録が消えて返事が出るまでの間は、前の会話の行が一番新しく見える
+    if (here && !press && noteHeld()) continue; // 欄を離れてから移す (それまでに送っても server が止める)
     const wait = sendingNotes.has(name) || sendingId === key || (fileTo?.d === d && !fileTo.closed) || [...noteUploads].some((t) => t.d === d) || (panelComposing && key === draftSession); // 送信中 (届けば消える)・写真を預け終わるまで・足す先の欄で変換している間 (変換が切れる) は待つ。同じ会話へパネル入力欄の文を送っている間は、送った文とつながるので待つ
     if (wait && !(here && press)) continue;
     if (wait) {

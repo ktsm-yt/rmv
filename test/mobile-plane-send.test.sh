@@ -881,9 +881,12 @@ def old_notes(stage):
         file.unlink()
 
 def text_and_notes(stage):
-    """PC: 依頼の行に送っていない行メモがある時に、パネル入力欄の文を送っている間に会話が替わる。stage = 送る行 (ask = 依頼の行 / reply = 最初の返事)。届いた文は残らず、行メモだけが今の会話の入力欄に出る"""
+    """PC: 依頼の行に送っていない行メモがある時に、パネル入力欄の文を送っている間に会話が替わる。stage = 送る行 (ask = 依頼の行。届いた文は残らず、行メモだけが今の会話の入力欄に出る / reply = 最初の返事。行メモはもう入力欄に出ているので、後ろに足した文と 1 度に届き、今の会話には残らない)"""
     global now
-    name, file = None, ask("sg1", "最初の依頼。\n\n1\\. 一つ目")
+    name, file, text = None, ask("sg1", "最初の依頼。\n\n1\\. 一つ目"), "パネルの文"
+    def memo():
+        lines = field.input_value().split("\n")
+        assert lines[0].startswith("【赤ペン】(") and lines[1:] == ["1「一つ目」→ 依頼へのメモ"], lines
     try:
         pg.goto(base)
         shown("asking-term_gamma.md")
@@ -895,16 +898,22 @@ def text_and_notes(stage):
             name = reply("gamma", "sg1", "最初の返事")
             file.unlink()
             shown(name)
-        field.fill("パネルの文")
+            pg.wait_for_function("ctext.value")
+            memo()
+            text = field.input_value() + "\n" + text
+        field.fill(text)
         send(result="hold")
         ask("sg2", "次の依頼。\n\n1\\. 別の一つ目")
         pg.wait_for_function("convId(chatTo()) === 'sg2' && !marginFrame")
         held.pop().fulfill(json={})
         pg.wait_for_function("!chatBusy")
-        pg.wait_for_function("ctext.value")
-        lines = field.input_value().split("\n")
-        assert [x["text"] for x in sent] == ["パネルの文"] and not gone(), (sent, gone())
-        assert lines[0].startswith("【赤ペン】(") and lines[1:] == ["1「一つ目」→ 依頼へのメモ"], lines
+        if stage == "reply":
+            polled()
+            assert not field.input_value(), field.input_value()
+        else:
+            pg.wait_for_function("ctext.value")
+            memo()
+        assert [x["text"] for x in sent] == [text] and not gone(), (sent, gone())
     finally:
         file.unlink(missing_ok=True)
         if name:
@@ -1624,7 +1633,7 @@ with sync_playwright() as p:
         ("19-ak", "例 7: 行メモに付ける写真を選ぶ間に替わっても、選んだ写真が行メモと一緒に新しい会話の入力欄に出る", old_notes, "photo"),
         ("19-al", "例 7: 写真を選ぶ間に替わり、選ばずに閉じると、行メモが新しい会話の入力欄へ移る", old_notes, "cancel"),
         ("19-am", "例 7: 依頼の行からパネル入力欄の文を送る間に替わると、届いた文は残らず、行メモだけが新しい会話の入力欄に出る", text_and_notes, "ask"),
-        ("19-an", "例 7: 返事の行からパネル入力欄の文を送る間に替わっても、行メモだけが新しい会話の入力欄に出る", text_and_notes, "reply"),
+        ("19-an", "例 7: 返事が届いて入力欄に出た行メモは、後ろに足した文と 1 度に届き、送る間に会話が替わっても新しい会話の入力欄に残らない", text_and_notes, "reply"),
         ("19-ao", "例 7: 行メモを打っている間に替わり、行メモの 📎 をマウスで押すと、選んだ写真が行メモと一緒に新しい会話の入力欄に出る", old_notes, "clip"),
         ("19-ap", "例 7: 行メモの欄に焦点を残したまま替わり、同じ番号をタップしても、前の行メモは入力欄へ移り、次の行メモと混ざらない", next_notes, "typing", 0),
         ("19-aq", "例 7: 同じ番号をふつうの長さで押しても同じ", next_notes, "typing", 0, 90),
