@@ -1279,7 +1279,7 @@ function quickLost({ to, key, label }) {
   showLostRow();
   document.getElementById("cact").classList.add("tipless"); // 乗せたままのカーソルで出ている説明が、理由の行に被さる
 }
-document.getElementById("cact").addEventListener("pointerleave", (ev) => ev.currentTarget.classList.remove("tipless"));
+for (const t of ["pointerenter", "pointerleave"]) document.getElementById("cact").addEventListener(t, (ev) => ev.currentTarget.classList.remove("tipless")); // enter = 離した時にもう列の外にいた
 // 会話が多いと一番下の行が見えないので、そこまで 1 回だけ送る。送信先リストが閉じていれば、開いた時に送る
 function showLostRow() {
   if (!lostRow || !cchips.clientHeight) return;
