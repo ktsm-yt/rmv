@@ -833,6 +833,7 @@ function sideKey(t) {
   if (inPin) t.blur?.(); // 焦点を赤メモに残さない (↑↓ ですぐ会話を移れる)
   askSide(k);
 }
+const SIDE_FULL_HINT = "下の×で1つ止めると開ける。"; // server.ts の SIDE_FULL の後半。指している一覧は、移った後の『送れず』の理由には付かないので落とす。server の文のまま出すなら "" にする
 // 送る中身があれば、押すたびに新しいサイドチャットを開いて送る。無ければ送らず、引用行を出してサイド入力欄に焦点を置く
 // 消すのは、送れた・引用行に移った行メモ 1 つだけ。送れなければ残す
 async function askSide(k) {
@@ -842,6 +843,8 @@ async function askSide(k) {
   const uploading = () => [...noteUploads].some((t) => t.p === p), now = () => JSON.stringify([p.pick, p.comment, d.imgs.filter((i) => i.pin === k)]);
   const sent = uploading() ? null : now(); // null = 送った文に入っていない写真がある
   const held = isMobileUA && say ? holdPin(d, k) : null;
+  // sentKeep の控え。note を渡すと、一番下の行の × が、聞いていないほかの行メモまで消す
+  const owner = d.ask ?? draftOwner(cur), notice = { to: owner, key: chatDraftKey(owner), label: chatNames.get(cur.session) ?? chipLabels.get(cur.session) ?? cur.session, number: ++noticeNumber, via: p, texts: [d], tray: d };
   const drop = () => { // 押した時のままの行メモだけを消す。待つ間に外した・付け直した・書き換えた・写真を足した物は残す
     if (held) { // スマホ: 送った分だけを抜き、待つ間に足した分を残す
       endComposing(); held(true, curName() === name && d.pins.size === 1 && document.activeElement === document.getElementById("free")); drafts.save();
@@ -857,14 +860,22 @@ async function askSide(k) {
   if (say) sideJustSent = SIDE_TOUCHED; // 送らない時はサイド入力欄へ焦点が入る
   askingPins.add(ak); renderSide();
   try {
-    let r = null, j = null;
-    try { r = await sidePost("/side/ask", say ? { name, text } : { name }); if (r.ok) j = await r.json(); } catch (e) { sideErr = `送れなかった: ${e.message ?? e}`; }
+    let r = null, j = null, noReply = false;
+    try { r = await sidePost("/side/ask", say ? { name, text } : { name }); if (r.ok) j = await r.json(); } catch (e) { noReply = true; if (!say || curName() === name) sideErr = `送れなかった: ${e.message ?? e}`; }
     const key = j && sideKeyFor(j, j.parent), ok = !!j && j.state !== "failed"; // failed = 受け付けたが起動できなかった: 送れていない
     if (j && say) { // ponytail: made の無い返事 (入れ替える前の server) は鍵が「…@undefined」になり、記録が着くまで吹き出しが出ない。server を再起動すれば揃う
       const pend = { text, after: sideData?.parent === j.parent ? sideData.branches.find((x) => x.n === j.n && x.made === j.made)?.msgs.at(-1)?.name ?? "" : "" };
       sidePending.get(key)?.push(pend) ?? sidePending.set(key, [pend]);
     }
-    if (curName() !== name) { if (ok && say) drop(); return; } // 遅れて返った: 切り替えない。引用行は出していないので、送らなかった行メモは残す
+    if (ok && say) { keepSent(notice.key, notice.to, notice.number, p); renderChat(); }
+    if (curName() !== name) { // 遅れて返った: 切り替えない。引用行は出していないので、送らなかった行メモは残す
+      if (ok && say) drop();
+      if (!j && say) { // 本文の上には出せないので、元の会話の『送れず』にする
+        keepFail({ ...notice, reason: `サイドチャットへ送れませんでした: ${noReply ? "通信が切れました" : (await r.text().catch(() => "")).replace(SIDE_FULL_HINT, "") || r.status}`, unconfirmed: noReply || sendUnsure(r) });
+        renderChat();
+      }
+      return;
+    }
     if (r && !r.ok) await sideRefused(r, name);
     if (!j) {
       if (!sideFull) return renderSide();
