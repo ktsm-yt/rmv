@@ -4,7 +4,7 @@ html:root.mob:not(.split) body #chat > #dock {
 }
 html:root.mob:not(.split) body #chat #dock > #ptoggle,
 html:root.mob:not(.split) body.dsend:not(.chat-closed).proj-closed #chat #dock > #ptoggle {
-  display:grid; flex:0 0 46px; width:46px; height:var(--button-46); margin-left:auto;
+  display:grid; flex:0 0 44px; width:44px; height:var(--button-44); margin-left:auto;
 }
 html:root.mob:not(.split) body #chat #dock > #dpen { display:flex; }
 html:root.mob:not(.split) body:not(.dsend) #chat:has(#ctext:placeholder-shown):has(#cimgs[hidden]) #csend:not([aria-busy="true"]) { opacity:.35; }
@@ -12,7 +12,7 @@ html:root.mob:not(.split) body.pen #chat #dock > #dpen {
   background:var(--pen-on-bg); border-color:var(--pen-on-line);
 }
 html:root.mob:not(.split) body:is(.pen,.dsend).proj-closed #chat #dock > #chead {
-  height:var(--button-46); margin-inline:auto 2px;
+  height:var(--button-44); margin-inline:auto 2px;
 }
 html:root.mob:not(.split) body.pen #chat #dock > #chead > #ctoggle::before { rotate:180deg; }
 html:root.mob:not(.split) body.pen #chat #tray > .row #pfold,
@@ -40,7 +40,7 @@ html:root.mob body.pen #chat #tray > .row > #fattach {
   border:0; background:transparent; color:var(--text-secondary);
 }
 html:root.mob body.pen #chat #tray > .row > #send {
-  margin-left:auto; width:56px; height:var(--button-44); border:4px solid transparent; border-radius:var(--radius-14);
+  margin-left:auto; width:56px; height:var(--button-44); border:4px solid transparent; border-radius:var(--radius-12);
   background:linear-gradient(var(--send-start),var(--red)) padding-box; box-shadow:none;
 }
 html:root.mob body.pen #chat #tray > #fimgs {
@@ -76,7 +76,7 @@ html:root.mob:not(.split) body #chat > #dock {
   --g:4px;
   --left-space:max(108px, 50% - 23px - 3 * var(--g));
   --key-width:min(44px, var(--left-space) / 3);
-  grid-template-columns:repeat(2, var(--key-width)) calc(var(--left-space) - 2 * var(--key-width)) minmax(0, 1fr) 46px;
+  grid-template-columns:repeat(2, var(--key-width)) calc(var(--left-space) - 2 * var(--key-width)) minmax(0, 1fr) 44px;
   min-height:46px;
   gap:var(--g);
 }
@@ -104,15 +104,17 @@ html:root.mob:not(.split) body #chat #dock > #ptoggle { grid-column:5; }
 html:root.mob:not(.split) body #chat #dock > #chead:has(#cto):has(#ctoggle) {
   grid-column:4;
   width:100%;
-  height:var(--button-46);
+  height:var(--button-44);
   min-width:0;
   margin:0;
   grid-template:"t n" 1fr / 44px minmax(0, 1fr);
-  padding:0 6px 0 0;
+  padding:0 8px 0 0;
   gap:0;
   border:1px solid var(--line-raised);
   background:transparent;
 }
+/* 開閉ボタンの高さは枠の線を含む送り先と同じなので、上下の線に重ねて枠から出さない */
+html:root.mob #chat #dock > #chead > #ctoggle { margin-block:-1px; }
 /* 送り先ハイライト: 送り先を選んでいる間だけ塗りと下線。選んでいない間は枠だけ */
 html:root.mob:not(.split) body #chat #dock > #chead.dest-pin:has(#cto):has(#ctoggle),
 html:root.mob.split #chat #dock > #chead.dest-pin {
@@ -165,7 +167,7 @@ html:root.mob:not(.split) body:not(.proj-closed) {
   & #chat #dock > #newbtn {
     position:fixed;
     inset:auto 8px 58px auto;
-    width:46px;
+    width:44px;
     height:var(--button-44);
   }
 }
@@ -254,11 +256,11 @@ html:root.mob.split #chat #dock #dpen::before {
 html:root.mob.split #chat #dock > #chead {
   display:grid; grid-area:1 / 4; grid-template:"t n" 1fr / 30px minmax(0,1fr);
   align-items:center; gap:0; width:100%; height:var(--button-44); min-height:0; min-width:0;
-  margin:0; padding:0 4px 0 0; border:1px solid var(--line-raised); border-radius:var(--radius-10);
+  margin:0; padding:0 4px 0 0; border:1px solid var(--line-raised); border-radius:var(--radius-12);
   background:transparent; color:var(--dest-text);
 }
 html:root.mob.split #chat #dock #ctoggle {
-  display:block; width:30px; min-width:0; height:var(--button-42); min-height:0; padding:0; border:0;
+  display:block; width:30px; min-width:0; height:var(--button-44); min-height:0; padding:0; border:0;
   border-right:1px solid var(--line-raised); background:transparent; color:var(--dest-toggle); --size:18px;
 }
 html:root.mob.split #chat #dock .dest-pin #ctoggle { border-right-color:var(--dest-divider); }
