@@ -195,6 +195,7 @@ html:root:not(.mob) #cact .q:is(:hover, :focus-visible)::after {
   border: 1px solid var(--line-raised); border-radius: var(--radius-button);
   background: var(--surface-tooltip); color: var(--fg); font: var(--font-12)/1.45 sans-serif;
 }
+html:root:not(.mob) #cact.tipless .q::after { display: none; }
 
 html:root:not(.mob) #ctext {
   order: 1; flex: 1 1 100%; min-height: 6em; max-height: 40vh; padding: 10px 12px 4px;

@@ -1277,7 +1277,9 @@ function quickLost({ to, key, label }) {
   keepFail({ to, key, label, reason: "押している間に会話が替わったか終わったので、送りませんでした", number: lostRow = ++noticeNumber, via: "quick", texts: [], textStays });
   renderChat();
   showLostRow();
+  document.getElementById("cact").classList.add("tipless"); // 乗せたままのカーソルで出ている説明が、理由の行に被さる
 }
+document.getElementById("cact").addEventListener("pointerleave", (ev) => ev.currentTarget.classList.remove("tipless"));
 // 会話が多いと一番下の行が見えないので、そこまで 1 回だけ送る。送信先リストが閉じていれば、開いた時に送る
 function showLostRow() {
   if (!lostRow || !cchips.clientHeight) return;
