@@ -1173,12 +1173,13 @@ function quickLost({ to, key, label }) {
   keepFail({ to, key, label, reason: "押している間に会話が替わったか終わったので、送りませんでした", number: ++noticeNumber, via: "quick", texts: [] });
   renderChat();
 }
-// 選んでいた送り先が消える・アーカイブされると、ボタンが無効になり click が来ない。案内の行が増えてボタンが動くので、#cact の外で離しても受け、押し始めの位置と比べる
+// 選んでいた送り先が消える・アーカイブされると、ボタンが無効になるか、上の知らせの増減でずれて、click が来ない。#cact の外で離しても受け、押し始めの位置と比べる
 addEventListener("pointerup", (ev) => {
   const d = quickFrom, row = d && quickRow(d);
-  if (!d?.on || !d.b.disabled || (row && !row.archived)) return;
+  if (!d?.on || (row && !row.archived)) return;
   const { left, right, top, bottom } = d.box, { clientX: x, clientY: y } = ev;
   if (x < left || x > right || y < top || y > bottom) return;
+  if (!d.b.disabled && d.b.contains(document.elementFromPoint(x, y))) return; // click が来る
   quickFrom = null;
   quickLost(d);
 });
