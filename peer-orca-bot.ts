@@ -12,7 +12,7 @@ export const botPeer = (e: { name: string; terminal?: boolean }) => ({ can: { se
 // Orca の Bot (NOTICE_BOT) の item が判断待ち (needs_you) か閉じた (done / canceled) 知らせ。Bot の最後の発話では見分けない: 途中経過も『終了: NG』で締める
 // /history は待たせない: 今持っている分で答え、古ければ裏で取り直す。取れない間は前の分のまま。判断待ちは item が動いたら消え、閉じた知らせは開いたら消える (state/notice-seen.json)
 // ponytail: 判断待ち 100 件・閉じた物は最後に動いた順に 30 件まで。未読の完了がそれより溜まると古い分は出ない (--cursor で続きを読めば増やせる)
-type Notice = { uid: string; key: string; kind: "ask" | "done" | "canceled"; number: number; title: string; at: number; chat: string | null; texts: string[]; sid: string | null }; // texts = 判断待ちは問い、閉じた物は closeNote と閉じた時の一言。sid = 頼んだ会話 (requesterOf)、null = 印なし・未確定
+type Notice = { uid: string; key: string; kind: "ask" | "done" | "canceled"; number: number; title: string; at: number; chat: string | null; texts: string[]; lead: string; asks: { q: string; picks: string[] }[]; sid: string | null }; // lead・asks = 行に乗せると出るカードの中身の頭と、問いごとの文と推奨 (noticeCard)。texts = 判断待ちは問い、閉じた物は closeNote と閉じた時の一言。sid = 頼んだ会話 (requesterOf)、null = 印なし・未確定
 const NOTICE_TTL = Number(process.env.RMV_NOTICE_TTL_MS ?? 15_000); // env は試験用
 const NOTICE_WAIT = 120_000; // 返事が載るのを待つ長さ = その turn の返事とみなす長さ (実物は最大 48 秒、別の turn の返事は 230 秒から)
 const NOTICE_SEEN = `${STATE}/notice-seen.json`;
@@ -78,6 +78,21 @@ function requesterOf(chat: string): Promise<string | null> {
   })());
   return hit;
 }
+// 行に乗せると出るカードの中身。推奨は Orca の印 (replies[].recommended) だけから作り、どの問いの推奨か分かるよう問いごとに組にする
+// Orca は問いの文の後ろに『1. 問い』(番号は 2 つ以上の時だけ) と『   - 選択肢 (recommended): 説明』の行を付ける。組と二重になるので、同じ行を中身の頭から外す
+const LEAD_MAX = 240;
+function noticeCard(texts: string[], decisions: unknown): Pick<Notice, "lead" | "asks"> {
+  const str = (v: unknown) => typeof v === "string" ? v.trim() : "";
+  const plain = (t: string) => t.replace(/\*\*|`/g, "").replace(/^#+ /gm, "");
+  const ds = (Array.isArray(decisions) ? decisions : []).map((d) => ({ q: str(d?.question), replies: (Array.isArray(d?.replies) ? d.replies : []).filter((r: any) => str(r?.label)) as any[] }));
+  const line = (r: any) => `   - ${str(r.label)}${r.recommended === true ? " (recommended)" : ""}${str(r.detail) ? `: ${str(r.detail)}` : ""}`;
+  const tail = new Set(ds.flatMap((d, i) => [d.q, `${i + 1}. ${d.q}`, ...d.replies.map(line)]).join("\n").split("\n").map((l) => l.trimEnd()));
+  const chars = [...plain([...new Set(texts)].join("\n").split("\n").filter((l) => !tail.has(l.trimEnd())).join("\n")).replace(/\n\s*\n/g, "\n").trim()];
+  return {
+    lead: chars.length > LEAD_MAX ? chars.slice(0, LEAD_MAX).join("").trimEnd() + "…" : chars.join(""),
+    asks: ds.map((d) => ({ q: plain(d.q), picks: d.replies.filter((r) => r.recommended === true).map((r) => str(r.label)) })).filter((a) => a.q || a.picks.length),
+  };
+}
 async function loadNotices(): Promise<void> {
   noticeBusy = true;
   for (const c of unsure) requesters.delete(c);
@@ -103,9 +118,9 @@ async function loadNotices(): Promise<void> {
         console.error("orca bot item:", String(e));
         return ask && isTime(it.updatedAt) ? { at: it.updatedAt, chat: null, text: "" } : null;
       });
-      const texts = ask ? [it.question?.text || d?.text] : [it.closeNote, d?.text];
+      const texts = (ask ? [it.question?.text || d?.text] : [it.closeNote, d?.text]).filter(Boolean).map(String);
       const sid = d && isBotUuid(it.chat?.id) ? await requesterOf(it.chat.id) : null; // d.chat (状態を変えた会話) でなく item を作った会話
-      return d && { uid: it.uid, key, kind: ask ? "ask" : it.status, number: it.number, title: it.title, at: d.at, chat: d.chat, texts: texts.filter(Boolean).map(String), sid };
+      return d && { uid: it.uid, key, kind: ask ? "ask" : it.status, number: it.number, title: it.title, at: d.at, chat: d.chat, texts, ...noticeCard(texts, ask ? it.question?.decisions : null), sid };
     }))).filter((n): n is Notice => n !== null);
     notices = next;
     if (!sinceSaved) { await saveSeen(); sinceSaved = true; }
@@ -137,7 +152,7 @@ export function noticeRows(items: NoticeItem[], at: Map<string, string> = new Ma
   // Bot の返事は item が動いた少し後に書かれるので、載るまで 2 分だけ待ってから出す
   return notices.filter((n) => (n.kind === "ask" || noticeSeen.seen[n.uid] !== n.key) && (Date.now() - n.at > NOTICE_WAIT || noticeReply(n, noticeItems))).map((n) => ({
     name: noticeName(n), session: `botitem-${n.uid}`, bot, repo: bot, head: n.title, ts: new Date(n.at).toISOString(), live: false, terminal: false, agent: null, perm: null, asking: null,
-    notice: { kind: n.kind, number: n.number, seen: noticeSeen.seen[n.uid] === n.key, session: (n.sid && at.get(n.sid)) ?? null } }));
+    notice: { kind: n.kind, number: n.number, seen: noticeSeen.seen[n.uid] === n.key, session: (n.sid && at.get(n.sid)) ?? null, lead: n.lead, asks: n.asks } }));
 }
 // 名前に鍵を入れる: 開いたまま問い直されたら、本文も読み直される
 export const noticeName = (n: Notice) => `botitem-${n.uid}.${n.key}.md`;
