@@ -43,7 +43,7 @@ html:root.mob body.pen #chat #tray > .row > #send {
   margin-left:auto; width:56px; height:var(--button-44); border:4px solid transparent; border-radius:var(--radius-12);
   background:linear-gradient(var(--send-start),var(--red)) padding-box; box-shadow:none;
 }
-html:root.mob body.pen #chat #tray > #fimgs {
+html:root.mob body.pen #chat #tray > :is(#fimgs, #fnote) {
   order:-1;
 }
 html:root.mob body.pen #chat #tray > #pins { order:-2; }

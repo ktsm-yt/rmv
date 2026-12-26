@@ -43,6 +43,7 @@
     <div id="pins"></div>
     <textarea id="free" rows="2" placeholder="全体へのひとこと (任意)"></textarea>
     <div id="fimgs" hidden></div>
+    <div id="fnote"></div>
     <div class="row"><button id="fattach" title="写真・動画・PDF を選んで添付">📎</button><input id="ffile" type="file" accept="image/*,video/*,application/pdf" multiple hidden><button id="pfold" title="赤ペン欄を畳んで元の帯に戻る (書いた分は残る)">▼</button><span id="akmsg"><span id="akfail"></span><span id="aknote"></span></span><button id="copy">コピー</button><button id="send">送信</button></div>
   </div>
 </main>
@@ -58,11 +59,13 @@
 </aside>
 <script>buildDock()</script>
 <div id="ncard" hidden></div>
+<div id="tip" role="status"></div>
 <div id="mmzoom" hidden><button class="zx" title="閉じる (Esc)">×</button><span><b class="hd">ホイール / ピンチ = 拡大縮小 · ドラッグ = 移動 · ダブルクリック = 全体</b><b class="ht">2 本指 = 拡大縮小 · ドラッグ = 移動 · ダブルタップ = 全体 · 左右スワイプ = 前後</b></span><div id="zbar" class="solo"><button class="zp" title="前の画像 (←)">◀</button><button class="zc" title="閉じる (Esc)">✕</button><button class="zn" title="次の画像 (→)">▶</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/marked@14.1.2/lib/marked.umd.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.4.16/dist/purify.min.js"></script>
 <script type="module" src="/ui/mermaid.mjs"></script>
 <script defer src="/ui/stall-log.js"></script>
+<script defer src="/ui/notice.js"></script>
 <script defer src="/ui/render.js"></script>
 <script defer src="/ui/list.js"></script>
 <script defer src="/ui/redpen.js"></script>

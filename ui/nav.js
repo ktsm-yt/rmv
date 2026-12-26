@@ -424,7 +424,7 @@ const closeNew = () => { newpop.hidden = true; rmvScreen({ type: "new-close" });
 const WT_RE = /^(.*?)\/\.(?:harness-)?worktrees\//;
 const ORCA_WT_RE = /\/orca\/workspaces\/([^/]+)\/[^/]+$/; // Orca が作る worktree の既定の置き場。親のパスを含まないので、repo 名で親を探す
 async function openNew() {
-  const say = document.getElementById("cnote");
+  const at = "panel", of = ANY, why = "folders", n = ++noticeNumber;
   try {
     const r = await fetch("/worktrees", { cache: "no-store" });
     if (!r.ok) throw new Error((await r.text()) || String(r.status));
@@ -456,8 +456,8 @@ async function openNew() {
     newpop.innerHTML = `<div class="hd">どのフォルダで新しく始める?</div>` + mains.map((m) => row(m, false) + kids(m).map((c) => row(c, true)).join("")).join("");
     newpop.hidden = false;
     rmvScreen({ type: "new-open" });
-    say.textContent = "";
-  } catch (e) { say.textContent = e.message ?? String(e); }
+    release({ at, of, why, n });
+  } catch (e) { hold({ at, of, why, say: e.message ?? String(e), x: true }); }
 }
 document.getElementById("newbtn").onclick = (ev) => { ev.stopPropagation(); rmvScreen({ type: "newbtn" }); if (newpop.hidden) openNew(); else closeNew(); };
 newpop.addEventListener("click", async (ev) => {
@@ -470,14 +470,15 @@ newpop.addEventListener("click", async (ev) => {
   await startConversation(b.dataset.cwd, b.textContent.replace(/^└ |選択中$/g, ""), to);
 });
 async function startConversation(cwd, label, to = chatTo()) {
-  const say = document.getElementById("cnote");
+  const at = "panel", of = ANY, why = "new", n = ++noticeNumber;
   const body = JSON.stringify({ cwd, near: to?.terminal ? to.session : undefined });
-  say.textContent = `起動中: ${label}`;
+  const starting = hold({ at, of, why: `new ${n}`, say: `起動中: ${label}`, busy: true });
   try {
     const r = await fetch("/new", { method: "POST", headers: { "content-type": "application/json" }, body });
     if (!r.ok) throw new Error((await r.text()) || String(r.status));
-    say.textContent = "";
-  } catch (e) { say.textContent = e.message ?? String(e); }
+    release({ at, of, why, n });
+  } catch (e) { hold({ at, of, why, say: e.message ?? String(e), x: true }); }
+  finally { dropHeld((e) => e === starting); }
 }
 document.addEventListener("click", () => { if (!newpop.hidden) closeNew(); });
 document.addEventListener("keydown", (ev) => { if (ev.code === "Escape" && !newpop.hidden) closeNew(); });

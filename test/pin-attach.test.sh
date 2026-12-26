@@ -195,7 +195,7 @@ with sync_playwright() as p:
         def release():
             pg.wait_for_timeout(1000); held.pop().continue_(); pg.wait_for_timeout(800)
         start(); unpin(pg, card(pg, "2").locator("[data-x]"), "2"); release()
-        check("6b(a) 預けている間にピンを外すと、写真はどこにも入らない", thumbs(pg) == [] and "ピンが外れた" in pg.locator("#akmsg").text_content(), [thumbs(pg), pg.locator("#akmsg").text_content()])
+        check("6b(a) 預けている間にピンを外すと、写真はどこにも入らない", thumbs(pg) == [] and "ピンが外れた" in pg.locator("#cnote").text_content(), [thumbs(pg), pg.locator("#cnote").text_content()])
         start(); unpin(pg, card(pg, "2").locator("[data-x]"), "2"); pin(pg, "2"); release()
         check("6b(b) 外して同じ段落に付け直しても、新しいピンに入らない", thumbs(pg) == [] and patext(pg, "2") == "", [thumbs(pg), patext(pg, "2")])
         start(); pg.evaluate("document.activeElement?.blur()"); pg.keyboard.press("ArrowLeft")
@@ -211,7 +211,7 @@ with sync_playwright() as p:
         pg.wait_for_function("document.querySelectorAll('#fimgs .cimg').length === 10", timeout=10000)
         with pg.expect_file_chooser() as fc: pa(pg, "2").click()
         fc.value.set_files(IMG); pg.wait_for_timeout(800)
-        check("6d ピンと全体で 11 枚目は断られる", pg.locator("#fimgs .cimg").count() == 10 and "10 枚まで" in pg.locator("#akmsg").text_content(), [pg.locator("#fimgs .cimg").count(), pg.locator("#akmsg").text_content()])
+        check("6d ピンと全体で 11 枚目は断られる", pg.locator("#fimgs .cimg").count() == 10 and "10 枚まで" in pg.locator("#fnote").text_content(), [pg.locator("#fimgs .cimg").count(), pg.locator("#fnote").text_content()])
     safe("6d 10 枚まで", t6d)
     def t8():
         pg.reload(); pg.wait_for_function("document.querySelector('#reply')?.innerText.includes('ボタンの位置')")
@@ -219,7 +219,7 @@ with sync_playwright() as p:
         pg.wait_for_function("document.querySelector('#reply').innerText.includes('Codex の返事')")
         pin(pg, "1"); attach(pg, "1")
         k = len(s.bodies); pg.locator("#send").click(); pg.wait_for_timeout(500)
-        check("8 Codex の返事にピンの写真 → 断りが出て /send は呼ばれない", len(s.bodies) == k and "Codex には画像を送れません" in pg.locator("#akmsg").text_content(), pg.locator("#akmsg").text_content())
+        check("8 Codex の返事にピンの写真 → 断りが出て /send は呼ばれない", len(s.bodies) == k and "Codex には画像を送れません" in pg.locator("#fnote").text_content(), pg.locator("#fnote").text_content())
     safe("8 Codex", t8)
     c.close()
     def tx():

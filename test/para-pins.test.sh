@@ -90,7 +90,7 @@ with sync_playwright() as p:
     check("返事の末尾にセッション ID が出る", session.count() == 1)
     if session.count() == 1:
         session.click()
-        pg.wait_for_function("document.querySelector('.reply-session button').textContent === '✓ コピーしました'")
+        pg.wait_for_function("document.querySelector('#tip').textContent === 'コピーしました'")
         copied = pg.evaluate("navigator.clipboard.readText()")
         check("空白・引用符付き cwd と完全な ID がコピーされる", copied == "cd '/tmp/rmv O'\\''Brien' && claude --resume test-a", copied)
         check("セッション ID を押しても赤ペンの印が付かない", pg.locator("#reply .pinned").count() == 0)

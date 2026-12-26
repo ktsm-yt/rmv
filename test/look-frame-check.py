@@ -2112,9 +2112,9 @@ def send_status(br, base, tmp):
                 pg.locator("#ctext").fill("見本")
                 before = bounds()
                 pg.keyboard.press("Meta+Enter")
-                expect(msg).to_contain_text("キューに登録" if accepted else "試験用の拒否")
+                expect(pg.locator("#tip") if accepted else msg).to_contain_text("キューに登録" if accepted else "試験用の拒否")
                 assert bounds() == before, (w, accepted, before[0], bounds()[0])
-                assert box(pg, "#cmsg")[1] >= box(pg, "#csend")[3]
+                assert accepted or box(pg, "#cmsg")[1] >= box(pg, "#csend")[3]
                 chip(pg, 111).click()
                 expect(msg).to_be_hidden()
                 assert bounds() == before, (w, accepted, "消えた後")

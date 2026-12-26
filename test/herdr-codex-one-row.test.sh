@@ -113,7 +113,7 @@ with sync_playwright() as p:
     expect(reply).to_contain_text("A の新しい返事")
     page.locator("#ctext").fill("一行だけ")
     page.locator("#csend").click()
-    expect(page.locator("#cmsg")).to_contain_text("キューに登録")
+    expect(page.locator("#tip")).to_have_text("キューに登録")
     reply.locator("[data-pin]").first.click()
     page.wait_for_function("document.activeElement?.matches('#tray textarea, #margin textarea') && document.activeElement.id !== 'free'")
     page.locator("#free").fill("赤ペン")

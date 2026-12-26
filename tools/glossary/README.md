@@ -1,16 +1,16 @@
 # glossary の絵と表
 
-rmv の部品を足す・変える PR で、`docs/glossary.md` の表と `docs/glossary/` の番号つきの絵 32 枚を repo だけで撮り直す道具。見本データで rmv を立て、playwright で画面を撮り、番号の丸を重ねる。画面はこの道具のある木から作るので、worktree で呼べば直した後の画面で撮れる。本物の state・Orca・herdr には触らない (一時の state と偽の物、空いた port で server を立てる)。
+rmv の部品を足す・変える PR で、`docs/glossary.md` の表と `docs/glossary/` の番号つきの絵 34 枚を repo だけで撮り直す道具。見本データで rmv を立て、playwright で画面を撮り、番号の丸を重ねる。画面はこの道具のある木から作るので、worktree で呼べば直した後の画面で撮れる。本物の state・Orca・herdr には触らない (一時の state と偽の物、空いた port で server を立てる)。
 
 ```bash
-sh tools/glossary/all.sh                                      # 全部撮る (32 枚)
+sh tools/glossary/all.sh                                      # 全部撮る (34 枚)
 sh tools/glossary/all.sh pc-1                                 # 1 枚撮る
 sh tools/glossary/all.sh pc-1 pc-2 pc-4 pc-5 pc-6 pc-17 sp-1 cut-1  # cut-1 を撮り直す
 cp tools/glossary/out/num/pc-1.png docs/glossary/             # 変わった絵だけ写す
 python3 tools/glossary/build.py                               # 表を作り直す
 ```
 
-絵の名前は `pc-1`〜`pc-18`・`sp-1`〜`sp-12`・`float-1`・`cut-1`。`cut-1` は `raw/` の絵から切り出すため、`pc-1`・`pc-2`・`pc-4`・`pc-5`・`pc-6`・`pc-17`・`sp-1` の 7 枚に続けて撮る (足りない絵があれば名前を出して止まる)。撮れた時は `pc-1 [1, 2, …]` のように絵の名前と番号が出て、出ない時は失敗になる (`all.sh` は途中の 1 枚が失敗しても次へ進み、終了コードは 0 のまま)。
+絵の名前は `pc-1`〜`pc-19`・`sp-1`〜`sp-13`・`float-1`・`cut-1`。`cut-1` は `raw/` の絵から切り出すため、`pc-1`・`pc-2`・`pc-4`・`pc-5`・`pc-6`・`pc-17`・`sp-1` の 7 枚に続けて撮る (足りない絵があれば名前を出して止まる)。撮れた時は `pc-1 [1, 2, …]` のように絵の名前と番号が出て、出ない時は失敗になる (`all.sh` は途中の 1 枚が失敗しても次へ進み、終了コードは 0 のまま)。
 
 撮れた絵は番号だけの `tools/glossary/out/num/` (docs に載せる方) と呼び名入りの `out/named/` (確かめる用) に入る。`out/` と `raw/` は git に入れない。`out/num/` の絵と `docs/glossary/` の絵を開いて見比べ、自分の直しで変わった絵だけを `docs/glossary/` へ写す (時刻の字が毎回変わるため、何も直していなくてもファイルの中身は一致しない。全部は写さない)。
 

@@ -10,7 +10,7 @@ const panelImgs = new SessionMap(isMobileUA && "rmx.chat.imgs", keyHasConv);
 const panelImgsOf = (to) => panelImgs.get(panelDraftKey(to)) ?? []; // 字と同じ鍵
 for (const [k, l] of [...panelImgs]) try { cleanImgs(l); } catch { panelImgs.delete(k); }
 const keepChatDraft = () => { if (isMobileUA && draftSession) { if (ctext.value) chatDrafts.set(draftSession, ctext.value); else chatDrafts.delete(draftSession); } };
-let draftSession = null, chatStatusSession = null, suggestionSession = null;
+let draftSession = null, suggestionSession = null;
 const codexPaneReady = (pane) => !!pane.sid || pane.status === "idle" || pane.status === "done";
 const convId = (e) => e?.sid ?? e?.askSid ?? "";
 const chatDraftKey = (entry) => {
@@ -181,6 +181,7 @@ function moveDrafts(to) {
       setPictures(key, [...lostImgs, ...freshImgs.filter((p) => !pictures.includes(p))]);
       setPictures(next, [...panelImgs.get(next) ?? [], ...pictures]);
     }
+    moveHeld(key, next);
     if (shown || next === at) renderImgs();
   }
 }
@@ -261,6 +262,7 @@ const reloadHolds = [
   () => [...drafts.keys()].some((n) => hasDraft(n) && (!isMobileUA || all.some((e) => e.name === n && (!drafts.get(n).at || drafts.get(n).at === rowAt(e))))),
   () => isMobileUA && [...chatDrafts].some(([key, text]) => key !== draftSession && text.trim() && all.some((e) => chatDraftKey(e) === key)),
   holdPanelReload,
+  holdsError, // 直っていないエラーが見えている間は待つ (読み直すと消える)
 ];
 const holdsReload = () => reloadHolds.some((f) => f());
 // writing = 打っている途中か。poll は読んでいる途中も止める busy を渡す
@@ -522,14 +524,11 @@ function renderChat() {
   draftAsk = isAskTarget(to) ? to : null;
   // 送り先を固定したまま別の会話の返事を開いている間は null。送り先が無い間は、開いている返事の会話
   const here = to ? (!cur || sameTalk(to, cur) ? to : null) : shownName === cur?.name ? cur : null;
-  if (chatStatusSession !== (here?.session ?? null)) {
-    chatStatusSession = here?.session ?? null;
-    document.getElementById("cnote").textContent = "";
-  }
   openFail = (to || here) && cur ? failOf(cur) : null;
   hereFail = (to || here) && failOf(to ?? here);
   if (hereFail && !here && !sentHere(hereFail)) hereFail = null;
   renderFail();
+  drawNotices();
   if (suggestionSession !== (to?.session ?? null)) {
     suggestionSession = to?.session ?? null;
     renderSug();
@@ -902,15 +901,15 @@ tstat.addEventListener("click", async (ev) => {
   if (approving.has(key)) return; // 送信中・送った後の 2 回目 (タップ・y) は送らない
   approving.set(key, "sending");
   tstatHtml = null; renderTstat(tstatList);
-  const say = document.getElementById("cnote");
+  const why = "approve " + key, n = ++noticeNumber;
   try {
     const r = await fetch("/approve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: b.dataset.approve, id: b.dataset.id }) });
     if (!r.ok) throw new Error((await r.text()) || String(r.status));
     approving.set(key, "done");
-    say.textContent = "";
+    release({ at: "panel", of: ANY, why, n });
   } catch (e) {
     approving.delete(key); // 断られた (409 等): 押し直せるようにする
-    say.textContent = e.message ?? String(e);
+    hold({ at: "panel", of: ANY, why, say: e.message ?? String(e), fixed: () => !tstatList.some((x) => x.perm && approveKey(x.session, x.perm.id) === key) });
   }
   tstatHtml = null; renderTstat(tstatList);
 });
@@ -1007,9 +1006,8 @@ async function pickChip(s) {
   await reselect();
 }
 async function sendText(text, clear, to = chatTo()) {
-  const say = document.getElementById("cnote");
   if (!to || (!canOf(to).send || (!clear && !quickOn(to, text))) || chatBusy || sendingOneColNotes || busyAt(to)) return;
-  if (to.codex && text.trim() === "/exit" && !quickOn(to, text)) { say.textContent = "herdr の pane で動く Codex は rmv から閉じません"; return; } // 送信欄で打った /exit もボタンと同じ (pane で動く会話は閉じない)
+  if (to.codex && text.trim() === "/exit" && !quickOn(to, text)) { const of = panelDraftKey(to); hold({ at: "panel", of, why: "exit", say: "herdr の pane で動く Codex は rmv から閉じません", fixed: () => readChatDraft(of).trim() !== "/exit" }); return; } // 送信欄で打った /exit もボタンと同じ (pane で動く会話は閉じない)
   if (to.codexPane && !codexPaneReady(to)) return;
   const attachments = clear && canOf(to).images ? [...panelImgsOf(to)] : [];
   if (!text.trim() && !attachments.length) return;
@@ -1045,7 +1043,6 @@ async function sendText(text, clear, to = chatTo()) {
   sendingId = clear ? key : null;
   textTo = { session: to.session, sid: to.sid, panel: clear };
   renderSend();
-  say.textContent = "";
   renderChat();
   try {
     const body = { name: (guarded ? owner : to).name, expectedAskSid, liveThread: to.codexPane && to.sid ? to.sid : undefined, text, images: attachments.map((p) => p.path), focus: false, reset: !clear && !to.codex }; // Codex はキューか 1 行打つだけで、端末の入力欄を空にする操作が無い
@@ -1076,12 +1073,7 @@ async function sendText(text, clear, to = chatTo()) {
     }
     clearSentImages(attachments, !guarded || draftSession === key);
     const res = await r.json().catch(() => null), home = res?.home === true; // Look around の返事の行は Bot の Home の会話へ回る
-    if ((to.codex || home) && sameTarget()) {
-      const accepted = document.createElement("span");
-      accepted.className = "queue-accepted";
-      accepted.textContent = home ? "Home に送りました" : res?.via === "closed" ? "行を閉じました" : to.codexPane && !to.sid ? "端末へ送信" : "キューに登録";
-      say.replaceChildren(accepted);
-    }
+    if ((to.codex || home) && sameTarget()) tip(home ? "Home に送りました" : res?.via === "closed" ? "行を閉じました" : to.codexPane && !to.sid ? "端末へ送信" : "キューに登録");
     keepSent(key, owner, number, via, texts);
     if (clear) saidAt.delete(key);
     sent = true;
@@ -1110,21 +1102,23 @@ csend.onclick = (ev) => {
   if (ev?.detail && replyPress && !sameRecipient(replyPress.to, chatTo())) return; // 押している間に送り先の会話が替わった・消えた
   if (!isMobileUA && (ctext.value !== text || drawnImgs.some((p) => !imgs.includes(p)))) return; // 入れ替えで、見えていなかった字か写真が足された: 送らずに見せる
   if (!oneCol() || !drafts.get(curName())?.pins.size) return sendText(ctext.value, true);
-  const to = chatTo(), say = document.getElementById("cnote");
-  if (!canSendNotes() || !to) {
-    say.textContent = "この返事には行メモを送れません";
-    return;
-  }
+  const say = notesBlocked(), d = drafts.get(curName());
+  if (say) return void hold({ at: "panel", of: d, why: "dest", say, fixed: () => !d.pins.size || !notesBlocked() });
+  return sendNotes(chatDraftKey(chatTo()));
+};
+// 行メモを今の送り先へ送れない理由。送れるなら空
+function notesBlocked() {
+  const to = chatTo();
+  if (!canSendNotes() || !to) return "この返事には行メモを送れません";
   const samePane = cur.codex && to.codexPane && cur.sid && cur.sid === to.sid;
   if (!samePane && (cur.session !== to.session || convId(cur) !== convId(to) || (isMobileUA && chatDraftKey(cur) !== chatDraftKey(to)))) { // 会話 ID の無い記録どうしは、同じ場所でも 1 件ずつ別
     const from = document.getElementById("note-destination").title;
     const target = document.getElementById("cto").dataset.chatName;
     const origin = cur.session === to.session ? `${from}の前の会話` : from;
-    say.textContent = `行メモは${origin}宛てです。今の送り先（${target}）と違うため、送りませんでした`;
-    return;
+    return `行メモは${origin}宛てです。今の送り先（${target}）と違うため、送りませんでした`;
   }
-  return sendNotes(chatDraftKey(to));
-};
+  return "";
+}
 // 送信時に server が 1 枚ずつクリップボード経由で端末に貼る (Claude Code の欄に [Image #N] で入る)
 const cimgs = document.getElementById("cimgs");
 function clearSentImages(attachments, render = true) {
@@ -1145,7 +1139,7 @@ cimgs.addEventListener("click", (ev) => {
   if (!b || (ev.detail && replyPress && replyPress.imgs !== drawnImgs)) return; // 別の部品の上で押し始め、替わった先の写真の × が指の下に来た (cimgs の中で押している間は描き直さない)
   clearSentImages([drawnImgs[+b.dataset.i]]);
 });
-// list = 積む先の配列、render = 描き直し、say = 失敗を出す要素 (パネル入力欄と赤ペンで共用)
+// list = 積む先の配列、render = 描き直し、where = 失敗を出す置き場と持ち主 (hold に渡す) を返す関数 (パネル入力欄と赤ペンで共用)
 // 動画・PDF は、server がクリップボードでなくパスで端末に送る (Claude Code はパスから PDF を読む)
 function isMedia(f) { return /^(image|video)\//.test(f.type) || f.type === "application/pdf"; }
 function thumb(p) { return p.pdf ? `<span class="cpdf" title="${esc(p.pdf)}">📄 ${esc(p.pdf)}</span>` : p.url.startsWith("blob:") && p.video ? `<video src="${p.url}" muted></video>` : `<img src="${p.url}" alt="">`; }
@@ -1167,24 +1161,23 @@ async function shrink(url, video) {
   } catch { return url; }
 }
 // extra (赤ペンだけ): pin = 付ける行メモのキー / alive = 預け終わった時にまだ積んでよいか (偽なら捨てて gone を出す) / max = 積める枚数
-async function addImages(fs, list, render, say, extra = {}) {
+async function addImages(fs, list, render, where, extra = {}) {
+  const n = ++noticeNumber;
+  let whole = true; // 1 枚でも入らなければ偽
+  const lost = (why, say, more) => { whole = false; hold({ ...where(), why, say, ...more }); };
   for (const f of fs) {
     try {
       const r = await fetch("/paste", { method: "POST", headers: { "content-type": f.type }, body: f });
       if (!r.ok) throw new Error((await r.text()) || String(r.status));
       const path = (await r.json()).path, url = await still(f);
-      if (extra.alive && !extra.alive()) { say.textContent = extra.gone; continue; }
-      if (extra.max && list.length >= extra.max) { say.textContent = `写真は ${extra.max} 枚までです`; continue; }
+      if (extra.alive && !extra.alive()) { lost("gone", extra.gone, { x: true }); continue; }
+      if (extra.max && list.length >= extra.max) { lost("limit", ...extra.full()); continue; }
       list.push({ path, url, video: f.type.startsWith("video/"), pdf: f.type === "application/pdf" ? f.name || "PDF" : "", ...(extra.pin != null ? { pin: extra.pin } : {}) });
       drafts.save();
-      if (!extra.onError) say.textContent = "";
-    } catch (e) {
-      const reason = `画像を貼れませんでした: ${e.message ?? e}`;
-      if (extra.onError) extra.onError(reason);
-      else say.textContent = reason;
-    }
+    } catch (e) { lost("paste", `画像を貼れませんでした: ${e.message ?? e}`, { x: true }); }
   }
   render();
+  if (whole) for (const why of ["limit", "paste"]) release({ ...where(), why, n });
 }
 ctext.addEventListener("paste", (ev) => {
   const fs = [...(ev.clipboardData?.files ?? [])].filter(isMedia);
@@ -1198,16 +1191,14 @@ function addChatImages(fs) {
   if (!to?.terminal || !canOf(to).images || chatBusy || !fs.length) return;
   const key = panelDraftKey(to);
   const list = { get length() { return panelImgs.get(key)?.length ?? 0; }, push(p) { panelImgs.set(key, [...panelImgs.get(key) ?? [], p]); } };
-  const say = document.getElementById("cnote");
-  if (isMobileUA && !isAskTarget(to)) return addImages(fs, list, renderImgs, say);
-  const upload = { key }, shown = shownName;
+  const where = () => ({ at: "panel", of: key });
+  if (isMobileUA && !isAskTarget(to)) return addImages(fs, list, renderImgs, where);
+  const upload = { key };
   panelUploads.add(upload);
   const done = () => { panelUploads.delete(upload); renderChat(); }; // 預ける間に会話が替わっていれば、末尾の行に出す
-  if (!isAskTarget(to)) return addImages(fs, list, renderImgs, say).finally(done);
+  if (!isAskTarget(to)) return addImages(fs, list, renderImgs, where).finally(done);
   const visible = () => draftSession === key && !!chatTo();
-  addImages(fs, list, () => { if (visible()) renderImgs(); }, say, {
-    onError: (reason) => { if (visible() && shown === shownName && !chatBusy) say.textContent = reason; },
-  }).finally(done);
+  addImages(fs, list, () => { if (visible()) renderImgs(); }, where).finally(done);
 }
 cattach.onclick = (ev) => {
   if (ev?.detail && replyPress && !keepsRecipient(replyPress.to, chatTo())) return; // 押している間に送り先の会話が替わった・消えた
@@ -1238,12 +1229,14 @@ const ffile = document.getElementById("ffile");
 const NOTE_IMGS_MAX = 10;
 const noteUploads = new Set(); // アップロードの終わっていない t (サイドボタンで送れても、写真の入っていない行メモを消さない)
 function attachNote(t, fs) {
-  const say = document.getElementById("aknote");
   if (!fs.length) return;
-  if (t.d.imgs.length + fs.length > NOTE_IMGS_MAX) { say.textContent = `写真は ${NOTE_IMGS_MAX} 枚までです`; return; }
+  const where = () => ({ at: "tray", of: slotOf(t.d) == null ? t.n : t.d, pin: t.p }); // 下書きがもう無ければ、その返事に出す
+  // 10 枚より少ない所へ一度に多く足した時は、外す写真が無い事もあるので × も付ける
+  const full = () => { const was = t.d.imgs.length; return [`写真は ${NOTE_IMGS_MAX} 枚までです`, { fixed: () => t.d.imgs.length < was, x: was < NOTE_IMGS_MAX }]; };
+  if (t.d.imgs.length + fs.length > NOTE_IMGS_MAX) { const [say, more] = full(); hold({ ...where(), why: "limit", say, ...more }); return; }
   const alive = () => slotOf(t.d) != null && (t.k == null || t.d.pins.get(t.k) === t.p);
   noteUploads.add(t);
-  addImages(fs, t.d.imgs, refresh, say, { pin: t.k, alive, max: NOTE_IMGS_MAX, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" }).finally(() => { noteUploads.delete(t); moveOldNotes(); });
+  addImages(fs, t.d.imgs, refresh, where, { pin: t.k, alive, max: NOTE_IMGS_MAX, full, gone: t.k == null ? "下書きが無くなったので写真を捨てました" : "ピンが外れたので写真を捨てました" }).finally(() => { noteUploads.delete(t); moveOldNotes(); });
 }
 let fileTo = null; // 📎 を押した時の積む先 (選んでいる間に返事を切り替えても、押した時の下書きに入る)
 document.getElementById("fattach").onclick = (ev) => {
@@ -1332,12 +1325,13 @@ async function switchTo(sel) {
   let to = chatTo();
   if (from && from.session !== to?.session) to = quickRows(from.session).find((x) => sameRecipient(x, from));
   if (from && !keepsRecipient(from, to)) to = null; // 古い行が残っていても止める
-  const say = document.getElementById("cnote"), c = sel.dataset.cmd, v = sel.value;
+  const c = sel.dataset.cmd, v = sel.value;
   sel.blur(); // 選んだ後もフォーカスが残ると ↑↓ が送り先の切り替えと取り合う
   if (!v || !(to?.terminal || to?.codexPane) || !canOf(to).model || chatBusy || sendingOneColNotes) return fillPick(sel);
   if (to.codexPane ? nowDone !== to.name || !nowPicks : nowPicks) return fillPick(sel); // 行を移った直後で /now がまだの間は、前の行の候補 (Codex → Claude・Claude → Codex・Codex → 別の Codex) を打たない
   chatBusy = "switch";
-  say.textContent = "";
+  const of = panelDraftKey(to), why = "switch", n = ++noticeNumber;
+  const fail = (say) => hold({ at: "panel", of, why, say, x: true });
   renderChat();
   try {
     // Codex の pane の行は会話 ID を添える (server が今の pane の会話と照らす)
@@ -1345,11 +1339,13 @@ async function switchTo(sel) {
     if (!to.codexPane) {
       if (!r.ok) throw new Error((await r.text()) || String(r.status));
       if (chatTo()?.name === to.name) nowVal[c] = v;
-    } else if (chatTo()?.name === to.name) { // 待つ間に送り先が変わったら答えは捨てる
+    } else if (!r.ok) fail((await r.text()) || String(r.status));
+    if (r.ok) release({ at: "panel", of, why, n });
+    if (to.codexPane && chatTo()?.name === to.name) { // 待つ間に送り先が変わったら、今の値の答えは捨てる
       if (r.ok) { const j = await r.json(); nowVal.model = j.model; nowVal.effort = j.effort; if (nowPicks && Array.isArray(j.efforts)) nowPicks = { ...nowPicks, effort: j.efforts }; } // model を替えると effort の候補も替わる
-      else { say.textContent = (await r.text()) || String(r.status); if (r.status === 502) { nowFor = undefined; loadNow(to); } } // 502 = 切り替わったか分からないので取り直す
+      else if (r.status === 502) { nowFor = undefined; loadNow(to); } // 502 = 切り替わったか分からないので取り直す
     }
-  } catch (e) { say.textContent = `${c} を切り替えなかった: ${String(e.message ?? e).replace(/ \(.*\)$/, "")}`; } // 末尾の括弧 (/rmp の合図向けの説明) は落とす
+  } catch (e) { fail(`${c} を切り替えなかった: ${String(e.message ?? e).replace(/ \(.*\)$/, "")}`); } // 末尾の括弧 (/rmp の合図向けの説明) は落とす
   chatBusy = false;
   renderChat();
   document.querySelectorAll("#cact .cpick").forEach(fillPick);
